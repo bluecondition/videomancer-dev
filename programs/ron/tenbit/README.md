@@ -12,7 +12,7 @@ Flash from `out/rev_b/ron/tenbit/<name>.vmprog`; rebuild one with `./build_set.s
 | # | Program | The machine | P12 headline | Status |
 |---|---------|-------------|--------------|--------|
 | 1 | dendrite | Julia set: z^2 + c iterated per pixel, drawn by orbit traps and binary decomposition. Filaments that morph as the constant moves | Morph | not built |
-| 2 | tomogram | A 3D fold fractal (the Menger sponge family) cut by a moving plane. Crystalline lace that opens and closes | Depth | not built |
+| 2 | [tomogram](tomogram/) | A 3D fold fractal (the Menger sponge family) cut by a moving plane. Crystalline lace that opens and closes | Depth | v0.1.0 built 2026-11-26, router1 seed 1 all configs, HD 83.6-84.9 MHz, 6,621 LC (86 %), 26 EBR; model = RTL (0 px: 720p, motion, switches, P12 / K1 ends, 480i, 1080i, 1080p); not flashed; HD HDMI re-placed router1 seed 36 (HSYNC +2.03 ns) |
 | 3 | hilbert | Space-filling curves from a digit-by-digit state machine. One endless line as a maze, colour running along it | Order | not built |
 | 4 | automaton | One-dimensional cellular automata, one generation per row, scrolling forever | Seeds | not built |
 | 5 | worldline | The wave equation stepped down the screen: pulses crossing and reflecting, the camera as the medium | Sources | not built |
