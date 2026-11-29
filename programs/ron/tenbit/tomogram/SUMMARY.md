@@ -124,7 +124,7 @@ own plane (31 s).
 
 ## Status
 
-- **Pin-skew placement (orchestrator, after the build).** HD HDMI re-placed for the encoder pin skew: router1 seed 36 (HSYNC +2.03 ns, data <= -0.94 ns, 84.51 MHz); the builder's router2 seed 1 was outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh tomogram router1 36 hd_hdmi. Screen data: .heirloom_work/rb_tomogram/skew/.
+- **Pin-skew placement (orchestrator, after the build).** HD HDMI re-placed for the encoder pin skew: router1 seed 36 (HSYNC +2.03 ns, data <= -0.94 ns, 84.51 MHz); the builder's router1 seed 1 (HSYNC +0.98 ns) was just outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh tomogram router1 36 hd_hdmi. Screen data: .heirloom_work/rb_tomogram/skew/.
 
 - **v0.1.0 built 2026-11-26 03:01 with router1 (`NEXTPNR_ROUTER="--router router1"`), all six configs on seed 1, not
   flashed.** Rebuild: `NEXTPNR_ROUTER="--router router1" ./build_set.sh tenbit tomogram` ->
