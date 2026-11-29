@@ -893,11 +893,11 @@ begin
                 s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_vs_pulse = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+            if s_vz = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift (dazzle's
+                s_ox <= shift_left(resize(s_ot, 16), 7);  -- line-0 fix: line 0 no longer carries the last field's x)
                 s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);    -- ot * 96
-                s_ot <= s_ot + 1;
             end if;
+            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             v_o := v_s - shift_right(v_s, 3);
             s_osum <= shift_right(v_o, 1) + shift_right(v_o, 2);                             -- Osc at 3/4
