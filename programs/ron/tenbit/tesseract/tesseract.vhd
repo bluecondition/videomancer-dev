@@ -156,6 +156,7 @@ architecture tesseract of program_top is
     signal s_ox  : signed(12 downto 0) := (others => '0');
     signal s_oy  : unsigned(19 downto 0) := (others => '0');
     signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_oax, s_oay : unsigned(11 downto 0) := (others => '0');
     signal s_or  : unsigned(11 downto 0) := (others => '0');
     signal s_lin : unsigned(7 downto 0) := (others => '0');
     type t_l4 is array (0 to 3) of unsigned(7 downto 0);
@@ -216,8 +217,10 @@ architecture tesseract of program_top is
     signal q_frac : unsigned(3 downto 0) := (others => '0');
     signal q_sl, q_xte : signed(31 downto 0) := (others => '0');
     signal q_xt4 : signed(37 downto 0) := (others => '0');
-    signal q_tb  : std_logic_vector(6 downto 0) := (others => '0');
-    signal q_j   : unsigned(2 downto 0) := (others => '0');
+    signal q_tb  : std_logic_vector(15 downto 0) := (others => '0');
+    signal q_j   : unsigned(3 downto 0) := (others => '0');
+    signal q_dd  : unsigned(10 downto 0) := (others => '0');
+    signal q_ytp : signed(13 downto 0) := (others => '0');
     -- multiplier / divider
     signal mu_go, mu_busy : std_logic := '0';
     signal mu_a  : signed(15 downto 0) := (others => '0');
@@ -226,6 +229,7 @@ architecture tesseract of program_top is
     signal mu_nd, mu_c : unsigned(2 downto 0) := (others => '0');
     signal mu_ar : unsigned(15 downto 0) := (others => '0');
     signal mu_p  : signed(35 downto 0) := (others => '0');
+    signal mu_pp : signed(23 downto 0) := (others => '0');
     signal dv_go, dv_busy : std_logic := '0';
     signal dv_r0, dv_d, dv_dd : unsigned(19 downto 0) := (others => '0');
     signal dv_r  : unsigned(19 downto 0) := (others => '0');
@@ -260,6 +264,8 @@ architecture tesseract of program_top is
     signal rr_pend : std_logic := '0';
     signal rr_c    : unsigned(7 downto 0) := (others => '0');
     signal rr_yt   : signed(12 downto 0) := (others => '0');
+    signal rr_ytp, rr_ytm : signed(12 downto 0) := (others => '0');   -- this row + / - pady
+    signal rr_first : std_logic := '0';                                -- this row is the screen's top row
     signal rr_bank : std_logic := '0';
     signal w0_v, w1_v, w2_v : std_logic := '0';
     signal w0_i, w1_i, w2_i : unsigned(6 downto 0) := (others => '0');
@@ -288,6 +294,7 @@ architecture tesseract of program_top is
     signal d_clr_we : std_logic := '0';
     signal d5_det, d5_tg, d6_det, d6_st, d_par : std_logic_vector(1 downto 0) := "00";
     signal d6_cam : unsigned(7 downto 0) := (others => '0');
+    signal d6_gy, d6_gu, d6_gv : signed(11 downto 0) := (others => '0');
     signal y7, u7, v7, y8a, u8a, v8a, y8b, u8b, v8b : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal f8y, f8u, f8v : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal o_y : unsigned(9 downto 0) := to_unsigned(64, 10);
@@ -543,15 +550,17 @@ begin
         if rising_edge(clk) then
             if data_in.avid = '1' then
                 s_ox <= s_ox + signed(resize(c_xs, 13));
-            elsif s_avq = '1' then
-                if c_xs = 4 then s_ox <= to_signed(-1440, 13); else s_ox <= to_signed(-1920, 13); end if;
+            elsif s_avq = '1' then          -- one pixel ahead: the ring distance is pipelined over two stages
+                if c_xs = 4 then s_ox <= to_signed(-1440, 13) + signed(resize(c_xs, 13));
+                else s_ox <= to_signed(-1920, 13) + signed(resize(c_xs, 13)); end if;
                 s_oy <= s_oy + resize(c_ys, 20);
             end if;
             if s_zone = '1' then s_oy <= (others => '0'); end if;
             if s_zgo = '1' then s_ot <= s_ot + 2; end if;
             if s_ox(12) = '1' then v_ax := resize(unsigned(-s_ox(12 downto 1)), 12); else v_ax := resize(unsigned(s_ox(12 downto 1)), 12); end if;
             if s_oy(19 downto 8) >= 540 then v_ay := s_oy(19 downto 8) - 540; else v_ay := 540 - s_oy(19 downto 8); end if;
-            if v_ax > v_ay then v_mx := v_ax; v_mn := v_ay; else v_mx := v_ay; v_mn := v_ax; end if;
+            s_oax <= v_ax; s_oay <= v_ay;   -- stage A: |x|, |y|; stage B: the octagonal distance
+            if s_oax > s_oay then v_mx := s_oax; v_mn := s_oay; else v_mx := s_oay; v_mn := s_oax; end if;
             s_or <= v_mx + shift_right(v_mn, 1) - shift_right(v_mn, 3);
             v_ph := s_or(7 downto 0) - s_ot;
             if c_osc = '1' then
@@ -579,9 +588,10 @@ begin
                 if mu_a(15) = '1' then v_a := unsigned(-mu_a); mu_b2 <= -resize(mu_b, 19);
                 else v_a := unsigned(mu_a); mu_b2 <= resize(mu_b, 19); end if;
                 if mu_nd = 2 then mu_ar <= v_a(7 downto 0) & x"00"; else mu_ar <= v_a; end if;
-                mu_c <= mu_nd; mu_p <= (others => '0');
-            elsif mu_c /= 0 then
-                mu_p <= shift_left(mu_p, 4) + resize(mu_b2 * signed('0' & mu_ar(15 downto 12)), 36);
+                mu_c <= mu_nd + 1; mu_p <= (others => '0'); mu_pp <= (others => '0');
+            elsif mu_c /= 0 then               -- the digit's partial product is registered, accumulated a clock later
+                mu_pp <= resize(mu_b2 * signed('0' & mu_ar(15 downto 12)), 24);
+                mu_p <= shift_left(mu_p, 4) + resize(mu_pp, 36);
                 mu_ar <= mu_ar(11 downto 0) & "0000";
                 mu_c <= mu_c - 1;
             end if;
@@ -628,9 +638,12 @@ begin
         variable v_acc : signed(25 downto 0);
         variable v_a38 : signed(37 downto 0);
         variable v_s20 : signed(19 downto 0);
+        variable v_dd  : signed(13 downto 0);
     begin
         if rising_edge(clk) then
             mu_go <= '0'; dv_go <= '0'; rm_we <= '0'; vr_we <= '0'; cf_we <= '0'; q_kick <= '0';
+            -- the multiplier reads its operands only with mu_go, which every issuing state sets with both: no hold
+            mu_a <= (others => '0'); mu_b <= (others => '0');
             if s_zgo = '1' then
                 q_st <= (others => '0'); q_k <= (others => '0'); q_r0 <= '1'; q_clr <= (others => '0');
                 case to_integer(c_xs) is
@@ -656,6 +669,7 @@ begin
                         q_eb <= to_unsigned(C_TS_EBASE(to_integer(c_md)), 9);
                         q_nv <= to_unsigned(C_TS_NV(to_integer(c_md)), 7);
                         q_msc <= to_unsigned(C_TS_MSCALE(to_integer(c_md)), 8);
+                        q_ytp <= to_signed(0, 14) - signed(resize(c_h2, 14)) + signed(resize(c_pady, 14));   -- top row + pady
                         if c_split = '1' and c_par = '1' then q_st <= to_unsigned(40, 8);
                         else q_st <= to_unsigned(8, 8); end if;
                     -- sin / cos subroutine (called by the matrix with phase index q_k, returns q_sv to state 19):
@@ -719,7 +733,8 @@ begin
                                end if;
                     when 15 => if mu_busy = '0' then                                              -- kx_d = ky iax >> 15
                                    q_ky <= unsigned(mu_p(23 downto 7));
-                                   mu_a <= signed(resize(q_iax, 16)); mu_b <= signed(resize(unsigned(mu_p(23 downto 7)), 18)); mu_go <= '1'; q_st <= q_st + 1;
+                                   -- (iax reaches 32768 at 1080: it rides in the 18-bit b operand; ky < 2^15 in a)
+                                   mu_a <= signed(mu_p(22 downto 7)); mu_b <= signed(resize(q_iax, 18)); mu_go <= '1'; q_st <= q_st + 1;
                                end if;
                     when 16 => if mu_busy = '0' then                                              -- ky_d = ky iay >> 8
                                    c_kx <= signed(resize(unsigned(mu_p(31 downto 15)), 18));
@@ -885,20 +900,30 @@ begin
                                    if q_dx(16) = '1' then q_sl <= -signed('0' & dv_q); else q_sl <= signed('0' & dv_q); end if;
                                    q_st <= q_st + 1;
                                end if;
-                    -- x at the first cap row, serially: 16 xte = (xa << 13) + slope m, m = frac - 16 pady (7-bit signed),
-                    -- Horner over m's bits MSB first: acc = (xa << 7) - m6 slope, then six times acc = 2 acc + m_i slope
-                    when 54 =>
-                        q_tb <= std_logic_vector(signed(resize(q_frac, 7)) - signed(shift_left(resize(c_pady, 7), 4))); q_j <= (others => '0');
-                        q_st <= q_st + 1;
+                    -- x at the first row the walk loads it on: the first cap row (ymin - pady), or the screen's top row when
+                    -- the edge starts above it (d rows later).  16 xte = (xa << 13) + slope m, m = frac - 16 pady + 16 d
+                    -- (16-bit signed), by Horner over m MSB first on 4 slope (so the xa term enters as plain xa):
+                    -- acc = xa - m15 4sl, then 15 x acc = 2 acc + m_i 4sl; xte = acc >> 6
+                    when 54 =>                                         -- d = top row - (ymin - pady), clamped 0 .. 2047
+                        v_dd := q_ytp - resize(q_ymn, 14);
+                        if v_dd < 0 then q_dd <= (others => '0'); elsif v_dd > 2047 then q_dd <= to_unsigned(2047, 11);
+                        else q_dd <= unsigned(v_dd(10 downto 0)); end if;
+                        q_st <= to_unsigned(57, 8);
+                    when 57 =>
+                        q_tb <= std_logic_vector(signed(resize(q_frac, 16)) - signed(shift_left(resize(c_pady, 16), 4))
+                                                 + signed(shift_left(resize(q_dd, 16), 4)));
+                        q_j <= (others => '0'); q_st <= to_unsigned(59, 8);
+                    when 59 =>                                         -- acc = xa - m15 4sl (m15 = the sign of m)
+                        if q_tb(15) = '1' then q_xt4 <= resize(q_xa, 38) - shift_left(resize(q_sl, 38), 2);
+                        else q_xt4 <= resize(q_xa, 38); end if;
+                        q_tb <= q_tb(14 downto 0) & '0'; q_st <= to_unsigned(55, 8);
                     when 55 =>
-                        if q_j = 0 then v_a38 := shift_left(resize(q_xa, 38), 7); else v_a38 := shift_left(q_xt4, 1); end if;
-                        if q_tb(6) = '1' then
-                            if q_j = 0 then v_a38 := v_a38 - resize(q_sl, 38); else v_a38 := v_a38 + resize(q_sl, 38); end if;
-                        end if;
-                        q_xt4 <= v_a38; q_tb <= q_tb(5 downto 0) & '0'; q_j <= q_j + 1;
-                        if q_j = 6 then q_st <= q_st + 1; end if;
+                        if q_tb(15) = '1' then q_xt4 <= shift_left(q_xt4, 1) + shift_left(resize(q_sl, 38), 2);
+                        else q_xt4 <= shift_left(q_xt4, 1); end if;
+                        q_tb <= q_tb(14 downto 0) & '0'; q_j <= q_j + 1;
+                        if q_j = 14 then q_st <= to_unsigned(56, 8); end if;
                     when 56 =>
-                        v_a38 := shift_right(q_xt4, 4); q_xte <= v_a38(31 downto 0);
+                        v_a38 := shift_right(q_xt4, 6); q_xte <= v_a38(31 downto 0);
                         q_st <= to_unsigned(58, 8);
                     when 58 =>
                         rm_we <= '1'; rm_wa <= q_k(6 downto 0);
@@ -935,6 +960,7 @@ begin
         variable v_ext, v_e1, v_e2 : unsigned(11 downto 0);
         variable v_cx   : signed(18 downto 0);
         variable w_ymn, w_ymx : signed(11 downto 0);
+        variable v_rl, v_in : std_logic;
     begin
         if rising_edge(clk) then
             rs_we <= '0'; al_we <= '0'; cxw_en <= '0'; tq_go <= '0';
@@ -954,6 +980,8 @@ begin
                         al_wa <= (others => '0');
                     end if;
                 when R_WALK =>
+                    rr_ytp <= rr_yt + signed(resize(c_pady, 13)); rr_ytm <= rr_yt - signed(resize(c_pady, 13));
+                    if rr_yt = -signed(resize(c_h2, 13)) then rr_first <= '1'; else rr_first <= '0'; end if;
                     if rr_c < c_ne then
                         rm_ra <= rr_c(6 downto 0); cx_ra <= rr_c(6 downto 0); w0_v <= '1'; w0_i <= rr_c(6 downto 0);
                     end if;
@@ -1018,10 +1046,10 @@ begin
                     if p_fr = '1' then p_xt <= p_cx + 1; else p_xt <= p_cx; end if;
                     rr_st <= R_PRE5;
                 when R_PRE5 =>                                 -- the clamped sweep; the toggle (left of the screen -> 0)
-                    if p_cross = '1' and p_xt <= signed(resize(c_wl, 16)) - 1 then
-                        tq_go <= '1'; tq_mk <= p_mk;
-                        if p_xt < 0 then tq_a <= (others => '0'); else tq_a <= unsigned(p_xt(10 downto 0)); end if;
-                    end if;
+                    -- (address and mask load unconditionally; only the go decides)
+                    tq_mk <= p_mk;
+                    if p_xt < 0 then tq_a <= (others => '0'); else tq_a <= unsigned(p_xt(10 downto 0)); end if;
+                    if p_cross = '1' and p_xt <= signed(resize(c_wl, 16)) - 1 then tq_go <= '1'; end if;
                     -- the sweep [max(base, box left), min(end, box right)]: no clocks spent off the stroke
                     if p_base > p_lo1 and p_big = '0' then p_x <= unsigned(p_base(10 downto 0)); else p_x <= unsigned(p_lo1(10 downto 0)); end if;
                     if p_end < p_hi1 and p_big = '0' then p_hi <= unsigned(p_end(10 downto 0)); else p_hi <= unsigned(p_hi1(10 downto 0)); end if;
@@ -1037,20 +1065,21 @@ begin
                         p_x <= p_x + 1;
                     end if;
             end case;
-            -- the walk's DDA update (record and current_x fabric copies three clocks after the address)
+            -- the walk's DDA update (record and current_x fabric copies three clocks after the address): reload at the
+            -- first cap row (or at the top row for an edge that starts above the screen), else x += slope; no adders
+            -- here (the row +- pady is per pass), and the data registers load unconditionally (only the enables decide)
             if w2_v = '1' then
-                w_ymn := signed(rm_y0_f(11 downto 0)) - signed(resize(c_pady, 12));
-                if rm_y0_f(15) = '1' then w_ymx := signed(rm_y0_f(11 downto 0)) + signed(resize(c_pady, 12));
-                else w_ymx := signed(rm_y1_f(11 downto 0)) + signed(resize(c_pady, 12)); end if;
-                if rr_yt = resize(w_ymn, 13) then
-                    cxw_en <= '1'; cxw_a <= w2_i; cxw_d <= rm_xt_f;
-                elsif rr_yt > resize(w_ymn, 13) and rr_yt <= resize(w_ymx, 13) and rm_y0_f(15) = '0' then
-                    cxw_en <= '1'; cxw_a <= w2_i; cxw_d <= std_logic_vector(signed(cx_rd_f) + signed(rm_sl_f));
-                end if;
-                if rr_yt >= resize(w_ymn, 13) and rr_yt <= resize(w_ymx, 13) then
-                    al_we <= '1'; al_wd <= '0' & std_logic_vector(w2_i);
-                end if;
+                w_ymn := signed(rm_y0_f(11 downto 0));
+                if rm_y0_f(15) = '1' then w_ymx := signed(rm_y0_f(11 downto 0)); else w_ymx := signed(rm_y1_f(11 downto 0)); end if;
+                if rr_ytp = resize(w_ymn, 13) or (rr_first = '1' and rr_ytp > resize(w_ymn, 13)) then v_rl := '1'; else v_rl := '0'; end if;
+                if rr_ytp >= resize(w_ymn, 13) and rr_ytm <= resize(w_ymx, 13) then v_in := '1'; else v_in := '0'; end if;
+            else
+                v_rl := '0'; v_in := '0';
             end if;
+            cxw_a <= w2_i;
+            if v_rl = '1' then cxw_d <= rm_xt_f; else cxw_d <= std_logic_vector(signed(cx_rd_f) + signed(rm_sl_f)); end if;
+            cxw_en <= v_in and (v_rl or not rm_y0_f(15));
+            al_we <= v_in; al_wd <= '0' & std_logic_vector(w2_i);
             if al_we = '1' then al_wa <= al_wa + 1; end if;
         end if;
     end process p_raster;
@@ -1085,12 +1114,16 @@ begin
                 d_par <= d_par xor d5_tg; d6_st <= d_par xor d5_tg;
             end if;
             d6_det <= d5_det; d6_cam <= s_cd(3);
+            -- the ground + tint constant for this pixel's cell state, looked up here (stage 6) from the state being
+            -- registered, so stage 7 is one add, one clamp and the line mux
+            if s_gav_sr(3) = '0' or c_glass = '0' then v_gi := c_blue & c_depth & "00";
+            else v_gi := c_blue & c_depth & (d_par xor d5_tg); end if;
+            d6_gy <= to_signed(C_TS_GT(3 * to_integer(unsigned(v_gi))), 12);
+            d6_gu <= to_signed(C_TS_GT(3 * to_integer(unsigned(v_gi)) + 1), 12);
+            d6_gv <= to_signed(C_TS_GT(3 * to_integer(unsigned(v_gi)) + 2), 12);
             -- 7: compose: ground = base + fill tint (Glass) + camera; the line replaces it
             -- ground + fill tint (one constant per palette, S8 and cell state; S7 Wire = state 0) + the camera
-            if c_glass = '1' then v_gi := c_blue & c_depth & d6_st; else v_gi := c_blue & c_depth & "00"; end if;
-            v_y := to_signed(C_TS_GT(3 * to_integer(unsigned(v_gi))), 12);
-            v_u := to_signed(C_TS_GT(3 * to_integer(unsigned(v_gi)) + 1), 12);
-            v_v := to_signed(C_TS_GT(3 * to_integer(unsigned(v_gi)) + 2), 12);
+            v_y := d6_gy; v_u := d6_gu; v_v := d6_gv;
             v_c := d6_cam;                                     -- twice the prototype's gain, everywhere under the lines
             v_y := v_y + signed(resize(shift_left(resize(v_c, 12), 1), 12));
             if c_blue = '0' then
@@ -1114,9 +1147,9 @@ begin
                 end if;
                 y7 <= v_ly; u7 <= v_lu; v7 <= v_lv;
             else
-                if v_y > 940 then y7 <= to_unsigned(940, 10); elsif v_y < 64 then y7 <= to_unsigned(64, 10); else y7 <= unsigned(v_y(9 downto 0)); end if;
-                if v_u > 1023 then u7 <= (others => '1'); elsif v_u < 0 then u7 <= (others => '0'); else u7 <= unsigned(v_u(9 downto 0)); end if;
-                if v_v > 1023 then v7 <= (others => '1'); elsif v_v < 0 then v7 <= (others => '0'); else v7 <= unsigned(v_v(9 downto 0)); end if;
+                -- (the table keeps Y >= 75, U in 302 .. 644, V in 418 .. 871 with any camera: only Y's top clamps)
+                if v_y > 940 then y7 <= to_unsigned(940, 10); else y7 <= unsigned(v_y(9 downto 0)); end if;
+                u7 <= unsigned(v_u(9 downto 0)); v7 <= unsigned(v_v(9 downto 0));
             end if;
             if s_gav_sr(4) = '0' then y7 <= to_unsigned(64, 10); u7 <= to_unsigned(512, 10); v7 <= to_unsigned(512, 10); end if;
             -- 8: [1 2 1]/4 on Y U V (taps: this pixel, the stage-8 pixel, the one before)
