@@ -343,7 +343,8 @@ architecture greeble of program_top is
     signal q9_lou : unsigned(15 downto 0) := (others => '0');
     signal q9_alu, q9_alv, q9_an, q9_ap, q9_a0 : unsigned(3 downto 0) := (others => '0');
     signal q9_glu, q9_glv, q9_strip, q9_lamp, q9_in34, q9_in12, q9_ring, q9_vbit : std_logic := '0';
-    signal q9_szu, q9_szv : signed(9 downto 0) := (others => '0');
+    signal q9_ml : signed(9 downto 0) := (others => '0');                 -- the panel's smaller side (16 log2 px)
+    signal d_lnq32, d_lnq64 : signed(9 downto 0) := (others => '0');      -- per field: the core / vent fade offsets
     signal q9_hl  : unsigned(7 downto 0) := (others => '0');
     signal q9_typ : unsigned(2 downto 0) := (others => '0');
     signal q9_cnt : unsigned(3 downto 0) := (others => '0');
@@ -819,7 +820,7 @@ begin
             if s_otri < 128 then
                 s_osum <= (others => '0');
             else
-                v_o := resize(s_otri - 128, 9) + resize(s_otri - 128, 9);
+                v_o := shift_left(resize(s_otri - 128, 9), 1);   -- (a shift: router1 hangs on a self-add)
                 if v_o > 219 then s_osum <= to_unsigned(219, 8); else s_osum <= v_o(7 downto 0); end if;
             end if;
 
@@ -936,7 +937,7 @@ begin
                 if c_cn = '1' and n_flr = '1' then l_refl <= '1'; else l_refl <= '0'; end if;
                 v_sk := to_signed(70, 10) - signed(resize(n_av(8 downto 2), 10));
                 if v_sk < 10 then v_sk := to_signed(10, 10); end if;
-                if c_lend = '1' then l_sky <= resize(shift_right(unsigned(v_sk(7 downto 0)) + 224, 1), 8);
+                if c_lend = '1' then l_sky <= resize(shift_right(resize(unsigned(v_sk(7 downto 0)), 9) + 224, 1), 8);
                 else l_sky <= unsigned(v_sk(7 downto 0)); end if;
                 -- the end level (Light): the haze plus a glow band at the horizon, 16 - |y - horizon| / 8
                 v_g := to_signed(16, 10) - signed(resize(n_av(8 downto 3), 10));
@@ -968,6 +969,7 @@ begin
             if v_wc > signed(resize(c_wsv, 10)) then d_mx <= v_wc; else d_mx <= signed(resize(c_wsv, 10)); end if;
             d_wsu4 <= d_ws1 + 4; d_wsug4 <= d_ws1 + d_ws2 + 4;
             d_wsv4 <= d_mx + 4;  d_wsvg4 <= d_mx + d_ws2 + 4;
+            d_lnq32 <= signed(resize(c_lnq, 10)) + 32; d_lnq64 <= signed(resize(c_lnq, 10)) + 64;
 
             -- 2: |u| (one's complement); uu = u / 2 folded by Mirror; the cell key {face, U0, V0}
             if b_u(31) = '1' then v_au := not b_u; else v_au := b_u; end if;
@@ -1062,7 +1064,7 @@ begin
             else q9_lamp <= '0'; end if;
             v_szu := signed(resize(l_lu, 10)) - signed(resize(lv_nu(4) & "0000", 10));
             v_szv := signed(resize(l_lv, 10)) - 16 - signed(resize(lv_nv(4) & "0000", 10));
-            q9_szu <= v_szu; q9_szv <= v_szv;
+            if v_szu > v_szv then q9_ml <= v_szv; else q9_ml <= v_szu; end if;   -- the smaller side (shares vbit's compare)
             if v_szu > v_szv then q9_vbit <= l_fv(12 - to_integer(lv_nv(4)));
             else q9_vbit <= pq_fu(8)(12 - to_integer(lv_nu(4))); end if;
             q9_hl <= lv_h(4)(11 downto 4);
@@ -1079,13 +1081,13 @@ begin
             --     threshold; the camera
             if dl_9 = '1' then v_il := dl_il; else v_il := l_ilu; end if;
             q10_wlu <= f_win(q9_lou, v_il);
-            if q9_szu < q9_szv then v_szu := q9_szu; else v_szu := q9_szv; end if;
+            v_szu := q9_ml;
             if v_szu < 65 then q10_wb <= to_unsigned(8, 6);
             elsif v_szu < 81 then q10_wb <= to_unsigned(8, 6) + resize(unsigned(shift_right(v_szu - 65, 1)), 6);
             elsif v_szu < 97 then q10_wb <= to_unsigned(16, 6) + resize(unsigned(v_szu - 81), 6);
             else q10_wb <= to_unsigned(32, 6); end if;
-            q10_acore <= f_c15(v_szu - signed(resize(c_lnq, 10)) - 32);
-            q10_avent <= f_c15(v_szu - signed(resize(c_lnq, 10)) - 64);
+            q10_acore <= f_c15(v_szu - d_lnq32);
+            q10_avent <= f_c15(v_szu - d_lnq64);
             q10_alu <= q9_alu; q10_alv <= q9_alv; q10_glu <= q9_glu; q10_glv <= q9_glv;
             q10_an <= q9_an; q10_ap <= q9_ap;
             q10_strip <= q9_strip; q10_lamp <= q9_lamp; q10_in34 <= q9_in34; q10_in12 <= q9_in12; q10_ring <= q9_ring;
