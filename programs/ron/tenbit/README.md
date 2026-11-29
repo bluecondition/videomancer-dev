@@ -1,0 +1,23 @@
+# Tenbit (started 2026-11-25)
+
+Ten digital generators, each built on one thing only a computer can do to a video signal, pushed as far as the
+Videomancer's FPGA carries it at full HD pixel rate. K1 is an 8-way Mode selector, S7-S10 are four look flips
+that multiply, K6 is the camera strength, S11 the Source (Video / Osc), P12 the control a performer would ride.
+The brief and the acceptance bar are in [TENBIT.md](TENBIT.md).
+
+Flash from `out/rev_b/ron/tenbit/<name>.vmprog`; rebuild one with `./build_set.sh tenbit <name>`.
+
+## Index
+
+| # | Program | The machine | P12 headline | Status |
+|---|---------|-------------|--------------|--------|
+| 1 | dendrite | Julia set: z^2 + c iterated per pixel, drawn by orbit traps and binary decomposition. Filaments that morph as the constant moves | Morph | not built |
+| 2 | tomogram | A 3D fold fractal (the Menger sponge family) cut by a moving plane. Crystalline lace that opens and closes | Depth | not built |
+| 3 | hilbert | Space-filling curves from a digit-by-digit state machine. One endless line as a maze, colour running along it | Order | not built |
+| 4 | automaton | One-dimensional cellular automata, one generation per row, scrolling forever | Seeds | not built |
+| 5 | worldline | The wave equation stepped down the screen: pulses crossing and reflecting, the camera as the medium | Sources | not built |
+| 6 | crystallite | Nearest-point search (Voronoi): shards, cracks, facets; the camera as stained glass | Shatter | not built |
+| 7 | tesseract | Four-dimensional polytopes as HD vector wireframe, with parity-filled facets | 4D Turn | not built |
+| 8 | [poincare](poincare/) | Hyperbolic tilings by iterated reflection: tiles shrinking to infinity at the rim of the disc | Travel | v0.1.0 built 2026-11-26, router2 (HD Dual + SD HDMI seed 2, the rest seed 1), HD 77.5-83.6 MHz, 7,144 LC (93 %), 22 EBR; model = RTL (0 px: 720p, 1080p, 480i, 1080i, motion); 6 fold rounds; not flashed; HD HDMI placement in the pin-skew window (HSYNC +1.73 ns) |
+| 9 | encoder | Polar data rings: Gray code, counters, barcodes and verniers, every ring turning at its own rate | Density | not built |
+| 10 | greeble | Recursive hull panelling on a corridor in perspective: detail at six scales, lit by the camera | Detail | not built |
