@@ -126,7 +126,7 @@ interpolated).
 
 ## Status
 
-- **Pin-skew placement (orchestrator, after the build).** HD HDMI re-placed for the encoder pin skew: router2 seed 27 (HSYNC +2.23 ns, data <= -0.93 ns, 82.77 MHz); the builder's own placement was outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh dendrite router2 27 hd_hdmi. Screen data: .heirloom_work/rb_dendrite/skew/.
+- **Pin-skew placement (orchestrator, after the build).** HD HDMI: the builder's router2 s1 (HSYNC -0.48 ns, data <= -1.42) was outside the +1.0..+2.3 ns window; router1 + router2 seeds 1-40 gave 9 window placements. Installed **router1 seed 40** (HSYNC +1.76 ns, data <= -1.90 ns, 87.75 MHz: mid-window with the best data margin and timing; the auto-pick router2 s27 at +2.23 ns sat at the window's upper edge). HD Analog: router1 seed 4 (84.66 MHz; HDMI +0.28 / <= -0.82, analog -1.50 / <= -0.86) and HD Dual: router1 seed 4 (85.39 MHz; HDMI -1.15 / <= -1.54) replace the builder's router2 s1, whose skew the router1 screen cannot identify. A plain rebuild gives the builder's placements again: re-run .heirloom_work/skew_tools/install.sh dendrite router1 40 hd_hdmi, router1 4 hd_analog, router1 4 hd_dual. Ranking: .tenbit_work/skew/dendrite_rank.txt.
 
 - **v0.1.1 built 2026-11-29 with the default router2, all six configs on seed 1, not flashed.** Rebuild:
   `.kinetic_work/tools/build_queue.sh tenbit dendrite` -> `out/rev_b/ron/tenbit/dendrite.vmprog` (498,715 bytes).
