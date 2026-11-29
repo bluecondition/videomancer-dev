@@ -324,7 +324,7 @@ architecture encoder of program_top is
 
     -- CORDIC unit and interpolators
     signal q16   : unsigned(3 downto 0) := (others => '0');
-    signal cq_sh : unsigned(2 downto 0) := (others => '0');
+    signal cq_shx, cq_shy : unsigned(2 downto 0) := (others => '0');   -- the y >> sh (x update) / x >> sh selects
     signal cq_ai : unsigned(3 downto 0) := (others => '0');
     signal cq_ld, cq_x, cq_r, cq_y : std_logic := '0';
     signal cu_x, cu_y : signed(21 downto 0) := (others => '0');
@@ -672,6 +672,7 @@ begin
         variable v_mt : unsigned(4 downto 0);
         variable v_ll : signed(11 downto 0);
         variable v_dc : unsigned(6 downto 0);
+        variable v_lg10 : signed(9 downto 0);
     begin
         if rising_edge(clk) then
             rc_we <= '0';
@@ -851,7 +852,9 @@ begin
                             q_ll <= q_ll - signed(resize('1' & v_mt, 12));
                             rca_wd(31 downto 16) <= std_logic_vector(unsigned(rca_wd(31 downto 16)) + q_tw);
                         when 52 =>      -- + 16 (-shifts - 1) + m4 (wiring: not shifts, the four bits under the leading one)
-                            q_ll <= q_ll + signed(resize('1' & (not q_nc) & q_nv(20 downto 17), 12));
+                            -- (signed: the leading '1' is the sign of -shifts - 1, so the term sign-extends)
+                            v_lg10 := signed(unsigned'('1' & (not q_nc) & q_nv(20 downto 17)));
+                            q_ll <= q_ll + resize(v_lg10, 12);
                         when 63 =>      -- the ladder terms ; write ; next track
                             v_jj := q_j; if v_jj > 10 then v_jj := to_unsigned(10, 5); end if;
                             case to_integer(q_c) is
@@ -943,7 +946,8 @@ begin
         variable v_l : unsigned(7 downto 0);
         variable v_d : signed(12 downto 0);
         variable v_e : signed(12 downto 0);
-        variable v_x : signed(11 downto 0);
+        variable v_u10 : unsigned(9 downto 0);
+        variable v_u12 : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
             -- 1: sample
@@ -1000,10 +1004,13 @@ begin
             v_e  := signed(resize(s_h2, 13)) + shift_right(v_e, 3);
             s_h2 <= unsigned(v_e(11 downto 0));
             s_lx <= signed(resize(s_h2(11 downto 4), 10)) - signed(resize(z_mean, 10));
-            v_x := resize(shift_left(resize(s_lx, 12), 2), 12) + resize(s_lx, 12);
-            if v_x(11) = '0' and v_x(10 downto 8) /= "000" then s_cv <= to_signed(255, 10);
-            elsif v_x(11) = '1' and v_x(10 downto 8) /= "111" then s_cv <= to_signed(-256, 10);
-            else s_cv <= v_x(9 downto 0); end if;
+            -- x 5, clipped to -256 .. 255, in offset binary (u = lx + 512, 5 lx = 5u - 2560): no sign net on both
+            -- adder inputs (router1 hangs on a self-add)
+            v_u10 := unsigned(s_lx) xor "1000000000";
+            v_u12 := resize(v_u10, 12) + shift_left(resize(v_u10, 12), 2);
+            if v_u12 >= 2816 then s_cv <= to_signed(255, 10);
+            elsif v_u12 < 2304 then s_cv <= to_signed(-256, 10);
+            else s_cv <= signed(std_logic_vector(v_u12(9 downto 0) xor "1000000000")); end if;
         end if;
     end process p_src;
 
@@ -1024,7 +1031,8 @@ begin
     ---------------------------------------------------------------------------
     -- Polar: one CORDIC unit (vectoring, 14 iterations) at 1/16 of the pixel rate, on beam coordinates already in
     -- track units (Q.14, divided by the CORDIC gain: the radius comes out as the track coordinate before the hole).
-    -- q16 = the column of the stage-3 pixel mod 16; q16 = 0 loads the sample (right half-plane pre-rotation),
+    -- q16 = the column of the stage-3 pixel mod 16; q16 = 0 loads the sample (the left half-plane turned half a
+    -- turn by one's complement: -x - 1, -y - 1),
     -- 1 .. 8 are full iterations (shifts 0 .. 7; after two, x is 1.5 max + 0.5 min: the Polygon's octagonal
     -- radius; after eight, x is the radius), 9 rescales x >> 8 and freezes it, 10 .. 15 turn y only (shifts
     -- 0 .. 5 of the rescaled x = x8 >> 8 .. 13): every shifter has eight positions (three mux levels). 15 hands the
@@ -1051,15 +1059,17 @@ begin
                 elsif v_n = 9 then cq_r <= '1';
                 else cq_y <= '1'; end if;
             end if;
-            if v_n <= 8 then cq_sh <= resize(v_n - 1, 3); cq_ai <= v_n - 1;
-            else cq_sh <= resize(v_n - 10, 3); cq_ai <= v_n - 2; end if;
+            -- (three registers, each its own function so none merge: every select net drives one shifter)
+            if v_n <= 8 then cq_shx <= resize(v_n - 1, 3); else cq_shx <= "000"; end if;
+            if v_n <= 8 then cq_shy <= resize(v_n - 1, 3); else cq_shy <= resize(v_n - 10, 3); end if;
+            if v_n = 0 then cq_ai <= "0000"; elsif v_n <= 8 then cq_ai <= v_n - 1; else cq_ai <= v_n - 2; end if;
             v_x := cu_x; v_y := cu_y;
-            v_xs := shift_right(v_x, to_integer(cq_sh)); v_ys := shift_right(v_y, to_integer(cq_sh));
+            v_xs := shift_right(v_x, to_integer(cq_shy)); v_ys := shift_right(v_y, to_integer(cq_shx));
             -- x: the iteration (the sum through one mux), the load, the rescale, else hold
             if cq_x = '1' then
                 if v_y(21) = '0' then cu_x <= v_x + v_ys; else cu_x <= v_x - v_ys; end if;
             elsif cq_ld = '1' then
-                if b_x(29) = '1' then cu_x <= -b_x(29 downto 8); else cu_x <= b_x(29 downto 8); end if;
+                cu_x <= b_x(29 downto 8) xor (21 downto 0 => b_x(29));     -- (left half-plane: one's complement)
             elsif cq_r = '1' then
                 cu_x <= shift_right(v_x, 8);
             end if;
@@ -1071,8 +1081,8 @@ begin
                     cu_y <= v_y + v_xs; cu_z <= cu_z - to_unsigned(C_ATN(to_integer(cq_ai)), 16);
                 end if;
             elsif cq_ld = '1' then
-                if b_x(29) = '1' then cu_y <= -l_y(29 downto 8); cu_z <= to_unsigned(32768, 16);
-                else cu_y <= l_y(29 downto 8); cu_z <= (others => '0'); end if;
+                cu_y <= l_y(29 downto 8) xor (21 downto 0 => b_x(29));
+                if b_x(29) = '1' then cu_z <= to_unsigned(32768, 16); else cu_z <= (others => '0'); end if;
             end if;
             -- the radius sample: Polygon after two iterations, Circle after eight (before the rescale)
             if (q16 = 3 and c_poly = '1') or (q16 = 9 and c_poly = '0') then pg_x <= cu_x; end if;
@@ -1121,6 +1131,8 @@ begin
         variable v_e   : unsigned(11 downto 0);
         variable v_hw  : signed(12 downto 0);
         variable v_dd  : signed(10 downto 0);
+        variable v_u11 : unsigned(10 downto 0);
+        variable v_u13 : unsigned(12 downto 0);
         variable v_ua, v_ur, v_cv, v_ub : unsigned(4 downto 0);
         variable v_fd  : signed(6 downto 0);
         variable v_fs  : signed(8 downto 0);
@@ -1167,8 +1179,11 @@ begin
             pl_sl(40) <= v_sl(13 downto 8);
             for k in 41 to 44 loop pl_sl(k) <= pl_sl(k - 1); end loop;
             -- 41, 42: radial: p = d (1 + mantissa), the shift by e - 6
-            v_pa := resize(p40_dr, 13);
-            if p40_lw(3) = '1' then v_pa := v_pa + shift_right(resize(p40_dr, 13), 1); end if;
+            -- (x 1.5 = floor(3u / 2) - 1536 with u = d + 1024: offset binary, no self-add for router1)
+            v_u11 := unsigned(p40_dr) xor "10000000000";
+            v_u13 := resize(v_u11, 13) + shift_left(resize(v_u11, 13), 1);
+            if p40_lw(3) = '1' then v_pa := signed(resize(v_u13(12 downto 1), 13)) - to_signed(1536, 13);
+            else v_pa := resize(p40_dr, 13); end if;
             p41_pr <= v_pa;
             p41_ew <= p40_lw(9 downto 4);
             p42_dr <= f_ashift(p41_pr, p41_ew);      -- (the gap, 1.6 px, comes off at stage 52)
@@ -1304,8 +1319,10 @@ begin
             if p50_dd(12 downto 10) = "000" or p50_dd(12 downto 10) = "111" then v_dd := p50_dd(10 downto 0);
             elsif p50_dd(12) = '0' then v_dd := to_signed(1023, 11);
             else v_dd := to_signed(-1024, 11); end if;
-            v_pa := resize(v_dd, 13);
-            if v_l(3) = '1' then v_pa := v_pa + shift_right(resize(v_dd, 13), 1); end if;
+            v_u11 := unsigned(v_dd) xor "10000000000";
+            v_u13 := resize(v_u11, 13) + shift_left(resize(v_u11, 13), 1);
+            if v_l(3) = '1' then v_pa := signed(resize(v_u13(12 downto 1), 13)) - to_signed(1536, 13);
+            else v_pa := resize(v_dd, 13); end if;
             p51_pa <= v_pa;
             p51_e <= v_l(9 downto 4);
             v_l := v_l - 10;

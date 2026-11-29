@@ -9,7 +9,8 @@ Package contents:
   C_EN_PAL   512 x 32   palettes {Y, U, V, 00}: palette (0 Platter, 1 Print) x 256 + ink (0..15, 15 = white /
                         the spot) x 16 + coverage (0..15): ground + coverage / 15 x (ink - ground)
   C_EN_F     512 x 16   per track (word 64 m + t, m = the K1 position, t = 0 .. 59): [15:14] width class (0.5 / 1 / 1.5),
-                        [13:0] the segment count at K2 = 1 (Q12.2), from the Mode's count law
+                        [13:12] count source (own / base / base's next ladder step / base / 4), [11:0] the segment
+                        count at K2 = 1 (Q11.1, snapped to the ladder 2^j +- 2^k)
   C_EN_A     512 x 8    per track: [7] rotation sign, [6:4] turns per 60 s, [3:0] code bits
   C_EN_K5    512 x 16   per K5 step: the beam scale and the hub hole offset, per unit of S
   C_EN_MAP   1024 x 16  per Mode: the radius in half units -> track, width class, half-unit (the track widths)
