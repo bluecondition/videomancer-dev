@@ -12,7 +12,7 @@ author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Fractal", "Organic", "Render"]
 program_type = "processing"
-description = "The Julia set live at pixel rate: luminous orbit-trap filaments, binary cells and bands; c morphs along the Mandelbrot edge."
+description = "The Julia set iterated live every frame: orbit-trap filaments, binary cells and bands; c morphs along the Mandelbrot edge."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
