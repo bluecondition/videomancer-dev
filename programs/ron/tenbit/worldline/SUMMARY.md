@@ -100,7 +100,7 @@ shell's drifting 640 x 540 virtual-px triangle lattice into the same path; its c
 
 ## Status
 
-- **Pin-skew placement (orchestrator, after the build).** HD HDMI pin-skew screen: NO placement in the +1.0..+2.3 ns window was found (NONE router1 s1 hs -0.98 data -0.25); the builder's placement is shipped. See .tenbit_work/skew/worldline_rank.txt.
+- **Pin-skew placement (orchestrator, after the build).** HD HDMI: the builder's router1 s1 (HSYNC -0.98 ns, data <= -0.25) was outside the +1.0..+2.3 ns window, and so were all 78 placements of router1 + router2 seeds 1-40. Extended to seeds 41-160 (310 routed, 190 timing-clean): ONE window placement, router2 seed 66 (HSYNC +1.07 ns, data <= -0.67 ns, 77.91 MHz), at the window's lower edge, installed. HD Analog: router1 seed 8 (80.78 MHz, HDMI -1.68 / <= -0.75, analog -1.41 / <= -2.53) replaces s1 (75.13 MHz, data <= -0.52). HD Dual: router1 seed 13 (83.37 MHz, -2.06 / <= -0.66) replaces s1 (76.37 MHz, data <= +0.13). A plain rebuild gives the builder's placements again: re-run .heirloom_work/skew_tools/install.sh worldline router2 66 hd_hdmi, router1 8 hd_analog, router1 13 hd_dual. Screen data: .heirloom_work/rb_worldline/skew/, ranking .tenbit_work/skew/worldline_rank2.txt.
 
 v0.1.0 built 2026-11-26, not flashed. All six configs closed on router1, seed 1 (NEXTPNR_ROUTER="--router router1":
 router2 missed HD Analog on five seeds of an earlier netlist; dupin: no duplicate-input carries). Post-route Fmax (the
