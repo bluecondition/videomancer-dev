@@ -153,6 +153,7 @@ the height). Differences, plainly:
 ## Status
 
 - **Pin-skew placement (orchestrator, after the build).** HD HDMI re-placed for the encoder pin skew: router1 seed 26 (HSYNC +1.73 ns, data <= -1.30 ns, 84.41 MHz); the builder's own placement was outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh crystallite router1 26 hd_hdmi. Screen data: .heirloom_work/rb_crystallite/skew/.
+- **Higher-margin HD Analog / HD Dual placements (orchestrator, after the build).** The builder's router2 seed 1 closed HD Analog at 76.06 MHz and HD Dual at 74.35 MHz (0.1 MHz margin). From the pin-skew screen, installed HD Dual = router1 seed 2 (93.74 MHz, HDMI HSYNC -1.43 ns, data <= -0.87 ns) and HD Analog = router1 seed 3 (83.18 MHz, -0.98 / <= -1.23 ns). A plain rebuild gives the builder's placements again: re-run .heirloom_work/skew_tools/install.sh crystallite router1 2 hd_dual and ... router1 3 hd_analog (and router1 26 hd_hdmi).
 - **Build** (`./build_set.sh tenbit crystallite`, through `.kinetic_work/tools/build_queue.sh`, router2,
   MAKE_TIMEOUT 900, 2026-11-29). The Fmax figures are the builder's, taken from the LAST post-route
   "Max frequency" line, and its pass test requires that line to pass:
