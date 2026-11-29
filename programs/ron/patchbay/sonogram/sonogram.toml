@@ -1,0 +1,152 @@
+# Sonogram - Patchbay, 2026-11-29 (v0.1.0).  A scrolling spectrogram of an invented melody: a shift-register
+# sequencer through a slew limiter into a VCO, window comparators on its harmonics, drum noise, a heat colouriser,
+# and the camera painted in as spectral energy.  See sonogram.vhd, sonogram.py and SUMMARY.md.
+
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.sonogram"
+program_name = "Sonogram"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Analysis", "Signal", "Color"]
+program_type = "processing"
+description = "Scrolling heat spectrogram of a mutating melody: gliding harmonic stacks, drum smears, the camera hidden in it."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Tempo"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 690
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Pitch"
+control_mode = "linear"
+display_min_value = -12
+display_max_value = 12
+initial_value = 512
+display_float_digits = 0
+suffix_label = "st"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Harmonics"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 560
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Vibrato"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 420
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Colour"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Scale"
+value_labels = ["Log", "Linear"]
+initial_value_label = "Log"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Voice"
+value_labels = ["Single", "Chord"]
+initial_value_label = "Single"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Drums"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Look"
+value_labels = ["Heat", "Lines"]
+initial_value_label = "Heat"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Glide"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 420
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Melody"
+
+[[preset]]
+name = "Birdsong"
+rotary_potentiometer_4 = 560
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Organ Chords"
+rotary_potentiometer_3 = 820
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+linear_potentiometer_12 = 600
+
+[[preset]]
+name = "Spectral Lines"
+rotary_potentiometer_3 = 900
+toggle_switch_10 = 1
+linear_potentiometer_12 = 300
+
+[[preset]]
+name = "Linear Comb"
+rotary_potentiometer_2 = 380
+rotary_potentiometer_4 = 250
+toggle_switch_7 = 1
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Frozen Ice"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_5 = 80
+toggle_switch_8 = 1
+linear_potentiometer_12 = 800

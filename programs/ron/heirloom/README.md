@@ -152,6 +152,7 @@ are listed below; rebuild those with `NEXTPNR_ROUTER="--router router1"` and/or 
 | duci.jpg (collage) | [radiant](radiant/) | pink paper rays burst from a dark halo behind a bust with a flag lens and a cup of coffee on his head | v0.6.2 phase 2 (diag merged 2026-11-19, Ron prefers the diag); not flashed at v0.6.2 |
 | selfie.jpg (collage) | [triplicate](triplicate/) | the picture photocopied in red, green and blue, cascading over a wall of prints | v0.6.3 2026-11-21: GHDL integer-minus-signed fix (see SUMMARY); v0.6.2 phase 2 (diag merged 2026-11-19, Ron prefers the diag); not flashed at v0.6.2 |
 | tezcatlipoca.jpg (collage) | [cutout](cutout/) | a collage head of torn magazine scraps on a yellow ground | v0.6.0 phase 2 (K2 Crops, per-scrap drift, S8 Inks swap, S10 camera mirror), built 2026-11-01, ROUTER1, HD seeds pin-skew screened, 98% LC, 27 EBR; not flashed |
+| (Mandala effect) | [monodala](monodala/) | Mandala's topographic contour lines on their own: concentric rings over the whole screen, bent by the video, in an accent colour over one solid ground colour (from Ron's hand-dialled Mandala Diag look, Red at -100) | v0.2.0 built 2026-11-04 (no face: CORDIC rings; K1 Hue, K2 Accent, K6 Level, S7 Spectrum, S9 Video ground, S10 Centres), router2 6/6 seed 1; 80 % LC, 14 EBR; not flashed |
 
 ## From the video clips (phase 3, started 2026-11-04)
 

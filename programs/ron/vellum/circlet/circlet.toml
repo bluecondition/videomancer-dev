@@ -1,0 +1,145 @@
+# Circlet - Vellum (v0.1.0, 2026-11-29).  Circles in circles: k equal circles inside a circle, each holding
+# k more, down to dust, on an endless zoom into one child.  Luma only.  See circlet.vhd, circlet.py, SUMMARY.md.
+
+[program]
+processing_delay_clks = 16
+program_id = "com.czartroniks.circlet"
+program_name = "Circlet"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Optics", "Illusion"]
+program_type = "processing"
+description = "Circles in circles: k tangent discs in every disc, down to dust, on an endless spiralling zoom."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "X"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Y"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Scale"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 300
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Children"
+value_labels = ["2", "3", "4", "5", "6"]
+initial_value_label = "3"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Drift"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 680
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Gaps"
+value_labels = ["Open", "Filled"]
+initial_value_label = "Open"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Tone"
+value_labels = ["Grey", "Ink"]
+initial_value_label = "Grey"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Weight"
+value_labels = ["Bold", "Fine"]
+initial_value_label = "Bold"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Spin"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 660
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Circlet"
+
+[[preset]]
+name = "Hex Flower"
+rotary_potentiometer_3 = 200
+rotary_potentiometer_4 = 922
+toggle_switch_8 = 1
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Whirlpool"
+rotary_potentiometer_5 = 800
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Ink Lace"
+rotary_potentiometer_4 = 512
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Bubbles"
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+linear_potentiometer_12 = 300
+
+[[preset]]
+name = "Chain"
+rotary_potentiometer_3 = 500
+rotary_potentiometer_4 = 102
+linear_potentiometer_12 = 900

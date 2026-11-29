@@ -1,0 +1,154 @@
+# Dendrite - Tenbit 1, 2026-11-26 (v0.1.1).  The Julia set, live: z -> z^2 + c iterated per sample in an unrolled
+# pipeline (3 units x 2 passes), drawn from orbit statistics: axis traps, binary decomposition, escape bands.
+# See dendrite.vhd, dendrite.py and SUMMARY.md.
+
+[program]
+processing_delay_clks = 32
+program_id = "com.czartroniks.dendrite"
+program_name = "Dendrite"
+program_version = "0.1.1"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Fractal", "Organic", "Render"]
+program_type = "processing"
+description = "The Julia set live at pixel rate: luminous orbit-trap filaments, binary cells and bands; c morphs along the Mandelbrot edge."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Mode"
+value_labels = ["Stalks", "Cells", "Lace", "Bands", "Rays", "Bubbles", "Biomorph", "Glass"]
+initial_value_label = "Stalks"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Real"
+control_mode = "linear"
+display_min_value = -30
+display_max_value = 30
+initial_value = 512
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Imag"
+control_mode = "linear"
+display_min_value = -30
+display_max_value = 30
+initial_value = 512
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Zoom"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 160
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Weight"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 420
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Map"
+value_labels = ["Julia", "Ship"]
+initial_value_label = "Julia"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Plane"
+value_labels = ["Julia", "Mandelbrot"]
+initial_value_label = "Julia"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Conjugate"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Palette"
+value_labels = ["Phosphor", "Enamel"]
+initial_value_label = "Phosphor"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Morph"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 700
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Dendrite"
+
+[[preset]]
+name = "Rabbit Lace"
+rotary_potentiometer_1 = 320
+linear_potentiometer_12 = 370
+
+[[preset]]
+name = "Enamel Cells"
+rotary_potentiometer_1 = 192
+toggle_switch_10 = 1
+linear_potentiometer_12 = 600
+
+[[preset]]
+name = "Lightning"
+rotary_potentiometer_5 = 300
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Ship Web"
+toggle_switch_7 = 1
+
+[[preset]]
+name = "Mandelbrot"
+rotary_potentiometer_1 = 448
+toggle_switch_8 = 1
+linear_potentiometer_12 = 450
+
+[[preset]]
+name = "Tricorn Glass"
+rotary_potentiometer_1 = 960
+toggle_switch_9 = 1
+linear_potentiometer_12 = 300
+
+[[preset]]
+name = "Enamel Bubbles"
+rotary_potentiometer_1 = 704
+toggle_switch_10 = 1
+linear_potentiometer_12 = 760

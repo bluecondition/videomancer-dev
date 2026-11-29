@@ -1,0 +1,159 @@
+# Greeble - Tenbit, 2026-11-26 (v0.1.0).  A flight through an endless panelled megastructure in true perspective:
+# a floor and a ceiling with per-line depth (reciprocal ROM once per line), a four-level hashed k-d subdivision with
+# anti-aliased seams, lit bevels and lights, each level fading to its mean below three pixels.  See greeble.vhd.
+
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.greeble"
+program_name = "Greeble"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Render", "Pattern", "Optics"]
+program_type = "processing"
+description = "Flight through a panelled megastructure in true perspective: hashed subdivision, seams, bevels, lights."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Mode"
+value_labels = ["Vault", "Deck", "Canopy", "Strakes", "Blocks", "Girders", "Wall", "Shaft"]
+initial_value_label = "Strakes"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Travel"
+control_mode = "linear"
+display_min_value = -4
+display_max_value = 4
+initial_value = 512
+display_float_digits = 1
+suffix_label = "pnl"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Lens"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Steer"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Lights"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 420
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Surface"
+value_labels = ["Plate", "Wire"]
+initial_value_label = "Plate"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Symmetry"
+value_labels = ["Free", "Mirror"]
+initial_value_label = "Free"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "End"
+value_labels = ["Dark", "Light"]
+initial_value_label = "Light"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Palette"
+value_labels = ["Hull", "Reactor"]
+initial_value_label = "Hull"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Detail"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 870
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Greeble"
+
+[[preset]]
+name = "Vault"
+rotary_potentiometer_1 = 64
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Deck Night"
+rotary_potentiometer_1 = 192
+rotary_potentiometer_5 = 700
+toggle_switch_9 = 0
+
+[[preset]]
+name = "Red Canopy"
+rotary_potentiometer_1 = 320
+rotary_potentiometer_4 = 380
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Neon Blocks"
+rotary_potentiometer_1 = 576
+rotary_potentiometer_3 = 760
+toggle_switch_7 = 1
+
+[[preset]]
+name = "Girders"
+rotary_potentiometer_1 = 704
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+
+[[preset]]
+name = "Facade"
+rotary_potentiometer_1 = 832
+rotary_potentiometer_5 = 900
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Reverse Shaft"
+rotary_potentiometer_1 = 960
+rotary_potentiometer_5 = 860
+toggle_switch_7 = 1
+toggle_switch_10 = 1
+linear_potentiometer_12 = 1023

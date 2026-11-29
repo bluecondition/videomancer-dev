@@ -896,3 +896,21 @@ Morphogen v0.1.0: catalogue combo (2026-10-21) -- reaction-diffusion driven by t
 - P12 Bloom    sparse beads on the strongest edges .. the picture encrusted (seed threshold, feed boost, rain density); glided
 
 1-D Gray-Scott across each line on virtual-width cells, two time steps per line (dt 1 / 1.5 / 2 by mode).  Single-bank 1024 x 32 state RAM (old state of cell k+2 read at cell k, new written ~9 cells later; cells 0 / 1 primed from the input avid edge); one 7-stage update pipe shared by slot A (cell k-2, old state + seeds -> 256-entry hand-off RAM) and slot B (cell k-9 from the hand-off).  8-bit reaction operands, shift-pair diffusion and drift.  Second RAM keeps each cell's luma and the previous line's v (vertical seed edge, vertical shading slope).  Display = previous line's state interpolated across the cell.  Picture in a 256-word EBR ring; generated chroma swaps U/V on off-parity lines; luma [1 2 1] + chroma [1 2 2 2 2 2 2 2 1]/16 + luma x 13/16.  Latency 24 clocks, all modes, blanking-gated.
+
+## lenticular
+Lenticular v0.1.0: catalogue combo (2026-10-27) -- depth-from-luma parallax (two combos) + masking (every masking combo was removed) through a lenticular lens array (lens distortion, one combo).  The picture becomes N parallax views interleaved behind ridges like a 3-D postcard; P12 tilts the card.  See lenticular/SUMMARY.md (includes the lesser-used cross-reference).
+
+- K1  Pitch    lenticule width 4 .. 48 px (1080-line canvas)
+- K2  Views    2 .. 8 interleaved views
+- K3  Sheen    ridge shading, flat .. glossy cylinders with dark grooves
+- K4  Depth    parallax: near things travel up to 48 px across the views
+- K5  Spread   lens crosstalk: one view per ridge .. the raw interleave
+- K6  Card     3D / Flip (odd views negative) / Holo (holographic rainbow) / Pop (odd views posterized)
+- S7  Near     Light / Dark tones pop forward
+- S8  Wobble   the card rocks by itself (wigglegram)
+- S9  Slant    Vertical / Diagonal lenticules
+- S10 Bands    the viewing angle changes across the card (view zones)
+- S11 Ghost    neighbouring views bleed through at the transitions
+- P12 Tilt     the viewing angle, sweeping all the views; glided
+
+Ridge phase = Q12 DDA (+ per-line Slant offset); view = int(tilt + wobble + band DDA + spread x phase) mod N (two compare-subtract stages).  Depth = 16-px luma box IIR'd down each column (2048 x 8 RAM).  Shift = view x Depth/(N-1) x depth, one-sided (past only) from a 256-word picture ring; a second ring serves the neighbouring view for Ghost.  Card transform, ghost blend, cosine sheen.  Holo chroma swaps U/V on off-parity lines.  Luma [1 2 1] + chroma [1 2 2 2 2 2 2 2 1]/16 + luma x 13/16.  Latency 24 clocks, all modes, blanking-gated.

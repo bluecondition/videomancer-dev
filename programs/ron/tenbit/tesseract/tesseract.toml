@@ -1,0 +1,237 @@
+# Tesseract - Tenbit, 2026-11-26 (v0.1.0).  Four-dimensional polytopes as crisp HD wireframe: a per-field 4x4
+# rotation (X-W by P12, Y-Z by K2, two slow autonomous turns), 4D perspective, edge records, and bishop's
+# active-edge-list rasteriser with a seam-free two-class parity fill.  See tesseract.vhd, tesseract.py, SUMMARY.txt.
+
+[program]
+processing_delay_clks = 8
+program_id = "com.czartroniks.tesseract"
+program_name = "Tesseract"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Shape", "Render", "Grid"]
+program_type = "processing"
+description = "4-D polytopes as crisp wireframe turning through W: P12 turns X-W, K1 picks the solid, S7 fills the cells as glass."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# --- Rotary Potentiometers (K1-K6) ---
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Solid"
+value_labels = ["Tesseract", "5-Cell", "16-Cell", "24-Cell", "Duo 3x8", "Duo 6x6", "Torus", "Nested"]
+initial_value_label = "Tesseract"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Tumble"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 360
+initial_value = 150
+display_float_digits = 0
+suffix_label = "deg"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Depth"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 800
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Size"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 620
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Line"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 340
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+suffix_label = "%"
+
+# --- Toggle Switches (7-11) ---
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Render"
+value_labels = ["Wire", "Glass"]
+initial_value_label = "Glass"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Cue"
+value_labels = ["Flat", "Depth"]
+initial_value_label = "Depth"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Twin"
+value_labels = ["Single", "Mirror"]
+initial_value_label = "Single"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Palette"
+value_labels = ["Vector", "Blueprint"]
+initial_value_label = "Vector"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# --- Linear Potentiometer (Slider) ---
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "4D Turn"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 360
+initial_value = 300
+display_float_digits = 0
+suffix_label = "deg"
+
+# --- Presets ---
+
+[[preset]]
+name = "Hypercube"
+rotary_potentiometer_1   = 64    # Tesseract
+rotary_potentiometer_2   = 150
+rotary_potentiometer_3   = 800
+rotary_potentiometer_4   = 620
+rotary_potentiometer_5   = 340
+rotary_potentiometer_6   = 1023
+toggle_switch_7          = 1     # Glass
+toggle_switch_8          = 1     # Depth
+toggle_switch_9          = 0
+toggle_switch_10         = 0
+toggle_switch_11         = 0
+linear_potentiometer_12  = 300
+
+[[preset]]
+name = "Inside Out"
+rotary_potentiometer_1   = 64    # Tesseract
+rotary_potentiometer_2   = 90
+rotary_potentiometer_3   = 1000
+rotary_potentiometer_4   = 600
+rotary_potentiometer_5   = 300
+rotary_potentiometer_6   = 700
+toggle_switch_7          = 0     # Wire
+toggle_switch_8          = 1
+toggle_switch_9          = 0
+toggle_switch_10         = 0
+toggle_switch_11         = 0
+linear_potentiometer_12  = 512
+
+[[preset]]
+name = "Clifford Torus"
+rotary_potentiometer_1   = 832   # Torus
+rotary_potentiometer_2   = 200
+rotary_potentiometer_3   = 700
+rotary_potentiometer_4   = 560
+rotary_potentiometer_5   = 200
+rotary_potentiometer_6   = 600
+toggle_switch_7          = 0     # Wire
+toggle_switch_8          = 1
+toggle_switch_9          = 0
+toggle_switch_10         = 0
+toggle_switch_11         = 0
+linear_potentiometer_12  = 380
+
+[[preset]]
+name = "24-Cell Glass"
+rotary_potentiometer_1   = 448   # 24-Cell
+rotary_potentiometer_2   = 300
+rotary_potentiometer_3   = 760
+rotary_potentiometer_4   = 520
+rotary_potentiometer_5   = 260
+rotary_potentiometer_6   = 1023
+toggle_switch_7          = 1     # Glass
+toggle_switch_8          = 1
+toggle_switch_9          = 0
+toggle_switch_10         = 0
+toggle_switch_11         = 0
+linear_potentiometer_12  = 200
+
+[[preset]]
+name = "Blueprint"
+rotary_potentiometer_1   = 64    # Tesseract
+rotary_potentiometer_2   = 420
+rotary_potentiometer_3   = 600
+rotary_potentiometer_4   = 520
+rotary_potentiometer_5   = 300
+rotary_potentiometer_6   = 500
+toggle_switch_7          = 1     # Glass
+toggle_switch_8          = 0     # Flat
+toggle_switch_9          = 0
+toggle_switch_10         = 1     # Blueprint
+toggle_switch_11         = 0
+linear_potentiometer_12  = 700
+
+[[preset]]
+name = "Twin Duoprism"
+rotary_potentiometer_1   = 704   # Duo 6x6
+rotary_potentiometer_2   = 250
+rotary_potentiometer_3   = 820
+rotary_potentiometer_4   = 480
+rotary_potentiometer_5   = 300
+rotary_potentiometer_6   = 800
+toggle_switch_7          = 1     # Glass
+toggle_switch_8          = 1
+toggle_switch_9          = 1     # Mirror
+toggle_switch_10         = 0
+toggle_switch_11         = 0
+linear_potentiometer_12  = 450
+
+[[preset]]
+name = "Bold Simplex"
+rotary_potentiometer_1   = 192   # 5-Cell
+rotary_potentiometer_2   = 520
+rotary_potentiometer_3   = 900
+rotary_potentiometer_4   = 600
+rotary_potentiometer_5   = 1023
+rotary_potentiometer_6   = 900
+toggle_switch_7          = 1     # Glass
+toggle_switch_8          = 1
+toggle_switch_9          = 0
+toggle_switch_10         = 0
+toggle_switch_11         = 0
+linear_potentiometer_12  = 600
+
+[[preset]]
+name = "Nested Jewel"
+rotary_potentiometer_1   = 960   # Nested
+rotary_potentiometer_2   = 650
+rotary_potentiometer_3   = 850
+rotary_potentiometer_4   = 330
+rotary_potentiometer_5   = 400
+rotary_potentiometer_6   = 1023
+toggle_switch_7          = 1     # Glass
+toggle_switch_8          = 1
+toggle_switch_9          = 0
+toggle_switch_10         = 1     # Blueprint
+toggle_switch_11         = 1     # Osc
+linear_potentiometer_12  = 512
