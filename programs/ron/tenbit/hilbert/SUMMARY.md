@@ -87,7 +87,7 @@ faster at 720p and 2x at SD than at HD. Interlace is detected from the timing ID
 
 ## Status
 
-- **Pin-skew placement (orchestrator, after the build).** HD HDMI re-placed for the encoder pin skew: router2 seed 27 (HSYNC +1.96 ns, data <= -0.89 ns, 76.21 MHz); the builder's router2 seed 1 was outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh hilbert router2 27 hd_hdmi. Screen data: .heirloom_work/rb_hilbert/skew/.
+- **Pin-skew placement (orchestrator, after the build).** HD HDMI re-placed for the encoder pin skew: router2 seed 26 (HSYNC +1.95 ns, data <= -0.97 ns, 85.32 MHz; chosen over seed 27 at +1.96 ns, which closed at only 76.21 MHz); the builder's router2 seed 1 was outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh hilbert router2 26 hd_hdmi. Screen data: .heirloom_work/rb_hilbert/skew/.
 
 v0.1.1 built 2026-11-28, not flashed. All six configs closed on router1, seed 1 (on v0.1.0 router2 stalled on SD Analog
 for seeds 1 and 2, 900 s each, so the build uses NEXTPNR_ROUTER="--router router1"; dupin: no duplicate-input carries). Post-route
