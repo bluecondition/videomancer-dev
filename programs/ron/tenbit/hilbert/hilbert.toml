@@ -1,0 +1,161 @@
+# Hilbert - Tenbit 3, 2026-11-26 (v0.1.1).  Space-filling curves from a digit-by-digit transducer: one endless line
+# folded into a labyrinth, drawn with one-pixel anti-aliasing, colour running along it.  See hilbert.vhd, hilbert.py.
+
+[program]
+processing_delay_clks = 27
+program_id = "com.czartroniks.hilbert"
+program_name = "Hilbert"
+program_version = "0.1.1"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Fractal", "Pattern", "Color"]
+program_type = "processing"
+description = "Space-filling curves from a digit-by-digit state machine: one endless line as a maze, colour running along it."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Mode"
+value_labels = ["Hilbert", "Moore", "Meander", "Spiral", "Key", "Weave", "Snake", "Fret"]
+initial_value_label = "Hilbert"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Weight"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 380
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Corner"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 0
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Lean"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Flow"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 230
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Draw"
+value_labels = ["Line", "Wall"]
+initial_value_label = "Line"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Depth"
+value_labels = ["Uniform", "Adaptive"]
+initial_value_label = "Uniform"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Fill"
+value_labels = ["Stroke", "Cell"]
+initial_value_label = "Stroke"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Palette"
+value_labels = ["Spectrum", "Duotone"]
+initial_value_label = "Spectrum"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Order"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 680
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Hilbert"
+
+[[preset]]
+name = "Meander Tube"
+rotary_potentiometer_1 = 320
+rotary_potentiometer_2 = 520
+rotary_potentiometer_3 = 1023
+linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Spiral Maze"
+rotary_potentiometer_1 = 448
+toggle_switch_7 = 1
+linear_potentiometer_12 = 720
+
+[[preset]]
+name = "Key Mosaic"
+rotary_potentiometer_1 = 576
+toggle_switch_9 = 1
+rotary_potentiometer_5 = 420
+
+[[preset]]
+name = "Moore Ink"
+rotary_potentiometer_1 = 192
+toggle_switch_10 = 1
+rotary_potentiometer_3 = 380
+
+[[preset]]
+name = "Quadtree"
+toggle_switch_8 = 1
+rotary_potentiometer_5 = 520
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Leaning Fret"
+rotary_potentiometer_1 = 960
+rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 300
+linear_potentiometer_12 = 560
+
+[[preset]]
+name = "Raster Weave"
+rotary_potentiometer_1 = 832
+rotary_potentiometer_5 = 700
+toggle_switch_10 = 1
+linear_potentiometer_12 = 500
