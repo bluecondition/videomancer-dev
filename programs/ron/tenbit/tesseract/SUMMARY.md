@@ -102,7 +102,7 @@ Twin Duoprism, Bold Simplex and Nested Jewel.
 
 ## Status
 
-- **Pin-skew placement (orchestrator, after the build).** HD HDMI pin-skew screen: NO placement in the +1.0..+2.3 ns window was found (NONE router1 s1 hs +0.73 data -0.84); the builder's placement is shipped. See .tenbit_work/skew/tesseract_rank.txt.
+- **Pin-skew placement (orchestrator, after the build).** HD HDMI: NO placement inside the +1.0..+2.3 ns window with data <= -0.6 exists in router1 seeds 1-200 + router2 seeds 1-40 (239 routed, 191 timing-clean; router2 closes only 42-66 MHz here). The builder's router1 s1 (HSYNC +0.73 ns, data <= -0.84, 79.16 MHz) sits in the |hs| < ~0.7 danger zone where wildfire v0.1.4 showed horizontal lines on hardware, so **router1 seed 70** is installed: HSYNC +1.27 ns (in the window), data <= -0.42 ns (0.18 short of -0.6: the bauhaus / tartan trade, HSYNC weighted over data as the hardware record suggests), 80.66 MHz. Spare = the builder's router1 s1. HD Analog: router1 seed 15 (83.06 MHz; HDMI -1.37 / <= -1.59, analog -1.16 / <= -2.06) replaces s1 (data <= -0.27). HD Dual router1 s1 (-2.24 / <= -1.49) kept. A plain rebuild gives the builder's placements again: re-run .heirloom_work/skew_tools/install.sh tesseract router1 70 hd_hdmi and router1 15 hd_analog. If HD HDMI shows thin lines, try s1. Ranking: .tenbit_work/skew/tesseract_rank2.txt.
 - Built 2026-11-29 with router1: `NEXTPNR_ROUTER="--router router1" ./build_set.sh tenbit tesseract` (via
   build_queue.sh). **All six configs passed on seed 1.**
 - Post-route Fmax: HD Analog 80.68, HD HDMI 79.16, HD Dual 83.01, SD Analog 78.12, SD HDMI 80.77, SD Dual 78.64 MHz.
