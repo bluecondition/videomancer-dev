@@ -202,7 +202,8 @@ architecture orbital of program_top is
     signal s_lb_q  : std_logic_vector(15 downto 0) := x"0000";
     signal s_wcol  : unsigned(10 downto 0) := (others => '0');
     signal s_lin   : unsigned(7 downto 0) := (others => '0');
-    signal s_lav, s_f1, s_f2 : std_logic := '0';
+    signal s_lav, s_lav2, s_f1, s_f2 : std_logic := '0';
+    signal s_hc    : unsigned(4 downto 0) := (others => '0');
     signal s_lc    : unsigned(2 downto 0) := (others => '0');
     signal s_lcell, s_fcell, s_wcell : unsigned(7 downto 0) := (others => '0');
     signal s_acc, s_sum8 : unsigned(10 downto 0) := (others => '0');
@@ -283,6 +284,9 @@ architecture orbital of program_top is
     signal mu_neg : std_logic := '0';
     signal mu_k   : unsigned(3 downto 0) := (others => '0');
     signal mu_busy : std_logic := '0';
+    signal mu_ld, w_wt : std_logic := '0';
+    signal mu_ra  : signed(12 downto 0) := (others => '0');
+    signal mu_rb  : signed(9 downto 0) := (others => '0');
     signal w_sin, w_ce, w_se, w_beta : signed(9 downto 0) := (others => '0');
     signal w_j    : unsigned(2 downto 0) := (others => '0');
     signal w_t    : signed(22 downto 0) := (others => '0');
@@ -629,12 +633,11 @@ begin
     end process p_ctrl;
 
     ---------------------------------------------------------------------------
-    -- Writer (zone): one serial shift-add multiplier (12 clocks a product); spin,
+    -- Writer (zone): one serial shift-add multiplier (13 clocks a product); spin,
     -- the excite coefficients, the angular table (128 entries, five harmonic
     -- products each), the camera mean.  Clock-enabled by the zone (it pauses
-    -- outside it) and restarted at zone clock 38; done in ~9,000 clocks.
+    -- outside it) and restarted at zone clock 38; done in ~9,400 clocks.
     ---------------------------------------------------------------------------
-    w_sin <= f_s8(va);
 
     p_eng : process(clk)
         variable v_a  : signed(12 downto 0);
@@ -652,9 +655,17 @@ begin
     begin
         if rising_edge(clk) then
             yt_we <= '0'; ct_we <= '0';
+            w_sin <= f_s8(va);                               -- registered: va must settle a clock first
             if s_zone = '1' then
-                -- multiplier iterations (sign-magnitude, one multiplier bit a clock)
-                if mu_busy = '1' then
+                -- multiplier: a load clock (operand magnitudes), then one multiplier bit a clock
+                if mu_ld = '1' then
+                    mu_ld <= '0';
+                    if mu_ra(12) = '1' then v_ua := unsigned(resize(-mu_ra, 12)); else v_ua := unsigned(mu_ra(11 downto 0)); end if;
+                    mu_a <= v_ua;
+                    if mu_rb(9) = '1' then v_ub := unsigned(-mu_rb); else v_ub := unsigned(mu_rb); end if;
+                    mu_s <= signed(resize(v_ub, 25));
+                    mu_neg <= mu_ra(12) xor mu_rb(9);
+                elsif mu_busy = '1' then
                     if mu_s(0) = '1' then v_ad := signed(resize(mu_a, 15)); else v_ad := (others => '0'); end if;
                     if mu_neg = '1' then v_sm := mu_s(24 downto 10) - v_ad; else v_sm := mu_s(24 downto 10) + v_ad; end if;
                     mu_s <= v_sm(14) & v_sm & mu_s(9 downto 1);
@@ -685,11 +696,13 @@ begin
                 -- start at zone clock 38 (a run left over from a short sim vblank finishes first)
                 if s_zc = 38 and w_run = '0' then
                     w_st <= to_unsigned(1, 5); w_run <= '1';
+                elsif w_run = '1' and mu_busy = '0' and mu_k = 0 and w_wt = '1' then
+                    w_wt <= '0';                                 -- one clock for the registered sine
                 elsif w_run = '1' and mu_busy = '0' and mu_k = 0 then
                     case to_integer(w_st) is
-                        when 1 => va <= resize(z_e, 8); w_st <= w_st + 1;
-                        when 2 => w_se <= w_sin; va <= to_unsigned(64, 8) - resize(z_e, 8); w_st <= w_st + 1;
-                        when 3 => w_ce <= w_sin; va <= z_beat(15 downto 8) + 64; w_st <= w_st + 1;
+                        when 1 => va <= resize(z_e, 8); w_wt <= '1'; w_st <= w_st + 1;
+                        when 2 => w_se <= w_sin; va <= to_unsigned(64, 8) - resize(z_e, 8); w_wt <= '1'; w_st <= w_st + 1;
+                        when 3 => w_ce <= w_sin; va <= z_beat(15 downto 8) + 64; w_wt <= '1'; w_st <= w_st + 1;
                         when 4 =>                                    -- beta = sin e cos(beat)
                             v_a := resize(w_se, 13); v_b := w_sin; v_go := '1'; w_st <= w_st + 1;
                         when 5 =>                                    -- Spin m^2
@@ -723,10 +736,12 @@ begin
                             w_j <= w_j + 1;
                         when 11 =>                                   -- the angular stream
                             yi <= (others => '0'); yj <= to_unsigned(1, 3); va <= (others => '0'); vs <= (others => '0');
-                            ya <= resize(cj(0), 16); y_hp <= '0';
+                            ya <= resize(cj(0), 16); y_hp <= '0'; w_wt <= '1';
                             w_st <= w_st + 1;
                         when 12 =>
                             v_a := cj(1); v_b := w_sin; v_go := '1';     -- c1 .. c5 rotate through cj(1)
+                            -- the next product's sine address now (the registered sine has 13 clocks)
+                            if yj = 5 then va <= vs + 2; vs <= vs + 2; else va <= va + vs; end if;
                             w_st <= w_st + 1;
                         when 13 =>
                             v_y := ya + resize(shift_right(mu_s(22 downto 0), 8), 16);
@@ -735,12 +750,10 @@ begin
                                 ycur <= v_y(11 downto 0);
                                 ya <= resize(cj(0), 16);
                                 yj <= to_unsigned(1, 3);
-                                va <= vs + 2; vs <= vs + 2;
                                 w_st <= to_unsigned(14, 5);
                             else
                                 ya <= v_y;
                                 yj <= yj + 1;
-                                va <= va + vs;
                                 w_st <= to_unsigned(12, 5);
                             end if;
                         when 14 =>                                   -- write the previous entry with its slope
@@ -770,11 +783,7 @@ begin
                     end case;
                 end if;
                 if v_go = '1' then
-                    if v_a(12) = '1' then v_ua := unsigned(resize(-v_a, 12)); else v_ua := unsigned(v_a(11 downto 0)); end if;
-                    mu_a <= v_ua;
-                    if v_b(9) = '1' then v_ub := unsigned(-v_b); else v_ub := unsigned(v_b); end if;
-                    mu_s <= signed(resize(v_ub, 25));
-                    mu_neg <= v_a(12) xor v_b(9);
+                    mu_ra <= v_a; mu_rb <= v_b; mu_ld <= '1';
                     mu_k <= (others => '0'); mu_busy <= '1';
                 end if;
             end if;
@@ -861,7 +870,9 @@ begin
             s_lcell <= s_wcol(10 downto 3);
             if data_in.avid = '1' then
                 s_wcol  <= s_wcol + 1;
-                s_lb_ra <= s_wcol(10 downto 3) + 1;
+                -- next cell's state (prefetch); the last cell reads itself, never past the line
+                if resize(s_wcol(10 downto 3), 9) + 1 >= s_w(11 downto 3) then s_lb_ra <= s_wcol(10 downto 3);
+                else s_lb_ra <= s_wcol(10 downto 3) + 1; end if;
             else
                 s_wcol  <= (others => '0');
                 s_lb_ra <= (others => '0');
@@ -893,7 +904,11 @@ begin
             s_lb_wa <= s_wcell;
             s_lb_wd <= "0000" & std_logic_vector(s_new);
 
-            s_lv <= unsigned(s_lb_q(11 downto 0));
+            -- the displayed camera runs ~30 px ahead of the beam: hold the last cell for 31 clocks past
+            -- the line end (no edge stripe), then load cell 0 so the slew settles for the next line
+            s_lav2 <= s_lav;
+            if s_lav2 = '1' then s_hc <= (others => '0'); elsif s_hc /= 31 then s_hc <= s_hc + 1; end if;
+            if s_lav2 = '1' or s_hc = 31 then s_lv <= unsigned(s_lb_q(11 downto 0)); end if;
             v_e  := signed(resize(s_lv & "0000", 17)) - signed(resize(s_h1, 17));
             v_e  := signed(resize(s_h1, 17)) + shift_right(v_e, 3);
             s_h1 <= unsigned(v_e(15 downto 0));
