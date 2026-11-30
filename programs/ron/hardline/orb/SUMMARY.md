@@ -82,6 +82,7 @@ drifting diamond lattice.
 ## Status
 
 - **Pin-skew placement (orchestrator, after the build).** HD HDMI pin-skew screen: NO placement in the +1.0..+2.3 ns window was found (NONE router1 s1 hs +0.68 data -0.59); the builder's placement is shipped. See .setwave3_work/skew/orb_rank.txt.
+- **Pin-skew re-screen (orchestrator, 2026-11-29, after acceptance).** A wider HD HDMI screen (router1 + router2 seeds 1-80, 159 routes) found in-window placements; installed router2 seed 61 (HSYNC +1.35 ns, data <= -1.84 ns, 76.33 MHz) and repacked the vmprog. It was the only in-window seed; HD HDMI timing margin is now 2.1 MHz. Re-run .heirloom_work/skew_tools/install.sh orb router2 61 hd_hdmi after a plain rebuild (it gives the builder's placement again). Screen data: .heirloom_work/rb_orb/skew/ (screen.txt, xrank.txt).
 
 - Built 2026-11-29 through the shared queue with **router1**, every config on **seed 1**. Not flashed.
 - Post-route Fmax (builder, routed; each config passed on its first seed): HD Analog 84.53 MHz, HD HDMI 84.28,

@@ -90,6 +90,7 @@ separatrix. No divider, square root or CORDIC per pixel.
 ## Status
 
 - **Pin-skew placement (orchestrator, after the build).** HD HDMI pin-skew screen: NO placement in the +1.0..+2.3 ns window was found (NONE router1 s1 hs -0.24 data -1.48); the builder's placement is shipped. See .setwave3_work/skew/droste_rank.txt.
+- **Pin-skew re-screen (orchestrator, 2026-11-29, after acceptance).** A wider HD HDMI screen (router1 + router2 seeds 1-100, 186 routes) found in-window placements; installed router1 seed 41 (HSYNC +1.09 ns, data <= -0.84 ns, 89.62 MHz) and repacked the vmprog. Re-run .heirloom_work/skew_tools/install.sh droste router1 41 hd_hdmi after a plain rebuild (it gives the builder's placement again). Screen data: .heirloom_work/rb_droste/skew/ (screen.txt, xrank.txt).
 
 - v0.1.0 (2026-11-29 08:06): router1 (`NEXTPNR_ROUTER="--router router1"`), all six configs on seed 1.
   Post-route Fmax (builder, routed): HD Analog 86.72, HD HDMI 87.19, HD Dual 84.86 MHz (Fmin 74.25);

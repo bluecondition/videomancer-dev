@@ -88,6 +88,7 @@ Fine the grid lines thicken instead. A black input, or K6 at 0 %, gives the clea
 ## Status
 
 - **Pin-skew placement (orchestrator, after the build).** HD HDMI pin-skew screen: NO placement in the +1.0..+2.3 ns window was found (NONE router1 s1 hs +0.94 data -0.70); the builder's placement is shipped. See .setwave3_work/skew/flexure_rank.txt.
+- **Pin-skew re-screen (orchestrator, 2026-11-29, after acceptance).** A wider HD HDMI screen (router1 + router2 seeds 1-80, 150 routes) found in-window placements; installed router1 seed 42 (HSYNC +1.44 ns, data <= -1.21 ns, 88.27 MHz) and repacked the vmprog. Re-run .heirloom_work/skew_tools/install.sh flexure router1 42 hd_hdmi after a plain rebuild (it gives the builder's placement again). Screen data: .heirloom_work/rb_flexure/skew/ (screen.txt, xrank.txt).
 
 - Built 2026-11-29 through the shared queue with **router1**, **every config on seed 1**. Not flashed.
 - Post-route Fmax (builder, routed): HD Analog 84.93 MHz, HD HDMI 83.72, HD Dual 83.93 (HD needs 74.25);

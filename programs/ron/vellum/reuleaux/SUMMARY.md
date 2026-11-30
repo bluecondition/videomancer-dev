@@ -125,3 +125,4 @@ CUT / DEVIATIONS
 ## Status
 
 - HD HDMI pin-skew screen: NO placement in the +1.0..+2.3 ns window was found (NONE router1 s1 hs +0.20 data -0.36); the builder's placement is shipped. See .setwave3_work/skew/reuleaux_rank.txt.
+- **Pin-skew re-screen (orchestrator, 2026-11-29, after acceptance).** A wider HD HDMI screen (router1 + router2 seeds 1-100, 196 routes, 82 timing-clean) still found NO in-window placement. Installed the nearest, router1 seed 78 (HSYNC +0.43 ns, data <= -1.02 ns, 81.15 MHz), which is closer than the builder's +0.20 / -0.36 on both counts, and repacked the vmprog. Re-run .heirloom_work/skew_tools/install.sh reuleaux router1 78 hd_hdmi after a plain rebuild (it gives the builder's placement again). Screen data: .heirloom_work/rb_reuleaux/skew/ (screen.txt, xrank.txt).

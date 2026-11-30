@@ -78,6 +78,7 @@ muzzle and dark fur read in every tone). Osc substitutes the lattice at the cell
 ## Status
 
 - **Pin-skew placement (orchestrator, after the build).** HD HDMI pin-skew screen: NO placement in the +1.0..+2.3 ns window was found (NONE shipped not identified); the builder's placement is shipped. See .setwave3_work/skew/ryoanji_rank.txt.
+- **Pin-skew re-screen (orchestrator, 2026-11-29, after acceptance).** A wider HD HDMI screen (router1 + router2 seeds 1-60, 117 routes) found in-window placements; installed router2 seed 13 (HSYNC +1.39 ns, data <= -0.99 ns, 86.81 MHz) and repacked the vmprog. Re-run .heirloom_work/skew_tools/install.sh ryoanji router2 13 hd_hdmi after a plain rebuild (it gives the builder's placement again). Screen data: .heirloom_work/rb_ryoanji/skew/ (screen.txt, xrank.txt).
 
 - Built 2026-11-29 through the shared queue with **router1**, every config on **seed 1**. Not flashed.
 - Post-route Fmax (the builder's routed figure; every config passed on its first seed): HD Analog 84.26 MHz,

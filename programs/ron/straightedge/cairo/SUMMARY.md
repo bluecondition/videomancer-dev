@@ -132,3 +132,4 @@ CUT / DEVIATIONS
 ## Status
 
 - HD HDMI pin-skew screen: NO placement in the +1.0..+2.3 ns window was found (NONE router1 s1 hs +0.03 data +0.03); the builder's placement is shipped. See .setwave3_work/skew/cairo_rank.txt.
+- **Pin-skew re-screen (orchestrator, 2026-11-29, after acceptance).** A wider HD HDMI screen (router1 + router2 seeds 1-100, 195 routes, 98 timing-clean) still found NO in-window placement (seeds with HSYNC in the window all had positive data skew). Installed router1 seed 32 (HSYNC +0.24 ns, data <= -1.31 ns, 80.91 MHz), better than the builder's +0.03 / +0.03 on both counts, and repacked the vmprog. Re-run .heirloom_work/skew_tools/install.sh cairo router1 32 hd_hdmi after a plain rebuild (it gives the builder's placement again). Screen data: .heirloom_work/rb_cairo/skew/ (screen.txt, xrank.txt).
