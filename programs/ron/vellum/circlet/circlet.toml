@@ -1,17 +1,17 @@
-# Circlet - Vellum (v0.1.0, 2026-11-29).  Circles in circles: k equal circles inside a circle, each holding
-# k more, down to dust, on an endless zoom into one child.  Luma only.  See circlet.vhd, circlet.py, SUMMARY.md.
+# Circlet - Vellum (v0.3.0, 2026-11-29).  Circles in circles: three (or two) tangent circles inside every circle, on
+# an endless spiralling zoom into one child.  Luma only.  Limacon's engine and circles; see circlet.vhd, circlet.py.
 
 [program]
-processing_delay_clks = 16
+processing_delay_clks = 25
 program_id = "com.czartroniks.circlet"
 program_name = "Circlet"
-program_version = "0.1.0"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Pattern", "Optics", "Illusion"]
 program_type = "processing"
-description = "Circles in circles: k tangent discs in every disc, down to dust, on an endless spiralling zoom."
+description = "Circles in circles: tangent discs inside every disc on an endless spiralling zoom, in stepped greys or a lace."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -41,14 +41,14 @@ name_label = "Scale"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 300
+initial_value = 512
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
 name_label = "Children"
-value_labels = ["2", "3", "4", "5", "6"]
+value_labels = ["2", "3"]
 initial_value_label = "3"
 
 [[parameter]]
@@ -57,7 +57,7 @@ name_label = "Drift"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
-initial_value = 680
+initial_value = 700
 display_float_digits = 0
 suffix_label = "%"
 
@@ -80,8 +80,8 @@ initial_value_label = "On"
 [[parameter]]
 parameter_id = "toggle_switch_8"
 name_label = "Gaps"
-value_labels = ["Open", "Filled"]
-initial_value_label = "Open"
+value_labels = ["Black", "Shaded"]
+initial_value_label = "Black"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -107,7 +107,7 @@ name_label = "Spin"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
-initial_value = 660
+initial_value = 600
 display_float_digits = 0
 suffix_label = "%"
 
@@ -115,31 +115,27 @@ suffix_label = "%"
 name = "Circlet"
 
 [[preset]]
-name = "Hex Flower"
-rotary_potentiometer_3 = 200
-rotary_potentiometer_4 = 922
-toggle_switch_8 = 1
-linear_potentiometer_12 = 512
-
-[[preset]]
 name = "Whirlpool"
 rotary_potentiometer_5 = 800
 linear_potentiometer_12 = 1023
 
 [[preset]]
+name = "Pairs"
+rotary_potentiometer_4 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
 name = "Ink Lace"
-rotary_potentiometer_4 = 512
 toggle_switch_9 = 1
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Rings"
 toggle_switch_10 = 1
+rotary_potentiometer_5 = 640
 
 [[preset]]
-name = "Bubbles"
+name = "Shaded"
 toggle_switch_8 = 1
-toggle_switch_9 = 1
-linear_potentiometer_12 = 300
-
-[[preset]]
-name = "Chain"
-rotary_potentiometer_3 = 500
-rotary_potentiometer_4 = 102
-linear_potentiometer_12 = 900
+rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 700
