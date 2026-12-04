@@ -1,0 +1,161 @@
+# Coronet - Heirloom photo set 2, program 4 (v0.1.0) from WIN_20220225_23_32_13.
+# A hot-pink crown of a dome and two shark fins over a bell-shaped skirt, a grey four-point star, a yellow
+# diamond and rainbow fishbone chevrons on an orange ground.  See coronet.vhd, coronet.py and SUMMARY.md.
+
+[program]
+processing_delay_clks = 16
+program_id = "com.czartroniks.coronet"
+program_name = "Coronet"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Shape", "Mirror", "Pattern"]
+program_type = "processing"
+description = "A hot-pink crown over a bell skirt, a grey four-point star, a yellow diamond and rainbow fishbone on orange."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Star"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Diamond"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Fishbone"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Skirt"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Motion"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 358
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Points"
+value_labels = ["Fin", "Petal"]
+initial_value_label = "Fin"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Grain"
+value_labels = ["Split", "Comb"]
+initial_value_label = "Split"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Star"
+value_labels = ["Solid", "Window"]
+initial_value_label = "Solid"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Palette"
+value_labels = ["Photo", "Night"]
+initial_value_label = "Photo"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Crown"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Photo"
+
+[[preset]]
+name = "Seven Points"
+linear_potentiometer_12 = 1023
+rotary_potentiometer_5 = 500
+
+[[preset]]
+name = "Tulip"
+toggle_switch_7 = 1
+linear_potentiometer_12 = 700
+rotary_potentiometer_4 = 300
+
+[[preset]]
+name = "Night Crown"
+toggle_switch_10 = 1
+rotary_potentiometer_3 = 820
+rotary_potentiometer_2 = 640
+
+[[preset]]
+name = "Flat Base"
+rotary_potentiometer_4 = 0
+rotary_potentiometer_1 = 300
+linear_potentiometer_12 = 380
+
+[[preset]]
+name = "Fingers"
+rotary_potentiometer_4 = 1000
+toggle_switch_8 = 1
+rotary_potentiometer_5 = 600
+
+[[preset]]
+name = "Window"
+toggle_switch_9 = 1
+rotary_potentiometer_1 = 760
+rotary_potentiometer_2 = 300
+
+[[preset]]
+name = "Flood"
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_2 = 820
+toggle_switch_11 = 1
