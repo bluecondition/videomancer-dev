@@ -38,12 +38,12 @@ All eight names pass `.heirloom_work/vid/namecheck.sh`.
 - Router1 first for engine programs, dupin check for self-adds, record seeds, and screen HD HDMI seeds for pin skew: seven phase-3 builds showed thin full-width colour lines on hardware (lentil, placard, wildfire, tapers, harlequin, seaweed, yolk).
 - Whites come out near 777 after the HD HDMI conditioning. Five of these photos are high-key (Cabana, Keyhole, Bobbin, Chicane, part of Steeple), so they will read a little darker than the captures.
 
-## Decisions for Ron
+## Decisions (Ron, 2026-12-04)
 
-1. **4:3 photos on a 16:9 screen.** Five photos are 1600 x 1200. Recommended: the photo's frame is the centre 1440 x 1080 of the 1080-line canvas and the patch's own generators continue to the sides, so SD 4:3 shows exactly the photo and HD shows a wider view with true shapes. The alternative is to stretch the composition 1.33x to fill the width.
-2. **K5 as Motion in all eight.** Recommended as described above. The alternative is K5 as a direct Colour control (palette roll) with the modulator depth fixed. Colour otherwise lives on S10, the modulators and the camera.
-3. **Zoned knobs.** The lantern / ocelot stretch builds (every knob split into zones and layered destinations) are still waiting for a verdict. These designs use one continuous job per knob. If the zoned style was liked, K1 to K4 here can carry a second destination each.
-4. **Build order.** Recommended: Steeple and Motley first as pilots (pure ramp patches, lowest risk, fastest to judge on hardware), then Chicane and Coronet, then Keyhole and Bobbin, then Cabana and Citadel.
+1. **4:3 photos on a 16:9 screen.** Decided: true shapes, and the patch continues to the sides. The photo's frame is the centre 1440 x 1080 of the 1080-line canvas (canvas x = 240 + 0.9 x photo x, canvas y = 0.9 x photo y), so SD 4:3 shows exactly the photo and HD shows a wider view.
+2. **K5 as Motion in all eight.** Decided: K5 is Motion (the depth of the internal modulator bank) in every program.
+3. **Zoned knobs.** Decided: not used. Ron is not sure he likes the feel of the lantern / ocelot stretch builds, so every knob here has one continuous job.
+4. **Build order.** Decided: lowest risk first. Steeple and Motley are the pilots, then Chicane and Coronet, then Keyhole and Bobbin, then Cabana and Citadel.
 
 ## 1. coronet (WIN_20220225_23_32_13, 1600 x 1200)
 
