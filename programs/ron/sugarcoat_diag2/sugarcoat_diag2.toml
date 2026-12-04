@@ -1,0 +1,214 @@
+# SUGARCOAT DIAG2 -- sugarcoat_diag after hardware ("smoother but lost some of its levels"):
+# the same tone filter, plus Adaptive placement at full 8-bit resolution (256-bin histogram) and
+# S10 Range (Off / On: tone luma x 1.25 about mid-grey before the histogram and the quantiser).
+# S10 was Angle (tied to Straight); every preset has Range On.  Compare with Sugarcoat and
+# Sugarcoat Diag loaded beside it.  See SUMMARY.md.
+
+[program]
+processing_delay_clks = 84
+program_id = "com.czartroniks.sugarcoat_diag2"
+program_version = "2.0.0"
+abi_version = ">=1.0,<2.0"
+program_name = "Sugarcoat Diag2"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Color", "Material", "Render", "Pattern"]
+program_type = "processing"
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+description = "DIAG2: Sugarcoat Diag with finer Adaptive splits and S10 Range (tone luma x1.25) to bring back levels."
+
+# --- Rotary Potentiometers (Knobs 1-6) ---
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Theme"
+value_labels = ["Candy Shop", "Bakery", "Chocolate", "Frosting", "Liquorice", "Pastel", "Gummy", "Peppermint"]
+initial_value_label = "Candy Shop"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Sprinkles"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 0
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Scale"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 384
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Shade"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 448
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Level"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Gloss"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 600
+display_float_digits = 0
+suffix_label = "%"
+
+# --- Toggle Switches (7-11) ---
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Lines"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Split"
+value_labels = ["Fixed", "Adaptive"]
+initial_value_label = "Adaptive"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Bank"
+value_labels = ["A", "B"]
+initial_value_label = "A"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Range"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Map"
+value_labels = ["Chroma", "Luma"]
+initial_value_label = "Chroma"
+
+# --- Linear Potentiometer (Slider) ---
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Variety"
+control_mode = "linear"
+display_min_value = 2
+display_max_value = 8
+initial_value = 512
+display_float_digits = 0
+suffix_label = ""
+
+# --- Presets ---
+# Hand-written starting points; capture real ones with ./capture_preset.sh.
+
+[[preset]]
+name = "Candy Shop"
+rotary_potentiometer_1 = 64
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 384
+rotary_potentiometer_4 = 448
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 600
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Bakery Case"
+rotary_potentiometer_1 = 192
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 450
+rotary_potentiometer_4 = 448
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 700
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 804
+
+[[preset]]
+name = "Chocolate Box"
+rotary_potentiometer_1 = 320
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 384
+rotary_potentiometer_4 = 320
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 800
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 658
+
+[[preset]]
+name = "Birthday Cake"
+rotary_potentiometer_1 = 448
+rotary_potentiometer_2 = 600
+rotary_potentiometer_3 = 384
+rotary_potentiometer_4 = 448
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 640
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Gummy Bias"
+rotary_potentiometer_1 = 832
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 500
+rotary_potentiometer_4 = 448
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 900
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 950
+
+[[preset]]
+name = "Cut Paper"
+rotary_potentiometer_1 = 704
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 384
+rotary_potentiometer_4 = 448
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 365
