@@ -253,3 +253,32 @@ against all 101 existing heirloom stills (`.heirloom_work/vid/dedupe.py`, sheets
 | 78 | 20240117_22_55_32 t0.5 | coastline | blue field with a red/yellow/green wavy ridge | v0.1.3 2026-11-20: HW-captured defaults (Ron); v0.1.2 K6 default 100 % (router1, 6/6 seed 1; LC 6,879, 15 EBR); flashed (v0.1.2) |
 | 79 | 20240207_23_34_28 t0.5 | hornet | yellow/black/red horizontal bands with eyes; red/cyan vertical gloss alt | v0.1.4 2026-11-20: HW-captured defaults (Ron); v0.1.3 K6 default 100 % (router1, 6/6 seed 1; up to 7,196 LC, 18 EBR); flashed (v0.1.3) |
 | 80 | 20240213_23_38_52 t3.0 | flamecrest | magenta/red/yellow flame fringe on black; masks alt | v0.1.4 2026-11-20: HW-captured defaults (Ron); v0.1.3 K6 default 100 % (router1, 6/6 seed 1; 7,204-7,223 LC, 23 EBR); flashed (v0.1.3) |
+
+## Photo set 2 (phase 4, started 2026-12-03)
+
+Eight more photos from 2022 (five 1600 x 1200, three 1920 x 1080). The analysis, the measured numbers and each
+program's elements and twelve controls are in [PLAN2.md](PLAN2.md). Rules for this set, on top of the phase-2 standard:
+
+- **Nothing in the foreground is static** (Ron, 2026-12-03): every element has a size, a position and a colour handle,
+  each reachable from a control.
+- **K5 is Motion in all eight:** the depth of a bank of slow, bounded modulators around the photo pose (default 35 %,
+  0 % = still). No other knob is an animation speed. K6 Camera, S10 Palette, S11 Source, P12 the headline.
+- **One continuous job per knob:** no zoned or layered knobs (Ron, 2026-12-04).
+- **4:3 photos keep their true shapes:** the photo is the centre 1440 x 1080 of the canvas and the patch's own
+  generators continue into the side margins; SD shows exactly the photo.
+- **The camera is two signals:** a sharp tone inside the hero element and a separately smoothed bend on the edges
+  (learned on Motley's first build, where one signal for both tore the edges).
+
+Builder brief: `.heirloom_work/p4/addendum.txt`; per-program specs `.heirloom_work/p4/prompts/`; run state
+`.heirloom_work/p4/wave_state.txt`. Build order is lowest risk first.
+
+| # | Photo | Program | What it shows | Status |
+|---|---|---|---|---|
+| 1 | WIN_20220428_23_47_04 | [steeple](steeple/) | magenta spire in nested roof-shaped bands, alternate bands cut into bars, cyan-to-green wash | v0.1.1 built 2026-12-04 (router2; HD Analog seed 2, HD HDMI re-placed router2 seed 37 (HSYNC +1.73 ns), others seed 1; HD Dual thin at 74.77 MHz; 6,591-6,611 LC, 18 EBR); not flashed |
+| 2 | WIN_20220510_23_20_26 | [motley](motley/) | harlequin funnel: V channels crossing graded magenta and green rows | v0.1.0 built 2026-12-04 (router2; HD Analog seed 3, SD HDMI seed 2, HD HDMI re-placed router2 seed 40 (HSYNC +0.95 ns, no in-window placement found), others seed 1; HD Dual thin at 75.67 MHz; 6,884-6,911 LC, 15 EBR); not flashed |
+| 3 | WIN_20221124_23_23_55 | chicane | eight-level CMYK staircase bands, cliff ribbons on a chicane track, elliptical rings | designed (PLAN2 section 8) |
+| 4 | WIN_20220225_23_32_13 | coronet | pink folded-parabola crown on orange, grey star, yellow diamond, rainbow fishbone | designed (PLAN2 section 1) |
+| 5 | WIN_20220410_15_16_18 | keyhole | rainbow arch, salmon core, black-and-white camera window with zebra teeth, white dome | designed (PLAN2 section 4) |
+| 6 | WIN_20221124_23_13_07 | bobbin | mirrored tiles of soft black bulbs, pointed eyes and dash ladders on cream | designed (PLAN2 section 7) |
+| 7 | WIN_20220311_00_56_10 | cabana | cyan and orange stripes in three tiers over a pastel blur | designed (PLAN2 section 2) |
+| 8 | WIN_20220409_02_13_40 | citadel | glitch pyramid of bricks, a bar wall, zigzag clouds | designed (PLAN2 section 3) |

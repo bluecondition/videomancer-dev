@@ -270,6 +270,8 @@ A rainbow arch of hard colour bands around a flat salmon core, with a monochrome
 
 A magenta spire inside nested roof-shaped bands, every other band cut into horizontal bars, on a cyan and green gradient.
 
+**Built: v0.1.1, 2026-12-04, not flashed.** All six configs built and timing-closed, 86 % of the logic and 18 of 32 block RAMs. The simulated default frame matches the integer model exactly, and its centre 4:3 matches the photo. Flash from out/rev_b/ron/heirloom/steeple.vmprog. Details: [steeple/SUMMARY.md](steeple/SUMMARY.md).
+
 **Reading.** The cleanest of the eight: no noise and no video. One roof-shaped ramp, the height minus the distance from the centre line, is cut into nested bands about half a screen deep. Every edge in the picture has the same slope. A horizontal bar oscillator runs across everything at eight bars per screen with a thin rule between bars. The bands alternate: plain, barred, plain, barred. From the outside in: olive corners, a cyan band with thin rules, a band of lavender bar segments, the solid magenta spire, and a small barred coral triangle at its foot. A smooth hue wash runs under all of it, cyan at the top centre to green at the lower corners.
 
 **How the patch made it.** |x| ramp plus y ramp into a window comparator (the nested bands), a square bar oscillator at 8x field rate, and a colouriser fed by both plus slow x and y ramps for the wash. A pure ramp-and-comparator patch.
@@ -320,6 +322,8 @@ A magenta spire inside nested roof-shaped bands, every other band cut into horiz
 ## 6. motley (WIN_20220510_23_20_26, 1920 x 1080)
 
 A harlequin funnel: V-shaped channels crossing horizontal rows, green rows and magenta rows swapping colours in every channel, each cell shaded by a vertical gradient.
+
+**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 90 % of the logic and 15 of 32 block RAMs. The simulated default frame matches the integer model exactly and the photo closely. Flash from out/rev_b/ron/heirloom/motley.vmprog. Details: [motley/SUMMARY.md](motley/SUMMARY.md).
 
 **Reading.** Two signals make the whole picture. Slanted channels follow u = |x - 962| + 0.42 y, so they form nested V's that converge on the centre line. Rows come from a vertical triangle wave against a threshold, giving tall magenta rows and shorter green rows. In each row the channels alternate between two colours, and past a certain distance from the centre they switch to a second pair. Every cell is shaded by how far the row wave is past its threshold, so each colour runs from a dark edge to a bright middle, or the reverse. The row edges bow by a few lines and the diagonals carry a thin chroma fringe.
 
