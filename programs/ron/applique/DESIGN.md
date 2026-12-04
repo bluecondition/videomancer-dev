@@ -48,7 +48,8 @@ VENEER). Per pixel:
   axes x + y and x − y. The step is `4 / zoom` positions per virtual pixel, times the timing's
   pixel size (section 4); the accumulators start at the Drift offset.
 - **T1 axes.** The recipe picks straight (x, y) or bias (x + y, x − y) axes, turned 90° or
-  not. S11 flips the bias bit of every recipe.
+  not. (v0.1.1: S11 flipped the bias bit of every recipe. From v0.2.0 S11 is the Tone Filter and
+  the flip is tied off: see SUMMARY.md "v0.2.0".)
 - **T2 size.** An 8-bit field per axis (2 cell-index bits + 6 position bits) taken at one of
   four fixed slices (cell = 16 / 32 / 64 / 128 virtual px at Scale 0%): a case of slices, not
   a barrel (the QUILT lesson). Stagger: every other row of cells (or half row) slides half a

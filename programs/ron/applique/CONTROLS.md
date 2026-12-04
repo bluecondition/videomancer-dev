@@ -12,7 +12,7 @@
 | S8 | Thresholds | Fixed / Adaptive | Fixed: equal luma steps. Adaptive: equal-population thresholds from last frame's histogram (each level covers the same area). |
 | S9 | Invert | Normal / Invert | Swaps the two tones of every pattern (and with them the colours and the lit side). |
 | S10 | Relief | Flat / Embossed | Flat: printed cloth. Embossed: every edge gets a lit and a shaded side (light from the upper left). |
-| S11 | Angle | Straight / Bias | Bias turns every pattern 45 degrees (stripes become diagonals, checks become diamonds; the sets' own bias patterns go straight). |
+| S11 | Tone Filter | Off / On (default On) | On: brightness and colour are averaged over small cells and eased down and across the screen BEFORE the levels are cut, and grey regions keep one hue class: fewer, larger, quieter pieces of cloth that hold still on live video. Off: the v0.1.1 mattes (more fine pieces, more flicker). Until v0.1.1 this switch was Angle (Straight / Bias); patterns are now always Straight (the sets' own bias patterns still draw on the bias). |
 | P12 | Levels | 2..8 | Luma levels. The headline control: 2 = two big pieces of cloth, 8 = most of the picture's structure. |
 
 ## Sets (dark level → light level)
