@@ -78,6 +78,7 @@ drifting diamond lattice at the same gain (about 2.4 times a typical camera leve
 ## Status
 
 - **Pin-skew placement (orchestrator, after the build).** HD HDMI re-placed for the encoder pin skew: router2 seed 19 (HSYNC +1.98 ns, data <= -0.61 ns, 75.38 MHz); the builder's own placement was outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh kikuchi router2 19 hd_hdmi. Screen data: .heirloom_work/rb_kikuchi/skew/.
+- **Shipped HD placements (orchestrator, 2026-12-04).** HD HDMI router2 seed 19 is one of three in-window placements in 194 routes (router1 + router2, seeds 1-100; the others are router2 seed 82 at +1.02 / -0.99 ns, 75.98 MHz, and seed 83 at 74.25 MHz); its timing margin is thin (75.38 MHz). HD Analog re-placed router1 seed 16 (79.63 MHz, was router2 seed 3 at 76.21) and HD Dual router1 seed 5 (84.58 MHz, was router2 seed 5 at 77.68) for timing margin. A plain rebuild gives the builder's placements again: re-run `.heirloom_work/skew_tools/install.sh kikuchi router1 16 hd_analog` and `... router1 5 hd_dual`.
 
 Built 2026-12-04 through the shared queue, router2 (the builder default), MAKE_TIMEOUT 900. Post-route Fmax
 (the builder's last "Max frequency" line per config):
