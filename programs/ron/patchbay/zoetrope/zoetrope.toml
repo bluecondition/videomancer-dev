@@ -1,0 +1,159 @@
+# Zoetrope - Patchbay (v0.1.0, 2026-12-04): a phenakistoscope disc frozen by a strobe.
+# A polar module (one shared CORDIC + log2) cuts the raster into square cells of a turning disc; a sample and hold
+# clocked by the strobe freezes the disc between flashes, so each printed figure steps to its next pose in place,
+# and the dark rings' round windows show the camera's last sixteen strobes, upright.  See zoetrope.vhd, zoetrope.py
+# and SUMMARY.txt in .patchbay_work/rb_zoetrope.
+
+[program]
+processing_delay_clks = 76
+program_id = "com.czartroniks.zoetrope"
+program_name = "Zoetrope"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Illusion", "Pattern", "Print"]
+program_type = "processing"
+description = "A phenakistoscope disc frozen by a strobe: printed toys step through their poses, the camera's last 16 flashes ride round it."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Frames"
+control_mode = "linear"
+display_min_value = 6
+display_max_value = 24
+initial_value = 576
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Size"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Strobe"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 700
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Ink"
+control_mode = "linear"
+display_min_value = 1
+display_max_value = 8
+initial_value = 0
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Gearing"
+value_labels = ["Equal", "Vernier"]
+initial_value_label = "Equal"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Paper"
+value_labels = ["Cream", "Night"]
+initial_value_label = "Cream"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Rings"
+value_labels = ["Toys", "Film"]
+initial_value_label = "Toys"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Polar"
+value_labels = ["In", "Out"]
+initial_value_label = "In"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Shutter"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 0
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Zoetrope"
+
+[[preset]]
+name = "Marching"
+rotary_potentiometer_4 = 760
+linear_potentiometer_12 = 300
+
+[[preset]]
+name = "Grooves"
+rotary_potentiometer_3 = 1023
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Night Plate"
+rotary_potentiometer_1 = 448
+toggle_switch_8 = 1
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Muybridge"
+rotary_potentiometer_2 = 300
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Printed Disc"
+rotary_potentiometer_6 = 0
+rotary_potentiometer_2 = 820
+
+[[preset]]
+name = "Film Vernier"
+rotary_potentiometer_4 = 600
+toggle_switch_7 = 1
+toggle_switch_9 = 1
+
+[[preset]]
+name = "Knot"
+rotary_potentiometer_5 = 640
+toggle_switch_11 = 1
