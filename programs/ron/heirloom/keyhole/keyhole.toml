@@ -1,0 +1,151 @@
+# Keyhole - Heirloom photo set 2, program 5, rebuilt 2026-12-04 (v0.1.0) from WIN_20220410_15_16_18.
+# An arch of hard colour bands around a salmon core, a grey bell-shaped key with slats, zebra teeth hanging
+# from it, a white dome with grey bars, colour shelves in the lower corners.
+# See keyhole.vhd, keyhole.py and SUMMARY.md.
+
+[program]
+processing_delay_clks = 28
+program_id = "com.czartroniks.keyhole"
+program_name = "Keyhole"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Shape", "Illusion"]
+program_type = "processing"
+description = "Colour-banded arch around a salmon core, a grey keyhole window with zebra teeth, a barred dome, colour shelves."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Bands"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Window"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Teeth"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Dome"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Motion"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 358
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Core"
+value_labels = ["Flat", "Banded"]
+initial_value_label = "Flat"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Greys"
+value_labels = ["Mono", "Tint"]
+initial_value_label = "Mono"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Arch"
+value_labels = ["Round", "Pointed"]
+initial_value_label = "Round"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Palette"
+value_labels = ["Photo", "Neon"]
+initial_value_label = "Photo"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Arch"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Photo"
+
+[[preset]]
+name = "Cathedral"
+toggle_switch_9 = 1
+rotary_potentiometer_2 = 700
+linear_potentiometer_12 = 760
+
+[[preset]]
+name = "Neon Door"
+toggle_switch_10 = 1
+toggle_switch_7 = 1
+linear_potentiometer_12 = 300
+
+[[preset]]
+name = "Curtain"
+rotary_potentiometer_3 = 900
+rotary_potentiometer_2 = 640
+rotary_potentiometer_1 = 380
+
+[[preset]]
+name = "Dense Arch"
+rotary_potentiometer_1 = 900
+toggle_switch_8 = 1
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Rising Dome"
+rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 700
+linear_potentiometer_12 = 420
