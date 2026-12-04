@@ -1,0 +1,150 @@
+# Bobbin - Heirloom photo set 2, program 6, rebuilt 2026-12-04 (v0.1.0) from WIN_20221124_23_13_07.
+# Black turned bulbs on blue posts in two columns, an almond eye (yellow / olive / magenta / cream slices, a
+# dark pupil, blue arrowheads) between them on every second row, ladders of dashes, blue bars and thin pinched
+# bands on a cream ground.  See bobbin.vhd, bobbin.py and SUMMARY.md.
+
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.bobbin"
+program_name = "Bobbin"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Shape", "Illusion"]
+program_type = "processing"
+description = "Black turned bulbs on blue posts, almond eyes and dashed ladders in cream, olive and maroon; camera as a duotone."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Eye"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Ladders"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Pinch"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Columns"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Motion"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 358
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Tiling"
+value_labels = ["Mirror", "Run"]
+initial_value_label = "Mirror"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Lids"
+value_labels = ["Lens", "Diamond"]
+initial_value_label = "Lens"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Dashes"
+value_labels = ["Rungs", "Barber"]
+initial_value_label = "Rungs"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Palette"
+value_labels = ["Cream", "Night"]
+initial_value_label = "Cream"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Lathe"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Photo"
+
+[[preset]]
+name = "Wide Eyes"
+rotary_potentiometer_1 = 820
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Night Lathe"
+toggle_switch_10 = 1
+linear_potentiometer_12 = 940
+rotary_potentiometer_2 = 380
+
+[[preset]]
+name = "Barber Run"
+toggle_switch_7 = 1
+toggle_switch_9 = 1
+rotary_potentiometer_5 = 640
+
+[[preset]]
+name = "Diamond Pinch"
+toggle_switch_8 = 1
+rotary_potentiometer_3 = 900
+rotary_potentiometer_4 = 700
+
+[[preset]]
+name = "Straight Posts"
+linear_potentiometer_12 = 0
+rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 256
