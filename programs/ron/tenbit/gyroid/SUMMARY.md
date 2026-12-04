@@ -110,6 +110,7 @@ same at SD, 720p and 1080p (720p is bit-exact with the integer model; a 1080p299
 ## Status
 
 - **Pin-skew placement (orchestrator, after the build).** HD HDMI re-placed for the encoder pin skew: router2 seed 40 (HSYNC +1.54 ns, data <= -1.27 ns, 75.95 MHz); the builder's own placement was outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh gyroid router2 40 hd_hdmi. Screen data: .heirloom_work/rb_gyroid/skew/.
+- **Shipped HD HDMI placement, final (orchestrator, 2026-12-04).** A wider screen (router1 + router2, seeds 1-100: 177 routes, 7 in the window) found placements with more margin; the vmprog now carries **router1 seed 43** (HSYNC +1.37 ns, data <= -0.94 ns, 85.29 MHz) in place of router2 seed 40. Other in-window choices: router1 s76 (+1.91 / -0.86, 85.14), router1 s45 (+1.00 / -0.94, 87.91). A plain rebuild gives the builder's placement again: re-run `.heirloom_work/skew_tools/install.sh gyroid router1 43 hd_hdmi`.
 v0.1.1 built 2026-12-04 through `.kinetic_work/tools/build_queue.sh tenbit gyroid` (router2), NOT flashed.
 | Config | Seed | Post-route Fmax | LC |
 |---|---|---|---|
