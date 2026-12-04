@@ -1,0 +1,149 @@
+# Steeple - Heirloom photo set 2, pilot 1, rebuilt 2026-12-04 (v0.1.1) from WIN_20220428_23_47_04.
+# A magenta spire inside nested roof-shaped bands, alternate bands cut into horizontal bars, over a
+# cyan-to-green wash.  See steeple.vhd, steeple.py and SUMMARY.md.
+
+[program]
+processing_delay_clks = 19
+program_id = "com.czartroniks.steeple"
+program_name = "Steeple"
+program_version = "0.1.1"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Shape", "Pattern", "Mirror"]
+program_type = "processing"
+description = "A magenta spire in nested roof-shaped bands, alternate bands cut into bars, over a cyan-to-green wash."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Pitch"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Nest"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Bars"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Split"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Motion"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 358
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Point"
+value_labels = ["Up", "Down"]
+initial_value_label = "Up"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Rungs"
+value_labels = ["Level", "Raked"]
+initial_value_label = "Level"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Count"
+value_labels = ["One", "Two"]
+initial_value_label = "One"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Palette"
+value_labels = ["Photo", "Dusk"]
+initial_value_label = "Photo"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Ascend"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Photo"
+
+[[preset]]
+name = "Cathedral"
+rotary_potentiometer_1 = 760
+rotary_potentiometer_2 = 700
+linear_potentiometer_12 = 760
+
+[[preset]]
+name = "Twin Dusk"
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+linear_potentiometer_12 = 600
+
+[[preset]]
+name = "Diamonds"
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+rotary_potentiometer_3 = 380
+
+[[preset]]
+name = "Sheared"
+rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 600
+
+[[preset]]
+name = "Low Gables"
+rotary_potentiometer_1 = 200
+rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 700
