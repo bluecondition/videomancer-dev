@@ -433,6 +433,8 @@ Soft black lathe-turned bulbs, pointed eye shapes and ladders of dashes in maroo
 
 White, grey, black, cyan, magenta and yellow bands: wide diagonals crossed by thin-banded ribbons that run in a stepped track, concentric rings at the lower left and a yellow disc with a lens at the lower right.
 
+**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 88 % of the logic and 9 of 32 block RAMs. The simulated frames match the integer model exactly, and 83 % of pixels land on the same ink as the photo. Flash from out/rev_b/ron/heirloom/chicane.vmprog. Details: [chicane/SUMMARY.md](chicane/SUMMARY.md).
+
 **Reading.** The whole picture is one field read through an eight-step staircase of colours in a fixed cyclic order: white, cyan, magenta, yellow, black, dark grey, mid grey, light grey, and round again. The field is the sum of three ramps. A plain diagonal ramp gives the wide bands. A second ramp follows a stepped track (a shallow climb, a steep diagonal drop, and the same again) and rises steeply along it by about one full cycle, which shows as a ribbon of seven to ten thin bands; because the rise is one whole cycle, the colours on either side of a ribbon match. A third ramp is elliptical and gives the rings and the yellow disc. Wherever two ramps step across each other the sum makes a checkerboard. Steep vertical edges carry a fine sawtooth jitter.
 
 **How the patch made it.** Three ramps into a summing node and then a staircase colouriser that wraps: a linear diagonal ramp, a y + trapezoid(x) ramp through a soft staircase shaper (the cliffs), and a radial ramp through the same kind of shaper.
