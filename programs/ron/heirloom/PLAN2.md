@@ -49,6 +49,8 @@ All eight names pass `.heirloom_work/vid/namecheck.sh`.
 
 A hot-pink three-point crown on orange, a grey four-point star across it, a yellow diamond at the centre and rainbow fishbone bars running down the star's lower arm.
 
+**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 92 % of the logic and 23 of 32 block RAMs. The simulated frames match the integer model exactly; the crown, skirt, star and diamond sit within a few pixels of the photo. Flash from out/rev_b/ron/heirloom/coronet.vmprog. Details: [coronet/SUMMARY.md](coronet/SUMMARY.md).
+
 **Reading.** Everything is built on one centre fold at (790, 595), 49 % across and 50 % down. The pink silhouette is a folded parabola compared against the height above the axis: a flat-topped centre dome, a notch, then a shark fin on each side with a vertical inner edge and a curved outer edge. Below the axis the same shape runs at a higher gain and becomes a wide bell with two teardrop notches. A grey star with concave sides lies across the axis, a yellow diamond sits at the centre, and saturated green / magenta / blue bars form nested V's under the diamond. The pink is not flat: it is a two-tone grain, and below 77 % of the height the grain turns into fine vertical lines.
 
 **How the patch made it.** Horizontal and vertical ramps folded about the centre (|x|, |y|). Crown: a parabola of |x| through a wrapping fold, keyed against |y|. Star: the sum of square-root-shaped |x| and |y| ramps through a soft key. Diamond: |x| + |y| through a key. Fishbone: a hue oscillator at about 20 cycles per field, visible only inside the star's vertical arms and bent by |x|. Grain: noise through a comparator.
