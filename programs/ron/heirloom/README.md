@@ -274,8 +274,8 @@ Builder brief: `.heirloom_work/p4/addendum.txt`; per-program specs `.heirloom_wo
 
 | # | Photo | Program | What it shows | Status |
 |---|---|---|---|---|
-| 1 | WIN_20220428_23_47_04 | [steeple](steeple/) | magenta spire in nested roof-shaped bands, alternate bands cut into bars, cyan-to-green wash | v0.1.1 built 2026-12-04 (router2; HD Analog seed 2, HD HDMI re-placed router2 seed 37 (HSYNC +1.73 ns), others seed 1; HD Dual thin at 74.77 MHz; 6,591-6,611 LC, 18 EBR); not flashed |
-| 2 | WIN_20220510_23_20_26 | [motley](motley/) | harlequin funnel: V channels crossing graded magenta and green rows | v0.1.0 built 2026-12-04 (router2; HD Analog seed 3, SD HDMI seed 2, HD HDMI re-placed router2 seed 40 (HSYNC +0.95 ns, no in-window placement found), others seed 1; HD Dual thin at 75.67 MHz; 6,884-6,911 LC, 15 EBR); not flashed |
+| 1 | WIN_20220428_23_47_04 | [steeple](steeple/) | magenta spire in nested roof-shaped bands, alternate bands cut into bars, cyan-to-green wash | v0.1.1 built 2026-12-04 (router2; HD Analog seed 2, HD HDMI re-placed router2 seed 37 (HSYNC +1.73 ns), HD Dual re-placed router1 seed 12 (88.59 MHz), others seed 1; 6,591-6,611 LC, 18 EBR); not flashed |
+| 2 | WIN_20220510_23_20_26 | [motley](motley/) | harlequin funnel: V channels crossing graded magenta and green rows | v0.1.0 built 2026-12-04 (router2; HD Analog seed 3, SD HDMI seed 2, HD HDMI re-placed router2 seed 40 (HSYNC +0.95 ns, no in-window placement found), HD Dual re-placed router1 seed 9 (92.23 MHz), others seed 1; 6,884-6,911 LC, 15 EBR); not flashed |
 | 3 | WIN_20221124_23_23_55 | chicane | eight-level CMYK staircase bands, cliff ribbons on a chicane track, elliptical rings | designed (PLAN2 section 8) |
 | 4 | WIN_20220225_23_32_13 | coronet | pink folded-parabola crown on orange, grey star, yellow diamond, rainbow fishbone | designed (PLAN2 section 1) |
 | 5 | WIN_20220410_15_16_18 | keyhole | rainbow arch, salmon core, black-and-white camera window with zebra teeth, white dome | designed (PLAN2 section 4) |

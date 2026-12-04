@@ -111,7 +111,7 @@ quarter); the boundary steps by up to 3/32 of a channel when the zone LFO crosse
 | SD Analog | router2 | 1 | 73.93 MHz |
 | HD HDMI | router2 | 40 (installed after the build; the builder's seed 1 gave 79.35) | 82.93 MHz |
 | SD HDMI | router2 | 2 | 76.05 MHz |
-| HD Dual | router2 | 1 | 75.67 MHz |
+| HD Dual | router1 | 9 (installed after the build; the builder's router2 seed 1 gave 75.67) | 92.23 MHz |
 | SD Dual | router2 | 1 | 76.61 MHz |
 
 - Resources: 6884-6911 / 7680 LC (90 %), 15 / 32 EBR; iceunpack OK x6.
@@ -122,8 +122,9 @@ quarter); the boundary steps by up to 3/32 of a channel when the zone LFO crosse
   +1.0..+2.3 ns window; seed 40 is the nearest with all data bits on one side. A plain rebuild gives seed 1 again:
   re-run the install line. If HD HDMI shows thin full-width colour lines, screen more seeds
   (`.setwave3_work/xscreen.sh motley 41 100`). Screen data: .heirloom_work/rb_motley/skew/.
-- HD Analog seed 1 missed (73.92 MHz on the glide's register-mux path z_gc -> s_gr, seed 2 stalled); HD Dual margin
-  is thin (+1.4 MHz). Rebuild: .heirloom_work/vid/build_queue.sh motley -> out/rev_b/ron/heirloom/motley.vmprog
+- HD Analog seed 1 missed (73.92 MHz on the glide's register-mux path z_gc -> s_gr, seed 2 stalled); HD Dual was thin
+  from the builder (+1.4 MHz), so the shipped HD Dual bitstream is router1 seed 9 from the placement screen (92.23 MHz):
+  `.heirloom_work/skew_tools/install.sh motley router1 9 hd_dual` after any rebuild. Rebuild: .heirloom_work/vid/build_queue.sh motley -> out/rev_b/ron/heirloom/motley.vmprog
 - GHDL vs imodel.py: 0 pixels differ (720p dec 1: defaults, K5 0, P12 0 / 100, LFO bank at 10 s (snap active) /
   30 s; S7-S10 dec 2; NTSC). Osc / camera alignment is not modelled.
 

@@ -111,12 +111,13 @@ Design: programs/ron/heirloom/PLAN2.md, section 5. Working files: .heirloom_work
   | SD Analog | 69.72 | 1 |
   | HD HDMI | 81.08 | 37 (installed after the build; the builder's seed 1 gave 75.68) |
   | SD HDMI | 75.35 | 1 |
-  | HD Dual | 74.77 (thin) | 1 |
+  | HD Dual | 88.59 | router1 seed 12 (installed after the build; the builder's router2 seed 1 gave 74.77) |
   | SD Dual | 75.30 | 1 |
 
   - 6,591-6,611 / 7,680 LC (86 %), 18 / 32 EBR, iceunpack OK x6.
   - out/rev_b/ron/heirloom/steeple.vmprog. scan.py: # 0 files, 0 sites.
-  - If HD Dual misses on a rebuild: retry seeds, then router1 (dupin first).
+  - HD Dual was thin from the builder (74.77 MHz), so the shipped HD Dual bitstream is router1 seed 12 from the
+    placement screen (88.59 MHz): `.heirloom_work/skew_tools/install.sh steeple router1 12 hd_dual` after any rebuild.
 - **HD HDMI placement (orchestrator, after the build).** The shipped HD HDMI bitstream is router2 seed 37
   (81.08 MHz; encoder HSYNC-to-clock +1.73 ns, data <= -1.10 ns), inside the usual +1.0..+2.3 ns window, installed
   with `.heirloom_work/skew_tools/install.sh steeple router2 37 hd_hdmi`. The builder's own placement (router2
