@@ -106,6 +106,8 @@ A hot-pink three-point crown on orange, a grey four-point star across it, a yell
 
 Cyan and orange awning stripes in three tiers (a comb of teeth, a fanning drape, a second drape) over a soft pastel blur, with a grey pillar at the left.
 
+**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 90 % of the logic and 23 of 32 block RAMs. The simulated frames match the integer model exactly. The drape stripes sit within about 6 px of the photo's. Flash from out/rev_b/ron/heirloom/cabana.vmprog. Details: [cabana/SUMMARY.md](cabana/SUMMARY.md).
+
 **Reading.** One cyan / orange stripe oscillator shows in three tiers. The top tier is a comb of straight teeth under an arch-shaped envelope with soft glowing tips. At the first seam the stripes restart wider and fan: the left ones stay vertical, the right ones lean over to about 40 degrees, like cloth hanging from a rail. At the second seam they restart again, coarser. Behind is a heavy blur coloured pink, lime and green by contour, with a green rounded frame at the right. A black-to-grey pillar closes the left edge, and a row of small teal and red ticks rides a wavy contour at the top right at the comb's pitch.
 
 **How the patch made it.** A horizontal square oscillator whose phase is modulated by a smooth field (a low-passed camera or feedback image) times a vertical sawtooth, which restarts it at each seam and makes the fan. It is keyed over the same blurred image run through a pastel colouriser. The ticks are the oscillator leaking through at one contour of the blur.
@@ -163,6 +165,8 @@ Cyan and orange awning stripes in three tiers (a comb of teeth, a fanning drape,
 
 A glitching hot-pink and orange pyramid of nested diamond rings built from brick-like blocks, a wall of vertical bars at the left, scan bars at the right and clouds of zigzag stripes.
 
+**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 86 % of the logic and 23 of 32 block RAMs. The simulated frames match the integer model exactly. The pyramid outline is within a pixel or two of the photo and 73 % of the frame lands in the same kind of region. Flash from out/rev_b/ron/heirloom/citadel.vmprog. Details: [citadel/SUMMARY.md](citadel/SUMMARY.md).
+
 **Reading.** The hero is a large diamond: apex near the top centre, widest just past mid-height, with a lower set of nested V outlines pointing down. It is filled with a brick mosaic in orange-red, pink and purple, and a grey glow lies along its upper flanks against black. One stripe oscillator supplies everything else: a wall of straight bars down the left side, the same bars bent into herringbone zigzags inside cloud-shaped blobs at the top left and lower right, and a short comb along the bottom. The upper right is horizontal pink scan bars of random thickness, some dragging left across the pyramid as smear streaks.
 
 **How the patch made it.** A diamond ramp (|x| + |y|) through a ring key, bit-crushed by a sample-and-hold into bricks. A horizontal oscillator at 59 cycles per line, gated by luma keys (the clouds), its phase slipping in bands of lines (the zigzag). Line-rate sample-and-hold noise keyed into the upper right (the scan bars).
@@ -217,6 +221,8 @@ A glitching hot-pink and orange pyramid of nested diamond rings built from brick
 ## 4. keyhole (WIN_20220410_15_16_18, 1600 x 1200)
 
 A rainbow arch of hard colour bands around a flat salmon core, with a monochrome camera window at the top of the arch that drips zebra teeth, and a white dome rising at the lower left.
+
+**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 88 % of the logic and 22 of 32 block RAMs. The simulated frames match the integer model exactly. The replica is a clean arch where the photo is a blurred scene: 68 % of the band pixels land on the same colour. Flash from out/rev_b/ron/heirloom/keyhole.vmprog. Details: [keyhole/SUMMARY.md](keyhole/SUMMARY.md).
 
 **Reading.** A colouriser runs over a soft arch-shaped field. From outside in, the bands go green, red, magenta, violet, blue, teal, green, twice over at the left, then a thin orange rim and a flat salmon core. At the top of the arch a bell-shaped window shows the camera in black and white (horizontal slats), and its lower edge breaks into diagonal black-and-white zebra teeth that hang into the salmon. A white dome with grey bars and coral blobs rises from the lower left. Stacks of thin horizontal rainbow bars sit in both lower corners, and the right flank is smooth blue and violet lobes.
 
@@ -378,6 +384,8 @@ A harlequin funnel: V-shaped channels crossing horizontal rows, green rows and m
 ## 7. bobbin (WIN_20221124_23_13_07, 1920 x 1080)
 
 Soft black lathe-turned bulbs, pointed eye shapes and ladders of dashes in maroon, blue, yellow and magenta on cream, tiled twice across and mirrored top to bottom.
+
+**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 89 % of the logic and 23 of 32 block RAMs. The simulated frames match the integer model exactly. Over one tile 79 % of pixels land on the same ink as the photo (64 % over the whole frame, because the photo is only partly periodic). Flash from out/rev_b/ron/heirloom/bobbin.vmprog. Details: [bobbin/SUMMARY.md](bobbin/SUMMARY.md).
 
 **Reading.** The frame is a 2 x 2 tiling: the pattern repeats every 948 px across, and down the screen it mirrors every 261 lines. On the mirror lines that carry bulbs sit soft black ellipses with blue necks between them. On the alternate mirror lines sit pointed eyes cut into vertical colour slices: yellow, olive with a dark pupil, magenta, cream. Between and around them run vertical columns, each with its own pattern: solid bars, or ladders of horizontal dashes at 24, 48 and 96 lines. The dash pitch doubles inside the eye rows. Thin coloured bands at the left bow in to a pinch point on each eye row, and a stepped zigzag rail bends toward the eyes. One tile at the lower left carries a different stack: a black block, a magenta band, a red mound and a blue slab.
 

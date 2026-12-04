@@ -107,7 +107,7 @@ Nothing re-randomises per field: hashed elements hold, scroll or roll.
 
   | Config | Fmax (MHz) | Seed |
   |---|---|---|
-  | HD Analog | 84.45 | 1 |
+  | HD Analog | 90.10 | router1 seed 10 (installed after the build; the builder's seed 1 gave 84.45) |
   | SD Analog | 90.56 | 1 |
   | HD HDMI | 88.32 | router1 seed 6 (installed after the build; the builder's seed 1 gave 87.61) |
   | SD HDMI | 88.81 | 1 |
@@ -121,6 +121,8 @@ Nothing re-randomises per field: hashed elements hold, scroll or roll.
   with `.heirloom_work/skew_tools/install.sh citadel router1 6 hd_hdmi`. The builder's own placement (seed 1,
   87.61 MHz) sat at +0.21 ns. A plain rebuild gives seed 1 again: re-run the install line (the routed bitstream is
   kept in .heirloom_work/rb_citadel/skew/out/). Five of 78 routed placements were in the window.
+- **HD Analog placement.** Ships router1 seed 10 (90.10 MHz, HDMI-side data <= -0.74 ns; the builder's seed 1 had
+  data up to +0.63 ns): `.heirloom_work/skew_tools/install.sh citadel router1 10 hd_analog`.
 - **Model check.** imodel.py vs GHDL, 0 px differ:
   - 720p decimation 1: default, Osc, bear.png K6 25 / 50 / 100 %, P12 0 / 100 %, K5 100 %, motion +10 / +30 s
     at K5 35 % and 100 %.
