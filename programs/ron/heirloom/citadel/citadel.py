@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-CITADEL v0.1.0 - build hook.  Writes citadel_pkg.vhd next to this file (pure python: the builder runs it with the
+CITADEL v0.2.0 - build hook.  Writes citadel_pkg.vhd next to this file (pure python: the builder runs it with the
 system python3).  imodel.py (.heirloom_work/rb_citadel) imports the same numbers and tables.
 
 Rebuilt from the photo WIN_20220409_02_13_40 (1600 x 1200 = the centre 1440 x 1080 of the 1920 x 1080 canvas;
@@ -14,9 +14,11 @@ wall at the left, scan bars at the upper right and zigzag-striped clouds with bl
            upper flanks
   rings    the same field in ring units (pitch 63 px at K1 50 %), sampled per brick at its top-left
   bricks   27 x 9 photo px (24.3 x 8.1 canvas), odd rows staggered half a brick; value = BASE(ring) + hash
-           level + 2 x outline (ring fraction < 0.3) - camera TONE (eighths of a level) + palette LFO
+           level + 2 x outline (ring fraction < 0.3) + palette LFO (the camera never shades: v0.2.0 bends the
+           pyramid field, rings, wall / bar / smear edges and stripe phases, swells the blobs and slides the
+           brick courses)
   stripes  24.3 px period in the wall, the clouds (with a triangle zigzag per line) and the bottom comb
-  clouds   F = sum of three soft blobs max(0, W - u^2 - v^2) + camera BEND; cloud F > 0.04 (fringe below
+  clouds   F = sum of three soft blobs max(0, W + camera - u^2 - v^2); cloud F > 0.04 (fringe below
            0.10), halo and black hole near F = 1
   bars     a 512-line table of bars 4..19 lines thick, rolling, at the upper right
 
@@ -25,7 +27,8 @@ Package contents:
   C_CI_EXP2  256 x 16  round(32768 * 2^(i/256))
   C_CI_SQ    512 x 16  (u * u) >> 8   (u in Q8, 0 .. 2)
   C_CI_PAL   512 x 32  palette, index = cold * 256 + i:  0..127 bricks (16 levels x 8 eighths), 128..215 eleven
-                       inks x 8 tone steps, 216..254 the glow ramp, 255 neutral: Y | U << 10 | V << 20 (hardware u = Cr);
+                       inks x 8 tone steps (v0.2.0 uses step 4 only), 216..254 the glow ramp, 255 neutral:
+                       Y | U << 10 | V << 20 (hardware u = Cr);
                        luma pre-scaled toward black (x 13/16)
   C_CI_BAR   512 x 16  scan-bar table per virtual line: present | bright << 1 | jitter << 2 (3 bits) |
                        line-in-bar << 5 (5 bits)
@@ -250,7 +253,7 @@ def slot_rom():
     put(45, 0, 12, 0, CONST['CMB'])                       # cmb = 80 k3 >> 9
     for n in (1, 2, 3):
         put(45 + n, 0, 6, 0, CONST['GU%d' % n])           # U0n = GUn (x0 - CXn - dx)
-    put(49, 5, 7, 0)                                      # K6^2
+    put(49, 2, 7, 0)                                      # kq = (K6 + 3072) K6 >> 15 (r = K6 + 3072)
     put(50, 6, 8, 0)                                      # mean
     # line slots (51 + s - 1 for s = 1..12)
     put(51, 7, 0, 0, by_f=[CONST['KU'], CONST['KD'], CONST['KU'], CONST['KD']])

@@ -1,6 +1,9 @@
 # Citadel — a hot-pink brick pyramid of diamond rings, a striped wall, rolling scan bars and zigzag clouds with black holes
 
-**v0.1.0 (Heirloom photo set 2, program 8, 2026-12-04): built, timing-closed, NOT flashed.** Redraws
+**v0.2.0 (2026-12-05, camera rework): built, timing-closed, NOT flashed.** The camera now only reshapes the
+drawing (bends the pyramid, rings, wall and blobs, waves the scan bars); no camera value reaches a colour.
+Everything else is v0.1.0 (Heirloom photo set 2, program 8, 2026-12-04), and the picture with a black input is
+bit-identical to it. Redraws
 photos/WIN_20220409_02_13_40_Pro.jpg (1600 x 1200, 4:3) as the centre 1440 x 1080 of the 1920 x 1080 canvas
 (X = 240 + 0.9 px, Y = 0.9 py); the wall, bars and clouds continue into the side margins. Presets are
 hand-written placeholders. Design: programs/ron/heirloom/PLAN2.md, section 3.
@@ -26,7 +29,7 @@ Working files: .heirloom_work/rb_citadel/ (notes.md, proto.py, imodel.py).
 
 ## What it does
 - **Per field.** A vblank sequencer on one table-driven serial multiplier: glide, a ten-LFO bank, the
-  K1 / K2 / K4 / P12 exponents and products, the blob starts, k6^2 and the camera mean (51 slots).
+  K1 / K2 / K4 / P12 exponents and products, the blob starts, the K6 gain and the camera mean.
 - **Per line.** The same multiplier, 13 slots x 24 clocks: the next line's K, ring slope, zigzag phase, wall
   edges, bar, blob v-terms.
 - **Per pixel.** Accumulators (no per-pixel multiply), square ROMs for the blobs, a hash ROM, a brick store
@@ -38,14 +41,14 @@ Working files: .heirloom_work/rb_citadel/ (notes.md, proto.py, imodel.py).
 ## Elements
 | # | Element | Here | Controls |
 |---|---|---|---|
-| 1 | Pyramid | diamond field; core d < S, skirt d < 2.2 S on the lower half | P12 S7 S9 K5 |
+| 1 | Pyramid | diamond field; core d < S, skirt d < 2.2 S on the lower half | P12 S7 S9 K5 K6 |
 | 2 | Rings | d in ring units: base level per ring, outline +2 levels | K1 S7 K5 K6 |
-| 3 | Bricks | sample-and-hold mosaic, staggered rows, hash level, row offsets | K2 K5 K6 |
-| 4 | Wall | stripes left of a widening edge (a right wall when wide) | K3 K5 |
-| 5 | Comb | striped band along the bottom | K3 K5 |
+| 3 | Bricks | sample-and-hold mosaic, staggered rows, hash level, row offsets | K2 K5 |
+| 4 | Wall | stripes left of a widening edge (a right wall when wide) | K3 K5 K6 |
+| 5 | Comb | striped band along the bottom | K3 K5 K6 |
 | 6 | Clouds | three soft blobs: zigzag stripes, blue fringe, purple halo, black hole | K4 K5 K6 |
-| 7 | Scan bars | 512-line table, rolling, right of a sloping edge | S8 K5 |
-| 8 | Glow | grey ramp outside the upper flanks | P12 K5 |
+| 7 | Scan bars | 512-line table, rolling, right of a sloping edge; waved vertically per pixel by the camera | S8 K5 K6 |
+| 8 | Glow | grey ramp outside the upper flanks | P12 K5 K6 |
 
 ## Controls
 | Control | Name | Behaviour |
@@ -55,16 +58,16 @@ Working files: .heirloom_work/rb_citadel/ (notes.md, proto.py, imodel.py).
 | K3 | Wall | Wall width and comb height: none .. the photo .. walls meeting the pyramid |
 | K4 | Zigzag | Zigzag depth and band height: straight stripes .. the photo .. a full period |
 | K5 | Motion | Depth of the ten-LFO bank, default 35 % |
-| K6 | Camera | Square law, default 100 %. TONE shades the bricks (eighths of a level, held per brick); BEND pushes the rings and the clouds. 0 = the black-input picture |
+| K6 | Camera | (3 K6 + K6^2) / 4 law, default 100 %. Geometry only: the subject bends the pyramid field, the rings, the wall edges, the bar ends, the stripe phases and the smear start, waves the scan bars vertically and swells / shrinks the cloud blobs. 0 = the black-input picture |
 | S7 | Rings Diamond/Terrace | Terrace: d = max(\|x\|, K): square terraces |
 | S8 | Bars Scan/Smear | Smear: bar lines drag the last brick colour across, right of the widest flank |
 | S9 | Mirror Off/On | The left half folded onto the right |
 | S10 | Palette Hot/Cold | Hot hues (purple .. orange) mapped to violet .. cyan |
-| S11 | Source Video/Osc | Osc: a drifting diamond lattice into the camera path, 2x gain |
+| S11 | Source Video/Osc | Osc: a drifting diamond lattice into the camera path |
 | P12 | Pyramid | Size 0.25x (a jewel) .. the photo .. 2.5x (a tunnel of bricks; the corners still show) |
 
 Switch strength (pixels changed by more than 8 at the defaults): S7 48.4 %, S8 21.5 %, S9 41.9 %,
-S10 79.6 %, S11 93.3 %.
+S10 79.6 %, S11 66.9 %.
 
 **Presets:** Photo, Tunnel, Jewel, Ziggurat, Cold Smear, Big Bricks.
 
@@ -85,49 +88,66 @@ Nothing re-randomises per field: hashed elements hold, scroll or roll.
 | 9 | Palette offset | 20.2 s | +-2.8 eighths | +-1 level |
 
 ## Video
-- **Cells.** 8-px luma cells ((Y >> 2) - 16) x k6^2 / 64 in a 1-EBR line store.
-- **TONE.** 1/2-per-line vertical + 1/4 horizontal pole, minus the previous field's mean; 1.5 |t| eighths of a
-  level (Video 0.75), capped at 63. Each brick holds the value at its first pixel.
-- **BEND.** 1/32-per-line vertical + 1/16 horizontal pole: rings + 4 b (Video 2 b), clouds + b (Video b / 2).
-  On bear.png at 100 %: ring push peak 41 virtual px (0.66 ring); cloud flanks 7 / 8 / 33 px; edges step
-  at most 2 px per line (as at K6 0).
-- **K6 on bear.png** (1080p model): 25 % changes 18.3 % of pixels by > 8; 50 % 66.7 %; 100 % 92.4 %. At 100 %
-  the face reads clearly as a brick mosaic inside the pyramid; 25 % is hard to see by eye.
-- A field's first line has no line above: from its fourth cell on it reads its own new states three cells back
-  (32 px lag); its left 24 px keep the previous field's bottom-line states.
+- **Geometry only.** No camera value reaches a palette address, a level or an ink step. A black or flat input
+  changes nothing at any K6.
+- **Signal.** 8-px cells of (Y >> 2) - 16 (Osc: the lattice) minus the last field's mean, clipped at +-640 per
+  cell, x kq / 128 with kq = (K6 + 3072) K6 >> 15 (26 / 56 / 127 at 25 / 50 / 100 %).
+- **Poles.** One vertical pole per cell, 1/16 per line (SD 1/8 per field line), its step clamped to +-1 bend
+  unit per line (SD +-4); a field's first line loads it and shows the TOP store. Pixel side: the cell 5 ahead
+  (40 px read-ahead), one pole 1/16 per pixel, its registered step clamped to +-0.5 bend unit per pixel at 1080
+  (+-1 at 720p / SD). The clamps are the slew limit: bands pinch, never cross.
+- **Terms** (b = the bend in virtual px): pyramid field d - b (core, skirt, glow); ring phase - b (K1 octave);
+  x warp x - b (wall edges, bar ends, smear start); stripe phases - 0.76 b; comb top + b / 2; blob radii + b / 4,
+  + 2 b, + b / 8; the scan-bar table read per pixel at y - b / 2 (a Rutt-Etra-style wave).
+- **K6 on bear.png** (720p model): peak bend 16 / 35 / 79 virtual px at 25 / 50 / 100 %; 48.8 / 56.9 / 66.0 %
+  of pixels change by > 8 (Osc 66.9 %); slope at most 0.67 per virtual px (1080p x 0.5 / y 1.0, NTSC x 0.5 /
+  y 0.9); no new inks. Lag: 720p x -8 px, y 30 virtual lines; 1080p x +16 px, y 22; NTSC x -4 px, y 27.
+- **Reading.** At 50-100 % the head shows in parts: the scan bars bump over the right ear, the wall stripes
+  compress along the left side of the head, the pyramid apex flattens under the crown; the left ear and right
+  cheek do not read. No interior shading (the ring contours wobble with the muzzle, the glow ramp moves).
+- **Edges.** The waved scan bars break into displaced segments even at 25 % (thin strips 41 against 3 at K6 0,
+  720p; 11 / 15 / 51 at 1080p for 25 / 50 / 100 %); edge steps p99.9 24 px per line at 25 % (K6 0: 12.7, from the
+  zigzags and bricks).
 
 ## Engine
 - **Contracts.** Generated avid (hsync parity kept); one latency (23); vblank = no avid for 1024 clocks;
   field_n unused; virtual 1080-line coordinates from the timing ID.
-- **Size.** Standalone 3,368 LUT / 2,892 FF / 1,426 CARRY / 23 EBR (estimate 6,861).
+- **Size.** Standalone 3,407 LUT / 2,858 FF / 1,405 CARRY / 24 EBR (estimate 6,876; routed 6,578-6,595).
 
 ## Status
-- **Build.** router1, 2026-12-04:
+- **Build.** router1, 2026-12-05 (v0.2.0):
   `nohup env MAKE_TIMEOUT=900 NEXTPNR_ROUTER="--router router1" .heirloom_work/vid/build_queue.sh citadel`
 
   | Config | Fmax (MHz) | Seed |
   |---|---|---|
-  | HD Analog | 90.10 | router1 seed 10 (installed after the build; the builder's seed 1 gave 84.45) |
-  | SD Analog | 90.56 | 1 |
-  | HD HDMI | 88.32 | router1 seed 6 (installed after the build; the builder's seed 1 gave 87.61) |
-  | SD HDMI | 88.81 | 1 |
-  | HD Dual | 82.73 | 1 |
-  | SD Dual | 81.19 | 1 |
+  | HD Analog | 85.60 | 1 |
+  | SD Analog | 77.87 | 1 |
+  | HD HDMI | 76.57 | router2 seed 34 (installed after the build; the builder's router1 seed 1 gave 77.24) |
+  | SD HDMI | 86.87 | 1 |
+  | HD Dual | 84.85 | router1 seed 12 (installed after the build; the builder's seed 1 gave 89.65) |
+  | SD Dual | 85.93 | 1 |
 
-  - 6,595-6,616 / 7,680 LC (86 %), 23 / 32 EBR, iceunpack OK x6.
+  - 6,578-6,595 / 7,680 LC (86 %), 24 / 32 EBR (one more than v0.1.0: the per-pixel bar-table read), latency 23,
+    iceunpack OK x6.
   - out/rev_b/ron/heirloom/citadel.vmprog. scan.py: # 0 files, 0 sites. dupin: 0.
-- **HD HDMI placement (orchestrator, after the build).** The shipped HD HDMI bitstream is router1 seed 6
-  (88.32 MHz; encoder HSYNC-to-clock +1.41 ns, data <= -0.70 ns), inside the usual +1.0..+2.3 ns window, installed
-  with `.heirloom_work/skew_tools/install.sh citadel router1 6 hd_hdmi`. The builder's own placement (seed 1,
-  87.61 MHz) sat at +0.21 ns. A plain rebuild gives seed 1 again: re-run the install line (the routed bitstream is
-  kept in .heirloom_work/rb_citadel/skew/out/). Five of 78 routed placements were in the window.
-- **HD Analog placement.** Ships router1 seed 10 (90.10 MHz, HDMI-side data <= -0.74 ns; the builder's seed 1 had
-  data up to +0.63 ns): `.heirloom_work/skew_tools/install.sh citadel router1 10 hd_analog`.
-- **Model check.** imodel.py vs GHDL, 0 px differ:
-  - 720p decimation 1: default, Osc, bear.png K6 25 / 50 / 100 %, P12 0 / 100 %, K5 100 %, motion +10 / +30 s
-    at K5 35 % and 100 %.
-  - Decimation 2: S7, S8, S9, S10, S11.
-  - NTSC decimation 1 and 1080i decimation 2, both fields.
+  - The first v0.2.0 build missed timing (HD 65-69 MHz): each camera pole did subtract, clamp and add in one clock
+    (19 logic levels). Both poles now register their clamped step.
+- **HD placements (orchestrator, after the build).** From the placement screen (75 HD HDMI routes, 55 timing-clean):
+  - HD HDMI ships router2 seed 34 (76.57 MHz; encoder HSYNC-to-clock +1.05 ns, data <= -0.82 ns), the only
+    placement inside the usual +1.0..+2.3 ns window: `.heirloom_work/skew_tools/install.sh citadel router2 34 hd_hdmi`.
+    The builder's router1 seed 1 (77.24 MHz) sat at +0.14 ns. HD HDMI is this version's slowest config (2.3 MHz
+    of margin); v0.1.0 had 88 MHz there.
+  - HD Dual ships router1 seed 12 (84.85 MHz, HDMI data <= -0.64 ns; the builder's seed 1 had data up to +0.08 ns):
+    `.heirloom_work/skew_tools/install.sh citadel router1 12 hd_dual`.
+  - A plain rebuild gives seed 1 again: re-run the two install lines (the routed bitstreams are kept in
+    .heirloom_work/rb_citadel/skew/out/; router2 does not reproduce a route exactly).
+- **Model check.** imodel.py vs GHDL, 0 px on 13 frames: 720p decimation 1 default black, Osc, bear K6 25 / 50 /
+  100 %, S7, S8, S9 with the bear, K5 100 % at +30 s with the bear; NTSC decimation 1 and 1080i decimation 2, both
+  fields.
+- **Regression.** Black input against v0.1.0: 0 px at any K6.
+- **History.** v0.1.0 (2026-12-04) shaded each brick with the camera picture (a mosaic of the image); Ron's rule is
+  that the camera bends the drawing and never shows the image, so v0.2.0 removed that path. The v0.1.0 vmprog is
+  kept in .heirloom_work/p4/v010_vmprogs/.
 - **Hardware.** Not flashed.
 
 ## Deviations and cuts
@@ -138,8 +158,10 @@ Nothing re-randomises per field: hashed elements hold, scroll or roll.
 - **Palette.** A 16-level brick ramp and 11 inks with 8 tone steps each.
 - **Ranges.** K1 0.4x..4x and K2 0.5x..4x (the smallest brick is 12 x 4 px; the plan's 8 x 3 is too fine for the
   output filter).
-- **Camera.** The changed-pixel mask has 1-3 px runs where BEND moves an edge by 1-3 px or a brick's tone
-  edge falls near a stripe edge; the camera's own cells are at least 12 x 4 px.
+- **Camera.** Geometry only since v0.2.0. The subject's outline reads only where it crosses the scan bars, the left
+  wall and the pyramid apex. A per-course brick slide was planned and cut on the size estimate (the routed design
+  has about 300 LC more room than the estimate said). The 720p scan bars are 2.7 lines, so their displaced
+  segments count as thin strips at any K6.
 - **SD.** Only the 4:3 photo area, line-doubled fields; bricks 1.8 field lines tall (0.9 at K2 0 %); the
   thinnest bars about 1 field line; the zigzag tips alias.
 - **720p.** The thinnest bars are 2.7 lines.

@@ -1,4 +1,4 @@
-# Citadel - Heirloom photo set 2, program 8 (v0.1.0) from WIN_20220409_02_13_40.
+# Citadel - Heirloom photo set 2, program 8 (v0.2.0) from WIN_20220409_02_13_40.
 # A hot-pink / orange brick pyramid of nested diamond rings, a striped wall, rolling scan bars and zigzag clouds
 # with black holes.  See citadel.vhd, citadel.py and SUMMARY.md.
 
@@ -6,7 +6,7 @@
 processing_delay_clks = 23
 program_id = "com.czartroniks.citadel"
 program_name = "Citadel"
-program_version = "0.1.0"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
