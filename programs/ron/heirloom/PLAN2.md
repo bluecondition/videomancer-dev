@@ -49,7 +49,7 @@ All eight names pass `.heirloom_work/vid/namecheck.sh`.
 
 A hot-pink three-point crown on orange, a grey four-point star across it, a yellow diamond at the centre and rainbow fishbone bars running down the star's lower arm.
 
-**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 92 % of the logic and 23 of 32 block RAMs. The simulated frames match the integer model exactly; the crown, skirt, star and diamond sit within a few pixels of the photo. Flash from out/rev_b/ron/heirloom/coronet.vmprog. Details: [coronet/SUMMARY.md](coronet/SUMMARY.md).
+**Built: v0.2.0, 2026-12-05 (camera rework), not flashed.** All six configs built and timing-closed, 89 % of the logic and 22 of 32 block RAMs. The simulated frames match the integer model exactly; the crown, skirt, star and diamond sit within a few pixels of the photo. Flash from out/rev_b/ron/heirloom/coronet.vmprog. Details: [coronet/SUMMARY.md](coronet/SUMMARY.md).
 
 **Reading.** Everything is built on one centre fold at (790, 595), 49 % across and 50 % down. The pink silhouette is a folded parabola compared against the height above the axis: a flat-topped centre dome, a notch, then a shark fin on each side with a vertical inner edge and a curved outer edge. Below the axis the same shape runs at a higher gain and becomes a wide bell with two teardrop notches. A grey star with concave sides lies across the axis, a yellow diamond sits at the centre, and saturated green / magenta / blue bars form nested V's under the diamond. The pink is not flat: it is a two-tone grain, and below 77 % of the height the grain turns into fine vertical lines.
 
@@ -278,7 +278,7 @@ A rainbow arch of hard colour bands around a flat salmon core, with a monochrome
 
 A magenta spire inside nested roof-shaped bands, every other band cut into horizontal bars, on a cyan and green gradient.
 
-**Built: v0.1.1, 2026-12-04, not flashed.** All six configs built and timing-closed, 86 % of the logic and 18 of 32 block RAMs. The simulated default frame matches the integer model exactly, and its centre 4:3 matches the photo. Flash from out/rev_b/ron/heirloom/steeple.vmprog. Details: [steeple/SUMMARY.md](steeple/SUMMARY.md).
+**Built: v0.2.0, 2026-12-05 (camera rework), not flashed.** All six configs built and timing-closed, 89 % of the logic and 22 of 32 block RAMs. The simulated default frame matches the integer model exactly, and its centre 4:3 matches the photo. Flash from out/rev_b/ron/heirloom/steeple.vmprog. Details: [steeple/SUMMARY.md](steeple/SUMMARY.md).
 
 **Reading.** The cleanest of the eight: no noise and no video. One roof-shaped ramp, the height minus the distance from the centre line, is cut into nested bands about half a screen deep. Every edge in the picture has the same slope. A horizontal bar oscillator runs across everything at eight bars per screen with a thin rule between bars. The bands alternate: plain, barred, plain, barred. From the outside in: olive corners, a cyan band with thin rules, a band of lavender bar segments, the solid magenta spire, and a small barred coral triangle at its foot. A smooth hue wash runs under all of it, cyan at the top centre to green at the lower corners.
 
