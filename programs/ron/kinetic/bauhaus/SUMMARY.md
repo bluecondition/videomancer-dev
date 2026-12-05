@@ -336,8 +336,10 @@ random squares keep rapidly changing".
 seed 1**. Post-route Fmax: HD Analog 79.04 MHz, SD Analog 81.55, HD HDMI 76.07, SD HDMI 70.21, HD Dual 78.32, SD Dual
 76.86. 7,363 .. 7,373 / 7,680 LC (96.0 %, v0.2.0 7,302), 27 / 32 EBR. Log `.heirloom_work/rb_bauhaus/build_v0.2.1.log`.
 v0.2.0's skew screen data moved to `.heirloom_work/rb_bauhaus/skew_v020/` (its spare vmprog with it).
-**HD HDMI placement:** the shipped HD HDMI is the builder's router1 seed 1 (76.07 MHz; pin-skew tool reads HSYNC -0.48 /
-data <= -1.09, outside the old +1.0 .. +2.3 window). A screen of router1 + router2 s1-40 found no window seed (best r1 s13
-+0.48). Ron (2026-12-05) questioned the screening (the tool misses part of the path and its window does not predict the
-hardware, see memory hdmi-tx-placement-skew), so it was stopped and seed 1 kept. If HD HDMI shows thin flashing lines,
-re-route a seed or two and A/B: routed bins of the s1-40 screen are in `.heirloom_work/rb_bauhaus/skew/out/`.
+**HD HDMI placement:** Ron saw the hsync lines on HD HDMI with the builder's router1 seed 1 (HSYNC -0.48 / data <= -1.09),
+while hexbloom v0.1.3 seed 1 (+0.67 / <= -0.69) was clean, and earlier bauhaus builds in the window (v0.2.0 r1 s21 +1.64 /
+-0.64) showed none. Router1 s1-200 + router2 s1-57: nothing strictly in the window (data <= -0.6); **shipped HD HDMI router1
+s163 (+1.66 / <= -0.57, 81.13 MHz)**, the closest to v0.2.0's clean s21. Spare: router1 s114 (+0.71 / <= -0.65, 82.41 MHz,
+like hexbloom's clean placement) at `.heirloom_work/rb_bauhaus/skew/bauhaus_v021_spare_hd_hdmi_router1_s114.vmprog`. HD
+Analog / HD Dual stay on the builder's seed 1. Bins of s1 / s114 / s163 in `.heirloom_work/rb_bauhaus/skew/keep/`; a full
+builder rebuild re-routes seed 1, so re-install with `.heirloom_work/skew_tools/install.sh bauhaus router1 163`.
