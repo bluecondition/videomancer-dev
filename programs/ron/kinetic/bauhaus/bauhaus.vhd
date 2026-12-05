@@ -46,6 +46,8 @@
 
 -- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K5 = Colour (was K6); K5 Spread fixed at 354 (C_KFIX_5).
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.2.1 2026-12-05 (Ron: camera cells flickering at K4 100 %): per-cell hysteresis on the held luma (block RAM by
+--        row and column, margin 3 = about 1 % luma); same latency.
 -- v0.2.0 2026-11-23 (Ron): K4 Rate -> Contrast (the old K6 contrast law, now its own knob); K6 = threshold strength.
 library ieee;
 use ieee.std_logic_1164.all;
@@ -130,6 +132,13 @@ architecture bauhaus of program_top is
     signal hl_ra, hl_wa : unsigned(7 downto 0) := (others => '0');
     signal hl_q, hl_wd  : std_logic_vector(15 downto 0) := (others => '0');
     signal hl_we : std_logic := '0';
+    -- [C] v0.2.1 per-cell hysteresis: the held luma each cell showed last field, by (row, column) mod (32, 64)
+    type t_r8k is array (0 to 2047) of std_logic_vector(7 downto 0);
+    signal dd : t_r8k := (others => (others => '0'));
+    attribute no_rw_check of dd : signal is true;
+    signal dd_ra, dd_wa : unsigned(10 downto 0) := (others => '0');
+    signal dd_q, dd_wd  : std_logic_vector(7 downto 0) := (others => '0');
+    signal dd_we : std_logic := '0';
     -- delay rings (write at rc + d, read at rc, RAM register, fabric register: d + 2 stages)
     signal ur : t_r16 := (others => (others => '0'));          -- in-cell x: stage 3 -> 20
     attribute no_rw_check of ur : signal is true;
@@ -249,6 +258,13 @@ architecture bauhaus of program_top is
     signal s_y1  : unsigned(11 downto 0) := (others => '0');
     signal k_ia, k_i : unsigned(7 downto 0) := (others => '0');
     signal k_held, k_filt : unsigned(7 downto 0) := (others => '0');
+    -- v0.2.1 hysteresis: candidate held, last field's held, their difference, row-first flag, RAM addresses
+    signal k_hc, k_dq : unsigned(7 downto 0) := (others => '0');
+    signal k_df  : signed(8 downto 0) := (others => '0');
+    signal k_rf  : std_logic := '0';
+    signal k_da, k_dwa : unsigned(10 downto 0) := (others => '0');
+    constant C_HYSP : signed(8 downto 0) := to_signed(3, 9);
+    constant C_HYSN : signed(8 downto 0) := to_signed(-3, 9);
     signal m_done : std_logic := '0';
     signal m_sr  : std_logic_vector(3 to 7) := (others => '0');
     signal s_cs  : std_logic_vector(3 to 14) := (others => '0');
@@ -387,6 +403,14 @@ begin
             if hl_we = '1' then hl(to_integer(hl_wa)) <= hl_wd; end if;
         end if;
     end process p_hl;
+
+    p_dd : process(clk)
+    begin
+        if rising_edge(clk) then
+            dd_q <= dd(to_integer(dd_ra));
+            if dd_we = '1' then dd(to_integer(dd_wa)) <= dd_wd; end if;
+        end if;
+    end process p_dd;
 
     p_tt : process(clk)
     begin
@@ -863,19 +887,32 @@ begin
             m_sr(3) <= v_md;
             for i in 4 to 7 loop m_sr(i) <= m_sr(i - 1); end loop;
             hl_ra <= '0' & unsigned(q2_i);
+            dd_ra <= unsigned(l_y(24 downto 20)) & unsigned(q2_i(5 downto 0));
             k_ia <= hl_ra;
+            k_da <= dd_ra;
             if s_cs(4) = '1' then
-                k_i <= k_ia;
+                k_i <= k_ia; k_dwa <= k_da;
                 k_filt <= unsigned(hl_q(7 downto 0));
-                if l_first = '1' then k_held <= s_y1(11 downto 4);
-                elsif l_rf = '1' then k_held <= unsigned(hl_q(7 downto 0));
-                else k_held <= unsigned(hl_q(15 downto 8)); end if;
+                k_dq <= unsigned(dd_q);
+                if l_first = '1' then k_hc <= s_y1(11 downto 4); k_rf <= '1';
+                elsif l_rf = '1' then k_hc <= unsigned(hl_q(7 downto 0)); k_rf <= '1';
+                else k_hc <= unsigned(hl_q(15 downto 8)); k_rf <= '0'; end if;
+            end if;
+            -- v0.2.1 hysteresis: on a cell row's first line the new held value replaces last field's only when it
+            -- moved by more than 3 (about 1 % luma); later lines of the row carry it down through hl as before.
+            -- Two stages (s_cs(5), s_cs(6)) of the four spare before the level is read at s_cs(14): latency unchanged.
+            if s_cs(5) = '1' then
+                k_df <= signed(resize(k_hc, 9)) - signed(resize(k_dq, 9));
+            end if;
+            if s_cs(6) = '1' then
+                if k_rf = '0' or k_df > C_HYSP or k_df < C_HYSN then k_held <= k_hc;
+                else k_held <= k_dq; end if;
             end if;
             v_df := signed(resize(s_y1(11 downto 4), 9)) - signed(resize(k_filt, 9));
             if l_first = '1' then v_fn := s_y1(11 downto 4);
             else v_fn := unsigned(signed(k_filt) + resize(shift_right(v_df, 3), 8)); end if;
             -- K6 Camera: held x c_cg as gated sums over three stages, the offset, the level (k_held is steady
-            -- for 10 clocks after a cell start; the level is read at s_cs(14), so k_lv is valid with 4 to spare)
+            -- from s_cs(7) after a cell start; the level is read at s_cs(14), so k_lv is valid with 2 to spare)
             k_pa <= f_gu(k_held, c_cg(0), 10) + shift_left(f_gu(k_held, c_cg(1), 10), 1);
             k_pb <= f_gu(k_held, c_cg(2), 10) + shift_left(f_gu(k_held, c_cg(3), 10), 1);
             k_pc <= f_gu(k_held, c_cg(4), 10) + shift_left(f_gu(k_held, c_cg(5), 10), 1);
@@ -892,6 +929,9 @@ begin
             hl_wd <= std_logic_vector(k_held) & std_logic_vector(v_fn);
             hl_wa <= k_i;
             hl_we <= m_sr(7);
+            dd_wd <= std_logic_vector(k_held);
+            dd_wa <= k_dwa;
+            dd_we <= m_sr(7) and k_rf;
         end if;
     end process p_src;
 

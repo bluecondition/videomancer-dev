@@ -309,3 +309,35 @@ s21 (+1.64 / <= -0.64, 81.10 MHz)**; spare router1 s11 (+1.14 / <= -1.07, 78.49 
 (+2.19 / -0.73), router1 s22 (+1.00 / -1.38). HD Analog r1 s1 (+1.05 / <= -0.67) and HD Dual r1 s1 (-2.17 / <= -1.15)
 kept. A full builder rebuild re-routes seed 1: re-install with `.heirloom_work/skew_tools/install.sh bauhaus router1 21`.
 v0.1.3's screen data is in `.heirloom_work/rb_bauhaus/skew_v013/`. If HD HDMI shows thin flashing lines, try the spare.
+
+## v0.2.1: per-cell hysteresis on the camera (2026-12-05)
+
+Ron (on hardware, after capturing new defaults: K1 0, K2 195, K3 34, K4 1023, K5 179, K6 756): "a lot of noise as
+random squares keep rapidly changing".
+
+- **Cause.** A cell's halftone level comes from its held luma, and at K4 100 % (contrast x 5) one level is only about
+  2.6 held units (about 1 % luma); K1 0 gives the most cells (about 50 x 28). The held value itself wobbles by a unit
+  or so from field to field: the per-column line filter is 8-bit with a / 8 step, so it has a dead zone of 7 units and
+  moves on noise (a Python model at the RTL widths: the held value changes on about half the fields on a still
+  picture with mild noise). Every cell near a level boundary, or near K6's poster / halftone threshold, therefore
+  flipped figure every field. The deviation was noted in v0.1.0 ("no hysteresis") but harmless at x 1.
+- **Fix.** A block RAM `dd` (2048 x 8, 4 EBR, no_rw_check) keeps the held value each cell used last field, addressed
+  by row (l_y mod 32) and column (q2_i mod 64; at the smallest Scale the grid is at most about 29 x 51). On a cell
+  row's first line the new value replaces last field's only when it differs by more than 3 (C_HYSP / C_HYSN);
+  otherwise the cell keeps last field's value, and the later lines of the row carry it down through `hl` as before.
+  Two stages (s_cs(5) difference, s_cs(6) choice) taken from the four spare before the level is read at s_cs(14):
+  latency still 42. Real picture changes of more than about 1 % luma pass at once; K4 / K6 act at once (they apply
+  after the hold).
+- The filter's 7-unit dead zone (a content-dependent offset) is NOT changed, so the look is unchanged; giving the
+  filter fraction bits (+1 EBR) would make the levels more accurate but shift them, so it waits for Ron.
+- yosys: 27 / 32 SB_RAM40_4K (was 23), 0 emulate_transparency. Not simulated (build + hardware check).
+
+**Build v0.2.1** (2026-12-05, `NEXTPNR_ROUTER="--router router1" ./build_set.sh kinetic bauhaus`): **router1, all six
+seed 1**. Post-route Fmax: HD Analog 79.04 MHz, SD Analog 81.55, HD HDMI 76.07, SD HDMI 70.21, HD Dual 78.32, SD Dual
+76.86. 7,363 .. 7,373 / 7,680 LC (96.0 %, v0.2.0 7,302), 27 / 32 EBR. Log `.heirloom_work/rb_bauhaus/build_v0.2.1.log`.
+v0.2.0's skew screen data moved to `.heirloom_work/rb_bauhaus/skew_v020/` (its spare vmprog with it).
+**HD HDMI placement:** the shipped HD HDMI is the builder's router1 seed 1 (76.07 MHz; pin-skew tool reads HSYNC -0.48 /
+data <= -1.09, outside the old +1.0 .. +2.3 window). A screen of router1 + router2 s1-40 found no window seed (best r1 s13
++0.48). Ron (2026-12-05) questioned the screening (the tool misses part of the path and its window does not predict the
+hardware, see memory hdmi-tx-placement-skew), so it was stopped and seed 1 kept. If HD HDMI shows thin flashing lines,
+re-route a seed or two and A/B: routed bins of the s1-40 screen are in `.heirloom_work/rb_bauhaus/skew/out/`.
