@@ -24,7 +24,7 @@ All eight names pass `.heirloom_work/vid/namecheck.sh`.
 - **Every motion is also a performance control.** Ron's preview notes asked five times for a Speed-type knob to become a direct control (nesting, staircase, starline, brazier, tilework). So the headline scrolls and sweeps here are positions on P12 or a knob, and the modulators only add to them.
 - **Fixed slots.** K5 Motion, K6 Camera (default 100 %, square law, scales the Osc too), S10 Palette (a second colour family), S11 Source Video / Osc (default Video, Osc fed at 2 to 4 times the camera level), P12 the headline with a designed 0 % and 100 %. K1 to K4 and S7 to S9 belong to the photo's elements.
 - **Ranges and curves.** Element knobs run 0.25x to 4x on an exponential curve with the photo at 50 %, or bipolar through zero where direction matters. No stepped zones, no flip at 50 %, no jump anywhere in the travel (cupola, aureole, brushfire notes). A size knob scales the element on its own axis; it does not slide a squashed copy (temple note). Elements that close should meet in the middle and leave the screen at the far end (tunnel note).
-- **Camera inside the hero.** Where one element dominates the frame, the camera shows inside it (pyramid and confetti notes): the pink crown grain, the pyramid bricks, the solid steeple band, the keyhole window, the bobbin eye. Tears and glitches never apply to the hero outline (plumage note).
+- **Camera bends, never shows.** The camera only moves and reshapes the drawing: edges, phases, widths and sizes follow the subject, so the picture is an abstraction of the camera and the camera picture itself is never visible. No camera value reaches a colour, a shade, a blend or a dither. The first builds (v0.1) broke this: the plan put the camera inside the hero element (crown grain, pyramid bricks, steeple band, keyhole window, bobbin eye). Seven programs were reworked to the rule on 2026-12-05 (v0.2). The element notes further down are the original plan, so where one says the camera shows inside something, the Built box is what ships.
 - **Replica first.** The method is REBUILD.md steps 1 to 9 at the VIDEO.md standard: measure, float prototype against the photo, control sheet, integer model, RTL, GHDL render in hardware hues, build. The default frame with a black input must read as the photo. Versions start at v0.1.0.
 
 ## Lessons carried over from the earlier phases
@@ -87,7 +87,7 @@ A hot-pink three-point crown on orange, a grey four-point star across it, a yell
 | K3 | Fishbone | How far the rainbow bars flood the star. 0 %: none. 50 %: the lower arm and wing spots. 100 %: the whole star interior, bars tightening toward the tips. |
 | K4 | Skirt | The lower half's gain against the crown. 0 %: no skirt, the crown sits on a flat base. 50 %: the photo's bell. 100 %: the notches open into long fingers. |
 | K5 | Motion | Depth of the internal modulators: crown height and spread, star pinch, diamond pulse, fishbone travel, roll bar, ground hue. |
-| K6 | Camera | Camera luma is the grain threshold inside the pink (the picture appears as the two-tone grain) and bends the crown outline. |
+| K6 | Camera | The camera bends the whole drawing sideways about its centre and pushes the crown and skirt edges. As built (v0.2) it no longer sets the grain. |
 | S7 | Points: Fin / Petal | Sawtooth fold (the photo's shark fins) or triangle fold (symmetric petals, a tulip). |
 | S8 | Grain: Split / Comb | Grain above and comb below the seam (photo), or the vertical-line comb everywhere. |
 | S9 | Star: Solid / Window | Grey star (photo), or the star becomes a monochrome window onto the source. |
@@ -145,7 +145,7 @@ Cyan and orange awning stripes in three tiers (a comb of teeth, a fanning drape,
 | K3 | Arch | The comb's envelope. 0 %: a flat fringe at the seam. 50 %: the photo. 100 %: organ-pipe teeth to the top of the screen. |
 | K4 | Wash | The pastel colouriser: contour count and palette phase. 0 %: one flat pink. 50 %: the photo. 100 %: a dense contour map. |
 | K5 | Motion | Depth of the modulators: drape sway, tooth bob, seam heights, blob and frame drift, pillar bulge, tick crawl. |
-| K6 | Camera | The blurred camera is the pastel wash and it pushes the stripes sideways, so the fan follows the picture. |
+| K6 | Camera | The camera warps the stripes sideways, sets each tooth's height and the share of orange. As built (v0.2) it no longer shades the inks. |
 | S7 | Teeth: Round / Pennant | Soft round tips (photo), or pointed pennant tips. |
 | S8 | Lean: Fan / Tent | Stripes fan to the right (photo), or fan outward from the centre on both sides. |
 | S9 | Pillar: Left / Pair | One grey pillar at the left (photo), or one on each side. |
@@ -203,7 +203,7 @@ A glitching hot-pink and orange pyramid of nested diamond rings built from brick
 | K3 | Wall | Wall width. 0 %: no wall. 50 %: the photo. 100 %: bars from both sides meet the pyramid. |
 | K4 | Zigzag | Herringbone depth and band height in the clouds. 0 %: straight bars. 50 %: the photo. 100 %: deep chevrons a full period wide. |
 | K5 | Motion | Depth of the modulators: pyramid breath, ring travel, brick reshuffle, bar crawl, zigzag run, scan-bar roll, cloud drift. |
-| K6 | Camera | The camera fills the bricks inside the pyramid and keys the clouds outside it. |
+| K6 | Camera | The camera bends the diamond field, the rings and the walls, waves the scan bars and sets the blob sizes. As built (v0.2) it no longer shades the bricks. |
 | S7 | Rings: Diamond / Terrace | Diamond rings (photo), or squared rings that step like terraces. |
 | S8 | Scan: Bars / Smear | Scan bars on black (photo), or streaks that drag the pyramid's colours to the right edge. |
 | S9 | Mirror: Off / On | The photo's lopsided layout, or mirrored left to right into a temple front. |
@@ -259,7 +259,7 @@ A rainbow arch of hard colour bands around a flat salmon core, with a monochrome
 | K3 | Teeth | Length of the zebra teeth. 0 %: a clean edge. 50 %: the photo. 100 %: a zebra curtain to the bottom of the frame. |
 | K4 | Dome | Radius and rise of the white dome. 0 %: below the horizon. 50 %: the photo's cap. 100 %: it covers the lower half. |
 | K5 | Motion | Depth of the modulators: palette cycling, arch sway, window drift, tooth drip, dome rise, shelf slide. |
-| K6 | Camera | The camera shows in the window and the dome, and its luma bends the band field so the bands contour the picture. |
+| K6 | Camera | The camera bends the bands and reshapes the window, the teeth, the dome and the shelves. As built (v0.2) it no longer shows in the window or the dome. |
 | S7 | Core: Flat / Banded | Flat salmon core (photo), or the bands run all the way in. |
 | S8 | Window: Mono / Tint | Black-and-white camera (photo), or the camera coloured through the band palette. |
 | S9 | Arch: Round / Pointed | Round arch (photo), or a pointed gothic arch. |
@@ -313,7 +313,7 @@ A magenta spire inside nested roof-shaped bands, every other band cut into horiz
 | K3 | Bars | Bar pitch, 0.25x to 4x (two to thirty-two bars per screen); the rule keeps one eighth of the period. |
 | K4 | Split | Per-band apex offset, bipolar: alternate bands slide left and right, so the spire shears apart band by band. |
 | K5 | Motion | Depth of the modulators: band ascent, opposed bar scroll, apex sway, slope breath, hue rotation. |
-| K6 | Camera | Camera luma bends the band edges and sags the bars, and shades the inside of the solid bands. |
+| K6 | Camera | The camera pushes the band edges, sags the bars and swells them where it is dark. As built (v0.2) it no longer shades the bands. |
 | S7 | Point: Up / Down | Spires point up (photo), or the whole field flips into V's. |
 | S8 | Rungs: Level / Raked | Horizontal bars (photo), or bars parallel to the roof on each side, turning the barred bands into diamonds. |
 | S9 | Count: One / Two | One spire (photo), or two side by side. |
@@ -331,7 +331,7 @@ A magenta spire inside nested roof-shaped bands, every other band cut into horiz
 
 A harlequin funnel: V-shaped channels crossing horizontal rows, green rows and magenta rows swapping colours in every channel, each cell shaded by a vertical gradient.
 
-**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 90 % of the logic and 15 of 32 block RAMs. The simulated default frame matches the integer model exactly and the photo closely. Flash from out/rev_b/ron/heirloom/motley.vmprog. Details: [motley/SUMMARY.md](motley/SUMMARY.md).
+**Built: v0.2.0, 2026-12-05 (camera rework), not flashed.** All six configs built and timing-closed, 90 % of the logic and 15 of 32 block RAMs. The simulated frames match the integer model exactly, and the default frame matches the photo closely. Flash from out/rev_b/ron/heirloom/motley.vmprog. Details: [motley/SUMMARY.md](motley/SUMMARY.md).
 
 **Reading.** Two signals make the whole picture. Slanted channels follow u = |x - 962| + 0.42 y, so they form nested V's that converge on the centre line. Rows come from a vertical triangle wave against a threshold, giving tall magenta rows and shorter green rows. In each row the channels alternate between two colours, and past a certain distance from the centre they switch to a second pair. Every cell is shaded by how far the row wave is past its threshold, so each colour runs from a dark edge to a bright middle, or the reverse. The row edges bow by a few lines and the diagonals carry a thin chroma fringe.
 
@@ -367,7 +367,7 @@ A harlequin funnel: V-shaped channels crossing horizontal rows, green rows and m
 | K3 | Split | The row threshold: the share of green rows against magenta rows, 0 to 100 %, photo at 41 %. The shading depth follows it. |
 | K4 | Weave | Per-row channel offset, bipolar: alternate rows slide their channels left and right, up to half a channel. |
 | K5 | Motion | Depth of the modulators: channel flow, row roll, threshold breath, slope sway, hue rotation of the families. |
-| K6 | Camera | Camera luma bends the channel edges and bows the rows, and replaces the row gradient inside each cell. |
+| K6 | Camera | The camera bends the channel edges, pushes the rows down and swells the magenta rows. As built (v0.2) it no longer replaces the row gradient. |
 | S7 | Fold: V / Diamond | A single fold about the centre (photo), or a double fold that closes the V's into diamonds. |
 | S8 | Shade: Triangle / Ramp | Cells bright in the middle (photo), or every row a one-way ramp like the photo's top row. |
 | S9 | Zones: Two / One | Inner and outer colour pairs (photo), or one pair across the whole frame. |
@@ -385,7 +385,7 @@ A harlequin funnel: V-shaped channels crossing horizontal rows, green rows and m
 
 Soft black lathe-turned bulbs, pointed eye shapes and ladders of dashes in maroon, blue, yellow and magenta on cream, tiled twice across and mirrored top to bottom.
 
-**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 89 % of the logic and 23 of 32 block RAMs. The simulated frames match the integer model exactly. Over one tile 79 % of pixels land on the same ink as the photo (64 % over the whole frame, because the photo is only partly periodic). Flash from out/rev_b/ron/heirloom/bobbin.vmprog. Details: [bobbin/SUMMARY.md](bobbin/SUMMARY.md).
+**Built: v0.2.0, 2026-12-05 (camera rework), not flashed.** All six configs built and timing-closed, 90 % of the logic and 16 of 32 block RAMs. The simulated frames match the integer model exactly. Over one tile 79 % of pixels land on the same ink as the photo (64 % over the whole frame, because the photo is only partly periodic). Flash from out/rev_b/ron/heirloom/bobbin.vmprog. Details: [bobbin/SUMMARY.md](bobbin/SUMMARY.md).
 
 **Reading.** The frame is a 2 x 2 tiling: the pattern repeats every 948 px across, and down the screen it mirrors every 261 lines. On the mirror lines that carry bulbs sit soft black ellipses with blue necks between them. On the alternate mirror lines sit pointed eyes cut into vertical colour slices: yellow, olive with a dark pupil, magenta, cream. Between and around them run vertical columns, each with its own pattern: solid bars, or ladders of horizontal dashes at 24, 48 and 96 lines. The dash pitch doubles inside the eye rows. Thin coloured bands at the left bow in to a pinch point on each eye row, and a stepped zigzag rail bends toward the eyes. One tile at the lower left carries a different stack: a black block, a magenta band, a red mound and a blue slab.
 
@@ -423,7 +423,7 @@ Soft black lathe-turned bulbs, pointed eye shapes and ladders of dashes in maroo
 | K3 | Pinch | Depth of the pinch in the curved bands and the zigzag rail, bipolar: bowed out, straight, pinched in. |
 | K4 | Columns | Spread of the column edges about the eye axis, bipolar. The tile count stays at the photo's. |
 | K5 | Motion | Depth of the modulators: bead travel, opposed ladder runs, blink, pupil tracking, pinch breath, mound level. |
-| K6 | Camera | Camera luma sets the bulb half-width (the picture turned on a lathe) and shows inside the eye as posterized slices. |
+| K6 | Camera | The camera sets the bulb widths (the picture turned on a lathe), slides every element sideways and opens and closes the eyes. As built (v0.2) it no longer shows inside the eye. |
 | S7 | Tiling: Mirror / Run | Mirrored top to bottom (photo), or a plain repeat with every bulb a teardrop. |
 | S8 | Eye: Lens / Diamond | Pointed lens (photo), or a straight-sided diamond. |
 | S9 | Ladders: Rungs / Barber | Horizontal dashes (photo), or diagonal barber-pole dashes. |
