@@ -1,11 +1,12 @@
-# SUGARCOAT v2 -- video re-rendered as candy: clean matte regions filled from a bank of drawn
-# confections.  See sugarcoat.vhd, DESIGN.md.  (v1.2.2, the per-pixel 16-texture map, is in git
-# at 1fc2fc5; its vmprog is kept as out/rev_b/ron/sugarcoat_v1.2.2.vmprog.)
+# SUGARCOAT v2.1 -- video re-rendered as candy: clean matte regions filled from a bank of drawn
+# confections.  See sugarcoat.vhd, DESIGN.md.  v2.1.0 = Sugarcoat Diag3's matte front end (tone
+# filter + capped Adaptive placement), S10 Angle restored, defaults captured on hardware.
+# Kept: v2.0.0 as out/rev_b/ron/sugarcoat_v2.0.0.vmprog; v1.2.2 (git 1fc2fc5) as sugarcoat_v1.2.2.vmprog.
 
 [program]
 processing_delay_clks = 84
 program_id = "com.czartroniks.sugarcoat"
-program_version = "2.0.0"
+program_version = "2.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Sugarcoat"
 author = "czartroniks"
@@ -14,7 +15,7 @@ categories = ["Color", "Material", "Render", "Pattern"]
 program_type = "processing"
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
-description = "Video re-rendered as candy: flat regions filled with drawn chocolate, cookies, frosting, jellies and sweets."
+description = "Video re-rendered as candy: clean, steady layers filled with drawn chocolate, cookies, frosting, jellies and sweets."
 
 # --- Rotary Potentiometers (Knobs 1-6) ---
 
@@ -40,7 +41,7 @@ name_label = "Scale"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 384
+initial_value = 256
 display_float_digits = 0
 suffix_label = "%"
 
@@ -50,7 +51,7 @@ name_label = "Shade"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 448
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -60,7 +61,7 @@ name_label = "Level"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
-initial_value = 512
+initial_value = 459
 display_float_digits = 0
 suffix_label = "%"
 
@@ -104,7 +105,7 @@ initial_value_label = "Straight"
 parameter_id = "toggle_switch_11"
 name_label = "Map"
 value_labels = ["Chroma", "Luma"]
-initial_value_label = "Chroma"
+initial_value_label = "Luma"
 
 # --- Linear Potentiometer (Slider) ---
 
@@ -114,27 +115,28 @@ name_label = "Variety"
 control_mode = "linear"
 display_min_value = 2
 display_max_value = 8
-initial_value = 512
+initial_value = 569
 display_float_digits = 0
 suffix_label = ""
 
 # --- Presets ---
-# Hand-written starting points; capture real ones with ./capture_preset.sh.
+# Candy Shop = the hardware-captured defaults (2026-12-05); the rest are hand-written starting points
+# (Map Luma since v2.1.0); capture real ones with ./capture_preset.sh.
 
 [[preset]]
 name = "Candy Shop"
 rotary_potentiometer_1 = 64
 rotary_potentiometer_2 = 0
-rotary_potentiometer_3 = 384
-rotary_potentiometer_4 = 448
-rotary_potentiometer_5 = 512
+rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 459
 rotary_potentiometer_6 = 600
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
-toggle_switch_11 = 0
-linear_potentiometer_12 = 512
+toggle_switch_11 = 1
+linear_potentiometer_12 = 569
 
 [[preset]]
 name = "Bakery Case"
@@ -178,7 +180,7 @@ toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
-toggle_switch_11 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 512
 
 [[preset]]
@@ -193,7 +195,7 @@ toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 1
-toggle_switch_11 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 950
 
 [[preset]]
@@ -208,5 +210,5 @@ toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 0
-toggle_switch_11 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 365

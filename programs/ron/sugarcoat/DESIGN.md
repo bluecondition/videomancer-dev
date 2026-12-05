@@ -36,6 +36,26 @@ Edits inside the shared code (all marked `SUGARCOAT` in comments):
   full scale from power-up would never select its last zone. Fixed here for K1 and P12; APPLIQUE
   and VENEER still have it.
 
+**v2.1.0 (2026-12-05): the matte front end of Sugarcoat Diag3** (`programs/ron/sugarcoat_diag`,
+`_diag2`, `_diag3`; each folder's SUMMARY.md has the measurements). Marked `DIAG` / `DIAG2` /
+`DIAG3` in the VHDL:
+
+- **Tone filter** (kikuchi's "filter, then quantise", as on veneer_ink_diag) replaces the 3x3
+  smoother as the quantiser's and the histogram's input: 8-px cells, a vertical one-pole per cell
+  in one 256 x 32 block RAM, two horizontal one-poles on luma and one on U / V; a grey region's
+  hue is held at sector 0; the 1-code hysteresis is gone. `C_TONE := '0'` brings back v2.0.0's
+  quantiser input. Regions are blobs about 16 px wide: fur and hair merge, layers hold still.
+- **Adaptive placement**: 256 bins (was 64), a one-code minimum step in the 1/4-per-frame
+  low-pass, the histogram cleared every frame (a reload frame used to skip it), bins that
+  saturate instead of wrapping, and a cap of 1/32 of the frame per luma code (two passes per
+  frame, about 3,750 clocks of vblank), so one large tone cannot stack the thresholds.
+- Diag2 / Diag3's S10 Range switch was not kept; S10 is Angle again. 17 block RAMs (v2.0.0: 24).
+
+Ron's verdict that led here (12-05): the earlier "only 2 or 3 layers" was mostly the Chroma map
+(any tinted region gets one candy per hue, ignoring brightness), so v2.1.0 defaults to Map Luma.
+Analysis: `.sugarcoat_work/analysis_2026_12_05/`. APPLIQUE v0.2.0 has the tone filter on a switch
+but still the 64-bin, uncapped, wrapping placement; VENEER / VENEER INK have neither.
+
 **If VENEER's or APPLIQUE's matte pipeline changes after hardware, port it here.** Their
 first-hardware list (region-edge boil with the temporal vote off, 1-code hysteresis) applies
 unchanged, and it shows more here: a region that flips level swaps its whole candy.

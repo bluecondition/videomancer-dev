@@ -42,7 +42,7 @@ name_label = "Scale"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 384
+initial_value = 256
 display_float_digits = 0
 suffix_label = "%"
 
@@ -52,7 +52,7 @@ name_label = "Shade"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 448
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -62,7 +62,7 @@ name_label = "Level"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
-initial_value = 512
+initial_value = 459
 display_float_digits = 0
 suffix_label = "%"
 
@@ -106,7 +106,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Map"
 value_labels = ["Chroma", "Luma"]
-initial_value_label = "Chroma"
+initial_value_label = "Luma"
 
 # --- Linear Potentiometer (Slider) ---
 
@@ -116,7 +116,7 @@ name_label = "Variety"
 control_mode = "linear"
 display_min_value = 2
 display_max_value = 8
-initial_value = 512
+initial_value = 569
 display_float_digits = 0
 suffix_label = ""
 

@@ -1,13 +1,65 @@
 # SUGARCOAT
 
-**STATUS: v2.0.0 built 2026-11-14, timing-closed on all six configs, NOT flashed.** The candy
-generator was checked against the integer model (all 96 candies, zero pixel difference) and
-rendered on pictures; nothing of v2 has been seen on hardware. Design notes:
-[DESIGN.md](DESIGN.md). Controls: [CONTROLS.md](CONTROLS.md).
+**STATUS: v2.1.0 built 2026-12-05 (router1, seed 1 on all six configs), not yet flashed as Sugarcoat.** Its picture
+is Sugarcoat Diag3's, which Ron approved on hardware ("diag3 is better than I thought, maybe it was
+just settings throwing it off before"), with his dialled-in look captured as the defaults. Design
+notes: [DESIGN.md](DESIGN.md). Controls: [CONTROLS.md](CONTROLS.md).
 
-**v1.2.2 (signed off 2026-10-07, hardware-captured defaults) is kept:** source in git at
-`1fc2fc5` (copy in `.sugarcoat_work/v1.2.2/`), vmprog as
-`out/rev_b/ron/sugarcoat_v1.2.2.vmprog`. Its notes follow below the v2 section unchanged.
+**Kept:** v2.0.0 as `out/rev_b/ron/sugarcoat_v2.0.0.vmprog` (source in git at `b1abbc4`);
+v1.2.2 (signed off 2026-10-07) as `out/rev_b/ron/sugarcoat_v1.2.2.vmprog` (git `1fc2fc5`, copy in
+`.sugarcoat_work/v1.2.2/`). The diag folders `programs/ron/sugarcoat_diag`, `_diag2`, `_diag3` stay,
+with their SUMMARY.md files and vmprogs.
+
+## v2.1.0 (2026-12-05) — Diag3 merged
+
+History, 2026-12-04 / 05: Ron asked for "cleaner / less noisy layers to apply textures to" after
+seeing kikuchi. Diag (tone filter): smoother, but "lost some of its levels". Diag2 (256-bin
+placement, Range switch default On): "only 2 levels"; the equal-population rule stacked thresholds
+on a dark backdrop, Range crushed it to black, and 16-bit bins wrapped. Diag3 (capped population,
+saturating bins, Range Off): fixed that. On 12-05 Ron was still unhappy ("only 2 or 3 candy layers
+... none of them look like a good combination"); the analysis (`.sugarcoat_work/analysis_2026_12_05/`)
+found the cap in the default **Map Chroma**: any region with even a slight tint gets one candy
+per hue group, whatever its brightness (a synth picture is 95–100 % coloured: at most 4 candies
+at Variety 5 and its light / dark gone). Diag3's placement fix only shows in Map Luma. Ron re-tried
+Diag3 and approved it; his settings were captured with `./capture_preset.sh --defaults`.
+
+What v2.1.0 is:
+
+- `sugarcoat.vhd` = `sugarcoat_diag3.vhd` with the S10 Range switch removed (it was a pass-through
+  when Off; the register stage stays, latency 84) and S10 Angle restored (`registers_in(6)(3)`,
+  as v2.0.0). Header rewritten; the `DIAG` / `DIAG2` / `DIAG3` code markers stay.
+- Defaults (captured on hardware): Scale 256, Shade 1023, Level 459, Map Luma, Variety 569
+  (5 levels; 16 counts inside the zone, so it latches at load). Unchanged: Candy Shop,
+  Sprinkles 0, Gloss 600, Lines On, Split Adaptive, Bank A, Angle Straight.
+- Presets: Candy Shop = the captured defaults; Birthday Cake, Gummy Bias and Cut Paper switch to
+  Map Luma (Bakery Case and Chocolate Box already were); S10 values are v2.0.0's (Gummy Bias = Bias).
+- `tables.py` still stamps `sugarcoat.vhd` (the TABLES block is identical). `model.py`'s
+  `mattes()` still models the v2.0.0 smoother, not the tone filter; for the tone filter use
+  `.inkdiag_work/sugarcoat/model/sugarmodel.py` (and `.sugarcoat_work/analysis_2026_12_05/`).
+
+Open (not asked for yet): the theme ladders are uneven and neighbouring layers often look alike
+(Pastel at Variety 5: four layers within 75 brightness codes; Candy Shop: three 8-colour
+assortments); a v3 idea is luma always choosing the layer with chroma tinting the pieces. See
+the analysis folder.
+
+### Build
+
+`NEXTPNR_ROUTER="--router router1" MAKE_TIMEOUT=1500 ./build_programs.sh ron sugarcoat`
+
+router1, **seed 1 on all 6 configs**, zero retries; 17 / 32 block RAMs; latency 84 clocks.
+Figures are the builder's, which take the last (post-route) "Max frequency" line; all six
+bitstreams unpack. vmprog: `out/rev_b/ron/sugarcoat.vmprog` (456,909 bytes, unsigned).
+
+| Config | Seed | Fmax (MHz, routed) | Target | LC |
+|---|---|---|---|---|
+| HD Analog | 1 | 88.43 | 74.25 | 7,286 / 7,680 (95 %) |
+| HD HDMI | 1 | 92.64 | 74.25 | 7,298 (95 %) |
+| HD Dual | 1 | 96.47 | 74.25 | 7,334 (95 %) |
+| SD Analog | 1 | 90.04 | 27 | 7,319 (95 %) |
+| SD HDMI | 1 | 91.46 | 27 | 7,307 (95 %) |
+| SD Dual | 1 | 95.75 | 27 | 7,317 (95 %) |
+
+Diag3 built at 7,346–7,368 LC; dropping Range saved about 40.
 
 ## v2.0.0 (2026-11-14) — APPLIQUE's mattes, drawn candy
 

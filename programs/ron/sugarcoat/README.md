@@ -1,6 +1,6 @@
 # Sugarcoat
 
-Video re-made as candy. The picture is flattened into clean regions by brightness and hue, and every region is filled from a case of about a hundred drawn confections: chocolate bars with bevelled segments, chocolate-chip cookies, piped frosting, doughnut glaze with sprinkles, candy canes, starlight mints, gumballs, jelly beans, gummy rings, fruit slices, allsorts, caramels and more. Pieces are scattered with their own colour, size and turn, shaded as domes and sticks with a highlight, and sit on the surface with a lit rim and a shadow. Nothing moves on its own: the picture alone decides where each candy goes.
+Video re-made as candy. The picture is flattened into clean, steady regions by brightness (and, with Map on Chroma, by hue), and every region is filled from a case of about a hundred drawn confections: chocolate bars with bevelled segments, chocolate-chip cookies, piped frosting, doughnut glaze with sprinkles, candy canes, starlight mints, gumballs, jelly beans, gummy rings, fruit slices, allsorts, caramels and more. Pieces are scattered with their own colour, size and turn, shaded as domes and sticks with a highlight, and sit on the surface with a lit rim and a shadow. Nothing moves on its own: the picture alone decides where each candy goes.
 
 **P12 (Variety):** How many candies are on screen at once: 2 to 8 brightness levels and, in the Chroma map, 2 / 4 / 8 hue groups. At the top the whole case is out, up to sixteen candies.
 
@@ -18,7 +18,7 @@ Video re-made as candy. The picture is flattened into clean regions by brightnes
 | S8 | Split | Fixed / Adaptive | Equal brightness steps, or each level covering the same area |
 | S9 | Bank | A / B | A second helping of each theme |
 | S10 | Angle | Straight / Bias | Turns every candy 45 degrees |
-| S11 | Map | Chroma / Luma | Candies by colour and brightness, or by brightness only |
+| S11 | Map | Chroma / Luma | Candies by colour and brightness, or by brightness only (default) |
 | P12 | Variety | 2–8 | How many candies are on screen |
 
 ## Presets

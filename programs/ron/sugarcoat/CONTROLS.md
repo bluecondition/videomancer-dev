@@ -1,4 +1,7 @@
-# SUGARCOAT v2 — control cards
+# SUGARCOAT v2.1 — control cards
+
+Defaults (captured on hardware 2026-12-05): Candy Shop, Sprinkles 0, Scale 25%, Shade 100%, Level −10%,
+Gloss 59%, Lines On, Split Adaptive, Bank A, Angle Straight, **Map Luma**, Variety 5.
 
 | Control | Name | Range | What it does |
 |---|---|---|---|
@@ -9,10 +12,10 @@
 | K5 | Level | −100..100% | Shifts the picture's brightness before it is sorted: left gives more of the dark candies, right more of the light ones. Centre = unchanged. |
 | K6 | Gloss | 0..100% | Strength of the shading, the highlights and the embossed edges. 0 = flat cut paper; highlights appear from about 15%. |
 | S7 | Lines | Off / On | Thin black line where the candy changes (2 px x 1 line at 1080p). Off = just the mattes. |
-| S8 | Split | Fixed / Adaptive | Fixed: equal brightness steps. Adaptive: each level covers the same area of the picture. |
+| S8 | Split | Fixed / Adaptive | Fixed: equal brightness steps. Adaptive: each level covers about the same area of the picture; one large flat tone (a dark backdrop) takes about one level, not all of them. |
 | S9 | Bank | A / B | A second helping of each theme: same idea, different candies. |
 | S10 | Angle | Straight / Bias | Bias turns every candy 45 degrees. |
-| S11 | Map | Chroma / Luma | Chroma: coloured regions get a candy of their own hue, grey regions one by brightness. Luma: brightness only. |
+| S11 | Map | Chroma / Luma | Chroma: coloured regions get a candy of their own hue (one candy per hue, whatever its brightness), grey regions one by brightness. Luma (default): brightness only, so every level shows and the picture's light and dark are kept. |
 | P12 | Variety | 2..8 | How many candies are on screen: 2 to 8 brightness levels, and 2 / 4 / 8 hue groups in the Chroma map. At 8 the whole case is out: up to 16 candies. |
 
 ## Themes (dark level → light level, then violet, pink, red, orange / yellow, yellow-green, green, teal, blue)
@@ -33,8 +36,9 @@
 Notes
 - K1 and P12 have 8 counts of hysteresis at every zone edge; a control resting at full scale
   still selects its last zone.
-- Presets are hand-written starting points; capture real ones with `./capture_preset.sh`
-  (program_id `com.czartroniks.sugarcoat`).
+- Candy Shop is the captured default look; the other presets are hand-written starting points
+  (all Map Luma since v2.1.0). Capture real ones with `./capture_preset.sh` (program_id
+  `com.czartroniks.sugarcoat`).
 - v1.2.2's controls (Clean, Contrast, Outline, Shade switch, Sprinkles switch, Strength) are
   gone or moved: cleaning is built into the mattes, Shade and Sprinkles are knobs, Lines replaces
   Outline, Variety replaces Strength. K1 Theme, K3 Scale, K5 Level, K6 Gloss, S9 Bank and S11
