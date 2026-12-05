@@ -1,4 +1,4 @@
-# Shadowbox - Patchbay (v0.1.0, 2026-12-05): the camera rebuilt as a stack of cut-paper sheets in a deep frame.
+# Shadowbox - Patchbay (v0.1.1, 2026-12-05): the camera rebuilt as a stack of cut-paper sheets in a deep frame.
 # The low-passed, auto-ranged luma is cut by a comparator bank into 2 .. 8 sheets; each sheet throws a cast shadow
 # (a running max carried down from the line above) on the sheets below it, away from a lamp swinging across the
 # top of the frame, and catches the lamp on its cut edge.  K6 mixes the camera into slow paper hills (sun and sea);
@@ -8,7 +8,7 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.shadowbox"
 program_name = "Shadowbox"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -22,7 +22,7 @@ core = "yuv444_30b"
 parameter_id = "rotary_potentiometer_1"
 name_label = "Sheets"
 value_labels = ["2", "3", "4", "5", "6", "7", "8"]
-initial_value_label = "6"
+initial_value_label = "8"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
@@ -30,7 +30,7 @@ name_label = "Lamp"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
-initial_value = 743
+initial_value = 659
 display_float_digits = 0
 suffix_label = ""
 
@@ -40,7 +40,7 @@ name_label = "Soft"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 460
+initial_value = 0
 display_float_digits = 0
 suffix_label = "%"
 
@@ -56,7 +56,7 @@ name_label = "Smooth"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 512
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -106,18 +106,25 @@ name_label = "Depth"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 409
+initial_value = 364
 display_float_digits = 0
 suffix_label = "%"
 
 [[preset]]
 name = "Shadowbox"
+rotary_potentiometer_1 = 682
+rotary_potentiometer_2 = 743
+rotary_potentiometer_3 = 460
+rotary_potentiometer_5 = 512
+linear_potentiometer_12 = 409
 
 [[preset]]
 name = "Deep Box"
 rotary_potentiometer_1 = 950
 rotary_potentiometer_3 = 300
 linear_potentiometer_12 = 1023
+rotary_potentiometer_2 = 743
+rotary_potentiometer_5 = 512
 
 [[preset]]
 name = "Forest Linocut"
@@ -125,18 +132,29 @@ rotary_potentiometer_4 = 192
 toggle_switch_7 = 1
 toggle_switch_10 = 1
 linear_potentiometer_12 = 560
+rotary_potentiometer_1 = 682
+rotary_potentiometer_2 = 743
+rotary_potentiometer_3 = 460
+rotary_potentiometer_5 = 512
 
 [[preset]]
 name = "White Relief"
 rotary_potentiometer_4 = 576
 rotary_potentiometer_3 = 620
 linear_potentiometer_12 = 700
+rotary_potentiometer_1 = 682
+rotary_potentiometer_2 = 743
+rotary_potentiometer_5 = 512
 
 [[preset]]
 name = "Lightbox"
 rotary_potentiometer_4 = 64
 toggle_switch_8 = 1
 rotary_potentiometer_5 = 700
+rotary_potentiometer_1 = 682
+rotary_potentiometer_2 = 743
+rotary_potentiometer_3 = 460
+linear_potentiometer_12 = 409
 
 [[preset]]
 name = "Paper Hills"
@@ -144,3 +162,9 @@ rotary_potentiometer_6 = 0
 rotary_potentiometer_2 = 820
 toggle_switch_9 = 1
 linear_potentiometer_12 = 600
+rotary_potentiometer_1 = 682
+rotary_potentiometer_3 = 460
+rotary_potentiometer_5 = 512
+
+[[preset]]
+name = "Init"

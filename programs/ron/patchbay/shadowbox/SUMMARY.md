@@ -1,5 +1,17 @@
 SHADOWBOX (Patchbay)
-v0.1.0 built 2026-12-05, not flashed.
+v0.1.1 built 2026-12-05 (defaults captured from Ron's hardware, K1 label-index fix), not flashed with these
+defaults. v0.1.0 (same day) was flashed by Ron; he dialled in the look these defaults now hold.
+
+CHANGES
+  v0.1.1 (2026-12-05, orchestrator):
+  - Defaults from the hardware: K1 Sheets 8, K2 Lamp 659, K3 Soft 0, K4 Dusk, K5 Smooth 1023, K6 100 %, all
+    switches off, P12 Depth 364. Read with capture_preset's raw read while the device ran Shadowbox; the write was
+    transcribed by hand because the device had moved on to another program before the guarded write.
+  - The six presets are pinned to the v0.1.0 defaults wherever they omitted a knob whose default changed, so their
+    looks are unchanged. A name-only "Init" preset (7th) follows the defaults.
+  - K1 Sheets: a register value under 7 is taken as the label INDEX. At program load the firmware writes a labelled
+    default as its index (memory labelled-default-index-trap), and the v0.1.0 zone decode read index 4 ("6") as
+    zone 0, so v0.1.0 opened with 2 sheets, not 6. Power-up sheet count 8. K4 needs no fix (Dusk = index 0).
 
 The camera rebuilt as a stack of cut-paper sheets in a deep frame. Each sheet casts a soft shadow on the sheets
 below it, away from a lamp that swings slowly across the top of the frame.
@@ -15,15 +27,15 @@ THE PATCH
   Paper hills (7 drifting ridges, sun) and the Osc picture (sun, moon, sea swell) enter at the gain stage.
 
 WHAT IT DRAWS
-  Defaults with a camera: the subject as six flat sheets of Dusk paper. Cream is nearest, navy is deepest. Every
+  Defaults with a camera: the subject as eight flat sheets of Dusk paper, with hard-edged shadows (Soft 0). Cream is nearest, navy is deepest. Every
   sheet throws a cast shadow, dark at the cut and fading out, down and to the right. The far edge catches the lamp,
   fine grain covers the paper, and a soft fall-off darkens the frame away from the lamp.
-  Defaults with no signal (black input): the paper hills, six ridges of torn-paper landscape under a cut-out sun.
+  Defaults with no signal (black input): the paper hills, eight sheets of landscape under a cut-out sun.
   The lamp swings about +-60 degrees across the top (one sweep in about 15-20 s at the default), so every shadow
   sweeps with it. The hills drift slowly.
 
 CONTROLS
-  K1  Sheets   comparator bank: 2 .. 8 sheets (stepped, hysteresis with end exceptions), default 6
+  K1  Sheets   comparator bank: 2 .. 8 sheets (stepped, hysteresis with end exceptions), default 8
   K2  Lamp     lamp LFO: bipolar swing speed with a centre deadband (centre = still, upper left); default slow
   K3  Soft     shadow kernel: hard cut-out shadow (0 %) to a wide, light penumbra (100 %)
   K4  Paper    palette ROM: Dusk, Forest, Kraft, Pop, White, Night, Print, Pastel (with S8 Back: the lamp colour)
@@ -61,21 +73,22 @@ ENGINE
   - Latency 24 clocks in all modes. Generated avid (encoder parity), blanking gate, virtual-1080 geometry.
 
 STATUS
-  Router: router1, seed 1 on every config (no seed other than 1). router2 stalled (overused = 2) or missed
+  Router: router1; v0.1.1 HD Analog needed seed 2, every other config seed 1. router2 stalled (overused = 2) or missed
   timing on HD Analog and HD HDMI.
   Netlist: dupin reports 0 CARRY I0==I1 and 0 LUTs with duplicate inputs. Earlier netlists had LUTs with one net
   on two inputs, and router1 hung on HD HDMI on them. Those sites were rewritten as tables or offset-binary
   unsigned arithmetic (fibre grain, the slew multiply, Torn noise, the brightness factor), with the same results.
-  Results per config (router1, seed 1, post-route Fmax, packed LC / 7680, EBR / 32), build 2026-12-05 16:10:
-    HD Analog  76.02 MHz  7,033 LC  24 EBR
-    HD HDMI    86.15 MHz  7,035 LC  24 EBR
-    HD Dual    81.34 MHz  7,036 LC  24 EBR
-    SD Analog  75.35 MHz  7,028 LC  24 EBR
-    SD HDMI    81.76 MHz  7,054 LC  24 EBR
-    SD Dual    79.28 MHz  7,036 LC  24 EBR
-  All six .bin files pass iceunpack. HD Analog has the thinnest margin (+1.8 MHz).
+  Results per config (v0.1.1, router1, post-route Fmax, packed LC / 7680, EBR / 32), build 2026-12-05 17:04:
+    HD Analog  80.97 MHz  7,045 LC  24 EBR   (seed 2: seed 1 missed)
+    HD HDMI    82.42 MHz  7,044 LC  24 EBR   (seed 1; see the pin-skew note below)
+    HD Dual    79.04 MHz  7,052 LC  24 EBR   (seed 1)
+    SD Analog  81.71 MHz  7,047 LC  24 EBR   (seed 1)
+    SD HDMI    72.29 MHz  7,039 LC  24 EBR   (seed 1; SD Fmin 27 MHz)
+    SD Dual    77.71 MHz  7,066 LC  24 EBR   (seed 1)
+  v0.1.0 (router1 seed 1 x 6): HD Analog 76.02, HD HDMI 86.15, HD Dual 81.34, SD 75.35 / 81.76 / 79.28 MHz.
+  All six .bin files pass iceunpack.
   vmprog: out/rev_b/ron/patchbay/shadowbox.vmprog
-  Rebuild: NEXTPNR_ROUTER="--router router1" ./build_set.sh patchbay shadowbox
+  Rebuild: NEXTPNR_ROUTER="--router router1" ./build_set.sh patchbay shadowbox (the builder retries seeds)
   First standalone synthesis of the engine core (v1, before the engine rewrite): 8,635 LUT, ~4,708 FF, 20 EBR,
   about 13,400 packed LC.
   Model vs RTL (imodel.py): 0 px differ at 720p60 dec 1 for black input, Osc, selfie, bear, bear with S9 Torn and
@@ -106,6 +119,7 @@ CUT / DEVIATIONS
   - In the sims the first ~4 px at the left edge are black. The generated avid starts a few clocks after the
     source's (the encoder-parity rule).
 
+
 ## Status
 
-- HD HDMI re-placed for the encoder pin skew: router1 seed 29 (HSYNC +1.27 ns, data <= -0.83 ns, 80.98 MHz); the builder's own placement was outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh shadowbox router1 29 hd_hdmi. Screen data: .heirloom_work/rb_shadowbox/skew/.
+- HD HDMI re-placed for the encoder pin skew: router1 seed 37 (HSYNC +1.08 ns, data <= -1.06 ns, 83.33 MHz); the builder's own placement was outside the +1.0..+2.3 ns window. A plain rebuild gives the builder's placement again: re-run .heirloom_work/skew_tools/install.sh shadowbox router1 37 hd_hdmi. Screen data: .heirloom_work/rb_shadowbox/skew/.

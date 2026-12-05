@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Shadowbox v0.1.0 -- Patchbay: the camera rebuilt as a stack of cut-paper sheets in a deep frame.
+-- Shadowbox v0.1.1 -- Patchbay: the camera rebuilt as a stack of cut-paper sheets in a deep frame.
 --
 -- The patch:
 --   camera luma -> 8-px cell box -> two vertical slews per cell (cell store) -> auto-range (field quantile
@@ -95,7 +95,7 @@ architecture shadowbox of program_top is
 
     -- [B] switches and stepped knobs (field latched)
     signal s_order, s_back, s_torn, s_key, s_src : std_logic := '0';
-    signal s_n1r, s_n1 : unsigned(2 downto 0) := to_unsigned(5, 3);   -- sheets - 1
+    signal s_n1r, s_n1 : unsigned(2 downto 0) := to_unsigned(7, 3);   -- sheets - 1 (8: the default)
     signal s_setr, s_set : unsigned(2 downto 0) := (others => '0');
     signal c_nmax : unsigned(15 downto 0) := to_unsigned(49151, 16);   -- N * 8192 - 1
 
@@ -437,9 +437,13 @@ begin
 
             -- K1 Sheets: 7 zones (2 .. 8); K4 Paper: 8 zones.  A new zone is taken only 8 counts inside it,
             -- except at the two ends of the range.
+            -- v0.1.1: at program load the firmware writes a labelled default as its label INDEX (0 .. 6), not a
+            -- knob position (memory labelled-default-index-trap), so a value under 7 is taken as the index itself.
             vk := unsigned(registers_in(0));
             v7 := shift_left(resize(vk, 13), 3) - resize(vk, 13);
-            if (v7(9 downto 0) >= 56 and v7(9 downto 0) <= 967) or (v7(12 downto 10) = "000" and v7(9 downto 0) < 56)
+            if vk < 7 then
+                s_n1r <= vk(2 downto 0) + 1;
+            elsif (v7(9 downto 0) >= 56 and v7(9 downto 0) <= 967) or (v7(12 downto 10) = "000" and v7(9 downto 0) < 56)
                or (v7(12 downto 10) = "110" and v7(9 downto 0) > 967) then
                 s_n1r <= v7(12 downto 10) + 1;
             end if;
