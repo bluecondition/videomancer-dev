@@ -1,12 +1,12 @@
-# Steeple - Heirloom photo set 2, pilot 1, rebuilt 2026-12-04 (v0.1.1) from WIN_20220428_23_47_04.
+# Steeple - Heirloom photo set 2, pilot 1, rebuilt 2026-12-04 from WIN_20220428_23_47_04; v0.2.0 camera rework 2026-12-05.
 # A magenta spire inside nested roof-shaped bands, alternate bands cut into horizontal bars, over a
 # cyan-to-green wash.  See steeple.vhd, steeple.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 19
+processing_delay_clks = 18
 program_id = "com.czartroniks.steeple"
 program_name = "Steeple"
-program_version = "0.1.1"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

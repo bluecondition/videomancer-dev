@@ -1,6 +1,8 @@
 # Steeple — a magenta spire in nested roof-shaped bands, alternate bands cut into bars, over a cyan-to-green wash
 
-**v0.1.1 (Heirloom photo set 2, pilot 1, 2026-12-04): built, timing-closed, NOT flashed.** Redraws
+**v0.2.0 (2026-12-05, camera rework): built, timing-closed, NOT flashed.** The camera now only reshapes the
+drawing (band edges bend, bars sag and swell); no camera value reaches a colour. Everything else is v0.1.1
+(Heirloom photo set 2, pilot 1, 2026-12-04), and the picture with a black input is bit-identical to it. Redraws
 photos/WIN_20220428_23_47_04_Pro.jpg (1600 x 1200, 4:3) as the centre 1440 x 1080 of the 1920 x 1080 canvas.
 The roof ramp continues into the side margins. Presets are hand-written placeholders.
 Design: programs/ron/heirloom/PLAN2.md, section 5. Working files: .heirloom_work/rb_steeple/.
@@ -35,12 +37,12 @@ Design: programs/ron/heirloom/PLAN2.md, section 5. Working files: .heirloom_work
 ## Elements
 | # | Element | Here | Controls |
 |---|---|---|---|
-| 1 | Bars and rules | pitch x0.25..x4, rule 1/8 of the period, opposed scrolls, raked option | K3 S8 K5 |
-| 2 | Corners (ring 0) | grow and shrink with the ascent | P12 |
-| 3 | Cyan band (ring 1) | odd centre line, camera-shaded | K4 K6 |
-| 4 | Lavender band (ring 2) | even centre line | K4 |
-| 5 | Spire (ring 3) | slope, ascent, camera duotone | K1 P12 K6 |
-| 6 | Foot triangle (ring 4) | next band in; rings 5-7 (violet, teal, green) invented | P12 K2 |
+| 1 | Bars and rules | pitch x0.25..x4, rule 1/8 of the period, opposed scrolls, raked option; the camera sags the rule, bars swell under dark | K3 S8 K5 K6 |
+| 2 | Corners (ring 0) | grow and shrink with the ascent; edges bent by the camera | P12 K6 |
+| 3 | Cyan band (ring 1) | odd centre line; edges bent by the camera | K4 K6 |
+| 4 | Lavender band (ring 2) | even centre line; edges bent by the camera | K4 K6 |
+| 5 | Spire (ring 3) | slope, ascent; outline bent by the camera | K1 P12 K6 |
+| 6 | Foot triangle (ring 4) | next band in, pushed by the camera; rings 5-7 (violet, teal, green) invented | P12 K2 K6 |
 | 7 | Hue wash | x / y ramps, rotates, Dusk | K5 S10 |
 
 ## Controls
@@ -51,12 +53,12 @@ Design: programs/ron/heirloom/PLAN2.md, section 5. Working files: .heirloom_work
 | K3 | Bars | Bar pitch x4 .. x0.25 (2..32 bars); rule stays 1/8 of the period (>= 4.2 lines at HD) |
 | K4 | Split | Bipolar, +-8 deadband. Even / odd bands' centre lines offset up to +-250 px |
 | K5 | Motion | 8-LFO depth, linear, default 35 %; 0 = still |
-| K6 | Camera | Square law, default 100 %. BEND bulges edges and sags bars; TONE shades the plain bands. 0 = black-input picture |
+| K6 | Camera | Law (3 K6 + K6^2) / 4, default 100 %. Geometry only: a smooth 8-px-cell copy of the luma bends every band edge (corners, cyan, lavender, spire outline, foot triangle) and sags the bars, so bars swell under dark. Peak push 16 / 35 / 80 virtual px at 25 / 50 / 100 %. 0 = black-input picture |
 | S7 | Point Up/Down | Vertical mirror into V's |
 | S8 | Rungs Level/Raked | Raked = chevron bars; barred bands become diamonds |
 | S9 | Count One/Two | Two spires (x folded at the quarter lines) |
 | S10 | Palette Photo/Dusk | Dusk = violet / orange / olive (R<-B, G<-0.625G, B<-0.75R) |
-| S11 | Source Video/Osc | Osc = lattice of the program's own ramps, 2x gain |
+| S11 | Source Video/Osc | Osc = the program's own drifting triangle lattice through the same camera path, no extra gain |
 | P12 | Ascend | Smooth monotonic quadratic phase. 0 %: -2.4 bands, apex below the frame. 50 %: photo. 100 %: +4 bands. Palette ring wraps mod 8 |
 
 **Presets:** Photo, Cathedral, Twin Dusk, Diamonds, Sheared, Low Gables.
@@ -77,54 +79,81 @@ Design: programs/ron/heirloom/PLAN2.md, section 5. Working files: .heirloom_work
 | 7 | Hue wash (sin R, 1-cos B) | 28.7 s | R +-22, B 0..44 | R +-63, B 0..127 |
 
 ## Video
-- **Cells.** 8-px luma cells in a 1-EBR line store.
-- **TONE (sharp).** 1/2-per-line vertical + 1/4 horizontal slew, minus the field mean, x K6^2.
-  Shades the plain rings only, so the bear reads inside the spire.
-- **BEND (smooth).** 1/32-per-line vertical + two 1/16 horizontal slews (about 32-48 px x 32 lines), x K6^2.
-  - Feeds the band ramp and the bar phase.
-  - Peak push on bear.png: 42 virtual px at K6 100 %, 10.5 at 50 %, 3 at 25 %.
-  - The drawn edge steps <= 1 px per line.
-- **Osc.** Doubles both gains.
+- **Geometry only.** The camera moves band edges and the bar phase; it never shades a colour. K6 0 % is
+  bit-exactly the black-input picture.
+- **Cells.** Luma per 8-px cell ((Y >> 2) - 16, summed), tapped at the input register, in a 1-EBR line store.
+- **Vertical.** One 16-bit follower per cell: a one-pole of 1/16 per line (SD 1/4) that falls freely but rises
+  at most T = R ys / gN per line (a 19-step divider once per field), so a step never outruns the roof slope.
+  A top-line store gives each field's first line its own previous first line.
+- **Horizontal.** Read 8 cells ahead (720p 5, SD 3), then two one-poles of 1/32 per px (720p 1/16, SD 1/8).
+  Minus the last field's mean (AC-coupled); dark pushes the roof outward (the sign follows S7's mirror).
+- **Gain.** Band gain gN = (1.75 G + R5) x law, bar gain gS = min(RB, cap) x law, both through a 1024 x 14
+  saturating product table refilled in the vertical blank.
+- **Bend.** Every band edge moves: 16 / 35 / 80 virtual px at K6 25 / 50 / 100 % on bear.png (roof edges
+  18 / 39 / 88). The push is clamped along the line against the roof's slope: bands pinch, never reverse.
+- **Bar sag.** The bar phase moves 8 / 17 / 40 virtual lines: the rule moves, the bar / gap boundary holds,
+  so the duty changes continuously along every bar (raked chevrons too); gap floor 1/8 of the period.
+- **Lag.** +6 px / +13 lines at 1080; 720p -6 vpx / +18 vlines; SD -8 vpx / +13 vlines.
+- **Reading.** At 100 % the cyan band swells into the head and the rules sag over it like contour lines: right
+  ear and right cheek clear, left side as rule jogs. At 50 % the right side is still traceable; 25 % is a clean,
+  gentle reshaping. No interior shading (the muzzle is a notch in the spire's flank).
+- **Checks** (bear.png, 25 / 50 / 100 %). Pixels changed by more than 8: 13.9 / 25.6 / 46.4 % at 720p. No edge
+  reversals; slope ratio at most 0.50. Band edge steps at 100 %: max 6 px per line (black input 1). Thin strips
+  0 / 2 / 3 at 720p, 0 / 3 / 6 at 1080p (black 0). The bend uncovers inks the black frame does not draw (the next
+  band in at the bottom centre, ring 6 rules at the top); they are the palette's own, as P12 Ascend shows them.
+  With flat bands (K1 0) at 100 % the bent edges are near-horizontal lines stepping up to 18 px per line.
+- **Osc.** S11 feeds the oscillator lattice through the same path, no extra gain (41 % of pixels at the defaults).
 
 ## Engine
-- **Sequencer.** 46 vblank slots on one serial 20x16 shift-add multiplier with one shared negation.
+- **Sequencer.** 48 vblank slots on one serial 20x16 shift-add multiplier with one shared negation.
   - Computes: LFO depths, exponential knob curves (2^x ROM), G = k / depth, line steps, centre-line terms,
-    the P12 phase (q^2 * 823 / 256 + 6566 q), K6^2.
+    the P12 phase (q^2 * 823 / 256 + 6566 q), the camera law, gN, gS and R ys (divided by gN into T).
+  - Refills the 1024 x 14 camera product table in the vertical blank.
 - **Per line.** Virtual-line counter (mirrored by S7) and the wash terms.
-- **Pixel path (19 clocks).**
+- **Pixel path (18 clocks).**
   - Accumulated band coordinate, no per-pixel multiply.
   - Class ROM 256x48, floor ROM, wash x ROM, three YUV ROMs.
   - Output box delay in BRAM; its running sums resync after 8 blank samples.
 - **Contracts.**
   - Generated avid (3-4 clocks after the source's, hsync parity kept).
-  - One latency (C_LAT 19).
+  - One latency (C_LAT 18; v0.1.1 was 19).
   - Vblank = no avid for 1024 clocks.
   - Guarded vsync edge; field_n unused.
-- **Size.** Standalone: 3,721 LUT / 2,582 FF / 1,500 CARRY / 18 EBR.
+- **Size.** Standalone: 4,036 LUT / 2,642 FF / 1,601 CARRY / 22 EBR (full build 6,827-6,847 LC).
 
 ## Status
-- **Build.** router2, `nohup env MAKE_TIMEOUT=900 .heirloom_work/vid/build_queue.sh steeple`, 2026-12-04.
+- **Build.** router1, `nohup env MAKE_TIMEOUT=900 NEXTPNR_ROUTER="--router router1" .heirloom_work/vid/build_queue.sh steeple`, 2026-12-05 (v0.2.0).
 
   | Config | Fmax (MHz) | Seed |
   |---|---|---|
-  | HD Analog | 77.80 | 2 (seed 1 missed) |
-  | SD Analog | 69.72 | 1 |
-  | HD HDMI | 81.08 | 37 (installed after the build; the builder's seed 1 gave 75.68) |
-  | SD HDMI | 75.35 | 1 |
-  | HD Dual | 88.59 | router1 seed 12 (installed after the build; the builder's router2 seed 1 gave 74.77) |
-  | SD Dual | 75.30 | 1 |
+  | HD Analog | 87.61 | 1 |
+  | SD Analog | 80.55 | 1 |
+  | HD HDMI | 81.19 | 40 (installed after the build; the builder passed on seed 2 at 79.80, seed 1 missed at 71.83) |
+  | SD HDMI | 78.25 | 1 |
+  | HD Dual | 87.67 | 12 (installed after the build; the builder's seed 1 gave 82.43) |
+  | SD Dual | 86.06 | 1 |
 
-  - 6,591-6,611 / 7,680 LC (86 %), 18 / 32 EBR, iceunpack OK x6.
-  - out/rev_b/ron/heirloom/steeple.vmprog. scan.py: # 0 files, 0 sites.
-  - HD Dual was thin from the builder (74.77 MHz), so the shipped HD Dual bitstream is router1 seed 12 from the
-    placement screen (88.59 MHz): `.heirloom_work/skew_tools/install.sh steeple router1 12 hd_dual` after any rebuild.
-- **HD HDMI placement (orchestrator, after the build).** The shipped HD HDMI bitstream is router2 seed 37
-  (81.08 MHz; encoder HSYNC-to-clock +1.73 ns, data <= -1.10 ns), inside the usual +1.0..+2.3 ns window, installed
-  with `.heirloom_work/skew_tools/install.sh steeple router2 37 hd_hdmi`. The builder's own placement (router2
-  seed 1, 75.68 MHz) sat at -0.15 ns. A plain rebuild gives seed 1 again: re-run the install line. Seven of 78
-  routed placements were in the window; screen data: .heirloom_work/rb_steeple/skew/.
-- **Model check.** imodel.py vs GHDL 720p dec 1: 0 px on default, Osc, bear K6 25 %, P12 0, motion +10 / +30 s.
-  Bear K6 100 %: 18 px differ, all in the first 9 columns (the sim's short hblank).
+  - 6,827-6,847 / 7,680 LC (89 %; v0.1.1 was 6,591-6,611), 22 / 32 EBR (v0.1.1: 18; the product table adds 4),
+    latency 18, iceunpack OK x6.
+  - out/rev_b/ron/heirloom/steeple.vmprog. scan.py: # 0 files, 0 sites. dupin: 0.
+- **HD placements (orchestrator, after the build).** Screen of 75 HD HDMI routes (30 timing-clean), 16 HD Analog
+  and 12 HD Dual: .heirloom_work/rb_steeple/skew/.
+  - HD HDMI ships router1 seed 40 (81.19 MHz; encoder HSYNC-to-clock +1.36 ns, data <= -1.24 ns), inside the usual
+    +1.0..+2.3 ns window. The builder's seed 2 sat at -0.26 ns. Five other placements were in the window (router1
+    seeds 11, 15, 30, 33 and router2 seed 30).
+  - HD Dual ships router1 seed 12 (87.67 MHz; HDMI-side HSYNC -2.52 ns, data <= -1.50 ns); seed 1 had only
+    -0.62 ns of data margin.
+  - HD Analog keeps the builder's seed 1 (HDMI-side HSYNC -1.83 ns, data <= -0.85 ns).
+  - A plain rebuild gives the builder's seeds again: re-run
+    `.heirloom_work/skew_tools/install.sh steeple router1 40 hd_hdmi` and
+    `.heirloom_work/skew_tools/install.sh steeple router1 12 hd_dual`.
+- **Model check.** imodel.py vs GHDL, 0 px: 720p dec 1 default (black input), Osc, bear K6 25 / 50 / 100 %, S7,
+  S8, S9 and S10 with the bear, K5 1023 at 30 s with the bear; NTSC dec 1 with the bear (both fields); 1080i dec 2
+  with the bear at K6 100 % and 25 % (both fields).
+- **Regression.** Black input against v0.1.1: 0 px on every regression frame.
+- **History.** v0.1.x also shaded the plain bands and the spire with the camera picture; Ron's rule is that the
+  camera bends the drawing and never shows the image, so v0.2.0 removed that path. The v0.1.1 vmprog is kept in
+  .heirloom_work/p4/v010_vmprogs/.
 - **v0.1.1 fix.** P12 = 0 drew the default picture (a signed resize folded |q| = 512 to 0); now a slice.
   v0.1.0 was never released.
 - **Hardware.** Not flashed.
@@ -134,8 +163,10 @@ Design: programs/ron/heirloom/PLAN2.md, section 5. Working files: .heirloom_work
 - **Raked.** Twice the band coordinate, not parallel to the roof (parallel bars leave slivers).
   - The angle follows K1, K2 and K3.
   - At the steepest rakes the rules thin to about 3 px.
-- **Camera.** BEND lags about 24 px right / 32 lines down. K6 25 % is faint (square law). The barred bands stay
-  graphic, so the foot triangle covers the subject where it overlaps.
+- **Camera.** Geometry only since v0.2.0. Lag +6 px / +13 lines at 1080. The left side of a centred face reads
+  weaker than the right (the push is clamped one-sidedly by the roof slope). Flat bands (K1 0) at 100 % bend into
+  near-horizontal lines that step up to 18 px per line. The planned extra modulation of ring pitch was dropped for
+  area: the bar duty is the element modulation.
 - **Split.** Extreme Split tapers the bands into wedges.
 - **Shape and colour.**
   - Symmetric roof; rings 5-7 invented.
@@ -145,6 +176,7 @@ Design: programs/ron/heirloom/PLAN2.md, section 5. Working files: .heirloom_work
   - Shows only the 4:3 photo area.
   - Line-doubled fields.
   - Rule about 2 lines at K3 100 %.
-  - Camera BEND broader and lower (about 4.5x; 720p broader too).
+  - Camera poles 1/4 per line, 1/8 per px (the same virtual smoothing as HD); at K6 25 % more thin strips (140
+    against 6) and 4-px line steps than the black-input frame.
 - **Frame rate.** Motion is per field: 50 Hz moves 5/6 as fast, 24p / 25p about 2.4x slower.
 - **Osc.** Row 0 uses the previous field's line counter (invisible).
