@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-KEYHOLE v0.1.0 - build hook.  Writes keyhole_pkg.vhd next to this file (pure python: the builder runs it with the
+KEYHOLE v0.2.0 - build hook.  Writes keyhole_pkg.vhd next to this file (pure python: the builder runs it with the
 system python3).  imodel.py (.heirloom_work/rb_keyhole) imports the same numbers and tables.
 
 Fitted to the photo WIN_20220410_15_16_18 (1600 x 1200 = the centre 1440 x 1080 of the virtual 1920 x 1080 canvas,
@@ -13,7 +13,9 @@ through a palette, with four grey / striped elements on top:
           (concentric ellipses: least-squares fit to six traced band edges, rms 18 px), read through a warp
           f -> palette phase (anchors at the fitted edges 89.5, 212.3, 313.0, 377.9, 425.8 px, then 93.1 px per
           cycle).  Below f = 89.5 the salmon core and its orange / olive rim ramp.
-  window  a bell-shaped key, half-width W(t) (33-point table), grey with slats; camera tone on top
+  window  a bell-shaped key, half-width W(t) (33-point table), grey with slats
+  camera  (v0.2.0) geometry only: the smooth camera signal bends the band field and the dome / shelf edges and
+          modulates the window width and slat spacing per line and each tooth's length (held per tooth)
   teeth   zebra strands (22 px stripes) below the window, per-column hashed lengths, tapered tips, grown in
   dome    a white circle cap with grey bars at the lower left (the photo's coral strands were cut for fit)
   shelves bar stacks (18 lines per bar) at the lower corners, |x - 951| > 495, y >= 927
@@ -104,6 +106,24 @@ CONST = dict(
     SO2=32768,
     SHN=153,        # frame bottom - shelf top (lines)
     FB=212,         # S7 Banded: the linear cycle replaces the warp below f = 212 px (core, rim and the wide green)
+    # camera (v0.2.1): one sharp one-sided signal, dark below the last field's mean: stored S = min(max((256 mean - m1)
+    # >> 2, 0), CAMD) (units of 4 v), slew-limited (x per cell, y per line); bend = (a kb) >> 7 quarter px of f, push
+    # P = 2 min((a kp) >> 9, 255) h, a = h2 >> 5 (the stream's second horizontal pole)
+    CAMB=25400,     # bend scale (x gd): kb = 2L (gd CAMB >> 15) >> 16 (99 at 100 %, gd 1: the peak bend 92 px)
+    CAMP=286,       # push scale: kp = 2L x 286 >> 12 (142 at 100 %: the peak push 132 px)
+    CAMD=3840,      # saturation: 60 luma below the mean (units of 4 v)
+    CBX=4439,       # x slew per cell (q xs 4439) >> 16: 0.42 px of bend per virtual px
+    CBP=10569,      # y slew per line, falling (pinch): (q ((ys 10569) >> 8)) >> 19: 0.5 px per virtual line
+    CAMA=415,       # stream read-ahead 1 + A, A = 3 + (2L (6 - xs) x 415) >> 18 cells (half the x ramp of D + the h-poles' lag)
+    PMAX=511,       # |P| clamp (h)
+    FLW=16,         # window half-width floor (h) under the camera push
+    FLD=16,         # dome half-width floor (h)
+    FLT=16,         # tooth length floor (lines at K3 50 %); teeth never exceed 254
+    # slat swell (duty) from the latched window push P: q = P clamped to -PD .. PU, the slat threshold moves by q << 8
+    # phase units, so the slats grow / thin at their lower end and never reach the region boundaries (window top /
+    # neck-body / bottom), which sit mid-gap; PD keeps every slat at 6 lines or more
+    SL1T=11469, PU1=93, PD1=25,      # neck slats: ph1 < 11469 (14 of 80 lines)
+    SL2T=19418, PU2=45, PD2=18,      # body slats: ph2 < 19418 (8 of 27 lines)
 )
 
 
@@ -255,10 +275,11 @@ def vhd_table(name, depth, width, vals):
 OP_MAC, OP_LDM, OP_EXP, OP_DIV = 0, 1, 2, 3
 AM_S, AM_U, AM_ABS = 0, 1, 2
 POST_LIM = {2: 15, 3: 255, 4: 1023, 5: 1024, 6: 4096, 7: 63}
-LD_SRC = ['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'P12', 'FC', 'SUM', 'RC', 'XS', 'SD', 'C9K']
+LD_SRC = ['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'P12', 'FC', 'SUM', 'RC', 'XS', 'SD', 'C9K', 'YS']
 OUTS = ['NONE', 'GLIDE', 'OFF', 'OFFM8', 'ALPHA', 'MM', 'D0', 'DD', 'DDJ', 'AXC2', 'SLH', 'SRH', 'CRHO', 'CPH0',
-        'COL0', 'K6', 'KB', 'MEAN', 'ZF', 'CY4', 'A', 'TOP2', 'WB2', 'DCY', 'DTOP', 'INVH', 'INVT',
-        'HON', 'TON', 'S2SW', 'WXH', 'HWBH', 'SL1K', 'SL2K', 'DCXH', 'RD2', 'CDB', 'DB95', 'SPG', 'NB']
+        'COL0', 'KP', 'KB', 'MEAN', 'ZF', 'CY4', 'A', 'TOP2', 'WB2', 'DCY', 'DTOP', 'INVH', 'INVT',
+        'HON', 'TON', 'S2SW', 'WXH', 'HWBH', 'SL1K', 'SL2K', 'DCXH', 'RD2', 'CDB', 'DB95', 'SPG', 'NB',
+        'BX', 'BYP', 'BYS', 'AB']
 GLIDE_INIT = dict(G1=512 * 8, G2=512 * 8, G3=512 * 8, G4=512 * 8, G5=358 * 8, G6=1023 * 8, GP=512 * 8)
 INC = [27, 37, 44, 57, 64, 78, 98, 105]          # LFO phase steps per field (x 2^-16 cycles)
 LFOS = [('OFFV', 6), ('SWAY', 2), ('OP', 3), ('OK2', 2), ('DRIFT', 3), ('DRIP', 3), ('OK4', 2), ('SLIDE', 3)]
@@ -310,8 +331,8 @@ class Asm:
     def exp(self, d, a, raw=0, o=None):
         self.ins(OP_EXP, d, a, nm=raw, o=o)
 
-    def div(self, a, n, o):
-        self.ins(OP_DIV, None, a, sh=n, am=AM_U, o=o)
+    def div(self, a, n, o=None, d=None):
+        self.ins(OP_DIV, d, a, sh=n, am=AM_U, o=o)
 
 
 def field_asm():
@@ -347,13 +368,13 @@ def field_asm():
     A.add('EP', 'E1', post=1)
     A.add('EG', 'EP', sh=2, ng=1, k='E1')
     A.add(None, 'E1', sh=4, k=-8, post=2, o='ALPHA')
-    A.add('ESG', 'ES', k='EG')
-    A.add('NES', 'ES', ng=1)
+    A.add('PM', 'ES', k='EG')
+    A.add('SP', 'ES', ng=1)
     A.exp('S', 'ES')
     A.exp('GD', 'EG')
     A.exp('MM', 'EG', raw=1, o='MM')
-    A.exp('GS', 'ESG')
-    A.exp('INVS', 'NES')
+    A.exp('GS', 'PM')
+    A.exp('INVS', 'SP')
     # arch: T = G2 (dx^2 + 2 c |dx| + dy^2) as a second-order DDA
     A.mac('G2', 'MM', 'MM', am=AM_U, sh=16)
     A.mac(None, 'S', C['CYS'], sh=12, k=C['CY0'], o='CY4')
@@ -363,18 +384,18 @@ def field_asm():
     A.ldm('X0', 'SD', b=480)
     A.add('AX', 'SWAY', k=C['AX'])
     A.add('ADX', 'X0', ng=1, k='AX')
-    A.mac('T', 'C9', 2, k='ADX')
-    A.mac('AG', 'ADX', 'G2', sh=12)
-    A.mac(None, 'AG', 'T', am=AM_U, o='A')                       # c_A = res << 4
-    A.add('AC', 'C9', k='ADX')
-    A.mac('D1', 'AC', 2, ng=1, k='XS')
-    A.mac('U', 'D1', 'XS')
-    A.mac(None, 'U', 'G2', sh=8, o='D0')
+    A.mac('PM', 'C9', 2, k='ADX')
+    A.mac('SP', 'ADX', 'G2', sh=12)
+    A.mac(None, 'SP', 'PM', am=AM_U, o='A')                       # c_A = res << 4
+    A.add('PM', 'C9', k='ADX')
+    A.mac('SP', 'PM', 2, ng=1, k='XS')
+    A.mac('PM', 'SP', 'XS')
+    A.mac(None, 'PM', 'G2', sh=8, o='D0')
     A.mac('XSQ', 'XS', 'XS')
     A.mac(None, 'XSQ', 'G2', sh=7, o='DD')
-    A.mac('XS2', 'XS', 2)
-    A.mac('W', 'C9', 'XS2', k='XSQ')
-    A.mac(None, 'W', 'G2', sh=7, o='DDJ')
+    A.mac('SP', 'XS', 2)
+    A.mac('PM', 'C9', 'SP', k='XSQ')
+    A.mac(None, 'PM', 'G2', sh=7, o='DDJ')
     A.mac(None, 'XS', 2, ng=1, k='AX', o='AXC2')
     A.mac(None, 'SLIDE', 2, ng=1, k=C['SHX'] - C['SHE'], o='SLH')
     A.mac(None, 'SLIDE', 2, k=C['SHX'] + C['SHE'], o='SRH')
@@ -386,8 +407,8 @@ def field_asm():
     A.add(None, 'HGT2', k=-17, o='HON')
     A.div('HGT2', 24, o='INVH')
     A.add(None, 'HGT2', k='TOP2', o='WB2')
-    A.add('DM2', 'DRIFT', k=-2)
-    A.mac('WXV', 'DM2', 'SW', sh=12, k=C['WX'], o='WXH')          # c_wxh = res << 1
+    A.add('GT', 'DRIFT', k=-2)
+    A.mac('WXV', 'GT', 'SW', sh=12, k=C['WX'], o='WXH')          # c_wxh = res << 1
     A.mac(None, 'S2SW', C['WBH'], sh=12, o='HWBH')
     A.add('CL', 'S2SW', k=-1024, post=5)
     A.mac(None, 'CL', C['SL1'], sh=10, o='SL1K')
@@ -395,28 +416,47 @@ def field_asm():
     A.mac(None, 'CL', C['SL2'], sh=10, o='SL2K')
     # teeth lengths
     A.mac('K3SQ', 'K3E', 'K3E', sh=4)
-    A.mac('S3', 'K3SQ', 'K3SQ', am=AM_U, sh=16)
-    A.mac('S3SW', 'S3', 'SW', am=AM_U, sh=12)
+    A.mac('PM', 'K3SQ', 'K3SQ', am=AM_U, sh=16)
+    A.mac('S3SW', 'PM', 'SW', am=AM_U, sh=12)
     A.add(None, 'S3SW', am=AM_U, k=-2, o='TON')
     A.div('S3SW', 20, o='INVT')
     # dome
     A.mac('T4', 'K4E', C['T4B'], sh=9, ng=1, k=C['T4A'])
-    A.add('RD', 'T4', sh=1, ng=1, k=1029)
-    A.add('DCM', 'T4', sh=1, k=-51)
-    A.mac('RDS', 'RD', 'S', sh=12)
-    A.mac('DCY', 'DCM', 'S', sh=12, k=1080, o='DCY')
-    A.mac('DCX', 'S', C['DCX'], sh=12, ng=1, k=960)
-    A.mac(None, 'DCX', 2, o='DCXH')
-    A.add('DTOP', 'RDS', ng=1, k='DCY', o='DTOP')
+    A.add('PM', 'T4', sh=1, ng=1, k=1029)
+    A.add('SP', 'T4', sh=1, k=-51)
+    A.mac('RDS', 'PM', 'S', sh=12)
+    A.mac('DCY', 'SP', 'S', sh=12, k=1080, o='DCY')
+    A.mac('GT', 'S', C['DCX'], sh=12, ng=1, k=960)
+    A.mac(None, 'GT', 2, o='DCXH')
+    A.add(None, 'RDS', ng=1, k='DCY', o='DTOP')
     A.mac(None, 'RDS', 'RDS', o='RD2')                            # c_rd2 = res << 2
     A.mac(None, 'INVS', C['DBK'], sh=12, o='CDB')
     A.mac(None, 'S', C['DB95'], sh=12, o='DB95')
     # shelves, camera
     A.mac('SPG', 'GD', C['SPG'], sh=12, o='SPG')
     A.mac(None, 'SPG', C['SHN'], sh=15, o='NB')
+    # camera law (K + K^2 / 1024) / 2 (as 2L, 0..2045): bend gain kb = 2L x gd x CAMB >> 31 (f units, follows the
+    # band density), push gain kp = 2L x CAMP >> 12, both clamped to 8 bits; the slews follow 1 / kb (fixed in px of
+    # bend): q = 2^21 / max(2L, 160), x per cell = (q xs CBX) >> 16, y per line falling = (q ((ys CBP) >> 8)) >> 19, rising
+    # 9/16 of that (units of 4 v); the stream reads 4 + (2L (6 - xs) CAMA) >> 18 cells ahead (6 - xs: about 24 / xs)
     A.add('KN6', 'G6', sh=3)
-    A.mac('K6', 'KN6', 'KN6', sh=14, o='K6')
-    A.mac(None, 'K6', 'GD', sh=13, post=7, o='KB')                 # bend gain, 6 bits
+    A.mac('Q6', 'KN6', 'KN6', sh=10)
+    A.add('L6', 'Q6', k='KN6')
+    A.mac('GB', 'GD', C['CAMB'], sh=15)
+    A.mac(None, 'L6', 'GB', sh=16, post=3, o='KB')
+    A.mac(None, 'L6', C['CAMP'], sh=12, post=3, o='KP')
+    A.add('GT', 'L6', ng=1, k=160, post=1)
+    A.add('GT', 'GT', k='L6')
+    A.div('GT', 21, d='Q6')
+    A.mac('GT', 'XS', C['CBX'])
+    A.mac(None, 'Q6', 'GT', sh=16, o='BX')
+    A.ldm('GT', 'YS', b=C['CBP'], sh=8)
+    A.mac('GT', 'Q6', 'GT', sh=19, o='BYP')
+    A.add('Q6', 'GT', sh=4)
+    A.add(None, 'GT', sh=1, k='Q6', o='BYS')
+    A.add('GT', 'XS', ng=1, k=6)
+    A.mac('Q6', 'L6', 'GT')
+    A.mac(None, 'Q6', C['CAMA'], sh=18, k=4, post=7, o='AB')
     A.ldm('RC', 'RC')
     A.ldm(None, 'SUM', b='RC', sh=20, post=3, o='MEAN')
     # zebra phase at (x0, line 0) = (x0 + 176 + drip) mod 44; tooth column / phase at pixel 0 = (x0 + 6144 - wxh)

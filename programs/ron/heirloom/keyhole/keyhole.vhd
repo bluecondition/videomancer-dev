@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Keyhole v0.1.0 -- Heirloom photo set 2, program 5, rebuilt from the photo WIN_20220410_15_16_18.
+-- Keyhole v0.2.0 -- Heirloom photo set 2, program 5, rebuilt from the photo WIN_20220410_15_16_18.
 --
 -- The photo: an arch of hard colour bands (orange, dark, green, teal, blue, violet, magenta, red) around a flat
 -- salmon core with an orange / olive rim; a grey bell-shaped key (window) with slats in the core, black-and-white
@@ -20,8 +20,10 @@
 --   K4  Dome    dome radius and rise together
 --   K5  Motion  depth of the LFO bank (palette phase, arch sway, opening breath, window size, window drift,
 --               tooth drip + length, dome rise, shelf slide)
---   K6  Camera  (square law) BEND: the bands bend smoothly around the subject (~34 px peak); TONE: the whole
---               picture's luma is shaded by the subject (smooth 8-px cells)
+--   K6  Camera  the subject reshapes the drawing (law (K6 + K6^2) / 2; no camera luma reaches a pixel): the bands
+--               bend around it (peak ~90 virtual px at 100 %), the window's width per line, each tooth's length
+--               (held per tooth), the dome's width per line, the slats' thickness and the shelves' inner ends
+--               follow it
 --   S7  Core    Flat / Banded (the band cycle continues inside the core)
 --   S8  Greys   Mono / Tint (window, teeth and dome greys through the band palette)
 --   S9  Arch    Round / Pointed (a gothic arch: two offset circles meeting in a point)
@@ -32,7 +34,9 @@
 -- Engine: a microcoded field machine (256 x 48 program ROM, 128 x 16 register file in block RAM, one serial
 -- multiplier, exp ROM, restoring divider) runs the glides, 8 LFOs and every field constant at each field start;
 -- a per-line engine on its own multiplier (the next line's arch start, window / teeth / dome / shelf extents),
--- per-pixel accumulators, a 21-stage pixel path, a 7-stage element path beside it.
+-- per-pixel accumulators, a 21-stage pixel path, a 7-stage element path beside it.  Camera: 8-px cell sums, two
+-- vertical one-poles per cell in block RAM and two horizontal one-poles reading the line above 24 cells ahead
+-- (lag compensation), AC-coupled to the last field's mean; one smooth signal gives the bend and the push P.
 -- Virtual 1080-line coordinates (SD shows the centre 4:3 = the photo).  Output conditioning: chroma
 -- [1 2 2 2 2 2 2 2 1]/16 (8-sample delay in block RAM, per-line resync), luma [1 2 1]/4 and x 13/16, blanking
 -- gate.  Colours in the hardware convention (u = Cr).
@@ -138,6 +142,49 @@ architecture keyhole of program_top is
         end case;
     end function;
 
+    -- x >= k against a constant as plain logic (yosys makes every compare a carry chain, about 1 LC per bit):
+    -- from the lsb up, r = (x >= k) over the bits so far; f_ges: signed, through offset binary.  Exhaustively
+    -- checked against ">=" in GHDL for every width / constant used here (.heirloom_work/rb_keyhole/tb_ge)
+    function f_geu(x : unsigned; k : natural) return std_logic is
+        variable xv : unsigned(x'length - 1 downto 0) := x;
+        variable kv : unsigned(x'length - 1 downto 0) := to_unsigned(k, x'length);
+        variable r  : std_logic := '1';
+    begin
+        for i in 0 to x'length - 1 loop
+            if kv(i) = '1' then r := xv(i) and r; else r := xv(i) or r; end if;
+        end loop;
+        return r;
+    end function;
+
+    function f_ges(x : signed; k : integer) return std_logic is
+        variable xu : unsigned(x'length - 1 downto 0) := unsigned(x);
+        variable ku : unsigned(x'length - 1 downto 0) := unsigned(to_signed(k, x'length));
+    begin
+        xu(x'length - 1) := not xu(x'length - 1);
+        ku(x'length - 1) := not ku(x'length - 1);
+        return f_geu(xu, to_integer(ku));
+    end function;
+
+    -- w + p for a half-width under the camera push: a push that would take it below the floor stops at
+    -- min(w, floor) (never vanishes, never grows by the floor); 13 bits (the dome's x distance stays < 4095, so
+    -- this equals the model's clamp at 4095)
+    function f_floor(w : unsigned(11 downto 0); p : signed(9 downto 0)) return unsigned is
+        variable v : signed(13 downto 0);
+    begin
+        v := signed(resize(w, 14)) + resize(p, 14);
+        if f_ges(v, C_KH_FLW) = '0' then
+            if f_geu(w, C_KH_FLW) = '0' then return resize(w, 13); else return to_unsigned(C_KH_FLW, 13); end if;
+        else
+            return unsigned(v(12 downto 0));
+        end if;
+    end function;
+
+    -- the per-line engine's stripe slots (neck slats, body slats)
+    function slot_sw(s : unsigned(3 downto 0)) return boolean is
+    begin
+        return s = 7 or s = 8;
+    end function;
+
     -- field machine clamp limits (post 2..7)
     function f_lim(p : unsigned(2 downto 0)) return signed is
     begin
@@ -152,12 +199,39 @@ architecture keyhole of program_top is
     end function;
 
     attribute no_rw_check : boolean;
-    -- camera cell store: BEND state (16 bits) and TONE state (12 bits) per 8-pixel cell (read a cell ahead)
-    type t_ram is array (0 to 255) of std_logic_vector(31 downto 0);
-    signal lb : t_ram := (others => (others => '0'));
+    -- camera cell stores, one address register for all three (the pixel stream reads 1 + A cells ahead at a
+    -- cell's first pixel, the update reads the cell itself from its fourth, the blank load reads cell 1 + A): the
+    -- vertical pole m1, the slew-limited signal S (written by the stream's x limit at a cell's fifth
+    -- pixel and by the update's y limit at its sixth), the top store T (the first line's S: the next field's first
+    -- line streams from it)
+    type t_tram is array (0 to 255) of std_logic_vector(15 downto 0);
+    signal lb : t_tram := (others => (others => '0'));
     attribute no_rw_check of lb : signal is true;
     signal s_lb_ra : unsigned(7 downto 0) := (others => '0');
-    signal s_lb_q  : std_logic_vector(31 downto 0) := (others => '0');
+    signal s_lb_q  : std_logic_vector(15 downto 0) := (others => '0');      -- m1 (13 bits, units of 8 v)
+    signal sr : t_tram := (others => (others => '0'));
+    attribute no_rw_check of sr : signal is true;
+    signal s_s_q  : std_logic_vector(15 downto 0) := (others => '0');
+    signal s_swe  : std_logic;
+    signal s_swa  : unsigned(7 downto 0);
+    signal s_swd  : std_logic_vector(15 downto 0);
+    signal tr : t_tram := (others => (others => '0'));
+    attribute no_rw_check of tr : signal is true;
+    signal s_t_q  : std_logic_vector(15 downto 0) := (others => '0');
+    -- camera tables, loaded after each field program: index a = h2 >> 5, bend (a kb) >> 7, P / 2 = (a kp) >> 9
+    type t_bt is array (0 to 511) of std_logic_vector(15 downto 0);
+    type t_pt is array (0 to 511) of std_logic_vector(7 downto 0);
+    signal bt : t_bt := (others => (others => '0'));
+    signal pt : t_pt := (others => (others => '0'));
+    attribute no_rw_check of bt : signal is true;
+    attribute no_rw_check of pt : signal is true;
+    signal bt_q : std_logic_vector(15 downto 0) := (others => '0');
+    signal pt_q : std_logic_vector(7 downto 0) := (others => '0');
+    signal tl_i  : unsigned(8 downto 0) := (others => '0');
+    signal tl_run : std_logic := '0';
+    signal tl_ab, tl_ap : unsigned(18 downto 0) := (others => '0');
+    signal tl_bd : std_logic_vector(15 downto 0) := (others => '0');
+    signal tl_pd : std_logic_vector(7 downto 0) := (others => '0');
     -- chroma box delay (written every clock at rc + 6, read rc)
     type t_cring is array (0 to 255) of std_logic_vector(15 downto 0);
     signal cru, crv : t_cring := (others => (others => '0'));
@@ -183,7 +257,7 @@ architecture keyhole of program_top is
     signal r_hl_a  : unsigned(7 downto 0) := (others => '0');
     signal r_hl_q  : unsigned(7 downto 0) := (others => '0');
 
-    -- source side: oscillator lattice and the two-signal camera filter
+    -- source side: oscillator lattice and the camera filter
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
     signal s_ot  : unsigned(7 downto 0) := (others => '0');
@@ -196,18 +270,29 @@ architecture keyhole of program_top is
     signal s_lc    : unsigned(2 downto 0) := (others => '0');
     signal s_lcell, s_fcell, s_wcell : unsigned(7 downto 0) := (others => '0');
     signal s_acc, s_sum8 : unsigned(10 downto 0) := (others => '0');
-    signal s_curm, s_oldm, s_newm : unsigned(15 downto 0) := (others => '0');
-    signal s_curs, s_olds, s_news : unsigned(11 downto 0) := (others => '0');
-    signal s_lvm : unsigned(15 downto 0) := (others => '0');
-    signal s_lvs : unsigned(11 downto 0) := (others => '0');
-    signal s_hm1, s_hm2, s_hs1 : unsigned(15 downto 0) := (others => '0');
-    signal s_dm, s_dl : signed(9 downto 0) := (others => '0');
-    signal s_ba, s_bb : unsigned(9 downto 0) := (others => '0');
-    signal s_sa, s_sb : unsigned(9 downto 0) := (others => '0');
-    signal s_bn, s_sn : std_logic := '0';
-    signal s_bend : signed(11 downto 0) := (others => '0');
+    signal s_old1, s_new1 : unsigned(12 downto 0) := (others => '0');   -- m1 (units of 8 v)
+    signal s_olds : unsigned(11 downto 0) := (others => '0');            -- S above
+    signal s_cw   : signed(13 downto 0) := (others => '0');      -- 32 mean - m1 (S = 2 cw, saturated)
+    signal s_ylo  : signed(12 downto 0) := (others => '0');      -- S above - BYP
+    signal s_yhi  : unsigned(12 downto 0) := (others => '0');    -- S above + BYS
+    signal s_sat, s_snew : unsigned(11 downto 0) := (others => '0');
+    signal s_f3, s_f4, s_f5 : std_logic := '0';     -- the update's stages (s_olds, s_wcell, s_ffirst hold 8 clocks)
+    signal s_sv   : unsigned(11 downto 0) := (others => '0');    -- the stream's sample (S or T, 1 + A ahead)
+    signal s_X    : unsigned(11 downto 0) := (others => '0');    -- x-limited stream value
+    signal s_xl   : signed(12 downto 0) := (others => '0');      -- X - BX
+    signal s_xh   : unsigned(12 downto 0) := (others => '0');    -- X + BX
+    signal s_sca  : unsigned(7 downto 0) := (others => '0');     -- the stream's cell (write-back address)
+    signal s_scv, s_stw : std_logic := '0';                      -- unclamped; write-back pulse
+    signal s_hm1, s_hm2 : unsigned(15 downto 0) := (others => '0');
+    signal s_a1, s_a2, s_a3 : std_logic := '0';                   -- source avid 1 / 2 / 3 clocks late (stream)
+    signal s_shc : unsigned(4 downto 0) := (others => '0');       -- stream blank clocks (hold 16, load at 16)
+    signal s_lastc : unsigned(7 downto 0) := (others => '0');
+    signal s_da0, s_da : unsigned(8 downto 0) := (others => '0');
+    signal bt_f  : unsigned(11 downto 0) := (others => '0');
+    signal pt_f  : unsigned(7 downto 0) := (others => '0');
+    signal s_bend : signed(12 downto 0) := (others => '0');
     signal s_bc   : signed(17 downto 0) := (others => '0');      -- bend - crho (quarter px), added at stage 8
-    signal s_tone : signed(10 downto 0) := (others => '0');      -- luma10 offset, added at stage 16
+    signal s_P    : signed(9 downto 0) := (others => '0');       -- element push (h), read at stage 11
     signal s_sum : unsigned(25 downto 0) := (others => '0');
 
     -- timing / zone / width
@@ -313,9 +398,13 @@ architecture keyhole of program_top is
     signal c_db95  : unsigned(7 downto 0) := (others => '0');
     signal c_spg   : unsigned(12 downto 0) := (others => '0');
     signal c_nb    : unsigned(4 downto 0) := (others => '0');
-    signal c_k6    : unsigned(5 downto 0) := (others => '0');
-    signal c_kb    : unsigned(5 downto 0) := (others => '0');
+    signal c_kp    : unsigned(7 downto 0) := (others => '0');
+    signal c_kb    : unsigned(7 downto 0) := (others => '0');
     signal c_mean  : unsigned(7 downto 0) := (others => '0');
+    signal c_bx    : unsigned(11 downto 0) := (others => '1');   -- camera slews (units of 4 v): x per cell,
+    signal c_byp   : unsigned(10 downto 0) := (others => '1');   -- y per line falling / rising
+    signal c_bys   : unsigned(9 downto 0) := (others => '1');
+    signal c_ab    : unsigned(5 downto 0) := to_unsigned(4, 6);  -- the stream's read-ahead 1 + A (cells)
 
     -- generated avid
     signal g_hsq, g_hsr, g_avq, g_avr : std_logic := '0';
@@ -359,15 +448,22 @@ architecture keyhole of program_top is
     signal r_yp   : unsigned(10 downto 0) := (others => '0');
     signal r_T0   : unsigned(31 downto 0) := (others => '0');
     signal r_won, r_ton, r_don, r_son : std_logic := '0';
-    signal r_hw, r_lim : unsigned(10 downto 0) := (others => '0');
-    signal r_dw   : unsigned(11 downto 0) := (others => '0');
+    signal r_hw   : unsigned(11 downto 0) := (others => '0');
+    signal r_lim  : unsigned(10 downto 0) := (others => '0');
+    signal p_hwb  : unsigned(10 downto 0) := (others => '0');
+    signal p_thr  : unsigned(15 downto 0) := (others => '0');    -- stripe threshold moved by the push
+    -- camera push latched at the window axis / dome centre (c: this line, e: the engine's, two lines back)
+    signal x_wlc, x_wle, x_dlc, x_dle : signed(9 downto 0) := (others => '0');
+    signal x_warm, x_darm : std_logic := '0';
+    signal r_dw   : unsigned(12 downto 0) := (others => '0');
     signal r_lw   : unsigned(10 downto 0) := (others => '0');
     signal r_qt   : unsigned(7 downto 0) := (others => '1');
     signal r_ld   : unsigned(9 downto 0) := (others => '0');
     signal r_sp   : unsigned(5 downto 0) := (others => '0');
     signal l_won, l_ton, l_don, l_son : std_logic := '0';
-    signal l_hw, l_lim : unsigned(10 downto 0) := (others => '0');
-    signal l_dw   : unsigned(11 downto 0) := (others => '0');
+    signal l_hw   : unsigned(11 downto 0) := (others => '0');
+    signal l_lim  : unsigned(10 downto 0) := (others => '0');
+    signal l_dw   : unsigned(12 downto 0) := (others => '0');
     signal l_lw   : unsigned(10 downto 0) := (others => '0');
     signal l_qt   : unsigned(7 downto 0) := (others => '1');
     signal l_ld   : unsigned(9 downto 0) := (others => '0');
@@ -383,6 +479,7 @@ architecture keyhole of program_top is
     signal b_cph  : unsigned(6 downto 0) := (others => '0');
     signal b_col  : unsigned(7 downto 0) := (others => '0');
     signal b_z    : unsigned(5 downto 0) := (others => '0');
+    signal b_cs   : std_logic := '0';                             -- the stage-10 pixel starts a tooth column
 
     -- pixel path (the field index)
     signal p1_T   : unsigned(31 downto 0) := (others => '0');
@@ -409,7 +506,10 @@ architecture keyhole of program_top is
     signal p18_grey, p19_grey, p20_grey : unsigned(9 downto 0) := (others => '0');
     signal p20_pal : std_logic_vector(29 downto 0) := (others => '0');
     -- element path (stages 11 .. 17)
-    signal q11_shx, q11_zeb : std_logic := '0';
+    signal q11_zeb : std_logic := '0';
+    signal q11_xm, q11_xp : signed(13 downto 0) := (others => '0');
+    signal q11_cs, q12_cs : std_logic := '0';
+    signal q13_tp : signed(8 downto 0) := (others => '0');
     signal q11_aw, q11_ad : unsigned(11 downto 0) := (others => '0');
     signal q11_a  : unsigned(5 downto 0) := (others => '0');
     signal q12_win, q12_tx, q12_dome, q12_shx, q12_zeb : std_logic := '0';
@@ -418,13 +518,14 @@ architecture keyhole of program_top is
     signal q13_L  : unsigned(7 downto 0) := (others => '0');
     signal q13_tip : unsigned(4 downto 0) := (others => '0');
     signal q14_win, q14_tx, q14_dome, q14_shx, q14_zeb : std_logic := '0';
-    signal q14_lt : signed(9 downto 0) := (others => '0');
+    signal q14_lc : unsigned(7 downto 0) := (others => '0');
+    signal q14_qtt : unsigned(8 downto 0) := (others => '0');
     signal q15_win, q15_dome, q15_shx, q15_zeb, q15_teeth : std_logic := '0';
     signal q16_teeth, q16_zeb, q16_isg, q16_shelf : std_logic := '0';
     signal q16_g  : unsigned(9 downto 0) := (others => '0');
     signal q17_isg, q17_shelf : std_logic := '0';
     signal q17_grey : unsigned(9 downto 0) := (others => '0');
-    signal s_y10  : signed(11 downto 0) := to_signed(64, 12);
+    signal s_y10  : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u10, s_v10 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_bxh  : std_logic_vector(7 downto 0) := (others => '0');
 
@@ -453,9 +554,64 @@ begin
     begin
         if rising_edge(clk) then
             s_lb_q <= lb(to_integer(s_lb_ra));
-            if s_f2 = '1' then lb(to_integer(s_wcell)) <= "0000" & std_logic_vector(s_news) & std_logic_vector(s_newm); end if;
+            if s_f2 = '1' then lb(to_integer(s_wcell)) <= "000" & std_logic_vector(s_new1); end if;
         end if;
     end process p_lb;
+
+    -- S: the update's y-limited value (its fifth stage) or the stream's x-limited one (never the same clock)
+    s_swe <= s_f5 or s_stw;
+    s_swa <= s_wcell when s_f5 = '1' else s_sca;
+    s_swd <= "0000" & std_logic_vector(s_snew) when s_f5 = '1' else "0000" & std_logic_vector(s_X);
+    p_sr : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_s_q <= sr(to_integer(s_lb_ra));
+            if s_swe = '1' then sr(to_integer(s_swa)) <= s_swd; end if;
+        end if;
+    end process p_sr;
+
+    -- camera tables (written for 512 clocks after the field program, in the vblank; read every clock)
+    p_bt : process(clk)
+    begin
+        if rising_edge(clk) then
+            bt_q <= bt(to_integer(s_da));
+            if tl_run = '1' then bt(to_integer(tl_i)) <= tl_bd; end if;
+        end if;
+    end process p_bt;
+
+    p_pt : process(clk)
+    begin
+        if rising_edge(clk) then
+            pt_q <= pt(to_integer(s_da));
+            if tl_run = '1' then pt(to_integer(tl_i)) <= tl_pd; end if;
+        end if;
+    end process p_pt;
+
+    -- table loader: entry a = (a kb) >> 7 | min((a kp) >> 9, 255), two accumulators
+    p_tl : process(clk)
+    begin
+        if rising_edge(clk) then
+            if m_done = '1' then
+                tl_run <= '1'; tl_i <= (others => '0');
+                tl_ab <= (others => '0'); tl_ap <= (others => '0');
+            elsif tl_run = '1' then
+                tl_i <= tl_i + 1;
+                tl_ab <= tl_ab + c_kb;
+                tl_ap <= tl_ap + c_kp;
+                if tl_i = 511 then tl_run <= '0'; end if;
+            end if;
+        end if;
+    end process p_tl;
+    tl_bd <= "0000" & std_logic_vector(tl_ab(18 downto 7));
+    tl_pd <= x"FF" when tl_ap(18 downto 17) /= "00" else std_logic_vector(tl_ap(16 downto 9));
+
+    p_tr : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_t_q <= tr(to_integer(s_lb_ra));
+            if s_f5 = '1' and s_ffirst = '1' then tr(to_integer(s_wcell)) <= "0000" & std_logic_vector(s_snew); end if;
+        end if;
+    end process p_tr;
 
     -- chroma box-filter delay: written every clock with the compose-stage U / V at rc + 6, read at rc, RAM
     -- register, fabric register = the value of 8 clocks before (never the write address)
@@ -533,6 +689,7 @@ begin
                 elsif s_xsr = 3 then s_oxs <= to_unsigned(153, 9); s_sd <= '0';
                 else s_oxs <= to_unsigned(102, 9); s_sd <= '0'; end if;
             end if;
+            s_lastc <= resize(shift_right(s_w - 1, 3), 8);
 
             -- LFO field count: after the field program read it
             if m_done = '1' then s_fc <= s_fc + 1; end if;
@@ -642,7 +799,8 @@ begin
                                 when 9      => v_ld := f_rc(s_tid);
                                 when 10     => v_ld := resize(s_xs, 16);
                                 when 11     => if s_sd = '1' then v_ld := to_unsigned(1, 16); else v_ld := (others => '0'); end if;
-                                when others => if s_s9 = '1' then v_ld := to_unsigned(C_KH_C9, 16); else v_ld := (others => '0'); end if;
+                                when 12     => if s_s9 = '1' then v_ld := to_unsigned(C_KH_C9, 16); else v_ld := (others => '0'); end if;
+                                when others => v_ld := resize(s_ys, 16);
                             end case;
                             m_a <= signed('0' & v_ld);
                         elsif u_am = 1 then
@@ -712,7 +870,9 @@ begin
                         m_st <= ST_WR;
                     when ST_WR =>
                         if u_d /= 0 then
-                            rf_we <= '1'; rf_wa <= u_d; rf_wd <= std_logic_vector(m_res(15 downto 0));
+                            rf_we <= '1'; rf_wa <= u_d;
+                            if u_op = 3 then rf_wd <= std_logic_vector(dv_q(15 downto 0));      -- DIV: the quotient
+                            else rf_wd <= std_logic_vector(m_res(15 downto 0)); end if;
                         end if;
                         case to_integer(u_o) is
                             when C_KH_O_OFF   => c_off   <= m_res(6 downto 0);
@@ -728,8 +888,8 @@ begin
                             when C_KH_O_CRHO  => c_crho  <= unsigned(m_res(14 downto 0));
                             when C_KH_O_CPH0  => c_cph0  <= unsigned(m_res(6 downto 0));
                             when C_KH_O_COL0  => c_col0  <= unsigned(m_res(5 downto 0));
-                            when C_KH_O_K6    => c_k6    <= unsigned(m_res(5 downto 0));
-                            when C_KH_O_KB    => c_kb    <= unsigned(m_res(5 downto 0));
+                            when C_KH_O_KP    => c_kp    <= unsigned(m_res(7 downto 0));
+                            when C_KH_O_KB    => c_kb    <= unsigned(m_res(7 downto 0));
                             when C_KH_O_MEAN  => c_mean  <= unsigned(m_res(7 downto 0));
                             when C_KH_O_ZF    => c_zf    <= unsigned(m_res(5 downto 0));
                             when C_KH_O_CY4   => c_cy4   <= unsigned(m_res(14 downto 0));
@@ -753,6 +913,10 @@ begin
                             when C_KH_O_DB95  => c_db95  <= unsigned(m_res(7 downto 0));
                             when C_KH_O_SPG   => c_spg   <= unsigned(m_res(12 downto 0));
                             when C_KH_O_NB    => c_nb    <= unsigned(m_res(4 downto 0));
+                            when C_KH_O_BX    => c_bx    <= unsigned(m_res(11 downto 0));
+                            when C_KH_O_BYP   => c_byp   <= unsigned(m_res(10 downto 0));
+                            when C_KH_O_BYS   => c_bys   <= unsigned(m_res(9 downto 0));
+                            when C_KH_O_AB    => c_ab    <= unsigned(m_res(5 downto 0));
                             when others       => null;
                         end case;
                         m_st <= ST_DEC;
@@ -793,7 +957,7 @@ begin
                 f_acc <= (others => '0');
                 v_ab := f_abs(z_fb);
                 f_a <= z_fa; f_b <= unsigned(v_ab(15 downto 0)); z_sgn <= z_neg xor z_fb(16);
-            elsif pl_run = '1' and pl_ph >= 4 and pl_ph <= 19 then
+            elsif pl_run = '1' and f_geu(pl_ph, 4) = '1' and f_geu(pl_ph, 20) = '0' then
                 if f_b(0) = '1' then v_hi := ('0' & f_acc(35 downto 16)) + ('0' & f_a);
                 else v_hi := '0' & f_acc(35 downto 16); end if;
                 f_acc <= v_hi & f_acc(15 downto 1);
@@ -848,25 +1012,28 @@ begin
     g_start <= '1' when (g_sel = '0' and g_rsr(1) = '1') or (g_sel = '1' and g_rsr(2) = '1') else '0';
 
     ---------------------------------------------------------------------------
-    -- Source side: oscillator (2-D triangle lattice, drifting) or camera luma
-    -- ((Y >> 2) - 16), 8-pixel cell sums, two vertical one-pole states per cell
-    -- in the cell store (the first line of a field loads them):
-    --   BEND: 1/32 per line, two horizontal one-poles at 1/16 per pixel (smooth):
-    --         +-(|Lm - mean| * K6^2 * gd) >> 8 quarter px added to the field (Osc >> 7)
-    --   TONE: 1/2 per line, one horizontal one-pole at 1/4 (sharp): +-(|Ls - mean|
-    --         * K6^2) >> 5 luma10 on the window and dome greys (Osc >> 4)
-    -- AC-coupled to the last field's mean (a black or flat input changes nothing).
+    -- Source side: oscillator (2-D triangle lattice, drifting, x 5/8) or camera
+    -- luma ((Y >> 2) - 16), 8-pixel cell sums s8, one vertical one-pole per
+    -- cell (m1 += (4 s8 - m1) >> 2; the first line of a field loads it).  The
+    -- stored signal (units of 4) S = min(max(2 (32 mean - m1), 0), 3840):
+    -- dark below the last field's mean, saturated 60 luma down; it may fall at
+    -- most BYP and rise at most BYS per line against the line above's S (the
+    -- bend's stretch side never reverses the bands); the first line stores it
+    -- unlimited and into the top store.  The pixel stream reads the line
+    -- above's S 1 + A cells ahead (the first line: the top store; clamped to
+    -- the last cell; the last cell is never written back), limits it to +-BX of the
+    -- previous cell, writes that back to S (the next update's reference) and
+    -- feeds 4 X through two horizontal one-poles at 1/16, held 16 blank clocks,
+    -- then loaded with cell 1 + A of this line's S (the vblank zone: the top
+    -- store's).  Table index a = h2 >> 5: bend = (a kb) >> 7 quarter px added to
+    -- the field (minus the core radius), element push P = 2 min((a kp) >> 9, 255).
     ---------------------------------------------------------------------------
     p_src : process(clk)
-        variable v_l : unsigned(7 downto 0);
-        variable v_s : unsigned(7 downto 0);
-        variable v_d : signed(17 downto 0);
-        variable v_e : signed(17 downto 0);
-        variable v_dl : signed(9 downto 0);
-        variable v_a : unsigned(7 downto 0);
-        variable v_q : unsigned(17 downto 0);
-        variable v_b : signed(11 downto 0);
-        variable v_t : signed(10 downto 0);
+        variable v_l  : unsigned(7 downto 0);
+        variable v_s  : unsigned(7 downto 0);
+        variable v_d  : signed(17 downto 0);
+        variable v_e  : signed(17 downto 0);
+        variable v_ca : unsigned(8 downto 0);
     begin
         if rising_edge(clk) then
             if data_in.avid = '1' then
@@ -878,9 +1045,11 @@ begin
             if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
             if s_zgo = '1' then s_ot <= s_ot + 1; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
-            s_osum <= v_s - shift_right(v_s, 3);
+            s_osum <= shift_right(v_s, 1) + shift_right(v_s, 3);
 
-            -- 1: sample
+            -- 1: sample; read addresses (stream: 1 + A cells ahead at a cell's first pixel, sampled at its third,
+            -- limited at its fourth, written back at its fifth; update: the cell itself from its fourth; blank:
+            -- cell 1 + A)
             if s_src = '1' then
                 s_lin <= s_osum;
             else
@@ -890,89 +1059,108 @@ begin
             s_lav   <= data_in.avid;
             s_lc    <= s_wcol(2 downto 0);
             s_lcell <= s_wcol(10 downto 3);
+            v_ca := resize(s_wcol(10 downto 3), 9) + resize(c_ab, 9);
+            s_xl <= signed(resize(s_X, 13)) - signed(resize(c_bx, 13));
+            s_xh <= resize(s_X, 13) + resize(c_bx, 13);
+            s_stw <= '0';
             if data_in.avid = '1' then
-                s_wcol  <= s_wcol + 1;
-                s_lb_ra <= s_wcol(10 downto 3) + 1;
+                s_wcol <= s_wcol + 1;
+                if s_wcol(2 downto 0) = "000" then
+                    -- clamped to the last cell, which is never written back
+                    if v_ca >= s_lastc then s_scv <= '0'; else s_scv <= '1'; end if;
+                    if v_ca >= s_lastc then s_lb_ra <= s_lastc; else s_lb_ra <= v_ca(7 downto 0); end if;
+                    s_sca <= v_ca(7 downto 0);
+                elsif s_wcol(2 downto 0) = "011" then
+                    s_lb_ra <= s_wcol(10 downto 3);
+                end if;
+                if s_wcol(2 downto 0) = "010" then
+                    if s_first = '1' then s_sv <= unsigned(s_t_q(11 downto 0)); else s_sv <= unsigned(s_s_q(11 downto 0)); end if;
+                end if;
+                if s_wcol(2 downto 0) = "011" then
+                    if signed(resize(s_sv, 13)) < s_xl then s_X <= unsigned(s_xl(11 downto 0));
+                    elsif resize(s_sv, 13) > s_xh then s_X <= s_xh(11 downto 0);
+                    else s_X <= s_sv; end if;
+                    s_stw <= s_scv;
+                end if;
             else
-                s_wcol  <= (others => '0');
-                s_lb_ra <= (others => '0');
+                s_wcol <= (others => '0');
+                s_lb_ra <= resize(c_ab, 8);
+                -- the blank load value: cell 1 + A of this line (the vblank zone: the top store's)
+                if s_zone = '1' or s_shc = 15 then
+                    if s_first = '1' then s_sv <= unsigned(s_t_q(11 downto 0)); else s_sv <= unsigned(s_s_q(11 downto 0)); end if;
+                end if;
             end if;
             if s_zone = '1' then s_first <= '1';
             elsif s_avq = '1' and data_in.avid = '0' then s_first <= '0'; end if;
-            -- 2: sum eight; at the eighth, take the cell's states (read a cell ahead) for the update
+            -- 2: sum eight; at the eighth, take the cell's states (read from its fourth pixel) for the update
             s_f1 <= '0';
-            if s_lav = '0' then
-                s_curm <= unsigned(s_lb_q(15 downto 0));
-                s_curs <= unsigned(s_lb_q(27 downto 16));
-            else
+            if s_lav = '1' then
                 if s_lc = 0 then s_acc <= resize(s_lin, 11); else s_acc <= s_acc + s_lin; end if;
                 if s_lc = 7 then
                     s_sum8  <= s_acc + s_lin;
-                    s_oldm  <= s_curm;
-                    s_olds  <= s_curs;
-                    s_curm  <= unsigned(s_lb_q(15 downto 0));
-                    s_curs  <= unsigned(s_lb_q(27 downto 16));
+                    s_old1  <= unsigned(s_lb_q(12 downto 0));
+                    s_olds  <= unsigned(s_s_q(11 downto 0));
                     s_fcell <= s_lcell;
                     s_ffirst <= s_first;
                     s_f1    <= '1';
                 end if;
             end if;
-            -- 3: BEND += (sum * 32 - BEND) / 128, TONE += (sum * 2 - TONE) / 2 (loaded on a field's first line)
+            -- 3: m1 += (4 s8 - m1) >> 2 (units of 8 v; loaded on a field's first line)
             if s_ffirst = '1' then
-                s_newm <= s_sum8 & "00000";
-                s_news <= s_sum8 & '0';
+                s_new1 <= s_sum8 & "00";
             else
-                v_d := signed(resize(s_sum8 & "00000", 18)) - signed(resize(s_oldm, 18));
-                v_d := signed(resize(s_oldm, 18)) + shift_right(v_d, 7);
-                s_newm <= unsigned(v_d(15 downto 0));
-                v_d := signed(resize(s_sum8 & '0', 18)) - signed(resize(s_olds, 18));
-                v_d := signed(resize(s_olds, 18)) + shift_right(v_d, 1);
-                s_news <= unsigned(v_d(11 downto 0));
+                v_d := signed(resize(s_sum8 & "00", 18)) - signed(resize(s_old1, 18));
+                v_d := signed(resize(s_old1, 18)) + shift_right(v_d, 2);
+                s_new1 <= unsigned(v_d(12 downto 0));
             end if;
             s_wcell <= s_fcell;
             s_f2    <= s_f1;
-            -- 4: write; field sum of the TONE luma
+            -- 4: write m1; field sum of m1 >> 5; 32 mean - m1, the y-limit window around S above
             if m_done = '1' then                          -- after the field program read it
                 s_sum <= (others => '0');
             elsif s_f2 = '1' then
-                s_sum <= s_sum + s_news(11 downto 4);
+                s_sum <= s_sum + s_new1(12 downto 5);
             end if;
+            s_cw  <= signed(resize(c_mean & "00000", 14)) - signed(resize(s_new1, 14));
+            s_ylo <= signed(resize(s_olds, 13)) - signed(resize(c_byp, 13));
+            s_yhi <= resize(s_olds, 13) + resize(c_bys, 13);
+            s_f3 <= s_f2;
+            -- 5: saturate S = min(max(2 cw, 0), 3840)
+            if s_cw(13) = '1' then s_sat <= (others => '0');
+            elsif f_ges(s_cw, 1920) = '1' then s_sat <= to_unsigned(3840, 12);
+            else s_sat <= unsigned(s_cw(10 downto 0)) & '0'; end if;
+            s_f4 <= s_f3;
+            -- 6: y limit (the first line: unlimited); written to S (and the top store) at the next clock
+            if s_ffirst = '0' and signed(resize(s_sat, 13)) < s_ylo then s_snew <= unsigned(s_ylo(11 downto 0));
+            elsif s_ffirst = '0' and resize(s_sat, 13) > s_yhi then s_snew <= s_yhi(11 downto 0);
+            else s_snew <= s_sat; end if;
+            s_f5 <= s_f4;
 
-            -- pixel side: the cell stream (the line above's states), slews across
-            s_lvm <= unsigned(s_lb_q(15 downto 0));
-            s_lvs <= unsigned(s_lb_q(27 downto 16));
-            v_e   := signed(resize(s_lvm, 18)) - signed(resize(s_hm1, 18));
-            v_e   := signed(resize(s_hm1, 18)) + shift_right(v_e, 6);
-            s_hm1 <= unsigned(v_e(15 downto 0));
-            v_e   := signed(resize(s_hm1, 18)) - signed(resize(s_hm2, 18));
-            v_e   := signed(resize(s_hm2, 18)) + shift_right(v_e, 6);
-            s_hm2 <= unsigned(v_e(15 downto 0));
-            v_e   := signed(resize(s_lvs & "0000", 18)) - signed(resize(s_hs1, 18));
-            v_e   := signed(resize(s_hs1, 18)) + shift_right(v_e, 2);
-            s_hs1 <= unsigned(v_e(15 downto 0));
-            -- bend: +-(|Lm - mean| * kb) >> 4 (Osc >> 3) quarter px, minus the core radius
-            s_dm <= signed(resize(s_hm2(15 downto 8), 10)) - signed(resize(c_mean, 10));
-            v_dl := f_abs(s_dm);
-            v_a  := unsigned(v_dl(7 downto 0));
-            s_ba <= v_a(3 downto 0) * c_kb;
-            s_bb <= v_a(7 downto 4) * c_kb;
-            s_bn <= s_dm(9);
-            v_q  := resize(s_ba, 18) + shift_left(resize(s_bb, 18), 4);
-            if s_src = '1' then v_b := signed(resize(v_q(13 downto 3), 12));
-            else v_b := signed(resize(v_q(13 downto 4), 12)); end if;
-            if s_bn = '1' then s_bend <= f_neg(v_b); else s_bend <= v_b; end if;
+            -- pixel stream (stream index t steps at source pixel t + 4): two horizontal one-poles on 4 X; after
+            -- the line they hold 16 clocks, then load (with X) the line's cell 1 + A once (the vblank zone: the
+            -- top store's)
+            s_a1 <= s_avq; s_a2 <= s_a1; s_a3 <= s_a2;
+            if s_a3 = '1' then
+                s_shc <= (others => '0');
+                v_e := signed(resize(s_X & "00", 18)) - signed(resize(s_hm1, 18));
+                v_e := signed(resize(s_hm1, 18)) + shift_right(v_e, 4);
+                s_hm1 <= unsigned(v_e(15 downto 0));
+                v_e := signed(resize(s_hm1, 18)) - signed(resize(s_hm2, 18));
+                v_e := signed(resize(s_hm2, 18)) + shift_right(v_e, 4);
+                s_hm2 <= unsigned(v_e(15 downto 0));
+            else
+                if s_zone = '1' or s_shc = 16 then
+                    s_hm1 <= resize(s_sv & "00", 16); s_hm2 <= resize(s_sv & "00", 16); s_X <= s_sv;
+                end if;
+                if s_shc /= 17 then s_shc <= s_shc + 1; end if;
+            end if;
+            -- a = h2 >> 5 (the table address); table; fabric copy; bend (stage 6) and push P (read at stage 11)
+            s_da0 <= s_hm2(13 downto 5);
+            s_da  <= s_da0;
+            bt_f <= unsigned(bt_q(11 downto 0)); pt_f <= unsigned(pt_q);
+            s_bend <= signed(resize(bt_f, 13));
+            s_P <= signed(resize(pt_f & '0', 10));
             s_bc <= resize(s_bend, 18) - signed(resize(c_crho, 18));
-            -- tone: +-(|Ls - mean| * k6) >> 5 (Osc >> 4) luma10
-            s_dl <= signed(resize(s_hs1(15 downto 8), 10)) - signed(resize(c_mean, 10));
-            v_dl := f_abs(s_dl);
-            v_a  := unsigned(v_dl(7 downto 0));
-            s_sa <= v_a(3 downto 0) * c_k6;
-            s_sb <= v_a(7 downto 4) * c_k6;
-            s_sn <= s_dl(9);
-            v_q  := resize(s_sa, 18) + shift_left(resize(s_sb, 18), 4);
-            if s_src = '1' then v_t := signed(resize(v_q(13 downto 4), 11));
-            else v_t := signed(resize(v_q(13 downto 5), 11)); end if;
-            if s_sn = '1' then s_tone <= f_neg(v_t); else s_tone <= v_t; end if;
         end if;
     end process p_src;
 
@@ -991,6 +1179,13 @@ begin
         variable v_rm : unsigned(14 downto 0);
         variable v_tr : unsigned(14 downto 0);
         variable v_lw : unsigned(10 downto 0);
+        variable v_pp : signed(9 downto 0);
+        variable v_pu, v_pd : signed(9 downto 0);
+        variable v_th : unsigned(15 downto 0);
+        variable v_gt, v_lt : std_logic;
+        variable v_hi : signed(9 downto 0);
+        variable v_fw : unsigned(11 downto 0);
+        variable v_fr : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
             if m_done = '1' then
@@ -1065,6 +1260,23 @@ begin
                 p_B <= unsigned(r_wt_f(8 downto 0)); p_dB <= signed(r_wt_f(15 downto 9));
             end if;
 
+            -- slat swell (slots 7, 8: neck / body slats from the window push): phase 19 clamps the push to
+            -- -PD .. PU and moves the slat threshold by q << 8 (the slats grow / thin at their lower end)
+            if pl_run = '1' and slot_sw(pl_slot) and pl_ph = 19 then
+                if pl_slot(0) = '1' then
+                    v_pu := to_signed(C_KH_PU1, 10); v_pd := to_signed(-C_KH_PD1, 10); v_th := to_unsigned(C_KH_SL1T, 16);
+                    v_gt := f_ges(x_wle, C_KH_PU1 + 1); v_lt := not f_ges(x_wle, -C_KH_PD1);
+                else
+                    v_pu := to_signed(C_KH_PU2, 10); v_pd := to_signed(-C_KH_PD2, 10); v_th := to_unsigned(C_KH_SL2T, 16);
+                    v_gt := f_ges(x_wle, C_KH_PU2 + 1); v_lt := not f_ges(x_wle, -C_KH_PD2);
+                end if;
+                if v_gt = '1' then v_pp := v_pu;
+                elsif v_lt = '1' then v_pp := v_pd;
+                else v_pp := x_wle; end if;
+                v_hi := signed(resize(v_th(15 downto 8), 10)) + v_pp;
+                p_thr <= unsigned(v_hi(7 downto 0)) & v_th(7 downto 0);
+            end if;
+
             -- products (phase 20) and their follow-ups (21, 22)
             if pl_run = '1' then
                 v_p := f_acc;
@@ -1079,7 +1291,7 @@ begin
                             else r_won <= '0'; end if;
                         when 4  => p_hw2  <= unsigned(signed(resize(p_W, 11)) + resize(signed(v_s(15 downto 8)), 11));
                         when 5  => p_base <= unsigned(signed(resize(p_B, 11)) + resize(signed(v_s(15 downto 8)), 11)) sll 1;
-                        when 6  => r_hw <= v_p(22 downto 12);
+                        when 6  => p_hwb <= v_p(22 downto 12);
                         when 7 | 8 =>
                             if pl_slot(0) = '1' then p_ph <= v_p(17 downto 2) + to_unsigned(C_KH_SO1, 16);
                             else p_ph <= v_p(17 downto 2) + to_unsigned(C_KH_SO2, 16); end if;
@@ -1093,19 +1305,24 @@ begin
                         when others => null;
                     end case;
                 elsif pl_ph = 21 then
+                    -- the half-width floor (slot 6: window, from the window push; 12: dome, from the dome push)
+                    if pl_slot(3) = '1' then v_fw := sq_root; v_pp := x_dle;
+                    else v_fw := '0' & p_hwb; v_pp := x_wle; end if;
+                    v_fr := f_floor(v_fw, v_pp);
                     case to_integer(pl_slot) is
+                        when 6  => r_hw <= v_fr(11 downto 0);
                         when 7  =>
-                            if p_t16 < 27525 and p_ph < 11469 then p_sl1 <= '1'; else p_sl1 <= '0'; end if;
+                            if f_geu(p_t16, 27525) = '0' and p_ph < p_thr then p_sl1 <= '1'; else p_sl1 <= '0'; end if;
                         when 8  =>
-                            if p_t16 >= 27525 and p_ph < 19418 then p_sl2 <= '1'; else p_sl2 <= '0'; end if;
+                            if f_geu(p_t16, 27525) = '1' and p_ph < p_thr then p_sl2 <= '1'; else p_sl2 <= '0'; end if;
                         when 9  => p_lim <= signed(resize(c_hwbh, 12)) - signed(resize(p_qt, 12));
                         when 12 =>
-                            if p_bph < C_KH_DBW and p_yy > signed(resize(c_db95, 14)) then
+                            if f_geu(p_bph, C_KH_DBW) = '0' and p_yy > signed(resize(c_db95, 14)) then
                                 r_ld <= to_unsigned(C_KH_YDB, 10);
                             else
                                 r_ld <= to_unsigned(C_KH_YD, 10);
                             end if;
-                            r_dw <= sq_root;
+                            r_dw <= v_fr;
                             r_don <= not p_w2(25);
                         when 13 =>
                             if p_spf(7 downto 3) >= c_nb then p_bar <= c_nb - 1; else p_bar <= p_spf(7 downto 3); end if;
@@ -1119,9 +1336,10 @@ begin
                             else v_lw := (others => '0'); end if;
                             r_lw <= p_base - v_lw;
                         when 9  =>
-                            if p_ton0 = '1' and p_lim > 0 then r_ton <= '1'; else r_ton <= '0'; end if;
+                            if p_ton0 = '1' and f_ges(p_lim, 1) = '1' then r_ton <= '1'; else r_ton <= '0'; end if;
                             r_lim <= unsigned(p_lim(10 downto 0));
                             r_qt <= p_qt;
+
                         when 13 =>
                             r_sp <= p_bar(2 downto 0) & p_spf(2 downto 0);
                             r_son <= not p_ysh(11);
@@ -1136,7 +1354,9 @@ begin
                 l_ton <= r_ton; l_lim <= r_lim; l_qt <= r_qt;
                 l_don <= r_don; l_dw <= r_dw; l_ld <= r_ld;
                 l_son <= r_son; l_sp <= r_sp; l_z0 <= r_z;
+                x_wle <= x_wlc; x_dle <= x_dlc;
             end if;
+            if m_done = '1' then x_wle <= (others => '0'); x_dle <= (others => '0'); end if;
         end if;
     end process p_pl;
 
@@ -1167,13 +1387,14 @@ begin
 
             if s_gs_sr(9) = '1' then
                 if s_sd = '1' then b_X <= to_unsigned(480, 12); else b_X <= (others => '0'); end if;
-                b_cph <= c_cph0; b_col <= resize(c_col0, 8); b_z <= l_z0;
+                b_cph <= c_cph0; b_col <= resize(c_col0, 8); b_z <= l_z0; b_cs <= '1';
             elsif s_gav_sr(9) = '1' then
                 b_X <= b_X + s_xs;
                 v_c := b_cph + s_xs;
-                if v_c >= 96 then b_cph <= v_c - 96; b_col <= b_col + 1; else b_cph <= v_c; end if;
+                if f_geu(v_c, 96) = '1' then b_cph <= v_c - 96; b_col <= b_col + 1; b_cs <= '1';
+                else b_cph <= v_c; b_cs <= '0'; end if;
                 v_z := b_z + s_xs;
-                if v_z >= 44 then b_z <= v_z - 44; else b_z <= v_z; end if;
+                if f_geu(v_z, 44) = '1' then b_z <= v_z - 44; else b_z <= v_z; end if;
             end if;
         end if;
     end process p_acc;
@@ -1190,7 +1411,7 @@ begin
         variable v_ad : unsigned(8 downto 0);
         variable v_x  : signed(13 downto 0);
         variable v_cp : signed(7 downto 0);
-        variable v_tn : signed(10 downto 0);
+        variable v_lp : signed(9 downto 0);
         variable v_jk : signed(4 downto 0);
     begin
         if rising_edge(clk) then
@@ -1243,9 +1464,9 @@ begin
             p8_f4 <= signed(resize(p7_r4, 18)) + s_bc;
             -- 9: warp ROM address f + 64 px; region flags; linear phase partial sum
             r_wp_a <= unsigned(p8_f4(11 downto 2)) + to_unsigned(64, 10);
-            if p8_f4 < -256 then p9_lo <= '1'; else p9_lo <= '0'; end if;
-            if p8_f4 >= 3840 then p9_hi <= '1'; else p9_hi <= '0'; end if;
-            if p8_f4 < 4 * C_KH_FB then p9_rb <= '1'; else p9_rb <= '0'; end if;
+            p9_lo <= not f_ges(p8_f4, -256);
+            p9_hi <= f_ges(p8_f4, 3840);
+            p9_rb <= not f_ges(p8_f4, 4 * C_KH_FB);
             p9_s1 <= unsigned(p8_f4(8 downto 0)) + unsigned(p8_f4(10 downto 2));
             p9_f3 <= unsigned(p8_f4(11 downto 3));
             -- 10: ROM; linear phase sum
@@ -1285,43 +1506,63 @@ begin
             v_x := signed(resize(b_X, 14));
             -- one's-complement distances from the window axis and the dome centre: |d|' < hw is exactly
             -- axis - hw <= x < axis + hw
+            -- (the camera push P latched at the first pixel at / right of the window axis and the dome centre)
             v_x := signed(resize(b_X, 14)) - signed(resize(c_wxh, 14));
+            if s_gs_sr(9) = '1' then x_warm <= '1';
+            elsif s_gav_sr(9) = '1' and x_warm = '1' and v_x(13) = '0' then x_warm <= '0'; x_wlc <= s_P; end if;
             if v_x(13) = '1' then v_x := not v_x; end if;
             q11_aw <= unsigned(v_x(11 downto 0));
             v_x := signed(resize(b_X, 14)) - signed(resize(c_dcxh, 14));
+            if s_gs_sr(9) = '1' then x_darm <= '1';
+            elsif s_gav_sr(9) = '1' and x_darm = '1' and v_x(13) = '0' then x_darm <= '0'; x_dlc <= s_P; end if;
+            if m_done = '1' then x_wlc <= (others => '0'); x_dlc <= (others => '0'); end if;
             if v_x(13) = '1' then v_x := not v_x; end if;
             q11_ad <= unsigned(v_x(11 downto 0));
-            if l_son = '1' and (b_X < c_slh or b_X >= c_srh) then q11_shx <= '1'; else q11_shx <= '0'; end if;
+            -- shelves' inner ends pushed by P (each tooth column holds P / 2 lines from its first pixel, at stage 13)
+            q11_xm <= signed(resize(b_X, 14)) - resize(s_P, 14);
+            q11_xp <= signed(resize(b_X, 14)) + resize(s_P, 14);
+            q11_cs <= b_cs;
             r_hl_a <= b_col;
             v_cp := signed(resize(b_cph, 8)) - to_signed(48, 8);
             v_cp := f_abs(v_cp);
             q11_a <= unsigned(v_cp(5 downto 0));
-            if b_z < 22 then q11_zeb <= '1'; else q11_zeb <= '0'; end if;
+            q11_zeb <= not f_geu(b_z, 22);
             -- 12: ROM (tooth length); tip distance
             if q11_a >= 16 then q12_d <= q11_a - 16; else q12_d <= (others => '0'); end if;
             if l_won = '1' and q11_aw < l_hw then q12_win <= '1'; else q12_win <= '0'; end if;
             if l_ton = '1' and q11_aw < l_lim then q12_tx <= '1'; else q12_tx <= '0'; end if;
-            if l_don = '1' and q11_ad < l_dw then q12_dome <= '1'; else q12_dome <= '0'; end if;
-            q12_shx <= q11_shx;
-            q12_zeb <= q11_zeb;
+            if l_don = '1' and resize(q11_ad, 13) < l_dw then q12_dome <= '1'; else q12_dome <= '0'; end if;
+            if l_son = '1' and (q11_xm < signed(resize(c_slh, 14)) or q11_xp >= signed(resize(c_srh, 14))) then
+                q12_shx <= '1';
+            else
+                q12_shx <= '0';
+            end if;
+            q12_zeb <= q11_zeb; q12_cs <= q11_cs;
             -- 13: fabric copy; tip = 3 d / 4
             q13_L <= r_hl_q;
             q13_tip <= resize(shift_right(resize(q12_d, 8) + shift_left(resize(q12_d, 8), 1), 2), 5);
             q13_win <= q12_win; q13_tx <= q12_tx; q13_dome <= q12_dome; q13_shx <= q12_shx;
             q13_zeb <= q12_zeb;
-            -- 14: tooth length at this x
-            q14_lt <= signed(resize(q13_L, 10)) - signed(resize(q13_tip, 10));
+            if q12_cs = '1' then q13_tp <= resize(shift_right(s_P, 1), 9); end if;
+            -- 14: the column's length + its push, clamped to 16 .. 254 (a column without a tooth stays at 0); depth
+            -- + tip distance
+            v_lp := signed(resize(q13_L, 10)) + resize(q13_tp, 10);
+            if q13_L = 0 then q14_lc <= (others => '0');
+            elsif f_ges(v_lp, C_KH_FLT) = '0' then q14_lc <= to_unsigned(C_KH_FLT, 8);
+            elsif f_ges(v_lp, 255) = '1' then q14_lc <= to_unsigned(254, 8);
+            else q14_lc <= unsigned(v_lp(7 downto 0)); end if;
+            q14_qtt <= resize(l_qt, 9) + resize(q13_tip, 9);
             q14_win <= q13_win; q14_tx <= q13_tx; q14_dome <= q13_dome; q14_shx <= q13_shx;
             q14_zeb <= q13_zeb;
             -- 15: teeth
-            if q14_tx = '1' and signed(resize(l_qt, 10)) < q14_lt then q15_teeth <= '1'; else q15_teeth <= '0'; end if;
+            if q14_tx = '1' and q14_qtt < resize(q14_lc, 9) then q15_teeth <= '1'; else q15_teeth <= '0'; end if;
             q15_win <= q14_win; q15_dome <= q14_dome; q15_shx <= q14_shx; q15_zeb <= q14_zeb;
-            -- 16: grey + camera tone; priorities
+            -- 16: grey; priorities
             if q15_win = '1' then q16_g <= resize(l_lw, 10); else q16_g <= l_ld; end if;
             q16_teeth <= q15_teeth; q16_zeb <= q15_zeb;
             q16_isg <= q15_teeth or q15_win or (q15_dome and not q15_shx);
             q16_shelf <= q15_shx;
-            -- 17: grey (clamped; teeth stripes untoned)
+            -- 17: grey
             if q16_teeth = '1' then
                 if q16_zeb = '1' then q17_grey <= to_unsigned(C_KH_YT, 10); else q17_grey <= to_unsigned(C_KH_YB, 10); end if;
             else
@@ -1342,15 +1583,13 @@ begin
             -- 19: ROM; 20: fabric copy
             p19_isg <= p18_isg; p19_grey <= p18_grey;
             p20_pal <= r_pal_q(29 downto 0); p20_isg <= p19_isg; p20_grey <= p19_grey;
-            -- 21: compose; neutral black outside the generated avid
-            -- the camera TONE shades every pixel's luma (bands, ramp, greys, shelves); clamped to 64 .. 940 next
-            v_tn := s_tone;
+            -- 21: compose; neutral black outside the generated avid (every ink and grey lies in 64 .. 732)
             if s_gav_sr(19) = '0' then
-                s_y10 <= to_signed(64, 12); s_u10 <= to_unsigned(512, 10); s_v10 <= to_unsigned(512, 10);
+                s_y10 <= to_unsigned(64, 10); s_u10 <= to_unsigned(512, 10); s_v10 <= to_unsigned(512, 10);
             elsif p20_isg = '1' then
-                s_y10 <= signed(resize(p20_grey, 12)) + resize(v_tn, 12); s_u10 <= to_unsigned(512, 10); s_v10 <= to_unsigned(512, 10);
+                s_y10 <= p20_grey; s_u10 <= to_unsigned(512, 10); s_v10 <= to_unsigned(512, 10);
             else
-                s_y10 <= signed(resize(unsigned(p20_pal(9 downto 0)), 12)) + resize(v_tn, 12);
+                s_y10 <= unsigned(p20_pal(9 downto 0));
                 s_u10 <= unsigned(p20_pal(19 downto 10));
                 s_v10 <= unsigned(p20_pal(29 downto 20));
             end if;
@@ -1379,14 +1618,12 @@ begin
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
             v_sc := resize(s_boxu, 15) + s_boxud; s_u16 <= v_sc(13 downto 4);
             v_sc := resize(s_boxv, 15) + s_boxvd; s_v16 <= v_sc(13 downto 4);
-            if s_y10 < 64 then s_y11 <= to_unsigned(64, 10);
-            elsif s_y10 > 940 then s_y11 <= to_unsigned(940, 10);
-            else s_y11 <= unsigned(s_y10(9 downto 0)); end if;
+            s_y11 <= s_y10;
             s_y12 <= s_y11; s_y13 <= s_y12; s_y14 <= s_y13; s_y15 <= s_y14; s_y16x <= s_y15;
             v_sy := resize(s_y14, 12) + shift_left(resize(s_y15, 12), 1) + resize(s_y16x, 12);
             s_yf <= v_sy(11 downto 2);
             -- luma toward black (x 13/16); blanking gate
-            if s_yf > 64 then v_dl := s_yf - 64; else v_dl := (others => '0'); end if;
+            if f_geu(s_yf, 65) = '1' then v_dl := s_yf - 64; else v_dl := (others => '0'); end if;
             if s_gav_sr(26) = '1' then
                 s_yo <= s_yf - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 s_uo <= s_u16; s_vo <= s_v16;

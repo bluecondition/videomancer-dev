@@ -1,4 +1,8 @@
-# Keyhole - Heirloom photo set 2, program 5, rebuilt 2026-12-04 (v0.1.0) from WIN_20220410_15_16_18.
+# Keyhole - Heirloom photo set 2, program 5, rebuilt 2026-12-04 (v0.1.0) from WIN_20220410_15_16_18;
+# v0.2.0 (2026-12-05): the camera only reshapes the drawing (band bend, window width, tooth lengths, slats,
+# dome width, shelf ends), no camera luma.
+# v0.2.1 (2026-12-05): the bend follows the subject's outline: a one-sided dark-below-mean signal at the 16-32 px
+# scale (8-px cells, 1/4 per line, two 1/16 horizontal poles, read ahead), slew-limited so bands never reverse.
 # An arch of hard colour bands around a salmon core, a grey bell-shaped key with slats, zebra teeth hanging
 # from it, a white dome with grey bars, colour shelves in the lower corners.
 # See keyhole.vhd, keyhole.py and SUMMARY.md.
@@ -7,7 +11,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.keyhole"
 program_name = "Keyhole"
-program_version = "0.1.0"
+program_version = "0.2.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
