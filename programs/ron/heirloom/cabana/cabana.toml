@@ -1,4 +1,4 @@
-# Cabana - Heirloom photo set 2, program 7, rebuilt 2026-12-04 (v0.1.0) from WIN_20220311_00_56_10.
+# Cabana - Heirloom photo set 2, program 7, rebuilt 2026-12-04 (v0.1.0; v0.2.0 2026-12-05: camera as geometry only) from WIN_20220311_00_56_10.
 # Cyan / orange awning stripes in three tiers (an arched comb with glowing tips, a drape fanning to the right, a
 # coarser lower drape) keyed over a soft pastel wash (pink field, green frame, green block, lime haze with ticks),
 # a black-to-grey pillar at the left, dotted seams.  See cabana.vhd, cabana.py and SUMMARY.md.
@@ -7,7 +7,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.cabana"
 program_name = "Cabana"
-program_version = "0.1.0"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

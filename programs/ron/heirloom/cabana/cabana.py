@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-CABANA v0.1.0 - build hook.  Writes cabana_pkg.vhd next to this file (pure python: the builder runs it with the
+CABANA v0.2.0 - build hook.  Writes cabana_pkg.vhd next to this file (pure python: the builder runs it with the
 system python3).  imodel.py (.heirloom_work/rb_cabana) imports the same numbers, tables and field program.
 
 Fitted to the photo WIN_20220311_00_56_10 (1600 x 1200 = the centre 1440 x 1080 of the virtual 1920 x 1080 canvas,
@@ -14,7 +14,10 @@ canvas x = 240 + 0.9 photo x; see .heirloom_work/rb_cabana/notes.md).
              E(d) = gP (0.6288 d + 57.13 (1 - (1 - min(d, 120) / 120)^2)) + S-curve (P12 above 50 %)
            (two-oscillator smooth max, rms 6.1 px against 30 traced drape stripes, 11.7 px on the lower tier)
   wash     max of three soft fields (a rounded-rect frame ring, a rounded-rect block with a cyan lean, a wavy
-           haze band at the top) x K4 gain + camera TONE, through a lerped 16-level pastel palette (eighths)
+           haze band at the top) x K4 gain, through a lerped 16-level pastel palette (eighths)
+  camera   geometry only (v0.2.0): a smooth copy of the picture (8-px cells, 16-line and 2 x 32-px poles, read
+           ahead) warps the x-driven elements (slew-limited column skip / repeat), holds each comb tooth's height
+           and swells the orange fraction; no tone
   pillar   a black-to-grey ramp with a per-line bulging edge
   seams    dotted lines, 5 rows
 
@@ -28,7 +31,7 @@ Package contents:
   C_CB_PROFF   512 x 8   frame ring level (eighths) over rho (Q7)
   C_CB_PROFB   512 x 8   block level (eighths) over rho (Q7)
   C_CB_PAL     256 x 32  wash palette (s10 * 128 + level * 8 + eighth): Y | U << 10 | V << 20 (hardware u = Cr)
-  C_CB_INK     256 x 32  inks (s10 * 128 + ink * 16 + shade): cyan, orange, teal, red, seam white, seam dark
+  C_CB_INK     128 x 32  inks (s10 * 64 + ink * 8 + glow): cyan, orange, teal, red, seam white, seam dark
   C_CB_UC      256 x 57  field program, then the line program from C_CB_LPC;  C_CB_RF0 256 x 16 the register file
 """
 import os
@@ -43,7 +46,8 @@ WASH = [(244, 192, 236), (245, 214, 145), (243, 239, 80), (231, 250, 32), (152, 
 CANDY = [(190, 245, 215), (225, 248, 190), (250, 245, 150), (252, 232, 110), (252, 210, 90), (250, 185, 120),
          (248, 165, 160), (240, 175, 215), (250, 250, 250), (215, 245, 240), (170, 238, 225), (150, 235, 205),
          (165, 240, 200), (175, 243, 205), (182, 244, 210), (186, 245, 212)]
-# inks: (base, dark partner); shades 0..7 dark partner -> base, 8 base, 9..15 base -> white
+# inks: (base, dark partner); shades 8 base, 9..15 base -> white (the glow); 0..7 (dark partner) were the v0.1.0
+# camera tone's and are gone
 INKS = [((23, 242, 252), (8, 70, 120)), ((251, 153, 24), (110, 40, 8)), ((20, 200, 215), (5, 70, 90)),
         ((200, 40, 60), (80, 10, 20)), ((250, 250, 240), (150, 150, 140)), ((70, 60, 80), (20, 15, 25)),
         ((0, 0, 0), (0, 0, 0)), ((0, 0, 0), (0, 0, 0))]
@@ -67,6 +71,16 @@ CONST = dict(
     YPT=130, YPB=960,  # pillar bulge: top below YPT, bottom below YPB
     X0M_HD=240, X0M_SD=0,
     LMIN=92, LMAX=905,   # pillar luma clamp (luma10)
+    # camera (v0.2.0: geometry only).  M = |L - mean| x KB (table), L = the smooth cell luma
+    BV=4,             # vertical one-pole per cell: 1/2^BV per line (16 lines)
+    BH=5,             # two horizontal one-poles on the pixel side: 1/2^BH per px (2 x 32 px)
+    CRA=8,            # pixel-side read-ahead of the cell store (cells of 8 px; compensates the two poles' lag)
+    CSW=6,            # warp target (h = half virtual px) = +-M >> CSW
+    CTWM=248,         # warp target clamp (h)
+    CST=7,            # tooth height (virtual lines) = +-M >> CST, held per tooth
+    CTF=16,           # tooth floor: a tooth at least CTF lines tall never shrinks below CTF
+    CSD=7,            # orange fraction (fr8) = du +- min(M >> CSD, 255)
+    CDLO=24, CDHI=232,  # orange fraction clamp (fr8)
 )
 
 
@@ -145,7 +159,7 @@ def ink_rom():
     out = []
     for P in (INKS, CANDY_INKS):
         for base, dark in P:
-            for s in range(16):
+            for s in range(8, 16):
                 if s <= 8:
                     t = s / 8.0
                     rgb = [dark[i] + (base[i] - dark[i]) * t for i in range(3)]
@@ -405,9 +419,11 @@ def field_asm():
     A.mac('LS40', 'W240', 543, am=AM_U, sh=4, ng=1, k=1683)
     A.mac('STP0', 'XS', 543, am=AM_U, sh=5)
     A.mac('STK', 'XS', 1411, am=AM_U, sh=5)
-    # camera: K6^2 (6 bits), field mean of the TONE luma
+    # camera gain KB = (K6 + K6^2 / 1023) x 9 / 128 (the (K6 + K6^2) / 2 law, 0..143), field mean of the camera luma
     A.add('KN6', 'G6', sh=3)
-    A.mac(None, 'KN6', 'KN6', am=AM_U, sh=14, o='K6')
+    A.mac('KQ6', 'KN6', 'KN6', am=AM_U, sh=10)
+    A.add('KS6', 'KQ6', k='KN6')
+    A.mac(None, 'KS6', 9, am=AM_U, sh=7, o='K6')
     A.ldm('RC', 'RC')
     A.ldm(None, 'SUM', b='RC', sh=20, post=3, o='MEAN')
     A.lpc = len(A.prog)
@@ -627,7 +643,7 @@ def main():
     parts.append(vhd_table('C_CB_PROFF', 512, 8, prof_rom(prof_f)))
     parts.append(vhd_table('C_CB_PROFB', 512, 8, prof_rom(prof_b)))
     parts.append(vhd_table('C_CB_PAL', 256, 32, pal_rom()))
-    parts.append(vhd_table('C_CB_INK', 256, 32, ink_rom()))
+    parts.append(vhd_table('C_CB_INK', 128, 32, ink_rom()))
     A = field_asm()
     parts.append('    constant C_CB_UCN : integer := %d;' % len(A.prog))
     for i, o in enumerate(OUTS):
