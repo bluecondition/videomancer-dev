@@ -1,0 +1,66 @@
+# Programs the stock LZX SDK (c995135, 2026-12-01) TOML converter rejects. Fix each before its next rebuild:
+# measure true data_in->data_out latency (~/czartroniks_port/measure_latency.sh), pad 0-3 IO-align registers after
+# the output register so it is divisible by 4, set [program] processing_delay_clks (synthesis programs: 0 or /4).
+# Remove a line when fixed. Generated 2026-12-05.
+slipframe/slipframe.toml :: No processing_delay_clks for program 'com.ron.slipframe': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+lineprobe/lineprobe.toml :: No processing_delay_clks for program 'com.ron.lineprobe': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+neonbeach/neonbeach.toml :: processing_delay_clks=33 for synthesis program 'com.czartroniks.neonbeach' must be 0 or divisible by 4
+doom/doom.toml :: No processing_delay_clks for program 'com.ron.doom': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+liquid_tundra/liquid_tundra.toml :: No processing_delay_clks for program 'com.ron.liquid_tundra': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+glass_ember/glass_ember.toml :: No processing_delay_clks for program 'com.ron.glass_ember': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+chromaphaser/chromaphaser.toml :: No processing_delay_clks for program 'com.bluecondition.chromaphaser': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+humid_vapor/humid_vapor.toml :: No processing_delay_clks for program 'com.ron.humid_vapor': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+sanguine/sanguine.toml :: No processing_delay_clks for program 'com.bluecondition.sanguine': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+satsculpt/satsculpt.toml :: No processing_delay_clks for program 'com.ron.satsculpt': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+vmnodes_test/vmnodes_test.toml :: No processing_delay_clks for program 'com.ron.vmnodes_test': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+timestrip/timestrip.toml :: No processing_delay_clks for program 'com.ron.timestrip': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+ash_pulse/ash_pulse.toml :: No processing_delay_clks for program 'com.ron.ash_pulse': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+iron_harbor/iron_harbor.toml :: No processing_delay_clks for program 'com.ron.iron_harbor': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+mosaic/mosaic.toml :: No processing_delay_clks for program 'com.bluecondition.mosaic': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+iron_lantern/iron_lantern.toml :: No processing_delay_clks for program 'com.ron.iron_lantern': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+spiroscope/spiroscope.toml :: No processing_delay_clks for program 'com.ron.spiroscope': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+morsel/morsel.toml :: No processing_delay_clks for program 'com.bluecondition.morsel': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+haywire/haywire.toml :: No processing_delay_clks for program 'com.ron.haywire': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+gilt/gilt.toml :: No processing_delay_clks for program 'com.ron.gilt': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+cascade_diag/cascade_diag.toml :: No processing_delay_clks for program 'com.bluecondition.cascade_diag': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+chromawash/chromawash.toml :: No processing_delay_clks for program 'com.ron.chromawash': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+lamella/lamella.toml :: No processing_delay_clks for program 'com.bluecondition.lamella': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+turpentine/turpentine.toml :: No processing_delay_clks for program 'com.ron.turpentine': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+neonscape/neonscape.toml :: processing_delay_clks=33 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+untitled/untitled.toml :: No processing_delay_clks for program 'com.ron.untitled': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+wavekey/wavekey.toml :: No processing_delay_clks for program 'com.ron.wavekey': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+tenbit/poincare/poincare.toml :: processing_delay_clks=26 must be divisible by 4 (program_top I/O latency including IO-align registers)
+tenbit/hilbert/hilbert.toml :: processing_delay_clks=27 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+tenbit/worldline/worldline.toml :: processing_delay_clks=15 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+tenbit/encoder/encoder.toml :: processing_delay_clks=62 must be divisible by 4 (program_top I/O latency including IO-align registers)
+tenbit/gyroid/gyroid.toml :: processing_delay_clks=42 must be divisible by 4 (program_top I/O latency including IO-align registers)
+straightedge/tans/tans.toml :: processing_delay_clks=26 must be divisible by 4 (program_top I/O latency including IO-align registers)
+kinetic/horologe/horologe.toml :: processing_delay_clks=57 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+kinetic/snakes/snakes.toml :: processing_delay_clks=46 must be divisible by 4 (program_top I/O latency including IO-align registers)
+kinetic/miura/miura.toml :: processing_delay_clks=25 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+kinetic/metamorph/metamorph.toml :: processing_delay_clks=42 must be divisible by 4 (program_top I/O latency including IO-align registers)
+kinetic/wallpaper/wallpaper.toml :: processing_delay_clks=35 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+kinetic/cafewall/cafewall.toml :: processing_delay_clks=22 must be divisible by 4 (program_top I/O latency including IO-align registers)
+kinetic/tumbler/tumbler.toml :: processing_delay_clks=30 must be divisible by 4 (program_top I/O latency including IO-align registers)
+kinetic/bauhaus/bauhaus.toml :: processing_delay_clks=42 must be divisible by 4 (program_top I/O latency including IO-align registers)
+kinetic/aperture/aperture.toml :: processing_delay_clks=27 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+kinetic/vega/vega.toml :: processing_delay_clks=33 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+vellum/whorl/whorl.toml :: processing_delay_clks=42 must be divisible by 4 (program_top I/O latency including IO-align registers)
+vellum/circlet/circlet.toml :: processing_delay_clks=25 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+gilt/versions/gilt_v2.1.0.toml :: No processing_delay_clks for program 'com.ron.gilt': declare C_PROCESSING_DELAY_CLKS in VHDL, run alignment, or set processing_delay_clks in TOML.
+heirloom/idol/idol.toml :: processing_delay_clks=30 must be divisible by 4 (program_top I/O latency including IO-align registers)
+heirloom/placard/placard.toml :: processing_delay_clks=18 must be divisible by 4 (program_top I/O latency including IO-align registers)
+heirloom/argyle/argyle.toml :: processing_delay_clks=27 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+heirloom/streak/streak.toml :: processing_delay_clks=42 must be divisible by 4 (program_top I/O latency including IO-align registers)
+heirloom/triplicate/triplicate.toml :: processing_delay_clks=21 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+heirloom/peaks/peaks.toml :: processing_delay_clks=18 must be divisible by 4 (program_top I/O latency including IO-align registers)
+heirloom/chicane/chicane.toml :: processing_delay_clks=17 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+heirloom/riptide/riptide.toml :: processing_delay_clks=26 must be divisible by 4 (program_top I/O latency including IO-align registers)
+heirloom/temple/temple.toml :: processing_delay_clks=17 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+heirloom/motley/motley.toml :: processing_delay_clks=33 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+heirloom/steeple/steeple.toml :: processing_delay_clks=19 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+heirloom/citadel/citadel.toml :: processing_delay_clks=23 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+hardline/kinegram/kinegram.toml :: processing_delay_clks=39 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+hardline/streamline/streamline.toml :: processing_delay_clks=49 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+hardline/lensing/lensing.toml :: processing_delay_clks=49 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
+hardline/droste/droste.toml :: processing_delay_clks=41 must be even (odd delay inverts Cb/Cr vs Sync Out / encoder phase)
