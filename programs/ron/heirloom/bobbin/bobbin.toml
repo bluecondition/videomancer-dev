@@ -1,4 +1,5 @@
-# Bobbin - Heirloom photo set 2, program 6, rebuilt 2026-12-04 (v0.1.0) from WIN_20221124_23_13_07.
+# Bobbin - Heirloom photo set 2, program 6, rebuilt 2026-12-04 (v0.1.0) from WIN_20221124_23_13_07;
+# v0.2.0 (2026-12-05): the camera acts on the geometry only (warp, bulb widths, lids).
 # Black turned bulbs on blue posts in two columns, an almond eye (yellow / olive / magenta / cream slices, a
 # dark pupil, blue arrowheads) between them on every second row, ladders of dashes, blue bars and thin pinched
 # bands on a cream ground.  See bobbin.vhd, bobbin.py and SUMMARY.md.
@@ -7,13 +8,13 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.bobbin"
 program_name = "Bobbin"
-program_version = "0.1.0"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Pattern", "Shape", "Illusion"]
 program_type = "processing"
-description = "Black turned bulbs on blue posts, almond eyes and dashed ladders in cream, olive and maroon; camera as a duotone."
+description = "Black turned bulbs on blue posts, almond eyes and dashed ladders; the camera swells the bulbs, blinks the eyes, bends."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 

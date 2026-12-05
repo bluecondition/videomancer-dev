@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-BOBBIN v0.1.0 - build hook.  Writes bobbin_pkg.vhd next to this file (pure python: the builder runs it with the
+BOBBIN v0.2.0 - build hook.  Writes bobbin_pkg.vhd next to this file (pure python: the builder runs it with the
 system python3).  imodel.py (.heirloom_work/rb_bobbin) imports the same numbers and tables.
 
 Fitted to the photo WIN_20221124_23_13_07 (1920 x 1080 = the whole canvas; .heirloom_work/rb_bobbin/notes.md).
@@ -28,11 +28,11 @@ Package contents (all integer):
   C_BB_EBD   16 x 12   column edge bases minus the eye axis (half px, signed), entry 15 unused
   C_BB_EW    16 x 9    edge weights: src(2) n1(1) sa(2) useb(1) n2(1) sb(2)
   C_BB_OCT   128 x 4   per (palette, region, zone): octave(2) solid(1) invert(1) (the dash ink is the darker one;
-                       unused since the camera tone became a duotone, kept so the table stays as reviewed)
+                       the invert bit is unused, kept so the table stays as reviewed)
   C_BB_PAT   512 x 3   ink per (region 4, zone 2, bar, d1, d0)
-  C_BB_PAL   1024 x 32 blend palette, Y | U << 10 | V << 20.  0..511: night * 256 + ink_a * 32 + ink_b * 8 + k
-                       (an overlay over ink a, k / 7).  512..1023: the camera duotone, 512 + night * 256 + ink * 32
-                       + bright * 8 + t: the ink mixed t / 8 toward its lighter (bright) or darker partner
+  C_BB_PAL   512 x 32  blend palette, Y | U << 10 | V << 20: night * 256 + ink_a * 32 + ink_b * 8 + k (an overlay
+                       over ink a, k / 7).  (v0.1.0's second half, the camera duotone, is gone: v0.2.0's camera only
+                       bends and reshapes the geometry, see CAM)
 """
 import math
 import os
@@ -47,11 +47,15 @@ PAL_CREAM = [(842, 553, 493), (255, 658, 513), (175, 526, 477), (247, 469, 870),
 NIGHT_RGB = [(22, 18, 28), (238, 168, 190), (243, 220, 217), (130, 150, 255),
              (214, 205, 118), (122, 86, 8), (255, 16, 188), (237, 22, 8)]
 BINK = [BK, BL, MG, RD]                      # the overlay inks (ink_b codes 0..3)
-# camera duotone partners (ink code -> lighter / darker neighbour ink), per palette
-TONE_UP = [[CR, CR, BL, CR, YE, CR, CR, YE],      # cream: maroon, blue, magenta -> cream; black -> blue; olive, red -> yellow
-           [BL, CR, CR, CR, CR, OL, MA, MA]]      # night (code 0 dark ground, 2 light): dark -> light blue / pink
-TONE_DN = [[MA, BK, BK, BK, BK, OL, MA, MA],      # cream: cream, magenta, red -> maroon; maroon, blue, olive -> black
-           [CR, MG, MA, CR, YE, CR, CR, CR]]      # night: light -> pink / magenta, the rest -> the dark ground
+
+# camera (v0.2.0: geometry only).  d = Lm - mean (the smooth cell luma minus the last field's mean),
+# kg = (3 K6 + K6^2 / 1024) / 64 (0..63).  One tap T = clip(floor(d kg / 2^SW), +-CW) (half px): the warp target (the
+# warp tracker moves every x-driven element sideways); the bulb latch clip(T / 2, +-CB) (each bulb's half-width
+# x (1 + c / 128), latched per bulb where the line crosses its axis); the lid term T / 2^(1 + lsh) uv.
+# VC: the vertical pole's step clamp per 1080 line (state units: 256 = one luma level), x2 at 1080i, x4 at SD;
+# BHH: the horizontal pole's shift at 1080 (one less at 720p / SD); NP: one horizontal pole (the read-ahead is
+# 2^(BH - 3) cells).
+CAM = dict(SW=5, CW=160, CB=63, VC=1024, BHH=5, NP=1)
 
 
 def _rgb_to_hw10(rgb):
@@ -225,17 +229,6 @@ def build_tables():
                     u = int(round(ua + (ub - ua) * k / 7))
                     v = int(round(va + (vb - va) * k / 7))
                     pal.append(y | (u << 10) | (v << 20))
-    for night in range(2):
-        P = PAL_NIGHT if night else PAL_CREAM
-        for a in range(8):
-            for b in range(4):
-                for t in range(8):
-                    q = (TONE_UP if b == 1 else TONE_DN)[night][a] if b < 2 else a
-                    (ya, ua, va), (yb, ub, vb) = P[a], P[q]
-                    y = int(round(ya + (yb - ya) * t / 8))
-                    u = int(round(ua + (ub - ua) * t / 8))
-                    v = int(round(va + (vb - va) * t / 8))
-                    pal.append(y | (u << 10) | (v << 20))
     T['PAL'] = pal
     return T
 
@@ -262,7 +255,7 @@ def write_pkg(path):
     parts.append(_vec('C_BB_EW', T['EW'], 9, 16))
     parts.append(_vec('C_BB_OCT', T['OCT'], 4, 128))
     parts.append(_vec('C_BB_PAT', T['PAT'], 3, 512))
-    parts.append(_vec('C_BB_PAL', T['PAL'], 32, 1024))
+    parts.append(_vec('C_BB_PAL', T['PAL'], 32, 512))
     parts.append('end package bobbin_pkg;')
     with open(path, 'w') as f:
         f.write('\n'.join(parts) + '\n')

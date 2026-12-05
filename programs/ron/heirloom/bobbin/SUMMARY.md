@@ -1,6 +1,8 @@
 # Bobbin — black turned bulbs on blue posts, almond eyes and dashed ladders
 
-**v0.1.0 (Heirloom photo set 2, program 6, 2026-12-04): built, timing-closed, NOT flashed.** Redraws
+**v0.2.0 (Heirloom photo set 2, program 6; camera rework 2026-12-05): built, timing-closed, NOT flashed.** The
+camera now only bends the drawing; the picture itself is never shown (v0.1.0, 2026-12-04, toned every ink with it).
+Redraws
 photos/WIN_20221124_23_13_07_Pro.jpg (1920 x 1080 = the canvas). Presets are hand-written placeholders.
 Design: programs/ron/heirloom/PLAN2.md, section 7. Working files: .heirloom_work/rb_bobbin/ (notes.md).
 
@@ -19,20 +21,21 @@ Design: programs/ron/heirloom/PLAN2.md, section 7. Working files: .heirloom_work
 
 ## What it does
 The columns are redrawn as 16 regions per tile (solid, ladder, two-bit quad, or bar), with eye-zone and lens
-variants. The bulbs, posts, lens, pupil and arrowheads sit on top, blended through a 1024-entry palette (blend +
-camera duotone). Everything moves at K5 35 %.
+variants. The bulbs, posts, lens, pupil and arrowheads sit on top, blended through a 512-entry palette. The camera
+only bends the drawing: it slides every element sideways, swells and narrows the bulbs, and opens and closes the
+eyes. Everything moves at K5 35 %.
 
 ## Elements
 | # | Element | Parameters | Moved by |
 |---|---|---|---|
-| 1 | Bulbs | measured profile x Lathe, soft 28 px; Diamond: straight taper | P12, bead LFO, camera bend + duotone, S7, S8 |
-| 2 | Posts | 84 px, blue / black / magenta by height | S10, stack |
+| 1 | Bulbs | measured profile x Lathe, soft 28 px; Diamond: straight taper | P12, bead LFO, camera width latch + warp, S7, S8 |
+| 2 | Posts | 84 px, blue / black / magenta by height | S10, stack, camera warp |
 | 3 | Base stack | black block, magenta band, red mound, blue slab | level LFO (+-45 lines at 35 %) |
-| 4 | Eye | lens or diamond lids, 4 slices, pupil, arrowheads | K1, blink + pupil LFOs, camera posterize + lid bend, S8 |
-| 5 | Ladders | 24 / 48 / 96-line dashes, duty 1/2, inks toned by the camera | K2, two opposed run LFOs, K6, S9 |
-| 6 | Rail | stepped pinch edges at x 655..720 | K3, pinch LFO |
-| 7 | Pinched bands | cos^2-pinched edges at x 255..354 | K3, pinch LFO |
-| 8 | Bars / columns | 15 edges, merged to >= 12 px regions | K4, spread LFO |
+| 4 | Eye | lens or diamond lids, 4 slices, pupil, arrowheads | K1, blink + pupil LFOs, camera lid term + warp, S8 |
+| 5 | Ladders | 24 / 48 / 96-line dashes, duty 1/2 | K2, two opposed run LFOs, camera warp, S9 |
+| 6 | Rail | stepped pinch edges at x 655..720 | K3, pinch LFO, camera warp |
+| 7 | Pinched bands | cos^2-pinched edges at x 255..354 | K3, pinch LFO, camera warp |
+| 8 | Bars / columns | 15 edges, merged to >= 12 px regions | K4, spread LFO, camera warp |
 
 ## Controls
 | Control | Name | What it does |
@@ -42,15 +45,15 @@ camera duotone). Everything moves at K5 35 %.
 | K3 | Pinch | bipolar: bands and rail bowed out .. straight .. photo .. 3x deep, with the chevrons |
 | K4 | Columns | bipolar: column edges spread 0.63x .. 1.6x about the eye axis |
 | K5 | Motion | depth of the nine LFOs (default 35 %) |
-| K6 | Camera | default 100 %. Tone (linear + square law) -> a duotone on every ink: per-pixel level held >= 4 lines, lighter partner where bright, darker where dark; eye slices posterized by half the level. Bend (square law) -> bulb edges and lids. 0 = black-input picture |
+| K6 | Camera | default 100 %. Geometry only; 0 = the black-input picture. Gain (3 K6 + K6^2/1024)/64 on the smoothed picture minus the field mean: one tap slides every element sideways (peak 17 / 38 / 80 virtual px on bear.png at 25 / 50 / 100 %), sets each bulb's width (x 1/2 .. 3/2, bright swells) and opens the eyes where bright, narrows them where dark |
 | S7 | Tiling | Mirror (photo) / Run: sawtooth rows, teardrop bulbs, half eyes |
 | S8 | Lids | Lens / Diamond: straight lids, twice as tall and longer, faceted bulbs |
 | S9 | Dashes | Rungs / Barber: diagonal dashes |
 | S10 | Palette | Cream / Night: black ground, cream and dark inks swapped |
-| S11 | Source | Video / Osc |
+| S11 | Source | Video / Osc: a drifting 2-D triangle lattice bends the drawing in place of the camera |
 | P12 | Lathe | 0 straight black posts .. 50 % photo .. 100 % bulbs swell until they meet at the eyes |
 
-Switch strength (pixels changed at the defaults): S7 60.6 %, S8 19.6 %, S9 19.5 %, S10 95.1 %, S11 38.1 %.
+Switch strength (pixels changed at the defaults): S7 60.6 %, S8 19.6 %, S9 19.5 %, S10 95.1 %, S11 60.2 %.
 
 ## Motion (60 Hz fields; spans at K5 35 % / 100 %)
 - Bead travel up the columns: 19.2 s, +-45 / +-128 lines.
@@ -63,58 +66,73 @@ Switch strength (pixels changed at the defaults): S7 60.6 %, S8 19.6 %, S9 19.5 
 - Mound level: 40.5 s, +-45 / +-128 lines. U tint at the same rate, +-22 / +-64 codes; V tint 20.2 s.
 
 ## Video
-Camera luma goes into 8-px cell sums held in a 256 x 32 cell RAM.
-- **Tone:** 1/4 per line, 1/4 per px, gain (K6/16 + K6^2)/2 (x0.3 at K6 25 %, x0.7 at 50 %, x2 at 100 %), held per
-  pixel as sign + 8 levels (state RAM 2048 x 6; a level lasts >= 4 lines). Each ink mixes up to 7/8 toward a
-  partner: maroon to cream, black to blue, olive and red to yellow. No dither, no gaps.
-- **Bend:** 1/32 per line, 1/32 per px, scaled by K6 squared. Peak bulb-edge push on bear.png is 38 virtual px,
-  with steps of 2 px or less between lines.
-- Both are measured against the previous field's mean.
-- **On bear.png:** at K6 100 % the head outline, ears, eyes, nose and muzzle read at thumbnail size; 25 % is faint,
-  smooth shading.
-- **Thin runs** (model, K6 25 / 50 / 100 %): tone-made bands are never under 4 lines. Where a tone contour passes
-  1-3 lines from a dash, bar, bulb or lid edge, the shape edge clips the band (859 / 3,862 / 8,168 column-runs,
-  each one level step).
-- **Osc** replaces the camera with a drifting 2-D triangle lattice.
+The camera only bends and reshapes the drawing. No camera value reaches an ink, a level, a blend or a threshold,
+so the picture itself never shows, and a black or flat input gives the v0.1.0 picture bit for bit.
+- **Signal:** camera luma in 8-px cell sums. Each cell has one vertical one-pole (1/16 per line at 1080p and 720p,
+  1/8 at 1080i, 1/4 at SD: 15-24 virtual lines; 256 x 16 block RAM). A horizontal one-pole (1/32 per px at 1080,
+  1/16 at 720p and SD) reads the cells 4 (2) ahead, so the sideways lag cancels. The previous field's mean is
+  subtracted.
+- **Gain (K6):** (3 K6 + K6^2/1024)/64 = 0 / 13 / 28 / 63 at 0 / 25 / 50 / 100 %. One tap T = signal x gain / 32,
+  clipped to +-80 virtual px, drives three things:
+  - **Warp:** every x-driven element slides sideways by T through a tracker that moves at most 1 px every other
+    pixel, so no edge overtakes another (no folds, no order swaps).
+  - **Bulb width:** each bulb's half-width x (1 + T/256), between 1/2 and 3/2, latched where the line crosses the
+    bulb's axis and used from the next line. Bright picture swells a bulb, dark narrows it.
+  - **Lids:** the lens opens by T/2 (T/4, T/8 on tall lids) where the picture is brighter than the mean and closes
+    where it is darker.
+- **Push on bear.png** (model, 720p / 1080p): warp peak 16.5-17 / 37.5-38 / 79.5-80 virtual px at K6 25 / 50 /
+  100 %; bulb half-width +-17.5 / 37.5 / 69; lids +-17 / 37 / 80 units. 35 / 48 / 63 % of pixels change by more
+  than 8 codes.
+- **Smoothness:** at 25 % the warp moves at most 1 px between lines (except field line 0 at the left edge); bulb
+  widths step at most 3-3.5 px per line at 25 %, 4.3-5 px at 100 %. No new hard inks; specks 4 / 6 / 19 per frame.
+- **On bear.png:** at 100 % the left bulb swells into a dark mass along the left cheek and jaw, and the ladders on
+  the right bend into a jagged contour along the right side of the head; the ears are weak bulges; the forehead
+  (close to the mean) does not show. At 50 % the same contours are there but read only beside the input.
+- **Osc** replaces the camera with a drifting 2-D triangle lattice (60 % of pixels changed at the defaults).
 
 ## Engine
 - **Field sequencer** (vblank): one serial multiplier runs the shared glide, nine LFOs, the field constants and the 15 spread edges.
-- **Per-line engine** (same multiplier, computing the next line): the fold, bulb width, lid, pupil, pinch products and windowed ladder runs. It merges the 15 edges into a two-bank edge list with a 12 px minimum width.
-- **Pixel path:** a one-comparator column walker and per-pixel accumulators, with no per-pixel multiply. ROMs hold the lids, the patterns and a 1024 x 32 blend + duotone palette; the tone's held level sits in a 2048 x 6 state RAM.
+- **Per-line engine** (same multiplier, computing the next line): the fold, bulb width, lid, pupil, pinch products and windowed ladder runs. It merges the 15 edges into a two-bank edge list with a 12 px minimum width, and after each line's active part computes the two camera bulb widths.
+- **Pixel path:** a one-comparator column walker and per-pixel accumulators, with no per-pixel multiply. ROMs hold the lids, the patterns and a 512 x 32 blend palette. The camera keeps one vertical pole per 8-px cell in a 256 x 16 block RAM (plus a copy of the field's first line), one horizontal pole and a slope-limited warp tracker.
 - **Coordinates:** virtual 1080-line coordinates from the timing ID.
 - **Output conditioning:** chroma [1 2 2 2 2 2 2 2 1]/16, luma [1 2 1]/4 x 13/16, blanking gate. Latency 24.
 
 ## Status
-- **Build.** router1, 2026-12-04:
+- **Build.** v0.2.0, router1, 2026-12-05:
   `nohup env MAKE_TIMEOUT=900 NEXTPNR_ROUTER="--router router1" .heirloom_work/vid/build_queue.sh bobbin`
 
   | Config | Fmax (MHz) | Seed |
   |---|---|---|
-  | HD Analog | 82.49 | router1 seed 3 (installed after the build; the builder's seed 1 gave 75.68) |
-  | SD Analog | 68.80 | 1 |
-  | HD HDMI | 78.50 | router1 seed 40 (installed after the build; the builder's seed 1 gave 77.27) |
-  | SD HDMI | 85.70 | 1 |
-  | HD Dual | 81.35 | 1 |
-  | SD Dual | 82.64 | 1 |
+  | HD Analog | 83.35 | 2 (installed after the build; the builder's seed 1 gave 78.04) |
+  | SD Analog | 80.32 | 1 |
+  | HD HDMI | 79.50 | 20 (installed after the build; the builder's seed 1 gave 77.07) |
+  | SD HDMI | 81.28 | 1 |
+  | HD Dual | 78.32 | 1 |
+  | SD Dual | 79.69 | 1 |
 
-  - 6,812-6,842 / 7,680 LC (89 %), 23 / 32 EBR, iceunpack OK x6.
+  - 6,880-6,893 / 7,680 LC (90 %; v0.1.0 was 6,812-6,842), 16 / 32 EBR (v0.1.0: 23), latency 24, iceunpack OK x6.
   - out/rev_b/ron/heirloom/bobbin.vmprog. scan.py: # 0 files, 0 sites. dupin: 0.
-- **HD placements (orchestrator, after the build).** From the placement screen (77 HD HDMI routes, 21 of them
-  timing-clean; HD HDMI is this program's tight config):
-  - HD HDMI ships router1 seed 40 (78.50 MHz; encoder HSYNC-to-clock +0.20 ns, data <= -1.25 ns):
-    `.heirloom_work/skew_tools/install.sh bobbin router1 40 hd_hdmi`. The builder's seed 1 sat at -1.24 ns.
-  - Only one placement was inside the usual +1.0..+2.3 ns window: router2 seed 40 (+1.05 ns), but it closes at
-    74.28 MHz, 0.03 MHz above the pixel clock, so it is not shipped. It is packed as a spare to try if HD HDMI
-    misbehaves: .heirloom_work/rb_bobbin/skew/bobbin_v010_spare_hd_hdmi_router2_s40.vmprog.
-  - HD Analog ships router1 seed 3 (82.49 MHz), because the builder's seed 1 was thin at 75.68:
-    `.heirloom_work/skew_tools/install.sh bobbin router1 3 hd_analog`.
-  - A plain rebuild gives seed 1 again: re-run the two install lines (the routed bitstreams are kept in
-    .heirloom_work/rb_bobbin/skew/out/).
-- **Model check.** GHDL vs the integer model, 720p dec 1, 0 px: bear K6 25 / 50 / 100 % and Osc on the final RTL;
-  black default, P12 0 / 100, S9 Barber, motion at field 602, K5 100 % at field 1802 on the build before the camera
-  rework (the model shows those frames unchanged by it).
-- **Review rework.** The first build's tone cut hard gaps into solids and bulbs: stray 1-line hairlines at K6
-  25 % and a torn picture at 100 % in which the subject could not be found. The tone is now the duotone above.
+- **HD placements (orchestrator, after the build).** Screen of 76 HD HDMI routes (41 timing-clean), 16 HD Analog
+  and 12 HD Dual: .heirloom_work/rb_bobbin/skew/. The v0.1.0 installs (HD HDMI router1 seed 40, HD Analog seed 3)
+  were for the old netlist and no longer apply.
+  - HD HDMI ships router1 seed 20 (79.50 MHz; encoder HSYNC-to-clock +1.24 ns, data <= -1.01 ns), inside the usual
+    +1.0..+2.3 ns window (v0.1.0 had no usable placement in it). The builder's seed 1 sat at -1.03 ns. One other
+    placement was in the window (router1 seed 24, +1.30 ns, data <= -0.65 ns, 77.78 MHz).
+  - HD Analog ships router1 seed 2 (83.35 MHz; HDMI-side HSYNC -2.11 ns, data <= -0.89 ns); seed 1 had only
+    -0.55 ns of data margin.
+  - HD Dual keeps the builder's seed 1 (HDMI-side HSYNC -2.49 ns, data <= -1.42 ns).
+  - A plain rebuild gives seed 1 again: re-run `.heirloom_work/skew_tools/install.sh bobbin router1 20 hd_hdmi` and
+    `.heirloom_work/skew_tools/install.sh bobbin router1 2 hd_analog`.
+- **Model check.** GHDL vs the integer model, 0 px: black default (= v0.1.0), bear K6 25 / 50 / 100 %, Osc,
+  S7-S10 with the bear, K5 100 % at field 1802 (720p dec 1); NTSC dec 1 and 1080i dec 2, both fields.
+- **Regression.** Black input gives the v0.1.0 frame, 0 px over 34 comparisons: defaults, S7-S10, P12 0 / 100 %,
+  K5 at 10 s and 30 s, 1080p and NTSC, each at K6 0 / 25 / 100 %, plus Osc at K6 0.
+- **History.**
+  - v0.1.0 (2026-12-04): first build. The camera toned every ink (a duotone of the picture, eye slices posterized)
+    and pushed the bulb edges. Its vmprog is kept in .heirloom_work/p4/v010_vmprogs/. Its own first build cut hard
+    gaps into solids and bulbs; the duotone replaced that.
+  - v0.2.0 (2026-12-05): camera rework. The duotone, its state RAM and half the palette are gone; the camera slides
+    every element sideways, sets the bulb widths and opens and closes the eyes.
 - **Hardware.** Not flashed.
 
 ## Deviations and cuts
@@ -123,9 +141,15 @@ Camera luma goes into 8-px cell sums held in a 256 x 32 cell RAM.
 - K2 range 0.35x..2.8x, narrower than the plan's 0.25x..4x.
 - S8 Diamond also facets the bulbs, and its lids are twice as tall and longer (a best-fit diamond changed 2.6 %
   of pixels).
-- The ladders do not take a camera duty (it split dashes into fragments); they carry the picture through their inks.
+- The camera changes no ink and no dash: ladders, rail, bands and bars follow it only through the warp. Per-region
+  ladder pitch, dash duty, post width and a warp-following Barber (S9 uses the unwarped tile x) were left out for
+  the LC budget.
+- Where the camera pushes a soft overlay edge steeply, its blend steps can run 1-3 px wide (12 / 21 / 31 px on
+  bear.png at 25 / 50 / 100 %, none on black input).
+- The camera follows the picture's departure from the field mean, so mid-grey areas (the bear's forehead) do not bend.
 - K1 0 % is a thin slit.
-- Camera tone bands are >= 4 lines, but a shape edge can clip one to 1-3 lines (one level step).
-- Field line 0 carries the previous field's bend.
-- 720p is the same picture as 1080p. SD shows the centre 4:3, about 1.5 tiles.
+- Field line 0 takes the previous field's first-line camera values (one field late on moving input); in the first
+  75 px the warp can step 2 px (720p) / 4 px (1080p) between lines 0 and 1.
+- 720p is the same picture as 1080p; the camera smoothing is 24 virtual px across at 720p, 32 at 1080p and SD. SD
+  shows the centre 4:3, about 1.5 tiles.
 - Nothing cut. The trims (dead tint clamp, phase LSBs past the line engine) are invisible.
