@@ -106,7 +106,7 @@ A hot-pink three-point crown on orange, a grey four-point star across it, a yell
 
 Cyan and orange awning stripes in three tiers (a comb of teeth, a fanning drape, a second drape) over a soft pastel blur, with a grey pillar at the left.
 
-**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 90 % of the logic and 23 of 32 block RAMs. The simulated frames match the integer model exactly. The drape stripes sit within about 6 px of the photo's. Flash from out/rev_b/ron/heirloom/cabana.vmprog. Details: [cabana/SUMMARY.md](cabana/SUMMARY.md).
+**Built: v0.2.0, 2026-12-05 (camera rework), not flashed.** All six configs built and timing-closed, 87 % of the logic and 21 of 32 block RAMs. The simulated frames match the integer model exactly. The drape stripes sit within about 6 px of the photo's. Flash from out/rev_b/ron/heirloom/cabana.vmprog. Details: [cabana/SUMMARY.md](cabana/SUMMARY.md).
 
 **Reading.** One cyan / orange stripe oscillator shows in three tiers. The top tier is a comb of straight teeth under an arch-shaped envelope with soft glowing tips. At the first seam the stripes restart wider and fan: the left ones stay vertical, the right ones lean over to about 40 degrees, like cloth hanging from a rail. At the second seam they restart again, coarser. Behind is a heavy blur coloured pink, lime and green by contour, with a green rounded frame at the right. A black-to-grey pillar closes the left edge, and a row of small teal and red ticks rides a wavy contour at the top right at the comb's pitch.
 
@@ -165,7 +165,7 @@ Cyan and orange awning stripes in three tiers (a comb of teeth, a fanning drape,
 
 A glitching hot-pink and orange pyramid of nested diamond rings built from brick-like blocks, a wall of vertical bars at the left, scan bars at the right and clouds of zigzag stripes.
 
-**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 86 % of the logic and 23 of 32 block RAMs. The simulated frames match the integer model exactly. The pyramid outline is within a pixel or two of the photo and 73 % of the frame lands in the same kind of region. Flash from out/rev_b/ron/heirloom/citadel.vmprog. Details: [citadel/SUMMARY.md](citadel/SUMMARY.md).
+**Built: v0.2.0, 2026-12-05 (camera rework), not flashed.** All six configs built and timing-closed, 86 % of the logic and 24 of 32 block RAMs. The simulated frames match the integer model exactly. The pyramid outline is within a pixel or two of the photo and 73 % of the frame lands in the same kind of region. Flash from out/rev_b/ron/heirloom/citadel.vmprog. Details: [citadel/SUMMARY.md](citadel/SUMMARY.md).
 
 **Reading.** The hero is a large diamond: apex near the top centre, widest just past mid-height, with a lower set of nested V outlines pointing down. It is filled with a brick mosaic in orange-red, pink and purple, and a grey glow lies along its upper flanks against black. One stripe oscillator supplies everything else: a wall of straight bars down the left side, the same bars bent into herringbone zigzags inside cloud-shaped blobs at the top left and lower right, and a short comb along the bottom. The upper right is horizontal pink scan bars of random thickness, some dragging left across the pyramid as smear streaks.
 
@@ -222,7 +222,7 @@ A glitching hot-pink and orange pyramid of nested diamond rings built from brick
 
 A rainbow arch of hard colour bands around a flat salmon core, with a monochrome camera window at the top of the arch that drips zebra teeth, and a white dome rising at the lower left.
 
-**Built: v0.1.0, 2026-12-04, not flashed.** All six configs built and timing-closed, 88 % of the logic and 22 of 32 block RAMs. The simulated frames match the integer model exactly. The replica is a clean arch where the photo is a blurred scene: 68 % of the band pixels land on the same colour. Flash from out/rev_b/ron/heirloom/keyhole.vmprog. Details: [keyhole/SUMMARY.md](keyhole/SUMMARY.md).
+**Built: v0.2.1, 2026-12-05 (camera rework), not flashed.** All six configs built and timing-closed, 90 % of the logic and 26 of 32 block RAMs. The simulated frames match the integer model exactly. The replica is a clean arch where the photo is a blurred scene: 68 % of the band pixels land on the same colour. Flash from out/rev_b/ron/heirloom/keyhole.vmprog. Details: [keyhole/SUMMARY.md](keyhole/SUMMARY.md).
 
 **Reading.** A colouriser runs over a soft arch-shaped field. From outside in, the bands go green, red, magenta, violet, blue, teal, green, twice over at the left, then a thin orange rim and a flat salmon core. At the top of the arch a bell-shaped window shows the camera in black and white (horizontal slats), and its lower edge breaks into diagonal black-and-white zebra teeth that hang into the salmon. A white dome with grey bars and coral blobs rises from the lower left. Stacks of thin horizontal rainbow bars sit in both lower corners, and the right flank is smooth blue and violet lobes.
 
