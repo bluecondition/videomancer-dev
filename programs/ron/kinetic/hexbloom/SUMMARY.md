@@ -31,7 +31,7 @@ max(T1, T2) is also the distance to the cell edge, which draws the grout.
 
 | Control | Name | What it does |
 |---|---|---|
-| K1 | Scale | cell pitch 64 .. 512 virtual px, exponential, glided (default 235 px: 8 cells across) |
+| K1 | Scale | cell pitch 32 .. 512 virtual px (v0.1.3; was 64 .. 512), exponential, glided (default 735 = 235 px: 8 cells across) |
 | K2 | Shape | the nest's metric: hexagram (star of David) at the bottom, hexagon at the centre (with a dead band), triangle at the top; 16 steps each way |
 | K3 | Depth | how far the rings pump, 0 .. 4 rings, square law (default 0.74 ring) |
 | K4 | Rate | wave travel, bipolar, centre = still; exponential, 60 s per cycle just off the dead band to 2 cycles per second at either end |
@@ -177,3 +177,27 @@ top of K6; picture programs keep their logic. The K6 default is now 100 % (initi
   Post-route Fmax HD Analog 95.71, HD HDMI 101.78, HD Dual 98.08 MHz (worst HD 95.71); SD Analog 88.81,
   SD HDMI 87.61, SD Dual 80.82. 6,902 .. 6,921 / 7,680 LC (90.1 %), 10 / 32 EBR. vmprog:
   out/rev_b/ron/kinetic/hexbloom.vmprog (v0.1.2). Not flashed.
+
+## v0.1.3: Scale down to 32 px (2026-12-05)
+
+Ron: "the lower end of scale about 50 % smaller than it is now for more detail".
+
+- K1 now spans four octaves, 32 .. 512 virtual px (oct = knob - 255 in 1/256 octave above a 64-px cell; was
+  knob x 0.751, 64 .. 512). The per-field multiplier slot 0 takes 1024 instead of 769; z_oct is signed (-255 .. 768).
+  Below 64 px the exponent v_e = -oct is 1 .. 255, so the existing z_sh = 0 branch gives c_invp = ROM(v_e) x 4 =
+  2^17 x 2^(v_e / 256) (max 261,435, inside its 18 bits).
+- Widths re-checked at the new smallest cell (twice the cells per pixel): c_invpy 301,876 (19 bits), c_ustep 261,435
+  (18 bits, SD), c_US1 125.7 M (29-bit two's complement), c_W0 1.27 M (22 bits), about 60 x 39 cells at HD (cell
+  column 7 bits, the luma hold's 128 columns). **c_wstep widened 13 -> 14 bits**: at 480i (1138 field-line step) it
+  reaches 10,484.
+- Ring density (slot 9, z_oct + 362) is unchanged in form and stays positive (107 .. 1130), so P12 Bloom still
+  tops out at one ring every 12 virtual px. At the smallest cells that is a short range (2 .. 2.7 rings per cell).
+- Grout edge shift c_gsh is clamped at 0 under 64 px: exact at 1080, one step softer than ideal at 720p and SD.
+- Default and presets moved so every look keeps its cell size: K1 640 -> 735, Star Field 760 -> 825, Flip Tiles
+  560 -> 675, Wire Nests 820 -> 870, Arrowheads 600 -> 705, Full Bloom 900 -> 930 (Honeycomb inherits the default).
+- Not simulated (build + hardware check).
+
+- **Build v0.1.3** (2026-12-05, `NEXTPNR_ROUTER="--router router1" ./build_set.sh kinetic hexbloom`): router1, all six
+  seed 1. Post-route Fmax: HD Analog 94.38 MHz, SD Analog 95.14, HD HDMI 93.89, SD HDMI 95.32, HD Dual 95.52, SD Dual
+  85.98. 6,923 .. 6,934 / 7,680 LC (90 %), 10 / 32 EBR. Builder seeds shipped, no pin-skew screen (Ron, 2026-12-05).
+  Log `.kinetic_work/rb_hexbloom/build_v0.1.3.log`.

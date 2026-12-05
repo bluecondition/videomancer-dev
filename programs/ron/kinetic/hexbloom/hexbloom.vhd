@@ -16,7 +16,7 @@
 --   index     = (h + j) / 2 (Linear: lock-step along one lattice axis) / the hexagonal distance from the
 --               centre cell (Radial)
 --
---   K1  Scale    cell pitch 64 .. 512 virtual px (exponential, glided)
+--   K1  Scale    cell pitch 32 .. 512 virtual px (exponential, glided; v0.1.3: was 64 .. 512)
 --   K2  Shape    hexagram .. hexagon (centre) .. triangle
 --   K3  Depth    how far the rings pump, 0 .. 4 rings (square law)
 --   K4  Rate     wave travel, bipolar, centre = still (60 s per cycle .. 2 cycles per second)
@@ -44,6 +44,8 @@
 
 -- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K5 = Colour (was K6); K5 Spread fixed at 560 (C_KFIX_5).
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.1.3 2026-12-05 (Ron: more detail at the low end): K1 Scale 32 .. 512 px (was 64 .. 512), four octaves; default
+--        and presets moved so their cell sizes are unchanged (K1 640 -> 735).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -61,7 +63,7 @@ architecture hexbloom of program_top is
     constant C_SIM_SNAP : boolean := false;   -- sim-only copies set this: the K6 camera glide jumps straight to the knob
 
     -- TOML defaults: the glides start there
-    constant C_DEF_K1  : integer := 640;
+    constant C_DEF_K1  : integer := 735;
     constant C_DEF_K2  : integer := 512;
     constant C_DEF_K3  : integer := 440;
     constant C_DEF_K5  : integer := 560;
@@ -182,14 +184,14 @@ architecture hexbloom of program_top is
     signal f_b, z_fb : unsigned(15 downto 0) := (others => '0');
     signal z_sel : unsigned(3 downto 0) := (others => '0');
     signal z_pre, z_ld : std_logic := '0';
-    signal z_oct  : unsigned(10 downto 0) := (others => '0');
+    signal z_oct  : signed(11 downto 0) := (others => '0');       -- octaves above a 64-px cell, Q8: -255 .. 768
     signal z_sh   : signed(3 downto 0) := (others => '0');
     signal z_sh4  : unsigned(2 downto 0) := (others => '0');
 
     -- [C] per-field constants
     signal c_invp  : unsigned(17 downto 0) := (others => '0');      -- cells per h, Q24
     signal c_invpy : unsigned(18 downto 0) := (others => '0');      -- rows per h, Q24
-    signal c_wstep : unsigned(12 downto 0) := (others => '0');      -- rows per line, Q16
+    signal c_wstep : unsigned(13 downto 0) := (others => '0');      -- rows per line, Q16 (14 bits: 480i at 32 px = 10484)
     signal c_W0    : signed(21 downto 0) := (others => '0');        -- row coordinate of line 0, Q16
     signal c_US1   : unsigned(28 downto 0) := (others => '0');      -- cell coordinate of the pre-pixel (odd rows), Q22, two's complement
     signal c_ustep : unsigned(17 downto 0) := (others => '0');      -- cells per pixel, Q22
@@ -517,7 +519,7 @@ begin
             z_ld <= z_pre;
             if z_pre = '1' then
                 case to_integer(z_sel) is
-                    when 0  => z_fa <= resize(s_g1, 40);    z_fb <= to_unsigned(769, 16);                -- octaves above a 64-px cell
+                    when 0  => z_fa <= resize(s_g1, 40);    z_fb <= to_unsigned(1024, 16);               -- knob 0 .. 1023 (octaves above 32 px)
                     when 1  => z_fa <= resize(c_invp, 40);  z_fb <= to_unsigned(37837, 16);              -- rows per h (x 2 / sqrt 3)
                     when 2  => z_fa <= resize(c_invpy, 40); z_fb <= resize(s_ys, 16);                    -- rows per line
                     when 3  => z_fa <= resize(c_invpy, 40); z_fb <= to_unsigned(1080, 16);               -- rows above the centre
@@ -531,7 +533,7 @@ begin
                     when 8  =>                                                                           -- Sh * -j0
                         z_fa <= resize(c_Sh, 40);
                         z_fb <= resize(unsigned(-c_W0(21 downto 16)), 16);
-                    when 9  => z_fa <= resize(s_gp, 40);    z_fb <= resize(z_oct, 16) + 362;             -- ring-density octaves
+                    when 9  => z_fa <= resize(s_gp, 40);    z_fb <= unsigned(resize(z_oct, 16) + to_signed(362, 16));   -- ring-density octaves (107 .. 1130)
                     when 10 => z_fa <= resize(c_ustep, 40); z_fb <= resize(c_K, 16);                     -- rings per pixel
                     when 11 => z_fa <= resize(s_g3, 40);    z_fb <= resize(s_g3, 16);                    -- depth^2
                     when 12 => z_fa <= resize(s_vm, 40);    z_fb <= to_unsigned(897, 16);                -- rate exponent
@@ -576,11 +578,15 @@ begin
                     when 22 =>
                         if s_goff = '1' then c_gth <= to_signed(1024, 13); else c_gth <= to_signed(1024 - C_GW, 13); end if;
                     -- pitch: cells per h = 2^17 * 2^-oct
-                    when 50  => z_oct <= f_acc(23 downto 13);
+                    -- v0.1.3: four octaves, 32 .. 512 px (oct = knob - 255; was knob x 0.751, 64 .. 512 px).  Below 64 px
+                    -- v_e is 1 .. 255, so z_sh = 0 and c_invp = ROM(v_e) x 4 = 2^17 x 2^(v_e / 256) (max 261,435 in 18 bits)
+                    when 50  => z_oct <= signed(resize(f_acc(23 downto 13), 12)) - to_signed(255, 12);
                     when 51  =>
-                        v_e := -signed(resize(z_oct, 12));
+                        v_e := -z_oct;
                         r_ex_a <= '0' & unsigned(v_e(7 downto 0)); z_sh <= v_e(11 downto 8);
-                        if s_xs = 2 then c_gsh <= resize(z_oct(9 downto 8), 3) + 1; else c_gsh <= resize(z_oct(9 downto 8), 3); end if;
+                        if z_oct(11) = '1' then c_gsh <= (others => '0');      -- under 64 px: one step softer than ideal off 1080
+                        elsif s_xs = 2 then c_gsh <= resize(unsigned(z_oct(9 downto 8)), 3) + 1;
+                        else c_gsh <= resize(unsigned(z_oct(9 downto 8)), 3); end if;
                     when 54  =>
                         case to_integer(z_sh) is
                             when 0      => c_invp <= r_exf & "00";
@@ -589,7 +595,7 @@ begin
                             when others => c_invp <= resize(r_exf(15 downto 1), 18);
                         end case;
                     when 74  => c_invpy <= f_acc(33 downto 15);
-                    when 98  => c_wstep <= f_acc(27 downto 15);
+                    when 98  => c_wstep <= f_acc(28 downto 15);
                     when 122 => c_W0 <= -signed(f_acc(29 downto 8));
                     when 146 => c_US1 <= unsigned(-signed(f_acc(30 downto 2)));
                     when 170 => c_ustep <= f_acc(19 downto 2);

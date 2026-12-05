@@ -6,7 +6,7 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.hexbloom"
 program_name = "Hexbloom"
-program_version = "0.1.2"
+program_version = "0.1.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -22,7 +22,7 @@ name_label = "Scale"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 640
+initial_value = 735
 display_float_digits = 0
 suffix_label = "%"
 
@@ -117,7 +117,7 @@ name = "Honeycomb"
 
 [[preset]]
 name = "Star Field"
-rotary_potentiometer_1 = 760
+rotary_potentiometer_1 = 825
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 520
 rotary_potentiometer_5 = 288
@@ -126,7 +126,7 @@ linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Flip Tiles"
-rotary_potentiometer_1 = 560
+rotary_potentiometer_1 = 675
 rotary_potentiometer_3 = 362
 rotary_potentiometer_4 = 800
 rotary_potentiometer_5 = 160
@@ -135,7 +135,7 @@ linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Wire Nests"
-rotary_potentiometer_1 = 820
+rotary_potentiometer_1 = 870
 rotary_potentiometer_3 = 700
 rotary_potentiometer_5 = 32
 toggle_switch_9 = 1
@@ -144,7 +144,7 @@ linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Arrowheads"
-rotary_potentiometer_1 = 600
+rotary_potentiometer_1 = 705
 rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 300
@@ -153,7 +153,7 @@ linear_potentiometer_12 = 560
 
 [[preset]]
 name = "Full Bloom"
-rotary_potentiometer_1 = 900
+rotary_potentiometer_1 = 930
 rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 780
 rotary_potentiometer_5 = 480
