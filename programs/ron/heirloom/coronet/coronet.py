@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-CORONET v0.1.0 - build hook.  Writes coronet_pkg.vhd next to this file (pure python: the builder runs it with the
+CORONET v0.2.0 - build hook.  Writes coronet_pkg.vhd next to this file (pure python: the builder runs it with the
 system python3).  imodel.py (.heirloom_work/rb_coronet) imports the same tables.
 
 Fitted to the photo WIN_20220225_23_32_13 (1600 x 1200 = the centre 1440 x 1080 of the 1920 x 1080 canvas; see

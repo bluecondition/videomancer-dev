@@ -1,4 +1,4 @@
-# Coronet - Heirloom photo set 2, program 4 (v0.1.0) from WIN_20220225_23_32_13.
+# Coronet - Heirloom photo set 2, program 4 (v0.2.0) from WIN_20220225_23_32_13.
 # A hot-pink crown of a dome and two shark fins over a bell-shaped skirt, a grey four-point star, a yellow
 # diamond and rainbow fishbone chevrons on an orange ground.  See coronet.vhd, coronet.py and SUMMARY.md.
 
@@ -6,7 +6,7 @@
 processing_delay_clks = 16
 program_id = "com.czartroniks.coronet"
 program_name = "Coronet"
-program_version = "0.1.0"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
