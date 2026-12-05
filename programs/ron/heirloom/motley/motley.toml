@@ -3,16 +3,16 @@
 # green-family rows, every cell a vertical gradient.  See motley.vhd, motley.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 33
+processing_delay_clks = 31
 program_id = "com.czartroniks.motley"
 program_name = "Motley"
-program_version = "0.1.0"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Pattern", "Illusion", "Mirror"]
 program_type = "processing"
-description = "A harlequin funnel of V channels and graded magenta and green rows; the picture repaints and bends every cell."
+description = "A harlequin funnel of V channels and graded magenta and green rows; the picture bends the channels and swells the rows."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 

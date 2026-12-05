@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-MOTLEY v0.1.0 - build hook.  Writes motley_pkg.vhd next to this file (pure python: the builder runs it with the
+MOTLEY v0.2.0 - build hook.  Writes motley_pkg.vhd next to this file (pure python: the builder runs it with the
 system python3).  Fitted to the photo WIN_20220510_23_20_26 (see .heirloom_work/rb_motley/notes.md):
 
   u      = gL|x - 973| (left, gL = 0.984) / gR|x - 973| (right, 1.016) + 0.422 y     [|x - 973| floored at 10.5]
@@ -21,8 +21,6 @@ Package contents (all tables are also read by imodel.py):
   C_MT_CS    256 x 16  {cos, sin} of the hue angle, 8-bit signed (+-32): Cb = (C cos + 2) >> 2
   C_MT_RCP   256 x 16  1 / Tc in Q8 by k3 >> 2 (Tc = k3 / 1023), capped at 4096 (16)
   C_MT_EXP2  256 x 16  round(32768 * 2^(i/256))
-  C_MT_POL   8 bits    per (family, type): '1' where the ramp's luma rises with the shade (the camera's tone is
-                       written positive in every cell)
 Colours are in the hardware convention (U register = Cr, V register = Cb).
 """
 import math
@@ -147,17 +145,6 @@ def ramp_rom():
     return out
 
 
-def pol_bits():
-    v = 0
-    for fam in (0, 1):
-        for ty in range(4):
-            ya = rgb_to_ycc(RAMP_RGB[fam][ty][0])[0]
-            yb = rgb_to_ycc(RAMP_RGB[fam][ty][40])[0]
-            if yb > ya:
-                v |= 1 << (fam * 4 + ty)
-    return v
-
-
 def knee_rom():
     out = []
     slope = 2 * KA * U1
@@ -207,7 +194,6 @@ def main():
              vhd_table("C_MT_CS", 256, 16, cs_rom()),
              vhd_table("C_MT_RCP", 256, 16, rcp_rom()),
              vhd_table("C_MT_EXP2", 256, 16, exp2_rom()),
-             '    constant C_MT_POL : std_logic_vector(7 downto 0) := x"%02X";' % pol_bits(),
              "end package motley_pkg;", ""]
     with open(os.path.join(HERE, "motley_pkg.vhd"), "w") as f:
         f.write("\n".join(parts))

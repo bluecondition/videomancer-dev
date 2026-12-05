@@ -163,5 +163,4 @@ package motley_pkg is
         x"EAC1", x"EB64", x"EC07", x"ECAB", x"ED4F", x"EDF4", x"EE99", x"EF3F", x"EFE5", x"F08B", x"F132", x"F1DA", x"F281", x"F32A", x"F3D3", x"F47C",
         x"F525", x"F5D0", x"F67A", x"F725", x"F7D1", x"F87D", x"F929", x"F9D6", x"FA84", x"FB32", x"FBE0", x"FC8F", x"FD3E", x"FDEE", x"FE9E", x"FF4F"
     );
-    constant C_MT_POL : std_logic_vector(7 downto 0) := x"63";
 end package motley_pkg;
