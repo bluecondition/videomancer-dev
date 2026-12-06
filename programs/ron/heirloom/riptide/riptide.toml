@@ -4,10 +4,10 @@
 # See riptide.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 26
+processing_delay_clks = 28
 program_id = "com.czartroniks.riptide"
 program_name = "Riptide"
-program_version = "0.6.2"
+program_version = "0.6.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

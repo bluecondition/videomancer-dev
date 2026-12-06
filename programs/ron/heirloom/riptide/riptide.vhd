@@ -58,6 +58,13 @@ use work.riptide_pkg.all;
 use work.all;
 
 architecture riptide of program_top is
+    -- IO-align pad: 2 register stages after the program's own output so the
+    -- data_in -> data_out latency (26 + 2 = 28 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 28;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
     constant C_LAT : integer := 26;
 
     function f_vstep_x(t : std_logic_vector(3 downto 0)) return unsigned is
@@ -199,10 +206,10 @@ architecture riptide of program_top is
     signal s_lu_we : std_logic := '0';
     signal s_lu_q : std_logic_vector(7 downto 0) := x"80";
     -- sync delay ring {gav, field, vsync, hsync}
-    type t_sring is array (0 to 255) of std_logic_vector(3 downto 0);
-    signal ram_sy : t_sring := (others => "0111");
-    attribute no_rw_check of ram_sy : signal is true;
-    signal s_sy_wa : unsigned(7 downto 0) := (others => '0');
+    -- (stock-SDK fit, 2026-12-05: a FF chain instead of a 256x4 block-RAM ring frees one EBR for the SD configs;
+    -- same delay and power-up contents, so the output is identical)
+    type t_sysr is array (0 to C_LAT - 6) of std_logic_vector(3 downto 0);
+    signal s_sy_sr : t_sysr := (others => "0111");
     signal s_sy_q, s_sy_r, s_sy_d1, s_sy_d2, s_sy_d3 : std_logic_vector(3 downto 0) := "0111";
     -- colourizer ROM
     signal s_cl_a : unsigned(7 downto 0) := (others => '0');
@@ -471,13 +478,16 @@ begin
         end if;
     end process p_ring;
 
-    -- sync delay ring: written every clock, read C_LAT - 5 entries behind (+ EBR register + fabric register)
+    -- sync delay: C_LAT - 5 clocks through a FF chain (+ the s_sy_q register + fabric register), exactly what the
+    -- block-RAM ring it replaces gave
     p_sring : process(clk)
     begin
         if rising_edge(clk) then
-            s_sy_q <= ram_sy(to_integer(s_sy_wa - to_unsigned(C_LAT - 5, 8)));
-            ram_sy(to_integer(s_sy_wa)) <= g_avid & data_in.field_n & data_in.vsync_n & data_in.hsync_n;
-            s_sy_wa <= s_sy_wa + 1;
+            s_sy_sr(0) <= g_avid & data_in.field_n & data_in.vsync_n & data_in.hsync_n;
+            for i in 1 to C_LAT - 6 loop
+                s_sy_sr(i) <= s_sy_sr(i - 1);
+            end loop;
+            s_sy_q <= s_sy_sr(C_LAT - 6);
         end if;
     end process p_sring;
 
@@ -1345,12 +1355,26 @@ begin
         end if;
     end process p_pix;
 
-    data_out.y       <= std_logic_vector(s_y20);
-    data_out.u       <= std_logic_vector(s_u20);
-    data_out.v       <= std_logic_vector(s_v20);
-    data_out.hsync_n <= s_sy_d3(0);
-    data_out.vsync_n <= s_sy_d3(1);
-    data_out.field_n <= s_sy_d3(2);
-    data_out.avid    <= s_sy_d3(3);
+    s_io_align_in.y       <= std_logic_vector(s_y20);
+    s_io_align_in.u       <= std_logic_vector(s_u20);
+    s_io_align_in.v       <= std_logic_vector(s_v20);
+    s_io_align_in.hsync_n <= s_sy_d3(0);
+    s_io_align_in.vsync_n <= s_sy_d3(1);
+    s_io_align_in.field_n <= s_sy_d3(2);
+    s_io_align_in.avid    <= s_sy_d3(3);
+
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (26 -> 28).
+    p_io_align_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_io_align_pad(0) <= s_io_align_in;
+            for i in 1 to 1 loop
+                s_io_align_pad(i) <= s_io_align_pad(i - 1);
+            end loop;
+        end if;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(1);
 
 end architecture riptide;

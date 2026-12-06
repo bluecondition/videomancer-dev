@@ -245,3 +245,9 @@ Ron: K6 is the camera strength in every program, default 50 %. Here the camera s
 **Element type**: K6 Etch rotates the hue by the camera. The change is the same as in the main program: s_eh = (K6 / 16 + K6 / 64) / 2 (0 .. 39), applied >> 1 through the slice p9_he(12:1). The top swing is +-219 degrees (was +-176). The K6 default is now 100 % (orchestrator).
 - Not rendered; checked by GHDL analysis and the build.
 - Build: v0.6.2, router1; SD Dual seed 2 (seed 1 stalled router1 at the 600 s timeout under machine load), seed 1 elsewhere; worst HD 80.60 MHz (HD Analog 80.60, HD HDMI 86.04, HD Dual 86.19); 7,498 / 7,680 LC. `.kinetic_work/k6_builds.txt`: diag riptide OK router1 worst-HD 80.6 LC 7498.
+
+## v0.6.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 26 -> 28 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together.
+- Fit for the stock core: its SD Dual config takes one more block RAM than the old core, so 29 EBR no longer placed. The 4-bit sync delay (21 clocks) moved from a 256x4 block-RAM ring to a FF chain with the same depth and power-up value: output identical, one EBR freed (28 on the HD lines, 32/32 in SD Dual), ~+80 LC.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 85.36 / 86.92 / 85.91 / 95.15 MHz (analog / HDMI / dual / standalone), max 7,407 LC. Not yet flashed on the new core.
