@@ -495,3 +495,10 @@ HD Analog router1 s8 (HDMI +0.90 / <= -0.64, analog -1.68 / <= -0.68, 89.51 MHz;
 window with clean data), HD Dual router1 s11 (-2.27 / <= -1.15, 89.09 MHz).** Spare HD HDMI router1 s39 (+1.31 /
 <= -1.08, 83.57 MHz): `.heirloom_work/rb_neonbeach/skew/neonbeach_v062_spare_hd_hdmi_router1_s39.vmprog`. (v0.6.1's
 screen: `rb_neonbeach/skew_v061/`.) Re-screen after any rebuild.
+
+## v0.6.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 33 -> 36 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together.
+- Fit for the stock core: its SD configs take 3-4 more block RAMs than HD, and 30 EBR no longer placed in SD HDMI / SD Dual. The output conditioning's chroma 8-pixel delay and luma 5-pixel delay moved from two block-RAM rings to FF chains with the same depths and power-up contents: output identical, two EBR freed (32/32 in SD Dual), ~+100 LC (7,504 in SD Standalone).
+- Process blocks reordered (order p01 in `.sdk_switch_work/abc/perm_nb_a`) because yosys abc9 crashed on the stock SDK (even the original source failed SD Dual); order doesn't change behaviour.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 91.58 / 88.63 / 88.60 / 85.35 MHz (analog / HDMI / dual / standalone), max 7,504 LC. Not yet flashed on the new core.

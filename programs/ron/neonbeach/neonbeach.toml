@@ -2,10 +2,10 @@
 # See neonbeach.vhd, neonbeach.py and PLAN.md.
 
 [program]
-processing_delay_clks = 33
+processing_delay_clks = 36
 program_id = "com.czartroniks.neonbeach"
 program_name = "Neon Beach"
-program_version = "0.6.2"
+program_version = "0.6.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

@@ -55,6 +55,13 @@ use work.neonbeach_pkg.all;
 use work.all;
 
 architecture neonbeach of program_top is
+    -- IO-align pad: 3 register stages after the program's own output so the
+    -- data_in -> data_out latency (33 + 3 = 36 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 36;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
     constant C_LAT : integer := 33;   -- = processing_delay_clks
 
     constant C_HZ    : integer := 356;      -- the horizon (virtual row)
@@ -512,18 +519,15 @@ architecture neonbeach of program_top is
     signal s23_y, s23_u, s23_v : unsigned(9 downto 0) := (others => '0');
 
     -- [F] output conditioning
-    -- the chroma filter's 8-pixel delay: a circular buffer in one block RAM (U and V are 8-bit here)
-    type t_cr is array (0 to 255) of std_logic_vector(15 downto 0);
-    signal cr_ram : t_cr := (others => (others => '0'));
-    attribute no_rw_check of cr_ram : signal is true;
+    -- the chroma filter's 8-pixel delay (U and V are 8-bit here) and the luma's first five pixels of delay.
+    -- (stock-SDK fit, 2026-12-05: FF chains instead of two block-RAM rings free two EBR for the SD configs;
+    -- same delays and power-up contents as the rings, so the output is identical)
+    type t_crsr is array (0 to 5) of std_logic_vector(15 downto 0);
+    signal cr_sr : t_crsr := (others => (others => '0'));
     signal cr_q, cr_qf : std_logic_vector(15 downto 0) := x"8080";
-    signal cr_wp : unsigned(7 downto 0) := to_unsigned(6, 8);
-    signal cr_rp : unsigned(7 downto 0) := to_unsigned(0, 8);
-    -- and the luma's first five pixels of delay, in a second one
-    signal yr_ram : t_cr := (others => (others => '0'));
-    attribute no_rw_check of yr_ram : signal is true;
+    type t_yrsr is array (0 to 2) of std_logic_vector(9 downto 0);
+    signal yr_sr : t_yrsr := (others => (others => '0'));
     signal yr_q : std_logic_vector(15 downto 0) := x"0040";
-    signal yr_rp : unsigned(7 downto 0) := to_unsigned(3, 8);
     signal s_bu, s_bv2, s_bud, s_bvd : unsigned(12 downto 0) := to_unsigned(4100, 13);
     type t_y5 is array (5 to 7) of unsigned(9 downto 0);
     signal s_yd : t_y5 := (others => to_unsigned(64, 10));
@@ -538,63 +542,27 @@ begin
     -- config fails, try another order with .neonbeach_work/abc9_order.py.
 
     ---------------------------------------------------------------------------
-    -- [F] OUTPUT CONDITIONING: chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent running 8-sums (resynced to
-    -- neutral in blanking), luma [1 2 1]/4 at the chroma's group delay (+ 2 px for the glow), luma 13/16
-    -- toward black, blanking gate.
+    -- [C] BEAM COUNTERS: each layer's x (half units), loaded so that its results reach stage 14
     ---------------------------------------------------------------------------
-    p_out : process(clk)
-        variable v_sc : unsigned(13 downto 0);
-        variable v_dl : unsigned(9 downto 0);
-        variable v_y  : unsigned(11 downto 0);
-        variable v_iu, v_iv, v_iy : unsigned(9 downto 0);
+    p_beam : process(clk)
     begin
         if rising_edge(clk) then
-            -- the avid of the stage-24 pixel; neutral outside it
-            if s_gav_sr(22) = '1' then
-                v_iy := s24_y; v_iu := s24_u; v_iv := s24_v;
+            if g_start = '1'  then b_xw <= n_xw0; else b_xw <= b_xw + s_xs; end if;      -- stage 1
+            if s_st(10) = '1' then                                                       -- stage 11
+                b_xa <= n_xa0; b_x <= n_x0;
             else
-                v_iy := to_unsigned(64, 10); v_iu := to_unsigned(512, 10); v_iv := to_unsigned(512, 10);
+                b_xa <= b_xa + resize(s_xs, 16);
+                b_x <= b_x + signed(resize(s_xs, 13));
             end if;
-            s_hist <= s_hist(6 downto 0) & s_gav_sr(22);
-            -- cr_qf = the input 8 pixels back (written at t, read at t + 6 into cr_q, fabric register at t + 7)
-            cr_ram(to_integer(cr_wp)) <= std_logic_vector(v_iu(9 downto 2)) & std_logic_vector(v_iv(9 downto 2));
-            cr_q  <= cr_ram(to_integer(cr_rp));
-            cr_qf <= cr_q;
-            cr_wp <= cr_wp + 1; cr_rp <= cr_rp + 1;
-            if s_hist = "00000000" and s_gav_sr(22) = '0' then
-                s_bu <= to_unsigned(4100, 13); s_bv2 <= to_unsigned(4100, 13);
-            else
-                s_bu  <= s_bu + v_iu - (unsigned(cr_qf(15 downto 8)) & "00");
-                s_bv2 <= s_bv2 + v_iv - (unsigned(cr_qf(7 downto 0)) & "00");
-            end if;
-            s_bud <= s_bu; s_bvd <= s_bv2;
-            -- luma taps y(n - 5), y(n - 6), y(n - 7): the chroma's group delay plus the glow's 2 px.
-            -- s_yd(5) = the input 5 pixels back (written at t, read at t + 3 into yr_q, fabric register at t + 4)
-            yr_ram(to_integer(cr_wp)) <= "000000" & std_logic_vector(v_iy);
-            yr_q  <= yr_ram(to_integer(yr_rp));
-            yr_rp <= yr_rp + 1;
-            s_yd(5) <= unsigned(yr_q(9 downto 0));
-            for i in 6 to 7 loop s_yd(i) <= s_yd(i - 1); end loop;
-            o1_ya <= resize(s_yd(5), 12) + resize(s_yd(7), 12) + 2;
-            o1_yb <= s_yd(6);
-            v_sc := resize(s_bu, 14) + s_bud;  o2_u <= v_sc(13 downto 4);
-            v_sc := resize(s_bv2, 14) + s_bvd; o2_v <= v_sc(13 downto 4);
-            v_y := o1_ya + shift_left(resize(o1_yb, 12), 1);
-            o2_y <= v_y(11 downto 2);
-            -- luma 13/16 toward black
-            if o2_y > 64 then v_dl := o2_y - 64; else v_dl := (others => '0'); end if;
-            o3_y <= o2_y - shift_right(v_dl, 3) - shift_right(v_dl, 4);
-            o3_u <= o2_u; o3_v <= o2_v;
-            -- blanking gate
-            if s_gav_sr(C_LAT - 2) = '1' then
-                o4_y <= o3_y; o4_u <= o3_u; o4_v <= o3_v;
-            else
-                o4_y <= to_unsigned(64, 10); o4_u <= to_unsigned(512, 10); o4_v <= to_unsigned(512, 10);
-            end if;
+            if s_st(12) = '1' then b_px <= (others => '0'); else b_px <= b_px + 1; end if;   -- stage 13
+            if s_st(16) = '1' then b_pa <= n_pa0; else b_pa <= b_pa + s_xs; end if;      -- stage 17
         end if;
-    end process p_out;
+    end process p_beam;
 
-
+    ---------------------------------------------------------------------------
+    -- [C] FILLER (vblank): writes the knot table from the right edge to the left.  v0.1.0: the surface is
+    -- the sea level wherever the bed is below it, and the bed itself on the beach.
+    ---------------------------------------------------------------------------
     ---------------------------------------------------------------------------
     -- [C] PIXEL PATH, stages 2 .. 14: one block per object, each ending in a few bits at stage 14
     ---------------------------------------------------------------------------
@@ -1023,66 +991,266 @@ begin
     end process p_line;
 
     ---------------------------------------------------------------------------
-    -- [A] Generated avid (parity-locked start 3/4 clocks after the source's avid rise, field-latched width)
+    -- [E] MERGE, EDGES, COLOUR (stages 15 .. 24)
     ---------------------------------------------------------------------------
-    p_gavid : process(clk)
+    p_mix : process(clk)
+        variable v_obj  : unsigned(3 downto 0);
+        variable v_sub  : std_logic_vector(3 downto 0);
+        variable v_ent  : unsigned(4 downto 0);
+        variable v_t6   : unsigned(5 downto 0);
+        variable v_fon  : std_logic;
+        variable v_e    : std_logic;
+        variable v_w    : unsigned(3 downto 0);
+        variable v_tri  : unsigned(4 downto 0);
+        variable v_src  : std_logic_vector(1 downto 0);
+        variable v_sc   : std_logic;
+        variable v_ph   : unsigned(13 downto 0);
+        variable v_gi   : unsigned(5 downto 0);
+        variable v_sum  : signed(13 downto 0);
+        variable v_c    : signed(10 downto 0);
+        variable v_d8   : signed(7 downto 0);
+        type t_o3 is array (0 to 2) of unsigned(7 downto 0);
+        variable v_out  : t_o3;
+        variable v_y10  : unsigned(9 downto 0);
+        variable v_k9   : signed(8 downto 0);
     begin
         if rising_edge(clk) then
-            g_hsq <= data_in.hsync_n;
-            g_hsr <= g_hsq and not data_in.hsync_n;
-            g_avq <= data_in.avid;
-            g_avr <= data_in.avid and not g_avq;
-
-            if g_hsr = '1' then
-                g_ph  <= '0';
-                g_arm <= '1';
+            ----------------------------------------------------------------
+            -- 15: who owns the pixel, nearest first: crab, wash, sand, foam, water, clouds / gulls, sun / moon, sky.
+            -- Each fill names its colour table entry and lerp position directly (ramp r: entry 2 r + t(6)).
+            ----------------------------------------------------------------
+            -- (no adds in this stage: every position arrives registered.  An add, a clamp and per-arm offsets
+            -- here tripped yosys abc9's box-order assert in the full build.)
+            v_obj := "0000"; v_sub := "0000";
+            if l_fill(0) = '1' then                      -- the sky's per-field colours: 19
+                v_fon := '1';
+                v_ent := to_unsigned(19, 5); v_t6 := k14_skt;
             else
-                g_ph <= not g_ph;
+                v_fon := '0';
+                v_ent := (others => '0'); v_t6 := (others => '0');
             end if;
-            g_rsr <= g_rsr(1 downto 0) & '0';
-            if g_avr = '1' and g_arm = '1' then
-                g_arm    <= '0';
-                g_rsr(0) <= '1';
-                g_sel    <= g_ph xor g_par;
-                if g_ph = '1' then
-                    if g_pc /= 15 then g_pc <= g_pc + 1; end if;
-                else
-                    if g_pc /= 0 then g_pc <= g_pc - 1; end if;
-                end if;
+            if b14_z /= 0 then
+                v_obj := "1001"; v_sub := "00" & std_logic_vector(b14_z);
+                if b14_z = "01" then v_sub(2) := b14_cr; end if;               -- creases across the shell
+                case b14_z is                                                 -- (the facet bands alternate)
+                    when "01"   => if b14_cr = '1' then v_ent := "01110"; v_t6 := to_unsigned(44, 6);
+                                   else v_ent := "01111"; v_t6 := to_unsigned(0, 6); end if;
+                    when "10"   => v_ent := "01110"; v_t6 := to_unsigned(20, 6);
+                    when others => v_ent := "01111"; v_t6 := to_unsigned(36, 6);
+                end case;
+                v_fon := l_fill(7);
+            elsif s14_in = '1' and k14_wash = '1' then   -- the wash: the water's top colour (3/4 of K3 -> K4;
+                v_obj := "0111"; v_sub := '0' & s14_sub; -- halfway went grey at sunset); its pushing front: foam
+                if k14_wfm = '1' then v_ent := to_unsigned(29, 5); v_t6 := to_unsigned(40, 6);
+                else v_ent := to_unsigned(7, 5); v_t6 := to_unsigned(48, 6); end if;
+                v_fon := l_fill(4);
+            elsif s14_in = '1' then
+                v_obj := "1000"; v_sub := '0' & s14_sub;
+                v_ent := "0101" & s14_t(6); v_t6 := s14_t(5 downto 0); v_fon := l_fill(5);
+            elsif f14_in = '1' then                      -- foam squares: 28 / 29, turning white
+                v_obj := "0110"; v_sub := "00" & f14_sub;
+                v_ent := "1110" & f14_t(6); v_t6 := f14_t(5 downto 0); v_fon := l_fill(3);
+            elsif w14_in = '1' then                      -- water: layer q at t = 127 - 16 q of entries 4 .. 7
+                v_obj := "0101"; v_sub := "00" & w14_sub;
+                v_ent := "001" & (not w14_q(2 downto 1)); v_t6 := (not w14_q(0)) & "11110"; v_fon := l_fill(2);
+            elsif a14_z /= 0 then
+                v_obj := "0010"; v_sub := "00" & std_logic_vector(a14_z);
+                if a14_z = "10" then v_ent := "0110" & l_tb(6); v_t6 := l_tb(5 downto 0);
+                else v_ent := "0110" & l_ta(6); v_t6 := l_ta(5 downto 0); end if;
+                v_fon := l_fill(6);
+            elsif u14_in = '1' then
+                v_obj := "0001"; v_ent := "0001" & l_tsun(6); v_t6 := l_tsun(5 downto 0); v_fon := l_fill(1);
             end if;
-            if g_pc = 15 then g_par <= '1';
-            elsif g_pc = 0 then g_par <= '0'; end if;
+            s15_id <= std_logic_vector(v_obj) & v_sub;
+            s15_ent <= v_ent; s15_t6 <= v_t6; s15_fon <= v_fon;
+            if sp14 = '1' and v_obj < 5 then s15_ovl <= "10";
+            elsif t14_on = '1' and v_obj = 0 then s15_ovl <= "01";
+            else s15_ovl <= "00"; end if;
+            s15_tw <= t14_tw;
 
-            if g_start = '1' then
-                g_avid <= '1';
-                g_cnt  <= (others => '0');
-            elsif g_avid = '1' then
-                g_cnt <= g_cnt + 1;
-                if g_cnt = g_wm1 or g_hsr = '1' then
-                    g_avid <= '0';
-                end if;
+            -- the ID history along the line, and the line store (this line's ID above last line's)
+            i_d1 <= s15_id; i_d2 <= i_d1; i_d3 <= i_d2;
+            s_g15 <= s_g15(2 downto 0) & s_gav_sr(13);
+            lb_we <= s_gav_sr(13);
+            if s_st(15) = '1' then lb_wa <= (others => '0'); else lb_wa <= lb_wa + 1; end if;     -- pixel index at stage 16
+            lb_wd <= lb_qf(7 downto 0) & s15_id;
+
+            ----------------------------------------------------------------
+            -- 16: a wire wherever the ID changed within the last pixels or lines; its colour = the nearest
+            -- object among the neighbours
+            ----------------------------------------------------------------
+            v_e := '0';
+            if s_g15(0) = '1' and s15_id /= i_d1 then v_e := '1'; end if;
+            if s_g15(1) = '1' and s_th2 = '1' and s15_id /= i_d2 then v_e := '1'; end if;
+            if s_g15(2) = '1' and s_th3 = '1' and s15_id /= i_d3 then v_e := '1'; end if;
+            if l_v1 = '1' and s15_id /= lb_qf(7 downto 0) then v_e := '1'; end if;
+            if l_v2 = '1' and s15_id /= lb_qf(15 downto 8) then v_e := '1'; end if;
+            s16_e  <= v_e;
+            s16_m1 <= f_max4(unsigned(s15_id(7 downto 4)), unsigned(i_d1(7 downto 4)));
+            s16_m2 <= f_max4(unsigned(i_d2(7 downto 4)), unsigned(i_d3(7 downto 4)));
+            s16_m3 <= f_max4(unsigned(lb_qf(7 downto 4)), unsigned(lb_qf(15 downto 12)));
+            s16_ent <= s15_ent; s16_t6 <= s15_t6; s16_fon <= s15_fon;
+            s16_ovl <= s15_ovl; s16_tw <= s15_tw;
+
+            ----------------------------------------------------------------
+            -- 17: colour table entry and lerp position; the sea strip's ripple gaps; the made-up sky pixels
+            ----------------------------------------------------------------
+            v_w := f_max4(f_max4(s16_m1, s16_m2), s16_m3);
+            s17_blk <= '0'; s17_w <= '0'; s17_pn <= c_pal; s_ik(17) <= "00";
+            if s16_ovl = "10" then                      -- spray
+                s17_ent <= to_unsigned(16, 5); s17_t6 <= (others => '0');
+            elsif s16_e = '1' then
+                s17_ent <= '1' & v_w; s17_w <= '1';
+                s17_t6 <= (others => '0');
+            elsif s16_ovl = "01" then
+                s17_ent <= to_unsigned(27, 5); s17_t6 <= s16_tw & "0000";
+            elsif s16_fon = '1' then
+                s17_ent <= s16_ent; s17_t6 <= s16_t6;
+            else
+                s17_ent <= (others => '0'); s17_t6 <= (others => '0');
+                s17_blk <= '1';
+            end if;
+            -- the mirror (objects below the water's number): ripple gaps and dimming
+            if l_rip = '1' and v_w < 5 then s17_blk <= '1'; s17_w <= '0'; end if;
+            if l_mir = '1' and v_w < 5 then s17_dim <= '1'; else s17_dim <= '0'; end if;
+            if c_inj = '1' then
+                s17_ent <= c_injent; s17_t6 <= c_injt; s17_pn <= s_theme & "11";
+                s17_blk <= '0'; s17_w <= '0'; s17_dim <= '0';
+                s_ik(17) <= c_injk;
+            end if;
+
+            -- 18 / 19: the colour table (address register, EBR, fabric register)
+            pal_a <= s17_pn & s17_ent;
+            s18_t6 <= s17_t6; s18_blk <= s17_blk;
+            s19_t6 <= s18_t6; s19_blk <= s18_blk;
+            s20_blk <= s19_blk;                          -- pal_q at 19, pal_qf at 20
+            s18_w <= s17_w; s19_w <= s18_w; s20_w <= s19_w; s21_w <= s20_w; s22_w <= s21_w; s23_w <= s22_w;
+            s18_dim <= s17_dim; s19_dim <= s18_dim; s20_dim <= s19_dim; s21_dim <= s20_dim; s22_dim <= s21_dim;
+            for i in 18 to 23 loop s_ik(i) <= s_ik(i - 1); end loop;
+
+            ----------------------------------------------------------------
+            -- 18 .. 20: SHEEN, the light that runs along the wires (a wire's lerp position toward the
+            -- palette's hot colour): a 64-px triangle pulse in every 256 of a phase.  Sun and clouds / gulls
+            -- read the diagonal phase with every pulse shown; water, foam, wash, sand and crab each read
+            -- their own phase and scale, and a table keyed by the pulse's number and the object lets about
+            -- three pulses in five through.
+            --   A  x + y + 4 t   "/" fronts      D  x + 4 t   bands moving left
+            --   C  the depth under the sand line - 2 t: bands along the sand's grid rows, curving with them,
+            --      moving down (v0.5.5; it was y - 2 t, flat bands across the sloping rows)
+            ----------------------------------------------------------------
+            case s17_ent(3 downto 0) is
+                when "0101" => v_src := "11"; v_sc := '0';       -- water          D, 256
+                when "0110" => v_src := "11"; v_sc := '0';       -- foam           D, 256
+                when "0111" => v_src := "11"; v_sc := '1';       -- wash           D, 512
+                when "1000" => v_src := "10"; v_sc := '1';       -- sand           C, 512
+                when "1001" => v_src := "11"; v_sc := '0';       -- crab           D, 256
+                when others => v_src := "00"; v_sc := '0';
+            end case;
+            if unsigned(s17_ent(3 downto 0)) < 5 then
+                v_src := "00"; v_sc := '0'; s18_ng <= '1';
+            else
+                s18_ng <= '0';
+            end if;
+            if v_src = "11" then v_ph := b_pa + l_od; else v_ph := b_pa; end if;
+            if v_src = "10" then v_ph := (resize(w_sdp(17), 12) - c_t(11 downto 0)) & "00"; end if;
+            if v_sc = '1' then s18_np <= v_ph(9 downto 1); s18_ix <= v_ph(12 downto 10);
+            else s18_np <= v_ph(8 downto 0); s18_ix <= v_ph(11 downto 9); end if;
+            s18_wo <= s17_ent(2 downto 0);
+            -- 19: the pulse (a triangle, 0 .. 31)
+            v_gi := s18_ix & s18_wo;
+            if s18_np(6) = '1' then v_tri := not s18_np(5 downto 1); else v_tri := s18_np(5 downto 1); end if;
+            if s18_np(8 downto 7) /= "00" or (s18_ng = '0' and C_SHG(to_integer(v_gi)) = '0') then
+                v_tri := (others => '0');
+            end if;
+            s19_n6 <= v_tri & '0';
+            -- 20
+            if s19_w = '1' then s20_t6 <= s19_n6; else s20_t6 <= s19_t6; end if;
+
+            ----------------------------------------------------------------
+            -- 21 / 22: c0 + (delta x t) >> 5, the product as three pairs of gated operands
+            ----------------------------------------------------------------
+            for k in 0 to 2 loop
+                v_d8 := signed(pal_qf(23 - 8 * k downto 16 - 8 * k));
+                s21_pa(k) <= f_gate(v_d8, s20_t6(0), 0) + f_gate(v_d8, s20_t6(1), 1);
+                s21_pb(k) <= f_gate(v_d8, s20_t6(2), 2) + f_gate(v_d8, s20_t6(3), 3);
+                s21_pc(k) <= f_gate(v_d8, s20_t6(4), 4) + f_gate(v_d8, s20_t6(5), 5);
+                s21_c0(k) <= pal_qf(47 - 8 * k downto 40 - 8 * k);
+            end loop;
+            s21_blk <= s20_blk;
+            for k in 0 to 2 loop
+                v_sum := s21_pa(k) + s21_pb(k) + s21_pc(k);
+                s22_s(k) <= signed(resize(s21_c0(k), 11)) + resize(shift_right(v_sum, 5), 11);
+            end loop;
+            s22_blk <= s21_blk;
+
+            -- 23: clamp, black, the mirror's dimming
+            for k in 0 to 2 loop
+                v_c := s22_s(k);
+                if v_c(10) = '1' then v_out(k) := (others => '0');
+                elsif v_c(9 downto 8) /= "00" then v_out(k) := (others => '1');
+                else v_out(k) := unsigned(v_c(7 downto 0)); end if;
+            end loop;
+            v_y10 := v_out(0) & "00";
+            if s22_dim = '1' and v_y10 > 64 then
+                v_y10 := v_y10 - shift_right(v_y10 - 64, 2);
+            end if;
+            if s22_blk = '1' then
+                s23_y <= to_unsigned(64, 10); s23_u <= to_unsigned(512, 10); s23_v <= to_unsigned(512, 10);
+            else
+                if v_y10 < 64 then s23_y <= to_unsigned(64, 10); else s23_y <= v_y10; end if;
+                s23_u <= v_out(1) & "00"; s23_v <= v_out(2) & "00";
+            end if;
+            s23_blk <= s22_blk;
+
+            -- the per-field palette entries from the made-up pixels: keep the key (01, 10), and write a ramp
+            -- segment into the live palette (10, 11): c0 = the previous key, delta = half the step to this one
+            pal_we <= '0';
+            if s_ik(23)(1) = '1' then
+                pal_we <= '1';
+                pal_wa <= c_pal & c_injw;
+                pal_wd(47 downto 24) <= unsigned(c_kp);
+                v_k9 := signed(resize(s23_y(9 downto 2), 9)) - signed(resize(unsigned(c_kp(23 downto 16)), 9)); pal_wd(23 downto 16) <= unsigned(v_k9(8 downto 1));
+                v_k9 := signed(resize(s23_u(9 downto 2), 9)) - signed(resize(unsigned(c_kp(15 downto 8)), 9));  pal_wd(15 downto 8)  <= unsigned(v_k9(8 downto 1));
+                v_k9 := signed(resize(s23_v(9 downto 2), 9)) - signed(resize(unsigned(c_kp(7 downto 0)), 9));   pal_wd(7 downto 0)   <= unsigned(v_k9(8 downto 1));
+            end if;
+            if s_ik(23) = "01" or s_ik(23) = "10" then
+                c_kp <= std_logic_vector(s23_y(9 downto 2)) & std_logic_vector(s23_u(9 downto 2)) & std_logic_vector(s23_v(9 downto 2));
+            end if;
+
+            -- 24: neon glow.  A wire's chroma is held over the black pixels that follow it (4 px), so the
+            -- wide chroma filter below returns a wire at close to full saturation instead of a pastel, with
+            -- a faint coloured halo on black; the luma is delayed 2 px to sit in the middle of it.
+            s24_y <= s23_y; s24_u <= s23_u; s24_v <= s23_v;
+            if s23_w = '1' then
+                h_u <= s23_u; h_v <= s23_v; h_c <= to_unsigned(4, 3);
+            elsif s23_blk = '1' and h_c /= 0 then
+                s24_u <= h_u; s24_v <= h_v; h_c <= h_c - 1;
+            else
+                h_c <= (others => '0');
             end if;
         end if;
-    end process p_gavid;
-    g_start <= '1' when (g_sel = '0' and g_rsr(1) = '1') or (g_sel = '1' and g_rsr(2) = '1') else '0';
+    end process p_mix;
+    s_io_align_in.y       <= std_logic_vector(o4_y);
+    s_io_align_in.u       <= std_logic_vector(o4_u);
+    s_io_align_in.v       <= std_logic_vector(o4_v);
+    s_io_align_in.hsync_n <= s_hsync_sr(C_LAT - 1);
+    s_io_align_in.vsync_n <= s_vsync_sr(C_LAT - 1);
+    s_io_align_in.field_n <= s_field_q;
+    s_io_align_in.avid    <= s_gav_sr(C_LAT - 1);
 
-    ---------------------------------------------------------------------------
-    -- [C] BEAM COUNTERS: each layer's x (half units), loaded so that its results reach stage 14
-    ---------------------------------------------------------------------------
-    p_beam : process(clk)
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (33 -> 36).
+    p_io_align_pad : process(clk)
     begin
         if rising_edge(clk) then
-            if g_start = '1'  then b_xw <= n_xw0; else b_xw <= b_xw + s_xs; end if;      -- stage 1
-            if s_st(10) = '1' then                                                       -- stage 11
-                b_xa <= n_xa0; b_x <= n_x0;
-            else
-                b_xa <= b_xa + resize(s_xs, 16);
-                b_x <= b_x + signed(resize(s_xs, 13));
-            end if;
-            if s_st(12) = '1' then b_px <= (others => '0'); else b_px <= b_px + 1; end if;   -- stage 13
-            if s_st(16) = '1' then b_pa <= n_pa0; else b_pa <= b_pa + s_xs; end if;      -- stage 17
+            s_io_align_pad(0) <= s_io_align_in;
+            for i in 1 to 2 loop
+                s_io_align_pad(i) <= s_io_align_pad(i - 1);
+            end loop;
         end if;
-    end process p_beam;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(2);
 
     ---------------------------------------------------------------------------
     -- [C] WET SAND: the RAM (one write statement; the pixel path reads it in active video) and the sweep (in
@@ -1460,10 +1628,6 @@ begin
     w_x0 <= to_signed(-1440, 14) when s_xs = 4 else to_signed(-1920, 14);
 
     ---------------------------------------------------------------------------
-    -- [C] FILLER (vblank): writes the knot table from the right edge to the left.  v0.1.0: the surface is
-    -- the sea level wherever the bed is below it, and the bed itself on the beach.
-    ---------------------------------------------------------------------------
-    ---------------------------------------------------------------------------
     -- [A] TIMING AND VIRTUAL COORDINATES + [B] CONTROLS + the per-field sequencer
     ---------------------------------------------------------------------------
     p_ctrl : process(clk)
@@ -1668,251 +1832,105 @@ begin
     end process p_ctrl;
 
     ---------------------------------------------------------------------------
-    -- [E] MERGE, EDGES, COLOUR (stages 15 .. 24)
+    -- [A] Generated avid (parity-locked start 3/4 clocks after the source's avid rise, field-latched width)
     ---------------------------------------------------------------------------
-    p_mix : process(clk)
-        variable v_obj  : unsigned(3 downto 0);
-        variable v_sub  : std_logic_vector(3 downto 0);
-        variable v_ent  : unsigned(4 downto 0);
-        variable v_t6   : unsigned(5 downto 0);
-        variable v_fon  : std_logic;
-        variable v_e    : std_logic;
-        variable v_w    : unsigned(3 downto 0);
-        variable v_tri  : unsigned(4 downto 0);
-        variable v_src  : std_logic_vector(1 downto 0);
-        variable v_sc   : std_logic;
-        variable v_ph   : unsigned(13 downto 0);
-        variable v_gi   : unsigned(5 downto 0);
-        variable v_sum  : signed(13 downto 0);
-        variable v_c    : signed(10 downto 0);
-        variable v_d8   : signed(7 downto 0);
-        type t_o3 is array (0 to 2) of unsigned(7 downto 0);
-        variable v_out  : t_o3;
-        variable v_y10  : unsigned(9 downto 0);
-        variable v_k9   : signed(8 downto 0);
+    p_gavid : process(clk)
     begin
         if rising_edge(clk) then
-            ----------------------------------------------------------------
-            -- 15: who owns the pixel, nearest first: crab, wash, sand, foam, water, clouds / gulls, sun / moon, sky.
-            -- Each fill names its colour table entry and lerp position directly (ramp r: entry 2 r + t(6)).
-            ----------------------------------------------------------------
-            -- (no adds in this stage: every position arrives registered.  An add, a clamp and per-arm offsets
-            -- here tripped yosys abc9's box-order assert in the full build.)
-            v_obj := "0000"; v_sub := "0000";
-            if l_fill(0) = '1' then                      -- the sky's per-field colours: 19
-                v_fon := '1';
-                v_ent := to_unsigned(19, 5); v_t6 := k14_skt;
+            g_hsq <= data_in.hsync_n;
+            g_hsr <= g_hsq and not data_in.hsync_n;
+            g_avq <= data_in.avid;
+            g_avr <= data_in.avid and not g_avq;
+
+            if g_hsr = '1' then
+                g_ph  <= '0';
+                g_arm <= '1';
             else
-                v_fon := '0';
-                v_ent := (others => '0'); v_t6 := (others => '0');
+                g_ph <= not g_ph;
             end if;
-            if b14_z /= 0 then
-                v_obj := "1001"; v_sub := "00" & std_logic_vector(b14_z);
-                if b14_z = "01" then v_sub(2) := b14_cr; end if;               -- creases across the shell
-                case b14_z is                                                 -- (the facet bands alternate)
-                    when "01"   => if b14_cr = '1' then v_ent := "01110"; v_t6 := to_unsigned(44, 6);
-                                   else v_ent := "01111"; v_t6 := to_unsigned(0, 6); end if;
-                    when "10"   => v_ent := "01110"; v_t6 := to_unsigned(20, 6);
-                    when others => v_ent := "01111"; v_t6 := to_unsigned(36, 6);
-                end case;
-                v_fon := l_fill(7);
-            elsif s14_in = '1' and k14_wash = '1' then   -- the wash: the water's top colour (3/4 of K3 -> K4;
-                v_obj := "0111"; v_sub := '0' & s14_sub; -- halfway went grey at sunset); its pushing front: foam
-                if k14_wfm = '1' then v_ent := to_unsigned(29, 5); v_t6 := to_unsigned(40, 6);
-                else v_ent := to_unsigned(7, 5); v_t6 := to_unsigned(48, 6); end if;
-                v_fon := l_fill(4);
-            elsif s14_in = '1' then
-                v_obj := "1000"; v_sub := '0' & s14_sub;
-                v_ent := "0101" & s14_t(6); v_t6 := s14_t(5 downto 0); v_fon := l_fill(5);
-            elsif f14_in = '1' then                      -- foam squares: 28 / 29, turning white
-                v_obj := "0110"; v_sub := "00" & f14_sub;
-                v_ent := "1110" & f14_t(6); v_t6 := f14_t(5 downto 0); v_fon := l_fill(3);
-            elsif w14_in = '1' then                      -- water: layer q at t = 127 - 16 q of entries 4 .. 7
-                v_obj := "0101"; v_sub := "00" & w14_sub;
-                v_ent := "001" & (not w14_q(2 downto 1)); v_t6 := (not w14_q(0)) & "11110"; v_fon := l_fill(2);
-            elsif a14_z /= 0 then
-                v_obj := "0010"; v_sub := "00" & std_logic_vector(a14_z);
-                if a14_z = "10" then v_ent := "0110" & l_tb(6); v_t6 := l_tb(5 downto 0);
-                else v_ent := "0110" & l_ta(6); v_t6 := l_ta(5 downto 0); end if;
-                v_fon := l_fill(6);
-            elsif u14_in = '1' then
-                v_obj := "0001"; v_ent := "0001" & l_tsun(6); v_t6 := l_tsun(5 downto 0); v_fon := l_fill(1);
+            g_rsr <= g_rsr(1 downto 0) & '0';
+            if g_avr = '1' and g_arm = '1' then
+                g_arm    <= '0';
+                g_rsr(0) <= '1';
+                g_sel    <= g_ph xor g_par;
+                if g_ph = '1' then
+                    if g_pc /= 15 then g_pc <= g_pc + 1; end if;
+                else
+                    if g_pc /= 0 then g_pc <= g_pc - 1; end if;
+                end if;
             end if;
-            s15_id <= std_logic_vector(v_obj) & v_sub;
-            s15_ent <= v_ent; s15_t6 <= v_t6; s15_fon <= v_fon;
-            if sp14 = '1' and v_obj < 5 then s15_ovl <= "10";
-            elsif t14_on = '1' and v_obj = 0 then s15_ovl <= "01";
-            else s15_ovl <= "00"; end if;
-            s15_tw <= t14_tw;
+            if g_pc = 15 then g_par <= '1';
+            elsif g_pc = 0 then g_par <= '0'; end if;
 
-            -- the ID history along the line, and the line store (this line's ID above last line's)
-            i_d1 <= s15_id; i_d2 <= i_d1; i_d3 <= i_d2;
-            s_g15 <= s_g15(2 downto 0) & s_gav_sr(13);
-            lb_we <= s_gav_sr(13);
-            if s_st(15) = '1' then lb_wa <= (others => '0'); else lb_wa <= lb_wa + 1; end if;     -- pixel index at stage 16
-            lb_wd <= lb_qf(7 downto 0) & s15_id;
-
-            ----------------------------------------------------------------
-            -- 16: a wire wherever the ID changed within the last pixels or lines; its colour = the nearest
-            -- object among the neighbours
-            ----------------------------------------------------------------
-            v_e := '0';
-            if s_g15(0) = '1' and s15_id /= i_d1 then v_e := '1'; end if;
-            if s_g15(1) = '1' and s_th2 = '1' and s15_id /= i_d2 then v_e := '1'; end if;
-            if s_g15(2) = '1' and s_th3 = '1' and s15_id /= i_d3 then v_e := '1'; end if;
-            if l_v1 = '1' and s15_id /= lb_qf(7 downto 0) then v_e := '1'; end if;
-            if l_v2 = '1' and s15_id /= lb_qf(15 downto 8) then v_e := '1'; end if;
-            s16_e  <= v_e;
-            s16_m1 <= f_max4(unsigned(s15_id(7 downto 4)), unsigned(i_d1(7 downto 4)));
-            s16_m2 <= f_max4(unsigned(i_d2(7 downto 4)), unsigned(i_d3(7 downto 4)));
-            s16_m3 <= f_max4(unsigned(lb_qf(7 downto 4)), unsigned(lb_qf(15 downto 12)));
-            s16_ent <= s15_ent; s16_t6 <= s15_t6; s16_fon <= s15_fon;
-            s16_ovl <= s15_ovl; s16_tw <= s15_tw;
-
-            ----------------------------------------------------------------
-            -- 17: colour table entry and lerp position; the sea strip's ripple gaps; the made-up sky pixels
-            ----------------------------------------------------------------
-            v_w := f_max4(f_max4(s16_m1, s16_m2), s16_m3);
-            s17_blk <= '0'; s17_w <= '0'; s17_pn <= c_pal; s_ik(17) <= "00";
-            if s16_ovl = "10" then                      -- spray
-                s17_ent <= to_unsigned(16, 5); s17_t6 <= (others => '0');
-            elsif s16_e = '1' then
-                s17_ent <= '1' & v_w; s17_w <= '1';
-                s17_t6 <= (others => '0');
-            elsif s16_ovl = "01" then
-                s17_ent <= to_unsigned(27, 5); s17_t6 <= s16_tw & "0000";
-            elsif s16_fon = '1' then
-                s17_ent <= s16_ent; s17_t6 <= s16_t6;
-            else
-                s17_ent <= (others => '0'); s17_t6 <= (others => '0');
-                s17_blk <= '1';
-            end if;
-            -- the mirror (objects below the water's number): ripple gaps and dimming
-            if l_rip = '1' and v_w < 5 then s17_blk <= '1'; s17_w <= '0'; end if;
-            if l_mir = '1' and v_w < 5 then s17_dim <= '1'; else s17_dim <= '0'; end if;
-            if c_inj = '1' then
-                s17_ent <= c_injent; s17_t6 <= c_injt; s17_pn <= s_theme & "11";
-                s17_blk <= '0'; s17_w <= '0'; s17_dim <= '0';
-                s_ik(17) <= c_injk;
-            end if;
-
-            -- 18 / 19: the colour table (address register, EBR, fabric register)
-            pal_a <= s17_pn & s17_ent;
-            s18_t6 <= s17_t6; s18_blk <= s17_blk;
-            s19_t6 <= s18_t6; s19_blk <= s18_blk;
-            s20_blk <= s19_blk;                          -- pal_q at 19, pal_qf at 20
-            s18_w <= s17_w; s19_w <= s18_w; s20_w <= s19_w; s21_w <= s20_w; s22_w <= s21_w; s23_w <= s22_w;
-            s18_dim <= s17_dim; s19_dim <= s18_dim; s20_dim <= s19_dim; s21_dim <= s20_dim; s22_dim <= s21_dim;
-            for i in 18 to 23 loop s_ik(i) <= s_ik(i - 1); end loop;
-
-            ----------------------------------------------------------------
-            -- 18 .. 20: SHEEN, the light that runs along the wires (a wire's lerp position toward the
-            -- palette's hot colour): a 64-px triangle pulse in every 256 of a phase.  Sun and clouds / gulls
-            -- read the diagonal phase with every pulse shown; water, foam, wash, sand and crab each read
-            -- their own phase and scale, and a table keyed by the pulse's number and the object lets about
-            -- three pulses in five through.
-            --   A  x + y + 4 t   "/" fronts      D  x + 4 t   bands moving left
-            --   C  the depth under the sand line - 2 t: bands along the sand's grid rows, curving with them,
-            --      moving down (v0.5.5; it was y - 2 t, flat bands across the sloping rows)
-            ----------------------------------------------------------------
-            case s17_ent(3 downto 0) is
-                when "0101" => v_src := "11"; v_sc := '0';       -- water          D, 256
-                when "0110" => v_src := "11"; v_sc := '0';       -- foam           D, 256
-                when "0111" => v_src := "11"; v_sc := '1';       -- wash           D, 512
-                when "1000" => v_src := "10"; v_sc := '1';       -- sand           C, 512
-                when "1001" => v_src := "11"; v_sc := '0';       -- crab           D, 256
-                when others => v_src := "00"; v_sc := '0';
-            end case;
-            if unsigned(s17_ent(3 downto 0)) < 5 then
-                v_src := "00"; v_sc := '0'; s18_ng <= '1';
-            else
-                s18_ng <= '0';
-            end if;
-            if v_src = "11" then v_ph := b_pa + l_od; else v_ph := b_pa; end if;
-            if v_src = "10" then v_ph := (resize(w_sdp(17), 12) - c_t(11 downto 0)) & "00"; end if;
-            if v_sc = '1' then s18_np <= v_ph(9 downto 1); s18_ix <= v_ph(12 downto 10);
-            else s18_np <= v_ph(8 downto 0); s18_ix <= v_ph(11 downto 9); end if;
-            s18_wo <= s17_ent(2 downto 0);
-            -- 19: the pulse (a triangle, 0 .. 31)
-            v_gi := s18_ix & s18_wo;
-            if s18_np(6) = '1' then v_tri := not s18_np(5 downto 1); else v_tri := s18_np(5 downto 1); end if;
-            if s18_np(8 downto 7) /= "00" or (s18_ng = '0' and C_SHG(to_integer(v_gi)) = '0') then
-                v_tri := (others => '0');
-            end if;
-            s19_n6 <= v_tri & '0';
-            -- 20
-            if s19_w = '1' then s20_t6 <= s19_n6; else s20_t6 <= s19_t6; end if;
-
-            ----------------------------------------------------------------
-            -- 21 / 22: c0 + (delta x t) >> 5, the product as three pairs of gated operands
-            ----------------------------------------------------------------
-            for k in 0 to 2 loop
-                v_d8 := signed(pal_qf(23 - 8 * k downto 16 - 8 * k));
-                s21_pa(k) <= f_gate(v_d8, s20_t6(0), 0) + f_gate(v_d8, s20_t6(1), 1);
-                s21_pb(k) <= f_gate(v_d8, s20_t6(2), 2) + f_gate(v_d8, s20_t6(3), 3);
-                s21_pc(k) <= f_gate(v_d8, s20_t6(4), 4) + f_gate(v_d8, s20_t6(5), 5);
-                s21_c0(k) <= pal_qf(47 - 8 * k downto 40 - 8 * k);
-            end loop;
-            s21_blk <= s20_blk;
-            for k in 0 to 2 loop
-                v_sum := s21_pa(k) + s21_pb(k) + s21_pc(k);
-                s22_s(k) <= signed(resize(s21_c0(k), 11)) + resize(shift_right(v_sum, 5), 11);
-            end loop;
-            s22_blk <= s21_blk;
-
-            -- 23: clamp, black, the mirror's dimming
-            for k in 0 to 2 loop
-                v_c := s22_s(k);
-                if v_c(10) = '1' then v_out(k) := (others => '0');
-                elsif v_c(9 downto 8) /= "00" then v_out(k) := (others => '1');
-                else v_out(k) := unsigned(v_c(7 downto 0)); end if;
-            end loop;
-            v_y10 := v_out(0) & "00";
-            if s22_dim = '1' and v_y10 > 64 then
-                v_y10 := v_y10 - shift_right(v_y10 - 64, 2);
-            end if;
-            if s22_blk = '1' then
-                s23_y <= to_unsigned(64, 10); s23_u <= to_unsigned(512, 10); s23_v <= to_unsigned(512, 10);
-            else
-                if v_y10 < 64 then s23_y <= to_unsigned(64, 10); else s23_y <= v_y10; end if;
-                s23_u <= v_out(1) & "00"; s23_v <= v_out(2) & "00";
-            end if;
-            s23_blk <= s22_blk;
-
-            -- the per-field palette entries from the made-up pixels: keep the key (01, 10), and write a ramp
-            -- segment into the live palette (10, 11): c0 = the previous key, delta = half the step to this one
-            pal_we <= '0';
-            if s_ik(23)(1) = '1' then
-                pal_we <= '1';
-                pal_wa <= c_pal & c_injw;
-                pal_wd(47 downto 24) <= unsigned(c_kp);
-                v_k9 := signed(resize(s23_y(9 downto 2), 9)) - signed(resize(unsigned(c_kp(23 downto 16)), 9)); pal_wd(23 downto 16) <= unsigned(v_k9(8 downto 1));
-                v_k9 := signed(resize(s23_u(9 downto 2), 9)) - signed(resize(unsigned(c_kp(15 downto 8)), 9));  pal_wd(15 downto 8)  <= unsigned(v_k9(8 downto 1));
-                v_k9 := signed(resize(s23_v(9 downto 2), 9)) - signed(resize(unsigned(c_kp(7 downto 0)), 9));   pal_wd(7 downto 0)   <= unsigned(v_k9(8 downto 1));
-            end if;
-            if s_ik(23) = "01" or s_ik(23) = "10" then
-                c_kp <= std_logic_vector(s23_y(9 downto 2)) & std_logic_vector(s23_u(9 downto 2)) & std_logic_vector(s23_v(9 downto 2));
-            end if;
-
-            -- 24: neon glow.  A wire's chroma is held over the black pixels that follow it (4 px), so the
-            -- wide chroma filter below returns a wire at close to full saturation instead of a pastel, with
-            -- a faint coloured halo on black; the luma is delayed 2 px to sit in the middle of it.
-            s24_y <= s23_y; s24_u <= s23_u; s24_v <= s23_v;
-            if s23_w = '1' then
-                h_u <= s23_u; h_v <= s23_v; h_c <= to_unsigned(4, 3);
-            elsif s23_blk = '1' and h_c /= 0 then
-                s24_u <= h_u; s24_v <= h_v; h_c <= h_c - 1;
-            else
-                h_c <= (others => '0');
+            if g_start = '1' then
+                g_avid <= '1';
+                g_cnt  <= (others => '0');
+            elsif g_avid = '1' then
+                g_cnt <= g_cnt + 1;
+                if g_cnt = g_wm1 or g_hsr = '1' then
+                    g_avid <= '0';
+                end if;
             end if;
         end if;
-    end process p_mix;
-    data_out.y       <= std_logic_vector(o4_y);
-    data_out.u       <= std_logic_vector(o4_u);
-    data_out.v       <= std_logic_vector(o4_v);
-    data_out.hsync_n <= s_hsync_sr(C_LAT - 1);
-    data_out.vsync_n <= s_vsync_sr(C_LAT - 1);
-    data_out.field_n <= s_field_q;
-    data_out.avid    <= s_gav_sr(C_LAT - 1);
+    end process p_gavid;
+    g_start <= '1' when (g_sel = '0' and g_rsr(1) = '1') or (g_sel = '1' and g_rsr(2) = '1') else '0';
+
+    ---------------------------------------------------------------------------
+    -- [F] OUTPUT CONDITIONING: chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent running 8-sums (resynced to
+    -- neutral in blanking), luma [1 2 1]/4 at the chroma's group delay (+ 2 px for the glow), luma 13/16
+    -- toward black, blanking gate.
+    ---------------------------------------------------------------------------
+    p_out : process(clk)
+        variable v_sc : unsigned(13 downto 0);
+        variable v_dl : unsigned(9 downto 0);
+        variable v_y  : unsigned(11 downto 0);
+        variable v_iu, v_iv, v_iy : unsigned(9 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- the avid of the stage-24 pixel; neutral outside it
+            if s_gav_sr(22) = '1' then
+                v_iy := s24_y; v_iu := s24_u; v_iv := s24_v;
+            else
+                v_iy := to_unsigned(64, 10); v_iu := to_unsigned(512, 10); v_iv := to_unsigned(512, 10);
+            end if;
+            s_hist <= s_hist(6 downto 0) & s_gav_sr(22);
+            -- cr_qf = the input 8 pixels back (into the chain at t, cr_q at t + 6, cr_qf at t + 7)
+            cr_sr(0) <= std_logic_vector(v_iu(9 downto 2)) & std_logic_vector(v_iv(9 downto 2));
+            for i in 1 to 5 loop cr_sr(i) <= cr_sr(i - 1); end loop;
+            cr_q  <= cr_sr(5);
+            cr_qf <= cr_q;
+            if s_hist = "00000000" and s_gav_sr(22) = '0' then
+                s_bu <= to_unsigned(4100, 13); s_bv2 <= to_unsigned(4100, 13);
+            else
+                s_bu  <= s_bu + v_iu - (unsigned(cr_qf(15 downto 8)) & "00");
+                s_bv2 <= s_bv2 + v_iv - (unsigned(cr_qf(7 downto 0)) & "00");
+            end if;
+            s_bud <= s_bu; s_bvd <= s_bv2;
+            -- luma taps y(n - 5), y(n - 6), y(n - 7): the chroma's group delay plus the glow's 2 px.
+            -- s_yd(5) = the input 5 pixels back (into the chain at t, yr_q at t + 3, s_yd(5) at t + 4)
+            yr_sr(0) <= std_logic_vector(v_iy);
+            for i in 1 to 2 loop yr_sr(i) <= yr_sr(i - 1); end loop;
+            yr_q  <= "000000" & yr_sr(2);
+            s_yd(5) <= unsigned(yr_q(9 downto 0));
+            for i in 6 to 7 loop s_yd(i) <= s_yd(i - 1); end loop;
+            o1_ya <= resize(s_yd(5), 12) + resize(s_yd(7), 12) + 2;
+            o1_yb <= s_yd(6);
+            v_sc := resize(s_bu, 14) + s_bud;  o2_u <= v_sc(13 downto 4);
+            v_sc := resize(s_bv2, 14) + s_bvd; o2_v <= v_sc(13 downto 4);
+            v_y := o1_ya + shift_left(resize(o1_yb, 12), 1);
+            o2_y <= v_y(11 downto 2);
+            -- luma 13/16 toward black
+            if o2_y > 64 then v_dl := o2_y - 64; else v_dl := (others => '0'); end if;
+            o3_y <= o2_y - shift_right(v_dl, 3) - shift_right(v_dl, 4);
+            o3_u <= o2_u; o3_v <= o2_v;
+            -- blanking gate
+            if s_gav_sr(C_LAT - 2) = '1' then
+                o4_y <= o3_y; o4_u <= o3_u; o4_v <= o3_v;
+            else
+                o4_y <= to_unsigned(64, 10); o4_u <= to_unsigned(512, 10); o4_v <= to_unsigned(512, 10);
+            end if;
+        end if;
+    end process p_out;
+
 
 end architecture neonbeach;

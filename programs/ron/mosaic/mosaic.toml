@@ -7,8 +7,9 @@
 # cell is read from (hold / zoom / drift / spin), Persist the decay.
 
 [program]
+processing_delay_clks = 8
 program_id = "com.bluecondition.mosaic"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 program_name = "Mosaic"
 author = "bluecondition"
@@ -174,3 +175,7 @@ toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 850
+
+[firmware]
+# stock LZX flow: the first seed that builds all 8 configs with HD timing met (2026-12-05 seed hunt)
+seed = 4

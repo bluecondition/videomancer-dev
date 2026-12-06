@@ -437,3 +437,8 @@ A/B packs: `out/rev_b/ron/_diag/cascade_diag_v2.1.2_hdmi_seed{5,6,2}.vmprog`.
 `programs/ron/cascade` with HW-captured defaults. The main vmprog is packed from
 `.cascade_diag_work/v212_pack_hdmi_s5`. Rebuilding from the main source with router1
 reproduces the bitstreams bit-for-bit.
+
+## v2.1.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 6 -> 8 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 2): HD Fmax 86.88 / 81.91 / 83.59 / 86.27 MHz (analog / HDMI / dual / standalone), max 7,154 LC. Not yet flashed on the new core.

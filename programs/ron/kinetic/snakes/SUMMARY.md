@@ -198,3 +198,8 @@ top of K6; picture programs keep their logic. The K6 default is now 100 % (initi
   78.77 (seed 1), **HD HDMI 76.32 on seed 3** (seeds 1 and 2 missed), HD Dual 79.88 (seed 1) MHz, so the
   worst HD is 76.32. SD Analog 80.55, SD HDMI 73.36, SD Dual 73.66 (seed 1). 7,191 .. 7,209 / 7,680 LC
   (93.9 %, unchanged), 23 / 32 EBR. vmprog: out/rev_b/ron/kinetic/snakes.vmprog (v0.1.2). Not flashed.
+
+## v0.1.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 46 -> 48 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 6): HD Fmax 82.65 / 82.03 / 78.12 / 78.91 MHz (analog / HDMI / dual / standalone), max 7,120 LC. Not yet flashed on the new core.

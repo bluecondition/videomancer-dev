@@ -37,6 +37,9 @@ use work.video_stream_pkg.all;
 use work.video_timing_pkg.all;
 
 architecture mosaic of program_top is
+    -- data_in -> data_out latency is 8 clocks, already a multiple of 4 as the
+    -- SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 8;
 
     constant LATENCY : natural := 7;
 

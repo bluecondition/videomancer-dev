@@ -26,3 +26,8 @@ v1 showed only gray because the distance→height slice divided by 1024 while on
 All 6 configs close timing at full clock: HD Analog 74.67 (seed 2), HD HDMI 76.44 (seed 2), HD Dual 76.91 MHz (seed 4); SD ≥ 62. ~3720 LCs (48%), 9 BRAMs. Not HW-tested.
 
 Timing lessons: the S4 mega-stage (y_rel+v_center vs wall top/bot compares, fog adds, shift mux in one stage) was the first critical path — classification became |y_rel| < half in its own stage with fog level precomputed. The second was the 11×5 wet/dry mix multiplier + dry add + clamp in one stage — decomposed into per-bit shifted terms (m frame-constant) summed across two stages.
+
+## v2.0.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 9 -> 12 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 10): HD Fmax 76.31 / 79.83 / 77.91 / 74.52 MHz (analog / HDMI / dual / standalone), max 3,673 LC. Not yet flashed on the new core.

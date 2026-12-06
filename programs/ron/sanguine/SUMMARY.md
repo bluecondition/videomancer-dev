@@ -190,3 +190,8 @@ same precompute discipline (at ~84% LC every new serial cone matters):
   accepts — HD Analog 74.44 (s1), HD HDMI 75.55 (s3), HD Dual 76.68 (s3);
   SD 68-74 vs 27 needed.  ~77.5% LC, 6 EBR.
 - v0.1 HW-approved (movement/colours); v0.4 and v1.0 not yet HW-tested.
+
+## v1.0.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 10 -> 12 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 4): HD Fmax 85.67 / 81.35 / 87.72 / 87.91 MHz (analog / HDMI / dual / standalone), max 5,779 LC. Not yet flashed on the new core.
