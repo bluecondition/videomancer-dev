@@ -3,10 +3,10 @@
 # flat yellow ground, smeared sideways and feathered into per-line streaks.
 
 [program]
-processing_delay_clks = 30
+processing_delay_clks = 32
 program_id = "com.czartroniks.idol"
 program_name = "Idol"
-program_version = "0.6.3"
+program_version = "0.6.4"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

@@ -142,3 +142,8 @@ more the circles vanished.  A black input or K6 = 0 is exactly the clean figure.
 - Fine rings: clamp(28 - |H|) instead of limacon's 24 (no single-row runs at the tops of large rings).
 - The addendum's LC formula (1,440 + LUT + 0.71 FF) predicts 8,102 for circlet but also 8,323 for limacon, which
   built at 6,880: on this chassis it is ~1,440 high.  The real count came from a full-top synth + nextpnr pack.
+
+## v0.3.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 25 -> 28 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 94.80 / 97.12 / 81.26 / 98.79 MHz (analog / HDMI / dual / standalone), max 6,713 LC. Not yet flashed on the new core.

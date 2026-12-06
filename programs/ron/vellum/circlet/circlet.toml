@@ -2,10 +2,10 @@
 # an endless spiralling zoom into one child.  Luma only.  Limacon's engine and circles; see circlet.vhd, circlet.py.
 
 [program]
-processing_delay_clks = 25
+processing_delay_clks = 28
 program_id = "com.czartroniks.circlet"
 program_name = "Circlet"
-program_version = "0.3.0"
+program_version = "0.3.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

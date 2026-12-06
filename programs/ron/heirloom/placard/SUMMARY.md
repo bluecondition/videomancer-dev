@@ -382,3 +382,8 @@ router2 s1-46 (150 of 206 HD HDMI routes failed placement); spare router1 s33 (+
 `.heirloom_work/rb_placard/skew/`. HD Analog router1 s3 (-1.59 / <= -1.10) and HD Dual router1 s11 (-1.59 / <= -1.58)
 chosen for clean HDMI data. A builder rebuild will likely fail placement: re-route per config with
 `.heirloom_work/skew_tools/install.sh placard router1 <seed> <config>` from the screened outputs instead.
+
+## v0.2.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 18 -> 20 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 89.43 / 98.45 / 96.92 / 93.06 MHz (analog / HDMI / dual / standalone), max 7,215 LC. Not yet flashed on the new core.

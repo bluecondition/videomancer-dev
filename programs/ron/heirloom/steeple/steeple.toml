@@ -3,10 +3,10 @@
 # cyan-to-green wash.  See steeple.vhd, steeple.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 18
+processing_delay_clks = 20
 program_id = "com.czartroniks.steeple"
 program_name = "Steeple"
-program_version = "0.2.0"
+program_version = "0.2.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

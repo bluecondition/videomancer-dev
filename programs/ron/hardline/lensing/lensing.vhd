@@ -64,7 +64,13 @@ use work.video_stream_pkg.all;
 use work.lensing_pkg.all;
 
 architecture lensing of program_top is
-    constant C_PROCESSING_DELAY_CLKS : integer := 49;      -- = processing_delay_clks in the TOML
+    -- IO-align pad: 3 register stages after the program's own output so the
+    -- data_in -> data_out latency (49 + 3 = 52 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 52;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
 
     constant C_MID   : unsigned(9 downto 0) := to_unsigned(512, 10);
     constant C_DB    : integer := 14;                 -- X / Y / Shear / Drift detent deadband
@@ -1253,12 +1259,26 @@ begin
         end if;
     end process p_out;
 
-    data_out.y       <= std_logic_vector(o_y);
-    data_out.u       <= std_logic_vector(C_MID);
-    data_out.v       <= std_logic_vector(C_MID);
-    data_out.avid    <= sy(47)(3);
-    data_out.hsync_n <= sy(47)(2);
-    data_out.vsync_n <= sy(47)(1);
-    data_out.field_n <= sy(47)(0);
+    s_io_align_in.y       <= std_logic_vector(o_y);
+    s_io_align_in.u       <= std_logic_vector(C_MID);
+    s_io_align_in.v       <= std_logic_vector(C_MID);
+    s_io_align_in.avid    <= sy(47)(3);
+    s_io_align_in.hsync_n <= sy(47)(2);
+    s_io_align_in.vsync_n <= sy(47)(1);
+    s_io_align_in.field_n <= sy(47)(0);
+
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (49 -> 52).
+    p_io_align_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_io_align_pad(0) <= s_io_align_in;
+            for i in 1 to 2 loop
+                s_io_align_pad(i) <= s_io_align_pad(i - 1);
+            end loop;
+        end if;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(2);
 
 end architecture lensing;

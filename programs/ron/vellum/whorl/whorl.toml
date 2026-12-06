@@ -6,10 +6,10 @@
 # never shows; its luma bends the bands.  See whorl.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 42
+processing_delay_clks = 44
 program_id = "com.czartroniks.whorl"
 program_name = "Whorl"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

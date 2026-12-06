@@ -180,3 +180,8 @@ Design: programs/ron/heirloom/PLAN2.md, section 5. Working files: .heirloom_work
     against 6) and 4-px line steps than the black-input frame.
 - **Frame rate.** Motion is per field: 50 Hz moves 5/6 as fast, 24p / 25p about 2.4x slower.
 - **Osc.** Row 0 uses the previous field's line counter (invisible).
+
+## v0.2.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 18 -> 20 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 80.48 / 78.62 / 78.63 / 85.11 MHz (analog / HDMI / dual / standalone), max 6,804 LC. Not yet flashed on the new core.

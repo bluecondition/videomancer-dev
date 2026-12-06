@@ -127,3 +127,8 @@ v0.1.1 changed only the camera (gain, coverage, vertical slew) and the K5 mantis
   Duotone paper and a sliver where a line meets the left edge; left as is.
 - Thin-line check (hard one-row features >= 24 px that are flat above and below): none at the defaults, P12 0 / 100 %,
   K2 0 / 100 %, any Mode or switch. The 2-px anti-aliased hairlines (K2 0, Wall, the P12 climax) are lines by design.
+
+## v0.1.2: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 27 -> 28 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 86.90 / 91.67 / 82.43 / 84.71 MHz (analog / HDMI / dual / standalone), max 7,149 LC. Not yet flashed on the new core.

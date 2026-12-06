@@ -43,6 +43,13 @@ use work.poincare_pkg.all;
 use work.all;
 
 architecture poincare of program_top is
+    -- IO-align pad: 2 register stages after the program's own output so the
+    -- data_in -> data_out latency (26 + 2 = 28 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 28;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
     constant WF    : integer := 22;          -- fold word width (px / 256)
     constant NST   : integer := 6;           -- fold steps (one stage each)
     constant S     : integer := NST + 2;     -- the sort register's stage (stage 0 = the DDA outputs, 1 = the fold entry)
@@ -1247,12 +1254,26 @@ begin
         end if;
     end process p_out;
 
-    data_out.y       <= std_logic_vector(s_yo);
-    data_out.u       <= std_logic_vector(s_uo);
-    data_out.v       <= std_logic_vector(s_vo);
-    data_out.hsync_n <= y_q(0);
-    data_out.vsync_n <= y_q(1);
-    data_out.field_n <= y_q(2);
-    data_out.avid    <= dav(C_LAT);
+    s_io_align_in.y       <= std_logic_vector(s_yo);
+    s_io_align_in.u       <= std_logic_vector(s_uo);
+    s_io_align_in.v       <= std_logic_vector(s_vo);
+    s_io_align_in.hsync_n <= y_q(0);
+    s_io_align_in.vsync_n <= y_q(1);
+    s_io_align_in.field_n <= y_q(2);
+    s_io_align_in.avid    <= dav(C_LAT);
+
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (26 -> 28).
+    p_io_align_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_io_align_pad(0) <= s_io_align_in;
+            for i in 1 to 1 loop
+                s_io_align_pad(i) <= s_io_align_pad(i - 1);
+            end loop;
+        end if;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(1);
 
 end architecture poincare;

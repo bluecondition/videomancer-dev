@@ -159,3 +159,8 @@ Rebuild: `./build_set.sh tenbit gyroid`.
 - Thin-line check (integer model, runs of 1-row lines >= 24 px): 0 at the defaults, at P12 0 / 100 % in all eight
   Modes and with each switch flipped; 2 runs (<= 42 px) with Osc at P12 0 %, a band sliver where the two
   networks meet with the gap closed.
+
+## v0.1.2: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 42 -> 44 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 83.06 / 87.91 / 83.37 / 85.14 MHz (analog / HDMI / dual / standalone), max 6,984 LC. Not yet flashed on the new core.

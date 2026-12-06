@@ -5,8 +5,9 @@
 # image steps diagonally across the wall; tone goes through a metal palette.
 
 [program]
+processing_delay_clks = 40
 program_id = "com.bluecondition.lamella"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 program_name = "Lamella"
 author = "bluecondition"

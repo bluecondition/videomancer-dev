@@ -123,3 +123,8 @@ the playing animation.
   edges at large Pitch x Frames) the edge is sharper or softer than one pixel.
 - Camera luma is not pipeline-aligned (the box sits a few pixels left of the pixel it bends).
 - SD: at the minimum Pitch a Fine slit is one real pixel wide (dim after the [1 2 1] filter).
+
+## v0.2.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 39 -> 40 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 87.48 / 83.53 / 84.81 / 85.21 MHz (analog / HDMI / dual / standalone), max 6,907 LC. Not yet flashed on the new core.

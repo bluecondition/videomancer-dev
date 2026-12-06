@@ -7,10 +7,10 @@
 # See placard.vhd, placard.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 18
+processing_delay_clks = 20
 program_id = "com.czartroniks.placard"
 program_name = "Placard"
-program_version = "0.2.2"
+program_version = "0.2.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

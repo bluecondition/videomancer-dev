@@ -53,6 +53,13 @@ use work.core_pkg.all;
 use work.video_stream_pkg.all;
 
 architecture turpentine of program_top is
+    -- IO-align pad: 3 register stages after the program's own output so the
+    -- data_in -> data_out latency (9 + 3 = 12 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 12;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
 
     constant C_LATENCY : integer := 9;
 
@@ -1100,12 +1107,26 @@ begin
         end if;
     end process p_sync;
 
-    data_out.y       <= std_logic_vector(m3_y);
-    data_out.u       <= std_logic_vector(m3_u);
-    data_out.v       <= std_logic_vector(m3_v);
-    data_out.avid    <= s_avid_sr(C_LATENCY - 1);
-    data_out.hsync_n <= s_hsync_n_sr(C_LATENCY - 1);
-    data_out.vsync_n <= s_vsync_n_sr(C_LATENCY - 1);
-    data_out.field_n <= s_field_n_sr(C_LATENCY - 1);
+    s_io_align_in.y       <= std_logic_vector(m3_y);
+    s_io_align_in.u       <= std_logic_vector(m3_u);
+    s_io_align_in.v       <= std_logic_vector(m3_v);
+    s_io_align_in.avid    <= s_avid_sr(C_LATENCY - 1);
+    s_io_align_in.hsync_n <= s_hsync_n_sr(C_LATENCY - 1);
+    s_io_align_in.vsync_n <= s_vsync_n_sr(C_LATENCY - 1);
+    s_io_align_in.field_n <= s_field_n_sr(C_LATENCY - 1);
+
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (9 -> 12).
+    p_io_align_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_io_align_pad(0) <= s_io_align_in;
+            for i in 1 to 2 loop
+                s_io_align_pad(i) <= s_io_align_pad(i - 1);
+            end loop;
+        end if;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(2);
 
 end architecture turpentine;

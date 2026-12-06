@@ -131,3 +131,8 @@ through in-between colours (cyan to blue to magenta, yellow to olive to black).
 - **SD.** Centre 4:3 only: loses the outer crescent edge and the whole right arc fall. Line-doubled fields.
   Camera smoothing 2x broader horizontally, 4.4x vertically (720p 1.5x).
 - **Frame rate.** Motion is per field: 50 Hz moves 5/6 as fast, 24p / 25p about 2.4x slower.
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 17 -> 20 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 91.72 / 81.10 / 82.91 / 88.70 MHz (analog / HDMI / dual / standalone), max 6,742 LC. Not yet flashed on the new core.

@@ -208,3 +208,8 @@ Ron dialled the look in on hardware (v0.1.2), captured with `./capture_preset.sh
 K1 Bands 847, K2 Curtains 858, K3 Lean 791, K4 Tint 473, K5 Peaks 468, P12 Storm 340 (K6 Picture and S7-S11
 unchanged). The vmprog was repacked from the v0.1.2 bitstreams (only the settings block differs, 198 bytes), so
 timing, seeds and LC are as in v0.1.2. Presets are unchanged.
+
+## v0.1.4: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 18 -> 20 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 84.48 / 83.89 / 84.23 / 78.71 MHz (analog / HDMI / dual / standalone), max 6,971 LC. Not yet flashed on the new core.

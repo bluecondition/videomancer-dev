@@ -182,3 +182,8 @@ top of K6; picture programs keep their logic. The K6 default is now 100 % (initi
   SD Dual 75.41. 7,498 .. 7,522 / 7,680 LC (97.9 %, +32 over v0.1.1), 21 / 32 EBR. vmprog:
   out/rev_b/ron/kinetic/wallpaper.vmprog (v0.1.2). Not flashed. If a rebuild misses on HD Dual, try another
   seed (router1 SEED=2) before changing logic.
+
+## v0.1.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 35 -> 36 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 77.68 / 79.83 / 80.57 / 77.81 MHz (analog / HDMI / dual / standalone), max 7,471 LC. Not yet flashed on the new core.

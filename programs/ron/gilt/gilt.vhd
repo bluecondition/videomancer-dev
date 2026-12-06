@@ -60,6 +60,9 @@ use work.core_pkg.all;
 use work.video_stream_pkg.all;
 
 architecture gilt of program_top is
+    -- data_in -> data_out latency is 16 clocks, already a multiple of 4 as the
+    -- SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 16;
 
     constant C_LATENCY : integer := 16;
     -- extra paint delay so the sharp paint lines up with the texture

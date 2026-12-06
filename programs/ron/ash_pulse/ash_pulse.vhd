@@ -44,6 +44,13 @@ use work.core_pkg.all;
 use work.vm_nodes_pkg.all;
 
 architecture ash_pulse of program_top is
+    -- IO-align pad: 1 register stage after the program's own output so the
+    -- data_in -> data_out latency (11 + 1 = 12 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 12;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 0) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
   signal s_vin_out              : t_vm_stream;
   signal s_vin_y                : unsigned(10 - 1 downto 0);
   signal s_vin_u                : unsigned(10 - 1 downto 0);
@@ -158,5 +165,16 @@ begin
 
   -- vout (Video Out)
   u_vout : entity work.vm_video_out
-    port map (clk => clk, i_stream => s_fringe_out, o_data => data_out);
+    port map (clk => clk, i_stream => s_fringe_out, o_data => s_io_align_in);
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (11 -> 12).
+    p_io_align_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_io_align_pad(0) <= s_io_align_in;
+        end if;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(0);
+
 end architecture ash_pulse;

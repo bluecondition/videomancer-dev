@@ -128,3 +128,8 @@ After any RTL change, re-screen.
     - drive multiply split over 2 stages;
     - smear split into a level loop and a colour stage.
     The two extra picture stages were absorbed with KD 7→5, so latency stays 22.
+
+## v0.3.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 23 -> 24 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 95.90 / 97.31 / 85.16 / 93.34 MHz (analog / HDMI / dual / standalone), max 7,070 LC. Not yet flashed on the new core.

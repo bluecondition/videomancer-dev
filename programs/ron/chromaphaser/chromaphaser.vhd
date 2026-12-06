@@ -75,6 +75,9 @@ use work.core_pkg.all;
 use work.all;
 
 architecture chromaphaser of program_top is
+    -- data_in -> data_out latency is 4 clocks, already a multiple of 4 as the
+    -- SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 4;
 
     constant C_K        : integer := 16;
     constant C_Y_BLACK  : unsigned(9 downto 0) := to_unsigned(64, 10);

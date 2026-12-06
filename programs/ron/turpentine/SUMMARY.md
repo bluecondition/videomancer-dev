@@ -112,3 +112,8 @@ Sim-verified, NOT yet HW-tested.
   the displayed Fmax is the pre-route estimate. Re-verify manually.
 - Editing the TOML *during* a build packages the stale config; and
   `program_config.bin` is only regenerated when absent.
+
+## v0.3.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 9 -> 12 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 77.14 / 79.59 / 77.64 / 80.66 MHz (analog / HDMI / dual / standalone), max 4,814 LC. Not yet flashed on the new core.

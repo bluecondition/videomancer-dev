@@ -138,3 +138,8 @@ Presets: Iris Wall (defaults), Portholes, Shutter Snap, Radial Bloom, Lens Wall,
 - Fit history: the first RTL (per-pixel state pipeline, per-pixel squarer for the housing, three colour
   multiplies) packed to 7,394 LC standalone (about 8,800 with the core); see notes.md for the cuts that brought it
   to 5,711 standalone / 7,203 built.
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 27 -> 28 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 77.53 / 77.33 / 75.17 / 81.29 MHz (analog / HDMI / dual / standalone), max 7,132 LC. Not yet flashed on the new core.

@@ -27,3 +27,8 @@ Processing program. Per pixel it computes `du = U-512`, `dv = V-512`, then a sat
 - Chroma Gate
 - Warm Mids
 - Inverse Punch
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 21 -> 24 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 80.80 / 84.53 / 79.76 / 78.32 MHz (analog / HDMI / dual / standalone), max 4,933 LC. Not yet flashed on the new core.

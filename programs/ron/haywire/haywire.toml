@@ -7,9 +7,10 @@
 # (jitter, snaking, hum bar, torn bands, sync loss).
 
 [program]
+processing_delay_clks = 24
 program_id = "com.ron.haywire"
 program_name = "Haywire"
-program_version = "0.3.0"
+program_version = "0.3.1"
 abi_version = ">=1.0,<2.0"
 author = "ron"
 license = "GPL-3.0"

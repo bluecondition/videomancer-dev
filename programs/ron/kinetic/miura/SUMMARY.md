@@ -152,3 +152,8 @@ and pale facets and rows folding in a drifting pattern.
 - Spread is frozen at 0.085 cycle per row (K5 = Colour, per the wave-2 rules).
 - Same picture at SD / 720p / 1080p (virtual 1080-line coordinates); SD shows the centre 4:3, so fewer facet
   columns; interlaced SD rows are at most ~2.7 field lines at the thinnest (12 virtual lines).
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 25 -> 28 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 90.59 / 86.45 / 88.14 / 81.32 MHz (analog / HDMI / dual / standalone), max 6,764 LC. Not yet flashed on the new core.

@@ -143,3 +143,8 @@ half-octave box anti-aliasing widths); the source field from Kinetic riley via H
   Grey picture fades to a dark grey glow rather than mid-grey.
 - Output scaling 11/16 in one step (white 768), as Blaze.
 - Fit: the first RTL packed to 8,699 LC (113 %); see notes.md in the work dir for the five rounds of cuts.
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 42 -> 44 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 82.18 / 81.06 / 80.05 / 80.80 MHz (analog / HDMI / dual / standalone), max 6,972 LC. Not yet flashed on the new core.

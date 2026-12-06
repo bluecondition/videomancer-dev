@@ -225,3 +225,8 @@ Ron (2026-11-15): the camera effect at K6 = 100 % 25 % stronger; K6 default 100 
 - **Look check** (bear, 720p60 / 4, K6 1023, glide bypassed in scratch copies): `.heirloom_work/rb_argyle/k6b/k6b_cmp.png`,
   the same picture with the rings bent further round the bear; no wrap.
 - **Build:** router1; HD Analog s1 86.53, SD Analog s1 89.13, HD HDMI s1 85.55, SD HDMI s1 84.78, HD Dual s1 92.74, SD Dual s1 87.59 MHz; worst HD 85.55 MHz; 7190-7199 / 7680 LC; all seed 1. vmprog: out/rev_b/ron/heirloom/argyle.vmprog.
+
+## v0.6.4: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 27 -> 28 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 89.76 / 90.33 / 85.31 / 87.72 MHz (analog / HDMI / dual / standalone), max 7,144 LC. Not yet flashed on the new core.

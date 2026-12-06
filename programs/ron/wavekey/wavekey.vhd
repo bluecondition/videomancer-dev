@@ -53,6 +53,9 @@ use work.core_pkg.all;
 use work.vm_nodes_pkg.all;
 
 architecture wavekey of program_top is
+    -- data_in -> data_out latency is 12 clocks, already a multiple of 4 as the
+    -- SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 12;
   signal s_vin_out              : t_vm_stream;
   signal s_vin_y                : unsigned(10 - 1 downto 0);
   signal s_vin_u                : unsigned(10 - 1 downto 0);

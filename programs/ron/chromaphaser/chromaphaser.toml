@@ -1,6 +1,7 @@
 [program]
+processing_delay_clks = 4
 program_id = "com.bluecondition.chromaphaser"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 program_name = "Chroma Phaser"
 author = "bluecondition"

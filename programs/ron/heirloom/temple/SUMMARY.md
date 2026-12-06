@@ -350,3 +350,8 @@ Backups of v0.2.0 (vhd, toml, py, vmprog): `.heirloom_work/rb_temple/temple_v020
   - The replaced s1 bitstreams are in `.heirloom_work/rb_temple/skew/`. The v0.2.0 screen moved to `skew_v020/`.
   - The shipped HD HDMI and HD Dual are thus **non-1 seeds** (router2 s38, router1 s7).
   - **A full builder rebuild re-routes seed 1.** Afterwards re-install with `.heirloom_work/skew_tools/install.sh temple router1 7 hd_dual` and `... temple router2 38` (same netlist), or re-screen if the RTL changed.
+
+## v0.3.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 17 -> 20 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 91.75 / 94.05 / 91.69 / 92.76 MHz (analog / HDMI / dual / standalone), max 7,145 LC. Not yet flashed on the new core.

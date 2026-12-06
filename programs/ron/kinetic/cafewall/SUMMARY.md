@@ -206,3 +206,8 @@ router1 s9 (-0.92 / <= -0.74, 91.95 MHz)**. HD Dual router1 s1 had data <= +0.67
 configs r1 s1. Spare: HD HDMI router2 s20 (+1.31 / <= -1.27, 84.94 MHz),
 .heirloom_work/rb_cafewall/skew/cafewall_v013_spare_hd_hdmi_router2_s20.vmprog. Replaced bins kept in
 .heirloom_work/rb_cafewall/skew/. Shipped vmprog: out/rev_b/ron/kinetic/cafewall.vmprog (v0.1.3). Not flashed.
+
+## v0.1.4: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 22 -> 24 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 94.31 / 93.52 / 97.06 / 88.19 MHz (analog / HDMI / dual / standalone), max 6,135 LC. Not yet flashed on the new core.

@@ -64,6 +64,13 @@ use work.argyle_pkg.all;
 use work.all;
 
 architecture argyle of program_top is
+    -- IO-align pad: 1 register stage after the program's own output so the
+    -- data_in -> data_out latency (27 + 1 = 28 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 28;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 0) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
     constant C_LAT : integer := 27;   -- matches processing_delay_clks
 
     -- phases carry extra top bits for the diamond index: 2 bits over the 2-cell period (8 columns),
@@ -1141,12 +1148,23 @@ begin
         end if;
     end process p_pix;
 
-    data_out.y       <= std_logic_vector(s_y24);
-    data_out.u       <= std_logic_vector(s_u24);
-    data_out.v       <= std_logic_vector(s_v24);
-    data_out.hsync_n <= s_hsync_sr(C_LAT - 1);
-    data_out.vsync_n <= s_vsync_sr(C_LAT - 1);
-    data_out.field_n <= s_field_sr(C_LAT - 1);
-    data_out.avid    <= s_gav_sr(C_LAT - 1);
+    s_io_align_in.y       <= std_logic_vector(s_y24);
+    s_io_align_in.u       <= std_logic_vector(s_u24);
+    s_io_align_in.v       <= std_logic_vector(s_v24);
+    s_io_align_in.hsync_n <= s_hsync_sr(C_LAT - 1);
+    s_io_align_in.vsync_n <= s_vsync_sr(C_LAT - 1);
+    s_io_align_in.field_n <= s_field_sr(C_LAT - 1);
+    s_io_align_in.avid    <= s_gav_sr(C_LAT - 1);
+
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (27 -> 28).
+    p_io_align_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_io_align_pad(0) <= s_io_align_in;
+        end if;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(0);
 
 end architecture argyle;

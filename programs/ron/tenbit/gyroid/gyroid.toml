@@ -3,10 +3,10 @@
 # slope light; the slice drifts through the crystal.  The camera raises the fill.  See gyroid.vhd, gyroid.py, SUMMARY.
 
 [program]
-processing_delay_clks = 42
+processing_delay_clks = 44
 program_id = "com.czartroniks.gyroid"
 program_name = "Gyroid"
-program_version = "0.1.1"
+program_version = "0.1.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

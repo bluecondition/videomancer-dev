@@ -31,3 +31,8 @@ Noise · Bars. Output avid/syncs pass through delayed, like every normal program
   (program-side fixes possible: own avid, per-line U/V repair). No markers while bars
   show = the input timing is clean and the problem is on the output side.
 - Bars only with Stripes/Checker/Noise = content-triggered (signal integrity).
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 2 -> 4 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 115.90 / 119.10 / 97.02 / 76.44 MHz (analog / HDMI / dual / standalone), max 1,883 LC. Not yet flashed on the new core.

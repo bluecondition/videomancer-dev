@@ -167,3 +167,8 @@ Vellum cassini. No wave engine, palettes or chroma paths.
 - The engine needs about 6,800 - 7,400 clocks per vblank: fine on every real timing (NTSC has about 17,800 after
   the zone delay).
 - Moving sharp edges are the HD HDMI bar trigger; the [1 2 1] + 13/16 conditioning is built in.
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 26 -> 28 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 89.57 / 93.74 / 83.28 / 77.94 MHz (analog / HDMI / dual / standalone), max 6,655 LC. Not yet flashed on the new core.

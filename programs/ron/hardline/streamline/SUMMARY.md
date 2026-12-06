@@ -162,3 +162,8 @@ capture sits 4 columns right of the model: the generated avid):
   engine does, so the streamline psi = 0 hugs the disc in every mode.
 - Over budget: 7,178 .. 7,197 LC against ~7,100 (94 %); timing closed on all six with router1 seed 1
   (the tightest, HD Dual, at 77.8 MHz).
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 49 -> 52 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 85.19 / 82.15 / 82.43 / 82.03 MHz (analog / HDMI / dual / standalone), max 7,151 LC. Not yet flashed on the new core.

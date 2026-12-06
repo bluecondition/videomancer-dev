@@ -110,3 +110,8 @@ delay, and copy-only pipeline registers were cut.
   - The history has no seams or stale columns where it wraps.
   - The Speed range feels right.
   - Strobing at slow speed with Exposure at 0.
+
+## v1.0.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 9 -> 12 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 95.94 / 92.40 / 94.30 / 91.87 MHz (analog / HDMI / dual / standalone), max 6,697 LC. Not yet flashed on the new core.

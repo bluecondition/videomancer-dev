@@ -168,3 +168,8 @@ v0.2.0, router1, 2026-12-05 (`.heirloom_work/vid/build_queue.sh motley` with NEX
 - SD: the centre 1440 virtual px at the correct aspect (outermost channels cut); camera bends half as steep
   horizontally (~27 px late), 16-px cells, 31-line onset; NTSC shows up to 163 px of a one-step-deeper ramp ink at
   K6 100 %. 720p = 1080p (camera cells 12 virtual px instead of 8). 1080i fields each draw the whole picture.
+
+## v0.2.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 31 -> 32 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 77.50 / 79.10 / 78.84 / 80.85 MHz (analog / HDMI / dual / standalone), max 6,847 LC. Not yet flashed on the new core.

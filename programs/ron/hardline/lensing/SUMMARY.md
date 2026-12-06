@@ -146,3 +146,8 @@ sits 4 columns right of the model: the generated avid):
 - Duty changes grow each band from its left edge (no per-pixel centring): cells shift slightly as they grow.
 - A one-width (shared) AA version was built first (v3, 7,204 .. 7,221 LC): it smeared the edges where the
   ring crosses the axes; v0.1.0 has the per-family widths.
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 49 -> 52 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 83.89 / 84.48 / 83.24 / 90.42 MHz (analog / HDMI / dual / standalone), max 7,075 LC. Not yet flashed on the new core.

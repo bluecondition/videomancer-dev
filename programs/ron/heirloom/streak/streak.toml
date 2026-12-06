@@ -6,10 +6,10 @@
 # See streak.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 42
+processing_delay_clks = 44
 program_id = "com.czartroniks.streak"
 program_name = "Streak"
-program_version = "0.6.2"
+program_version = "0.6.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

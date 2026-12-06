@@ -302,3 +302,8 @@ restored; the diag copy stays in `.heirloom_work/rb_idol/diag/idol_diag/`).
 ## K6 top +25 % and default 100 % (2026-11-15)
 
 Ron: K6 now loads at 100 % (initial_value 1023) so the full camera effect shows on load. This is a picture-type program (K6 sets how strongly the camera image itself shows), so its camera range is unchanged (the +25 % top boost went only to bend / element programs). The vmprog was repacked from the same bitstreams (only the settings block differs).
+
+## v0.6.4: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 30 -> 32 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 87.91 / 79.80 / 83.98 / 86.69 MHz (analog / HDMI / dual / standalone), max 7,318 LC. Not yet flashed on the new core.

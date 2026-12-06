@@ -168,3 +168,8 @@ Nothing re-randomises per field: hashed elements hold, scroll or roll.
 - **Interlace.** field_n is ignored: 1080i and 480i are line-doubled, with no comb.
 - **Frame rate.** Motion is per field: 5/6 as fast at 50 Hz, slower at 24p / 25p.
 - **Colour.** Hues authored in the hardware convention; not yet checked on hardware.
+
+## v0.2.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 23 -> 24 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 89.20 / 77.87 / 80.17 / 78.77 MHz (analog / HDMI / dual / standalone), max 6,498 LC. Not yet flashed on the new core.

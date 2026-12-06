@@ -4,10 +4,10 @@
 # rings, green and cyan junctions, big/small cores alternating.  See argyle.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 27
+processing_delay_clks = 28
 program_id = "com.czartroniks.argyle"
 program_name = "Argyle"
-program_version = "0.6.3"
+program_version = "0.6.4"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

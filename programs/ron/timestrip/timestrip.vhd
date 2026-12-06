@@ -69,6 +69,13 @@ use work.video_stream_pkg.all;
 use work.video_timing_pkg.all;
 
 architecture timestrip of program_top is
+    -- IO-align pad: 3 register stages after the program's own output so the
+    -- data_in -> data_out latency (9 + 3 = 12 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 12;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
 
     constant C_PIPE : natural := 8;      -- sync / live taps pipe(0..7); output latency 9
     constant C_LOOK : natural := 9;      -- read DDA lookahead = 18 read stages - 9
@@ -1072,13 +1079,13 @@ begin
         end if;
     end process p_pipe;
 
-    data_out.y       <= s_io.y;
-    data_out.u       <= s_io.u;
-    data_out.v       <= s_io.v;
-    data_out.hsync_n <= s_io.hsync_n;
-    data_out.vsync_n <= s_io.vsync_n;
-    data_out.avid    <= s_io.avid;
-    data_out.field_n <= s_io.field_n;
+    s_io_align_in.y       <= s_io.y;
+    s_io_align_in.u       <= s_io.u;
+    s_io_align_in.v       <= s_io.v;
+    s_io_align_in.hsync_n <= s_io.hsync_n;
+    s_io_align_in.vsync_n <= s_io.vsync_n;
+    s_io_align_in.avid    <= s_io.avid;
+    s_io_align_in.field_n <= s_io.field_n;
 
     --------------------------------------------------------------------------
     -- Canvas: 8 arrays, each one registered read + one write statement.
@@ -1420,5 +1427,19 @@ begin
             end case;
         end if;
     end process p_rmw;
+
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (9 -> 12).
+    p_io_align_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_io_align_pad(0) <= s_io_align_in;
+            for i in 1 to 2 loop
+                s_io_align_pad(i) <= s_io_align_pad(i - 1);
+            end loop;
+        end if;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(2);
 
 end architecture timestrip;

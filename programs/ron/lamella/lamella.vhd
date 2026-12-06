@@ -49,6 +49,9 @@ use work.video_stream_pkg.all;
 use work.video_timing_pkg.all;
 
 architecture lamella of program_top is
+    -- data_in -> data_out latency is 40 clocks, already a multiple of 4 as the
+    -- SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 40;
     constant C_LAT  : natural := 40;        -- 38 pixel stages + 2 pad
     constant C_SYNC : natural := C_LAT - 1; -- sync taps sy(0 .. C_SYNC-1)
 

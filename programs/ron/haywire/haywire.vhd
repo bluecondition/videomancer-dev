@@ -88,6 +88,13 @@ use work.video_timing_pkg.all;
 use work.video_stream_pkg.all;
 
 architecture haywire of program_top is
+    -- IO-align pad: 1 register stage after the program's own output so the
+    -- data_in -> data_out latency (23 + 1 = 24 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 24;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 0) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
 
     constant C_BLK    : unsigned(9 downto 0) := to_unsigned(64, 10);
     constant C_MID    : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -1663,12 +1670,23 @@ begin
         end if;
     end process p_out;
 
-    data_out.y       <= std_logic_vector(out_y);
-    data_out.u       <= std_logic_vector(out_u);
-    data_out.v       <= std_logic_vector(out_v);
-    data_out.avid    <= out_s(3);
-    data_out.hsync_n <= out_s(2);
-    data_out.vsync_n <= out_s(1);
-    data_out.field_n <= out_s(0);
+    s_io_align_in.y       <= std_logic_vector(out_y);
+    s_io_align_in.u       <= std_logic_vector(out_u);
+    s_io_align_in.v       <= std_logic_vector(out_v);
+    s_io_align_in.avid    <= out_s(3);
+    s_io_align_in.hsync_n <= out_s(2);
+    s_io_align_in.vsync_n <= out_s(1);
+    s_io_align_in.field_n <= out_s(0);
+
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (23 -> 24).
+    p_io_align_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_io_align_pad(0) <= s_io_align_in;
+        end if;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(0);
 
 end architecture haywire;

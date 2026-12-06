@@ -326,3 +326,8 @@ render: `.heirloom_work/rb_streak/k6b/k6b_cmp.png`.
 **Build:** router1, seed 1 on all six; HD Analog 82.27, HD HDMI 82.36, HD Dual 81.96 MHz (worst HD 81.96); SD 81.32 /
 79.67 / 82.27 MHz; 7508-7542 / 7680 LC (98.2 %), 23/32 EBR. Preview `out/rev_b/ron/_diag/streak_diag_v0.6.2.vmprog`.
 NOT flashed.
+
+## v0.6.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 42 -> 44 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 79.20 / 82.13 / 85.36 / 85.01 MHz (analog / HDMI / dual / standalone), max 7,445 LC. Not yet flashed on the new core.

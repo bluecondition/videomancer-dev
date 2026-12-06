@@ -68,3 +68,8 @@ P-Frame Drift, Melt, Torn Slices, DCT Garbage, Color Bleed, Meltdown. These are 
 - **v1.0 (2026-05):** a smear/tear/persist/crush stack over the raster, never flashed. It failed HD timing (68.8 MHz), its variable-delay lines read the address being written at default settings, and it pulled blanking into the picture.
 - **v2.0 (2026-10-10):** complete rework as a codec-meltdown renderer. Not flashed.
 - **SHELVED by Ron on 2026-10-10:** not headed for release. The source and `out/rev_b/ron/slipframe.vmprog` (v2.0.0) are left in place; nothing committed.
+
+## v2.0.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 17 -> 20 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 101.49 / 98.28 / 93.34 / 91.22 MHz (analog / HDMI / dual / standalone), max 4,277 LC. Not yet flashed on the new core.

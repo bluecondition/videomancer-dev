@@ -311,3 +311,8 @@ simulator is correct, so every render showed the intended picture; only the hard
   HD Dual seed-1 data margins were too small (<= -0.31 and <= -0.47), so both were re-seeded too: HD Analog ->
   **router1 s9 (-1.58 / <= -0.85, 81.98 MHz)**, the only screened seed with data <= -0.6; HD Dual -> **router1 s8
   (-1.43 / <= -1.10, 82.52 MHz)**. Shipped worst HD 81.98 MHz. Not flashed.
+
+## v0.6.4: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 21 -> 24 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 87.75 / 79.99 / 87.43 / 88.76 MHz (analog / HDMI / dual / standalone), max 7,360 LC. Not yet flashed on the new core.

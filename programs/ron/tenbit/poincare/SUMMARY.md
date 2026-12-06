@@ -156,3 +156,8 @@ morph, travel 40 %), Deep Travel (big radius, morph, travel 100 %), Rhombi Rings
   9-tap boxes.
 - **Glide.** The knob glide moved into the microcode. Its deadband is asymmetric (-4 / +3 counts), so a knob can
   rest up to 4 counts from its reading.
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 26 -> 28 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 81.10 / 79.35 / 77.47 / 80.06 MHz (analog / HDMI / dual / standalone), max 7,071 LC. Not yet flashed on the new core.

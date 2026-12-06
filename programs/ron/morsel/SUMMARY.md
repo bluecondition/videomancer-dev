@@ -325,3 +325,8 @@ flashing on stills and moving video at several Scales, with an interlaced SD
 source, and at P12 100%; Density now chips the WHITE areas; S7 Size; S10
 Cracks (threshold and depth may want tuning); the darker Bake; a clean picture
 edge (blanking gate). Then capture presets from the hardware.
+
+## v0.2.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 23 -> 24 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 83.08 / 85.31 / 79.21 / 86.45 MHz (analog / HDMI / dual / standalone), max 5,622 LC. Not yet flashed on the new core.

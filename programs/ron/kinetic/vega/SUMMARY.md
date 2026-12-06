@@ -199,3 +199,8 @@ Ron: K6 now loads at 100 % (initial_value 1023, set with the version bump), and 
   selfie almost uniformly full), so on a mid-key camera most cells sit at the cap; the knob's middle keeps the calmer
   looks.
 - Build (2026-11-15, `.kinetic_work/tools/k6build.sh kinetic vega`): **router1, every config on seed 1**. Post-route Fmax HD Analog 89.73, SD Analog 89.65, HD HDMI 82.58, SD HDMI 86.71, HD Dual 83.93, SD Dual 87.97 MHz (worst HD 82.58); 7,381 / 7,680 LC (96.1 %). Not flashed.
+
+## v0.1.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 33 -> 36 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 80.41 / 85.82 / 78.43 / 80.21 MHz (analog / HDMI / dual / standalone), max 7,350 LC. Not yet flashed on the new core.

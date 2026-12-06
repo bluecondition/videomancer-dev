@@ -2,10 +2,10 @@
 # folded into a labyrinth, drawn with one-pixel anti-aliasing, colour running along it.  See hilbert.vhd, hilbert.py.
 
 [program]
-processing_delay_clks = 27
+processing_delay_clks = 28
 program_id = "com.czartroniks.hilbert"
 program_name = "Hilbert"
-program_version = "0.1.1"
+program_version = "0.1.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

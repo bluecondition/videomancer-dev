@@ -173,3 +173,8 @@ The orchestrator set the K6 default to 100 % (1023) and bumped the version; this
   HD Analog 90.94, HD HDMI 93.55, HD Dual 91.45, SD Analog 85.34, SD HDMI 84.85, SD Dual 96.29 MHz (worst HD
   90.94). 7,214 LC at most (93.9 %), 23 / 32 block RAMs. vmprog: out/rev_b/ron/kinetic/metamorph.vmprog. Not
   flashed.
+
+## v0.1.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 42 -> 44 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 89.03 / 97.01 / 86.92 / 91.34 MHz (analog / HDMI / dual / standalone), max 7,148 LC. Not yet flashed on the new core.

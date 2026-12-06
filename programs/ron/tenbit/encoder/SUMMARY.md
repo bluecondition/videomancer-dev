@@ -196,3 +196,8 @@ At the defaults (Barcode, P12 60 %):
     give up to 46 px and K2 at 100 % gives 45 px.
   - These are the flat tops of rings under ~2 px wide (anti-aliased arcs), not drawn rows. Watch for them on
     hardware.
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 62 -> 64 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 86.21 / 84.13 / 79.90 / 85.73 MHz (analog / HDMI / dual / standalone), max 7,096 LC. Not yet flashed on the new core.

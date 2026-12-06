@@ -82,3 +82,8 @@ v0.1.0, 2026-10-16, builder default router2, all six on seed 1:
 
 23/32 EBR. HD Dual is the tight one (2.3 MHz over Fmin); if a rebuild misses
 there, measure the seed spread first.
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 40 clocks, already a multiple of 4: `processing_delay_clks` and `C_PROCESSING_DELAY_CLKS` declared (the stock LZX SDK requires them); no logic change.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 97.48 / 100.34 / 105.24 / 83.89 MHz (analog / HDMI / dual / standalone), max 6,830 LC. Not yet flashed on the new core.

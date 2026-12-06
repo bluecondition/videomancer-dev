@@ -72,3 +72,8 @@ seeds: for TOML-only edits, repack. Screening work: `/home/ron/gilt_v3_work/skew
 73% LC, 7 / 32 EBR. Backups: `versions/gilt_v3.{0.0,1.0,1.1}.{vhd,vmprog}`. Router stalls
 on seed 1 move between configs from build to build (v3.0 SD HDMI, v3.1 HD HDMI, v3.1.1
 HD Analog): it's router2 noise, not a timing deficit.
+
+## v3.1.3: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 16 clocks, already a multiple of 4: `processing_delay_clks` and `C_PROCESSING_DELAY_CLKS` declared (the stock LZX SDK requires them); no logic change.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 99.40 / 102.77 / 97.65 / 100.07 MHz (analog / HDMI / dual / standalone), max 5,456 LC. Not yet flashed on the new core.

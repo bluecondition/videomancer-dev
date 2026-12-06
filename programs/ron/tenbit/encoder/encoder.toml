@@ -5,10 +5,10 @@
 # and SUMMARY.md.
 
 [program]
-processing_delay_clks = 62
+processing_delay_clks = 64
 program_id = "com.czartroniks.encoder"
 program_name = "Encoder"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
