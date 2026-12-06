@@ -1,0 +1,125 @@
+# prism_diag: DIAGNOSTIC copy of prism v1.1.2 (programs/ron/prism) for an
+# on-device A/B. S9 (Smooth in v1.1.2) = Clean: Off is the v1.1.2 detector,
+# On is the filter-then-quantise detector with sub-pixel trail starts. K3 is
+# the Clean filter strength (4 zones) and stays the min-run in Off.
+# Merge into prism only after Ron approves it on hardware.
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.prism_diag"
+program_version = "1.2.0"
+abi_version = ">=1.0,<2.0"
+program_name = "Prism Diag"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Edges", "Color"]
+program_type = "processing"
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+description = "DIAG Prism. S9 Clean: On = smoothed tone, sub-pixel trail starts; Off = v1.1.2. K3 = softness (On) / noise (Off)."
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Col/Fade"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 0
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Band W"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 325
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Edge Thr"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Soft/Noise"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 8
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Poster"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Contrast"
+control_mode = "linear"
+display_min_value = 100
+display_max_value = 900
+initial_value = 209
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Scheme"
+value_labels = ["Rainbow", "Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Violet"]
+initial_value_label = "Rainbow"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Video Key"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Key Pos"
+value_labels = ["Under", "Over"]
+initial_value_label = "Under"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Clean"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Curve En"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Reverse"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# Init: the initial values above. A factory preset lets firmware 1.0.1 and
+# 1.0.2 start a new user preset (long press on Init).
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 8
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 209
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 325
