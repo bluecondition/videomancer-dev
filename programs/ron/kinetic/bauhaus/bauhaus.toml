@@ -3,10 +3,10 @@
 # See bauhaus.vhd, bauhaus.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 42
+processing_delay_clks = 44
 program_id = "com.czartroniks.bauhaus"
 program_name = "Bauhaus"
-program_version = "0.2.1"
+program_version = "0.2.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -183,3 +183,7 @@ linear_potentiometer_12 = 200
 
 [[preset]]
 name = "Init"
+
+[firmware]
+# stock LZX flow: the first seed that builds all 8 configs with HD timing met (2026-12-05 seed hunt)
+seed = 2

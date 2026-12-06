@@ -343,3 +343,8 @@ s163 (+1.66 / <= -0.57, 81.13 MHz)**, the closest to v0.2.0's clean s21. Spare: 
 like hexbloom's clean placement) at `.heirloom_work/rb_bauhaus/skew/bauhaus_v021_spare_hd_hdmi_router1_s114.vmprog`. HD
 Analog / HD Dual stay on the builder's seed 1. Bins of s1 / s114 / s163 in `.heirloom_work/rb_bauhaus/skew/keep/`; a full
 builder rebuild re-routes seed 1, so re-install with `.heirloom_work/skew_tools/install.sh bauhaus router1 163`.
+
+## v0.2.2: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 42 -> 44 clocks: 2 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 2): HD Fmax 82.92 / 81.41 / 76.82 / 77.43 MHz (analog / HDMI / dual / standalone), max 7,290 LC. Not yet flashed on the new core.

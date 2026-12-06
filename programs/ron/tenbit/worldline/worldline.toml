@@ -4,10 +4,10 @@
 # worldline.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 15
+processing_delay_clks = 16
 program_id = "com.czartroniks.worldline"
 program_name = "Worldline"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -158,3 +158,7 @@ name = "Channel"
 rotary_potentiometer_1 = 960
 rotary_potentiometer_2 = 560
 toggle_switch_7 = 1
+
+[firmware]
+# stock LZX flow: the first seed that builds all 8 configs with HD timing met (2026-12-05 seed hunt)
+seed = 5

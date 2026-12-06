@@ -148,3 +148,8 @@ was corrected on 11-29 (no RTL change) and sheet / strip / camera were re-render
 - K5 under String staggers the emitters' start times (String has no medium parameter).
 - Output conditioning: [1 2 1] / 4 on Y, U, V and the luma scale (folded into the palette, white 777).
 - Presets are hand-written placeholders (not captured on hardware).
+
+## v0.1.1: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 15 -> 16 clocks: 1 IO-align pad stage after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together; nothing else changed.
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 5): HD Fmax 80.19 / 76.28 / 76.01 / 74.81 MHz (analog / HDMI / dual / standalone), max 6,970 LC. Not yet flashed on the new core.
