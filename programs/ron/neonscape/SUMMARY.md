@@ -180,3 +180,9 @@ and the program is purely generative.
   second divide, a 24-bit crowding accumulator and the glow entry in the colour table.
 - Tools: `.neonscape_work/sim.sh <tag> [--video IMG] [tester options]` (one render), `stat2.sh <dir> <tag>`
   (standalone size), `undriven.py <file.vhd>` (signals that lost their driver).
+
+## v0.3.2: stock LZX SDK rebuild (2026-12-05)
+
+- Latency 33 -> 36 clocks: 3 IO-align pad stages after the program's own output, so `processing_delay_clks` is a multiple of 4 as the stock LZX SDK requires. Video and syncs are delayed together.
+- The architecture's process blocks are in a new order (`.sdk_switch_work/abc/perm_neonscape`, order p02 = 3 2 8 6 7 1 4 0 5): yosys abc9 crashed (`count_id` assert) on 5 of 8 configs with the original order on the stock SDK, even without the pad. Order doesn't change behaviour; it is the November neonbeach fix (CLAUDE.md, abc9 cell-order luck).
+- Built with the stock LZX flow (SDK c995135, router1, all 8 configs, seed 1): HD Fmax 75.48 / 86.09 / 81.65 / 81.50 MHz (analog / HDMI / dual / standalone), max 7,240 LC. Not yet flashed on the new core.

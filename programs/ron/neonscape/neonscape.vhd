@@ -64,6 +64,13 @@ use work.neonscape_pkg.all;
 use work.all;
 
 architecture neonscape of program_top is
+    -- IO-align pad: 3 register stages after the program's own output so the
+    -- data_in -> data_out latency (33 + 3 = 36 clocks) is a multiple of 4,
+    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 36;
+    signal s_io_align_in : t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
+    signal s_io_align_pad : t_io_align_pad;
     constant C_LAT : integer := 33;   -- = processing_delay_clks
 
     constant C_DEF_K3  : integer := 512;      -- fill
@@ -415,273 +422,6 @@ architecture neonscape of program_top is
 begin
 
     ---------------------------------------------------------------------------
-    -- ROMs and the ID line store (one write statement; registered reads, re-registered in fabric)
-    ---------------------------------------------------------------------------
-    p_rom : process(clk)
-    begin
-        if rising_edge(clk) then
-            lr_q   <= C_NS_LROM(to_integer(lr_a));
-            lr_qf  <= lr_q;
-            pal_q  <= C_NS_PAL(to_integer(pal_a));
-            pal_qf <= pal_q;
-        end if;
-    end process p_rom;
-
-    p_lb : process(clk)
-    begin
-        if rising_edge(clk) then
-            lb_q  <= lb_ram(to_integer(b_px));
-            lb_qf <= lb_q;
-            if lb_we = '1' then lb_ram(to_integer(lb_wa)) <= lb_wd; end if;
-        end if;
-    end process p_lb;
-
-    w_x0 <= to_signed(-1440, 14) when s_xs = 4 else to_signed(-1920, 14);
-
-    ---------------------------------------------------------------------------
-    -- [A] TIMING AND VIRTUAL COORDINATES + [B] CONTROLS + the per-field sequencer
-    ---------------------------------------------------------------------------
-    p_ctrl : process(clk)
-        variable v_s  : signed(10 downto 0);
-        variable v_m  : unsigned(9 downto 0);
-        variable v_k  : unsigned(9 downto 0);
-        variable v_p4 : unsigned(3 downto 0);
-    begin
-        if rising_edge(clk) then
-            -- [A] timing ID -> steps (decoded free-running)
-            s_tid <= registers_in(8)(3 downto 0);
-            s_ys  <= f_vstep_y(s_tid);
-            s_xsr <= f_vstep_x(s_tid);
-
-            -- [A] vblank zone: no avid for 1024 clocks
-            if data_in.avid = '1' then
-                s_idle <= (others => '0');
-            elsif s_idle /= 1023 then
-                s_idle <= s_idle + 1;
-            end if;
-            if s_idle = 1023 then s_zone <= '1'; else s_zone <= '0'; end if;
-            s_zone_d <= s_zone;
-            s_zgo <= s_zone and not s_zone_d;
-            if s_zone = '0' then
-                s_zc <= (others => '0');
-            elsif s_zc /= 2047 then
-                s_zc <= s_zc + 1;
-            end if;
-
-            -- [A] width: source avid pixels per line, max over the field
-            s_avq <= data_in.avid;
-            if data_in.avid = '1' then
-                s_hcnt <= s_hcnt + 1;
-            elsif s_avq = '1' then
-                if s_hcnt > s_wmax then s_wmax <= s_hcnt; end if;
-                s_hcnt <= (others => '0');
-            end if;
-
-            -- [B] speed: bipolar with a +-8 deadband
-            s_k4 <= unsigned(registers_in(3));
-            v_s := signed(resize(s_k4, 11)) - 512;
-            s_vneg <= v_s(10);
-            if v_s > -9 and v_s < 9 then
-                v_m := (others => '0');
-            elsif v_s(10) = '1' then
-                v_m := unsigned(not v_s(9 downto 0)) - 7;
-            else
-                v_m := unsigned(v_s(9 downto 0)) - 8;
-            end if;
-            s_vm <= v_m(8 downto 0);
-
-            -- [A][B] per-field latches
-            if s_zgo = '1' then
-                s_w <= s_wmax; s_wmax <= (others => '0');
-                s_shoff <= registers_in(6)(0);
-                case to_integer(unsigned(s_tid)) is                    -- wire thickness in rows x px: 2, 4 or 8
-                    when 0 | 8              => s_ws <= "11";
-                    when 4 | 5 | 6 | 12 | 14 => s_ws <= "10";
-                    when others             => s_ws <= "01";
-                end case;
-                s_sharp <= registers_in(6)(1);
-                s_pan   <= registers_in(6)(2);
-                s_lake  <= registers_in(6)(3);
-                s_src   <= registers_in(6)(4);
-                s_xs    <= s_xsr;
-                s_land  <= f_zone8(unsigned(registers_in(0)), s_land);
-                s_sky   <= f_zone8(unsigned(registers_in(1)), s_sky);
-                s_pal   <= f_zone8(unsigned(registers_in(4)), s_pal);
-                -- wire thickness: 3 x 2 at 1080p, 2 x 2 at 720p, 3 x 1 at 1080i, 1 x 1 at SD
-                if s_xsr = 2 then s_th2 <= '1'; s_th3 <= '1';
-                elsif s_xsr = 3 then s_th2 <= '1'; s_th3 <= '0';
-                else s_th2 <= '0'; s_th3 <= '0'; end if;
-                if s_ys <= 384 then s_tv2 <= '1'; else s_tv2 <= '0'; end if;
-            end if;
-            g_wm1 <= s_w - 1;
-
-            -- scene tables (free-running decode of the latched zones)
-            c_efar <= '0'; c_ecity <= '0'; c_enear <= '0'; c_epalm <= '0'; c_eroad <= '0'; c_tun <= '0';
-            case to_integer(s_land) is
-                when 0      =>                                                       -- Open
-                when 1      =>  c_efar <= '1';                                       -- Hills
-                when 2      =>  c_efar <= '1'; c_enear <= '1';                       -- Ranges
-                when 3      =>  c_ecity <= '1';                                      -- Metro
-                when 4      =>  c_ecity <= '1'; c_enear <= '1';                      -- Valley
-                when 5      =>  c_enear <= '1'; c_epalm <= '1'; c_eroad <= '1';      -- Palms
-                when 6      =>  c_ecity <= '1'; c_epalm <= '1'; c_eroad <= '1';      -- Strip
-                when others =>  c_tun <= '1'; c_eroad <= '1';                        -- Tunnel
-            end case;
-            c_esun <= '0'; c_emoon <= '0'; c_estar <= '0'; c_ecl1 <= '0'; c_ecl2 <= '0'; c_ebird <= '0'; c_erain <= '0';
-            case to_integer(s_sky) is
-                when 0      => c_esun <= '1';                                                   -- Sun
-                when 1      => c_esun <= '1'; c_ecl1 <= '1';                                    -- Sun Clouds
-                when 2      => c_esun <= '1'; c_ebird <= '1';                                   -- Sun Birds
-                when 3      => c_esun <= '1'; c_estar <= '1'; c_ecl1 <= '1'; c_ebird <= '1';    -- Dusk
-                when 4      => c_emoon <= '1'; c_estar <= '1';                                  -- Moon
-                when 5      => c_emoon <= '1'; c_estar <= '1'; c_ecl1 <= '1'; c_ecl2 <= '1';    -- Moon Clouds
-                when 6      => c_emoon <= '1'; c_ecl1 <= '1'; c_ecl2 <= '1'; c_erain <= '1';    -- Storm
-                when others => c_estar <= '1'; c_ebird <= '1';                                  -- Stars
-            end case;
-            if c_emoon = '1' then
-                c_sunc <= to_unsigned(330, 9); c_sx <= to_signed(380, 12);
-            else
-                c_sunc <= to_unsigned(144, 9); c_sx <= to_signed(0, 12);
-            end if;
-
-            -- [B] shared glide (1/8 of the gap per field, +-2 deadband): fill, camera, horizon
-            if s_zgo = '1' then
-                z_gp <= "00"; z_gc <= "00"; z_grun <= '1';
-            elsif z_grun = '1' then
-                case z_gp is
-                    when "00" =>
-                        case to_integer(z_gc) is
-                            when 0      => s_gm <= s_gp; s_gr <= unsigned(registers_in(2));
-                            when 1      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
-                            when others => s_gm <= s_g3; s_gr <= unsigned(registers_in(7));
-                        end case;
-                        z_gp <= "11";
-                    when "11" =>
-                        s_gd <= signed(resize(s_gr & "000", 15)) - signed(resize(s_gm, 15));
-                        z_gp <= "01";
-                    when "01" =>
-                        if s_gd > 16 or s_gd < -16 then
-                            s_gd <= shift_right(s_gd, 3);
-                        else
-                            s_gd <= (others => '0');
-                        end if;
-                        z_gp <= "10";
-                    when others =>
-                        case to_integer(z_gc) is
-                            when 0      => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 1      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when others => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                        end case;
-                        z_gp <= "00";
-                        if z_gc = 2 then z_grun <= '0'; end if;
-                        z_gc <= z_gc + 1;
-                end case;
-            end if;
-
-            -- [C] per-field constants, one small step per state
-            if s_zone = '1' then
-                case to_integer(s_zc) is
-                    when 40 =>
-                        c_t <= c_t + 1;
-                        if s_pan = '0' then                 -- Drive: flight
-                            if s_vneg = '1' then c_zph <= c_zph - resize(s_vm(8 downto 1), 17);
-                            else c_zph <= c_zph + resize(s_vm(8 downto 1), 17); end if;
-                        end if;
-                    -- Pan: lateral travel.  Drive holds both at zero, so the road, the gap in the palms and the
-                    -- valley in the range sit on the centre line whatever Pan did before
-                    when 41 =>
-                        if s_pan = '0' then c_pan <= (others => '0');
-                        elsif s_vneg = '1' then c_pan <= c_pan - resize(s_vm, 22);
-                        else c_pan <= c_pan + resize(s_vm, 22); end if;
-                    when 42 =>
-                        if s_pan = '0' then c_uph <= (others => '0');
-                        elsif s_vneg = '1' then c_uph <= c_uph - shift_left(resize(s_vm, 29), 9);
-                        else c_uph <= c_uph + shift_left(resize(s_vm, 29), 9); end if;
-                    when 43 =>                              -- horizon: 270 + k / 2 + k / 32 rows
-                        c_hz <= to_unsigned(270, 11) + resize(s_g3(12 downto 4), 11) + resize(s_g3(12 downto 8), 11);
-                    when 44 =>
-                        c_bot <= to_unsigned(1080, 11) - c_hz;
-                    when 45 =>                              -- the car sits 40 rows off the bottom, bobbing a row
-                        if c_t(3) = '1' then c_cart <= signed(resize(c_bot, 12)) - 232;
-                        else c_cart <= signed(resize(c_bot, 12)) - 233; end if;
-                    when 46 =>
-                        c_fp <= resize(s_gp, 14);
-                        c_cgn <= s_g6(12 downto 9);
-                    when 47 =>                              -- layer scrolls (half units): far .. near, palms fastest
-                        c_sf <= c_pan(21 downto 8);
-                        c_sc <= c_pan(20 downto 7);
-                        c_sn <= c_pan(19 downto 6);
-                        c_sb <= c_pan(18 downto 5);
-                    when 48 =>                              -- clouds and birds drift on their own
-                        c_sa1 <= resize(c_pan(21 downto 9), 14) + c_t(13 downto 0);
-                        c_sab <= resize(c_pan(21 downto 9), 14) + (c_t(11 downto 0) & "00");
-                    when 49 =>
-                        c_sa2 <= c_sa1 + ('0' & c_t(13 downto 1)) + 3000;
-                        v_p4 := c_t(6 downto 3);            -- palm sway: a triangle, +-7
-                        if c_t(7) = '1' then v_p4 := not v_p4; end if;
-                        c_swm <= v_p4(3 downto 1);
-                        c_swn <= c_t(8);
-                    when others => null;
-                end case;
-            end if;
-
-            -- [A] sync delay, generated-avid and start-pulse shift registers
-            s_hsync_sr(0) <= data_in.hsync_n; s_vsync_sr(0) <= data_in.vsync_n;
-            s_gav_sr(0) <= g_avid;
-            for i in 1 to C_LAT - 1 loop
-                s_hsync_sr(i) <= s_hsync_sr(i - 1); s_vsync_sr(i) <= s_vsync_sr(i - 1);
-                s_gav_sr(i) <= s_gav_sr(i - 1);
-            end loop;
-            s_field_q <= data_in.field_n;
-            s_st <= g_start & s_st(1 to 15);
-        end if;
-    end process p_ctrl;
-
-    ---------------------------------------------------------------------------
-    -- [A] Generated avid (parity-locked start 3/4 clocks after the source's avid rise, field-latched width)
-    ---------------------------------------------------------------------------
-    p_gavid : process(clk)
-    begin
-        if rising_edge(clk) then
-            g_hsq <= data_in.hsync_n;
-            g_hsr <= g_hsq and not data_in.hsync_n;
-            g_avq <= data_in.avid;
-            g_avr <= data_in.avid and not g_avq;
-
-            if g_hsr = '1' then
-                g_ph  <= '0';
-                g_arm <= '1';
-            else
-                g_ph <= not g_ph;
-            end if;
-            g_rsr <= g_rsr(1 downto 0) & '0';
-            if g_avr = '1' and g_arm = '1' then
-                g_arm    <= '0';
-                g_rsr(0) <= '1';
-                g_sel    <= g_ph xor g_par;
-                if g_ph = '1' then
-                    if g_pc /= 15 then g_pc <= g_pc + 1; end if;
-                else
-                    if g_pc /= 0 then g_pc <= g_pc - 1; end if;
-                end if;
-            end if;
-            if g_pc = 15 then g_par <= '1';
-            elsif g_pc = 0 then g_par <= '0'; end if;
-
-            if g_start = '1' then
-                g_avid <= '1';
-                g_cnt  <= (others => '0');
-            elsif g_avid = '1' then
-                g_cnt <= g_cnt + 1;
-                if g_cnt = g_wm1 or g_hsr = '1' then
-                    g_avid <= '0';
-                end if;
-            end if;
-        end if;
-    end process p_gavid;
-    g_start <= '1' when (g_sel = '0' and g_rsr(1) = '1') or (g_sel = '1' and g_rsr(2) = '1') else '0';
-
-    ---------------------------------------------------------------------------
     -- [C] LINE ENGINE: kicked when a line's last pixel has left stage 1 (and once in the zone for line 0),
     -- computes the NEXT line's constants in 52 clocks of horizontal blanking: two 22-step divides, ten table
     -- reads, shifts and compares.  The l_* constants are written at state 32 or later, after the previous
@@ -963,67 +703,126 @@ begin
     end process p_line;
 
     ---------------------------------------------------------------------------
-    -- [D] SOURCE: camera luma (or the Osc lattice), a one-pole smoother along the line, the K6 gain
+    -- [A] Generated avid (parity-locked start 3/4 clocks after the source's avid rise, field-latched width)
     ---------------------------------------------------------------------------
-    p_src : process(clk)
-        variable v_l : unsigned(5 downto 0);
-        variable v_o : unsigned(7 downto 0);
-        variable v_e : signed(10 downto 0);
-        variable v_p : unsigned(9 downto 0);
+    p_gavid : process(clk)
     begin
         if rising_edge(clk) then
-            v_l := unsigned(data_in.y(9 downto 4));
-            if s_src = '1' then
-                v_o := resize(f_tri7(unsigned(b_x(9 downto 2)) + c_t(7 downto 0)), 8) + resize(l_oy, 8);
-                s_cin <= v_o(7 downto 2);
-            elsif v_l > 4 then
-                s_cin <= v_l - 4;
+            g_hsq <= data_in.hsync_n;
+            g_hsr <= g_hsq and not data_in.hsync_n;
+            g_avq <= data_in.avid;
+            g_avr <= data_in.avid and not g_avq;
+
+            if g_hsr = '1' then
+                g_ph  <= '0';
+                g_arm <= '1';
             else
-                s_cin <= (others => '0');
+                g_ph <= not g_ph;
             end if;
-            if s_avq = '1' then
-                v_e := signed(resize(s_cin & "0000", 11)) - signed(resize(s_cf, 11));
-                v_e := signed(resize(s_cf, 11)) + shift_right(v_e, 3);
-                s_cf <= unsigned(v_e(9 downto 0));
+            g_rsr <= g_rsr(1 downto 0) & '0';
+            if g_avr = '1' and g_arm = '1' then
+                g_arm    <= '0';
+                g_rsr(0) <= '1';
+                g_sel    <= g_ph xor g_par;
+                if g_ph = '1' then
+                    if g_pc /= 15 then g_pc <= g_pc + 1; end if;
+                else
+                    if g_pc /= 0 then g_pc <= g_pc - 1; end if;
+                end if;
             end if;
-            v_p := (others => '0');
-            if c_cgn(0) = '1' then v_p := v_p + resize(s_cf(9 downto 4), 10); end if;
-            if c_cgn(1) = '1' then v_p := v_p + resize(s_cf(9 downto 4) & '0', 10); end if;
-            if c_cgn(2) = '1' then v_p := v_p + resize(s_cf(9 downto 4) & "00", 10); end if;
-            if c_cgn(3) = '1' then v_p := v_p + resize(s_cf(9 downto 4) & "000", 10); end if;
-            s_cg <= v_p(9 downto 4);
+            if g_pc = 15 then g_par <= '1';
+            elsif g_pc = 0 then g_par <= '0'; end if;
+
+            if g_start = '1' then
+                g_avid <= '1';
+                g_cnt  <= (others => '0');
+            elsif g_avid = '1' then
+                g_cnt <= g_cnt + 1;
+                if g_cnt = g_wm1 or g_hsr = '1' then
+                    g_avid <= '0';
+                end if;
+            end if;
         end if;
-    end process p_src;
+    end process p_gavid;
+    g_start <= '1' when (g_sel = '0' and g_rsr(1) = '1') or (g_sel = '1' and g_rsr(2) = '1') else '0';
 
     ---------------------------------------------------------------------------
-    -- [C] BEAM COUNTERS: each layer's world x (half units), loaded so that its results reach stage 14
+    -- [F] OUTPUT CONDITIONING: chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent running 8-sums (resynced to
+    -- neutral in blanking), luma [1 2 1]/4 at the chroma's group delay (+ 2 px for the glow), luma 13/16 toward black, blanking gate.
     ---------------------------------------------------------------------------
-    p_beam : process(clk)
+    p_out : process(clk)
+        variable v_sc : unsigned(13 downto 0);
+        variable v_dl : unsigned(9 downto 0);
+        variable v_y  : unsigned(11 downto 0);
+        variable v_iu, v_iv, v_iy : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            if g_start = '1'  then b_xn <= n_xn0; else b_xn <= b_xn + s_xs; end if;      -- stage 1
-            if s_st(9) = '1'  then b_xf <= n_xf0; else b_xf <= b_xf + s_xs; end if;      -- stage 10
-            if s_st(10) = '1' then
-                b_xc <= n_xc0; b_xa <= n_xa0; b_xb <= n_xb0; b_x <= n_x0;                -- stage 11
+            -- the avid of the stage-24 pixel; neutral outside it
+            if s_gav_sr(22) = '1' then
+                v_iy := s24_y; v_iu := s24_u; v_iv := s24_v;
             else
-                b_xc <= b_xc + s_xs; b_xa <= b_xa + s_xs; b_xb <= b_xb + s_xs;
-                b_x <= b_x + signed(resize(s_xs, 13));
+                v_iy := to_unsigned(64, 10); v_iu := to_unsigned(512, 10); v_iv := to_unsigned(512, 10);
             end if;
-            if s_st(11) = '1' then b_xr <= n_xr0; else b_xr <= b_xr + s_xs; end if;      -- stage 12
-            if s_st(12) = '1' then                                                       -- stage 13
-                b_u <= n_u0; b_px <= (others => '0');
+            s_hist <= s_hist(6 downto 0) & s_gav_sr(22);
+            -- cr_qf = the input 8 pixels back (written at t, read at t + 6 into cr_q, fabric register at t + 7)
+            cr_ram(to_integer(cr_wp)) <= std_logic_vector(v_iu(9 downto 2)) & std_logic_vector(v_iv(9 downto 2));
+            cr_q  <= cr_ram(to_integer(cr_rp));
+            cr_qf <= cr_q;
+            cr_wp <= cr_wp + 1; cr_rp <= cr_rp + 1;
+            if s_hist = "00000000" and s_gav_sr(22) = '0' then
+                s_bu <= to_unsigned(4100, 13); s_bv2 <= to_unsigned(4100, 13);
             else
-                b_u <= b_u + resize(l_dup, 29); b_px <= b_px + 1;
+                s_bu  <= s_bu + v_iu - (unsigned(cr_qf(15 downto 8)) & "00");
+                s_bv2 <= s_bv2 + v_iv - (unsigned(cr_qf(7 downto 0)) & "00");
             end if;
-            -- a lane's share of its cell (Q16): down to the centre column, up again after it
-            s_xn12 <= b_x(12);
-            if s_st(12) = '1' then
-                if s_xs = 4 then b_w <= e_m(28 downto 5); else b_w <= e_m(27 downto 4); end if;
-            elsif s_xn12 = '1' then b_w <= b_w - resize(e_mo(19 downto 4), 24);
-            else b_w <= b_w + resize(e_mo(19 downto 4), 24); end if;
-            if s_st(16) = '1' then b_pa <= n_pa0; else b_pa <= b_pa + s_xs; end if;      -- stage 17
+            s_bud <= s_bu; s_bvd <= s_bv2;
+            -- luma taps y(n - 5), y(n - 6), y(n - 7): the chroma's group delay plus the glow's 2 px.
+            -- s_yd(5) = the input 5 pixels back (written at t, read at t + 3 into yr_q, fabric register at t + 4)
+            yr_ram(to_integer(cr_wp)) <= "000000" & std_logic_vector(v_iy);
+            yr_q  <= yr_ram(to_integer(yr_rp));
+            yr_rp <= yr_rp + 1;
+            s_yd(5) <= unsigned(yr_q(9 downto 0));
+            for i in 6 to 7 loop s_yd(i) <= s_yd(i - 1); end loop;
+            o1_ya <= resize(s_yd(5), 12) + resize(s_yd(7), 12) + 2;
+            o1_yb <= s_yd(6);
+            v_sc := resize(s_bu, 14) + s_bud;  o2_u <= v_sc(13 downto 4);
+            v_sc := resize(s_bv2, 14) + s_bvd; o2_v <= v_sc(13 downto 4);
+            v_y := o1_ya + shift_left(resize(o1_yb, 12), 1);
+            o2_y <= v_y(11 downto 2);
+            -- luma 13/16 toward black
+            if o2_y > 64 then v_dl := o2_y - 64; else v_dl := (others => '0'); end if;
+            o3_y <= o2_y - shift_right(v_dl, 3) - shift_right(v_dl, 4);
+            o3_u <= o2_u; o3_v <= o2_v;
+            -- blanking gate
+            if s_gav_sr(C_LAT - 2) = '1' then
+                o4_y <= o3_y; o4_u <= o3_u; o4_v <= o3_v;
+            else
+                o4_y <= to_unsigned(64, 10); o4_u <= to_unsigned(512, 10); o4_v <= to_unsigned(512, 10);
+            end if;
         end if;
-    end process p_beam;
+    end process p_out;
+
+    s_io_align_in.y       <= std_logic_vector(o4_y);
+    s_io_align_in.u       <= std_logic_vector(o4_u);
+    s_io_align_in.v       <= std_logic_vector(o4_v);
+    s_io_align_in.hsync_n <= s_hsync_sr(C_LAT - 1);
+    s_io_align_in.vsync_n <= s_vsync_sr(C_LAT - 1);
+    s_io_align_in.field_n <= s_field_q;
+    s_io_align_in.avid    <= s_gav_sr(C_LAT - 1);
+
+    -- IO-align pad: video and syncs delayed together, so only the total
+    -- latency changes (33 -> 36).
+    p_io_align_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_io_align_pad(0) <= s_io_align_in;
+            for i in 1 to 2 loop
+                s_io_align_pad(i) <= s_io_align_pad(i - 1);
+            end loop;
+        end if;
+    end process p_io_align_pad;
+
+    data_out <= s_io_align_pad(2);
 
     ---------------------------------------------------------------------------
     -- [C] PIXEL PATH, stages 2 .. 14: one block per object, each ending in a few bits at stage 14
@@ -1541,67 +1340,289 @@ begin
     end process p_mix;
 
     ---------------------------------------------------------------------------
-    -- [F] OUTPUT CONDITIONING: chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent running 8-sums (resynced to
-    -- neutral in blanking), luma [1 2 1]/4 at the chroma's group delay (+ 2 px for the glow), luma 13/16 toward black, blanking gate.
+    -- [A] TIMING AND VIRTUAL COORDINATES + [B] CONTROLS + the per-field sequencer
     ---------------------------------------------------------------------------
-    p_out : process(clk)
-        variable v_sc : unsigned(13 downto 0);
-        variable v_dl : unsigned(9 downto 0);
-        variable v_y  : unsigned(11 downto 0);
-        variable v_iu, v_iv, v_iy : unsigned(9 downto 0);
+    p_ctrl : process(clk)
+        variable v_s  : signed(10 downto 0);
+        variable v_m  : unsigned(9 downto 0);
+        variable v_k  : unsigned(9 downto 0);
+        variable v_p4 : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
-            -- the avid of the stage-24 pixel; neutral outside it
-            if s_gav_sr(22) = '1' then
-                v_iy := s24_y; v_iu := s24_u; v_iv := s24_v;
-            else
-                v_iy := to_unsigned(64, 10); v_iu := to_unsigned(512, 10); v_iv := to_unsigned(512, 10);
-            end if;
-            s_hist <= s_hist(6 downto 0) & s_gav_sr(22);
-            -- cr_qf = the input 8 pixels back (written at t, read at t + 6 into cr_q, fabric register at t + 7)
-            cr_ram(to_integer(cr_wp)) <= std_logic_vector(v_iu(9 downto 2)) & std_logic_vector(v_iv(9 downto 2));
-            cr_q  <= cr_ram(to_integer(cr_rp));
-            cr_qf <= cr_q;
-            cr_wp <= cr_wp + 1; cr_rp <= cr_rp + 1;
-            if s_hist = "00000000" and s_gav_sr(22) = '0' then
-                s_bu <= to_unsigned(4100, 13); s_bv2 <= to_unsigned(4100, 13);
-            else
-                s_bu  <= s_bu + v_iu - (unsigned(cr_qf(15 downto 8)) & "00");
-                s_bv2 <= s_bv2 + v_iv - (unsigned(cr_qf(7 downto 0)) & "00");
-            end if;
-            s_bud <= s_bu; s_bvd <= s_bv2;
-            -- luma taps y(n - 5), y(n - 6), y(n - 7): the chroma's group delay plus the glow's 2 px.
-            -- s_yd(5) = the input 5 pixels back (written at t, read at t + 3 into yr_q, fabric register at t + 4)
-            yr_ram(to_integer(cr_wp)) <= "000000" & std_logic_vector(v_iy);
-            yr_q  <= yr_ram(to_integer(yr_rp));
-            yr_rp <= yr_rp + 1;
-            s_yd(5) <= unsigned(yr_q(9 downto 0));
-            for i in 6 to 7 loop s_yd(i) <= s_yd(i - 1); end loop;
-            o1_ya <= resize(s_yd(5), 12) + resize(s_yd(7), 12) + 2;
-            o1_yb <= s_yd(6);
-            v_sc := resize(s_bu, 14) + s_bud;  o2_u <= v_sc(13 downto 4);
-            v_sc := resize(s_bv2, 14) + s_bvd; o2_v <= v_sc(13 downto 4);
-            v_y := o1_ya + shift_left(resize(o1_yb, 12), 1);
-            o2_y <= v_y(11 downto 2);
-            -- luma 13/16 toward black
-            if o2_y > 64 then v_dl := o2_y - 64; else v_dl := (others => '0'); end if;
-            o3_y <= o2_y - shift_right(v_dl, 3) - shift_right(v_dl, 4);
-            o3_u <= o2_u; o3_v <= o2_v;
-            -- blanking gate
-            if s_gav_sr(C_LAT - 2) = '1' then
-                o4_y <= o3_y; o4_u <= o3_u; o4_v <= o3_v;
-            else
-                o4_y <= to_unsigned(64, 10); o4_u <= to_unsigned(512, 10); o4_v <= to_unsigned(512, 10);
-            end if;
-        end if;
-    end process p_out;
+            -- [A] timing ID -> steps (decoded free-running)
+            s_tid <= registers_in(8)(3 downto 0);
+            s_ys  <= f_vstep_y(s_tid);
+            s_xsr <= f_vstep_x(s_tid);
 
-    data_out.y       <= std_logic_vector(o4_y);
-    data_out.u       <= std_logic_vector(o4_u);
-    data_out.v       <= std_logic_vector(o4_v);
-    data_out.hsync_n <= s_hsync_sr(C_LAT - 1);
-    data_out.vsync_n <= s_vsync_sr(C_LAT - 1);
-    data_out.field_n <= s_field_q;
-    data_out.avid    <= s_gav_sr(C_LAT - 1);
+            -- [A] vblank zone: no avid for 1024 clocks
+            if data_in.avid = '1' then
+                s_idle <= (others => '0');
+            elsif s_idle /= 1023 then
+                s_idle <= s_idle + 1;
+            end if;
+            if s_idle = 1023 then s_zone <= '1'; else s_zone <= '0'; end if;
+            s_zone_d <= s_zone;
+            s_zgo <= s_zone and not s_zone_d;
+            if s_zone = '0' then
+                s_zc <= (others => '0');
+            elsif s_zc /= 2047 then
+                s_zc <= s_zc + 1;
+            end if;
+
+            -- [A] width: source avid pixels per line, max over the field
+            s_avq <= data_in.avid;
+            if data_in.avid = '1' then
+                s_hcnt <= s_hcnt + 1;
+            elsif s_avq = '1' then
+                if s_hcnt > s_wmax then s_wmax <= s_hcnt; end if;
+                s_hcnt <= (others => '0');
+            end if;
+
+            -- [B] speed: bipolar with a +-8 deadband
+            s_k4 <= unsigned(registers_in(3));
+            v_s := signed(resize(s_k4, 11)) - 512;
+            s_vneg <= v_s(10);
+            if v_s > -9 and v_s < 9 then
+                v_m := (others => '0');
+            elsif v_s(10) = '1' then
+                v_m := unsigned(not v_s(9 downto 0)) - 7;
+            else
+                v_m := unsigned(v_s(9 downto 0)) - 8;
+            end if;
+            s_vm <= v_m(8 downto 0);
+
+            -- [A][B] per-field latches
+            if s_zgo = '1' then
+                s_w <= s_wmax; s_wmax <= (others => '0');
+                s_shoff <= registers_in(6)(0);
+                case to_integer(unsigned(s_tid)) is                    -- wire thickness in rows x px: 2, 4 or 8
+                    when 0 | 8              => s_ws <= "11";
+                    when 4 | 5 | 6 | 12 | 14 => s_ws <= "10";
+                    when others             => s_ws <= "01";
+                end case;
+                s_sharp <= registers_in(6)(1);
+                s_pan   <= registers_in(6)(2);
+                s_lake  <= registers_in(6)(3);
+                s_src   <= registers_in(6)(4);
+                s_xs    <= s_xsr;
+                s_land  <= f_zone8(unsigned(registers_in(0)), s_land);
+                s_sky   <= f_zone8(unsigned(registers_in(1)), s_sky);
+                s_pal   <= f_zone8(unsigned(registers_in(4)), s_pal);
+                -- wire thickness: 3 x 2 at 1080p, 2 x 2 at 720p, 3 x 1 at 1080i, 1 x 1 at SD
+                if s_xsr = 2 then s_th2 <= '1'; s_th3 <= '1';
+                elsif s_xsr = 3 then s_th2 <= '1'; s_th3 <= '0';
+                else s_th2 <= '0'; s_th3 <= '0'; end if;
+                if s_ys <= 384 then s_tv2 <= '1'; else s_tv2 <= '0'; end if;
+            end if;
+            g_wm1 <= s_w - 1;
+
+            -- scene tables (free-running decode of the latched zones)
+            c_efar <= '0'; c_ecity <= '0'; c_enear <= '0'; c_epalm <= '0'; c_eroad <= '0'; c_tun <= '0';
+            case to_integer(s_land) is
+                when 0      =>                                                       -- Open
+                when 1      =>  c_efar <= '1';                                       -- Hills
+                when 2      =>  c_efar <= '1'; c_enear <= '1';                       -- Ranges
+                when 3      =>  c_ecity <= '1';                                      -- Metro
+                when 4      =>  c_ecity <= '1'; c_enear <= '1';                      -- Valley
+                when 5      =>  c_enear <= '1'; c_epalm <= '1'; c_eroad <= '1';      -- Palms
+                when 6      =>  c_ecity <= '1'; c_epalm <= '1'; c_eroad <= '1';      -- Strip
+                when others =>  c_tun <= '1'; c_eroad <= '1';                        -- Tunnel
+            end case;
+            c_esun <= '0'; c_emoon <= '0'; c_estar <= '0'; c_ecl1 <= '0'; c_ecl2 <= '0'; c_ebird <= '0'; c_erain <= '0';
+            case to_integer(s_sky) is
+                when 0      => c_esun <= '1';                                                   -- Sun
+                when 1      => c_esun <= '1'; c_ecl1 <= '1';                                    -- Sun Clouds
+                when 2      => c_esun <= '1'; c_ebird <= '1';                                   -- Sun Birds
+                when 3      => c_esun <= '1'; c_estar <= '1'; c_ecl1 <= '1'; c_ebird <= '1';    -- Dusk
+                when 4      => c_emoon <= '1'; c_estar <= '1';                                  -- Moon
+                when 5      => c_emoon <= '1'; c_estar <= '1'; c_ecl1 <= '1'; c_ecl2 <= '1';    -- Moon Clouds
+                when 6      => c_emoon <= '1'; c_ecl1 <= '1'; c_ecl2 <= '1'; c_erain <= '1';    -- Storm
+                when others => c_estar <= '1'; c_ebird <= '1';                                  -- Stars
+            end case;
+            if c_emoon = '1' then
+                c_sunc <= to_unsigned(330, 9); c_sx <= to_signed(380, 12);
+            else
+                c_sunc <= to_unsigned(144, 9); c_sx <= to_signed(0, 12);
+            end if;
+
+            -- [B] shared glide (1/8 of the gap per field, +-2 deadband): fill, camera, horizon
+            if s_zgo = '1' then
+                z_gp <= "00"; z_gc <= "00"; z_grun <= '1';
+            elsif z_grun = '1' then
+                case z_gp is
+                    when "00" =>
+                        case to_integer(z_gc) is
+                            when 0      => s_gm <= s_gp; s_gr <= unsigned(registers_in(2));
+                            when 1      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when others => s_gm <= s_g3; s_gr <= unsigned(registers_in(7));
+                        end case;
+                        z_gp <= "11";
+                    when "11" =>
+                        s_gd <= signed(resize(s_gr & "000", 15)) - signed(resize(s_gm, 15));
+                        z_gp <= "01";
+                    when "01" =>
+                        if s_gd > 16 or s_gd < -16 then
+                            s_gd <= shift_right(s_gd, 3);
+                        else
+                            s_gd <= (others => '0');
+                        end if;
+                        z_gp <= "10";
+                    when others =>
+                        case to_integer(z_gc) is
+                            when 0      => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 1      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when others => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                        end case;
+                        z_gp <= "00";
+                        if z_gc = 2 then z_grun <= '0'; end if;
+                        z_gc <= z_gc + 1;
+                end case;
+            end if;
+
+            -- [C] per-field constants, one small step per state
+            if s_zone = '1' then
+                case to_integer(s_zc) is
+                    when 40 =>
+                        c_t <= c_t + 1;
+                        if s_pan = '0' then                 -- Drive: flight
+                            if s_vneg = '1' then c_zph <= c_zph - resize(s_vm(8 downto 1), 17);
+                            else c_zph <= c_zph + resize(s_vm(8 downto 1), 17); end if;
+                        end if;
+                    -- Pan: lateral travel.  Drive holds both at zero, so the road, the gap in the palms and the
+                    -- valley in the range sit on the centre line whatever Pan did before
+                    when 41 =>
+                        if s_pan = '0' then c_pan <= (others => '0');
+                        elsif s_vneg = '1' then c_pan <= c_pan - resize(s_vm, 22);
+                        else c_pan <= c_pan + resize(s_vm, 22); end if;
+                    when 42 =>
+                        if s_pan = '0' then c_uph <= (others => '0');
+                        elsif s_vneg = '1' then c_uph <= c_uph - shift_left(resize(s_vm, 29), 9);
+                        else c_uph <= c_uph + shift_left(resize(s_vm, 29), 9); end if;
+                    when 43 =>                              -- horizon: 270 + k / 2 + k / 32 rows
+                        c_hz <= to_unsigned(270, 11) + resize(s_g3(12 downto 4), 11) + resize(s_g3(12 downto 8), 11);
+                    when 44 =>
+                        c_bot <= to_unsigned(1080, 11) - c_hz;
+                    when 45 =>                              -- the car sits 40 rows off the bottom, bobbing a row
+                        if c_t(3) = '1' then c_cart <= signed(resize(c_bot, 12)) - 232;
+                        else c_cart <= signed(resize(c_bot, 12)) - 233; end if;
+                    when 46 =>
+                        c_fp <= resize(s_gp, 14);
+                        c_cgn <= s_g6(12 downto 9);
+                    when 47 =>                              -- layer scrolls (half units): far .. near, palms fastest
+                        c_sf <= c_pan(21 downto 8);
+                        c_sc <= c_pan(20 downto 7);
+                        c_sn <= c_pan(19 downto 6);
+                        c_sb <= c_pan(18 downto 5);
+                    when 48 =>                              -- clouds and birds drift on their own
+                        c_sa1 <= resize(c_pan(21 downto 9), 14) + c_t(13 downto 0);
+                        c_sab <= resize(c_pan(21 downto 9), 14) + (c_t(11 downto 0) & "00");
+                    when 49 =>
+                        c_sa2 <= c_sa1 + ('0' & c_t(13 downto 1)) + 3000;
+                        v_p4 := c_t(6 downto 3);            -- palm sway: a triangle, +-7
+                        if c_t(7) = '1' then v_p4 := not v_p4; end if;
+                        c_swm <= v_p4(3 downto 1);
+                        c_swn <= c_t(8);
+                    when others => null;
+                end case;
+            end if;
+
+            -- [A] sync delay, generated-avid and start-pulse shift registers
+            s_hsync_sr(0) <= data_in.hsync_n; s_vsync_sr(0) <= data_in.vsync_n;
+            s_gav_sr(0) <= g_avid;
+            for i in 1 to C_LAT - 1 loop
+                s_hsync_sr(i) <= s_hsync_sr(i - 1); s_vsync_sr(i) <= s_vsync_sr(i - 1);
+                s_gav_sr(i) <= s_gav_sr(i - 1);
+            end loop;
+            s_field_q <= data_in.field_n;
+            s_st <= g_start & s_st(1 to 15);
+        end if;
+    end process p_ctrl;
+
+    ---------------------------------------------------------------------------
+    -- [D] SOURCE: camera luma (or the Osc lattice), a one-pole smoother along the line, the K6 gain
+    ---------------------------------------------------------------------------
+    p_src : process(clk)
+        variable v_l : unsigned(5 downto 0);
+        variable v_o : unsigned(7 downto 0);
+        variable v_e : signed(10 downto 0);
+        variable v_p : unsigned(9 downto 0);
+    begin
+        if rising_edge(clk) then
+            v_l := unsigned(data_in.y(9 downto 4));
+            if s_src = '1' then
+                v_o := resize(f_tri7(unsigned(b_x(9 downto 2)) + c_t(7 downto 0)), 8) + resize(l_oy, 8);
+                s_cin <= v_o(7 downto 2);
+            elsif v_l > 4 then
+                s_cin <= v_l - 4;
+            else
+                s_cin <= (others => '0');
+            end if;
+            if s_avq = '1' then
+                v_e := signed(resize(s_cin & "0000", 11)) - signed(resize(s_cf, 11));
+                v_e := signed(resize(s_cf, 11)) + shift_right(v_e, 3);
+                s_cf <= unsigned(v_e(9 downto 0));
+            end if;
+            v_p := (others => '0');
+            if c_cgn(0) = '1' then v_p := v_p + resize(s_cf(9 downto 4), 10); end if;
+            if c_cgn(1) = '1' then v_p := v_p + resize(s_cf(9 downto 4) & '0', 10); end if;
+            if c_cgn(2) = '1' then v_p := v_p + resize(s_cf(9 downto 4) & "00", 10); end if;
+            if c_cgn(3) = '1' then v_p := v_p + resize(s_cf(9 downto 4) & "000", 10); end if;
+            s_cg <= v_p(9 downto 4);
+        end if;
+    end process p_src;
+
+    ---------------------------------------------------------------------------
+    -- ROMs and the ID line store (one write statement; registered reads, re-registered in fabric)
+    ---------------------------------------------------------------------------
+    p_rom : process(clk)
+    begin
+        if rising_edge(clk) then
+            lr_q   <= C_NS_LROM(to_integer(lr_a));
+            lr_qf  <= lr_q;
+            pal_q  <= C_NS_PAL(to_integer(pal_a));
+            pal_qf <= pal_q;
+        end if;
+    end process p_rom;
+
+    p_lb : process(clk)
+    begin
+        if rising_edge(clk) then
+            lb_q  <= lb_ram(to_integer(b_px));
+            lb_qf <= lb_q;
+            if lb_we = '1' then lb_ram(to_integer(lb_wa)) <= lb_wd; end if;
+        end if;
+    end process p_lb;
+
+    w_x0 <= to_signed(-1440, 14) when s_xs = 4 else to_signed(-1920, 14);
+
+    ---------------------------------------------------------------------------
+    -- [C] BEAM COUNTERS: each layer's world x (half units), loaded so that its results reach stage 14
+    ---------------------------------------------------------------------------
+    p_beam : process(clk)
+    begin
+        if rising_edge(clk) then
+            if g_start = '1'  then b_xn <= n_xn0; else b_xn <= b_xn + s_xs; end if;      -- stage 1
+            if s_st(9) = '1'  then b_xf <= n_xf0; else b_xf <= b_xf + s_xs; end if;      -- stage 10
+            if s_st(10) = '1' then
+                b_xc <= n_xc0; b_xa <= n_xa0; b_xb <= n_xb0; b_x <= n_x0;                -- stage 11
+            else
+                b_xc <= b_xc + s_xs; b_xa <= b_xa + s_xs; b_xb <= b_xb + s_xs;
+                b_x <= b_x + signed(resize(s_xs, 13));
+            end if;
+            if s_st(11) = '1' then b_xr <= n_xr0; else b_xr <= b_xr + s_xs; end if;      -- stage 12
+            if s_st(12) = '1' then                                                       -- stage 13
+                b_u <= n_u0; b_px <= (others => '0');
+            else
+                b_u <= b_u + resize(l_dup, 29); b_px <= b_px + 1;
+            end if;
+            -- a lane's share of its cell (Q16): down to the centre column, up again after it
+            s_xn12 <= b_x(12);
+            if s_st(12) = '1' then
+                if s_xs = 4 then b_w <= e_m(28 downto 5); else b_w <= e_m(27 downto 4); end if;
+            elsif s_xn12 = '1' then b_w <= b_w - resize(e_mo(19 downto 4), 24);
+            else b_w <= b_w + resize(e_mo(19 downto 4), 24); end if;
+            if s_st(16) = '1' then b_pa <= n_pa0; else b_pa <= b_pa + s_xs; end if;      -- stage 17
+        end if;
+    end process p_beam;
 
 end architecture neonscape;

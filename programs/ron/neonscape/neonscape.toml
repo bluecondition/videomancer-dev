@@ -2,10 +2,10 @@
 # car, clouds, birds, rain, stars, lake mirror, tunnel.  See neonscape.vhd, neonscape.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 33
+processing_delay_clks = 36
 program_id = "com.czartroniks.neonscape"
 program_name = "Neonscape"
-program_version = "0.3.1"
+program_version = "0.3.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
