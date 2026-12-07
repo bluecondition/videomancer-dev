@@ -599,6 +599,16 @@ Per-pixel classification (hue octant, luma band, palette index) speckles on vide
 ### Filter-then-quantise camera tones (flicker-free cel levels)
 Tone borders flash when a threshold is applied to raw luma: sensor / ADC noise flips every pixel that sits near a threshold, each field. Low-pass FIRST, keep fraction bits, quantise softly. kikuchi (`p_src`): `(Y>>2) − 64` → sum over 8-px cells → × gain (one 11×8 multiply per cell, not per pixel) → vertical one-pole per cell, `state += (new − state)/4` per line (state in a 256×16 cell store, 1 EBR, pipelined read-modify-write) → two horizontal one-poles (1/8 a pixel, 16-bit state) → level = top bits, plus a ramp in quarter steps across the last 1/16 of each level, so a border pixel takes an in-between value that the colour table interpolates. Roughly 200 px are averaged before any decision, so the border sits still. Then draw the outline FROM the quantised signal (range of the sum over 4 px × 3 rows): the ink lands exactly on the tone step and hides what is left. No frame store, no hysteresis, ~200 LC + 1 EBR. Cost: tone shapes are rounded blobs about 16 px wide, so it suits flat tone fields under other geometry; for ink that must keep facial detail, shorten the filters (4-px cells, 1/2 slews) and add the class speck filter above. — **kikuchi** v0.1.0, HW-observed 2026-12-04 (Ron: smooth, no flashing on the borders).
 
+### Sub-pixel level-crossing trail starts (edges that glide, not crawl)
+A scanline effect that restarts at an edge (rainbow trails, run lengths) jumps a whole pixel whenever the edge moves a fraction of one, so a slow or noisy contour crawls. Feed it the filter-then-quantise tone above (16-bit, fraction bits kept) and take the edge as a level CROSSING between pixels x−1 and x.
+- **Where:** n = how far h(x) is past the crossed boundary (`h & levelmask`, or `levelmask − that` when falling), d = |h(x) − h(x−1)|. The crossing sits at x − n/d, so pixel x holds round(4n/d) quarters of the new band: alpha = #{k ∈ 1,3,5,7 : 8n ≥ k·d}. That is three shift-adds and four compares, no divide.
+- **Blend:** the crossing pixel blends prev → new by alpha/4. Latch alpha for the trail: every band boundary of that trail sits at the same sub-pixel phase, so it gets the same blend. prev = the previous pixel's colour, so no second palette read. Quarter blends as (A + B)/2 with A, B ∈ {prev, (prev+cur)/2, cur}.
+- **Read ahead:** read the cell store ahead of the pixel by the horizontal poles' 50 % step delay (5 / 12 / 25 / 52 px for 1/4 … 1/32 poles, plus the address / read pipeline), or every edge lands that far right of the picture.
+- **Slope gate:** gate crossings by slope normalised for the filter strength (`|d| >> (7 − hsh)`), plus a small floor: near-flat crossings are the ones that flicker.
+- **Caps:** near-horizontal contours give no crossings along the line. Add a level change against the row above, kept in runs of 3+ px and thickened over 2 rows, so outlines stay closed.
+
+— **prism** v1.2.0 (S9 Clean), HW-approved as `prism_diag` 2026-12-06 (Ron: "I like this Prism, make it the standard Prism"). About +900 LC and 2 EBR over the Sobel version.
+
 ## Physics, particles & animation
 
 ### Memoryless particles from an age ROM
