@@ -1,0 +1,155 @@
+# Fountain - Acetate #1, concept round 4, 2026-12-06 (v0.1.0).  Mirror-image ribbons of coloured film thrown up
+# from the bottom on true parabolas, crossing into the bell of a fountain: films stack where ribbons cross (Gel over
+# a lavender-to-cream sky, or coloured light on black).  The camera is wind: bright areas blow the ribbons sideways.
+# See fountain.vhd, fountain.py and .acetate_work/rb_fountain/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 28
+program_id = "com.czartroniks.fountain"
+program_name = "Fountain"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Scene"]
+program_type = "processing"
+description = "Mirror-image ribbons of coloured film thrown up on true parabolas, crossing into the bell of a fountain."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# nozzle spacing (Single: one point .. a wide bar; Line: how far apart the two rows start)
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Spread"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 251
+display_float_digits = 0
+suffix_label = "%"
+
+# the range of launch angles: a tight plume .. a wide vault
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Fan"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 563
+display_float_digits = 0
+suffix_label = "%"
+
+# ribbon width 2 .. 48 virtual px (15 at the default)
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Width"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 544
+display_float_digits = 0
+suffix_label = "%"
+
+# Enum knob: the firmware loads the label INDEX at program load (Dusk = 0); the microprogram reads an index for the
+# first 15 fields after load, then holds the set until the knob moves (four zones, ends included).
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Dusk", "Pool", "Fire", "Prism"]
+initial_value_label = "Dusk"
+
+# 0 = steady ribbons; up = droplet trains running out along the paths
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Pulse"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 0
+display_float_digits = 0
+suffix_label = "%"
+
+# wind strength from the picture (0 = the clean fountain)
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Nozzles"
+value_labels = ["Single", "Line"]
+initial_value_label = "Single"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Blend"
+value_labels = ["Gel", "Light"]
+initial_value_label = "Gel"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edge"
+value_labels = ["Clean", "Leaded"]
+initial_value_label = "Clean"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# apex of the steepest jet: 0.20 H (a dribble) .. 1.15 H (towering off the top)
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Pressure"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 721
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Dribble"
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Tower"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Leaded Vault"
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 800
+rotary_potentiometer_4 = 640
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Droplets"
+rotary_potentiometer_4 = 384
+rotary_potentiometer_5 = 600
+
+[[preset]]
+name = "Two Fans"
+rotary_potentiometer_4 = 896
+toggle_switch_8 = 1
+
+[[preset]]
+name = "Night Fountain"
+rotary_potentiometer_4 = 384
+toggle_switch_9 = 1
