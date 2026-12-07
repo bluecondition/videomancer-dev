@@ -1,6 +1,6 @@
 # Prism Diag — cleaner trail edges (A/B copy of Prism v1.1.2)
 
-**Status: v1.2.0 diag, built 8/8 (2026-12-06), NOT flashed. Waiting for Ron's hardware A/B. Merge into prism only after he approves it.**
+**Status: HW-approved and MERGED (2026-12-06).** Ron flashed it the same day: "I like this Prism, make it the standard Prism". It is now `programs/ron/prism` v1.2.0 (commit 8904e61), with byte-identical bitstreams. This copy stays for reference.
 
 ## Why
 Ron, 2026-12-06: "Let's use some of the layer/edges lessons we've learned from Kikuchi and other new programs and try to apply those to clean up the look of Prism. The old version of Prism can be very noisy, and it would be nice to find a way to make cleaner edges so that the rainbows coming off of the left and right edges have a smoother and cleaner look to them."
