@@ -1,0 +1,157 @@
+# Chirp - Tenbit, concept round 6, 2026-12-07 (v0.1.0).  Two black holes merging: the gravitational waves they send
+# out as a two-armed spiral of strain that shakes a grid of space seen in perspective, winding tighter as the orbit
+# shrinks, with the waveform drawn on a scope along the bottom. P12 is the binary's life on a logarithmic clock.
+# See chirp.vhd, chirp.py and .tenbit_work/rb_chirp/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 52
+program_id = "com.czartroniks.chirp"
+program_name = "Chirp"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Pattern"]
+program_type = "processing"
+description = "Two black holes merging: a two-armed spiral of gravitational waves shakes a grid in perspective; the chirp on a scope."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# Enum knob: the firmware loads the label INDEX at program load (Binary = 0); the RTL reads an index for the first
+# fields after load, then eight zones.
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Mode"
+value_labels = ["Binary", "Neutron stars", "Extreme mass ratio", "Triple", "Lab", "Background", "Precessing", "Flyby"]
+initial_value_label = "Binary"
+
+# 1:1 .. 1:10
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Mass ratio"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 0
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Grid"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 588
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Strain"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# 0 % straight down onto the orbit, 100 % a low grazing look
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "View"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 708
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Palette"
+value_labels = ["Ember", "Aurora"]
+initial_value_label = "Ember"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Grid"
+value_labels = ["Grid", "Rings"]
+initial_value_label = "Grid"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Tint"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Scope"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the binary's life on a logarithmic clock; the merger and ringdown over the top 8 %
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Merger"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Early Inspiral"
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Merger"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Neutron Stars"
+rotary_potentiometer_1 = 192
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Lab Rings"
+rotary_potentiometer_1 = 576
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+
+[[preset]]
+name = "Dark Grid"
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Background"
+rotary_potentiometer_1 = 704
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): seed 1 misses HD Standalone
+# (72.5 MHz); seed 2 closes all four HD configs (HD Analog 85.1, HD HDMI 83.6, HD Dual 84.4 / 87.9, HD Standalone 79.7).
+seed = 2
