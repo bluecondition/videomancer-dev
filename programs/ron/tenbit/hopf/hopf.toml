@@ -1,0 +1,160 @@
+# Hopf - Tenbit, concept round 6, 2026-12-07 (v0.1.0).  The Hopf fibration: rings that fill the 4-D sphere, each
+# linked once through every other, projected so every one stays an exact ellipse on screen.  A microcoded engine
+# turns the fibres in four dimensions and writes each ring's conic once a field; a line engine solves two exact
+# ellipses per ring on every line and deposits the bands into a cell buffer; the camera sets the line weight.
+# See hopf.vhd, hopf.py and .tenbit_work/rb_hopf/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 36
+program_id = "com.czartroniks.hopf"
+program_name = "Hopf"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Op-Art", "Print"]
+program_type = "processing"
+description = "The Hopf fibration: nested tori of linked rings in the classic colouring, turning in 4-D; the camera sets line weight."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# Enum knob: the firmware loads the label INDEX at program load (Nested = 1); the engine reads an index for the
+# first fields after load, then eight zones of the position (both ends included).
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Mode"
+value_labels = ["Torus", "Nested", "Fibonacci", "Meridian", "Spiral", "Figure-8", "Links", "Villarceau"]
+initial_value_label = "Nested"
+
+# rings n = 24 + (K2 * 62 >> 10): 24 .. 85 (SD draws 24 .. 44)
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Fibers"
+control_mode = "linear"
+display_min_value = 24
+display_max_value = 85
+initial_value = 960
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Spread"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 563
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Thickness"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 491
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "View"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 327
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Palette"
+value_labels = ["Spectrum", "Ice"]
+initial_value_label = "Spectrum"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Band"
+value_labels = ["Rings", "Ribbons"]
+initial_value_label = "Rings"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Draw"
+value_labels = ["Light", "Ink"]
+initial_value_label = "Light"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Flow"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the 4-D turn, 0 .. 90 degrees in the (x1, x4) plane
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Turn"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 859
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Textbook"
+rotary_potentiometer_1 = 192
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Vortex"
+rotary_potentiometer_1 = 192
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Meridian"
+rotary_potentiometer_1 = 448
+linear_potentiometer_12 = 471
+
+[[preset]]
+name = "Ice Ribbons"
+rotary_potentiometer_1 = 192
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+
+[[preset]]
+name = "Ink Flow"
+rotary_potentiometer_1 = 576
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+linear_potentiometer_12 = 471
+
+[[preset]]
+name = "Engraved Torus"
+rotary_potentiometer_1 = 64
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 614
+rotary_potentiometer_5 = 82
+rotary_potentiometer_6 = 1023
+linear_potentiometer_12 = 0
