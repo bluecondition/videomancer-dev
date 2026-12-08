@@ -1,0 +1,155 @@
+# Mandorla - Acetate #3, concept round 7, 2026-12-08 (v0.1.0).  Rings of coloured film discs round a centre disc,
+# alternate rings turning opposite ways: at every lock they line up into the exact Flower of Life, and between
+# locks the petals shear into swirling rosettes.  Field (the default) carries the rings out to the corners, so the
+# whole screen is the turning lattice.  The camera deepens the films where the picture is dark.
+# See mandorla.vhd, mandorla_rings.vhd, mandorla.py and .acetate_work/rb_mandorla/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.mandorla"
+program_name = "Mandorla"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Op-Art"]
+program_type = "processing"
+description = "Rings of coloured film discs turn apart and lock into the Flower of Life; the camera deepens the films where it is dark."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# Stepped: the firmware loads the label INDEX at program load (7 = 4); five zones after that, ends included.
+# Medallion: rings round the centre filling the height (fewer rings = bigger discs); Field: the disc pitch.
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Rings"
+value_labels = ["3", "4", "5", "6", "7"]
+initial_value_label = "7"
+
+# disc size from the centre to the rim at the same spacing (the large end keeps the Bloom size, the small end a
+# quarter of it): left big middle / small rim, right the other way
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Taper"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# the rings' symmetry (ring k has this many times k discs); 3, 4 and 6 lock into a whole lattice
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Count"
+value_labels = ["3", "4", "5", "6", "7", "8", "10", "12"]
+initial_value_label = "6"
+
+# film sets graded from the centre to the rim
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Jewel", "Dusk", "Lotus", "Lagoon"]
+initial_value_label = "Jewel"
+
+# bipolar speed and direction of the turn: a lock every 4 s at the default, up to a lock a second at the ends;
+# the centre holds the flower at a lock
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Turn"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 751
+display_float_digits = 0
+suffix_label = "%"
+
+# how far the picture deepens the films (Gel: deeper where it is dark; Light: brighter where it is bright);
+# 0 % = the clean figure
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Look"
+value_labels = ["Medallion", "Field"]
+initial_value_label = "Field"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Blend"
+value_labels = ["Gel", "Light"]
+initial_value_label = "Gel"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edge"
+value_labels = ["Clean", "Leaded"]
+initial_value_label = "Clean"
+
+# Osc: a slow wave running out from the centre deepens the films instead of the camera
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# disc size against the spacing: dots (0 %), kissing coins (25 %), the Flower of Life (65 %), dense lace (100 %)
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Bloom"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 665
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Medallion"
+toggle_switch_8 = 0
+rotary_potentiometer_1 = 512
+
+[[preset]]
+name = "Dense Lace"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Coins"
+linear_potentiometer_12 = 256
+rotary_potentiometer_4 = 384
+
+[[preset]]
+name = "Twelve Light"
+rotary_potentiometer_3 = 1000
+toggle_switch_9 = 1
+
+[[preset]]
+name = "Leaded Dusk"
+rotary_potentiometer_4 = 384
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Pulse"
+toggle_switch_11 = 1
+rotary_potentiometer_4 = 896
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): seed 1 left HD Dual at 74.19 MHz
+seed = 2
