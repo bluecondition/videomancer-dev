@@ -1,0 +1,155 @@
+# Bouquet - Acetate #2, concept round 6, 2026-12-07 (v0.1.0).  Thirty-two true double pendulums and their mirror
+# images hang from one pivot and are released together, each a hair apart: for a few seconds they swing as one
+# folded fan of coloured film, then chaos frays it into a symmetric bouquet of film panes.  Every 24 s they are
+# gathered back and released again.  The camera tilts each half's gravity (felt, not seen).
+# See bouquet.vhd, bouquet.py and .acetate_work/rb_bouquet/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.bouquet"
+program_name = "Bouquet"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Scene"]
+program_type = "processing"
+description = "Mirrored double pendulums released together: chaos frays a folding fan of coloured film into a bouquet of panes."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how far apart neighbours start, exponential: a tight bundle that holds ~6 s .. an open fan that parts at once.
+# Turning it gathers the bouquet and releases it again once the knob settles.
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Spread"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 640
+display_float_digits = 0
+suffix_label = "%"
+
+# the two rods: short upper arms with long whips (left) .. long upper arms with short tips (right); 1:1 at the centre
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Arms"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# 8 .. 32 pendulums a side, exponential (SD stops at 24 a side)
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Count"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+# Enum knob: the firmware loads the label INDEX at program load (Dusk = 0); four zones after that, ends included.
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Dusk", "Garden", "Ember", "Ice"]
+initial_value_label = "Dusk"
+
+# bipolar: real speed in the centre, up to 2x right, slow motion left (never stops, 1/8 at the end)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Time"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# how far the light in the picture tilts the two halves' gravity (0 = straight down = the black-input picture)
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Look"
+value_labels = ["Fan", "Trails"]
+initial_value_label = "Fan"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Blend"
+value_labels = ["Gel", "Light"]
+initial_value_label = "Gel"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edge"
+value_labels = ["Clean", "Leaded"]
+initial_value_label = "Clean"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the release height: 25 deg (two calm fans that never part) .. 178 deg (falling from nearly upside down to whirl
+# over the top); moving it pumps energy into or out of the running swing
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Energy"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 665
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Calm Fans"
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Whirl"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Trails"
+toggle_switch_8 = 1
+
+[[preset]]
+name = "Garden Light"
+rotary_potentiometer_4 = 384
+toggle_switch_9 = 1
+
+[[preset]]
+name = "Lampshade"
+rotary_potentiometer_3 = 304
+rotary_potentiometer_4 = 640
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Breathing"
+rotary_potentiometer_4 = 896
+toggle_switch_11 = 1
