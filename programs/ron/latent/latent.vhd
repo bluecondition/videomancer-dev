@@ -451,19 +451,19 @@ architecture latent of program_top is
     signal s_i3   : unsigned(7 downto 0) := (others => '0');
     signal s_t3q, s_h : std_logic_vector(15 downto 0) := (others => '0');
     -- fine layer: dashes a quarter of the size with their own row starts and hash chain
-    signal s_cyl  : unsigned(1 downto 0) := (others => '0');
-    signal s_cl1, s_cl0 : std_logic_vector(20 to 26) := (others => '0');
+    signal s_cyl  : unsigned(2 downto 0) := (others => '0');
+    signal s_cl1, s_cl0, s_cl9 : std_logic_vector(20 to 26) := (others => '0');
     signal s_j1   : unsigned(9 downto 0) := (others => '0');
     signal s_jf   : unsigned(7 downto 0) := (others => '0');
     signal s_cxf  : unsigned(9 downto 0) := (others => '0');
     signal s_xh1, s_xh0 : std_logic_vector(23 to 26) := (others => '0');
-    signal s_qx   : std_logic_vector(22 to 26) := (others => '0');
-    signal s_q27, s_q28, s_q29 : std_logic_vector(1 downto 0) := (others => '0');
+    signal s_qx, s_qfx : std_logic_vector(22 to 26) := (others => '0');
+    signal s_q27, s_q28, s_q29 : std_logic_vector(3 downto 0) := (others => '0');
     signal s_f1q, s_f1r : std_logic_vector(7 downto 0) := (others => '0');
     signal s_f2q, s_f2r : std_logic_vector(7 downto 0) := (others => '0');
     signal s_i3f  : unsigned(7 downto 0) := (others => '0');
     signal s_f3q, s_hf : std_logic_vector(15 downto 0) := (others => '0');
-    signal s_str  : unsigned(7 downto 0) := (others => '0');
+    signal s_s1, s_s2, s_s3 : unsigned(1 downto 0) := (others => '0');
 
     -- mix
     signal s_ti   : unsigned(1 downto 0) := (others => '0');
@@ -940,7 +940,7 @@ begin
             -- c19: less the sheet's offset
             v_dy := s_v(23 downto 4) - unsigned(s_or(39 downto 20));
             s_cy <= v_dy(19 downto 12);
-            s_cyl <= v_dy(11 downto 10);
+            s_cyl <= v_dy(11 downto 9);
             s_u1 <= s_ut(23 downto 4) - unsigned(s_or(19 downto 0));
             s_cohd(19) <= unsigned(s_or(45 downto 40));
             for i in 20 to 26 loop
@@ -958,20 +958,23 @@ begin
             s_cx <= v_ux(19 downto 12);
 
             -- fine layer. Its rows are a quarter of a dash high; each starts at its own place (c20, c21: a small
-            -- hash of the row, no table)
-            v_cf := s_cy & s_cyl;
+            -- hash of the row, no table). s_q27..29 carry which quarter of the dash and which quarter of the fine
+            -- dash this pixel is in
+            v_cf := s_cy & s_cyl(2 downto 1);
             s_j1 <= v_cf + shift_left(v_cf, 1) + shift_left(v_cf, 3) + to_unsigned(16#155#, 10);
             v_jx := s_j1 xor shift_right(s_j1, 4);
             v_jx := v_jx + shift_left(v_jx, 5) + shift_left(v_jx, 7);
             s_jf <= v_jx(9 downto 2);
-            s_cl1 <= s_cyl(1) & s_cl1(20 to 25);
-            s_cl0 <= s_cyl(0) & s_cl0(20 to 25);
+            s_cl1 <= s_cyl(2) & s_cl1(20 to 25);
+            s_cl0 <= s_cyl(1) & s_cl0(20 to 25);
+            s_cl9 <= s_cyl(0) & s_cl9(20 to 25);
             -- c22: fine column (10 bits) and which half of the big dash this is
             v_uf := s_u1c + shift_left(resize(s_jf, 20), 2);
             s_cxf <= v_uf(19 downto 10);
             s_xh1 <= s_cxf(9) & s_xh1(23 to 25);
             s_xh0 <= s_cxf(8) & s_xh0(23 to 25);
             s_qx  <= v_ux(11) & s_qx(22 to 25);
+            s_qfx <= v_uf(9) & s_qfx(22 to 25);
             -- fine hash: column -> c24, with the row -> c26, word -> c29
             s_f1q <= C_F1(to_integer(s_cxf(7 downto 0)));
             s_f1r <= s_f1q;
@@ -986,7 +989,7 @@ begin
             s_i3f <= unsigned(s_f2r) xor f_rot3(v_lo) xor v_hm;
             s_f3q <= C_F3(to_integer(s_i3f));
             s_hf  <= s_f3q;
-            s_q27 <= s_cl1(26) & s_qx(26);
+            s_q27 <= s_cl1(26) & s_qx(26) & s_cl9(26) & s_qfx(26);
             s_q28 <= s_q27;
             s_q29 <= s_q28;
 
@@ -1016,7 +1019,8 @@ begin
         variable v_q  : signed(18 downto 0);
         variable v_s  : unsigned(11 downto 0);
         variable v_dot : std_logic;
-        variable v_qm, v_fl : std_logic;
+        variable v_d1, v_d2, v_d3 : unsigned(2 downto 0);
+        variable v_fl : std_logic;
     begin
         if rising_edge(clk) then
             -- luma: ring out c28, less black c29, x (1 - Vanish) c30..c31
@@ -1029,20 +1033,27 @@ begin
 
             -- c30: which level this dot adds
             if unsigned(s_h(15 downto 8)) < 20 then v_dot := '1'; else v_dot := '0'; end if;
-            -- the fine layer knocks pieces out of the big dash: where this quarter of the dash is marked, the fine
-            -- dash is marked and its draw is under the strength (none up to the default Grain, a quarter of the
-            -- area at the top)
-            case s_q29 is
-                when "00"   => v_qm := s_h(3);
-                when "01"   => v_qm := s_h(4);
-                when "10"   => v_qm := s_h(5);
-                when others => v_qm := s_h(6);
+            -- Static at four sizes: the dash, its quarters, the fine dash (a quarter of the size, own grid) and
+            -- the fine dash's quarters. Each of the last three flips the dot when its own 3-bit draw is under its
+            -- strength (0, 1 or 2 eighths, set once a field from the size of its cells in real pixels), so every
+            -- Grain setting keeps fine random detail and no large area is one colour.
+            case s_q29(3 downto 2) is
+                when "00"   => v_d1 := unsigned(s_h(3 downto 1));
+                when "01"   => v_d1 := unsigned(s_h(6 downto 4));
+                when "10"   => v_d1 := unsigned(s_h(9 downto 7));
+                when others => v_d1 := unsigned(s_h(12 downto 10));
             end case;
-            if unsigned(s_hf(15 downto 8)) < s_str then
-                v_fl := v_qm and s_hf(7);
-            else
-                v_fl := '0';
-            end if;
+            v_d2 := unsigned(s_hf(15 downto 13));
+            case s_q29(1 downto 0) is
+                when "00"   => v_d3 := s_hf(8) & unsigned(s_hf(1 downto 0));
+                when "01"   => v_d3 := s_hf(9) & unsigned(s_hf(3 downto 2));
+                when "10"   => v_d3 := s_hf(10) & unsigned(s_hf(5 downto 4));
+                when others => v_d3 := s_hf(11) & unsigned(s_hf(7 downto 6));
+            end case;
+            v_fl := '0';
+            if v_d1 < resize(s_s1, 3) then v_fl := not v_fl; end if;
+            if v_d2 < resize(s_s2, 3) then v_fl := not v_fl; end if;
+            if v_d3 < resize(s_s3, 3) then v_fl := not v_fl; end if;
             if s_sw(1) = '1' then
                 s_ti   <= unsigned(s_h(2 downto 1));
                 s_tz   <= not v_dot;
@@ -1201,7 +1212,7 @@ begin
         variable v_er   : unsigned(8 downto 0);
         variable v_ed   : signed(9 downto 0);
         variable v_go   : boolean;
-        variable v_st   : unsigned(8 downto 0);
+        variable v_ga   : signed(6 downto 0);
     begin
         if rising_edge(clk) then
             s_owe <= '0';
@@ -1299,16 +1310,28 @@ begin
                         end if;
                         s_st <= ST_A1;
                     when ST_A1 =>
-                        -- how much of the fine layer shows: (Grain step - 16) x 20, full from step 29
-                        if s_g(4) = '1' then
-                            v_st := shift_left(resize(s_g(3 downto 0), 9), 4) + shift_left(resize(s_g(3 downto 0), 9), 2);
-                            if v_st(8) = '1' then
-                                s_str <= (others => '1');
-                            else
-                                s_str <= v_st(7 downto 0);
-                            end if;
-                        else
-                            s_str <= (others => '0');
+                        -- flip strengths of the three finer layers, by the size of their cells in real pixels
+                        -- (Grain step less 5 at 720p, 9 at SD): off under 1.7 pixels, 1/8 to 2.2, 2/8 to 4.1 (the
+                        -- layer that reads as the static), 1/8 above (a clump inside bigger clumps)
+                        v_ga := signed(resize(s_g, 7));
+                        if s_varx(1) = '1' then
+                            v_ga := v_ga - 9;
+                        elsif s_varx(0) = '1' then
+                            v_ga := v_ga - 5;
+                        end if;
+                        if v_ga < 7 then     s_s1 <= "00";
+                        elsif v_ga < 10 then s_s1 <= "01";
+                        elsif v_ga < 18 then s_s1 <= "10";
+                        else                 s_s1 <= "01";
+                        end if;
+                        if v_ga < 15 then    s_s2 <= "00";
+                        elsif v_ga < 18 then s_s2 <= "01";
+                        elsif v_ga < 26 then s_s2 <= "10";
+                        else                 s_s2 <= "01";
+                        end if;
+                        if v_ga < 24 then    s_s3 <= "00";
+                        elsif v_ga < 27 then s_s3 <= "01";
+                        else                 s_s3 <= "10";
                         end if;
                         s_r16a <= s_varx & s_g;
                         s_ret <= ST_A3; s_st <= ST_W2;
