@@ -976,6 +976,27 @@ When two layers are blended BEFORE a periodic fold (`s = S + K(L − S)`, output
 
 — **cusp v0.6.0**, model-checked (`.heirloom_work/rb_cusp/p6/scrollwrap.png`, `pingpong.png`), not flashed.
 
+### Arithmetic shapes that pack one logic cell a bit (row multiplier, inverted-operand subtract, top-bit clamp)
+On iCE40 an adder bit and the LUT in front of its carry share one logic cell, but only if the LUT has nothing else to do. Four shapes that keep it that way, measured with stock `synth_ice40`:
+- **Row-per-bit multiplier.** Signed a x unsigned g, LSB first: `acc := a when g(0)`; then for each further bit `sh := acc >> 1; acc := sh + a when g(k) else sh`, peeling `acc(0)` off as a product bit before each shift. The row's bypass mux sits in the adder's own LUT: 12 x 4 = 51 LUT, 12 x 5 = 64, 12 x 6 = 77. An inferred `*` is about twice that (12 x 5 = 138), and a loop of gated adds at one width turns into a `$macc` tree (12 x 6 = 165). `not product` is free. Split a wide gain into two 3-bit halves on separate stages when depth matters.
+- **Subtract on an inverted stored operand.** `a - r` with `r` a plain register costs an extra inverter row (25 LUT for 12 bits). Store `nr = not r` and compute `a + nr + 1` on one chain: `(a & '1') + (nr & '1')`, dropping bit 0 (13 LUT). The same form does add / subtract under a control bit.
+- **No '1' start values.** yosys legalises an FF that starts at '1' with an inverter on each side. Inverted-storage registers start at 0 and take a synchronous set where an all-ones value is needed.
+- **Clamp by the top bits.** "Every bit above the kept ones equals the sign" needs no carry chain (11 LUT against 13 LUT + 20 carry for a compare-based clamp). Put ceilings on bit-pattern boundaries.
+
+Check the netlist for a signed value added to a shifted copy of itself (the sign net lands on both inputs of the top carries: router1 hang); triple an unsigned or offset-binary copy instead. `nextpnr-ice40 --pack-only` on the standalone netlist gives the real packed count in seconds.
+
+— **phasor v0.1.0**: the program went from 6,251 to 3,457 packed LC with no feature cut; all 8 configs 92-98 MHz (timing-closed, not flashed).
+
+### Turning the phase of a quadrature filter bank (motion without movement)
+Split the picture's detail into a band-pass part D and its quarter-wave partner Q, then output `picture - D + drive (D cos phi + s Q sin phi)`. Advancing phi makes every edge cycle edge -> line -> reversed edge -> line, which the eye reads as steady flow in the direction s while nothing travels.
+- **The pair, per band, on 7 samples:** `2D = (2 x0 + 1 - (x-2 + x+2)) / 2`, `2Q = (14 (x-1 - x+1) + 3 (x+3 - x-3) + 8) / 16`. Bands 2 and 3 are the same pair on box-4 and box-16 decimations of the line, brought back to pixel rate by linear interpolators built as running sums that land exactly on every sample (hold the inverted last sample, the step, and a sum that takes four steps). The up / down band uses three lines of half-width luma.
+- **Rotation:** quadrant swap + 5 CORDIC steps on 12-bit lanes, direction bits from a 64-entry table indexed by the phase. Direction (the field's sign) is applied by mirroring the quadrant and inverting the direction bits, which is exactly -phi and needs no negate of Q; the field's size scales Q first (5-bit, row multiplier).
+- **Phase:** a per-line accumulator for the across-screen twist plus a per-field phase from a real-time tick (an ~18 kHz divider of the pixel clock keyed by the timing ID), so the rate is the same on every format.
+- **Alignment:** every delay is a block-RAM ring on one shared write pointer, read `n` back and re-registered in fabric (`n + 2` clocks). Rings run every clock: one that advanced only on an active-video strobe kept a line's last samples inside it (right 82 pixels wrong). Decimated bands keep ticking through blanking on the held last pixel for the same reason.
+- **Verified** by a bit-exact integer model of the RTL (`.phasor_work/model2.py`): 0 differing pixels over the full frame in every mode; the Flow rate by fitting the phase of two successive fields.
+
+— **phasor v0.1.0**, 4,965 LC / 15 EBR on HD Analog, latency 112; sim = model, not flashed.
+
 ## Verification & debugging methods
 
 - **Formal equivalence for bit-exact refactors (yosys `equiv_*`)**: GHDL-synthesize old and new `program_top` separately (`proc; flatten; memory -nomap; memory_map; opt -fast; rename -hide c:*`). Hiding cell names is essential: GHDL's numbered cell names (`\:3597`) shift with any edit, and equiv_make pairs them into bogus points that equiv_induct then ASSUMES. Then run `equiv_make gold gate equiv; async2sync; equiv_simple -seq 4; equiv_induct -seq 4; equiv_status`. Registers and `data_out` pair by name, and the proof covers every input sequence, knob timing and timing ID. It finishes in ~4–7 min, where a GHDL side-by-side runs ~2k clocks/s on a big design. Always run a negative control: a planted off-by-one must leave exactly the affected registers unproven. Only reachable-state equivalences fail, e.g. registers made constant because "they're never written". Drop such changes or argue them separately. — **invaders v0.7.7** (.scaling_work/invaders_fit/formal/formal.sh).
