@@ -291,6 +291,57 @@ architecture latent of program_top is
         x"81", x"93", x"A5", x"B7", x"CA", x"DC", x"EE", x"00", x"12", x"24", x"36", x"49", x"5B", x"6D", x"7F", x"7F",
         x"81", x"92", x"A3", x"B4", x"C5", x"D6", x"E7", x"F8", x"08", x"19", x"2A", x"3B", x"4C", x"5D", x"6E", x"7F",
         x"00", x"2A", x"55", x"7F", x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00");
+    constant C_F1 : t_rom8 := (
+        x"90", x"5C", x"81", x"6D", x"30", x"E8", x"57", x"42", x"F6", x"DF", x"2E", x"F8", x"E5", x"D5", x"35", x"A5",
+        x"3B", x"62", x"CC", x"32", x"D8", x"B2", x"3F", x"9B", x"67", x"54", x"7F", x"83", x"F1", x"7D", x"C6", x"77",
+        x"37", x"50", x"76", x"56", x"A3", x"DE", x"43", x"AA", x"E4", x"22", x"D1", x"FA", x"12", x"38", x"BC", x"A7",
+        x"6C", x"5A", x"CF", x"84", x"26", x"18", x"F0", x"07", x"9A", x"06", x"91", x"F7", x"B5", x"7E", x"B0", x"C2",
+        x"E7", x"2D", x"61", x"B8", x"00", x"05", x"9C", x"B9", x"EE", x"1B", x"FC", x"4D", x"23", x"09", x"19", x"85",
+        x"74", x"8A", x"3D", x"F2", x"1C", x"7A", x"1D", x"0B", x"CE", x"C1", x"AD", x"8C", x"34", x"0E", x"71", x"ED",
+        x"17", x"DB", x"98", x"96", x"79", x"89", x"16", x"80", x"BD", x"75", x"60", x"FB", x"3E", x"FD", x"F3", x"A0",
+        x"4B", x"BA", x"47", x"15", x"52", x"1A", x"7C", x"70", x"59", x"0A", x"F4", x"58", x"BF", x"65", x"8D", x"E6",
+        x"11", x"AF", x"D6", x"FE", x"A6", x"B7", x"29", x"6B", x"B6", x"A1", x"9D", x"01", x"39", x"B3", x"08", x"C7",
+        x"41", x"9F", x"8E", x"D7", x"20", x"D4", x"48", x"03", x"66", x"E9", x"8F", x"2A", x"AB", x"46", x"2F", x"A4",
+        x"DA", x"99", x"88", x"CA", x"10", x"C4", x"53", x"EA", x"C0", x"8B", x"27", x"5B", x"D2", x"D0", x"DD", x"72",
+        x"4C", x"97", x"6E", x"95", x"4E", x"44", x"13", x"94", x"B4", x"1E", x"EB", x"0D", x"33", x"36", x"3A", x"AC",
+        x"55", x"C9", x"BB", x"25", x"31", x"3C", x"4A", x"28", x"C8", x"C5", x"4F", x"EF", x"6F", x"A9", x"45", x"51",
+        x"92", x"E3", x"40", x"49", x"9E", x"68", x"F5", x"5D", x"D9", x"CD", x"73", x"64", x"1F", x"E1", x"D3", x"C3",
+        x"21", x"69", x"6A", x"DC", x"93", x"2B", x"04", x"B1", x"02", x"E0", x"5E", x"2C", x"78", x"BE", x"CB", x"7B",
+        x"0C", x"14", x"5F", x"AE", x"24", x"A8", x"E2", x"82", x"86", x"EC", x"63", x"FF", x"0F", x"F9", x"A2", x"87");
+    constant C_F2 : t_rom8 := (
+        x"C4", x"06", x"E2", x"84", x"A8", x"77", x"9E", x"E1", x"69", x"C0", x"9D", x"71", x"01", x"21", x"93", x"4F",
+        x"B2", x"CB", x"64", x"F9", x"6F", x"44", x"4D", x"F2", x"57", x"29", x"C8", x"96", x"03", x"EF", x"46", x"40",
+        x"3D", x"F8", x"B1", x"BA", x"A1", x"CD", x"78", x"37", x"CA", x"B3", x"C7", x"05", x"AB", x"97", x"16", x"38",
+        x"DE", x"55", x"C3", x"AC", x"54", x"17", x"EC", x"D2", x"BC", x"A3", x"3B", x"D4", x"FF", x"AF", x"7C", x"8C",
+        x"C5", x"72", x"F3", x"13", x"2A", x"81", x"22", x"5A", x"B6", x"3A", x"EE", x"CC", x"9B", x"63", x"86", x"6B",
+        x"1B", x"0E", x"E6", x"61", x"3C", x"1E", x"6D", x"6C", x"8A", x"50", x"43", x"7E", x"10", x"28", x"ED", x"5C",
+        x"66", x"30", x"A0", x"1C", x"DB", x"0C", x"D3", x"D5", x"35", x"EB", x"F4", x"07", x"D1", x"E4", x"F6", x"20",
+        x"1D", x"19", x"B7", x"1A", x"D9", x"FD", x"53", x"08", x"2F", x"C1", x"B8", x"5D", x"7F", x"33", x"C9", x"7A",
+        x"5B", x"E9", x"8D", x"39", x"68", x"80", x"34", x"E7", x"D8", x"42", x"FB", x"60", x"A9", x"C2", x"32", x"4E",
+        x"12", x"00", x"58", x"99", x"C6", x"74", x"18", x"7D", x"95", x"6A", x"87", x"FE", x"25", x"A5", x"F1", x"49",
+        x"EA", x"BF", x"92", x"F7", x"91", x"B9", x"4A", x"90", x"4B", x"B4", x"26", x"B5", x"4C", x"0F", x"27", x"6E",
+        x"5F", x"8B", x"82", x"AE", x"24", x"FA", x"70", x"73", x"E0", x"BB", x"11", x"E8", x"89", x"59", x"47", x"45",
+        x"CF", x"DF", x"04", x"B0", x"09", x"52", x"0A", x"56", x"DD", x"DC", x"8F", x"7B", x"9F", x"A4", x"88", x"AA",
+        x"A6", x"2D", x"F0", x"41", x"D7", x"2C", x"14", x"3F", x"BD", x"5E", x"85", x"65", x"02", x"51", x"3E", x"0B",
+        x"A2", x"D6", x"94", x"1F", x"D0", x"75", x"36", x"15", x"79", x"E5", x"BE", x"9C", x"A7", x"23", x"AD", x"2B",
+        x"83", x"48", x"F5", x"9A", x"67", x"31", x"2E", x"0D", x"E3", x"CE", x"DA", x"98", x"8E", x"FC", x"76", x"62");
+    constant C_F3 : t_rom16 := (
+        x"02DF", x"E9FD", x"5D60", x"01DD", x"A9FB", x"594C", x"6E63", x"2AB8", x"B62D", x"974E", x"0B8A", x"5395", x"1414", x"9FD7", x"C101", x"EE5C",
+        x"5266", x"E469", x"76CA", x"91C7", x"6B20", x"F965", x"F88B", x"F205", x"5409", x"8F74", x"8513", x"92D0", x"CAAA", x"CCAC", x"D8A9", x"1F1D",
+        x"379E", x"74AB", x"FA82", x"9BF6", x"2B44", x"C0F5", x"BD69", x"D652", x"9DB5", x"1A10", x"3B1F", x"718D", x"CEFE", x"7368", x"2041", x"2354",
+        x"6080", x"16C2", x"AB83", x"9A1B", x"B145", x"8496", x"833B", x"6D6D", x"6C19", x"48AD", x"3E76", x"22AB", x"6A46", x"FEB8", x"A525", x"0DD3",
+        x"5E84", x"72F9", x"CBD9", x"1EC6", x"DEFD", x"DA16", x"125F", x"38C7", x"7F4A", x"D2D8", x"E579", x"F7F2", x"0633", x"1D20", x"D083", x"F627",
+        x"A6C9", x"9570", x"1BA3", x"563D", x"1CE5", x"1853", x"FB41", x"5C78", x"6360", x"30EE", x"4E7C", x"3670", x"775E", x"B8FA", x"EC46", x"7910",
+        x"EBEF", x"C774", x"17A2", x"A35B", x"7860", x"DBA8", x"C365", x"0956", x"7B2A", x"B247", x"E842", x"197A", x"8EA1", x"AF57", x"6216", x"4A29",
+        x"E091", x"009E", x"50BC", x"440D", x"4D87", x"ACD9", x"C9B5", x"DD6A", x"2FFF", x"BF36", x"43D2", x"315A", x"1320", x"C445", x"4274", x"B3B9",
+        x"2E13", x"DF84", x"5B57", x"7A4F", x"8B1E", x"B534", x"34E3", x"BA8F", x"CD24", x"9CE5", x"3A13", x"751E", x"F3F4", x"AA04", x"8799", x"B0DB",
+        x"8DF0", x"BEE8", x"C503", x"7C88", x"5837", x"57F9", x"B7B3", x"F1C1", x"0E7D", x"F00D", x"0581", x"E103", x"7EEA", x"DCC9", x"9687", x"4156",
+        x"A85C", x"4799", x"40D3", x"AD5F", x"7D3D", x"327C", x"7019", x"1545", x"9E6E", x"28B7", x"49C9", x"A009", x"807E", x"EFED", x"6874", x"5A66",
+        x"A464", x"61BF", x"4FFC", x"357A", x"C686", x"A748", x"101F", x"BB56", x"FD63", x"39A8", x"CF02", x"8694", x"A126", x"0A82", x"A2C6", x"8149",
+        x"466B", x"B42A", x"D12E", x"3F0A", x"2701", x"98E6", x"F584", x"2CF3", x"6758", x"D95D", x"6FDD", x"FF5B", x"08AF", x"E3D7", x"82A7", x"115A",
+        x"0C72", x"992A", x"0789", x"88D5", x"552E", x"D5BE", x"038E", x"3372", x"D39D", x"E283", x"C277", x"FC36", x"F4C0", x"E657", x"BC35", x"690F",
+        x"931F", x"E7C7", x"5F64", x"4BE8", x"89F3", x"6536", x"D414", x"8A80", x"9471", x"3D44", x"C836", x"2DDB", x"6616", x"04BC", x"EA45", x"6445",
+        x"26C0", x"5117", x"2998", x"D7FE", x"21EA", x"B93A", x"4C7A", x"0F28", x"453D", x"EDBC", x"241A", x"8CB9", x"2597", x"9050", x"3C54", x"AE82");
 
     ---------------------------------------------------------------------------
     -- Memories
@@ -399,6 +450,20 @@ architecture latent of program_top is
     signal s_t2q, s_t2r : std_logic_vector(15 downto 0) := (others => '0');
     signal s_i3   : unsigned(7 downto 0) := (others => '0');
     signal s_t3q, s_h : std_logic_vector(15 downto 0) := (others => '0');
+    -- fine layer: dashes a quarter of the size with their own row starts and hash chain
+    signal s_cyl  : unsigned(1 downto 0) := (others => '0');
+    signal s_cl1, s_cl0 : std_logic_vector(20 to 26) := (others => '0');
+    signal s_j1   : unsigned(9 downto 0) := (others => '0');
+    signal s_jf   : unsigned(7 downto 0) := (others => '0');
+    signal s_cxf  : unsigned(9 downto 0) := (others => '0');
+    signal s_xh1, s_xh0 : std_logic_vector(23 to 26) := (others => '0');
+    signal s_qx   : std_logic_vector(22 to 26) := (others => '0');
+    signal s_q27, s_q28, s_q29 : std_logic_vector(1 downto 0) := (others => '0');
+    signal s_f1q, s_f1r : std_logic_vector(7 downto 0) := (others => '0');
+    signal s_f2q, s_f2r : std_logic_vector(7 downto 0) := (others => '0');
+    signal s_i3f  : unsigned(7 downto 0) := (others => '0');
+    signal s_f3q, s_hf : std_logic_vector(15 downto 0) := (others => '0');
+    signal s_str  : unsigned(7 downto 0) := (others => '0');
 
     -- mix
     signal s_ti   : unsigned(1 downto 0) := (others => '0');
@@ -841,6 +906,11 @@ begin
         variable v_dy : unsigned(19 downto 0);
         variable v_ux : unsigned(19 downto 0);
         variable v_i  : unsigned(7 downto 0);
+        variable v_cf : unsigned(9 downto 0);
+        variable v_jx : unsigned(9 downto 0);
+        variable v_uf : unsigned(19 downto 0);
+        variable v_lo : unsigned(7 downto 0);
+        variable v_hm : unsigned(7 downto 0);
     begin
         if rising_edge(clk) then
             -- dash rows down the screen: one step after each line has passed c19
@@ -870,6 +940,7 @@ begin
             -- c19: less the sheet's offset
             v_dy := s_v(23 downto 4) - unsigned(s_or(39 downto 20));
             s_cy <= v_dy(19 downto 12);
+            s_cyl <= v_dy(11 downto 10);
             s_u1 <= s_ut(23 downto 4) - unsigned(s_or(19 downto 0));
             s_cohd(19) <= unsigned(s_or(45 downto 40));
             for i in 20 to 26 loop
@@ -885,6 +956,39 @@ begin
             -- c22: dash column
             v_ux := s_u1c + resize(unsigned(s_jr) & "0000", 20);
             s_cx <= v_ux(19 downto 12);
+
+            -- fine layer. Its rows are a quarter of a dash high; each starts at its own place (c20, c21: a small
+            -- hash of the row, no table)
+            v_cf := s_cy & s_cyl;
+            s_j1 <= v_cf + shift_left(v_cf, 1) + shift_left(v_cf, 3) + to_unsigned(16#155#, 10);
+            v_jx := s_j1 xor shift_right(s_j1, 4);
+            v_jx := v_jx + shift_left(v_jx, 5) + shift_left(v_jx, 7);
+            s_jf <= v_jx(9 downto 2);
+            s_cl1 <= s_cyl(1) & s_cl1(20 to 25);
+            s_cl0 <= s_cyl(0) & s_cl0(20 to 25);
+            -- c22: fine column (10 bits) and which half of the big dash this is
+            v_uf := s_u1c + shift_left(resize(s_jf, 20), 2);
+            s_cxf <= v_uf(19 downto 10);
+            s_xh1 <= s_cxf(9) & s_xh1(23 to 25);
+            s_xh0 <= s_cxf(8) & s_xh0(23 to 25);
+            s_qx  <= v_ux(11) & s_qx(22 to 25);
+            -- fine hash: column -> c24, with the row -> c26, word -> c29
+            s_f1q <= C_F1(to_integer(s_cxf(7 downto 0)));
+            s_f1r <= s_f1q;
+            v_lo  := s_cyd(24)(5 downto 0) & s_cl1(24) & s_cl0(24);
+            s_f2q <= C_F2(to_integer(unsigned(s_f1r) xor v_lo));
+            s_f2r <= s_f2q;
+            v_lo  := s_cyd(26)(5 downto 0) & s_cl1(26) & s_cl0(26);
+            v_hm  := (others => '0');
+            v_hm(7) := s_xh1(26);
+            v_hm(6) := s_xh0(26);
+            v_hm(5 downto 4) := s_cyd(26)(7 downto 6);
+            s_i3f <= unsigned(s_f2r) xor f_rot3(v_lo) xor v_hm;
+            s_f3q <= C_F3(to_integer(s_i3f));
+            s_hf  <= s_f3q;
+            s_q27 <= s_cl1(26) & s_qx(26);
+            s_q28 <= s_q27;
+            s_q29 <= s_q28;
 
             -- hash: column -> c24, with the row -> c26, riding draw -> c27, dot -> c29
             s_t1q <= C_T1(to_integer(s_cx));
@@ -912,6 +1016,7 @@ begin
         variable v_q  : signed(18 downto 0);
         variable v_s  : unsigned(11 downto 0);
         variable v_dot : std_logic;
+        variable v_qm, v_fl : std_logic;
     begin
         if rising_edge(clk) then
             -- luma: ring out c28, less black c29, x (1 - Vanish) c30..c31
@@ -924,12 +1029,26 @@ begin
 
             -- c30: which level this dot adds
             if unsigned(s_h(15 downto 8)) < 20 then v_dot := '1'; else v_dot := '0'; end if;
+            -- the fine layer knocks pieces out of the big dash: where this quarter of the dash is marked, the fine
+            -- dash is marked and its draw is under the strength (none up to the default Grain, a quarter of the
+            -- area at the top)
+            case s_q29 is
+                when "00"   => v_qm := s_h(3);
+                when "01"   => v_qm := s_h(4);
+                when "10"   => v_qm := s_h(5);
+                when others => v_qm := s_h(6);
+            end case;
+            if unsigned(s_hf(15 downto 8)) < s_str then
+                v_fl := v_qm and s_hf(7);
+            else
+                v_fl := '0';
+            end if;
             if s_sw(1) = '1' then
                 s_ti   <= unsigned(s_h(2 downto 1));
                 s_tz   <= not v_dot;
                 s_half <= v_dot;
             else
-                s_ti   <= '0' & s_h(0);
+                s_ti   <= '0' & (s_h(0) xor v_fl);
                 s_tz   <= '0';
                 s_half <= '0';
             end if;
@@ -1082,6 +1201,7 @@ begin
         variable v_er   : unsigned(8 downto 0);
         variable v_ed   : signed(9 downto 0);
         variable v_go   : boolean;
+        variable v_st   : unsigned(8 downto 0);
     begin
         if rising_edge(clk) then
             s_owe <= '0';
@@ -1179,6 +1299,17 @@ begin
                         end if;
                         s_st <= ST_A1;
                     when ST_A1 =>
+                        -- how much of the fine layer shows: (Grain step - 16) x 20, full from step 29
+                        if s_g(4) = '1' then
+                            v_st := shift_left(resize(s_g(3 downto 0), 9), 4) + shift_left(resize(s_g(3 downto 0), 9), 2);
+                            if v_st(8) = '1' then
+                                s_str <= (others => '1');
+                            else
+                                s_str <= v_st(7 downto 0);
+                            end if;
+                        else
+                            s_str <= (others => '0');
+                        end if;
                         s_r16a <= s_varx & s_g;
                         s_ret <= ST_A3; s_st <= ST_W2;
                     when ST_A3 =>

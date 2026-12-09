@@ -112,7 +112,7 @@ Platform documentation is `videomancer-sdk/docs/` (program-development-guide, to
   - Symptom: the "remaining arcs" count in the log freezes while the iterations climb, often on just some (config, seed) pairs.
   - Write it as a shift (`shift_left(a, 1) + 128`).
   - Check with `~/czartroniks_port/tools/dupin.py <synth json>` (aim for 0 `CARRY I0==I1`).
-  - The core has two of its own in SD Standalone (found 2026-12-06): `u_core_top.sync_out_gen` gives dupin 2 `CARRY I0==I1` in every program, so SD Standalone hangs on some seeds whatever the program does (holofoil: seeds 1-3; HD Analog and HD HDMI netlists show none). Don't hunt for them in the program: move the placement with `[firmware] seed`.
+  - The core has two of its own in the Standalone configs (found 2026-12-06): `u_core_top.sync_out_gen` gives dupin 2 `CARRY I0==I1` in every program, so SD Standalone and HD Standalone hang on some seeds whatever the program does (holofoil: SD Standalone seeds 1-3; latent v0.2.0: HD Standalone seed 1, passed by the stock fallback on seed 2; HD Analog and HD HDMI netlists show none). Don't hunt for them in the program: move the placement with `[firmware] seed`.
   - It isn't global promotion: `--no-promote-globals` only moved which seeds hung.
 - `icetime` is pessimistic and NOT the flow's gate (exception: pixelbeach used it after a real HW timing miss). Toolchain env: `source videomancer-sdk/build/oss-cad-suite/environment`.
 - hd_analog/hd_dual report clock `ADV7181C_CLK`, hd_hdmi reports `ADV7611_CLK` — grep `"Max frequency for clock"` generically; hd_dual can print twice, the LAST is routed.

@@ -1,6 +1,14 @@
 LATENT (programs/ron root)
-v0.1.0 built 2026-12-09, not flashed. Concept round 9 (the second "video effect from the year 3000"), approved by
+v0.2.0 built 2026-12-09, not flashed. Concept round 9 (the second "video effect from the year 3000"), approved by
 Ron 2026-12-09 ("Give latent a try at building"). Concept page: https://claude.ai/artifact/UBEhXrKKz7JJEfY5fv69WM
+
+History
+  v0.1.0  2026-12-09. Flashed the same day. Ron: "Latent looks cool but why at large grain settings does it not
+          look like static, it is not random enough. The static on the program cleave looks way more authentic."
+  v0.2.0  2026-12-09. Large Grain is now clumps of fine static: above the default Grain a fine layer (dashes a
+          quarter of the size) knocks pieces out of the big dashes. Default Grain and below are bit-identical to
+          v0.1.0. The hash was not the fault (neighbour correlation 0.00, mean run 2.0 cells): at 24 x 12 pixels the
+          plain half-white dashes joined into rows of sliding bars, with no fine detail left anywhere.
 
 What it does
   A picture that is in no frame. Every output frame is plain black and white static. The camera picture only
@@ -9,7 +17,9 @@ What it does
   it runs; pause it, or photograph the screen, and there is only static.
 
 Controls
-  K1 Grain     dash size: 2 .. 24 pixels wide at 1080p and half as high, 32 steps (default about 6)
+  K1 Grain     dash size: 2 .. 24 pixels wide at 1080p and half as high, 32 steps (default about 6). Above the
+               default the big dashes are broken up by fine ones a quarter of their size, a little at first and a
+               quarter of the area from step 29 up, so large Grain is fine static gathered in big clumps
   K2 Code      what sets the motion. Depth: brightness is speed, bright one way and dark the other.
                Compass: brightness is direction, a half turn from dark to bright, one speed.
                Hue: colour is direction round the wheel, its strength is speed, greys stand still.
@@ -43,6 +53,13 @@ Engine (one latency in every mode: processing_delay_clks 36, measured 36 / 36)
               a = T1[column];  (u, w) = T2[a xor row];  h = T3[u xor rot3(row) xor (riding ? 0 : field seed)]
             w against the class's coherence is the "riding" draw (Streams); h gives the dot, the star draw and
             the star brightness
+  c19-c29   fine layer (v0.2.0): the same sheet coordinates two bits lower (10-bit column and row), each fine row
+            with its own start from a small arithmetic hash of the row (x 11, xor-shift 4, x 161; no table), then
+            its own three-table chain F1, F2, F3 (the columns and rows above 256 go into the last index)
+  c30       the dot = h(0), flipped where three draws agree: the big dash's bit for this quarter of the dash
+            (h(6:3)), the fine word's bit 7, and the fine word's top byte under the strength
+            (strength = (Grain step - 16) x 20, clamped: 0 up to step 16, full from step 29). Static only; Stars
+            are unchanged
   c28-c33   mix: (luma - black) x (1 - Vanish) + level of this dot (five per-field levels), clamp 64 .. 940
   c31-c35   chroma x gain on one multiplier, U on even pixels and V on odd
   c34-c35   luma [1 2 1] / 4 (HD HDMI conditioning; white is 768)
@@ -57,26 +74,33 @@ Engine (one latency in every mode: processing_delay_clks 36, measured 36 / 36)
   Grain and speed are in 1080-line units and the speed is scaled by the field rate, so the static has the same
   texture and pace on every timing.
 
-Block RAM (19 on the HD Analog line, emulate_transparency 0)
-  soft picture 512 x 24 (3), block hold 1024 x 8 (2), level table (1), offsets 64 x 48 (3), hash tables (3), row
-  starts (1), sine + class values 512 x 8 (1), scales 512 x 16 (2), luma + sync ring (1), chroma ring (2).
+Block RAM (22 on the HD Analog line, emulate_transparency 0)
+  soft picture 512 x 24 (3), block hold 1024 x 8 (2), level table (1), offsets 64 x 48 (3), hash tables (3), fine
+  hash tables (3), row starts (1), sine + class values 512 x 8 (1), scales 512 x 16 (2), luma + sync ring (1),
+  chroma ring (2).
 
-Build (stock LZX flow, router1, builder seed 1, no [firmware] seed line)
+Build v0.2.0 (stock LZX flow, router1, builder seed 1, no [firmware] seed line)
   config          Fmax (routed)   LC            block RAM
-  HD Analog       97.78 MHz       3923 (51 %)   19
-  HD HDMI         85.72 MHz       3918          19
-  HD Dual         92.97 MHz       4027          20
-  HD Standalone   85.72 MHz       3899          19
-  SD Analog       93.37 MHz       4066          20
-  SD HDMI         88.87 MHz       3956          22
-  SD Dual         95.26 MHz       4128 (54 %)   23
-  SD Standalone   88.35 MHz       4023          22
-  All 8 pass on the first attempt (HD needs 74.25 MHz), about 30 s a config.
-  HD HDMI pin-skew reading at seed 1 (one route): HSYNC +0.33 ns, data -2.79 .. -1.30. No sweep.
+  HD Analog       93.26 MHz       4087 (53 %)   22
+  HD HDMI         88.81 MHz       4092          22
+  HD Dual         95.81 MHz       4205          23
+  HD Standalone   90.04 MHz       4069          22     seed 2 (see below)
+  SD Analog       84.60 MHz       4228          23
+  SD HDMI         84.85 MHz       4114          25
+  SD Dual         92.36 MHz       4305 (56 %)   26
+  SD Standalone   90.31 MHz       4198          25
+  All 8 pass (HD needs 74.25 MHz). Seven on seed 1 in about 33 s each. HD Standalone took 330 s: its seed 1 route
+  stalled and was killed at the stock 300-s limit, and the stock fallback passed it on seed 2. The cause is the
+  core's own two self-add carries in sync_out_gen, present in the standalone netlists of every program (dupin on
+  the HD Standalone netlist: 2 CARRY I0==I1, both u_core_top.sync_out_gen; the HD HDMI netlist: none). Not pinned:
+  a [firmware] seed line would move all eight placements to cure one that the fallback already handles.
+  HD HDMI pin-skew reading at seed 1 (one route): HSYNC +0.98 ns, data -2.37 .. -0.71. No sweep.
+  v0.1.0 for the record: all 8 on seed 1, HD 85.7 - 97.8 MHz, 3,899 - 4,128 LC, 19 - 23 block RAM, HSYNC +0.33.
 
 Fit
   Rated Tight on the concept page (new engine); came in Safe. Standalone probe before the build: 1,828 LUT, 1,523
   flip-flops, 19 block RAM for the program. No restructuring was needed.
+  v0.2.0 probe: 1,935 LUT, 1,636 flip-flops, 22 block RAM (the fine layer is about 110 LUT, 110 flip-flops, 3 RAM).
 
 Verification (GHDL image sims, .latent_work; functional, not a bit-exact model)
   A frame at Vanish 100 % against the picture it came from: r = 0.000 pixel by pixel.
@@ -90,6 +114,10 @@ Verification (GHDL image sims, .latent_work; functional, not a bit-exact model)
     Stars: 6 % points, luma to 752.  Tinted: luma 256 .. 704, chroma passes.  Vanish 0: picture +-96 grain
     720p, NTSC and 1080i sims: same behaviour
   Latency tool: hsync 36, vsync 36.
+  v0.2.0 (no stage added): default Grain, both fields: 0 pixels differ from v0.1.0. Top Grain: 23 % of pixels
+    changed, 50 % white. Every patch still moves as one piece at top, middle (step 23) and default
+    Grain: -5 -3 -1 +1 +3 +5 pixels, match 0.97 - 0.99. The look was chosen from a numpy mock first
+    (.latent_work/mock3.py, the same integer arithmetic as the RTL).
   Found on the way: the first-field brightness lock accepted the power-up reading (fixed, it now needs a real
   range), and a simulation-only fault (a read-modify-write RAM with no start value stays undefined).
   Not verified: hue directions against real colours (sims show U/V unswapped), anything at full 1080p raster.
@@ -111,8 +139,11 @@ Resolution
   many as 1080p, so at SD the picture the motion carries has about a third of the detail each way; 720p two thirds.
   SD's finest dash is 2 SD pixels (about 4.5 at 1080p scale). On interlaced timings a dash is whole field lines
   high. The soft picture is 480 samples wide at 1080p, 320 at 720p, 360 at SD.
+  Fine layer at top Grain: 6 x 3 pixels at 1080p, 4 x 2 at 720p, 3 pixels x 1.5 field lines at 1080i. At SD its
+  rows are thinner than a line (480i: two thirds of a field line), so there the pieces are single-line dashes 3
+  pixels long and they twinkle when the sheets move up or down.
 
-Hardware status: not flashed.
+Hardware status: v0.1.0 flashed 2026-12-09 (Ron: looks cool; large Grain not random enough). v0.2.0 not flashed.
   Watch: thick bars on HD HDMI (full-screen moving static is the worst case; the levers are a wider luma filter, a
   lower white than 768, or a larger smallest dash). Boil along outlines from camera noise (a block near a level
   edge changes sheet from field to field). A television's noise reduction or motion smoothing will fight it.
