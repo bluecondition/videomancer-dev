@@ -10,7 +10,7 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.kirlian"
 program_name = "Kirlian"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

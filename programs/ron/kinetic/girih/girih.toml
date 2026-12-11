@@ -6,11 +6,11 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.girih"
 program_name = "Girih"
-program_version = "0.1.2"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Illusion", "Shape"]
+categories = ["Pattern", "Op-Art"]
 program_type = "processing"
 description = "Islamic star patterns: each tile's contact angle rides a wave, opening thin stars into fat rosettes."
 hardware_compatibility = ["rev_b"]

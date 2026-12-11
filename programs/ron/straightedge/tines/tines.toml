@@ -7,11 +7,11 @@
 processing_delay_clks = 16
 program_id = "com.czartroniks.tines"
 program_name = "Tines"
-program_version = "0.1.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Rows of needle triangles from the edges, interleaving and sliding. The slider is their reach; video fattens them."
 hardware_compatibility = ["rev_b"]

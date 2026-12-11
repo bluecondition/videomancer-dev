@@ -7,11 +7,11 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.corolla"
 program_name = "Corolla"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Grid", "Shape"]
+categories = ["Pattern"]
 program_type = "processing"
 description = "Translucent discs on a hex or square lattice overlap into the Flower of Life in stepped greys; video swells the discs."
 hardware_compatibility = ["rev_b"]
@@ -144,3 +144,8 @@ name = "Woven Ovals"
 rotary_potentiometer_4 = 720
 toggle_switch_9 = 1
 linear_potentiometer_12 = 600
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 2

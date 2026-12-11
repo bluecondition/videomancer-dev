@@ -8,13 +8,13 @@
 
 [program]
 processing_delay_clks = 24
-program_id = "com.ron.haywire"
+program_id = "com.czartroniks.haywire"
 program_name = "Haywire"
-program_version = "0.3.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
-author = "ron"
+author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Glitch", "Signal", "Edges"]
+categories = ["Glitch", "Analog", "Edges"]
 program_type = "processing"
 description = "Analog glitch box: echo lines radiate from edges, peaks blow out into snow, P12 instability tears it apart."
 hardware_compatibility = ["rev_b"]

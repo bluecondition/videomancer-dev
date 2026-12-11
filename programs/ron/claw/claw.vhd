@@ -469,7 +469,7 @@ architecture claw of program_top is
     signal r4_ton   : std_logic := '0';
     signal r4_tid   : unsigned(1 downto 0) := (others => '0');  -- 0 title,1 score,2 decal
     -- stage 5..7: font fetch while the rest waits
-    signal f5_addr  : unsigned(9 downto 0) := (others => '0');
+    signal f5_addr  : unsigned(7 downto 0) := (others => '0');
     signal f6_q     : std_logic_vector(15 downto 0) := (others => '0');
     signal f7_q     : std_logic_vector(15 downto 0) := (others => '0');
     type t_d8 is array (5 to 7) of unsigned(7 downto 0);
@@ -523,11 +523,13 @@ architecture claw of program_top is
         r(3 downto 0) := to_unsigned(c, 4);
         return r;
     end function;
+    -- the font holds only the strings' 8 glyphs (one block RAM): slot = code(2:0);
+    -- code(4) = blank, which clears the text-on flag (d_ton)
     function f_faddr(code : unsigned(4 downto 0); row : unsigned(3 downto 0); h : std_logic)
         return unsigned is
-        variable r : unsigned(9 downto 0);
+        variable r : unsigned(7 downto 0);
     begin
-        r(9 downto 5) := code;
+        r(7 downto 5) := code(2 downto 0);
         r(4 downto 1) := row;
         r(0) := h;
         return r;
@@ -2215,7 +2217,8 @@ begin
                 when others =>
                     d_pa(5) <= r4_pa;
             end case;
-            if r4_cls = "10" then d_ton(5) <= r4_ton; else d_ton(5) <= '0'; end if;
+            -- a blank (code bit 4) is text-off: the packed font has no blank glyph
+            if r4_cls = "10" then d_ton(5) <= r4_ton and not r4_code(4); else d_ton(5) <= '0'; end if;
             d_tid(5) <= r4_tid; d_lift(5) <= r4_lift; d_col(5) <= r4_col;
             -- P6: font EBR, P7: fabric
             f6_q <= C_FONT(to_integer(f5_addr));

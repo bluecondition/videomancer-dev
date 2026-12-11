@@ -1,6 +1,6 @@
 -- wake.vhd - WAKE: motion-keyed effects
--- Copyright (C) 2026 bluecondition
--- License: GNU General Public License v3.0
+-- Copyright (C) 2026 czartroniks
+-- SPDX-License-Identifier: GPL-3.0-only
 --------------------------------------------------------------------------------
 -- Program Name:
 --   WAKE
@@ -32,10 +32,10 @@
 --   K5  registers_in(4)    DETAIL    edge gate: effect clings to moving contours
 --   K6  registers_in(5)    EFFECT    Matte, Heat, Mono, Quarter Turn, Negative,
 --                                     Solarize, Crush, Smear, Cloak (-> Matte, Phase 4)
---   S7  registers_in(6)(0) MODE      (Phase 4)
---   S8  registers_in(6)(1) PLATE     (Phase 4)
+--   S7  registers_in(6)(0) MODE      Motion / Presence (reference ~1 min, stochastic rounding)
+--   S8  registers_in(6)(1) PLATE     Live / Hold (reference frozen)
 --   S9  registers_in(6)(2) STEADY    pan/fade compensation + scene-cut guard
---   S10 registers_in(6)(3) TRACK     (Phase 4)
+--   S10 registers_in(6)(3) HOLD KEY  the motion grid stops updating (matte frozen)
 --   S11 registers_in(6)(4) KEY       Normal / Invert
 --   P12 registers_in(7)    STIR      sensitivity; bottom ~8% = nothing keyed
 --   registers_in(8)(3:0)   timing ID (grid columns, update rate, interlace)
@@ -173,7 +173,7 @@ begin
             rnd_params.softness    <= unsigned(registers_in(3));
             rnd_params.detail      <= unsigned(registers_in(4));
             rnd_params.invert      <= '0';            -- applied here (Heat needs the raw key)
-            rnd_params.follow      <= registers_in(6)(3);
+            rnd_params.freeze      <= registers_in(6)(3);
             key_inv                <= registers_in(6)(4);
             -- labelled K6: firmware loads the label INDEX, a turned knob gives 0..1023
             v_k6 := unsigned(registers_in(5));

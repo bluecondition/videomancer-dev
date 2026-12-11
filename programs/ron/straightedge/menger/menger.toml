@@ -6,11 +6,11 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.menger"
 program_name = "Menger"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Fractal", "Pattern", "Grid"]
+categories = ["Pattern"]
 program_type = "processing"
 description = "An endless zoom into the Sierpinski carpet: square holes of every size in flat greys, four rules, the camera opening the lace."
 hardware_compatibility = ["rev_b"]
@@ -141,3 +141,8 @@ linear_potentiometer_12 = 1023
 name = "One Hole"
 linear_potentiometer_12 = 0
 rotary_potentiometer_5 = 720
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 16

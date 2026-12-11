@@ -1,3 +1,6 @@
+-- Copyright (C) 2026 czartroniks
+-- SPDX-License-Identifier: GPL-3.0-only
+--
 -- haywire.vhd  (v0.3.0 — analog glitch-box emulation)
 --
 -- Makes live video look as if it went through a circuit-bent analog glitch

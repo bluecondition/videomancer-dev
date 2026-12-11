@@ -8,11 +8,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.shadowbox"
 program_name = "Shadowbox"
-program_version = "0.1.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Craft", "Render", "Print"]
+categories = ["Material", "Print"]
 program_type = "processing"
 description = "The camera rebuilt as cut-paper sheets in a deep frame, each casting a shadow on those below from a swinging lamp."
 hardware_compatibility = ["rev_b"]

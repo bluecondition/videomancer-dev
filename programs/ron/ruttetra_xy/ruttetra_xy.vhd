@@ -474,13 +474,13 @@ architecture ruttetra_xy of program_top is
     signal r_cdo  : std_logic_vector(15 downto 0) := (others => '0');
     signal r_cdq  : std_logic_vector(15 downto 0) := x"8080";
     attribute no_rw_check of r_cdl : signal is true;
-    -- candidate brightness delay: 8 x 4 bits, bank EBR output -> A5, in the
-    -- same kind of circular buffer (256 x 32 = 2 EBR, same write pointer)
-    type t_bdl is array (0 to 255) of std_logic_vector(31 downto 0);
-    signal r_bdl  : t_bdl := (others => (others => '0'));
-    signal s_brp  : unsigned(7 downto 0) := (others => '0');
+    -- candidate brightness delay: 8 x 4 bits, bank EBR output -> A5, 4 clocks.
+    -- v1.0.0: a 4-stage register chain instead of a 256 x 32 circular buffer
+    -- (2 EBR freed for the stock core's SD Dual; same output on every clock,
+    -- reset values included: the ring read the word written 4 clocks earlier).
+    type t_bsr is array (0 to 3) of std_logic_vector(31 downto 0);
+    signal s_bsr  : t_bsr := (others => (others => '0'));
     signal r_bdo  : std_logic_vector(31 downto 0) := (others => '0');
-    attribute no_rw_check of r_bdl : signal is true;
 
     ----------------------------------------------------------------------
     -- Line palettes.  10-bit YUV with U/V pre-swapped for the hardware
@@ -2108,9 +2108,11 @@ begin
                     v_din(4 * k + 3 downto 4 * k) := std_logic_vector(r_bbrt(k));
                 end if;
             end loop;
-            s_brp <= s_cwp - 3;
-            r_bdl(to_integer(s_cwp)) <= v_din;
-            r_bdo <= r_bdl(to_integer(s_brp));
+            s_bsr(0) <= v_din;
+            for i in 1 to 3 loop
+                s_bsr(i) <= s_bsr(i - 1);
+            end loop;
+            r_bdo <= s_bsr(3);
             for k in 0 to NB - 1 loop
                 a5_brt(k) <= unsigned(r_bdo(4 * k + 3 downto 4 * k));
             end loop;

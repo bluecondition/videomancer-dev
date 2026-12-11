@@ -8,11 +8,11 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.blaze"
 program_name = "Blaze"
-program_version = "0.2.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Riley's Blaze: a black-and-white sunburst whose zigzag rings stream from the centre. Twist it; video bends the rays."
 hardware_compatibility = ["rev_b"]
@@ -152,3 +152,8 @@ rotary_potentiometer_3 = 520
 rotary_potentiometer_4 = 864
 toggle_switch_10 = 1
 linear_potentiometer_12 = 1023
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 15

@@ -6,11 +6,11 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.kaleido"
 program_name = "Kaleido"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Mirror", "Pattern"]
 program_type = "processing"
 description = "A kaleidoscope: crossing bars tumble in a mirror wedge, folded into a 2-16 fold mandala or a 3-mirror tiling."
 hardware_compatibility = ["rev_b"]
@@ -143,3 +143,8 @@ name = "Line Mandala"
 rotary_potentiometer_4 = 940
 toggle_switch_10 = 1
 linear_potentiometer_12 = 800
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 2

@@ -7,11 +7,11 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.astroid"
 program_name = "Astroid"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Curve", "Pattern", "Illusion"]
+categories = ["Pattern", "Op-Art"]
 program_type = "processing"
 description = "Sixteen ellipses with a + b constant weave a four-pointed astroid star in greys; it slides, turns and fans into a rosette."
 hardware_compatibility = ["rev_b"]
@@ -144,3 +144,8 @@ name = "Ink Lace"
 rotary_potentiometer_4 = 600
 toggle_switch_9 = 1
 linear_potentiometer_12 = 700
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 25

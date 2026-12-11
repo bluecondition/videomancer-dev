@@ -1,5 +1,11 @@
 # STARWIPE — progress
 
+## Release build fit (2026-12-10, community release v1.0.0)
+
+- The stock LZX core's SD Dual config needs 4 more block RAMs than HD Analog (29), so SD Dual failed. **The A ring now keeps its top 16 bits (Y, U 9:4) in one block RAM, and the low 16 (U 3:0, V, syncs) in a 13-stage flip-flop chain with the same delay** (`ra_lo`). The output is bit-identical. 28 block RAMs on HD Analog, 32 on SD Dual. ~+200 LC.
+- Stock router1 timing is thin: seed 1 gave HD HDMI 70.96 and HD Standalone 73.87. Seeds 1-10 swept on the four HD configs: only **`[firmware] seed = 2`** passes all of them. Stock build 8/8: HD Analog 76.47, HD HDMI 75.11, HD Dual 74.83, HD Standalone 74.42 MHz.
+- Critical path (HD HDMI s1, 14.1 ns, 6.4 logic / 7.7 routing): the serial unit's Booth digit decode (`mu_pl(1:0)`, `mu_bp`) → addend mux → 34-bit add/sub → `mu_ph`. The fix for real margin is to register the next step's digit decode one clock early.
+
 Brief: switcher wipe/pattern section (A wipes to generated B; P12 = T-bar), 38 CLASSIC + 30 CHEESE
 patterns, analytic distance fields, ≥1-px AA everywhere, clean ends under any setting.
 

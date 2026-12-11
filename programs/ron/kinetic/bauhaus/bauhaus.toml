@@ -6,11 +6,11 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.bauhaus"
 program_name = "Bauhaus"
-program_version = "0.2.2"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Shape", "Grid"]
+categories = ["Pattern"]
 program_type = "processing"
 description = "Bauhaus shape tiles: discs, arcs, bars and triangles in a grid, re-rolled by travelling waves."
 hardware_compatibility = ["rev_b"]

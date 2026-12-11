@@ -14,12 +14,12 @@
 [program]
 processing_delay_clks = 12
 program_id = "com.czartroniks.dicefall"
-program_version = "0.3.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Dicefall"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Render", "Shape"]
+categories = ["Scene", "Material"]
 program_type = "processing"
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
@@ -104,3 +104,23 @@ display_min_value = 0
 display_max_value = 100
 name_label = "Fall"
 suffix_label = "%"
+
+# Init: the initial values above. A factory preset lets firmware 1.0.1 and
+# 1.0.2 start a new user preset (long press on Init); without one the STATE
+# long press only offers OVERWRITE?/DELETE? (CRS #1891, #1909).
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 340
+rotary_potentiometer_4 = 878
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+linear_potentiometer_12 = 200
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen so every HD config closes timing at 74.25 MHz.
+seed = 4

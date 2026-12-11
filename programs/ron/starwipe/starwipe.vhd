@@ -297,8 +297,13 @@ architecture starwipe of program_top is
     signal fl_gv : std_logic_vector(0 to 8) := (others => '0');
     signal fl_sw : std_logic_vector(0 to 4) := (others => '0');
     signal fl_od : std_logic_vector(0 to 4) := (others => '0');
-    type t_r32 is array (0 to 31) of std_logic_vector(31 downto 0);
+    -- v1.0.1: the ring keeps the top 16 bits (Y, U 9:4) in ONE block RAM; the
+    -- low 16 (U 3:0, V, syncs) ride a flip-flop chain of the same delay (the
+    -- stock core's SD Dual config needs the block RAM back)
+    type t_r32 is array (0 to 31) of std_logic_vector(15 downto 0);
     signal ra_mem : t_r32;
+    type t_rlo is array (0 to RA_OFS - 1) of std_logic_vector(15 downto 0);
+    signal ra_lo : t_rlo := (others => (others => '1'));
     attribute no_rw_check of ra_mem : signal is true;
     signal r_wa : unsigned(4 downto 0) := (others => '0');
     signal ra_q, ra_q2 : std_logic_vector(31 downto 0) := (others => '0');
@@ -923,8 +928,12 @@ begin
     begin
         if rising_edge(clk) then
             r_wa <= r_wa + 1;
-            ra_mem(to_integer(r_wa)) <= data_in.y & data_in.u & data_in.v & data_in.hsync_n & data_in.vsync_n;
-            ra_q  <= ra_mem(to_integer(r_wa - RA_OFS));
+            ra_mem(to_integer(r_wa)) <= data_in.y & data_in.u(9 downto 4);
+            ra_q(31 downto 16) <= ra_mem(to_integer(r_wa - RA_OFS));
+            -- same delay as the RAM: ra_lo(k) holds the input k + 1 clocks back
+            ra_lo(0) <= data_in.u(3 downto 0) & data_in.v & data_in.hsync_n & data_in.vsync_n;
+            for i in 1 to RA_OFS - 1 loop ra_lo(i) <= ra_lo(i - 1); end loop;
+            ra_q(15 downto 0) <= ra_lo(RA_OFS - 1);
             -- A's black floor is clamped to 64 + 8 (two 8-bit codes above
             -- black) so a generated BLACK B / border (Y 64) sits strictly
             -- below anything in A: downstream mixers can luma-key the wipe

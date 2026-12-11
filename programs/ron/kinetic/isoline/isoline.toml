@@ -6,11 +6,11 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.isoline"
 program_name = "Isoline"
-program_version = "0.1.2"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Organic", "Edges", "Print"]
+categories = ["Pattern", "Edges", "Print"]
 program_type = "processing"
 description = "Metaballs as a topographic map: tints and contour lines, islands merging through saddles. Video rises as terrain."
 hardware_compatibility = ["rev_b"]

@@ -35,12 +35,12 @@
 [program]
 processing_delay_clks = 8
 program_id = "com.czartroniks.cascade"
-program_version = "2.1.6"
+program_version = "2.1.7"
 abi_version = ">=1.0,<2.0"
 program_name = "Cascade"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art"]
 program_type = "processing"
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
@@ -215,3 +215,8 @@ toggle_switch_8 = 1            # Cascade
 toggle_switch_10 = 1          # Home
 toggle_switch_11 = 0
 linear_potentiometer_12 = 0
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 13

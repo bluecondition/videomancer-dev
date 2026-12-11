@@ -6,11 +6,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.hinge"
 program_name = "Hinge"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Squares hinged at their corners open into rhombic holes. The slider turns them; video breaks them into a halftone."
 hardware_compatibility = ["rev_b"]

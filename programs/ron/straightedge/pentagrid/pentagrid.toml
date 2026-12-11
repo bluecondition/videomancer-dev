@@ -6,11 +6,11 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.pentagrid"
 program_name = "Pentagrid"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Quasi-crystal stars from 3 to 8 fans of straight bands, each drifting its own way. Fan opens a barcode into the lattice."
 hardware_compatibility = ["rev_b"]
@@ -148,3 +148,8 @@ rotary_potentiometer_3 = 640
 rotary_potentiometer_4 = 256
 rotary_potentiometer_5 = 650
 toggle_switch_8 = 1
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 4

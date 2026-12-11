@@ -652,16 +652,18 @@ begin
                 when others      => c_il <= '0'; c_tm <= "000";
             end case;
 
+            -- (v1.0.0: each zone decode also latches at the very ends of its knob, so a control resting at full scale
+            -- or at zero from power-up selects its end zone; the in-zone hysteresis alone rejected them.)
             -- K1 Pattern set, 8 zones
             if k1 < 8 then c_set <= k1(2 downto 0);
-            elsif k1(6 downto 3) /= "0000" and k1(6 downto 3) /= "1111" then c_set <= k1(9 downto 7); end if;
+            elsif (k1(6 downto 3) /= "0000" and k1(6 downto 3) /= "1111") or k1(9 downto 3) = "1111111" then c_set <= k1(9 downto 7); end if;
             -- K2 Hue: turns every colour by 16 steps of 22.5 degrees
-            if k2(5 downto 2) /= "0000" and k2(5 downto 2) /= "1111" then c_hrot <= k2(9 downto 6); end if;
+            if (k2(5 downto 2) /= "0000" and k2(5 downto 2) /= "1111") or k2(9 downto 2) = "11111111" or k2(9 downto 2) = "00000000" then c_hrot <= k2(9 downto 6); end if;
             -- K3 Depth
             c_depth <= k3(9 downto 6);
             -- K4 Colour: Source / Tint / Palette / Patchwork
             if k4 < 4 then c_col <= k4(1 downto 0);
-            elsif k4(7 downto 3) /= "00000" and k4(7 downto 3) /= "11111" then c_col <= k4(9 downto 8); end if;
+            elsif (k4(7 downto 3) /= "00000" and k4(7 downto 3) /= "11111") or k4(9 downto 3) = "1111111" or k4(9 downto 3) = "0000000" then c_col <= k4(9 downto 8); end if;
             -- seams follow what the fill follows: in Palette the luma level alone
             if c_col = "10" then c_lmask <= "11100000"; else c_lmask <= (others => '1'); end if;
             c_width <= "00";                                    -- seam footprint: thin (one sample: 2 px x 1 line at 1080p)
@@ -714,7 +716,7 @@ begin
 
             -- P12 Levels: 7 zones (2..8) = top bits of 7 x p12
             v_q7 := (p12 & "000") - resize(p12, 13);
-            if v_q7(9 downto 6) /= "0000" and v_q7(9 downto 6) /= "1111" then c_nz <= v_q7(12 downto 10); end if;
+            if (v_q7(9 downto 6) /= "0000" and v_q7(9 downto 6) /= "1111") or p12(9 downto 4) = "111111" or p12(9 downto 4) = "000000" then c_nz <= v_q7(12 downto 10); end if;
             c_nlev <= to_integer(c_nz) + 2;
         end if;
     end process p_ctl;

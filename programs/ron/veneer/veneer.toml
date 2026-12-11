@@ -6,11 +6,11 @@
 processing_delay_clks = 84
 program_id = "com.czartroniks.veneer"
 program_name = "Veneer"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Organic", "Material", "Render", "Craft"]
+categories = ["Material", "Pattern"]
 program_type = "processing"
 description = "Re-renders video as flat regions filled with generative organic textures (stone, timber, tide, hide) or ink colour."
 hardware_compatibility = ["rev_b"]
@@ -225,3 +225,8 @@ toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 365
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 16

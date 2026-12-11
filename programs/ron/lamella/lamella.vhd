@@ -1,4 +1,4 @@
--- Copyright (C) 2026 bluecondition
+-- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- lamella.vhd  (v0.1.0 -- "Lamella": the picture re-rendered as a wall of

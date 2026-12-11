@@ -6,11 +6,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.tomogram"
 program_name = "Tomogram"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Fractal", "Shape", "Pattern"]
+categories = ["Pattern", "Scene"]
 program_type = "processing"
 description = "A moving plane cut through the Menger sponge family: crystalline lace of stars, squares and triangles."
 hardware_compatibility = ["rev_b"]
@@ -159,3 +159,8 @@ rotary_potentiometer_1 = 960
 rotary_potentiometer_5 = 640
 toggle_switch_10 = 1
 toggle_switch_8 = 1
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 14

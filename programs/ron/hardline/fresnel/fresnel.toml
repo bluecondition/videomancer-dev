@@ -6,11 +6,11 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.fresnel"
 program_name = "Fresnel"
-program_version = "0.2.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Zone plates in black and white: rings stream from the centre, two plates beat into marching moire. Video bends them."
 hardware_compatibility = ["rev_b"]

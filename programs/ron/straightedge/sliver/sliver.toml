@@ -6,11 +6,11 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.sliver"
 program_name = "Sliver"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Long pointed wedges of light crossing the frame, each turning at its own rate. Spread the points; video lays a mosaic."
 hardware_compatibility = ["rev_b"]
@@ -154,3 +154,8 @@ rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 380
 toggle_switch_8 = 1
 linear_potentiometer_12 = 400
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 14

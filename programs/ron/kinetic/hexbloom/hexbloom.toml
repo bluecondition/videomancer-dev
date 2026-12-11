@@ -6,11 +6,11 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.hexbloom"
 program_name = "Hexbloom"
-program_version = "0.1.3"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Pattern", "Print"]
+categories = ["Op-Art", "Pattern", "Print"]
 program_type = "processing"
 description = "Honeycomb op-art: nests of hexagon rings pump on a travelling wave; video luma blooms each cell."
 hardware_compatibility = ["rev_b"]

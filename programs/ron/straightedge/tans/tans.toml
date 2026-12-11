@@ -6,11 +6,11 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.tans"
 program_name = "Tans"
-program_version = "0.1.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Shape", "Pattern", "Mirror"]
+categories = ["Scene", "Pattern", "Mirror"]
 program_type = "processing"
 description = "The seven tangram pieces in flat greys, gliding and turning from figure to figure. Scatter them; video tints them."
 hardware_compatibility = ["rev_b"]
@@ -145,3 +145,8 @@ rotary_potentiometer_4 = 704
 rotary_potentiometer_5 = 512
 rotary_potentiometer_3 = 420
 linear_potentiometer_12 = 140
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 2

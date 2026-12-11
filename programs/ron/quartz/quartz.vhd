@@ -1,8 +1,8 @@
--- Copyright (C) 2026 ron
+-- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- Program Name:        Quartz
--- Author:              ron
+-- Author:              czartroniks
 --
 -- Everything bright in the picture grows a crystal down the screen. One
 -- stored line of heights: each scan line takes, for every pixel, the best of

@@ -6,11 +6,11 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.vega"
 program_name = "Vega"
-program_version = "0.1.3"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Illusion", "Shape"]
+categories = ["Pattern", "Op-Art"]
 program_type = "processing"
 description = "A grid of shapes swelling over a globe, after Vasarely's Vega; the cells pulse in travelling waves."
 hardware_compatibility = ["rev_b"]

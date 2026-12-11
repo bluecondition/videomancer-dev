@@ -7,11 +7,11 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.radar"
 program_name = "Radar"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Tube", "Analysis", "Grid"]
+categories = ["Scene", "Time"]
 program_type = "processing"
 description = "PPI radar scope: a rotating sweep with a P7 phosphor afterglow, range rings, sea clutter, blips and camera echoes."
 hardware_compatibility = ["rev_b"]
@@ -151,3 +151,8 @@ name = "Full Power"
 rotary_potentiometer_3 = 820
 rotary_potentiometer_4 = 900
 linear_potentiometer_12 = 1023
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 4

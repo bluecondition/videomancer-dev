@@ -1,8 +1,8 @@
--- Copyright (C) 2026 ron
+-- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- Program Name:        Phasor
--- Author:              ron
+-- Author:              czartroniks
 --
 -- Motion without movement. The picture's detail is split into quadrature
 -- pairs (an even part D and its 90-degree partner Q) at three horizontal

@@ -8,11 +8,11 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.orbital"
 program_name = "Orbital"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Shape", "Color", "Render"]
+categories = ["Scene", "Color"]
 program_type = "processing"
 description = "Hydrogen orbitals: banded probability clouds, warm and cool signed lobes, black nodal lines, beating superpositions."
 hardware_compatibility = ["rev_b"]
@@ -147,3 +147,8 @@ name = "Big 1s"
 rotary_potentiometer_1 = 50
 rotary_potentiometer_2 = 300
 rotary_potentiometer_4 = 900
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 4

@@ -7,11 +7,11 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.lissajous"
 program_name = "Lissajous"
-program_version = "0.1.3"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Curve", "Pattern", "Signal"]
+categories = ["Pattern", "Analog"]
 program_type = "processing"
 description = "A Lissajous scope figure rescanned as a raster: it turns, detunes and glows in colouriser bands."
 hardware_compatibility = ["rev_b"]

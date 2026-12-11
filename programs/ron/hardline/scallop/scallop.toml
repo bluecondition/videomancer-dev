@@ -6,11 +6,11 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.scallop"
 program_name = "Scallop"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Print", "Illusion"]
+categories = ["Pattern", "Print", "Op-Art"]
 program_type = "processing"
 description = "Seigaiha wave scales in black and white: arc fans that open on the slider; video bends the arcs."
 hardware_compatibility = ["rev_b"]
@@ -150,3 +150,8 @@ rotary_potentiometer_4 = 192
 rotary_potentiometer_5 = 900
 toggle_switch_9 = 1
 linear_potentiometer_12 = 760
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 8

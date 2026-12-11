@@ -6,11 +6,11 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.truchet"
 program_name = "Truchet"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Grid", "Shape"]
+categories = ["Pattern"]
 program_type = "processing"
 description = "Truchet's split tiles laid out by his plates. Waves turn the tiles and the figure re-forms; the slider turns them ring by ring."
 hardware_compatibility = ["rev_b"]
@@ -148,3 +148,8 @@ rotary_potentiometer_3 = 760
 rotary_potentiometer_4 = 832
 rotary_potentiometer_5 = 700
 linear_potentiometer_12 = 512
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 10

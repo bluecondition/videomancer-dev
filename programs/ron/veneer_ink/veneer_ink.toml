@@ -6,11 +6,11 @@
 processing_delay_clks = 84
 program_id = "com.czartroniks.veneer_ink"
 program_name = "Veneer Ink"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Edges", "Print", "Render", "Craft"]
+categories = ["Print", "Edges", "Material"]
 program_type = "processing"
 description = "Re-renders video as flat ink mattes with three line layers: region outline, sketch strokes and thin contours."
 hardware_compatibility = ["rev_b"]

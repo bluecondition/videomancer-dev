@@ -7,11 +7,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.cellcam"
 program_name = "Cellcam"
-program_version = "0.3.3"
+program_version = "1.0.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pixel", "Edges", "Signal"]
+categories = ["Mosaic", "Edges"]
 program_type = "processing"
 description = "Live pixelation zoom: cells outlined by the luma steps around them (or raw edges), with held, live or smeared chroma."
 hardware_compatibility = ["rev_b"]
@@ -164,3 +164,8 @@ rotary_potentiometer_4 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_10 = 1
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 12

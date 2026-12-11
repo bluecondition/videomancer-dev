@@ -7,7 +7,7 @@
 processing_delay_clks = 48
 program_id = "com.czartroniks.caustic"
 program_name = "Caustic"
-program_version = "0.1.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

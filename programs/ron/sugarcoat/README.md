@@ -1,25 +1,25 @@
 # Sugarcoat
 
-Video re-made as candy. The picture is flattened into clean, steady regions by brightness (and, with Map on Chroma, by hue), and every region is filled from a case of about a hundred drawn confections: chocolate bars with bevelled segments, chocolate-chip cookies, piped frosting, doughnut glaze with sprinkles, candy canes, starlight mints, gumballs, jelly beans, gummy rings, fruit slices, allsorts, caramels and more. Pieces are scattered with their own colour, size and turn, shaded as domes and sticks with a highlight, and sit on the surface with a lit rim and a shadow. Nothing moves on its own: the picture alone decides where each candy goes.
+Video re-rendered as candy: clean, steady layers filled with drawn chocolate, cookies, frosting, jellies and sweets.
 
-**P12 (Variety):** How many candies are on screen at once: 2 to 8 brightness levels and, in the Chroma map, 2 / 4 / 8 hue groups. At the top the whole case is out, up to sixteen candies.
+**P12 (Variety):** how many different candies fill the picture: at the bottom the picture splits into two big candy regions, and sliding up adds levels until, at the top, all 8 brightness levels are out (with Map on Chroma, up to 16 candies).
 
 ## Controls
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | Theme | Candy Shop / Bakery / Chocolate / Frosting / Liquorice / Pastel / Gummy / Peppermint | Which candies are in the case |
-| K2 | Sprinkles | 0–100% | Scatters sprinkles over everything |
-| K3 | Scale | 0–100% | Size of every candy, x1 to x16 |
-| K4 | Shade | 0–100% | How much of the picture's light and dark the candy keeps |
-| K5 | Level | −100–100% | More dark candy or more light candy; centre = unchanged |
-| K6 | Gloss | 0–100% | Shading, highlights and embossed edges; 0 = flat cut paper |
-| S7 | Lines | Off / On | Thin black line where the candy changes |
-| S8 | Split | Fixed / Adaptive | Equal brightness steps, or each level covering the same area |
-| S9 | Bank | A / B | A second helping of each theme |
-| S10 | Angle | Straight / Bias | Turns every candy 45 degrees |
-| S11 | Map | Chroma / Luma | Candies by colour and brightness, or by brightness only (default) |
-| P12 | Variety | 2–8 | How many candies are on screen |
+| K1 | Theme | Candy Shop / Bakery / Chocolate / Frosting / Liquorice / Pastel / Gummy / Peppermint | Which candies are in the case: Candy Shop, Bakery, Chocolate, Frosting, Liquorice, Pastel, Gummy or Peppermint, each with its own set of drawn sweets from dark to light. |
+| K2 | Sprinkles | 0–100% | Scatters sprinkles over everything, from a few at 0% to a full dusting at 100%. |
+| K3 | Scale | 0–100% | Size of every candy, zooming smoothly from 1x to 16x. |
+| K4 | Shade | 0–100% | How much of the picture's light and dark the candy keeps. At 0% every candy shows in its own colours. |
+| K5 | Level | -100–100% | Shifts the picture's brightness before it is sorted into candies: left gives more of the dark candies, right more of the light ones. The centre leaves it unchanged. |
+| K6 | Gloss | 0–100% | Strength of the shading, highlights and embossed edges. At 0% the candy is flat, like cut paper. |
+| S7 | Lines | Off / On | On draws a thin black line where one candy meets the next; Off shows just the filled regions. |
+| S8 | Split | Fixed / Adaptive | Fixed splits the picture into equal brightness steps; Adaptive sets the steps so each candy covers about the same area of the picture. |
+| S9 | Bank | A / B | Switches to a second helping of each theme: the same idea with different candies. |
+| S10 | Angle | Straight / Bias | Bias turns every candy 45 degrees; Straight keeps them upright. |
+| S11 | Map | Chroma / Luma | Chroma gives coloured areas a candy of their own hue and grey areas one by brightness; Luma picks candies by brightness only, keeping all the picture's light and dark. |
+| P12 | Variety | 2–8 | How many different candies fill the picture, from 2 to 8 brightness levels. |
 
 ## Presets
 
@@ -28,9 +28,8 @@ Candy Shop, Bakery Case, Chocolate Box, Birthday Cake, Gummy Bias, Cut Paper.
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 84 clocks (`processing_delay_clks`), the same in every mode.
+- Input-to-output latency: 84 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
-- Candy sizes follow the screen height at every resolution; region shapes and lines are coarser at 720p and SD.
 
 ## License
 

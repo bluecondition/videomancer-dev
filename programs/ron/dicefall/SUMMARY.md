@@ -1,5 +1,12 @@
 # Dicefall — dev notes
 
+## Release build fit (2026-12-10, community release v1.0.0)
+
+The stock LZX core takes 3-4 more block RAMs in the SD configs (31 on HD Analog: SD HDMI, SD Standalone and SD Dual failed).
+- **Engine ROM in the register file's top half (all configs, no visual change).** The 128-word register file filled two 256-deep block RAMs, so the 256 x 16 engine ROM now sits in its top half, two entries a word (odd entry high, `f_rf_init`). ROMR/ROMS set `u_ra` = 128 + addr/2 in the operand state, and the register file's port reads it in EXECUTE, landing on the same clock the separate ROM's read did. Writes are 7-bit, so the top half is never written. A 720p60 GHDL frame was pixel-identical to the old RTL (0 of 921,600 pixels differ).
+- **SD only: no luma fraction (F) channel (Ron's choice, 12-10: "more jagged edges, don't lose numerals").** `use work.core_config_pkg.all`; with `C_ENABLE_SD` the two F line-buffer RAMs aren't built and F reads 0, so an edge's pixel takes the whole step (edges snap to whole pixels at SD). HD is unchanged. The other option was to drop the sprite extension at SD (at most 5 numerals per die).
+- Block RAMs: HD 30-31, SD 29-32. **`[firmware] seed = 4`** (the only one of seeds 1-10 that passes every HD config, best worst case): HD Analog 75.48, HD HDMI 83.11, HD Dual 78.62, HD Standalone 78.75 MHz; 8/8.
+
 ## v0.1.0 (2026-10-20): many numbered dice falling
 
 Ron, 2026-10-19: "write a new one that has as many as possible on screen at once of different colors … all D20s or a random variety of dice based on a switch … rotate randomly and fall like tessera". He chose numbers on the dice (so fewer dice) and HD showing more than SD.

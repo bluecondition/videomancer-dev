@@ -7,11 +7,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.limacon"
 program_name = "Limacon"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Optics", "Illusion"]
+categories = ["Pattern", "Op-Art"]
 program_type = "processing"
 description = "The cardioid as an envelope of circles: discs through one pole roll round a base circle in stepped greys or a lace."
 hardware_compatibility = ["rev_b"]

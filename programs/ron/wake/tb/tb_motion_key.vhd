@@ -66,7 +66,7 @@ begin
            chroma => to_unsigned(G_CHROMA, 10), mode => '0', plate => '0',
            steady => to_sl(G_STEADY), both_fields => '0');
     rp <= (sens => to_unsigned(614, 10), softness => to_unsigned(512, 10),
-           detail => (others => '0'), invert => '0', follow => '0');
+           detail => (others => '0'), invert => '0', freeze => '0');
 
     dut : entity work.motion_key
         port map (

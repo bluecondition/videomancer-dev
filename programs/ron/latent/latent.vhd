@@ -1,8 +1,8 @@
--- Copyright (C) 2026 ron
+-- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- Program Name:        Latent
--- Author:              ron
+-- Author:              czartroniks
 --
 -- A picture that is in no frame. Every frame is plain static; the camera
 -- picture only decides how the static moves. Each pixel shows one fixed

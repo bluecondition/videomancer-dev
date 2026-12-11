@@ -6,11 +6,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.hatch"
 program_name = "Hatch"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Print", "Grid"]
+categories = ["Pattern", "Print"]
 program_type = "processing"
 description = "LeWitt's lines in four directions: square panels, each one combination of vertical, horizontal and diagonal hatching."
 hardware_compatibility = ["rev_b"]

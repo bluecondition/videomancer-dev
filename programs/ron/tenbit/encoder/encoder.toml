@@ -8,11 +8,11 @@
 processing_delay_clks = 64
 program_id = "com.czartroniks.encoder"
 program_name = "Encoder"
-program_version = "0.1.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Text", "Print"]
+categories = ["Pattern", "Computer", "Print"]
 program_type = "processing"
 description = "Polar data rings: every track an encoder register (Gray, barcode, vernier, Morse, radar) turning on its own."
 hardware_compatibility = ["rev_b"]

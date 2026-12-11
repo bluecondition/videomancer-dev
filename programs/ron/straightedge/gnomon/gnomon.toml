@@ -6,11 +6,11 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.gnomon"
 program_name = "Gnomon"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Square posts at low sun cast long parallel shadows that swing round like clock hands. The slider lengthens them."
 hardware_compatibility = ["rev_b"]
@@ -156,3 +156,8 @@ rotary_potentiometer_3 = 260
 rotary_potentiometer_4 = 260
 rotary_potentiometer_5 = 620
 linear_potentiometer_12 = 820
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 30

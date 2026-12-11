@@ -6,11 +6,11 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.riley"
 program_name = "Riley"
-program_version = "0.1.2"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Pattern", "Print"]
+categories = ["Op-Art", "Pattern", "Print"]
 program_type = "processing"
 description = "Op-art bands riding a chirped travelling wave; video sets the line weight. Fold them over into moire."
 hardware_compatibility = ["rev_b"]

@@ -6,11 +6,11 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.quasi"
 program_name = "Quasi"
-program_version = "0.1.2"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Illusion", "Grid"]
+categories = ["Pattern", "Op-Art"]
 program_type = "processing"
 description = "Quasicrystal interference: 3 to 8 plane waves as contour bands. Tiles flip in place; video bends them."
 hardware_compatibility = ["rev_b"]
@@ -162,3 +162,8 @@ rotary_potentiometer_4 = 330
 rotary_potentiometer_5 = 288
 toggle_switch_8 = 1
 linear_potentiometer_12 = 1023
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 10

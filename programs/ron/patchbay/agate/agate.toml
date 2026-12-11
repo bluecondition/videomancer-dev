@@ -6,11 +6,11 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.agate"
 program_name = "Agate"
-program_version = "0.1.2"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Craft", "Material", "Organic"]
+categories = ["Material", "Pattern"]
 program_type = "processing"
 description = "Paper marbling and cut agate: the H and V ramps cross-modulate through four octaves into a banded colouriser."
 hardware_compatibility = ["rev_b"]

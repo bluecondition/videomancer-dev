@@ -9,11 +9,11 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.whorl"
 program_name = "Whorl"
-program_version = "0.1.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Pattern", "Shape"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Nested polygons that turn into circles, then flowers, as they go out; the nest whirls and streams. Video bends the bands."
 hardware_compatibility = ["rev_b"]

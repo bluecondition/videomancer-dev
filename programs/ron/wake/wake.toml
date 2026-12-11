@@ -2,17 +2,18 @@
 # Knob mappings match model/wake_model.py, the golden model.
 
 [program]
-program_id = "com.ron.wake"
-program_version = "0.3.0"
+processing_delay_clks = 12
+program_id = "com.czartroniks.wake"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 program_name = "WAKE"
-author = "bluecondition"
+author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Mask", "Analysis", "Temporal"]
+categories = ["Mix", "Time"]
 program_type = "processing"
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
-description = "Motion key: effects land only where the picture moves, not where it is bright. Wake trails, presence mode, tracking."
+description = "Motion key: effects land only where the picture moves, not where it is bright. Wake trails, presence mode, held keys."
 url = "https://github.com/bluecondition/videomancer-dev"
 
 # --- Rotary Potentiometers (Knobs 1-6) ---
@@ -100,7 +101,7 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Track"
+name_label = "Hold Key"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -222,7 +223,7 @@ rotary_potentiometer_6 = 284
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
-toggle_switch_10 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 650
 
@@ -242,3 +243,8 @@ toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 640
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen so every HD config closes timing at 74.25 MHz.
+seed = 2

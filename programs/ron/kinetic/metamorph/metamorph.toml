@@ -6,11 +6,11 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.metamorph"
 program_name = "Metamorph"
-program_version = "0.1.3"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Pattern", "Print"]
+categories = ["Op-Art", "Pattern", "Print"]
 program_type = "processing"
 description = "Escher metamorphosis: a checkerboard whose edges bend until the squares interlock as creatures."
 hardware_compatibility = ["rev_b"]

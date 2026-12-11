@@ -6,11 +6,11 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.cassini"
 program_name = "Cassini"
-program_version = "0.1.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Optics", "Illusion"]
+categories = ["Pattern", "Op-Art"]
 program_type = "processing"
 description = "Cassini ovals about two foci: rings, the lemniscate, ovals streaming outward; or two drifting ring targets."
 hardware_compatibility = ["rev_b"]

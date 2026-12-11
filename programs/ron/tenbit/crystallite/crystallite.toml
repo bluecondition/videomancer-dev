@@ -7,11 +7,11 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.crystallite"
 program_name = "Crystallite"
-program_version = "0.1.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Shape", "Render"]
+categories = ["Pattern", "Mosaic"]
 program_type = "processing"
 description = "Voronoi search of drifting points: glass, cracks and facets; the camera as a stained-glass mosaic."
 hardware_compatibility = ["rev_b"]

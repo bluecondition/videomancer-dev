@@ -6,11 +6,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.cairo"
 program_name = "Cairo"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Grid", "Material"]
+categories = ["Pattern", "Material"]
 program_type = "processing"
 description = "The Cairo pentagon paving in flat greys. The slider reshapes every pentagon, squares to basketweave; video tones them."
 hardware_compatibility = ["rev_b"]
@@ -154,3 +154,8 @@ name = "Mosaic"
 rotary_potentiometer_3 = 150
 rotary_potentiometer_5 = 560
 linear_potentiometer_12 = 512
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 8

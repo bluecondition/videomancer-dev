@@ -1,8 +1,8 @@
--- Copyright (C) 2026 ron
+-- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- Program Name:        Lightcone
--- Author:              ron
+-- Author:              czartroniks
 --
 -- The screen is a spacetime diagram. One stored line is a vibrating string
 -- and every scan line is its next instant, so light plucked at the top edge

@@ -6,11 +6,11 @@
 processing_delay_clks = 16
 program_id = "com.czartroniks.slinky"
 program_name = "Slinky"
-program_version = "0.1.3"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Illusion", "Shape"]
+categories = ["Pattern", "Op-Art"]
 program_type = "processing"
 description = "A shape trailed by graded copies along a swinging path: an echo tube that coils like a Slinky."
 hardware_compatibility = ["rev_b"]
@@ -163,3 +163,8 @@ rotary_potentiometer_5 = 300
 rotary_potentiometer_2 = 544
 toggle_switch_10 = 1
 linear_potentiometer_12 = 900
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 16

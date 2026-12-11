@@ -1,6 +1,6 @@
 -- motion_key.vhd - motion matte engine: motion_key_pkg + entity motion_key
--- Copyright (C) 2026 bluecondition
--- License: GNU General Public License v3.0
+-- Copyright (C) 2026 czartroniks
+-- SPDX-License-Identifier: GPL-3.0-only
 --
 -- One self-contained file: drop it into a program folder and use
 -- work.motion_key_pkg.all. Package constants mirror
@@ -33,7 +33,7 @@ package motion_key_pkg is
         softness : unsigned(9 downto 0);     -- <128 = nearest cell + hard key, then softer
         detail   : unsigned(9 downto 0);     -- edge gate: 0 = off .. 1023 = edges/texture only
         invert   : std_logic;                -- key = 1023 - key
-        follow   : std_logic;                -- follow-spot instead of matte (Phase 4)
+        freeze   : std_logic;                -- S10 Hold Key: the motion grid stops updating
     end record;
 
     -- per-update statistics, latched at the end of each update
@@ -312,6 +312,10 @@ architecture rtl of motion_key is
     signal one_field  : std_logic := '0';
     signal p_f4       : unsigned(5 downto 0) := (others => '0');    -- FLOOR >> 4 (1/4 LSB)
     signal p_steady   : std_logic := '0';
+    signal p_mode     : std_logic := '0';   -- S7 Presence: ~1-minute reference
+    signal p_plate    : std_logic := '0';   -- S8 Hold: reference frozen (seeds still write)
+    signal p_freeze   : std_logic := '0';   -- S10 Hold Key: motion grid frozen (seeds still write)
+    signal f_lfsr     : unsigned(15 downto 0) := x"ACE1";   -- Presence stochastic rounding
     signal p_dinv     : unsigned(9 downto 0) := (others => '1');    -- 1023 - DETAIL
     signal p_chroma   : unsigned(9 downto 0) := (others => '0');
     signal p_ew       : unsigned(6 downto 0) := (others => '0');
@@ -560,6 +564,9 @@ begin
             if fn_tog /= 0 then fn_live <= '1'; else fn_live <= '0'; end if;
             p_f4     <= ana_params.floor(9 downto 4);
             p_steady <= ana_params.steady;
+            p_mode   <= ana_params.mode;
+            p_plate  <= ana_params.plate;
+            p_freeze <= rnd_params.freeze;
             p_dinv   <= not rnd_params.detail;
             p_chroma <= ana_params.chroma;
             -- WAKE: e16 = clamp((((wake >> 3) * 3) >> 2) - 95 + rate16, 0, 255)
@@ -927,6 +934,7 @@ begin
         variable v_df   : signed(11 downto 0);
         variable v_ad   : unsigned(9 downto 0);
         variable v_nr   : signed(13 downto 0);
+        variable v_np   : signed(14 downto 0);
         variable v_dd   : signed(13 downto 0);
         variable v_dec  : unsigned(11 downto 0);
         variable v_thr  : unsigned(21 downto 0);
@@ -1034,14 +1042,23 @@ begin
                     v_nr := signed(resize(shift_left(resize(v_cur, 12), 2), 14)) - signed(resize(f_ref, 14));
                     if f_seed = '1' then
                         ref_wd <= shift_left(resize(v_cur, 12), 2);
+                    elsif p_mode = '1' then
+                        -- Presence: the reference moves 1/2048 of the way, rounded by an
+                        -- LFSR (unbiased creep, ~35 s at 60 updates/s, ~70 s at 30), so
+                        -- anything new stays keyed after it stops moving
+                        v_np   := shift_right(resize(v_nr, 15) + signed(resize(f_lfsr(10 downto 0), 15)), 11);
+                        v_nr   := signed(resize(f_ref, 14)) + resize(v_np, 14);
+                        ref_wd <= unsigned(v_nr(11 downto 0));
                     else
                         v_nr   := signed(resize(f_ref, 14)) + shift_right(v_nr, 2);
                         ref_wd <= unsigned(v_nr(11 downto 0));
                     end if;
+                    f_lfsr <= f_lfsr(14 downto 0) & (f_lfsr(15) xor f_lfsr(13) xor f_lfsr(12) xor f_lfsr(10));
                     ref_wa <= f_cell6 + f_v;
                     fs <= FS_VWR;
                 when FS_VWR =>
-                    ref_we <= '1';
+                    -- S8 Hold: the plate stays as it is (a seed still writes it)
+                    ref_we <= f_seed or not p_plate;
                     if f_v = 5 then
                         f_v <= (others => '0');
                         fs  <= FS_MW;
@@ -1116,7 +1133,8 @@ begin
                 -- (a same-cycle write to the read address returns undefined EBR data)
                 when FS_W0 =>
                     if rnd_mreq = '0' then
-                        m_we <= '1';
+                        -- S10 Hold Key: the matte stays where it is (the effect keeps playing in it)
+                        m_we <= f_seed or not p_freeze;
                         m_wa <= f_cell;
                         m_wd <= f_mnew;
                         fs   <= FS_NEXT;

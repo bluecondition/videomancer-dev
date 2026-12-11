@@ -5,11 +5,11 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.neonscape"
 program_name = "Neonscape"
-program_version = "0.3.2"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Grid", "Demo", "Render"]
+categories = ["Scene", "Arcade"]
 program_type = "processing"
 description = "Wireframe neon landscapes: grid, sun, mesh mountains, city, palms, car; gradients roll in per object."
 hardware_compatibility = ["rev_b"]

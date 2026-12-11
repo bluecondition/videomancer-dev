@@ -47,6 +47,7 @@ library work;
 use work.all;
 use work.core_pkg.all;
 use work.video_stream_pkg.all;
+use work.core_config_pkg.all;     -- C_ENABLE_SD: the SD bitstreams drop the luma fraction RAMs
 
 architecture dicefall of program_top is
 
@@ -544,8 +545,22 @@ architecture dicefall of program_top is
     signal dv_cnt : unsigned(4 downto 0) := (others => '0');
     signal dv_bsy : std_logic := '0';
 
-    type t_rf is array (0 to 127) of std_logic_vector(31 downto 0);
-    signal rf : t_rf := (others => (others => '0'));
+    -- v1.0.1: the register file is 128 words but takes two 256-deep block
+    -- RAMs, so the engine ROM (256 x 16) lives in its top half, two entries
+    -- a word (odd entry high), and ROMR/ROMS read it through the register
+    -- file's port the way LDX does (the stock core's SD configs needed the
+    -- block RAM back).  Writes are 7-bit: the top half is never written.
+    type t_rf is array (0 to 255) of std_logic_vector(31 downto 0);
+    function f_rf_init return t_rf is
+        variable r : t_rf := (others => (others => '0'));
+    begin
+        for j in 0 to 127 loop
+            r(128 + j) := C_EROM(2 * j + 1) & C_EROM(2 * j);
+        end loop;
+        return r;
+    end function;
+    signal rf : t_rf := f_rf_init;
+    signal t_hi : std_logic := '0';                  -- the ROM entry's half
     signal u_pc  : unsigned(9 downto 0) := (others => '0');
     signal u_st  : unsigned(2 downto 0) := (others => '0');
     signal u_gwt : unsigned(1 downto 0) := (others => '0');
@@ -553,7 +568,8 @@ architecture dicefall of program_top is
     signal u_fa  : unsigned(9 downto 0) := (others => '0');
     signal u_jr  : unsigned(9 downto 0) := (others => '0');
     signal u_wlast : std_logic := '0';
-    signal u_ra, u_wa : unsigned(6 downto 0) := (others => '0');
+    signal u_ra : unsigned(7 downto 0) := (others => '0');
+    signal u_wa : unsigned(6 downto 0) := (others => '0');
     signal u_rd, u_rda, u_wd : std_logic_vector(31 downto 0) := (others => '0');
     signal u_rbop : std_logic := '0';
     signal u_slv, u_ctlv : signed(31 downto 0) := (others => '0');
@@ -1159,13 +1175,16 @@ begin
                                 mu_bp  <= '0';
                                 mu_cnt <= to_unsigned(7, 4);
                                 mu_bsy <= '1';
-                            when 14 | 28 => t_sk <= unsigned(v_fa(7 downto 0));  -- ROM
+                            when 14 | 28 =>                -- ROM (in the register file's top half)
+                                t_sk <= unsigned(v_fa(7 downto 0));
+                                u_ra <= '1' & unsigned(v_fa(7 downto 1));
+                                t_hi <= v_fa(0);
                             when 16 | 23 =>                -- SRD address
                                 tb_era <= unsigned(v_fa(8 downto 0))
                                           + resize(unsigned(u_ir(6 downto 0)), 9);
                             when 30 =>                     -- LDX address
-                                u_ra <= unsigned(v_fa(6 downto 0))
-                                        + unsigned(u_ir(6 downto 0));
+                                u_ra <= '0' & (unsigned(v_fa(6 downto 0))
+                                        + unsigned(u_ir(6 downto 0)));
                             when 31 =>                     -- STX address
                                 u_wa <= unsigned(v_fa(6 downto 0))
                                         + resize(unsigned(u_ir(5 downto 0)), 7);
@@ -1326,23 +1345,20 @@ begin
     -- the register file, one copy: A off the ROM in DECODE, B off the
     -- instruction in state 6, else the indexed address (LDX)
     p_rf : process(clk)
-        variable v_ra : unsigned(6 downto 0);
+        variable v_ra : unsigned(7 downto 0);
     begin
         if rising_edge(clk) then
             if u_we = '1' then rf(to_integer(u_wa)) <= u_wd; end if;
-            if u_st = "001" then    v_ra := unsigned(u_rom(19 downto 13));
-            elsif u_st = "110" then v_ra := unsigned(u_ir(12 downto 6));
+            if u_st = "001" then    v_ra := '0' & unsigned(u_rom(19 downto 13));
+            elsif u_st = "110" then v_ra := '0' & unsigned(u_ir(12 downto 6));
             else                    v_ra := u_ra; end if;
             u_rd <= rf(to_integer(v_ra));
         end if;
     end process p_rf;
 
-    p_erom : process(clk)
-    begin
-        if rising_edge(clk) then
-            t_srd <= C_EROM(to_integer(t_sk));
-        end if;
-    end process p_erom;
+    -- the engine ROM read: the register file's word, one half (same clock
+    -- the separate ROM's registered read used to land)
+    t_srd <= u_rd(31 downto 16) when t_hi = '1' else u_rd(15 downto 0);
 
     p_tbl : process(clk)
     begin
@@ -2196,6 +2212,11 @@ begin
         end if;
     end process p_la_dy;
 
+    -- v1.0.1: the luma fraction (F) channel only in the HD bitstreams.  The
+    -- stock core's SD configs take 3-4 more block RAMs than HD, so at SD the
+    -- two F RAMs go and F reads 0: an edge's pixel takes the whole step
+    -- (edges snap to whole pixels at SD; HD unchanged).
+    g_fy_hd : if not C_ENABLE_SD generate
     p_la_fy : process(clk)
     begin
         if rising_edge(clk) then
@@ -2203,6 +2224,7 @@ begin
             la_rfy <= la_fy(to_integer(la_ra));
         end if;
     end process p_la_fy;
+    end generate g_fy_hd;
 
     p_la_du : process(clk)
     begin
@@ -2228,6 +2250,7 @@ begin
         end if;
     end process p_lb_dy;
 
+    g_fyb_hd : if not C_ENABLE_SD generate
     p_lb_fy : process(clk)
     begin
         if rising_edge(clk) then
@@ -2235,6 +2258,11 @@ begin
             lb_rfy <= lb_fy(to_integer(lb_ra));
         end if;
     end process p_lb_fy;
+    end generate g_fyb_hd;
+    g_fy_sd : if C_ENABLE_SD generate
+        la_rfy <= (others => '0');
+        lb_rfy <= (others => '0');
+    end generate g_fy_sd;
 
     p_lb_du : process(clk)
     begin

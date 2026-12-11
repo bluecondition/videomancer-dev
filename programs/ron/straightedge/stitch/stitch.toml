@@ -5,11 +5,11 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.stitch"
 program_name = "Stitch"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Curve stitching: straight lines whose crowding draws four parabolas round a clear centre. Every edge is straight."
 hardware_compatibility = ["rev_b"]

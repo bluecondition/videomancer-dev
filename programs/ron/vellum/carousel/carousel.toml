@@ -6,11 +6,11 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.carousel"
 program_name = "Carousel"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Shape", "Animation"]
+categories = ["Pattern", "Op-Art"]
 program_type = "processing"
 description = "Rings of translucent discs growing outward, alternate rings turning against each other; Twist shears them into a vortex."
 hardware_compatibility = ["rev_b"]
@@ -207,3 +207,8 @@ toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 700
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 9

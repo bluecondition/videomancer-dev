@@ -6,11 +6,11 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.splinter"
 program_name = "Splinter"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Pinwheel tiling: right triangles split into five turned copies, shattering on an endless spiral zoom."
 hardware_compatibility = ["rev_b"]
@@ -147,3 +147,8 @@ rotary_potentiometer_4 = 330
 toggle_switch_8 = 1
 toggle_switch_10 = 1
 linear_potentiometer_12 = 620
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 18

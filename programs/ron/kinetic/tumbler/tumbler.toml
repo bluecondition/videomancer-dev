@@ -6,11 +6,11 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.tumbler"
 program_name = "Tumbler"
-program_version = "0.1.4"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Illusion", "Shape"]
+categories = ["Pattern", "Op-Art"]
 program_type = "processing"
 description = "Tumbling-blocks cubes whose three tones rotate in a travelling wave, so the cubes tumble and invert."
 hardware_compatibility = ["rev_b"]
@@ -162,3 +162,8 @@ rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 32
 toggle_switch_10 = 1
 linear_potentiometer_12 = 0
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 3

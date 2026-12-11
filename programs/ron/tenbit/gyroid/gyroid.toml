@@ -6,11 +6,11 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.gyroid"
 program_name = "Gyroid"
-program_version = "0.1.2"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Shape", "Render"]
+categories = ["Pattern", "Scene"]
 program_type = "processing"
 description = "Crystal lattices cut on four planes like stacked paper: 8 surfaces, two interlocking networks, shadows, bands."
 hardware_compatibility = ["rev_b"]

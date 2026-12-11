@@ -6,11 +6,11 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.trine"
 program_name = "Trine"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Triangles within triangles: nested-triangle lattice or an endless Sierpinski zoom. Turn the nests to hexagons."
 hardware_compatibility = ["rev_b"]
@@ -141,3 +141,8 @@ rotary_potentiometer_4 = 470
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 linear_potentiometer_12 = 512
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 15

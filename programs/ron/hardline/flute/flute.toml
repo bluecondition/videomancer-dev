@@ -6,11 +6,11 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.flute"
 program_name = "Flute"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Optics", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Rings or stripes seen through reeded glass: each flute is a lens. Power squeezes, flattens or flips the copies."
 hardware_compatibility = ["rev_b"]
@@ -167,3 +167,8 @@ rotary_potentiometer_4 = 560
 rotary_potentiometer_5 = 640
 toggle_switch_10 = 1
 linear_potentiometer_12 = 410
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 2

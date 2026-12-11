@@ -9,11 +9,11 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.claw"
 program_name = "Claw"
-program_version = "0.5.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Game", "Pattern"]
+categories = ["Arcade", "Scene"]
 program_type = "processing"
 description = "Arcade claw machine through the glass: gantry claw, heaped pile of video-toy prizes, acrylic chute, chasing bulbs"
 hardware_compatibility = ["rev_b"]
@@ -115,3 +115,8 @@ name = "Neon Grab"
 rotary_potentiometer_1 = 600
 rotary_potentiometer_5 = 256
 linear_potentiometer_12 = 223
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen so every HD config closes timing at 74.25 MHz.
+seed = 6

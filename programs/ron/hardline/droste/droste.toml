@@ -8,11 +8,11 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.droste"
 program_name = "Droste"
-program_version = "0.1.1"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Fractal", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Escher's Print Gallery: square frames holding a copy of themselves, wound into an endless zooming spiral."
 hardware_compatibility = ["rev_b"]
@@ -144,3 +144,8 @@ name = "Six Arms"
 rotary_potentiometer_3 = 480
 rotary_potentiometer_4 = 921
 linear_potentiometer_12 = 820
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing.
+seed = 44

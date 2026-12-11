@@ -7,11 +7,11 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.flexure"
 program_name = "Flexure"
-program_version = "0.1.0"
+program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Illusion", "Pattern"]
+categories = ["Op-Art", "Pattern"]
 program_type = "processing"
 description = "Riley's Movement in Squares: a black and white checkerboard folding over a rolling edge. Video dissolves the squares."
 hardware_compatibility = ["rev_b"]
