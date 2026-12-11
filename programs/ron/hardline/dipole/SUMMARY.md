@@ -137,3 +137,11 @@ sits 4 columns right of the model):
   700 was chosen so the stream is clearly moving at power-up).
 - The like-mode sigma frame term (-2Nt) keeps the rays turning with K4 when the poles nearly coincide.
 - The phase is a 16-bit cycle fraction; the AA width floors at 2^-16 cycle per px.
+
+## Release 1.0.0 build (stock LZX flow, 2026-12-10)
+
+- K3's labelled default now loads as its zone (the firmware writes the label number at load; the program
+  used to read it as a position and open on label 0).
+- `[firmware] seed = 10`. After the label fix, seed 9 dropped to HD HDMI 69.2 MHz. Seeds 1-20 swept on the
+  four HD configs: 10 is the only one that closes all four. Stock build 8/8 on seed 10, no fallback:
+  HD Analog 78.60, HD HDMI 75.35, HD Dual 79.00, HD Standalone 75.17 MHz.

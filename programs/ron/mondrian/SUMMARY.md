@@ -158,3 +158,9 @@ delay cells; that is inferred, not ablated. The old hybrid vmprog is kept at
 * S8 Black Blocks is weak (~3% of leaves at the default K5). The
   Boogie Woogie idea is on the table.
 * SD interlace: cells come out 2:1 tall (Y counts field lines).
+
+## v1.0.4 (2026-12-10, community release seed)
+
+* `[firmware] seed = 5` (the default seed 1 left HD HDMI at 73.5 MHz on the stock core). Seeds 2-9 were swept on
+  the four HD configs: 2, 3, 5, 6, 8 and 9 close all four, and 5 has the most margin. Stock build 8/8: HD Analog 77.84,
+  HD HDMI 79.28, HD Dual 79.23, HD Standalone 77.05 MHz.

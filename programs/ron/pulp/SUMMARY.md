@@ -446,3 +446,10 @@ designed around FIELDS (480i / 1080i) and predated most of them.
   installed and repacked. **Needs a hardware A/B** against the validated v1.0.0
   build (seed 1, +1.36), kept as
   `.scaling_work/pulp_tmp/pulp_1.0.0_validated.vmprog`.
+
+## v1.0.5 (2026-12-10, community release seed)
+
+- `[firmware] seed = 4` (was 7). On the current stock core, seed 7 left HD Standalone at 71.5 MHz. Seeds 2-9 were
+  swept on the four HD configs: 3, 4, 6, 8 and 9 close all four, and 4 has the most margin. Stock build 8/8: HD Analog 79.34,
+  HD HDMI 78.40, HD Dual 80.19, HD Standalone 79.37 MHz. SD Analog and SD Standalone each took the stock seed
+  fallback once (a 300 s kill), which is normal for SD Standalone on this core.
