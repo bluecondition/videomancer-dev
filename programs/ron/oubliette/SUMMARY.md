@@ -492,3 +492,10 @@ v0.1.0 (2026-07-03, router2): HD 78.5–81.8, SD 82–85, ~4800 LC.
 
 - **Stock build seed: 5** (`[firmware] seed = 5` in oubliette.toml). Every seed 1-8 builds all 8 configs with no router stall, but only seeds 5 and 2 close the program's own HD timing; seed 5 gives 77.3 / 75.9 / 78.8 MHz (analog / HDMI / dual).
 - **HW-validated 2026-10-15** (Ron: "looks great"). Originally flagged for checking: colours (the 30-bit output delay is now an EBR ring, mapped 16+14 exactly like inferno's and warpfield's HW-validated delays), dungeon generation and the HUD.
+
+## Current stock core (2026-12-10 / 12-11)
+
+- On the current core the release build (seed 2, unchanged since v1.0.3's TOML) reads HD Analog 71.27, HD HDMI 73.28,
+  HD Dual 70.53, HD Standalone 73.88 MHz post-route; it still builds 8/8. Seeds 2-13 were swept on the four HD
+  configs and none closes all four (best: seed 11, lowest 73.58 MHz), so the shortfall is real, not placement noise.
+- Ron flashed that build on 2026-12-11: HD HDMI looks OK. It ships unchanged in the December 2026 release.
