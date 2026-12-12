@@ -1,0 +1,161 @@
+# Kilim - concept round 10, 2026-12-11 (v0.1.0).  Static everywhere; where the picture is bright, the same static
+# folds into mirror symmetry and becomes ornament: square tiles centred on the screen, plain / one mirror / two
+# mirrors / eight-fold by brightness, the static sliding under the folds.  See kilim.vhd.
+
+[program]
+processing_delay_clks = 40
+program_id = "com.czartroniks.kilim"
+program_name = "Kilim"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Mirror", "Analog", "Op-Art"]
+program_type = "processing"
+description = "Static everywhere; where the picture is bright, the same static folds into mirror symmetry and becomes ornament."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# size of the static (latent v0.3.0's grain): even fine static .. fine static gathered in clumps
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Grain"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 464
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the folded square, 24 .. 96 pixels at 1080 lines (default 48)
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Tile"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 344
+display_min_value = 24
+display_max_value = 96
+suffix_label = "px"
+
+# fold steps: 2 plain / eight-fold, 3 adds two mirrors, 4 adds one mirror
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Steps"
+value_labels = ["2", "3", "4"]
+initial_value_label = "2"
+
+# turns the kaleidoscope by hand: the static under the folds goes round a circle a tile across
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Turn"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 360
+
+# the static drifts by itself, either way along a fixed diagonal; still at the centre (default about 50 px/s)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 686
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength: 0 = plain static everywhere; turning it up, the brightest parts fold first and the folded area grows
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Motion"
+value_labels = ["Drift", "Rock"]
+initial_value_label = "Drift"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Tiles"
+value_labels = ["Alike", "Each its own"]
+initial_value_label = "Alike"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Colour"
+value_labels = ["Blind", "Tinted"]
+initial_value_label = "Blind"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Way"
+value_labels = ["Fore", "Back"]
+initial_value_label = "Fore"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how much of the picture's own tone range folds (measured every field): 0 = only the brightest highlights,
+# 100 % = everything but the darkest
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Order"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Four Steps"
+rotary_potentiometer_3 = 1023
+linear_potentiometer_12 = 600
+
+[[preset]]
+name = "Patchwork"
+toggle_switch_8 = 1
+rotary_potentiometer_3 = 512
+linear_potentiometer_12 = 560
+
+[[preset]]
+name = "Full Carpet"
+linear_potentiometer_12 = 1023
+rotary_potentiometer_2 = 600
+
+[[preset]]
+name = "Rocking"
+toggle_switch_7 = 1
+rotary_potentiometer_5 = 900
+
+[[preset]]
+name = "Tinted Rug"
+toggle_switch_9 = 1
+rotary_potentiometer_2 = 700
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Coarse Weave"
+rotary_potentiometer_1 = 820
+rotary_potentiometer_2 = 1023
