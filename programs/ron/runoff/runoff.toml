@@ -1,0 +1,163 @@
+# Runoff - concept round 10, 2026-12-11 (v0.1.0).  Rain falls on the picture and runs down it: every scan line is the
+# next row of cells, each cell hands its water to the darkest of the three below, and streams join into rivers.
+# See runoff.vhd.
+
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.runoff"
+program_name = "Runoff"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Pattern"]
+program_type = "processing"
+description = "Rain runs down the picture toward its dark side, joining into rivers; bright parts are dry ground."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how much the bright parts shelter: rain stops falling on them and water dries up there
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Shelter"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how much the streams wander off the downhill path
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Wander"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 568
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how much water a stream needs before it is drawn: a fine mesh .. only the big rivers
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Rivers"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# thin lines .. the bigger rivers drawn up to seven cells wide
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Width"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 448
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# drops running down the streams: still at 0, faster to the top
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Flow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 92
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength: how much the picture's tones steer the water (0 = a full-screen network)
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Ink"
+value_labels = ["Glow", "Ink"]
+initial_value_label = "Glow"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Rule"
+value_labels = ["Shelter", "Seek"]
+initial_value_label = "Shelter"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Colour"
+value_labels = ["White", "Water"]
+initial_value_label = "White"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Rain"
+value_labels = ["Even", "Shaded"]
+initial_value_label = "Even"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how much rain falls: a few streams .. a downpour
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Rain"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Downpour"
+linear_potentiometer_12 = 900
+rotary_potentiometer_3 = 380
+rotary_potentiometer_4 = 420
+
+[[preset]]
+name = "Drizzle"
+linear_potentiometer_12 = 380
+rotary_potentiometer_5 = 220
+
+[[preset]]
+name = "Delta"
+toggle_switch_8 = 1
+rotary_potentiometer_4 = 640
+toggle_switch_9 = 1
+
+[[preset]]
+name = "Ink Map"
+toggle_switch_7 = 1
+rotary_potentiometer_4 = 400
+rotary_potentiometer_5 = 0
+
+[[preset]]
+name = "Rain Shadow"
+toggle_switch_10 = 1
+rotary_potentiometer_1 = 820
+toggle_switch_9 = 1
