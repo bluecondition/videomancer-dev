@@ -1,0 +1,163 @@
+# Canopy - concept round 10, 2026-12-11 (v0.1.0).  Growth that lives in the bright and dies in the dark: directed
+# percolation run down the screen, one row of cells a generation, with odds the camera sets.  See canopy.vhd.
+
+[program]
+processing_delay_clks = 32
+program_id = "com.czartroniks.canopy"
+program_name = "Canopy"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material", "Pattern", "Scene"]
+program_type = "processing"
+description = "Growth that lives in the bright and dies in the dark: lace grows down the screen in fir-tree points."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# cell size, 2 .. 8 pixels at 1080 lines (stepped)
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Cell"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 170
+display_min_value = 2
+display_max_value = 8
+
+# how sharply the picture switches growth on and off: a soft gradient of lace .. a hard switch at one tone
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Contrast"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 256
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# births from nothing in the bright parts: none .. a tree in every bright patch
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Sprout"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 352
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the growth leans to the left (below the centre) or to the right (above it), like vines in wind
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Lean"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+# the draws stream down (above the centre) or up (below it) through the lit areas; still at the centre
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Fall"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 730
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength: scales the picture's pull on the odds; 0 = no camera (the bare threads from the top)
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Fill"
+value_labels = ["Lace", "Outline"]
+initial_value_label = "Lace"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Lives"
+value_labels = ["Bright", "Dark"]
+initial_value_label = "Bright"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Colour"
+value_labels = ["White", "Age"]
+initial_value_label = "White"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Roots"
+value_labels = ["Top", "Picture"]
+initial_value_label = "Top"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the odds window across the tipping point: threads from the brightest things .. dense lace and long threads
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Fertility"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Wire Net"
+toggle_switch_7 = 1
+linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Old Growth"
+toggle_switch_9 = 1
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Undergrowth"
+toggle_switch_8 = 1
+rotary_potentiometer_2 = 400
+
+[[preset]]
+name = "Vines"
+rotary_potentiometer_4 = 900
+linear_potentiometer_12 = 680
+
+[[preset]]
+name = "Rain"
+rotary_potentiometer_5 = 960
+rotary_potentiometer_3 = 620
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Big Cells"
+rotary_potentiometer_1 = 850
+rotary_potentiometer_2 = 700
