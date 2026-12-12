@@ -1,0 +1,160 @@
+# Huygens - concept round 11, 2026-12-12 (v0.1.0).  Every edge in the picture sends out waves: the picture is cut
+# into levels by its tone, and every pixel is coloured by its distance to the nearest outline, in travelling bands.
+# See huygens.vhd.
+
+[program]
+processing_delay_clks = 48
+program_id = "com.czartroniks.huygens"
+program_name = "Huygens"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Edges", "Op-Art", "Pattern"]
+program_type = "processing"
+description = "Every edge in the picture sends out waves: rings of colour that hug each outline, meet, and travel."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# where in the picture's tone range the outline is cut: dark .. bright
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Level"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 410
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the colours of the bands
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Palette"
+value_labels = ["Night", "Spectrum", "Solar", "Candy", "Lagoon", "Frost", "Op", "Ember"]
+initial_value_label = "Night"
+
+# how much of the picture's detail the outline keeps
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Detail"
+value_labels = ["Low", "Medium", "High", "Full"]
+initial_value_label = "High"
+
+# the rings widen with distance from the outline: Even, then sooner and sooner
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Grow"
+value_labels = ["Even", "1", "2", "3", "4", "5", "6", "7"]
+initial_value_label = "Even"
+
+# the rings travel: still in the middle, towards the outline below, away from it above
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Flow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 665
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+# how far the camera's tone bends the rings
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Levels"
+value_labels = ["One", "Three"]
+initial_value_label = "One"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Draw"
+value_labels = ["Bands", "Lines"]
+initial_value_label = "Bands"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Shade"
+value_labels = ["Flat", "Round"]
+initial_value_label = "Flat"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Waves"
+value_labels = ["Through", "From Edge"]
+initial_value_label = "Through"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the width of the bands: wide .. fine
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Rings"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 573
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Contour Lines"
+rotary_potentiometer_2 = 192
+toggle_switch_8 = 1
+linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Solar Tubes"
+rotary_potentiometer_2 = 320
+toggle_switch_9 = 1
+linear_potentiometer_12 = 400
+
+[[preset]]
+name = "Three Levels"
+rotary_potentiometer_2 = 448
+toggle_switch_7 = 1
+
+[[preset]]
+name = "From The Edge"
+rotary_potentiometer_2 = 576
+toggle_switch_10 = 1
+rotary_potentiometer_5 = 760
+
+[[preset]]
+name = "Op Ripples"
+rotary_potentiometer_2 = 832
+rotary_potentiometer_5 = 860
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Deep Field"
+rotary_potentiometer_4 = 576
+rotary_potentiometer_5 = 600
+linear_potentiometer_12 = 760
+
+[[preset]]
+name = "Oscillator"
+rotary_potentiometer_2 = 704
+toggle_switch_11 = 1
+linear_potentiometer_12 = 480
