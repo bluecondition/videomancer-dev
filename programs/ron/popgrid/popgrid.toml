@@ -1,0 +1,168 @@
+# Popgrid - concept round 12, 2026-12-13 (v0.1.0).  The camera as a wall of silkscreen prints: the picture repeated
+# in a grid, cut to a few flat tones, different inks in every tile.  See popgrid.vhd.
+
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.popgrid"
+program_name = "Popgrid"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Print", "Mosaic", "Color"]
+program_type = "processing"
+description = "A wall of silkscreen prints: the picture repeated in a grid, cut to a few flat tones, different inks in every tile."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# one print, 2 x 2, 3 x 3 or 4 x 4
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Grid"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 640
+display_min_value = 1
+display_max_value = 4
+
+# two, three or four flat tones
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Tones"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 2
+display_max_value = 4
+
+# where the tones are cut: mostly dark ink .. mostly light
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Cut"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+# how much each print is pulled lighter or darker than its neighbours
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Uneven"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 410
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# eight sets of eight colourways
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Inks"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 40
+display_min_value = 1
+display_max_value = 8
+
+# camera strength: how much of the picture's tone is printed; at 0 every print is one flat colour
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Flip"
+value_labels = ["Mirrored", "Same"]
+initial_value_label = "Mirrored"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Hold"
+value_labels = ["Live", "Frozen"]
+initial_value_label = "Live"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Frame"
+value_labels = ["Black", "White"]
+initial_value_label = "Black"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Cells"
+value_labels = ["Smooth", "Blocks"]
+initial_value_label = "Smooth"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the inks march from tile to tile and turn round the colour wheel; still at 0
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Run"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Four Big"
+rotary_potentiometer_1 = 380
+rotary_potentiometer_2 = 1023
+
+[[preset]]
+name = "Sixteen"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 0
+
+[[preset]]
+name = "One Print"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_4 = 0
+
+[[preset]]
+name = "Print Run"
+linear_potentiometer_12= 260
+
+[[preset]]
+name = "Neon Wall"
+rotary_potentiometer_5 = 190
+toggle_switch_9 = 0
+linear_potentiometer_12= 120
+
+[[preset]]
+name = "Block Prints"
+toggle_switch_10 = 1
+rotary_potentiometer_1 = 380
+rotary_potentiometer_5 = 450
+
+[[preset]]
+name = "Carnival"
+linear_potentiometer_12= 1023
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_5 = 580
