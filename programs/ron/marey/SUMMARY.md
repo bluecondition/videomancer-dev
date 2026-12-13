@@ -1,5 +1,6 @@
 MAREY (programs/ron root)
-v0.1.0 built 2026-12-12, not flashed. Concept round 11 (two concepts that push what is possible with no frame
+v0.1.0 built 2026-12-12. HW 2026-12-12 (Ron): "looks nothing like the preview, what a mess" - see Hardware
+below; do not build on this engine for general camera use. Concept round 11 (two concepts that push what is possible with no frame
 buffer; the other is Huygens), built from the round-11 page after a size probe.
 
 What it does
@@ -149,6 +150,27 @@ Resolution
   alternates; a field line is two frame lines.
   Time is counted in fields: on 50 Hz sources Span and Twist run about 20 % longer; on 1080p at 24 - 30
   pictures a second the counts are halved so the times stay about the same.
+
+Hardware
+  2026-12-12, v0.1.0 flashed by Ron: "marey looks nothing like the preview, what a mess". Source and settings
+  not yet known.
+  Reproduced afterwards in the whole-number model (which the RTL equals) on ordinary footage: live-action film
+  scenes with camera noise (.marey_work/look2.py; look/busy_sheet.jpg), and the tester's own bear photo
+  (look/bear_sim.jpg). Cause, a limit of the design and not a build fault:
+    - Three bright runs a row on about a hundred rows can hold ONE bright figure on a dark ground. An ordinary
+      picture has bright areas all over; they are chopped into slabs, and neighbouring rows keep different
+      runs, so the slide between rows draws horizontal combs.
+    - Noise at the cut and any camera movement change which runs are kept from picture to picture, so the
+      whole screen flickers in colour instead of only the subject.
+  The concept page and the look check used one clip that suits the engine (a dancer in white on black, one
+  favourable frame); the checks proved RTL = model, not that the model is a good picture on a real source.
+  A look-only prototype of a sturdier memory (six coarse pictures of the tone's distance from the cut, blown
+  up and cut at zero; .marey_work/proto_b.py, look/proto_b_sheet.jpg) works on any picture but turns the
+  figure into blobs and is still a field of colour on a busy scene or a moving camera: the idea itself needs
+  figure / ground separation that ordinary scenes do not have.
+  The model stays right past the 128-field counter wrap (300 fields on the dancer film, look/long_sheet.jpg).
+  Only setup expected to match the preview: one bright subject, plain dark ground, still camera, Level turned
+  until only the subject is cut out. Not tried on hardware.
 
 Not yet known (needs hardware)
   - Steadiness under camera noise: the outline is a threshold, so noise at the cut makes the run ends flicker.
