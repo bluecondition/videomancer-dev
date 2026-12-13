@@ -1,0 +1,163 @@
+# Spot - concept round 12, 2026-12-13 (v0.1.0).  One colour is kept as the camera sees it and glows; everything
+# else is a newspaper halftone in one ink.  The slider turns the kept colour round the wheel.  See spot.vhd.
+
+[program]
+processing_delay_clks = 32
+program_id = "com.czartroniks.spot"
+program_name = "Spot"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Print", "Mix", "Color"]
+program_type = "processing"
+description = "One colour is kept and glows; everything else is a newspaper halftone in one ink. The slider picks the colour."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how wide a slice of the colour wheel is kept: one exact colour .. nearly everything
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Width"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 112
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# halftone dot pitch, 6 .. 24 pixels at 1080 lines (default 9)
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Dots"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 304
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how strongly the kept colour spills over the print round it
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Glow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 416
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# ink and paper: 1 black on newsprint, 2 blue on white, 3 sepia on cream, 4 white on black
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Ink"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 128
+display_min_value = 1
+display_max_value = 4
+
+# turns the dot screen, 0 .. 90 degrees (default 45)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Angle"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 90
+
+# camera strength: contrast and colour of the picture going into the print and the key
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Key"
+value_labels = ["Keep", "Drop"]
+initial_value_label = "Keep"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Kept"
+value_labels = ["As Seen", "Flat Ink"]
+initial_value_label = "As Seen"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Screen"
+value_labels = ["Dots", "Lines"]
+initial_value_label = "Dots"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Glow"
+value_labels = ["Colour", "White"]
+initial_value_label = "Colour"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# which colour is kept, once round the wheel: red at 0, then yellow, green, cyan, blue, magenta, back to red
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Hue"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 8
+display_min_value = 0
+display_max_value = 360
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Skin"
+linear_potentiometer_12= 70
+rotary_potentiometer_1 = 90
+
+[[preset]]
+name = "Blue Things"
+linear_potentiometer_12= 640
+rotary_potentiometer_1 = 160
+
+[[preset]]
+name = "Two Inks"
+toggle_switch_8 = 1
+rotary_potentiometer_4 = 384
+rotary_potentiometer_3 = 200
+
+[[preset]]
+name = "All But One"
+toggle_switch_7 = 1
+rotary_potentiometer_1 = 200
+
+[[preset]]
+name = "Line Screen"
+toggle_switch_9 = 1
+rotary_potentiometer_2 = 500
+rotary_potentiometer_5 = 200
+
+[[preset]]
+name = "Night Print"
+rotary_potentiometer_4 = 900
+rotary_potentiometer_3 = 800
+toggle_switch_10 = 1
