@@ -1,0 +1,164 @@
+# Hologram - concept round 12, 2026-12-13 (v0.1.0).  The picture as a projection in the air: one colour of light,
+# drawn in scanlines, outlines brighter than surfaces, a glow, bands slipping sideways.  See hologram.vhd.
+
+[program]
+processing_delay_clks = 176
+program_id = "com.czartroniks.hologram"
+program_name = "Hologram"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Edges", "Analog", "Color"]
+program_type = "processing"
+description = "The picture as a projection in the air: one colour of light in scanlines, bright outlines, slipping bands."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# scanline pitch, 4 .. 24 lines at 1080 (always a whole number of lines, two at least)
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Lines"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 100
+display_min_value = 4
+display_max_value = 24
+
+# from a solid figure to outline only
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Outline"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 352
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the colour of the light, once round the wheel (default cyan)
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Light"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 552
+display_min_value = 0
+display_max_value = 360
+
+# how much the light spills into the air round it
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Glow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 288
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# speed of the rolling bar (0 = it stands still)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Bar"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 200
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength: how bright the camera makes the projection
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Fringe"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Ground"
+value_labels = ["Black", "Camera"]
+initial_value_label = "Black"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Bar"
+value_labels = ["Bright", "Dark"]
+initial_value_label = "Bright"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Scan"
+value_labels = ["Lines", "Grid"]
+initial_value_label = "Lines"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the signal: 0 = a clean steady projection; 100 % = breaking up: most bands slipping, every line shaking, the bar
+# rolling fast, the figure dropping to outline and back
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Signal"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 232
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Clean"
+linear_potentiometer_12 = 0
+rotary_potentiometer_5 = 80
+
+[[preset]]
+name = "Amber"
+rotary_potentiometer_3 = 100
+rotary_potentiometer_1 = 300
+
+[[preset]]
+name = "Wireframe"
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_4 = 500
+linear_potentiometer_12 = 120
+
+[[preset]]
+name = "In The Room"
+toggle_switch_8 = 1
+rotary_potentiometer_3 = 700
+
+[[preset]]
+name = "Dot Matrix"
+toggle_switch_10 = 1
+rotary_potentiometer_1 = 420
+rotary_potentiometer_3 = 330
+
+[[preset]]
+name = "Losing It"
+linear_potentiometer_12 = 1023
+rotary_potentiometer_4 = 600
