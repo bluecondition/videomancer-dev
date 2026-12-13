@@ -1,0 +1,164 @@
+# Ghost - concept round 12, 2026-12-13 (v0.1.0).  The bright part of the picture is cut out and repeated to one
+# side, each copy in the next colour of the wheel.  The slider fans the copies out.  See ghost.vhd.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.ghost"
+program_name = "Ghost"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Mix", "Color", "Time"]
+program_type = "processing"
+description = "The bright part of the picture repeats to one side, each copy in the next colour. The slider fans the copies out."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how many copies trail the subject, 2 .. 6
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Echoes"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 2
+display_max_value = 6
+
+# how bright a thing must be to be cut out and copied
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Cut"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 500
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# turns the whole wheel of colours
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Hue"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 360
+
+# how much each copy dims behind the one in front
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Fade"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 300
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the colours run round the wheel, one way or the other; still at the centre
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Spin"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength: the room behind the copies
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Mix"
+value_labels = ["Stack", "Blend"]
+initial_value_label = "Stack"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Key"
+value_labels = ["Bright", "Dark"]
+initial_value_label = "Bright"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Front"
+value_labels = ["Camera", "Colour"]
+initial_value_label = "Camera"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Fill"
+value_labels = ["Shaded", "Flat"]
+initial_value_label = "Shaded"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the gap between copies: all on top of each other .. six copies across the whole screen
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Spread"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 300
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Tight Fan"
+linear_potentiometer_12= 90
+rotary_potentiometer_4 = 120
+
+[[preset]]
+name = "Across"
+linear_potentiometer_12= 1023
+rotary_potentiometer_4 = 200
+
+[[preset]]
+name = "Blend"
+toggle_switch_7 = 1
+linear_potentiometer_12= 160
+rotary_potentiometer_4 = 0
+
+[[preset]]
+name = "Cut-Outs"
+toggle_switch_10 = 1
+toggle_switch_9 = 1
+rotary_potentiometer_4 = 0
+rotary_potentiometer_6 = 0
+
+[[preset]]
+name = "Shadows"
+toggle_switch_8 = 1
+rotary_potentiometer_2 = 700
+
+[[preset]]
+name = "Carousel"
+rotary_potentiometer_5 = 760
+linear_potentiometer_12= 420
