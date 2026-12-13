@@ -1,0 +1,167 @@
+# Reeded - concept round 12, 2026-12-13 (v0.1.0).  The camera behind reeded glass: every flute is a lens that
+# squeezes, flips and repeats its slice of the picture, with a colour fringe.  See reeded.vhd.
+
+[program]
+processing_delay_clks = 272
+program_id = "com.czartroniks.reeded"
+program_name = "Reeded"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Mirror", "Material"]
+program_type = "processing"
+description = "The camera behind reeded glass: every flute squeezes, flips and repeats its slice of the picture."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# flute width: 20 broad ribs across the screen .. 120 fine reeds (default about 44)
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Flutes"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 440
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the glass turned up to 45 degrees either way; upright at the centre
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Tilt"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -45
+display_max_value = 45
+
+# colour split: red and blue bend by different amounts
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Fringe"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 480
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# hand-made glass: the flutes wander from side to side down the screen
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Wave"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the glass slides sideways across the picture, either way; still at the centre
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Slide"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 580
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength: contrast and colour of the picture behind the glass
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glass"
+value_labels = ["Round", "Prism"]
+initial_value_label = "Round"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Pane"
+value_labels = ["Glass", "Clear Strip"]
+initial_value_label = "Glass"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Finish"
+value_labels = ["Polished", "Frosted"]
+initial_value_label = "Polished"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Light"
+value_labels = ["Ribbed", "Flat"]
+initial_value_label = "Ribbed"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far behind the glass the subject is: 0 = against the glass, clear; about 40 % = every flute one streak of
+# colour; 100 % = far back, every flute a whole mirrored view
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Distance"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 236
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Far Back"
+linear_potentiometer_12 = 1023
+rotary_potentiometer_1 = 330
+
+[[preset]]
+name = "Slanted"
+rotary_potentiometer_2 = 880
+rotary_potentiometer_1 = 200
+linear_potentiometer_12 = 860
+
+[[preset]]
+name = "Prisms"
+toggle_switch_7 = 1
+linear_potentiometer_12 = 780
+rotary_potentiometer_1 = 260
+
+[[preset]]
+name = "Hand Made"
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 512
+linear_potentiometer_12 = 420
+
+[[preset]]
+name = "Bathroom Door"
+toggle_switch_9 = 1
+rotary_potentiometer_1 = 760
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Clear Strip"
+toggle_switch_8 = 1
+linear_potentiometer_12 = 900
