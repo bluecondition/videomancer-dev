@@ -1,0 +1,166 @@
+# Marey - concept round 11, 2026-12-12 (v0.1.0).  The past without a frame memory: the outline of the subject is
+# remembered six times over, and up to twelve of its past moments are drawn at once, each in its own hue of a
+# circle that sums to white. What stood still is white; what moved splits into colours. See marey.vhd.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.marey"
+program_name = "Marey"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Time", "Color", "Camera"]
+program_type = "processing"
+description = "The subject's past moments, each in its own colour: white where it stood still, a fan of colours where it moved."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# where in the picture's tone range the figure is cut from the ground: dark .. bright
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Level"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the hue of the present moment; the others follow round the circle
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Hue"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 360
+suffix_label = "deg"
+
+# how many moments are drawn
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Moments"
+value_labels = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+initial_value_label = "12"
+
+# time runs down the screen: the top older below the middle, the bottom older above
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Twist"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+# how much of the colour circle the moments are spread over (the whole circle sums to white)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Colours"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how far the source's own tone shades the present figure
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Ground"
+value_labels = ["Black", "White"]
+initial_value_label = "Black"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Mix"
+value_labels = ["Blend", "Stack"]
+initial_value_label = "Blend"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Memory"
+value_labels = ["Run", "Hold"]
+initial_value_label = "Run"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Now"
+value_labels = ["Colour", "Solid"]
+initial_value_label = "Colour"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far back the oldest moment is: now only .. 1.2 seconds
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Span"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 727
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Films On White"
+toggle_switch_7 = 1
+
+[[preset]]
+name = "Stacked"
+toggle_switch_8 = 1
+
+[[preset]]
+name = "Solid Now"
+toggle_switch_10 = 1
+rotary_potentiometer_3 = 660
+
+[[preset]]
+name = "Time Twist"
+rotary_potentiometer_4 = 900
+linear_potentiometer_12 = 600
+
+[[preset]]
+name = "Three Moments"
+rotary_potentiometer_3 = 210
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Warm Half"
+rotary_potentiometer_5 = 400
+rotary_potentiometer_2 = 960
+
+[[preset]]
+name = "Oscillator"
+toggle_switch_11 = 1
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs).
+# v0.1.0: on seed 1 HD Standalone routed at 73.15 MHz (a miss); seed 2 passes every HD config.
+seed = 2
