@@ -1,4 +1,6 @@
-# Tartan Diag - Heirloom #25, v0.6.0 phase-2 diag (2026-11-09); v0.5.0 (2026-10-27): rebuilt from the photo WIN_20230410_01_13_24.
+# Tartan - Heirloom #25, v0.7.0 (2026-12-15): uniform Heirloom controls (K4 Speed, K5 Palette, K6 Camera, S7 Peaks,
+# S8 Weave, S10 Squeeze, S11 default Osc); v0.6.0 phase 2 (2026-11-09); v0.5.0 (2026-10-27): rebuilt from the photo
+# WIN_20230410_01_13_24.
 # A big A-frame of nested cyan / green / orange / magenta diagonal stripes, cut by FM-squeezed
 # horizontal bands of a dark colourizer (black, cyan and green with yellow fringes).
 # See tartan.vhd and SUMMARY.md.
@@ -7,7 +9,7 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.tartan"
 program_name = "Tartan"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,16 +51,6 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Squeeze"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 498
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
 name_label = "Speed"
 control_mode = "linear"
 display_min_value = -100
@@ -68,8 +60,14 @@ display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Night", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -79,15 +77,15 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Weave"
-value_labels = ["Plain", "Twill"]
-initial_value_label = "Plain"
-
-[[parameter]]
-parameter_id = "toggle_switch_8"
 name_label = "Peaks"
 value_labels = ["One", "Four"]
 initial_value_label = "One"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Weave"
+value_labels = ["Plain", "Twill"]
+initial_value_label = "Plain"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -97,15 +95,15 @@ initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Photo", "Night"]
+name_label = "Squeeze"
+value_labels = ["Photo", "Even"]
 initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -130,15 +128,15 @@ linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Herringbone"
-toggle_switch_7 = 1
-rotary_potentiometer_4 = 0
 rotary_potentiometer_3 = 640
+toggle_switch_8 = 1
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Mountains"
-toggle_switch_8 = 1
-rotary_potentiometer_2 = 700
 rotary_potentiometer_1 = 380
+rotary_potentiometer_2 = 700
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Shredded"
@@ -147,13 +145,12 @@ linear_potentiometer_12 = 420
 
 [[preset]]
 name = "Slipstream"
-rotary_potentiometer_5 = 990
-rotary_potentiometer_4 = 760
+rotary_potentiometer_4 = 990
 
 [[preset]]
 name = "Argyle Night"
+rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_10 = 1
-rotary_potentiometer_4 = 0
-rotary_potentiometer_1 = 700

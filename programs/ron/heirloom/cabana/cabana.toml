@@ -2,12 +2,14 @@
 # Cyan / orange awning stripes in three tiers (an arched comb with glowing tips, a drape fanning to the right, a
 # coarser lower drape) keyed over a soft pastel wash (pink field, green frame, green block, lime haze with ticks),
 # a black-to-grey pillar at the left, dotted seams.  See cabana.vhd, cabana.py and SUMMARY.md.
+# v0.3.0 (2026-12-15): uniform Heirloom controls (K4 Motion, K5 Palette 10 steps, S7 Pillar, S9 Teeth,
+# S10 Wash Photo / Rings = the old K4 knob, S11 default Osc); latency 32.
 
 [program]
-processing_delay_clks = 28
+processing_delay_clks = 32
 program_id = "com.czartroniks.cabana"
 program_name = "Cabana"
-program_version = "0.2.0"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,23 +51,19 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Wash"
+name_label = "Motion"
 control_mode = "linear"
+initial_value = 358
 display_min_value = 0
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Motion"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 358
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Candy", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -79,9 +77,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Teeth"
-value_labels = ["Round", "Pennant"]
-initial_value_label = "Round"
+name_label = "Pillar"
+value_labels = ["Left", "Pair"]
+initial_value_label = "Left"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -91,21 +89,21 @@ initial_value_label = "Fan"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Pillar"
-value_labels = ["Left", "Pair"]
-initial_value_label = "Left"
+name_label = "Teeth"
+value_labels = ["Round", "Pennant"]
+initial_value_label = "Round"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Cabana", "Candy"]
-initial_value_label = "Cabana"
+name_label = "Wash"
+value_labels = ["Photo", "Rings"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -122,26 +120,26 @@ name = "Photo"
 
 [[preset]]
 name = "Organ Pipes"
-rotary_potentiometer_3 = 1023
 rotary_potentiometer_2 = 330
+rotary_potentiometer_3 = 1023
 
 [[preset]]
 name = "Pennants"
-toggle_switch_7 = 1
+toggle_switch_9 = 1
 linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Candy Tent"
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
+toggle_switch_7 = 1
 toggle_switch_8 = 1
-toggle_switch_9 = 1
 
 [[preset]]
 name = "Six Valances"
-rotary_potentiometer_2 = 1023
 rotary_potentiometer_1 = 380
+rotary_potentiometer_2 = 1023
 
 [[preset]]
 name = "Curl"
+rotary_potentiometer_4 = 600
 linear_potentiometer_12 = 1023
-rotary_potentiometer_5 = 600

@@ -1,5 +1,49 @@
 # Pyramid — a curved pyramid of oscillator stripes drifting over a teal ground of nested arches
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (no per-program review): the calls
+below follow the BRIEF's bulk-run rules.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| K4 Drift | **K4 Speed** (name only: the same bipolar drift, default 324 = the clip's 2 px per field left) |
+| K5 Rings (the R shaper gain x1/8 .. x4, glided) | **S9 Rings Photo / Dense**: the old knob's gain at 512 (x1, the still) / at 900 (x2.86: dense red rings and ovals); instant, default Photo |
+| S9 Colour RGB / GBR | **K5 Palette**, 10 steps: Photo / GBR / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (default Photo) |
+| K6 Warp | **K6 Camera** (name only; default 100 % as before) |
+| S7 Ground Teal / Grey | **S8 Ground** |
+| S8 Twin Off / On | **S7 Twin** (the mirror-type switch goes on S7) |
+| S11 Source default Video | **default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched every 256 fields) | 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods; same drift speed) |
+
+- **The displaced knob (K5 Rings).** No knob pair in `pairs.txt`, so a two-way switch on the freed S9. First
+  setting = the knob's TOML default (512), so the default picture is unchanged. Second = 900: the high end changes the
+  structure (red rings and ovals), while the low end (no red) is a colour change that the palette steps overlap, and
+  900 is the value the Dome Rings preset used. The switch sets the rings exponent directly (0, or 1 octave + 132/256),
+  so the per-field multiplier gives exactly the old knob's gain at 512 / 900. The old K5 glide channel is a no-op
+  slot (the other channels keep their timing).
+- **K5 Palette** is yolk's: `s_k5p` = knob x 10 (shift-add, registered every clock), step = bits 13..10, taken an
+  eighth of a step inside the zone, ends excepted. Step 1 sets the old GBR rotation (`s_col`). Steps 2..9 recolour the
+  finished picture from `C_KPAL` (512 x 16, 2 EBR; `kpal_snippet` pasted unchanged into `pyramid.py`, post13 = True) in
+  a 4-clock stage after stage 21 (the compose), black off the generated avid, before the output box. One change from
+  yolk: the GBR and shared-step flags are set from the NEW step in the same field it latches, so there is no one-field
+  flash of the old step's colours. The default (Photo) is label index 0, so no start-up window is needed.
+- **Router1 self-add** (dupin 4 duplicate-input LUTs -> 0). Stage 5's alpha partials (`p4_na >> 1 + p4_na >> 3`,
+  `>> 4 + >> 5`, `>> 2 + >> 6` on the signed `p4_na`: the sign net on both inputs of the top bits) now run on
+  na + 512 (the sign bit flipped, unsigned), and the offsets fold into stage 6's +5 constant (-363 / -131).
+  Bit-exact for all 1024 values of `p4_na` (`.heirloom_work/uniformity/rollout/pyramid_work/selfadd_check.py`).
+  The fourth (the rings exponent `v_e + v_e >> 1`) went with the knob.
+- **Presets:** Grey Room S7 Ground Grey -> S8 = 1. Range S8 Twin On -> S7 = 1. Dome Rings K5 Rings 900 -> S9 Dense.
+  Fire Wall S9 GBR -> K5 154 (GBR). Still, Spire and Osc Zigzag set none of these. All presets that don't set S11
+  now open in Osc (rule 3); Osc Zigzag already set it.
+- **Latency 24 -> 28** in every mode (C_LAT: sync shift registers, generated avid, box resync and output gate +4);
+  `processing_delay_clks = 28`.
+- **Cost** (standalone synthesis, v0.1.2 -> v0.2.0): LUT 3,811 -> 3,792 (-19), CARRY 1,321 -> 1,342 (+21),
+  DFF 2,625 -> 2,787 (+162), RAM 20 -> 22. `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by
+  design).
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 94.05 / HD HDMI 94.76 / HD Dual
+  98.31 / HD Standalone 93.01 MHz, SD Analog 98.12 / SD HDMI 87.22 / SD Dual 93.27 / SD Standalone 95.17;
+  6,538-6,751 LC (85-88 %), 22 EBR on HD Analog (26 on SD Dual). iceunpack OK x8; config binary matches a fresh
+  converter run. vmprog `out/rev_b/ron/heirloom/pyramid.vmprog`; v0.1.2 archived in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/pyramid_v0.1.2.vmprog`.
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20231124_00_45_44_t5p0.png` (clip `WIN_20231124_00_45_44` at 5.0 s). The still shows a curved-sided
 pyramid, like a bullet nose, rising from the bottom edge. It is filled with soft vertical rainbow stripes: green,

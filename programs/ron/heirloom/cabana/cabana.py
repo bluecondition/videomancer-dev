@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-CABANA v0.2.0 - build hook.  Writes cabana_pkg.vhd next to this file (pure python: the builder runs it with the
+CABANA v0.3.0 - build hook.  Writes cabana_pkg.vhd next to this file (pure python: the builder runs it with the
 system python3).  imodel.py (.heirloom_work/rb_cabana) imports the same numbers, tables and field program.
 
 Fitted to the photo WIN_20220311_00_56_10 (1600 x 1200 = the centre 1440 x 1080 of the virtual 1920 x 1080 canvas,
@@ -14,7 +14,8 @@ canvas x = 240 + 0.9 photo x; see .heirloom_work/rb_cabana/notes.md).
              E(d) = gP (0.6288 d + 57.13 (1 - (1 - min(d, 120) / 120)^2)) + S-curve (P12 above 50 %)
            (two-oscillator smooth max, rms 6.1 px against 30 traced drape stripes, 11.7 px on the lower tier)
   wash     max of three soft fields (a rounded-rect frame ring, a rounded-rect block with a cyan lean, a wavy
-           haze band at the top) x K4 gain, through a lerped 16-level pastel palette (eighths)
+           haze band at the top) x the S10 Wash gain (v0.3.0: Photo = the old K4 knob at 512, Rings = at 1023),
+           through a lerped 16-level pastel palette (eighths)
   camera   geometry only (v0.2.0): a smooth copy of the picture (8-px cells, 16-line and 2 x 32-px poles, read
            ahead) warps the x-driven elements (slew-limited column skip / repeat), holds each comb tooth's height
            and swells the orange fraction; no tone
@@ -30,8 +31,11 @@ Package contents:
   C_CB_BOB     256 x 8   round(127 sin(2 pi i / 256)), signed
   C_CB_PROFF   512 x 8   frame ring level (eighths) over rho (Q7)
   C_CB_PROFB   512 x 8   block level (eighths) over rho (Q7)
-  C_CB_PAL     256 x 32  wash palette (s10 * 128 + level * 8 + eighth): Y | U << 10 | V << 20 (hardware u = Cr)
-  C_CB_INK     128 x 32  inks (s10 * 64 + ink * 8 + glow): cyan, orange, teal, red, seam white, seam dark
+  C_CB_PAL     256 x 32  wash palette (candy * 128 + level * 8 + eighth): Y | U << 10 | V << 20 (hardware u = Cr)
+  C_CB_INK     128 x 32  inks (candy * 64 + ink * 8 + glow): cyan, orange, teal, red, seam white, seam dark
+                         (candy = K5 Palette step 1 since v0.3.0; it was the S10 switch)
+  C_KPAL       512 x 16  K5 Palette steps 2..9 (v0.3.0, uniform Heirloom controls): the shared kpal_snippet,
+                         post13 = True (cabana scales luma 13/16 after the palette stage)
   C_CB_UC      256 x 57  field program, then the line program from C_CB_LPC;  C_CB_RF0 256 x 16 the register file
 """
 import os
@@ -184,6 +188,87 @@ def vhd_table(name, depth, width, vals):
     return '\n'.join(lines)
 
 
+# --- K5 Palette (Heirloom uniform controls, 2026-12) -------------------------------------------------------------
+# Master copy: .heirloom_work/uniformity/palette/kpal_snippet.py.  Paste it into a program's build hook unchanged
+# (the program folder stays self-contained) and emit kpal_vhdl(post13) into its package.
+#
+# K5 has 10 steps (2026-12-14: Ocean and Gold added as steps 9 and 10): 0 Photo, 1 the program's own second
+# palette, 2..9 recolour the finished picture from eight of the Kinetic set's shared palettes
+# (.kinetic_work/tools/kpalette.py).  Each palette gives two ramps sorted by luma: ground -> A -> accent and
+# ground -> B -> accent; the ramp whose middle colour is the warmer (higher Cr) serves pixels whose U register
+# (= Cr on the hardware) is >= 512, the other the rest, so areas that differ only in hue stay apart.
+# Address = slot (3 bits) & warm (1) & band (5); slot = step mod 8 (steps 2..7 in slots 2..7, steps 8 and 9 in
+# the slots 0 and 1 that Photo and the own palette never read); band = 1.25 (Y - 64) / 32, the lightest colour
+# from band 27.  Word = Y / 16 (6 bits) & U / 32 (5) & V / 32 (5): neutral chroma 512 = 16 x 32 exactly.
+# post13: the program scales luma 13/16 toward black after this point (store the palette's luma as is); else
+# store it pre-scaled so the colours come out the same.
+KPAL = [  # label, ground, A, B, accent (sRGB) -- in knob order, steps 2..9
+    ("Vega",   "#0B1E5B", "#1BB5E8", "#D81E8C", "#F5D90A"),
+    ("Ultra",  "#0D0221", "#7B2CBF", "#E0AAFF", "#3CF2C0"),
+    ("Moss",   "#0F2A1D", "#7FB069", "#E6F0A3", "#F18F01"),
+    ("Mint",   "#F7F3E9", "#2EC4B6", "#FF6B6B", "#1D3557"),
+    ("Terra",  "#2B1A12", "#C8553D", "#F2D0A4", "#588B8B"),
+    ("Ember",  "#1A0A00", "#FF4500", "#FFB347", "#8C1C13"),
+    ("Ocean",  "#03045E", "#0096C7", "#90E0EF", "#F4F1DE"),
+    ("Gold",   "#0A0A0A", "#D4A017", "#F6E7B0", "#7A5C00"),
+]
+KPAL_TOP = 27
+
+
+def kpal_hw10(h):
+    """sRGB hex -> (y, u = Cr, v = Cb) 10-bit, BT.601, Y = 64 + 876 y (the hardware convention)."""
+    h = h.lstrip("#")
+    r, g, b = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    y = 0.299 * r + 0.587 * g + 0.114 * b
+    return (64 + y * 876, 512 + (r - y) / 1.402 * 896, 512 + (b - y) / 1.772 * 896)
+
+
+def kpal_ramp(i, post13):
+    """64 words of palette i: warm (1 bit) & band (5 bits)."""
+    words = [0] * 64
+    g, a, b, acc = [kpal_hw10(x) for x in KPAL[i][1:]]
+    if a[1] < b[1]:
+        a, b = b, a
+    for warm, mid in ((1, a), (0, b)):
+        st = sorted([g, mid, acc], key=lambda c: c[0])
+        for band in range(32):
+            t = 2.0 * min(1.0, band / float(KPAL_TOP))
+            k = 0 if t < 1.0 else 1
+            f = t - k
+            y, cu, cv = [st[k][j] + (st[k + 1][j] - st[k][j]) * f for j in range(3)]
+            if not post13:
+                y = 64 + (y - 64) * 13.0 / 16.0
+            qy = max(0, min(63, int(round(y / 16.0))))
+            qu = max(0, min(31, int(round(cu / 32.0))))
+            qv = max(0, min(31, int(round(cv / 32.0))))
+            words[(warm << 5) | band] = (qy << 10) | (qu << 5) | qv
+    return words
+
+
+def kpal_words(post13):
+    """512 words: palette i (step i + 2) in slot (i + 2) mod 8."""
+    words = [0] * 512
+    for i in range(len(KPAL)):
+        s = (i + 2) % 8
+        words[s << 6:(s + 1) << 6] = kpal_ramp(i, post13)
+    return words
+
+
+def kpal_vhdl(post13):
+    """VHDL lines for the package: type t_kpal and constant C_KPAL (512 x 16)."""
+    w = kpal_words(post13)
+    lines = ['    -- K5 Palette steps 3..10 (%s): slot (step mod 8) & warm & band -> Y/16, U/32, V/32'
+             % ', '.join(p[0] for p in KPAL),
+             '    type t_kpal is array (0 to 511) of std_logic_vector(15 downto 0);',
+             '    constant C_KPAL : t_kpal := (']
+    for r in range(0, 512, 12):
+        row = ', '.join('x"%04X"' % v for v in w[r:r + 12])
+        lines.append('        ' + row + (',' if r + 12 < 512 else ''))
+    lines.append('    );')
+    return lines
+# --- end K5 Palette ------------------------------------------------------------------------------------------------
+
+
 # ------------------------------------------------------------------ the machine (field + line programs)
 # One instruction: res = post(K +- (|A| x B) >> sh), the sign of A folded into the +-: A from the register file (or a
 # load source), read signed (S), unsigned (U) or as |A| (ABS); B and K from the register file (16-bit words; B
@@ -199,6 +284,7 @@ AM_S, AM_U, AM_ABS = 0, 1, 2
 CHAIN = 255
 POST_LIM = {2: 15, 3: 255, 4: 1023, 5: 511, 6: 4095, 7: 40960}
 C_ALL, C_NC, C_C, C_CS = 0, 1, 2, 3
+# load sources (v0.3.0: 'K4' = the S10 Wash setting 512 / 1023, 'K5' = the K4 Motion knob; names kept for imodel)
 LD_SRC = ['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'P12', 'FC', 'SUM', 'RC', 'XS', 'SD', 'OSC', 'Y', 'S8']
 OUTS = ['NONE', 'GLIDE', 'Y1', 'ENV0', 'D0', 'DD', 'UF0', 'UFS', 'UB0', 'UBS', 'HZX', 'G4', 'K6',
         'MEAN', 'OFF', 'TCR', 'BAMP', 'PSI',
@@ -298,7 +384,9 @@ def field_asm():
     for g in GLIDE_INIT:
         A.opnd(g)
     # knob glide (Q3): g -= (g - 8 knob) >> 3
-    for g, src in (('G1', 'K1'), ('G2', 'K2'), ('G3', 'K3'), ('G4', 'K4'), ('G5', 'K5'), ('G6', 'K6'), ('GP', 'P12')):
+    # (v0.3.0: load source 'K4' is the S10 Wash setting, 512 / 1023, taken without a glide so the switch flips
+    # at once; load source 'K5' is the K4 Motion knob.  cabana.vhd p_fm ST_LA maps them.)
+    for g, src in (('G1', 'K1'), ('G2', 'K2'), ('G3', 'K3'), ('G5', 'K5'), ('G6', 'K6'), ('GP', 'P12')):
         A.ldm('GT', src, b=8, ng=1, k=g)
         A.add(g, 'GT', sh=3, ng=1, k=g, o='GLIDE')
     # LFO bank: phase = FC x INC (16-bit wrap), parabolic sine (32767 - |q|) q >> 13, depth x K5 (Q3)
@@ -323,7 +411,7 @@ def field_asm():
     A.add('PEB', 'LEAN', ng=1, k='GP8', post=4)
     A.add('K2E', 'G2', sh=3, k='SEAM', post=4)
     A.add('K3E', 'G3', sh=3)
-    A.add('K4E', 'G4', sh=3)
+    A.ldm('K4E', 'K4')
     A.mac(None, 'K4E', 'K4E', am=AM_U, sh=12, o='G4')
     # K1: g1 = 2^((k1 - 512) / 256), Q12
     A.add('E1', 'G1', sh=3, k=-512)
@@ -644,6 +732,7 @@ def main():
     parts.append(vhd_table('C_CB_PROFB', 512, 8, prof_rom(prof_b)))
     parts.append(vhd_table('C_CB_PAL', 256, 32, pal_rom()))
     parts.append(vhd_table('C_CB_INK', 128, 32, ink_rom()))
+    parts.extend(kpal_vhdl(True))   # K5 Palette steps 2..9 (cabana scales luma 13/16 after the palette stage)
     A = field_asm()
     parts.append('    constant C_CB_UCN : integer := %d;' % len(A.prog))
     for i, o in enumerate(OUTS):

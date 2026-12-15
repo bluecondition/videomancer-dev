@@ -1,5 +1,50 @@
 # Cabana — cyan and orange awning stripes in tiers (an arched comb, a fanning drape, a coarser lower drape) over a pastel wash, with a grey pillar and dotted seams
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's switch moves, decided by the BRIEF's bulk rules.
+| Was (v0.2.0) | Now (v0.3.0) |
+|---|---|
+| S10 Palette Cabana / Candy | **K5 Palette**, 10 steps: Photo / Candy / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo. Photo = the old Cabana setting; Candy keeps its name (not one of the shared names) |
+| K5 Motion (LFO-bank depth, default 358) | **K4 Motion**: same law, range, default and glide. Name kept: it is a depth (amplitude of eight fixed-period LFOs), not a rate, as on steeple / chicane |
+| K4 Wash (contour gain, square law, default 512) | **S10 Wash Photo / Rings**: Photo = the knob's default 512 (the photo's wash), Rings = the knob at 1023 (gain 4x: the wash wraps through the 16-level pastel palette into dense contour rings, the knob's own designed end). Instant flip (the field program loads it without the glide). Not a pair (nothing in K1-K3 sweeps the wash) and not folded (no other control sets the wash gain); the Motion palette phase still crawls the rings |
+| S7 Teeth Round / Pennant | **S9 Teeth** (moved) |
+| S9 Pillar Left / Pair | **S7 Pillar** (moved: the mirror-type switch, a mirrored pillar on the right) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched every 256 fields) | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods; same drift speed (`s_ot` has no other use) |
+
+K1, K2, K3, K6 (Camera, already 100 %), S8 Lean and P12 Drape are unchanged.
+
+- **Palette steps 2..9:** yolk's stage unchanged, `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet` pasted unchanged
+  into `cabana.py`, emitted with `post13 = True` (Cabana's luma clamp 64..940, [1 2 1]/4 and 13/16 scale all sit
+  after it). The wash and inks come from scalar-addressed ROMs, but the shared steps recolour the finished picture
+  (step & warm (U >= 512) & 1.25 (Y - 64) / 32 tone band), so one table serves both. Stages 22..25 (address, table,
+  fabric copy, select; black off the generated avid) between the compose stage (21) and the output box; the chroma
+  box ring now stores the palette stage's U / V (its spare bits, carrying the warp step, line start and avid, are
+  unchanged). Candy (step 1) addresses the wash palette and ink ROMs exactly as S10 did.
+- **K5 decode** as yolk: `s_k5p` = knob x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule is needed. The Candy and
+  shared-step flags follow the step one clock later (in the vblank zone), so no field reads a stale slot.
+- **Machine:** load source 3 is now the S10 Wash setting (512 / 1023) and load source 4 the K4 knob
+  (`registers_in(3)`); the field program drops the G4 glide and loads the gain directly (161 -> 159 field
+  instructions, the line program unchanged). The default picture is unchanged (the glide started at 8 x 512).
+- **Presets:** Pennants: S7 Pennant -> **S9 1**. Candy Tent: S10 Candy -> **K5 154** (step 1's centre), S9 Pair ->
+  **S7 1** (S8 Tent stays). Curl: K5 Motion 600 -> **K4 600**. Photo, Organ Pipes and Six Valances set none of these.
+  No preset set K4 Wash (all load Wash Photo) or S11, so every preset now loads on Osc.
+- **Latency 28 -> 32** in every mode (`C_LAT` 32: sync ring read 30 back + RAM + fabric register, the generated avid
+  chain 4 longer; `processing_delay_clks` 32).
+- **Cost** (standalone synthesis against HEAD): LUT 3,530 -> 3,588 (+58), DFF 2,996 -> 3,161 (+165), CARRY 1,335 ->
+  1,361 (+26), RAM 21 -> 23; `emulate_transparency` 0; dupin 0.
+- **Build** (stock flow, router1, 8 configs): HD Analog 86.02 / HD HDMI 87.15 / HD Dual 85.48 / HD Standalone
+  88.46 MHz (all seed 1); SD Analog 79.38 / SD HDMI 75.77 / SD Dual 81.59 / SD Standalone 81.27 MHz (SD Fmin is
+  27 MHz). SD Standalone took 356 s, one 300-s kill plus a 56-s route: seed 1 stalled (the core's own Standalone
+  self-add) and it passed on the stock fallback seed 2. 6,513-6,743 LC (85-88 %; HD 6,513-6,630), 23 EBR on HD
+  Analog (27 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run.
+  vmprog `out/rev_b/ron/heirloom/cabana.vmprog` (606,637 bytes); v0.2.0 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/cabana_v0.2.0.vmprog`.
+- **Placements lost:** v0.2.0 shipped hand-installed HD HDMI (router1 seed 18) and HD Analog (seed 12) routes,
+  screened for encoder HSYNC skew (the builder's seed 1 sat at +0.61 ns, below the +1.0 window). This build is the
+  stock seed-1 route everywhere and was not re-screened; the v0.2.0 install lines below no longer apply.
+
 **v0.2.0 (2026-12-05, camera rework): built, timing-closed, NOT flashed.** The camera now only reshapes the
 drawing (a sideways warp, tooth heights, stripe widths); no camera value reaches a colour. Everything else is
 v0.1.0 (Heirloom photo set 2, program 7, 2026-12-04), and the picture with a black input is bit-identical to it. Redraws

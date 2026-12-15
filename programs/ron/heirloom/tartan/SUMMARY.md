@@ -1,5 +1,61 @@
 # Tartan — Heirloom #25: a neon A-frame cut by squeezed dark bands
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the BRIEF's rules decide).
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Photo / Night | **K5 Palette**, 10 steps: Photo / Night / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Speed (bipolar, default 700; past the photo's speed the bands also slide) | **K4 Speed** (moved: same law, glide, default and slide) |
+| K4 Squeeze (FM depth knob, default 498) | **S10 Squeeze Photo / Even**: Photo = the knob's default 498 (0.92 cycles: bands thin in the middle), Even = 0 (no squeeze: even bands, the value the Herringbone and Argyle Night presets already used). An instant flip (the value goes straight into the per-field product, no glide). Not a pair (`pairs.txt` has no tartan line) and not a fold (no other control sets the FM depth), so the BRIEF's two-way switch |
+| K6 Bend | **K6 Camera** (label only; default already 1023) |
+| S7 Weave Plain / Twill | **S8 Weave** (moved) |
+| S8 Peaks One / Four | **S7 Peaks** (moved: the mirror-type switch goes on S7; each peak is the mirrored A) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+
+K1, K2, K3, S9 and P12 are unchanged. K4 is Speed: no Ron note makes it hand-played (phase 2 was a free hand, and
+open question 3 about a separate slide knob was never answered, so the slide stays on Speed).
+
+- **Palette steps 2..9 are keyed on the colour code** (the staircase route), not the yolk block. The yolk block bands
+  the finished picture by tone and warm / cool: cyan (Y 710 before the 13/16) and green (743) are both cool, in tone
+  bands 25 and 26, so the bright bands' main cyan / green stripes would merge. `C_TT_PAL` grew from 16 to 128
+  entries (step × 8 + code; 32-bit words, 30 used, padded to a power of 2) and moved from LUT logic into 2 EBR.
+  Colours from the K5 snippet pasted unchanged into `tartan.py` (`KPAL`, `kpal_hw10`; its `C_KPAL` is not emitted).
+  `kpal8()` maps by role: black → the ground; cyan → the cooler middle colour B, green → B half-way to the accent;
+  magenta → the warmer middle colour A, orange → A half-way to the accent; the fringe on cyan → the accent, the
+  fringe on green → 3/4 accent + 1/4 B, the dots → 3/4 accent + 1/4 ground. Luma stored as is (post13: the output's
+  13/16 comes after). Steps 10..15 repeat Photo (never selected). The Photo and Night rows are bit-identical to
+  v0.6.3's table.
+- **Latency unchanged, 32** in every mode (`processing_delay_clks` 32, same sync taps). The palette read was a
+  LUT lookup at stage 18; it is now the block-RAM read (18), a fabric copy (19) and the blanking select (20). The
+  two pad stages at the end (old 31, 32) were dropped to make room, so the conditioning box is stages 21..30, the
+  normalise 31 and the luma 13/16 + blanking gate 32 (generated-avid taps moved +2 with them).
+- **K5 decode** as yolk: `s_k5p` = K5 × 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth
+  of a step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule. The pixel path reads the
+  step itself as the palette row, so there are no step flags and a new step shows in the field it latches.
+- **Osc drift fix: not needed.** Tartan's 8-bit `s_ot` starts the lattice at ot × 768 (x) and −ot × 768 (y), not the
+  ×128 / ×96 pattern; 256 × 768 = 3 × 65,536 is a whole lattice period, so the wrap at 256 is already seamless.
+- **Self-add rewrite.** dupin on the v0.6.3 netlist found one duplicate-input LUT: the Shred offset
+  `shift_right(v_s2, 2) + shift_right(v_s2, 3)` on a signed `v_s2` put the sign bit on both adder inputs. Now summed
+  on the offset-binary u = v + 2048 (top bit flipped): `(u >> 2) + (u >> 3) − 768`, bit-exact over all 4,096
+  values (Python check). dupin on the new netlist: none.
+
+**Presets.** Herringbone: S7 Twill → **S8 1**, K4 Squeeze 0 → **S10 Even** (exact). Mountains: S8 Four → **S7 1**.
+Slipstream: K5 Speed 990 → **K4 990**; K4 Squeeze 760 → **S10 Photo** (nearer 498 than 0; left at the default), so
+it loses its deeper squeeze (0.92 cycles instead of 1.41). Argyle Night: S7 / S8 both on (swapped, same values),
+S10 Night → **K5 154** (Night, step 1's centre), K4 0 → **S10 Even**. Photo, Bright Tartan, Dark Tartan and Shredded
+unchanged. No preset set S11, so all eight now open in Osc.
+
+Cost (standalone synthesis against HEAD): LUT 3521 → 3482 (−39), DFF 2647 → 2620 (−27), CARRY 1422 → 1399 (−23),
+EBR 7 → 9 (+2). `emulate_transparency` 0.
+Build (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 87.43 / HD HDMI 87.43 / HD Dual 85.46 /
+HD Standalone 87.43 MHz; SD Analog 87.43 / SD HDMI 84.63 / SD Dual 85.35 / SD Standalone 81.87 MHz; 6,316-6,524 /
+7,680 LC (82-85 %), 9 EBR on HD Analog (13 on SD Dual). iceunpack OK × 8; `program_config.bin` identical to a fresh
+converter run. **HD HDMI pin skew** (one check of the shipped seed-1 placement, byte-identical re-route): HSYNC
++0.48 ns, data −2.74..−0.93: data fine, HSYNC below the +1.0..+2.3 window. v0.6.3's hand-installed router2 s8
+HD HDMI placement (chosen for its HSYNC) is gone with the stock rebuild; watch HD HDMI for lines. vmprog
+`out/rev_b/ron/heirloom/tartan.vmprog` (537,477 bytes); v0.6.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/tartan_v0.6.3.vmprog`.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/tartan.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-09, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

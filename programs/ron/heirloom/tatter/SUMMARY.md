@@ -1,5 +1,48 @@
 # Tatter — white tube eyes and crosses over an orange checker, torn along a crack
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| K1 Columns (H scale), K2 Rows (V period), default 1023 / 79 | **K1 Columns sets both** (the `pairs.txt` REAL pair, yolk pattern): the rows' glide reads K1 with the old Rows law (+-1.5 octaves). Label kept, as yolk / pods kept theirs |
+| K5 Checker (default 1023) | **K2 Checker** (same law, same glide, same default) |
+| K4 Scroll | **K4 Speed** (label only; no Ron note makes it hand-played) |
+| S8 Colours Sunset / Lagoon (default Lagoon) | **K5 Palette**, 10 steps: Photo (= Sunset) / **Lagoon (default)** / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| (S8 freed) | **S8 Shape Even / Tall (default Tall)**: Tall lowers the rows' exponent by 706 / 256 octaves (x0.148), the ratio of Ron's HW-dialled K1 1023 / K2 79. At K1 1023 Tall gives rows exponent -323 against v0.1.4's -324 (671 vs 673 virtual lines), so **the default picture is unchanged**; Even is the still's equal ratio (K1 1023: 99-line rows, ten rows of flat eyes) |
+| S11 Source default Video | **S11 default Osc** (TOML; no preset sets S11, so all eight load on Osc) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K3, S7, S9, S10 and P12 are unchanged. Rows period over K1: Even 792 / 280 / 99 lines at 0 / 512 / 1023; Tall
+5357 / 1894 / 671 (below K1 ~600 one eye row is taller than the screen: a tall eye column that still scrolls).
+The Tall offset is a second sequencer clock (zc 75, after the exponent at 74), so it adds no path depth; `z_sh` is 4
+bits and the KV select gained shifts -3..-5.
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block, luma band + warm side), stages 17-20 ahead
+  of the output box; black off the generated avid; the box's snap-back history (`s_bah`) moved to stage 20. Same
+  512 x 16 `C_KPAL` (snippet pasted unchanged into `tatter.py`, `post13 = True`; table identical to yolk's). Lagoon
+  still swaps only the checker set (`s_pal` into the checker ROM address), as v0.1.4's switch did.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends
+  excepted). The step flags (`s_pal`, `s_kpon`) follow the step every clock, so they change in the same field it
+  latches. **Default index 1 (Lagoon)**: for the first 16 fields a register value < 10 selects that step directly;
+  after that 1..9 hold the step and 0 decodes as Photo (coral pattern).
+- **Presets** (K5 and S8 set explicitly on all eight): old S8 Lagoon (default or explicit) -> **K5 154** on all
+  eight. Old K5 Checker -> K2: Checker Eyes 700, Fine Weave 120. Old K2 Rows dropped; S8 = the ratio nearest each
+  preset's old rows exponent: Photo, In Sync, Shredded, Lagoon, Checker Eyes **Tall** (exact, as the default);
+  Fine Weave (K1 700) **Tall** (-565 vs old -324; Even would be +141); Contours (K1 420) **Even** (-69 vs -324;
+  Tall -775); Crosses (old K2 640, e +96) **Even** (+383; Tall -323), so its rows are 1.1 octaves finer than before.
+- **Latency 20 -> 24** in every mode (`processing_delay_clks = 24`): box input from the stage, box /16 gate
+  `s_gav_sr(20)`, sync ring written at rc + 22, final gate / avid at `C_LAT` - 2 / - 1.
+- **Cost** (standalone synthesis vs v0.1.4): LUT 3,888 -> 4,022 (+134), DFF 2,518 -> 2,706 (+188), CARRY
+  1,521 -> 1,568, RAM 21 -> 23; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+  dupin: 0 duplicate-input LUTs, 0 `CARRY I0==I1`.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh tatter`, every config on its first attempt, 62-80 s):
+  HD Analog 84.28 / HD HDMI 80.89 / HD Dual 83.89 / HD Standalone 86.58 MHz; SD Analog 77.89 / SD HDMI 76.64 /
+  SD Dual 84.38 / SD Standalone 84.28 MHz; 6,694-6,919 / 7,680 LC (87-90 %); 23 EBR on HD Analog (27 on SD Dual).
+  iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+  Output: `out/rev_b/ron/heirloom/tatter.vmprog`; v0.1.4 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/tatter_v0.1.4.vmprog`.
+
 **v0.1.1 built 2026-11-10, not flashed.** Heirloom (video phase), from the clip `WIN_20230424_23_47_33` at 8.0 s
 (`photos/vid/WIN_20230424_23_47_33_t8p0.png`). Presets are hand-written placeholders.
 

@@ -2,12 +2,14 @@
 # White tubes with dark-grey edges (eyes, X crossings, a wavy band) over an orange / yellow / red checker, the left
 # of the frame torn away along a parabolic crack into a white bar and a blue / green strip.  See tatter.vhd,
 # tatter.py, SUMMARY.md.
+# v0.2.0 (2026-12-15): uniform Heirloom controls: K1 Columns sets the rows too, K2 Checker (was K5), K4 Speed,
+# K5 Palette (10 steps; Photo = Sunset, Lagoon = the old S8), K6 Camera, S8 Shape Even / Tall, S11 default Osc.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.tatter"
 program_name = "Tatter"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -29,11 +31,11 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Rows"
+name_label = "Checker"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 79
 display_float_digits = 0
 suffix_label = "%"
 
@@ -49,31 +51,27 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Scroll"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 98
 display_min_value = -100
 display_max_value = 100
-initial_value = 98
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Checker"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 1023
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Lagoon", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Lagoon"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -85,9 +83,9 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Colours"
-value_labels = ["Sunset", "Lagoon"]
-initial_value_label = "Lagoon"
+name_label = "Shape"
+value_labels = ["Even", "Tall"]
+initial_value_label = "Tall"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -105,7 +103,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,38 +117,52 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 
 [[preset]]
 name = "In Sync"
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Shredded"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_4 = 860
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Lagoon"
-toggle_switch_8 = 1
 rotary_potentiometer_3 = 600
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Contours"
-toggle_switch_9 = 1
 rotary_potentiometer_1 = 420
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 0
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Checker Eyes"
+rotary_potentiometer_2 = 700
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 toggle_switch_10 = 1
-rotary_potentiometer_5 = 700
 
 [[preset]]
 name = "Crosses"
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
-rotary_potentiometer_2 = 640
+toggle_switch_8 = 0
 
 [[preset]]
 name = "Fine Weave"
-rotary_potentiometer_5 = 120
 rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 120
 rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1

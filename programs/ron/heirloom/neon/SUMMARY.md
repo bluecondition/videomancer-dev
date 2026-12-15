@@ -1,5 +1,51 @@
 # Neon — glowing white neon tubes around violet and magenta interiors, swaying in S-curves over teal
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+| Was (v0.2.0) | Now (v0.3.0) |
+|---|---|
+| S10 Palette Neon / Argon | **K5 Palette**, 10 steps: Photo (= the old Neon) / Argon / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Facets (knob, default 512) | **S10 Facets Photo / Fine**: Photo = the old knob at 512 (the clip, x1), Fine = the old knob at 950 (x2.7: dense stripes and many eyes; the "Fine Facets" preset's value). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip zooms the interior over about half a second; default Photo |
+| K3 Drift | **K4 Speed** (moved and renamed; same bipolar law, default 700) |
+| K4 Waves | **K3 Waves** (moved) |
+| S7 Wave Sine / Square | **S8 Wave** (moved) |
+| S8 Mirror Off / On | **S7 Mirror** (moved) |
+| K6 Etch, default 1023 | **K6 Camera** (name only; already 100 %) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+**Displaced control.** Neon has no pair in `pairs.txt`, so K5 Facets became a two-way switch on the slot the draft
+names (S10, freed by the palette): first setting = the knob's TOML default (the default picture is unchanged), second
+= the existing "Fine Facets" preset's 950, the clearly different dense-interior look (the low end, one broad stripe
+per band, is the other candidate). Nothing was frozen or cut. K4 is Speed: no Ron note makes Drift hand-played.
+
+**Presets.** Hairpins and Still Neon: K3 Drift -> **K4** (800, 512). Serpent: K4 Waves 850 -> **K3**. Argon Mirror:
+S10 Argon -> **K5 154** (Argon, step 1's centre), S8 Mirror -> **S7**. Stepped: S7 Square -> **S8**. Fine Facets:
+K5 950 -> **S10 Fine**. Bare Tubes and Photo set none of these. All presets now follow the new defaults (Palette
+Photo, Facets Photo, Camera 100 %, Source **Osc**: none set S11).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `neon.py`, emitted with `post13` (the shell scales luma 13/16 after it), read
+between the stage-16 filter input and the output box as stages 17..20 (address, table, fabric copy, select). K5 is
+decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted; the
+default label is index 0, so no load-time index rule is needed), except that the Argon and shared-step flags follow
+the NEW step in the field it latches (no one-field flash of the old step's colours). Off the generated avid the
+stage gives the off-avid colour the chroma box snaps back to (`c_ty/c_tu/c_tv`, per field): on Photo / Argon still
+the teal / forest green (the edge blend is unchanged), on the shared steps black. **Latency 20 -> 24** in every
+mode (`C_LAT` 24 for the generated avid, the sync ring written at rc + 22, `processing_delay_clks` 24).
+Cost (standalone synthesis against HEAD): LUT 3971 -> 4047 (+76), DFF 2536 -> 2704 (+168), CARRY 1368 -> 1394
+(+26), EBR 21 -> 23. `emulate_transparency` stays 1 (the line buffer's, kept on purpose as before; `C_KPAL` is a
+ROM). dupin on the new netlist: no duplicate-input cells (no router1 self-add shapes).
+Build (stock flow, router1, 8 configs, each 55-80 s on seed 1, no fallback): HD Analog 90.36 / HD HDMI 83.86 /
+HD Dual 90.24 / HD Standalone 79.67 MHz, SD Analog 94.25 / SD HDMI 95.24 / SD Dual 90.65 / SD Standalone 92.43 MHz;
+6,655-6,884 LC (87-90 %), 23 EBR on HD Analog (27 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a
+fresh converter run. vmprog `out/rev_b/ron/heirloom/neon.vmprog` (626,650 bytes); v0.2.0 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/neon_v0.2.0.vmprog`.
+**The v0.2.0 HSYNC-skew hand placements are gone** (HD HDMI router2 s8, HD Analog router1 s7; see the re-seed note at
+the end): every config is now the stock builder's seed 1. If HD HDMI shows lines on hardware, re-screen with the
+skew tools on router1 and pin a `[firmware] seed`.
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20230919_00_32_29` at 3.0 s
 (`photos/vid/WIN_20230919_00_32_29_t3p0.png`). Three neon bands sweep down the frame on a teal ground. They bend into
 S-curves that lean further the further right they are. Each band is:

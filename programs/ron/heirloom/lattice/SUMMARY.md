@@ -1,5 +1,55 @@
 # Lattice — blue diamonds on a lime trellis, crossed by sliding magenta blades
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the rollout brief's rules decided each call).
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| K1 Big, K2 Small (each side's size offset 2 (k - 512); Ron's captured defaults 936 / 815) | **K1 Size sets both** (the pair from `pairs.txt`): the big side's offset as before, the small side's 242 below it (= Small 815 when K1 sits at 936), so the default picture is unchanged |
+| K5 Rings | **K2 Rings** (same law, same glide, default 562) |
+| K4 Drift | **K4 Speed** (label only: bipolar range, deadband and default 754 unchanged; no Ron note makes it a hand-played control) |
+| S10 Palette Lime / Dusk | **K5 Palette**, 10 steps: Photo (= Lime) / Dusk / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| S8 Cross Single / Double | **S7 Cross** (the set's symmetry slot, as the draft placed it; unchanged) |
+| S7 Shape Diamond / Bulb | **S8 Shape** (moved; unchanged, default Bulb) |
+| (S10 freed) | **S10 Small Smaller / Same**: Smaller = the 121-count gap above (default); Same = the small side's offset 246 above the big side's, which puts both fill edges at the same field level (C_TFS - C_TFB = 246), so every diamond comes out about the same size |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K3 Columns, K6 Camera (default already 1023), S9 Fill and P12 Blades are unchanged. The glide set lost the old
+K2 Small channel (five channels now: K1 Size, K2 Rings, K3, K6, P12; same 1/8 ease and deadbands).
+
+- **The pair and S10.** Big and Small are the same law on the two sides of the field, so one knob drives both and the
+  freed switch carries the ratio the shared knob gave up. Same was picked over "the photo's ratio" (both knobs equal)
+  as the bolder flip. A field-model count of fill pixels (Y and X from the RTL's line maths and X ROM, 1080 lines)
+  gives big : small areas of 1.80 on Smaller and 0.94 on Same at K1's default; at K1 512 they are 5.8 and 0.74. So the
+  photo itself (both old knobs at 512, ratio 1.62) is no longer reachable exactly: at K1 512 Smaller has tiny small
+  diamonds and Same slightly larger ones than the big. The default (936 / 815) is bit-identical.
+- **The shared palette steps (2..9)** are the yolk v0.4.0 block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+  pasted unchanged into `lattice.py` (`post13 = True`: the shell's 13/16 comes after), read between the compose
+  (stage 15) and the output boxes as stages 16..19 (address, table, fabric copy, select), black off the generated
+  avid. Not keyed on the palette index: the 1024 x 32 ROM's indices aren't tone-ordered (a fringe runs green, yellow,
+  orange, dark, blue), so the block reads the composed colour. The elements land apart: the lime ground in tone band
+  29 on the cool side (the accent end), the blue fill in band 7 cool (the ground end; the camera spreads it up the cool
+  ramp), the blades and the orange ring mostly on the warm side in bands 9-28, the dark ring in bands 4-6. The ground's faint
+  trellis relief is chroma-only (every ground entry is Y 827-828, band 29), so it is flat on the shared steps.
+- **K5 decode** as yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted),
+  with the brief's one improvement: the Dusk flag (`s_pal`) and the shared-step flag (`s_kpon`) follow the NEW step
+  in the field it latches. Default label index 0 (Photo), so no load-time index rule is needed.
+- **Presets** (K5 set explicitly on all five): Dusk Bulbs S10 Dusk -> **K5 154** (Dusk), S7 Bulb -> **S8 1**;
+  Woven S8 Double -> **S7 1**; Rainbow Gems K5 Rings 900 -> **K2 900**; Photo and Camera Boost K5 0. None set S11, so
+  all five now load on Osc; none set K1 / K2 (old) or S10 (new), so they keep Smaller.
+- **Latency 20 -> 24** in every mode (`C_LAT` 24 for the syncs and the generated avid; box gates and the box resync
+  history +4; `processing_delay_clks` 24).
+- **Cost** (standalone synthesis vs v0.1.3): LUT 3,641 -> 3,705 (+64), DFF 2,753 -> 2,918 (+165), CARRY 1,272 ->
+  1,318 (+46), RAM 16 -> 18. `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design). dupin
+  0 duplicate-input cells before and after.
+- **Build** (stock flow, router1, 8 configs, all seed 1: every config routed in 51-65 s, no 300-s kill or fallback):
+  HD Analog 94.30 / HD HDMI 95.97 / HD Dual 91.78 / HD Standalone 90.67 MHz, SD Analog 92.05 / SD HDMI 90.84 /
+  SD Dual 91.25 / SD Standalone 92.28 MHz; 6,630-6,864 LC (86-89 %), 18 EBR on HD Analog (22 on SD Dual).
+  iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+  `out/rev_b/ron/heirloom/lattice.vmprog` (599,194 bytes); v0.1.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/lattice_v0.1.3.vmprog`.
+- **Watch on hardware:** S10 Same (the small diamonds grow to the big ones' size), the shared K5 steps on the lime
+  ground (it takes each palette's lightest colour), and the Osc default lighting the diamonds' fill.
 **v0.1.1 (2026-11-15, K6 camera pass: K6 = Camera, Rings on K5, Spindles fixed) built, NOT flashed; v0.1.0 built 2026-11-04.** Heirloom phase 3 (video clips), from the still
 `photos/vid/WIN_20230401_00_20_03_t0p5.png` (clip WIN_20230401_00_20_03 at 0.5 s; same patch: 00_19_01, 00_25_43).
 A lattice of blue diamonds on lime green, big and small ones alternating, each ringed yellow / orange / dark; a faint
