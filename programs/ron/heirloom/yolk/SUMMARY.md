@@ -1,5 +1,37 @@
 # Yolk — red eggs with black yolks rising between white flame and lens-ring bands
 
+**v0.4.0 (2026-12-14): HW-approved as the diag ("I like the K5 new steps as well as the Osc default look"), merged into production and rebuilt the same day** (stock flow 8/8, same routes as the diag: HD 78.75-84.74 MHz, all seed 1, 6,494-6,725 LC, 25 EBR on HD Analog; archived previous vmprog in out/rev_b/ron/_archive/heirloom_2026-12-14/). K5 Palette has **10 steps**: Photo / Lagoon / Vega / Ultra /
+Moss / Mint / Terra / Ember / **Ocean / Gold** (Ron picked the two from the Kinetic set's unused ten). They fill the
+palette table's two slots that Photo and Lagoon never read (slot = step mod 8), so still 2 EBR; the step is
+knob x 10 / 1024 (`s_k5p`, a shift-add registered every clock), taken an eighth of a step inside the zone, ends
+excepted. Cost (standalone synthesis): +1 LUT, +8 FF. **S11 Source defaults to Osc** (TOML; presets that don't set
+it follow). The Lagoon preset's K5 moved 192 -> 154 (step 1's centre for 10 steps). Latency unchanged (24).
+A smooth crossfading K5 was tried first and dropped (too big for most Heirloom programs; see
+`.heirloom_work/uniformity/smooth/`).
+Build (stock flow, router1, 8 configs, all seed 1): HD Analog 78.75 / HD HDMI 84.74 / HD Dual 81.21 / HD Standalone 83.25 MHz, SD 83.25 / 85.90 / 82.64 / 80.66; 6,494-6,725 LC (85-88 %), 25 EBR on HD Analog (29 on SD Dual). Preview `out/rev_b/ron/heirloom/_diag/yolk_diag_v0.4.0.vmprog`.
+
+**v0.3.0 (2026-12-13): uniform Heirloom controls, diag preview (`Yolk Diag`), not flashed.** Ron's standard for the
+set: K4 Speed, K5 Palette (step 1 Photo), K6 Camera, S7 Mirror, S10 Invert, S11 Source; where two knobs are a pair
+they share one.
+| Was (v0.2.0) | Now (v0.3.0) |
+|---|---|
+| K1 Eggs (across), K2 Rows (down) | **K1 Eggs sets both** (the rows glide on K1 too: x0.33 .. x3 across, x0.31 .. x3.25 rows) |
+| K5 Bands | **K2 Bands** (same law) |
+| K4 Rise | **K4 Speed** (name only) |
+| S10 Colours Yolk / Lagoon | **K5 Palette**: Photo / Lagoon / Vega / Ultra / Moss / Mint / Terra / Ember |
+| K6 Etch | **K6 Camera** (name only) |
+| S8 Invert | **S10 Invert** |
+| (new) | **S8 Shape Round / Tall**: Tall = the rows' rate one octave down (half the rows for the same eggs across), so the ratio the shared knob gave up is still one flip away |
+
+**The shared palette steps (3..8)** recolour the finished picture just before the output box: a 512 x 16 block-RAM
+table (`C_KPAL`, from the `kpal_snippet` pasted into `yolk.py`) indexed by the step, the side of the colour wheel
+(U >= 512, i.e. Cr >= 0 on the hardware: the warm ramp) and 32 tone bands (1.25 (Y - 64) / 32). Each palette is one
+of the Kinetic set's shared four-colour palettes made into two ramps sorted by luma (ground -> A -> accent, ground ->
+B -> accent; the warmer middle colour serves the warm side), so areas that differ only in hue stay apart. Output
+black off the generated avid so the box's running sums still snap back. Four clocks: **latency 20 -> 24** in every
+mode. Cost (standalone synthesis): +151 FF, +37 LUT, +2 EBR. Model sheets: `.heirloom_work/uniformity/palette/`.
+Build (stock flow, router1, 8 configs): HD Analog 83.25 / HD HDMI 83.84 / HD Dual 80.08 / HD Standalone 85.95 MHz, SD 85.49 / 82.62 / 80.12 / 86.21; 6,482-6,705 LC (84-87 %), 25 EBR on HD Analog (29 on SD Dual). Seed 1 except **HD Standalone: seed 1 stalled (the core's Standalone self-add), passed on the stock fallback seed 2**. Preview `out/rev_b/ron/heirloom/_diag/yolk_diag_v0.3.0.vmprog`.
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20240111_01_01_24` at 0.5 s
 (`photos/vid/WIN_20240111_01_01_24_t0p5.png`). Presets are hand-written placeholders.
 

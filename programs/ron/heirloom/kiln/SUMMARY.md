@@ -1,5 +1,18 @@
 # Kiln — camera fired in a frame-store kiln
 
+**v0.7.1 (2026-12-14): HW-approved as the diag ("I like the K5 new steps as well as the Osc default look"), merged into production and rebuilt the same day** (stock flow 8/8, same routes as the diag: HD 82.34-86.63 MHz (SD Standalone again on the stock fallback seed 2 after seed 1 stalled), 7,052-7,272 LC; archived previous vmprog in out/rev_b/ron/_archive/heirloom_2026-12-14/). **S11 Source defaults to Osc** (TOML; the Photo preset already
+chose Osc, Etched keeps Video). Kiln keeps its own eight glazes on K5 (no shared palettes, so Ocean and Gold don't
+apply). VHDL unchanged apart from the header.
+Build: the same netlist as v0.7.0, so the same routes and Fmax (HD 82.34-86.63 MHz, 7,052-7,272 LC); SD Standalone again passed on the stock fallback seed 2 after seed 1 stalled (372 s). Preview `out/rev_b/ron/heirloom/_diag/kiln_diag_v0.7.1.vmprog`.
+
+**v0.7.0 (2026-12-13): uniform Heirloom controls, diag preview (`Kiln Diag`), not flashed.** Ron's standard for the
+set: K4 Speed, K5 Palette (step 1 Photo), K6 Camera, S7 Mirror, S10 Invert, S11 Source. Kiln already had a palette
+knob, so it keeps its own eight glazes: **K3 Glaze moved to K5 and is named Palette** (labels Photo (= Fire) / Ice /
+Ember / Toxic / Violet / Mono / Neon / Rust), **K5 Rims moved to K3**, **K4 Drift is named Speed**. Two register reads
+swapped in `kiln.vhd`, presets re-keyed; nothing else changed (latency 32). Report:
+`.heirloom_work/uniformity/` (memory `heirloom_control_uniformity`).
+Build (stock flow, router1, 8 configs): HD Analog 86.48 / HD HDMI 82.34 / HD Dual 86.63 / HD Standalone 83.15 MHz, SD 89.57 / 80.62 / 81.35 / 85.75; 7,052-7,272 LC (92-95 %), 27 EBR on HD Analog (31 on SD Dual). Seed 1 except **SD Standalone: seed 1 stalled (the core's Standalone self-add), passed on the stock fallback seed 2**. Preview `out/rev_b/ron/heirloom/_diag/kiln_diag_v0.7.0.vmprog`.
+
 **v0.6.2 (2026-11-15): K6 camera pass, K6 = Camera (the old K3 Blocks), K3 = Glaze; see [below](#k6-camera-pass-2026-11-15-v062).**
 **v0.6.1 phase 2 FINAL (2026-11-03): the v0.6.1 diag merged into production.** Ron flashed the v0.6.0 diag ("kiln is
 pretty much the perfect program") and asked for one change: replace Quench with an option that makes K1 Tiles glide and

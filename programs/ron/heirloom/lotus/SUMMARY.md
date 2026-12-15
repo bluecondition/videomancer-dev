@@ -1,5 +1,26 @@
 # Lotus — twin contour eyes over pink cushions, torn by a stuttering sync
 
+**v0.8.0 (2026-12-14): HW-approved as the diag ("I like the K5 new steps as well as the Osc default look"), merged into production and rebuilt the same day** (stock flow 8/8, same routes as the diag: HD 75.92-84.45 MHz, all seed 1, 7,244-7,481 LC, 24 EBR on HD Analog; archived previous vmprog in out/rev_b/ron/_archive/heirloom_2026-12-14/). K5 Palette has **10 steps**: Photo / Night / Vega / Ultra /
+Moss / Mint / Terra / Ember / **Ocean / Gold**, the same block as yolk v0.4.0 (the two new palettes in the table's
+unused slots, still 2 EBR; step = knob x 10 / 1024). Cost (standalone synthesis): +16 LUT, +8 FF. **S11 Source
+defaults to Osc** (TOML). The Night Eyes preset's K5 moved 192 -> 154. Latency unchanged (24).
+Build (stock flow, router1, 8 configs, all seed 1): HD Analog 81.24 / HD HDMI 84.45 / HD Dual 75.92 / HD Standalone 80.68 MHz, SD 80.12 / 83.10 / 79.57 / 80.10; 7,244-7,481 LC (94-97 %), 24 EBR on HD Analog (28 on SD Dual). Preview `out/rev_b/ron/heirloom/_diag/lotus_diag_v0.8.0.vmprog`.
+
+**v0.7.0 (2026-12-13): uniform Heirloom controls, diag preview (`Lotus Diag`), not flashed.** Ron's standard for the
+set: K4 Speed, K5 Palette (step 1 Photo), K6 Camera, S7 Mirror, S10 Invert, S11 Source; a knob that loses its place
+becomes a two-way switch.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S7 Palette Photo / Night | **K5 Palette**: Photo / Night / Vega / Ultra / Moss / Mint / Terra / Ember |
+| K5 Ripple 0 .. 2x | **S8 Ripple Photo / Deep**: the photo's 1x, or the knob's old 100 % (2x, and the zigzag spread over the whole field); instant, no glide |
+| S8 Mirror Off / Pair | **S7 Mirror** |
+| K6 Etch | **K6 Camera** (name only) |
+
+The shared steps 3..8 are the same block as yolk v0.3.0 (see that SUMMARY): `C_KPAL` in `lotus_pkg.vhd`, inserted
+between the compose (p12) and the output conditioning. **Latency 20 -> 24.** Cost (standalone synthesis): +151 FF,
++6 LUT, +2 EBR (lotus was 97 % of the logic cells on the old six-config build).
+Build (stock flow, router1, 8 configs, all seed 1): HD Analog 83.76 / HD HDMI 84.66 / HD Dual 78.25 / HD Standalone 74.70 MHz (thin), SD 79.16 / 76.82 / 70.82 / 75.01; 7,208-7,465 LC (94-97 %), 24 EBR on HD Analog (28 on SD Dual). Preview `out/rev_b/ron/heirloom/_diag/lotus_diag_v0.7.0.vmprog`.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/lotus.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-02, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

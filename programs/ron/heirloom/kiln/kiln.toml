@@ -1,4 +1,4 @@
-# Kiln - Heirloom #32, v0.6.2 K6 camera pass (2026-11-15: K6 Camera = the old K3 Blocks, K3 = Glaze); v0.6.1 phase-2 final (2026-11-03); v0.5.0 (2026-10-27) rebuilt from the photo
+# Kiln - Heirloom #32, v0.7.0 uniform controls (2026-12-13: K3 Rims <-> K5 Palette, K4 Speed); v0.6.2 K6 camera pass (2026-11-15: K6 Camera = the old K3 Blocks, K3 = Glaze); v0.6.1 phase-2 final (2026-11-03); v0.5.0 (2026-10-27) rebuilt from the photo
 # WIN_20230515_23_17_11.  Camera video in a frame store zoomed to a quadrant, repeated across (1.94 copies)
 # with the bottom row mirrored, through a fire colouriser (blue / violet / purple / magenta / red / orange /
 # yellow) and torn into rising horizontal fibres with an interlace comb.  Phase 2: wider Tiles / Blocks /
@@ -9,7 +9,7 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.kiln"
 program_name = "Kiln"
-program_version = "0.6.3"
+program_version = "0.7.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -43,29 +43,29 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
-name_label = "Glaze"
-value_labels = ["Fire", "Ice", "Ember", "Toxic", "Violet", "Mono", "Neon", "Rust"]
-initial_value_label = "Fire"
+name_label = "Rims"
+control_mode = "linear"
+initial_value = 512
+display_min_value = -100
+display_max_value = 300
+display_float_digits = 0
+suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Drift"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 640
 display_min_value = -100
 display_max_value = 100
-initial_value = 640
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Rims"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 300
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Ice", "Ember", "Toxic", "Violet", "Mono", "Neon", "Rust"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -107,7 +107,7 @@ initial_value_label = "Free"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 # --- Linear Potentiometer (12) ---
 
@@ -127,10 +127,10 @@ suffix_label = "%"
 name = "Photo"
 rotary_potentiometer_1 = 551
 rotary_potentiometer_2 = 512
-rotary_potentiometer_6 = 512
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 640
-rotary_potentiometer_5 = 512
-rotary_potentiometer_3 = 0
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 512
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -140,19 +140,19 @@ linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Cold Kiln"
-linear_potentiometer_12 = 150
 rotary_potentiometer_2 = 650
+linear_potentiometer_12 = 150
 
 [[preset]]
 name = "White Hot"
-linear_potentiometer_12 = 1000
 rotary_potentiometer_6 = 760
+linear_potentiometer_12 = 1000
 
 [[preset]]
 name = "Kaleidoscope"
 rotary_potentiometer_1 = 700
-toggle_switch_8 = 1
 rotary_potentiometer_4 = 700
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Torn"
@@ -162,17 +162,17 @@ rotary_potentiometer_6 = 640
 [[preset]]
 name = "Frieze"
 rotary_potentiometer_1 = 1000
-toggle_switch_8 = 1
 rotary_potentiometer_6 = 700
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Strips"
-toggle_switch_9 = 1
+rotary_potentiometer_3 = 800
 rotary_potentiometer_4 = 760
-rotary_potentiometer_5 = 800
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Etched"
-rotary_potentiometer_5 = 0
+rotary_potentiometer_3 = 0
 rotary_potentiometer_6 = 900
 toggle_switch_11 = 0

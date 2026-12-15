@@ -1,12 +1,14 @@
 # Yolk - Heirloom (video phase), built 2026-11-09 (v0.1.0) from the clip WIN_20240111_01_01_24 at 0.5 s.
 # Four red eggs with black yolks, mirrored, under white flames with magenta U-lines and over white lens rings;
 # the egg rows rise through the static white bands.  See yolk.vhd, yolk.py, SUMMARY.md.
+# v0.3.0 (2026-12-13): uniform Heirloom controls (K1 Eggs + Rows shared, K2 Bands, K4 Speed, K5 Palette, K6 Camera,
+# S8 Shape, S10 Invert); latency 24.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.yolk"
 program_name = "Yolk"
-program_version = "0.2.0"
+program_version = "0.4.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -28,11 +30,11 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Rows"
+name_label = "Bands"
 control_mode = "linear"
+initial_value = 512
 display_min_value = 0
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = "%"
 
@@ -48,31 +50,27 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Rise"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 680
 display_min_value = -100
 display_max_value = 100
-initial_value = 680
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Bands"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Lagoon", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -84,9 +82,9 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Invert"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Shape"
+value_labels = ["Round", "Tall"]
+initial_value_label = "Round"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -96,15 +94,15 @@ initial_value_label = "Dash"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colours"
-value_labels = ["Yolk", "Lagoon"]
-initial_value_label = "Yolk"
+name_label = "Invert"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -121,37 +119,36 @@ name = "Photo"
 
 [[preset]]
 name = "Targets"
-linear_potentiometer_12 = 1000
 rotary_potentiometer_4 = 600
+linear_potentiometer_12 = 1000
 
 [[preset]]
 name = "Facing Rows"
-toggle_switch_7 = 1
 rotary_potentiometer_3 = 620
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Bulbs"
-toggle_switch_8 = 1
+toggle_switch_10 = 1
 linear_potentiometer_12 = 560
 
 [[preset]]
 name = "Lagoon"
-toggle_switch_10 = 1
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Hatchery"
 rotary_potentiometer_1 = 820
-rotary_potentiometer_2 = 760
-rotary_potentiometer_5 = 300
+rotary_potentiometer_2 = 300
 
 [[preset]]
 name = "Torn Shell"
-toggle_switch_9 = 1
 rotary_potentiometer_3 = 700
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Seeds"
+rotary_potentiometer_2 = 900
 rotary_potentiometer_3 = 120
-rotary_potentiometer_5 = 900
 linear_potentiometer_12 = 700

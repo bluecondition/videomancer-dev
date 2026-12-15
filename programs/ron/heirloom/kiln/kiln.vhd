@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Kiln v0.6.2 (phase 2 final; K6 camera pass 2026-11-15) -- Heirloom #32, rebuilt from the photo WIN_20230515_23_17_11.
+-- Kiln v0.7.1 (2026-12-14: S11 Source defaults to Osc, TOML only; uniform Heirloom controls 2026-12-13: K3 Rims <-> K5 Palette, K4 named Speed; was v0.6.2 phase 2 final; K6 camera pass 2026-11-15) -- Heirloom #32, rebuilt from the photo WIN_20230515_23_17_11.
 --
 -- The photo: camera video in a frame store zoomed to a quadrant (992 px x 540
 -- rows), repeated across the frame (period 992 px = 1.94 copies) with the
@@ -25,9 +25,10 @@
 --   K1  Tiles    copies across 0.5 .. 6.3, exponential (1.94 = the photo, at 551)
 --   K2  Fibres   fibre colour noise 0 .. 2x (16 steps) and the sideways tear
 --                0 .. 3.9x (square law above the photo's 1x at 512)
---   K3  Glaze    colourways: Fire / Ice / Ember / Toxic / Violet / Mono / Neon / Rust  [was K6, v0.6.2]
---   K4  Drift    bipolar tile scroll, still at the centre (+-8), square law
---   K5  Rims     the brightness lift (pink rims, ring edges) -1x .. 2.9x; Video:
+--   K3  Rims     [was K5, v0.7.0] (see K5 below)
+--   K4  Speed    (was Drift) bipolar tile scroll, still at the centre (+-8), square law
+--   K5  Palette  colourways: Photo (= Fire) / Ice / Ember / Toxic / Violet / Mono / Neon / Rust  [was K3 Glaze]
+--   (K3) Rims     the brightness lift (pink rims, ring edges) -1x .. 2.9x; Video:
 --                rims traced on the camera's edges (an edge map of the store)
 --   K6  Camera   how strongly the camera (Osc: the stored scene) shows = the old K3 Blocks colouriser
 --                contrast about the red mids: 0 = faded out to flat red (the rims fade too) .. 0.5x at
@@ -38,7 +39,7 @@
 --                offsets; half of them stand while the rest scroll with Drift
 --   S10 Tile Lock Free / Lock: K1 snaps to whole copies across (1 .. 6, the nearest),
 --                the X scale gliding into each new count, so the tiles always fit evenly
---   S11 Source   Video / Osc
+--   S11 Source   Video / Osc (default Osc)
 --   P12 HEAT     colouriser offset: 0 = cold (blue, red embers) .. 50 % = the
 --                photo .. 100 % = white-hot
 -- Motion: the fibres rise one SD line every two fields, the glow breathes
@@ -523,9 +524,9 @@ begin
                 if v_x > 7 then s_s4 <= '0'; v_u := unsigned(v_x) - 8; s_m4 <= v_u(8 downto 0);
                 elsif v_x < -7 then s_s4 <= '1'; v_u := unsigned(-v_x) - 8; s_m4 <= v_u(8 downto 0);
                 else s_s4 <= '0'; s_m4 <= (others => '0'); end if;
-                -- labelled knob: 0..7 at program load is the label index
-                if unsigned(registers_in(2)) < 8 then f_pl <= unsigned(registers_in(2)(2 downto 0));
-                else f_pl <= unsigned(registers_in(2)(9 downto 7)); end if;
+                -- K5 Palette (was K3 Glaze, v0.7.0): labelled knob, 0..7 at program load is the label index
+                if unsigned(registers_in(4)) < 8 then f_pl <= unsigned(registers_in(4)(2 downto 0));
+                else f_pl <= unsigned(registers_in(4)(9 downto 7)); end if;
                 f_rep   <= registers_in(6)(0);
                 f_kal   <= registers_in(6)(1);
                 f_strp  <= registers_in(6)(2);
@@ -547,7 +548,7 @@ begin
                             when 0 => gl_k <= unsigned(registers_in(0)) & "000"; gl_o <= s_g(0);
                             when 1 => gl_k <= unsigned(registers_in(1)) & "000"; gl_o <= s_g(1);
                             when 2 => gl_k <= unsigned(registers_in(5)) & "000"; gl_o <= s_g(2);
-                            when 3 => gl_k <= unsigned(registers_in(4)) & "000"; gl_o <= s_g(3);
+                            when 3 => gl_k <= unsigned(registers_in(2)) & "000"; gl_o <= s_g(3);   -- K3 Rims (v0.7.0)
                             when others => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(4);
                         end case;
                     when 1 =>
