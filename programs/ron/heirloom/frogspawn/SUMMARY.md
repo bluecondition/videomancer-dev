@@ -1,5 +1,56 @@
 # Frogspawn — a green/black cellular contour lattice, scrolling down
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.1.5) | Now (v0.2.0) |
+|---|---|
+| K1 Cells (cell period), K2 Rows (row period), both 1/2.8 .. 2.8x, default 217 / 383 | **K1 Cells sets both** (the `pairs.txt` REAL pair, yolk pattern): the rows' exponent is the cells' (same law, same glide) minus the S8 offset. Label kept, as yolk / tatter kept theirs |
+| K5 Tilt (default 691) | **K2 Tilt** (same law, same glide, same default) |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| S8 Colours Green / Pink (default Green) | **K5 Palette**, 10 steps: **Photo (= Green, default)** / Pink / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| (S8 freed) | **S8 Rows Even / Tall (default Tall)**: Tall puts the rows 124 / 256 octave below the cells, the ratio of Ron's HW-dialled K1 217 / K2 383 (exponents 220 / 96), so **the default picture is unchanged** (cells 250 px, rows 409 lines at K1 217); Even is the photo's own ratio (both at 512: 454 / 531) |
+| S11 Source default Video | **S11 default Osc** (TOML; no preset sets S11, so all seven load on Osc) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K3, S7, S9, S10 and P12 are unchanged. Rows over K1 (0 / 512 / 1023): Even 188 / 531 / 1502 lines, Tall 263 / 743 /
+2101 (cells 160 / 454 / 1283 px). The Tall exponent (-508 .. 260) stays inside the existing ky shift cases (-2 .. 1).
+The cells' exponent is kept in `z_e` at zc 18; the rows take it at zc 22 with one subtract. The glide lost its Rows
+channel (five channels: K1, K2 Tilt, K3, K6, P12).
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block, luma band + warm side), stages 16-19 between
+  the compose and the first output box. Off the generated avid they output the palette black (Y 103, U 509, V 510),
+  the boxes' snap-back value, so the running sums still resync every blanking; the snap-back history (`s_bah`) moved
+  to stage 19. Same 512 x 16 `C_KPAL` (snippet pasted unchanged into `frogspawn.py`, `post13 = True`; table identical
+  to yolk's). Pink is the old switch's chroma negation, driven by step 1.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The flags (`s_pink`, `s_kpon`) follow the step every clock, so they change in the same field it latches. The
+  default is index 0 (Photo), so no label-index start-up decode is needed.
+- **Presets** (K5 and S8 set explicitly on all seven): Pink Twin (old S8 Pink) -> **K5 154**; the rest K5 0. Old K5
+  Tilt -> K2: Wrapped 900, Flat Field 512. Old K2 Rows dropped; S8 = the ratio nearest each preset's old exponent gap
+  (cells minus rows): Clip, Stacked, Diamonds, Pink Twin, Wrapped **Tall** (exact, the default); Rapids (old K2 724,
+  gap 379) **Tall** (124; Even would be 0), so its rows are 409 lines instead of 817, one octave finer; Flat Field
+  (K1 674, gap -218) **Even** (Tall would be 124): rows 739 lines instead of 409.
+- **router1 duplicate-input shapes** (dupin on v0.1.5: 11 LUTs, 0 carries), rewritten bit-exactly (exhaustive check
+  `.heirloom_work/uniformity/rollout/frogspawn_work/selfadd_check.py`): the Diamond octave's conditional negate
+  (10 LUTs) is now `|2u - 2047|` = 2 (u - 1024) + 1 or 2 (1023 - u) + 1 with sign e_th(21) xor e_th(22); the tilt
+  terms 1.5 rb and 9/16 rb (sign-extended rb on both adder inputs) are computed from rb + 4096 at zc 219 and used at
+  zc 220 (z_a is needed from zc 223). Now 0 / 0.
+- **Latency 20 -> 24** in every mode (`processing_delay_clks = 24`, `C_LAT` 24: the sync / avid FF chains, box A
+  gate `s_gav_sr(18)`, final gate `C_LAT` - 2).
+- **Cost** (standalone synthesis vs v0.1.5): LUT 3,731 -> 3,784 (+53), DFF 2,621 -> 2,821 (+200), CARRY
+  1,319 -> 1,334, RAM 17 -> 19; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh frogspawn`, every config on its first attempt
+  with seed 1, 59-70 s): HD Analog 82.64 / HD HDMI 81.89 / HD Dual 84.03 / HD Standalone 82.72 MHz; SD Analog 84.38 /
+  SD HDMI 72.49 / SD Dual 82.16 / SD Standalone 88.81 MHz; 6,633-6,868 / 7,680 LC (86-89 %); 19 EBR on HD Analog
+  (23 on SD Dual). iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+- **HD HDMI line risk** (one reading, no sweep): router1 hd_hdmi s1 Fmax 81.89 MHz (same placement as shipped) |
+  HDMI HSYNC -0.33 ns, data -2.68..-0.78 ns. **Outside the safe window** (HSYNC below +1.0; the data bits are fine).
+  v0.1.5's builder seed sat at +0.12 too and shipped a hand-installed s37; this vmprog is the stock seed-1 route.
+  Watch HD HDMI for line glitches on hardware.
+- Output: `out/rev_b/ron/heirloom/frogspawn.vmprog`; v0.1.5 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/frogspawn_v0.1.5.vmprog`.
+
 **v0.1.1 (2026-11-04): built, NOT flashed** (v0.1.1 = the coordinator's review fixes, see below). Heirloom (video phase), rebuilt from the clip
 `WIN_20230206_00_35_06` at 0.5 s (`photos/vid/WIN_20230206_00_35_06_t0p5.png`). The still shows one
 scalar field through a rainbow-fringed green colouriser: round cells of concentric rings (red core, dark-green

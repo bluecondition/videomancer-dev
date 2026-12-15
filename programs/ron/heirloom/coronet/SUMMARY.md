@@ -1,5 +1,51 @@
 # Coronet — a hot-pink crown over a bell skirt, a grey four-point star, a yellow diamond and rainbow fishbone on orange
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules.
+| Was (v0.2.0) | Now (v0.3.0) |
+|---|---|
+| S10 Palette Photo / Night | **K5 Palette**, 10 steps: Photo / Night / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Motion (LFO-bank depth, default 358) | **K4 Motion**: same law, range and default. Name kept: it is a depth (amplitude of the seven fixed-period LFOs), not a speed, as on steeple / chicane (the draft keeps it too). No Ron note on K4 / K5 in this SUMMARY; the set's "K5 = Motion" was his 12-04 OK |
+| K4 Skirt (knob, default 512) | **S10 Skirt Bell / Fingers**: Bell = the knob's default 512 (the photo's bell), Fingers = 1000 (the notches open into long fingers; the old Fingers preset's value). An instant flip: the value goes whole into the held skirt slot (`s_g4`) through the knob-hold rotation. LFO 2 still sways the skirt at both settings. Not a pair: no other knob shares its law; not folded: nothing else sweeps the skirt |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched every 256 fields) | **9 bits**. Coronet's lattice is not the brief's `shift_left(.., 7)` form: the starts are 2 ot in x (lattice period 1024) and 256 ot in y (period 2^17), so 512 fields are one whole period of both and every field steps by the same 2 / 256 (checked numerically; 11 bits would behave the same). Same drift speed; `s_ot` has no other use |
+
+K1, K2, K3, K6 (Camera, already 100 %), S7, S8, S9 and P12 are unchanged.
+
+- **Palette steps 2..9:** yolk's stage unchanged. `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet` pasted unchanged
+  into `coronet.py`, emitted with `post13 = False` (no 13/16 luma scale after this point; the luma cap 776 sits
+  before it). Coronet's colours are class ROMs, a star-colour ROM, a diamond colouriser and alpha blends, not one
+  indexed palette, so the shared steps recolour the finished picture (step & warm (U >= 512) & 1.25 (Y - 64) / 32
+  tone band). Stages 16..19 (address, table, fabric copy, select; black off the generated avid) sit between stage 15
+  (roll bar, luma cap, gate) and the output box, which now reads the palette stage (box ring, chroma sums, luma
+  delay and its blank-history `s_bah` all moved to the palette output).
+- **K5 decode** as yolk: `s_k5p` = knob x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth
+  of a step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule is needed. Night and the
+  shared-step flag follow the step one clock after the field-start latch (in the blank), so the same field already
+  uses them (the ground colour is computed at zone clock 41).
+- **Presets:** Night Crown: S10 Night -> **K5 154** (step 1's centre). Seven Points: K5 Motion 500 -> **K4 500**.
+  Fingers: K4 Skirt 1000 -> **S10 Fingers** (exact), K5 Motion 600 -> **K4 600**. Tulip: K4 300 -> **Bell**
+  (nearest of 512 / 1000; its skirt is now the photo's, a little longer than before). Flat Base: K4 0 -> **Bell**
+  (its flat base is gone; it keeps K1 300 / P12 380). Photo and Window set none of these. Flood already sets
+  S11 Osc; every other preset now loads on Osc.
+- **Latency 16 -> 20** in every mode (`C_LAT` 16 -> 20 for the syncs and the generated avid; `processing_delay_clks` 20).
+- **Cost** (standalone synthesis against HEAD): LUT 3,777 -> 3,823 (+46), DFF 3,115 -> 3,265 (+150), CARRY 1,577
+  -> 1,599 (+22), RAM 22 -> 24; `emulate_transparency` 0; dupin 0.
+- **Build** (stock flow, router1, 8 configs, **`[firmware] seed = 2`**, no fallback seed needed): HD Analog 78.36 /
+  HD HDMI 84.33 / HD Dual 80.35 / HD Standalone 81.12 MHz; SD Analog 69.92 / SD HDMI 82.21 / SD Dual 80.92 /
+  SD Standalone 79.19 MHz (SD Fmin 27); 6,676-6,922 LC (87-90 %; HD 6,676-6,797), 24 EBR on HD Analog (28 on SD
+  Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run.
+  - Seed 1 (log `builds/coronet_seed1.log`) left HD Dual at 74.12 MHz, 0.13 short: the vblank sequencer's
+    result-store enable (`s_zone` -> slot / phase decode -> `c_eD` CEN), 2.3 ns logic + 11.2 ns routing, i.e.
+    placement, not depth. Seed 2 routed all four HD configs faster than seed 1, so it is pinned in the TOML.
+  - **HD HDMI line-risk reading (seed 2, once, no sweep):** 84.33 MHz | HDMI HSYNC -0.37 ns, data -2.73..-1.02 ns
+    (analog side HSYNC +0.71). **Outside the +1.0..+2.3 ns window** (data is fine): watch for lines on HD HDMI.
+  - The v0.2.0 hand-installed HD placements (HD HDMI router1 seed 2, HD Analog seed 3, HD Dual seed 5; the install
+    lines below) belong to the old netlist and are gone; the reading above overwrote
+    `.heirloom_work/rb_coronet/skew/out/hd_hdmi_router1_s2.*`.
+  - vmprog `out/rev_b/ron/heirloom/coronet.vmprog` (614,821 bytes); v0.2.0 archived as
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/coronet_v0.2.0.vmprog`.
+
 **v0.2.0 (Heirloom photo set 2, program 4; camera rework 2026-12-05): built, timing-closed, NOT flashed.** The
 camera now only bends the drawing; the picture itself is never shown (v0.1.0, 2026-12-04, shaded the pink with it).
 Redraws

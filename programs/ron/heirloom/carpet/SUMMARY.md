@@ -1,5 +1,49 @@
 # Carpet — a red / white / orange kaleidoscope carpet of black-cored diamonds and lenses
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S9 Palette Ember / Ice | **K5 Palette**, 10 steps: Photo (= the old Ember) / Ice / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Jitter (knob, default 461) | **S9 Jitter Streaks / Shred**: Streaks = the old knob at 461 (Ron's HW-dialled default, about +-6.5 vpx streaks), Shred = the old knob at 900 (the "Shredded" preset's value, about +-25 vpx: the diamonds torn into strips). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Streaks |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| K6 Etch, default 1023 | **K6 Camera** (name only; already 100 %) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+**Displaced control.** Carpet has no pair in `pairs.txt`, so K5 Jitter became a two-way switch on the slot the draft
+names (S9, freed by the palette): first setting = the knob's TOML default (the default picture is unchanged), second
+= the existing "Shredded" preset's 900, the clearly different torn look. The other candidate, Clean (0, no streaks),
+is a smaller step from 461 and would have left the Shredded preset un-shredded. Nothing was frozen or cut.
+
+**Presets.** Ice Lattice: S9 Ice -> **K5 154** (Ice, step 1's centre). Shredded: K5 Jitter 900 -> **S9 Shred**. The
+other five set none of these and follow the new defaults (Palette Photo, Jitter Streaks, Camera 100 %, Source
+**Osc**: none sets S11).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `carpet.py`, emitted with `post13` (the shell scales luma 13/16 after it), read
+between the compose (stage 15) and the first output box as stages 16..19 (address, table, fabric copy, select). K5
+is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted;
+the default label is index 0, so no load-time index rule is needed), except that the Ice and shared-step flags follow
+the NEW step in the field it latches (no one-field flash of the old step's colours). Off the generated avid the stage
+gives the palette black the boxes snap back to (`c_ky/c_ku/c_kv`, unchanged: carpet also draws its in-picture black
+with it, so it stays the palette's own). On the shared steps the picture underneath is Photo, so that off-avid
+colour is the Ember black and the 8-px left-edge fade starts from near-black. **Latency 20 -> 24** in every mode
+(`C_LAT` 24 for the syncs and the generated avid, `processing_delay_clks` 24).
+Cost (standalone synthesis against HEAD): LUT 4133 -> 4210 (+77), DFF 2442 -> 2619 (+177), CARRY 1396 -> 1422
+(+26), EBR 14 -> 16. `emulate_transparency` stays 1 (the line buffer's, kept on purpose as before; `C_KPAL` is a
+ROM). dupin on the new netlist: no duplicate-input cells (no router1 self-add shapes).
+Build (stock flow, router1, 8 configs, each 54-72 s on seed 1, no fallback): HD Analog 104.28 / HD HDMI 94.61 /
+HD Dual 96.92 / HD Standalone 90.33 MHz, SD Analog 100.25 / SD HDMI 101.88 / SD Dual 103.59 / SD Standalone
+91.16 MHz; 6,686-6,934 LC (87-90 %), 16 EBR on HD Analog (20 on SD Dual). iceunpack OK x8; `program_config.bin`
+identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/carpet.vmprog` (603,399 bytes); v0.1.3 archived
+as `out/rev_b/ron/_archive/heirloom_2026-12-15/carpet_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 94.61 MHz | HDMI HSYNC-clk
+-0.33 ns, data -2.68..-0.87 ns (analog HSYNC -0.56, data -1.92..+0.13). The data bits are inside the safe window
+(<= -0.6) but HSYNC is below the +1.0..+2.3 ns window; not swept (Ron's rule). If HD HDMI shows lines on hardware,
+re-screen with the skew tools on router1 and pin a `[firmware] seed`.
+
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom phase 3 (video clips), from the still
 `photos/vid/WIN_20230722_01_18_41_t5p5.png` (clip WIN_20230722_01_18_41 at 5.5 s; the same patch is in 01_21_34 and
 01_26_41). Tall black-cored diamonds ringed in white and red stand in two columns above and below a mirror row, flat

@@ -1,5 +1,72 @@
 # Bunting — bow-tie pennants under a grid of keyed glyph marks
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S8 Swap Off / On (yellow and cyan exchanged, the inks follow) | **K5 Palette**, 10 steps: Photo / **Swap** (the old S8 On) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Glyphs (knob, default 621: 1.5 .. 9 columns, blocks re-roll away from 621) | **S8 Glyphs Photo / Wall**: Photo = the old knob at 621 (4.26 columns, the photo's glyph in every cell), Wall = the knob's top, 1023 (9 columns, every cell's glyph re-rolled; the "Glyph Wall" preset's value). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip zooms the grid over about a second and the blocks re-roll on the way (the zoom-morph Ron asked for in phase 2); default Photo |
+| K6 Bend, default 1023 | **K6 Camera** (name only; already 100 %) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 9 bits: 512 x 64 is half a lattice period, so the Osc lattice jumped half a period vertically every 512 fields | 11 bits: 2048 x 128 and 2048 x 64 are whole periods (same drift speed; `s_ot` has no other use) |
+
+K1-K4, P12, S7 Shot, S9 Flip and S10 Edges are unchanged. K4 stays Speed (the X drift plus the glyph slide): no Ron
+note makes it a hand-played control.
+
+**Displaced control.** Bunting has no pair in `pairs.txt`, so K5 Glyphs became a two-way switch on the slot the draft
+names (S8, freed by Swap moving onto K5): first setting = the knob's TOML default (the default picture is unchanged),
+second = the knob's top end, the dense wall of re-rolled glyphs. The other candidate was the low end (about 380: 2.5
+columns of big re-rolled glyphs, the Big Flag preset's value). Nothing was frozen or cut.
+
+**The shared palette steps (2..9) are keyed on Bunting's colour code, not on output luma.** All three of Bunting's
+grounds are light (white Y 940 / U 511, yellow 865 / 644, cyan 785 / 76, before the shell's 13/16), so the yolk
+block (tone band + U >= 512) puts white and cyan on the cool ramp's top band, one colour, in all eight palettes, and
+yellow on that same colour too in Vega, Mint and Ocean; the red and blue inks also merge in Ember and Gold. The
+bow-ties would vanish. Instead a 512 x 16 table `C_BPAL` (2 EBR, the `C_KPAL` word format Y/16, U/32, V/32 and slot
+layout) gives each code a role colour from the same eight palettes:
+- W white ground → the lighter of ground / accent; K black ink → the darker; Y yellow → A (the warmer middle colour);
+  C cyan → B (the cooler); R red ink → A half-way to the dark; B blue ink → B half-way to the dark;
+- the grey ink (the camera / Osc tone in the glyph windows) → a dark → light duotone by its own luma band
+  (1.25 (Y − 64) / 32, the light from band 27, as the snippet's ramps), so the camera still shows through the glyphs.
+- Luma stored as is (`post13`: the shell's 13/16 comes after the stage). Unused entries are black, never code 0.
+- Swap (step 1) is the old S8: the ground class exchanges yellow and cyan at stage 8 as before; on the shared steps
+  the class is not swapped.
+
+**Build hook (new).** Bunting had no hook until now (every constant inline). `bunting.py` writes `bunting_pkg.vhd`
+with `C_BPAL` only; the K5 snippet is pasted unchanged (`diff` against the master is empty) and `C_KPAL` itself is not
+emitted (as in staircase). `bunting.vhd` now uses `work.bunting_pkg`.
+
+**K5 decode** as yolk: `s_k5p` = K5 × 10 (shift-add, registered), step = bits 13..10, an eighth-step hysteresis with
+both ends excepted. The Swap and shared-step flags follow the NEW step in the field it latches (no one-field flash
+of the old step's colours). The default label is index 0 (Photo), so no load-time index rule is needed.
+
+**Presets.** Glyph Wall: S8 Swap On → **K5 154** (Swap, step 1's centre) and K5 1023 → **S8 Wall** (1). Big Flag: K5
+380 → **S8 Photo** (0; 380 is nearer 621 than 1023), so it keeps its big flag but loses its larger glyphs. The others
+set neither. None sets S11, so every preset now loads on **Osc**; none sets K6 (100 %).
+
+**Latency 20 → 24** in every mode. The palette stage is stages 12..15 (address, table read, fabric copy, select;
+black off the generated avid) between the colour table and the soft box. Every later avid tap moved by 4 (soft-ring
+gate 10 → 14, chroma-ring gate 13 → 17, final gate 17 → 21); `C_LAT` 24 sets the sync shift registers and the
+output avid; `processing_delay_clks` 24. Signal names after the stage keep their v0.6 numbers (`s_y14` .. `s_y20`).
+
+**Cost** (standalone synthesis against HEAD): LUT 3718 → 3766 (+48), DFF 2813 → 2984 (+171), CARRY 1458 → 1488 (+30),
+EBR 5 → 7. `emulate_transparency` 0. dupin on the new netlist: no duplicate-input cells.
+
+**Build** (stock flow, router1, 8 configs, each 54-64 s on seed 1, no fallback): HD Analog 85.75 / HD HDMI 90.76 /
+HD Dual 89.40 / HD Standalone 99.28 MHz, SD Analog 87.37 / SD HDMI 92.95 / SD Dual 92.89 / SD Standalone 84.47 MHz;
+6,684-6,890 / 7,680 LC (87-90 %), 7 EBR on HD Analog (11 on SD Dual). iceunpack OK x8; `program_config.bin`
+identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/bunting.vmprog` (564,207 bytes); v0.6.3 archived
+as `out/rev_b/ron/_archive/heirloom_2026-12-15/bunting_v0.6.3.vmprog`.
+
+**HD HDMI line-risk reading** (router1 seed 1, the builder's seed; the re-route is byte-identical to the shipped
+bitstream): Fmax 90.76 MHz | HDMI HSYNC −0.21 ns, data −3.01..−1.53 (analog HSYNC −0.38, data −0.92..+0.75).
+**Outside the safe window** (HSYNC about +1.0..+2.3): not swept (Ron's 12-05 rule). For reference, v0.5.0's HD HDMI
+seed 1 (−0.94 / −1.21) was flashed without reported lines, and in v0.6.0 no router1 HD HDMI seed of 1-28 reached the
+window. If HD HDMI shows lines, screen seeds and pin a `[firmware] seed`.
+
+Not simulated, not flashed.
+
 **v0.6.0 (2026-10-30, phase 2 round 1): built, NOT flashed** (see [Phase 2](#phase-2)).
 v0.5.0 (2026-10-27) was the rebuild from the photo. Heirloom #35, from
 `photos/WIN_20230521_23_37_25_Pro.jpg`. The v0.1.0 version (a wedge fan from the screen centre plus

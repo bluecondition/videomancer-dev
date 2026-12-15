@@ -1,5 +1,55 @@
 # Marmalade — a sample-and-hold mosaic through a nine-zone orange colourizer (Heirloom #14)
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S8 Keys Warm / Cool | **K5 Palette**, 10 steps: Photo (= Keys Warm) / **Cool** (= Keys Cool: the flat keys cyan / blue / violet) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Slew (knob, bipolar, default 512) | **S10 Slew Soft / Ring**: Soft = the old knob at its 50 % default (kernel 8, the photo's slewed edges), Ring = the old knob at 0 % (kernel 0: the ringing rainbow fringes, the "Ringing" preset's value). Instant (the kernel index is set per field from the switch; the knob's glide slot is idle); default Soft |
+| S10 Mirror Off / On | **S7 Mirror** (moved) |
+| S7 Shift Stepped / Drift | **S8 Shift** (moved) |
+| K6 Picture, default 1023 | **K6 Camera** (name only; already 100 %) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| K1 Cells, K2 Rows, K3 Orange, K4 Speed, S9 Tilt, P12 Stripes | unchanged |
+
+**Pair check.** pairs.txt marks K1 Cells + K2 Rows as WEAK. The code says they are not one law on two axes: K1 is an
+exponential detune of each row's horizontal S&H clock (`inc x 2^(e1 (8 + perm(row)) / 16)`, a per-row random
+weight), K2 a linear chirp of the vertical row increment down the frame (`e_rpi += drp` per line, with different
+gains left and right). Sharing one knob would tie two unrelated laws, so both stay on their knobs and the displaced
+control (K5 Slew) became the two-way switch on the slot the draft names (S10). Ring was picked over Smear (the
+knob's right end) as the contrasting setting because it is the bolder phase-2 look and the existing "Ringing" preset
+keeps its namesake. K4 stays Speed (no Ron note makes it hand-played). No `s_ot` counter (the Osc triangles run on
+16-bit `s_odr` phases that wrap cleanly), so no drift fix applies.
+
+**Presets.** Unripe: S8 Keys Cool -> **K5 154** (Cool, step 1's centre). Big Blocks: K5 Slew 800 -> **S10 Soft** (800
+is nearer the 512 default than 0; its smear is lost). Ringing: K5 Slew 0 -> **S10 Ring**. Mirror Drift: S7 Drift ->
+**S8**, S10 Mirror -> **S7**. Photo, Photo Osc, Candy Stripe and Cascade set none of these. All presets follow the new
+defaults (Palette Photo, Slew Soft, Camera 100 %, Source **Osc**: Big Blocks, Mirror Drift and Ringing don't set S11,
+so they now load Osc). Photo now sets **S11 = Video** explicitly, so it stays distinct from Photo Osc.
+
+**The shared palette steps (2..9)** are the yolk v0.4.0 block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+pasted unchanged into `marmalade.py`, emitted with `post13` (the shell scales luma 13/16 after it), read between the
+stage-20 compose (`s_y12 / s_u12 / s_v12`) and the shell's output box as stages 21..24 (address, table, fabric copy,
+select), black off the generated avid. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an
+eighth-step hysteresis with both ends excepted; the default label is index 0, so no load-time index rule is needed),
+except that the Cool and shared-step flags follow the NEW step in the field it latches (no one-field flash). Cool
+works as Keys did: the palette engine swaps the key zones to the cool anchors when it rebuilds the palette RAM in
+the same vblank. **Latency 28 -> 32** in every mode (`C_LAT` 32 for the syncs and generated avid, the shell's box
+history and gate moved 4 taps, `processing_delay_clks` 32).
+**Router1 self-add fixed:** dupin flagged one duplicate-input LUT, the K1 detune `8x + 4x` on a sign-extended x
+(`s_e1`, the kelp hang shape, there since v0.6). Rewritten as `12 K1 - 6144` on the unsigned knob, bit-exact over
+0..1023 (exhaustive check); dupin on the new netlist is empty.
+Cost (standalone synthesis against HEAD): LUT 3728 -> 3772 (+44), DFF 2860 -> 3018 (+158), CARRY 1324 -> 1344 (+20),
+EBR 10 -> 12; `emulate_transparency` 0.
+Build (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 89.62 / HD HDMI 91.75 / HD Dual 93.43 /
+HD Standalone 94.98 MHz, SD Analog 91.75 / SD HDMI 95.24 / SD Dual 94.58 / SD Standalone 93.19; 6,705-6,971 LC
+(87-91 %), 12 EBR on HD Analog (16 on SD Dual). Config binary = the TOML (cmp), iceunpack 8/8.
+HD HDMI line-risk reading (router1 seed 1, same as shipped): Fmax 91.75 MHz | HDMI HSYNC +0.30 ns, data -2.68..-0.97
+(outside the safe window: HSYNC below +1.0; data fine). Not swept (Ron's 12-05 rule): watch HD HDMI for lines.
+vmprog `out/rev_b/ron/heirloom/marmalade.vmprog`; v0.6.2 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/marmalade_v0.6.2.vmprog`.
+
 **v0.6.0 FINAL (2026-11-03, phase 2): Ron approved the diag preview as built; it is merged into production.**
 `out/rev_b/ron/heirloom/marmalade.vmprog` repacks the previewed diag bitstreams (the sources are byte-identical; only the
 program_id and name differ). The diag copy stays at `.heirloom_work/rb_marmalade/diag/marmalade_diag/` for a later round. Phase-2 working files: `.heirloom_work/rb_marmalade/p2/` (sweep.py, check.sh, psim.sh, renders).

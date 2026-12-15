@@ -4,10 +4,10 @@
 # saturates on the right.  See frogspawn.vhd, frogspawn.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.frogspawn"
 program_name = "Frogspawn"
-program_version = "0.1.5"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -29,13 +29,13 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Rows"
+name_label = "Tilt"
 control_mode = "linear"
-display_min_value = 0
+initial_value = 691
+display_min_value = -100
 display_max_value = 100
-initial_value = 383
 display_float_digits = 0
-suffix_label = "%"
+suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
@@ -59,21 +59,17 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Tilt"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 691
-display_float_digits = 0
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "Pink", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -85,9 +81,9 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Colours"
-value_labels = ["Green", "Pink"]
-initial_value_label = "Green"
+name_label = "Rows"
+value_labels = ["Even", "Tall"]
+initial_value_label = "Tall"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -105,7 +101,7 @@ initial_value_label = "Black"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,34 +115,46 @@ suffix_label = "%"
 
 [[preset]]
 name = "Clip"
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Stacked"
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Diamonds"
-toggle_switch_9 = 1
 rotary_potentiometer_3 = 300
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Pink Twin"
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 
 [[preset]]
 name = "Wrapped"
+rotary_potentiometer_2 = 900
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 toggle_switch_10 = 1
-rotary_potentiometer_5 = 900
 
 [[preset]]
 name = "Rapids"
 rotary_potentiometer_4 = 1023
-rotary_potentiometer_2 = 724
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 linear_potentiometer_12 = 350
 
 [[preset]]
 name = "Flat Field"
-rotary_potentiometer_5 = 512
-rotary_potentiometer_3 = 700
 rotary_potentiometer_1 = 674
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 0

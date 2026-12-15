@@ -3,7 +3,12 @@
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
 --
--- Ironwork v0.1.1 -- Heirloom phase 3 (video clips), from the still WIN_20230717_23_51_09 at 7.5 s.
+-- Ironwork v0.2.0 -- Heirloom phase 3 (video clips), from the still WIN_20230717_23_51_09 at 7.5 s.
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K1 Tiles also sets the rows (Tiles and Rows share one knob),
+--   K2 Rings (was K5), K4 named Speed, K5 Palette (10 steps: Photo = Ironwork, Verdigris = the old S8, then eight
+--   shared palettes), K6 named Camera, S8 Shape Even / Tall (new: Tall = the rows 348 / 256 octaves taller, the
+--   ratio of Ron's dialled K1 839 / K2 396), S11 Source defaults to Osc (TOML), Osc drift counter 11 bits.
+--   Latency 24 -> 28.
 --
 -- The still: a magenta / green / black lace of contour ironwork.  Two tiles across (944 px, mirrored), rows of
 -- 515 lines: bold green hearts and diamond eyes on black in the lattice rows, fine bent stripes in between
@@ -19,23 +24,26 @@
 --   ci     = (phi in [0.10, 0.66) ? hX(y) + slope : hY(y) + slope) + cycle      two colourisers per line
 --   colour = PAL[ci + 0.2 (S - 1/2)], keyed black where S < THR[ci] (the lace)
 --
---   K1 Tiles   tile width (lens / eye columns): x1/3 .. x3 (512 = the still)
---   K2 Rows    row height (lattice rows): x1/3 .. x3
+--   K1 Tiles   tile width (lens / eye columns): x3 .. x1/3 (512 = the still) and, with it, the row height
+--              (lattice rows) x3 .. x1/3 (S8 Tall: the rows 2.57 times taller)
+--   K2 Rings   ring density: x1/3 .. x3
 --   K3 Lens    the lens offset d0: circles (0) .. lenses (512) .. long flat arches (1023)
---   K4 Cycle   bipolar: colour cycle and stripe sway speed (700 = the clip, ~0.35 cycles/s)
---   K5 Rings   ring density: x1/3 .. x3
---   K6 Etch    how far the camera (or the Osc) bends the rings and the lace
+--   K4 Speed   bipolar: colour cycle and stripe sway speed (700 = the clip, ~0.35 cycles/s)
+--   K5 Palette Photo (Ironwork) / Verdigris / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (C_KPAL:
+--              the finished picture recoloured by tone and warm / cool)
+--   K6 Camera  how far the camera (or the Osc) bends the rings and the lace
 --   S7 Tear    line-timing slips On / Off
---   S8 Palette Ironwork / Verdigris
+--   S8 Shape   Even (the still's rows : tiles) / Tall (the rows 348 / 256 octaves taller)
 --   S9 Weave   Lace (vertical stripes) / Mesh (crossed with horizontal ones)
 --   S10 Key    Lace / Negative (the stripe key inverted)
---   S11 Source Video / Osc
+--   S11 Source Video / Osc (default Osc)
 --   P12 LACE   0 = broad calm bars over clean rings; 512 = the still; 100 % = fine filigree shredding the rings
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide, exp2 ROM), a 1024-entry ring table
 -- X(u) = ((u + d0) / Pr)^2 refilled per field by a second-order DDA, a per-line engine (computes the NEXT
 -- line: (1.8 v / Pr)^2, the stripe frequency and start, the tile start, the colour score, the tear), a
--- 24-stage pixel path (table, square root by normalise + ROM, lace, colourisers, palette, key).
+-- 28-stage pixel path (table, square root by normalise + ROM, lace, colourisers, palette, key, the K5 palette
+-- stage at 22-25).
 -- Virtual 1080-line coordinates (SD shows the centre 4:3).  Generated avid; output conditioning (U and V
 -- through one [1 2 2 2 2 2 2 2 1]/16 box with the running-sum resync, Y [1 2 1]/4 on the same centre, luma
 -- 13/16) before the blanking gate.
@@ -53,7 +61,8 @@ use work.ironwork_pkg.all;
 use work.all;
 
 architecture ironwork of program_top is
-    constant C_LAT : integer := 24;   -- = processing_delay_clks
+    constant C_LAT  : integer := 28;   -- = processing_delay_clks (v0.2.0: + 4 for the K5 palette stage)
+    constant C_TALL : integer := 348;  -- S8 Tall: the rows' exponent lowered 348 / 256 octaves (K1 839 = K2 396)
 
     constant C_HC  : integer := 16137407;   -- tile phase at the screen centre (Q24)
     constant C_VC  : integer := 9789424;    -- row phase at virtual line 540 (Q24)
@@ -127,7 +136,7 @@ architecture ironwork of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- v0.2.0: 11 bits (whole lattice periods at the wrap)
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -158,7 +167,21 @@ architecture ironwork of program_top is
     signal s_k4 : unsigned(9 downto 0) := to_unsigned(700, 10);
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
-    signal s_tearoff, s_pal, s_mesh, s_neg, s_src : std_logic := '0';
+    signal s_tearoff, s_mesh, s_neg, s_src : std_logic := '0';
+    signal s_tall : std_logic := '1';                              -- S8 Shape: Tall (the default)
+    -- K5 Palette (v0.2.0, 10 steps): 0 Photo (Ironwork), 1 Verdigris (s_pal), 2..9 the shared steps (s_kpon)
+    signal s_pal  : std_logic := '1';
+    signal s_pali : unsigned(3 downto 0) := to_unsigned(1, 4);
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_k5lo, s_k5z : std_logic := '0';                    -- K5 register < 10 (a label index at load) / = 0
+    signal s_k5ix : unsigned(3 downto 0) := (others => '0');
+    signal s_kfc  : unsigned(4 downto 0) := (others => '0');    -- fields since configuration, to 16
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- per-field constants
     signal z_e1, z_e2, z_ea, z_eg, z_ep : signed(11 downto 0) := (others => '0');   -- exponents, Q8 octaves
@@ -291,7 +314,7 @@ architecture ironwork of program_top is
     signal s_y25 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u25, s_v25 : unsigned(9 downto 0) := to_unsigned(512, 10);
 
-    -- block-RAM rings, one write pointer: syncs (22 back + 2 registers = C_LAT), chroma (6 back + 2 = the
+    -- block-RAM rings, one write pointer: syncs (26 back + 2 registers = C_LAT), chroma (6 back + 2 = the
     -- 8-sample box delay), stripe value S (4 back + 2: stage 12 -> stage 18)
     type t_ring4 is array (0 to 255) of std_logic_vector(3 downto 0);
     signal r_sring : t_ring4 := (others => (others => '1'));
@@ -335,9 +358,9 @@ begin
     begin
         if rising_edge(clk) then
             r_sring(to_integer(r_wp)) <= '0' & data_in.field_n & data_in.vsync_n & data_in.hsync_n;
-            r_sq <= r_sring(to_integer(r_wp - 22));
+            r_sq <= r_sring(to_integer(r_wp - 26));
             r_sq2 <= r_sq;
-            r_cring(to_integer(r_wp)) <= std_logic_vector(s_u21(9 downto 2)) & std_logic_vector(s_v21(9 downto 2));
+            r_cring(to_integer(r_wp)) <= std_logic_vector(kp_uo(9 downto 2)) & std_logic_vector(kp_vo(9 downto 2));
             r_cq <= r_cring(to_integer(r_wp - 6));
             r_cq2 <= r_cq;
             r_pring(to_integer(r_wp)) <= std_logic_vector(p_s(12));
@@ -411,13 +434,37 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits) and the label-index flags, registered every clock, read in the
+            -- per-field block; the step flags follow the step one clock after it latches (same field, in the zone)
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            if unsigned(registers_in(4)) < 10 then s_k5lo <= '1'; else s_k5lo <= '0'; end if;
+            if unsigned(registers_in(4)) = 0 then s_k5z <= '1'; else s_k5z <= '0'; end if;
+            s_k5ix <= unsigned(registers_in(4)(3 downto 0));
+            if s_pali = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
+
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_tearoff <= registers_in(6)(0);
-                s_pal     <= registers_in(6)(1);
+                s_tall    <= registers_in(6)(1);   -- S8 Shape (S8 Palette until v0.1.4: now K5 steps 0 / 1)
                 s_mesh    <= registers_in(6)(2);
                 s_neg     <= registers_in(6)(3);
                 s_src     <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  At program load the firmware writes the label
+                -- INDEX (default 1 = Verdigris): for the first 16 fields a register value < 10 selects that step
+                -- directly; after that 1..9 hold the step (the index stays in the register until the knob turns
+                -- or a preset loads; a turned knob takes step 0 near 89, above that range) and 0 decodes as zone 0.
+                if s_k5lo = '1' and s_kfc(4) = '0' then
+                    s_pali <= s_k5ix;
+                elsif s_k5lo = '1' and s_k5z = '0' then
+                    null;
+                elsif s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
+                if s_kfc(4) = '0' then s_kfc <= s_kfc + 1; end if;
                 s_xs      <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -437,9 +484,9 @@ begin
                     when "00" =>
                         case to_integer(z_gc) is
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
-                            when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
+                            when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(0));   -- rows ride K1 Tiles
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(1));   -- K2 Rings (was K5)
                             when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
@@ -571,7 +618,9 @@ begin
                         -- threshold lift
                         if s_gp(12 downto 3) > 512 then c_tw <= resize(shift_right(s_gp(12 downto 3) - 512, 3), 7);
                         else c_tw <= (others => '0'); end if;
-                    when 41 =>
+                    when 41 =>                        -- S8 Tall: the rows' exponent - 348 (K1 839 = v0.1.4's K2 396)
+                        if s_tall = '1' then z_e2 <= z_e2 - to_signed(C_TALL, 12); end if;
+                    when 42 =>
                         z_ea <= z_eg - z_e1;          -- alpha ~ rings / tiles
                         v_e := z_eg - z_e2;           -- gamma ~ rings / rows, capped at 2.73 octaves (16 bits)
                         if v_e > 700 then z_eg <= to_signed(700, 12); else z_eg <= v_e; end if;
@@ -1002,11 +1051,52 @@ begin
             else
                 s_y21 <= unsigned(p20_pal(31 downto 22)); s_u21 <= unsigned(p20_pal(21 downto 12)); s_v21 <= unsigned(p20_pal(11 downto 2));
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(18);
             -- stripe value delay line (stages 8 .. 12; the ring carries it on to stage 18)
             for i in 8 to 12 loop p_s(i) <= p_s(i - 1); end loop;
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo (Ironwork)
+    -- and Verdigris pass it through.  Four clocks in every mode; the palette
+    -- black off the generated avid (what the output box snaps back to).
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 22: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y21 > 64 then v_d := s_y21 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u21(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u21(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y21; kp_u1 <= s_u21; kp_v1 <= s_v21;
+            -- 23: table read (p_kprom); 24: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 25: the step's colour or the picture; the palette black off the generated avid
+            if s_gav_sr(22) = '0' then
+                kp_yo <= c_ky; kp_uo <= c_ku; kp_vo <= c_kv;
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(22);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning (the HD HDMI bar fix): U and V through one
@@ -1020,18 +1110,18 @@ begin
         variable v_ly : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
-            -- 22: chroma 8-sums (8-bit samples; the ring returns the sample 8 back), luma window
-            s_cay(0) <= s_y21;
+            -- 26: chroma 8-sums (8-bit samples; the ring returns the sample 8 back), luma window
+            s_cay(0) <= kp_yo;
             for i in 1 to 5 loop s_cay(i) <= s_cay(i - 1); end loop;
             if s_bah = "00000000" then
                 s_bau <= c_ku(9 downto 2) & "000"; s_bav <= c_kv(9 downto 2) & "000";
             else
-                s_bau <= s_bau + s_u21(9 downto 2) - unsigned(r_cq2(15 downto 8));
-                s_bav <= s_bav + s_v21(9 downto 2) - unsigned(r_cq2(7 downto 0));
+                s_bau <= s_bau + kp_uo(9 downto 2) - unsigned(r_cq2(15 downto 8));
+                s_bav <= s_bav + kp_vo(9 downto 2) - unsigned(r_cq2(7 downto 0));
             end if;
             s_baud <= s_bau; s_bavd <= s_bav;
-            -- 23: outputs (palette black off the generated avid)
-            if s_gav_sr(20) = '1' then
+            -- 27: outputs (palette black off the generated avid)
+            if s_gav_sr(24) = '1' then
                 v_sc := resize(s_bau, 12) + s_baud; s_u23 <= v_sc(11 downto 2);
                 v_sc := resize(s_bav, 12) + s_bavd; s_v23 <= v_sc(11 downto 2);
                 v_ly := resize(s_cay(3), 12) + shift_left(resize(s_cay(4), 12), 1) + resize(s_cay(5), 12);
@@ -1039,11 +1129,11 @@ begin
             else
                 s_y23 <= c_ky; s_u23 <= c_ku; s_v23 <= c_kv;
             end if;
-            -- 24: luma 13/16
+            -- 28: luma 13/16
             if s_y23 > 64 then v_dl := s_y23 - 64; else v_dl := (others => '0'); end if;
             s_y24 <= s_y23 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u24 <= s_u23; s_v24 <= s_v23;
-            -- 25: blanking gate
+            -- 29: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y25 <= s_y24; s_u25 <= s_u24; s_v25 <= s_v24;
             else

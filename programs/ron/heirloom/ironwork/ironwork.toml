@@ -1,12 +1,14 @@
 # Ironwork - Heirloom phase 3 (video clips), v0.1.1 (2026-11-04), from the still WIN_20230717_23_51_09 at 7.5 s.
 # A magenta / green / black lace of contour ironwork: an offset-circle field (lenses, diamond eyes, arches) read
 # as rings, two colourisers keyed by fine bent stripes, torn by line-timing slips.  See ironwork.vhd / .py.
+# v0.2.0 (2026-12-15): uniform Heirloom controls: K1 Tiles sets the rows too, K2 Rings (was K5), K4 Speed,
+# K5 Palette (10 steps; Photo = Ironwork, Verdigris = the old S8), K6 Camera, S8 Shape Even / Tall, S11 default Osc.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.ironwork"
 program_name = "Ironwork"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -28,11 +30,11 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Rows"
+name_label = "Rings"
 control_mode = "linear"
+initial_value = 595
 display_min_value = 0
 display_max_value = 100
-initial_value = 396
 display_float_digits = 0
 suffix_label = "%"
 
@@ -48,31 +50,27 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Cycle"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 491
 display_min_value = -100
 display_max_value = 100
-initial_value = 491
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Rings"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 595
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Verdigris", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Verdigris"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -84,9 +82,9 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Palette"
-value_labels = ["Ironwork", "Verdigris"]
-initial_value_label = "Verdigris"
+name_label = "Shape"
+value_labels = ["Even", "Tall"]
+initial_value_label = "Tall"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -104,7 +102,7 @@ initial_value_label = "Negative"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,36 +116,47 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Wrought Bars"
-linear_potentiometer_12 = 60
 rotary_potentiometer_4 = 620
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
+linear_potentiometer_12 = 60
 
 [[preset]]
 name = "Filigree"
+rotary_potentiometer_2 = 640
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 linear_potentiometer_12 = 1000
-rotary_potentiometer_5 = 640
 
 [[preset]]
 name = "Verdigris Mesh"
+rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 154
 toggle_switch_8 = 1
 toggle_switch_9 = 1
-rotary_potentiometer_1 = 700
 
 [[preset]]
 name = "Rose Window"
+rotary_potentiometer_2 = 720
 rotary_potentiometer_3 = 0
-rotary_potentiometer_5 = 720
-rotary_potentiometer_2 = 380
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Long Arches"
 rotary_potentiometer_3 = 1000
-rotary_potentiometer_2 = 300
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Negative"
-toggle_switch_10 = 1
 rotary_potentiometer_4 = 820
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
+toggle_switch_10 = 1

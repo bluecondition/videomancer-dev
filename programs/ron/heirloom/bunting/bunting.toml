@@ -1,13 +1,14 @@
-# Bunting - Heirloom #35, v0.6.0 (2026-10-30, phase 2): rebuilt from the photo WIN_20230521_23_37_25.
+# Bunting - Heirloom #35, v0.7.0 (2026-12-15, uniform Heirloom controls; v0.6.0 2026-10-30, phase 2): rebuilt from
+# the photo WIN_20230521_23_37_25.
 # Yellow and cyan pennants cut by two bow-tie X's and a flaring band on a white ground, under a
 # grid of blocky glyph marks keyed red / blue / grey into whatever lies beneath them.
 # See bunting.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.bunting"
 program_name = "Bunting"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,17 +60,13 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Glyphs"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 621
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Swap", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -85,9 +82,9 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Swap"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Glyphs"
+value_labels = ["Photo", "Wall"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -105,7 +102,7 @@ initial_value_label = "Soft"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -131,9 +128,9 @@ rotary_potentiometer_1 = 700
 
 [[preset]]
 name = "Glyph Wall"
-rotary_potentiometer_5 = 1023
-toggle_switch_8 = 1
 rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Pennant"
@@ -153,4 +150,3 @@ rotary_potentiometer_3 = 960
 [[preset]]
 name = "Big Flag"
 rotary_potentiometer_1 = 60
-rotary_potentiometer_5 = 380
