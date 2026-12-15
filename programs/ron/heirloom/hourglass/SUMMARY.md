@@ -1,5 +1,36 @@
 # Hourglass — a rainbow lens pair pinching through an hourglass of yellow glow
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (batch 1), not flashed.** Ron approved each item on 2026-12-15.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| K1 Waist | **K1 Flare** (name only: it grows the end lenses) |
+| K2 Bulbs | **K2 Lenses** (name only: it sets the lens count) |
+| S8 Palette Photo / Ice | **K5 Palette**, 10 steps: Photo / Ice / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (default Photo) |
+| K5 Colour (both colourisers slid +-307 px) | **S8 Lens Photo / Rainbow**: the old knob's offset at 512 (0) / at ~262 (-150 px: the rainbow stage moves into the big lenses); instant, default Photo |
+| S11 Source default Video | **default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched every 256 fields) | 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods; same drift speed) |
+
+- **K5 Palette** is yolk's: `s_k5p` = knob x 10 (shift-add, registered every clock), step = bits 13..10, taken an
+  eighth of a step inside the zone, ends excepted; step 1 sets the old Ice swap (`s_pal`), steps 2..9 recolour the
+  finished picture from `C_KPAL` (512 x 16, 2 EBR, the `kpal_snippet` pasted unchanged into `hourglass.py`,
+  post13 = True) in a 4-clock stage after the pixel path's stage 19, black off the generated avid, before the output
+  boxes. The old K5 glide channel is a no-op slot (the other channels keep their timing).
+- **Router1 self-add** (sequencer slot 30, the K2 exponent): `floor(3 (k2 - 512) / 4)` was a sign-extended x + 2x.
+  It is now `floor(3 k2 / 4) - 384`, the triple on the unsigned knob (bit-identical, checked for all 1024 values).
+  The old K5 path's `z_t2` (a second sign-extended shift-add) went with the knob. dupin: 3 duplicate-input LUTs -> 1.
+  The one left is not on Ron's list: stage 6 `p6_xa <= shift_right(p5_x, 3) + shift_right(p5_x, 4)` on the signed X
+  (the sign net on both inputs of the top bits).
+- **Presets:** Ice Twins S8 Palette Ice -> K5 154 (Ice). Rising K5 Colour 680 -> S8 Lens Photo (nearer 512 than 262;
+  its +101 px colouriser shift is gone). The others set neither and keep Photo / Photo.
+- **Latency 24 -> 28** in every mode (sync ring read 25 back, box gates and output gate +4); `processing_delay_clks = 28`.
+- **Cost** (standalone synthesis, v0.1.3 -> v0.2.0): LUT 3,165 -> 3,062 (-103), CARRY 1,330 -> 1,264 (-66),
+  DFF 2,052 -> 2,140 (+88), RAM 21 -> 23. `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+- **Build** (stock flow, router1, 8 configs, all seed 1): HD Analog 99.71 / HD HDMI 97.65 / HD Dual 89.68 /
+  HD Standalone 99.21 MHz, SD Analog 96.46 / SD HDMI 96.14 / SD Dual 93.37 / SD Standalone 94.14; 5,373-5,628 LC
+  (70-73 %), 23 EBR on HD Analog (27 on SD Dual). iceunpack OK x8; config binary matches a fresh converter run.
+  vmprog `out/rev_b/ron/heirloom/hourglass.vmprog`; v0.1.3 archived in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/hourglass_v0.1.3.vmprog`.
+
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20230618_20_23_10_t0p5.png` (clip WIN_20230618_20_23_10, frame 9 at 0.528 s; the 11 s clip is one
 patch scrolling with a 2.37 s period, and clip 20_24_23 repeats it). Two lenses on olive-black: a top lens cut by

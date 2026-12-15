@@ -1,5 +1,36 @@
 # Herringbone — blue and white stripes that zigzag band to band, bunched by a rolling oscillator
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (batch 1), not flashed.** Ron's list (approved 2026-12-15): the set's
+standard (K4 Speed, K5 Palette, K6 Camera at 100 %, S11 default Osc), with the old Bunch knob moved to a switch.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| S8 Colours Blue / Ember | **K5 Palette**, 10 steps: Photo (= the old Blue) / **Maroon** (= the old Ember, renamed so it doesn't clash with the shared Ember at step 7) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Bunch (knob, default 180) | **S8 Bunch Soft / Deep**: Soft = the old knob at 180 (Ron's dialled default, 1.9x band ratio), Deep = the old knob at 512 (the still, 6.5x). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so the bands bunch and the roll keeps moving at both settings (it froze at the old K5 = 0); default Soft |
+| K4 Roll | **K4 Speed** (name only) |
+| K6 Etch, default 0 | **K6 Camera**, default 1023 (100 %, the set's rule) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+**Presets.** Even Weave: K5 Bunch 0 -> **S8 Soft**. Deep Bunch: K5 Bunch 1000 -> **S8 Deep**. Ember Fan: S8 Colours
+Ember -> **K5 154** (Maroon, step 1's centre; the preset keeps its name). Camera Etch keeps its K6 820. The rest set
+none of these and follow the new defaults (Palette Photo, Bunch Soft, Camera 100 %, Source Osc).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `herringbone.py`, emitted with `post13` (the shell scales luma 13/16 after it),
+read between the compose (stage 15) and the output boxes as stages 16..19 (address, table, fabric copy, select).
+K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted;
+the default label is index 0, so no load-time index rule is needed). Off the generated avid the stage gives the
+off-avid colour the boxes snap back to: on Photo / Maroon that is still the palette's navy / maroon (the left-edge
+fade from navy is unchanged), on the shared steps black. **Latency 20 -> 24** in every mode (`C_LAT` 24 for the
+syncs and the generated avid, `processing_delay_clks` 24).
+Cost (standalone synthesis against HEAD): LUT 2786 -> 2862 (+76), DFF 2770 -> 2948 (+178), CARRY 1015 -> 1041
+(+26), EBR 12 -> 14. `emulate_transparency` stays 1 (the line buffer's, as before; `C_KPAL` is a ROM).
+Build (stock flow, router1, 8 configs; each config 40-58 s, so none fell back past seed 1): HD Analog 97.71 /
+HD HDMI 102.22 / HD Dual 96.98 / HD Standalone 84.28 MHz, SD Analog 99.00 / SD HDMI 107.25 / SD Dual 100.53 /
+SD Standalone 103.78 MHz; 5,864-6,089 LC (76-79 %), 14 EBR on HD Analog (18 on SD Dual). iceunpack OK x8;
+`program_config.bin` identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/herringbone.vmprog`
+(534,633 bytes); v0.1.2 archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/herringbone_v0.1.2.vmprog`.
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom phase 3 (video clips), from the clip `WIN_20231119_00_47_47`
 at 0.5 s (`photos/vid/WIN_20231119_00_47_47_t0p5.png`). The still shows horizontal bands that alternate
 lavender / blue and cyan / navy. Each band is filled with soft vertical stripes that lean one way in one band

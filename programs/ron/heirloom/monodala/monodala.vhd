@@ -2,6 +2,10 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.3.0 (2026-12-15, uniform Heirloom controls): K4 Speed (the Flow knob, was K5), K5 Palette (10 steps: Photo =
+--   Bright ink, Dark = the old S8 Dark ink, then eight shared palettes through C_KPAL), K6 named Camera, S7 Centres
+--   (was S10), S8 Lines (was S7), S10 Night (replaces the K4 Level knob: Off = its old default level, On = black
+--   solid ground / the full-range picture in Video ground), S11 Source defaults to Osc (TOML).  Latency 32.
 --
 -- Monodala v0.2.0 -- one colour, topographic rings (from Heirloom Mandala).
 --
@@ -17,22 +21,23 @@
 --   K1  Hue      the ground colour, the full colour wheel (default blue)
 --   K2  Accent   the line colour, as a hue offset from the ground (default -120 deg: green on blue)
 --   K3  Width    line width: washed-out bands .. hair-thin lines (16 banks, default the thinnest)
---   K4  Melt     how far the video (or Osc) bends the rings (Mandala's curve, up to +-3.8 rings)
---   K5  Flow     ring drift, bipolar (centre +-8 = still): + rings stream outward
---   K6  Level    the ground's brightness: black .. full colour (default deep blue); Video ground: brightness
---   S7  Lines    One colour / Spectrum: every ring its own hue (45 deg steps from the accent)
---   S8  Ink      Bright / Dark lines (the accent at 3/8 level)
+--   K4  Speed    ring drift, bipolar (centre +-8 = still): + rings stream outward
+--   K5  Palette  Photo (Bright lines) / Dark (the accent at 3/8 level) / Vega / Ultra / Moss / Mint / Terra /
+--                Ember / Ocean / Gold (C_KPAL: the finished picture recoloured by tone and warm / cool)
+--   K6  Camera   how far the video (or Osc) bends the rings (Mandala's curve, up to +-4.75 rings)
+--   S7  Centres  One / Two: a second fold at +-480 virtual px, two ring systems side by side
+--   S8  Lines    One colour / Spectrum: every ring its own hue (45 deg steps from the accent)
 --   S9  Ground   Solid / Video: the ground is the incoming picture in the ground colour
---   S10 Centres  One / Two: a second fold at +-480 virtual px, two ring systems side by side
---   S11 Source   Video / Osc (what bends the rings)
+--   S10 Night    Off: the ground at level 200 (deep blue) / On: a black solid ground (Video ground: the full picture)
+--   S11 Source   Video / Osc (what bends the rings; default Osc)
 --   P12 RINGS    ring density: 0 = x0.125 (a few broad rings, 320 px apart), 50 % = 40 px, 100 % = x3.6 moire
 --
 -- Colour: GT, a 256-entry ground table (level x ground colour, rebuilt by accumulation every
 -- vblank), and the line colour from a 512-entry hue ROM (ink & hue); out = G + p (C - G),
--- p = the contour pulse.  Virtual 1080-line geometry.  Generated avid; output conditioning
--- (luma box + [1 2 1], chroma box pair, luma to ~777) before the blanking gate.  Latency 28
--- clocks in every mode, colour at stage 21 (pixel depth parity = Mandala's).  Colours in the
--- hardware convention (U = Cr).
+-- p = the contour pulse.  Virtual 1080-line geometry.  Generated avid; the K5 palette stage
+-- (stages 22..25), then output conditioning (luma box + [1 2 1], chroma box pair, luma to ~777)
+-- before the blanking gate.  Latency 32 clocks in every mode, colour at stage 21 (pixel depth
+-- parity = Mandala's).  Colours in the hardware convention (U = Cr).
 
 -- K6 camera pass 2026-11-15: K6 = Melt (camera strength, was K4), K4 = Level (was K6); default K6 50 %.
 library ieee;
@@ -47,7 +52,7 @@ use work.monodala_pkg.all;
 use work.all;
 
 architecture monodala of program_top is
-    constant C_LAT : integer := 28;   -- matches processing_delay_clks
+    constant C_LAT : integer := 32;   -- matches processing_delay_clks (v0.3.0: + 4 for the K5 palette stage)
     constant C_D8  : unsigned(7 downto 0) := to_unsigned(69, 8);   -- breathe depth (Mandala K6 = 276)
     -- ring units: 512 / (40 px x CORDIC gain 1.64674) = 7.7729 per virtual px, so the CORDIC's output is
     -- the distance in Q9 rings (40 virtual px each at Rings x1)
@@ -124,10 +129,10 @@ architecture monodala of program_top is
     signal s_avq : std_logic := '0';
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
 
-    -- glides: K1, K2, K3, K4, K6, P12 (Q.3), power up at the defaults
-    type t_g is array(0 to 5) of unsigned(12 downto 0);
+    -- glides: K1, K2, K3, K6, P12 (Q.3), power up at the defaults (v0.3.0: the K4 Level channel is gone)
+    type t_g is array(0 to 4) of unsigned(12 downto 0);
     signal s_g : t_g := (to_unsigned(684 * 8, 13), to_unsigned(686 * 8, 13), to_unsigned(1023 * 8, 13),
-                         to_unsigned(824 * 8, 13), to_unsigned(800 * 8, 13), to_unsigned(494 * 8, 13));
+                         to_unsigned(824 * 8, 13), to_unsigned(494 * 8, 13));
     signal gl_k, gl_o, gl_n : unsigned(12 downto 0) := (others => '0');
     signal gl_d : signed(13 downto 0) := (others => '0');
     signal gl_w : std_logic := '0';
@@ -149,8 +154,8 @@ architecture monodala of program_top is
     signal f_wl    : unsigned(3 downto 0) := to_unsigned(15, 4);
     signal f_melt0 : unsigned(8 downto 0) := to_unsigned(100, 9);
     signal f_melt  : unsigned(9 downto 0) := to_unsigned(125, 10); -- f_melt0 x1.25 (K6 top +25 %)
-    signal f_lev   : unsigned(7 downto 0) := to_unsigned(200, 8);  -- Level: the ground level (Solid)
-    signal f_sv    : unsigned(9 downto 0) := to_unsigned(74, 10);  -- Video ground: black level
+    signal f_lev   : unsigned(7 downto 0) := to_unsigned(200, 8);  -- the ground level (Solid): Night Off 200, On 0
+    signal f_sv    : unsigned(9 downto 0) := to_unsigned(74, 10);  -- Video ground: black level (Night Off 74, On 19)
     signal f_p8    : unsigned(7 downto 0) := to_unsigned(128, 8);
     signal f_gain  : unsigned(9 downto 0) := to_unsigned(256, 10); -- Q8
     signal f_whc   : unsigned(10 downto 0) := to_unsigned(953, 11);
@@ -167,7 +172,18 @@ architecture monodala of program_top is
     signal f_s9    : unsigned(8 downto 0) := (others => '0');     -- |sin| 0..256
     signal f_off   : signed(11 downto 0) := (others => '0');      -- Q9 breathe offset
     signal f_ta, f_tb : unsigned(15 downto 0) := (others => '0');
-    signal f_spec, f_dark, f_vgnd, f_two, f_osc : std_logic := '0';
+    signal f_spec, f_dark, f_vgnd, f_two, f_osc, f_night : std_logic := '0';
+
+    -- K5 Palette (v0.3.0, 10 steps): 0 Photo (Bright ink), 1 Dark (f_dark), 2..9 the shared steps (s_kpon)
+    -- through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- ground table GT[L] = L x ground colour / 256 (Y - 64, U, V), rebuilt in every vblank zone
     type t_gt is array (0 to 255) of std_logic_vector(29 downto 0);
@@ -331,18 +347,30 @@ begin
             end if;
             g_wm1 <= s_w - 1;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                -- K5 Flow: bipolar, deadband 8
-                v_x := signed(resize(unsigned(registers_in(4)), 11)) - 512;
+                -- K4 Speed (the v0.2 K5 Flow): bipolar, deadband 8
+                v_x := signed(resize(unsigned(registers_in(3)), 11)) - 512;
                 if v_x > 8 then f_fneg <= '0'; v_u := unsigned(v_x) - 8; f_fm <= v_u(8 downto 0);
                 elsif v_x < -8 then f_fneg <= '1'; v_u := unsigned(-v_x) - 8; f_fm <= v_u(8 downto 0);
                 else f_fneg <= '0'; f_fm <= (others => '0'); end if;
-                f_spec <= registers_in(6)(0);
-                f_dark <= registers_in(6)(1);
-                f_vgnd <= registers_in(6)(2);
-                f_two  <= registers_in(6)(3);
-                f_osc  <= registers_in(6)(4);
+                f_two   <= registers_in(6)(0);   -- S7 Centres
+                f_spec  <= registers_in(6)(1);   -- S8 Lines
+                f_vgnd  <= registers_in(6)(2);   -- S9 Ground
+                f_night <= registers_in(6)(3);   -- S10 Night
+                f_osc   <= registers_in(6)(4);   -- S11 Source
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
+                if s_pali = 1 then f_dark <= '1'; else f_dark <= '0'; end if;
+                if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 -- phases: + flow streams the rings outward (phase down)
                 if f_fneg = '1' then f_flow <= f_flow + resize(f_spd, 17);
                 else f_flow <= f_flow - resize(f_spd, 17); end if;
@@ -350,8 +378,8 @@ begin
                 f_ta <= f_ta + 151; f_tb <= f_tb - 113;
             end if;
 
-            -- glides: ease 1/8 of the gap per field (deadband 4); one channel per four zone clocks (4..27)
-            if s_zone = '1' and s_zc >= 4 and s_zc < 28 then q_gon <= '1'; else q_gon <= '0'; end if;
+            -- glides: ease 1/8 of the gap per field (deadband 4); one channel per four zone clocks (4..23)
+            if s_zone = '1' and s_zc >= 4 and s_zc < 24 then q_gon <= '1'; else q_gon <= '0'; end if;
             q_gi <= s_zc(4 downto 2) - 1; q_gph <= s_zc(1 downto 0);
             if q_gon = '1' then
                 case to_integer(q_gph) is
@@ -361,8 +389,7 @@ begin
                             when 1 => gl_k <= unsigned(registers_in(1)) & "000"; gl_o <= s_g(1);
                             when 2 => gl_k <= unsigned(registers_in(2)) & "000"; gl_o <= s_g(2);
                             when 3 => gl_k <= unsigned(registers_in(5)) & "000"; gl_o <= s_g(3);
-                            when 4 => gl_k <= unsigned(registers_in(3)) & "000"; gl_o <= s_g(4);
-                            when others => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(5);
+                            when others => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(4);
                         end case;
                     when 1 =>
                         gl_d <= signed(resize(gl_k, 14)) - signed(resize(gl_o, 14));
@@ -377,8 +404,7 @@ begin
                                 when 1 => s_g(1) <= gl_n;
                                 when 2 => s_g(2) <= gl_n;
                                 when 3 => s_g(3) <= gl_n;
-                                when 4 => s_g(4) <= gl_n;
-                                when others => s_g(5) <= gl_n;
+                                when others => s_g(4) <= gl_n;
                             end case;
                         end if;
                 end case;
@@ -397,10 +423,15 @@ begin
                 f_melt0 <= resize(v_md - 150, 9);
             end if;
             f_melt <= resize(f_melt0, 10) + resize(f_melt0(8 downto 2), 10);   -- x1.25: 0 .. 608
-            -- Level: Solid ground level 0..255; Video ground black level 19 + (255 - level)
-            f_lev <= s_g(4)(12 downto 5);
-            f_sv  <= to_unsigned(274, 10) - resize(f_lev, 10);
-            f_p8 <= s_g(5)(12 downto 5);
+            -- S10 Night (v0.3.0, replaces the K4 Level knob): Off = the knob's old default 800 (level 200: Solid
+            -- ground 200, Video ground black level 274 - 200 = 74); On = a black Solid ground (level 0) and the
+            -- full-range picture in Video ground (the knob at 1023: black level 274 - 255 = 19)
+            if f_night = '1' then
+                f_lev <= (others => '0');      f_sv <= to_unsigned(19, 10);
+            else
+                f_lev <= to_unsigned(200, 8);  f_sv <= to_unsigned(74, 10);
+            end if;
+            f_p8 <= s_g(4)(12 downto 5);
             if t_b8 = '1' then f_whc <= s_w(11 downto 1) - 1; else f_whc <= s_w(11 downto 1) - 3; end if;
             f_la <= f_lph;
             if f_lph(15) = '1' then f_la <= (not f_lph) + 1; f_lneg <= '1'; else f_lneg <= '0'; end if;
@@ -680,20 +711,21 @@ begin
             v_o := resize(q20_ov, 13) + resize(shift_right(q20_mv, 8), 13);
             q21_v <= unsigned(v_o(9 downto 0));
 
-            -- 22: box sums over the ring window: 8 taps at 1080, 4 at 720p / SD (soft, band-limited lines;
+            -- 22..25: the K5 palette stage (p_kpal)
+            -- 26: box sums over the ring window: 8 taps at 1080, 4 at 720p / SD (soft, band-limited lines;
             -- luma box then [1 2 1], chroma box pair).  The ring's input is forced to black/neutral off the
             -- generated avid, so the sums resync to 4 or 8 x neutral in every blanking interval.
             s_wp <= s_wp + 1;
             if t_b8 = '1' then rb_ra <= s_wp - 1; else rb_ra <= s_wp - 5; end if;
             rs_ra <= s_wp - (C_LAT - 3);
             rv_ra <= s_wp - 4;
-            if s_gav_sr(21) = '0' then
+            if s_gav_sr(25) = '0' then
                 v_iy := to_unsigned(64, 10); v_iu := to_unsigned(512, 10); v_iv := to_unsigned(512, 10);
             else
-                v_iy := q21_y; v_iu := q21_u; v_iv := q21_v;
+                v_iy := kp_yo; v_iu := kp_uo; v_iv := kp_vo;
             end if;
             rb_wd <= std_logic_vector(v_iy) & std_logic_vector(v_iu) & std_logic_vector(v_iv);
-            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(21);
+            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(25);
             if s_bxh = "00000000" then
                 if t_b8 = '1' then
                     s_ysum <= to_unsigned(256, 14); s_usum <= to_unsigned(2048, 14); s_vsum <= to_unsigned(2048, 14);
@@ -705,14 +737,14 @@ begin
                 s_usum <= s_usum + unsigned(rb_wd(19 downto 10)) - unsigned(rb_q2(19 downto 10));
                 s_vsum <= s_vsum + unsigned(rb_wd(9 downto 0)) - unsigned(rb_q2(9 downto 0));
             end if;
-            -- 23..24: luma box out; chroma box pair
+            -- 27..28: luma box out; chroma box pair
             if t_b8 = '1' then q23_y <= s_ysum(11 downto 2); else q23_y <= s_ysum(12 downto 3); end if;
             s_ud <= s_usum; s_vd <= s_vsum;
             v_sc := resize(s_usum, 15) + s_ud;
             if t_b8 = '1' then q24_u <= v_sc(12 downto 3); else q24_u <= v_sc(13 downto 4); end if;
             v_sc := resize(s_vsum, 15) + s_vd;
             if t_b8 = '1' then q24_v <= v_sc(12 downto 3); else q24_v <= v_sc(13 downto 4); end if;
-            -- 24..25: luma [1 2 1]
+            -- 28..29: luma [1 2 1]
             q24_y <= q23_y; q25_y <= q24_y;
             v_sy := resize(q23_y, 12) + shift_left(resize(q24_y, 12), 1) + resize(q25_y, 12);
             q25_yf <= v_sy(11 downto 2);
@@ -720,19 +752,61 @@ begin
 
             q26_u <= q25_u; q26_v <= q25_v;
 
-            -- 27: luma toward black (white 940 -> 777); blanking gate.  (Stages: ring input 22, box
-            -- sums 23, box out 24, [1 2 1] centre 26, chroma pair 24 -> 26.)
+            -- 31: luma toward black (white 940 -> 777); blanking gate.  (Stages: ring input 26, box
+            -- sums 27, box out 28, [1 2 1] centre 30, chroma pair 28 -> 30.  The q2x names are the v0.2
+            -- stage numbers, 4 less than the stage since the palette stage went in.)
             if q25_yf > 64 then v_dl := q25_yf - 64; else v_dl := (others => '0'); end if;
-            if s_gav_sr(26) = '1' then
+            if s_gav_sr(30) = '1' then
                 q27_y <= q25_yf - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 q27_u <= q26_u; q27_v <= q26_v;
             else
                 q27_y <= to_unsigned(64, 10); q27_u <= to_unsigned(512, 10); q27_v <= to_unsigned(512, 10);
             end if;
-            -- 28
+            -- 32
             q28_y <= q27_y; q28_u <= q27_u; q28_v <= q27_v;
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.3.0, uniform Heirloom controls, as yolk): steps 2..9
+    -- recolour the finished picture from C_KPAL (step & warm & tone band);
+    -- Photo and Dark pass it through.  Four clocks in every mode; black off
+    -- the generated avid.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 22: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if q21_y > 64 then v_d := q21_y - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & q21_u(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & q21_u(9) & v_e(9 downto 5); end if;
+            kp_y1 <= q21_y; kp_u1 <= q21_u; kp_v1 <= q21_v;
+            -- 23: table read (p_kprom); 24: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 25: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(24) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+        end if;
+    end process p_kpal;
 
     data_out.y       <= std_logic_vector(q28_y);
     data_out.u       <= std_logic_vector(q28_u);

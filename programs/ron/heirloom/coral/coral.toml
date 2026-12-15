@@ -3,12 +3,14 @@
 # A red bulb under a shallow "v" bar and an eye of chevrons, red/cyan arc fans from the upper corners, a violet
 # ground: a rolling vertical sine + a mirrored horizontal cosine + a diamond key, through a triangle wavefolder.
 # See coral.vhd, coral.py, SUMMARY.md.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K5 Palette 10 steps, default Lagoon; K5 Bulb frozen at 425;
+# S7 Twin, S8 Flip, S9 unused; K6 default 100 %; S11 default Osc); latency 28.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.coral"
 program_name = "Coral"
-program_version = "0.1.5"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,39 +62,29 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Bulb"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 425
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Lagoon", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Lagoon"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
 name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 451
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Flip"
+name_label = "Twin"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Palette"
-value_labels = ["Coral", "Lagoon"]
-initial_value_label = "Lagoon"
-
-[[parameter]]
-parameter_id = "toggle_switch_9"
-name_label = "Twin"
+name_label = "Flip"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -106,7 +98,7 @@ initial_value_label = "Steps"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,38 +112,44 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Calm Eye"
-linear_potentiometer_12 = 0
 rotary_potentiometer_3 = 760
+rotary_potentiometer_5 = 154
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Red Tide"
+rotary_potentiometer_5 = 154
 linear_potentiometer_12 = 1023
-rotary_potentiometer_5 = 424
 
 [[preset]]
 name = "Hanging Bulb"
-toggle_switch_7 = 1
 rotary_potentiometer_4 = 330
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Lagoon Twins"
-toggle_switch_8 = 1
-toggle_switch_9 = 1
+rotary_potentiometer_5 = 154
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Dense Coral"
 rotary_potentiometer_1 = 820
 rotary_potentiometer_2 = 760
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Poster"
-toggle_switch_10 = 1
 rotary_potentiometer_1 = 380
+rotary_potentiometer_5 = 154
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Camera Coral"
+rotary_potentiometer_5 = 154
 rotary_potentiometer_6 = 800
 linear_potentiometer_12 = 300

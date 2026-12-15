@@ -1,8 +1,12 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Hourglass v0.1.0 -- Heirloom from the video clips, built from the still WIN_20230618_20_23_10 t0.5
+-- Hourglass v0.2.0 -- Heirloom from the video clips, built from the still WIN_20230618_20_23_10 t0.5
 -- (clip frame 9 at 0.528 s; the whole 11 s clip is one patch scrolling with a 2.37 s period).
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K1 named Flare (was Waist), K2 named Lenses (was Bulbs),
+--   K5 Palette (10 steps: Photo, Ice = the old S8, then the eight shared palettes), S8 Lens Photo / Rainbow (was
+--   the K5 Colour knob: its offsets at 512 and ~262), S11 Source defaults to Osc (TOML), the Osc drift counter
+--   11 bits (no lurch every 256 fields), the K2 exponent's x + 2x written without a self-add.  Latency 24 -> 28.
 --
 -- The still: a rainbow lens pair on olive-black.  A top lens cut by the frame top (black core, blue ring,
 -- magenta/yellow stripe pairs, cyan/green tip) and a bottom lens (rainbow rings round a yellow-green core),
@@ -17,25 +21,29 @@
 --   inside: R = T1r[E, pg], G = T1g[E, pg] + T2g[D9, pg], B = T2b[D9, pg] with E = W + 0.2 X (the tilted
 --           stripes), D9 = W - 0.9 |X| (depth: the blue ring), pg = |y - 520| / 35; tables measured on the clip.
 --
---   K1  Waist     the hourglass profile's depth (x0 .. x2): 0 = a straight chain of lenses, 1023 = a steep vase
---   K2  Bulbs     the wave's wavelength (x2.8 .. x0.35): fewer / more lenses
+--   K1  Flare     the hourglass profile's depth (x0 .. x2): 0 = a straight chain of lenses, 1023 = a steep vase
+--                 with big end lenses
+--   K2  Lenses    the wave's wavelength (x2.8 .. x0.35): fewer / more lenses
 --   K3  Glow      the halo's width (x0.25 .. x4)
 --   K4  Speed     bipolar scroll rate (right = down, left = up, +-8 deadband); 700 = the clip (317 lines/s)
---   K5  Colour    slides both colourisers through the lens (+-307 px): stripes, rainbow and ring move
+--   K5  Palette   Photo / Ice (red and blue swapped: cyan halo, red ring) / Vega / Ultra / Moss / Mint / Terra /
+--                 Ember / Ocean / Gold (C_KPAL: the finished picture recoloured by tone and warm / cool)
 --   K6  Camera    how far the picture (or the Osc) pushes the lens edges and colours
 --   S7  Mirror    the wave mirrored about the waist (lenses meet in the middle)
---   S8  Palette   Photo / Ice (red and blue swapped: cyan halo, red ring)
+--   S8  Lens      Photo (the still's colouriser offset) / Rainbow (both colourisers slid -150 px: the rainbow
+--                 stage moves into the big lenses)
 --   S9  Twin      two half-width hourglasses side by side
 --   S10 Halo      Glow / Rings (the halo cut into contour rings)
---   S11 Source    Video / Osc
+--   S11 Source    Video / Osc (default Osc)
 --   P12 PINCH     the wave's amplitude: 0 = a calm glowing vase, 479 = the photo, 100 % = deep lenses and wide gaps
 --
 -- Engine: vblank-zone sequencer (shared glide, exp2 knob curves on one serial multiplier), a per-line engine
 -- kicked at each line start computing the NEXT line (profile ROM, three serial products, quarter-sine ROM),
 -- a 19-stage pixel path (twin fold, camera add, two field sums, dithered table addresses, two 1024 x 16 colour
--- ROMs, the glow ROM through a per-pixel scale, RGB -> YUV matrix), the shell's output conditioning (Y, U, V
--- through two [1 2 2 2 2 2 2 2 1]/16 boxes whose 8-back taps sit in block-RAM rings, luma 13/16) and the
--- blanking gate.  Generated avid; one latency (24) in every mode; colours in the hardware convention (u = Cr).
+-- ROMs, the glow ROM through a per-pixel scale, RGB -> YUV matrix), the K5 palette stage (4 clocks), the shell's
+-- output conditioning (Y, U, V through two [1 2 2 2 2 2 2 2 1]/16 boxes whose 8-back taps sit in block-RAM rings,
+-- luma 13/16) and the blanking gate.  Generated avid; one latency (28) in every mode; colours in the hardware
+-- convention (u = Cr).
 -- 2026-11-15: K6 camera top +25 % (Ron): camera gain c_g6 = 1.25 x K6 / 256 (6 bits, 0 .. 39; was 0 .. 31), the
 -- camera product widened to 15 bits.
 
@@ -51,7 +59,7 @@ use work.hourglass_pkg.all;
 use work.all;
 
 architecture hourglass of program_top is
-    constant C_LAT : integer := 24;   -- = processing_delay_clks
+    constant C_LAT : integer := 28;   -- = processing_delay_clks (v0.2.0: + 4 for the K5 palette stage)
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -117,7 +125,7 @@ architecture hourglass of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits (v0.2.0): 2048 x 128 / x 96 = whole periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -140,13 +148,21 @@ architecture hourglass of program_top is
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g4 : unsigned(12 downto 0) := to_unsigned(700 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(384 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(479 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
-    signal s_mir, s_pal, s_twin, s_halo, s_src : std_logic := '0';
+    signal s_mir, s_pal, s_twin, s_halo, s_src, s_lens : std_logic := '0';
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo, 1 Ice (s_pal), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal z_gp  : std_logic_vector(1 downto 0) := "00";
     signal z_gc  : unsigned(2 downto 0) := (others => '0');
     signal z_grun : std_logic := '0';
@@ -164,8 +180,7 @@ architecture hourglass of program_top is
     signal c_dth  : signed(20 downto 0) := to_signed(-118260, 21);   -- wave phase per field
     signal c_th0  : unsigned(23 downto 0) := to_unsigned(4194304, 24); -- the field's wave phase (the still: 1/4)
     signal c_eoff : signed(9 downto 0) := (others => '0');
-    signal z_d5   : signed(11 downto 0) := (others => '0');
-    signal z_t1, z_t2 : signed(20 downto 0) := (others => '0');
+    signal z_t1   : signed(20 downto 0) := (others => '0');
     signal c_g6   : unsigned(5 downto 0) := to_unsigned(15, 6);
     signal c_ga   : unsigned(9 downto 0) := to_unsigned(256, 10);
     type t_c4 is array (0 to 3) of signed(10 downto 0);
@@ -293,9 +308,9 @@ begin
     begin
         if rising_edge(clk) then
             ba1_q <= ba1(to_integer(rg_ra));
-            ba1(to_integer(rg_wa)) <= std_logic_vector(s_y19) & std_logic_vector(s_u19(9 downto 4));
+            ba1(to_integer(rg_wa)) <= std_logic_vector(kp_yo) & std_logic_vector(kp_uo(9 downto 4));
             ba2_q <= ba2(to_integer(rg_ra));
-            ba2(to_integer(rg_wa)) <= std_logic_vector(s_u19(3 downto 0)) & std_logic_vector(s_v19) & "00";
+            ba2(to_integer(rg_wa)) <= std_logic_vector(kp_uo(3 downto 0)) & std_logic_vector(kp_vo) & "00";
             bb1_q <= bb1(to_integer(rg_ra));
             bb1(to_integer(rg_wa)) <= std_logic_vector(s_y21) & std_logic_vector(s_u21(9 downto 4));
             bb2_q <= bb2(to_integer(rg_ra));
@@ -312,6 +327,7 @@ begin
     p_ctrl : process(clk)
         variable v_d  : signed(11 downto 0);
         variable v_e  : signed(13 downto 0);
+        variable v_k3 : unsigned(11 downto 0);
         variable v_p  : unsigned(19 downto 0);
         variable v_q  : signed(19 downto 0);
         variable v_m  : unsigned(15 downto 0);
@@ -346,10 +362,22 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_mir  <= registers_in(6)(0);
-                s_pal  <= registers_in(6)(1);
+                s_lens <= registers_in(6)(1);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
+                if s_pali = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_twin <= registers_in(6)(2);
                 s_halo <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
@@ -375,8 +403,8 @@ begin
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
                             when 3      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
-                            when 4      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 5      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            -- 4: the old K5 Colour channel (v0.2.0: K5 is the palette); its slot is kept, unused
+                            when 4 | 5  => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -396,7 +424,7 @@ begin
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 3      => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 4      => null;
                             when 5      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
@@ -414,9 +442,11 @@ begin
             -- per-field values: zc 30 .. 100
             if s_zone = '1' then
                 case to_integer(s_zc) is
-                    when 30 =>                                        -- bulbs: 2^(0.75 (k2 - 512) / 256)
-                        v_d := signed(resize(s_g2(12 downto 3), 12)) - 512;
-                        v_e := resize(shift_right(shift_left(resize(v_d, 14), 1) + resize(v_d, 14), 2), 14);
+                    when 30 =>                                        -- lenses: 2^(0.75 (k2 - 512) / 256)
+                        -- floor(3 (k2 - 512) / 4) = floor(3 k2 / 4) - 384: the triple on the unsigned knob, so no
+                        -- adder sees one net on both inputs (a sign-extended x + 2x hangs router1; v0.2.0)
+                        v_k3 := resize(s_g2(12 downto 3), 12) + shift_left(resize(s_g2(12 downto 3), 12), 1);
+                        v_e := signed(resize(shift_right(v_k3, 2), 14)) - 384;
                         r_ex_a <= unsigned(v_e(7 downto 0)); z_sh <= v_e(10 downto 8);
                     when 32 => z_mt <= unsigned(r_ex_q);
                     when 33 =>
@@ -459,21 +489,21 @@ begin
                         else c_dth <= signed(resize(f_acc(19 downto 0), 21)); end if;
                     when 95 =>
                         c_th0 <= unsigned(signed(c_th0) + resize(c_dth, 24));
-                        z_d5 <= signed(resize(s_g5(12 downto 3), 12)) - 512;
                     when 96 =>
                         c_kw <= s_g1(12 downto 4);
                         v_cg := resize(s_g6(12 downto 6), 8) + resize(s_g6(12 downto 8), 8);   -- x1.25 (2026-11-15)
                         c_g6 <= v_cg(7 downto 2);
                         z_t1 <= signed(shift_left(resize(s_gp(12 downto 3), 21), 9)) - signed(shift_left(resize(s_gp(12 downto 3), 21), 5));
-                        z_t2 <= shift_left(resize(z_d5, 21), 7) + shift_left(resize(z_d5, 21), 4);
                     when 97 =>
                         z_t1 <= z_t1 + signed(shift_left(resize(s_gp(12 downto 3), 21), 1));
-                        z_t2 <= z_t2 + shift_left(resize(z_d5, 21), 3);
                     when 98 =>
                         c_ga <= 31 + unsigned(z_t1(19 downto 10));
-                        z_t2 <= z_t2 + shift_left(resize(z_d5, 21), 1);
-                    when 99 =>
-                        c_eoff <= z_t2(17 downto 8);
+                    when 99 =>                                        -- S8 Lens (v0.2.0, was the K5 Colour knob):
+                        if s_lens = '1' then                          -- Rainbow = the knob's -150 px (~262),
+                            c_eoff <= to_signed(-150, 10);            -- Photo = its 0 (512)
+                        else
+                            c_eoff <= (others => '0');
+                        end if;
                     when 100 =>                                       -- per dither phase k = (x odd, y odd): -6, +2, -2, +6
                         c_eb(0) <= resize(c_eoff, 11) + 154; c_eb(1) <= resize(c_eoff, 11) + 162;
                         c_eb(2) <= resize(c_eoff, 11) + 158; c_eb(3) <= resize(c_eoff, 11) + 166;
@@ -815,9 +845,51 @@ begin
                 v_x := shift_right(p18_u, 5) + 512; s_u19 <= unsigned(v_x(9 downto 0));
                 v_x := shift_right(p18_v, 5) + 512; s_v19 <= unsigned(v_x(9 downto 0));
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(16);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Ice
+    -- pass it through.  Four clocks (stages 20..23) in every mode; black off
+    -- the generated avid, so the output boxes still snap back in every
+    -- blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 20: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y19 > 64 then v_d := s_y19 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u19(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u19(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y19; kp_u1 <= s_u19; kp_v1 <= s_v19;
+            -- 21: table read (p_kprom); 22: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 23: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(20) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(20);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: Y, U and V through two [1 2 2 2 2 2 2 2 1]/16 boxes
@@ -834,31 +906,32 @@ begin
             -- is the sample written 8 clocks before the one being added
             rg_wa <= rg_wa + 1;
             rg_ra <= rg_wa - 5;
-            sy_ra <= rg_wa - 21;
+            sy_ra <= rg_wa - 25;                              -- C_LAT 28 (v0.2.0: was - 21 for 24)
             s_cay <= unsigned(ba1_q(15 downto 6)); s_cau <= unsigned(ba1_q(5 downto 0)) & unsigned(ba2_q(15 downto 12)); s_cav <= unsigned(ba2_q(11 downto 2));
             s_cby <= unsigned(bb1_q(15 downto 6)); s_cbu <= unsigned(bb1_q(5 downto 0)) & unsigned(bb2_q(15 downto 12)); s_cbv <= unsigned(bb2_q(11 downto 2));
             syr_c <= syr_q;
             -- The running 8-sums snap back to neutral (the off-avid input of both boxes) once 8 blank
             -- samples are in, so a glitched sample can't offset the colours for good.
-            -- box A: stage 20 sums, stage 21 output
+            -- box A (input: the K5 palette stage's kp_yo/uo/vo, stage 23): stage 24 sums, stage 25 output
+            -- (the s_*21 / s_*23 .. 25 names are the v0.1 stage numbers; v0.2.0 is 4 later)
             if s_bah = "00000000" then
                 s_bay <= to_unsigned(64 * 8, 13); s_bau <= to_unsigned(4096, 13); s_bav <= to_unsigned(4096, 13);
             else
-                s_bay <= s_bay + s_y19 - s_cay;
-                s_bau <= s_bau + s_u19 - s_cau;
-                s_bav <= s_bav + s_v19 - s_cav;
+                s_bay <= s_bay + kp_yo - s_cay;
+                s_bau <= s_bau + kp_uo - s_cau;
+                s_bav <= s_bav + kp_vo - s_cav;
             end if;
             s_bayd <= s_bay; s_baud <= s_bau; s_bavd <= s_bav;
             -- box B input: neutral off the generated avid (what box A gives there anyway)
-            if s_gav_sr(18) = '1' then
+            if s_gav_sr(22) = '1' then
                 v_sc := resize(s_bay, 14) + s_bayd; s_y21 <= v_sc(13 downto 4);
                 v_sc := resize(s_bau, 14) + s_baud; s_u21 <= v_sc(13 downto 4);
                 v_sc := resize(s_bav, 14) + s_bavd; s_v21 <= v_sc(13 downto 4);
             else
                 s_y21 <= to_unsigned(64, 10); s_u21 <= to_unsigned(512, 10); s_v21 <= to_unsigned(512, 10);
             end if;
-            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(18);
-            -- box B: stage 22 sums, stage 23 output
+            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(22);
+            -- box B: stage 26 sums, stage 27 output
             if s_bbh = "00000000" then
                 s_bby <= to_unsigned(64 * 8, 13); s_bbu <= to_unsigned(4096, 13); s_bbv <= to_unsigned(4096, 13);
             else
@@ -870,11 +943,11 @@ begin
             v_sc := resize(s_bby, 14) + s_bbyd; s_y23 <= v_sc(13 downto 4);
             v_sc := resize(s_bbu, 14) + s_bbud; s_u23 <= v_sc(13 downto 4);
             v_sc := resize(s_bbv, 14) + s_bbvd; s_v23 <= v_sc(13 downto 4);
-            -- 24: luma 13/16
+            -- 28: luma 13/16
             if s_y23 > 64 then v_dl := s_y23 - 64; else v_dl := (others => '0'); end if;
             s_y24 <= s_y23 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u24 <= s_u23; s_v24 <= s_v23;
-            -- 25: blanking gate
+            -- 29: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y25 <= s_y24; s_u25 <= s_u24; s_v25 <= s_v24;
             else

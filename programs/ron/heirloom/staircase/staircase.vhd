@@ -1,7 +1,11 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Staircase v0.1.0 -- Heirloom (video clips), from the clip WIN_20230318_14_13_38 at 0.5 s.
+-- Staircase v0.3.0 -- Heirloom (video clips), from the clip WIN_20230318_14_13_38 at 0.5 s.
+-- v0.3.0 (2026-12-15, uniform Heirloom controls): K5 Palette (10 steps: Photo, Pink Teal = the old S10, then
+--   8-colour versions of the eight shared palettes, all in one 128-entry palette table), S10 Rise Braided / Open
+--   (was the K5 knob: Q 6 / 14), K3 Lean clamped to |G| <= P/2 (no wrap at any P12), K6 named Camera, S11
+--   defaults to Osc, the Osc drift counter 11 bits (no lurch every 256 fields).  Latency unchanged (20).
 --
 -- The still: a digital pattern on a coarse cell grid (37.55 virtual px x 30.14 lines, 51 x 36 cells).
 -- A cyan / grey checker of bricks 4 cells x 1 row fills the ground; diagonal chains of identical
@@ -23,16 +27,18 @@
 --
 --   K1  Cells    cell size x1/3 .. x3 (the clip's dividers; 512 = the still)
 --   K2  Bricks   brick length 1 .. 16 cells (4 = the still)
---   K3  Lean     cells each glyph steps right per group: -8 .. 23 (8 = the still)
+--   K3  Lean     cells each glyph steps right per group: -8 .. 23 (8 = the still), clamped to +-P/2 so the
+--                chains never wrap into leaning the other way
 --   K4  Climb    played: the glyphs climb up (right) or down (left) the chains by hand, one row per 16 counts,
 --                +-31 rows over the travel (512 = the still)
---   K5  Rise     rows per group: 5 .. 20 (8 = the still)
---   K6  Etch     how far the camera (or the Osc) moves the glyphs and recolours the bricks
+--   K5  Palette  Photo (cyan / grey, the still) / Pink Teal (the alt clip's palette) / Vega / Ultra / Moss /
+--                Mint / Terra / Ember / Ocean / Gold (8-colour versions of the shared palettes)
+--   K6  Camera   how far the camera (or the Osc) moves the glyphs and recolours the bricks
 --   S7  Branch   Flicker (single-frame branches, as in the clip) / Held (the clip's first frame)
 --   S8  Bricks   Checker (the still) / Mosaic (random runs of all eight codes, the alt clip)
 --   S9  Cross    a mirrored second family of chains crossing the first
---   S10 Colours  Cyan Grey (the still) / Pink Teal (the alt clip's palette)
---   S11 Source   Video / Osc
+--   S10 Rise     rows per group: Braided (6, Ron's dialled look) / Open (14, a steep chain of separate glyphs)
+--   S11 Source   Video / Osc (default Osc)
 --   P12 STAIRS   chain spacing 128 .. 11 cells: one lone staircase .. a packed weave (578 = the still)
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, one divmod loop, shared glide), a per-line engine
@@ -108,7 +114,7 @@ architecture staircase of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 2048 x 128 / x 96 are whole periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -134,13 +140,15 @@ architecture staircase of program_top is
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(448 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g4 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(448 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(224 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(578 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
-    signal s_br, s_mos, s_cross, s_pal, s_src : std_logic := '0';
+    signal s_br, s_mos, s_cross, s_rise, s_src : std_logic := '0';
+    -- K5 Palette (10 steps, v0.3.0): the step indexes C_SC_PAL (step x 8 + code)
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
     signal z_gp  : std_logic_vector(1 downto 0) := "00";
     signal z_gc  : unsigned(2 downto 0) := (others => '0');
     signal z_grun : std_logic := '0';
@@ -320,6 +328,8 @@ begin
             r_gb   <= C_SC_GLYPH(to_integer(p8_ab));
             r_g2a  <= C_SC_GLYPH(to_integer(p8_a2a));
             r_g2b  <= C_SC_GLYPH(to_integer(p8_a2b));
+            -- 13: palette (K5 step x 8 + code; 128 x 30, block RAM), 14: fabric copy in p_pix
+            p13_w  <= C_SC_PAL(to_integer(s_pali & p12_code));
         end if;
     end process p_rom;
 
@@ -330,6 +340,7 @@ begin
     p_ctrl : process(clk)
         variable v_t  : unsigned(16 downto 0);
         variable v_g  : signed(10 downto 0);
+        variable v_h  : signed(7 downto 0);
         variable v_p  : unsigned(16 downto 0);
         variable v_s20 : unsigned(20 downto 0);
     begin
@@ -362,13 +373,23 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_br    <= registers_in(6)(0);
                 s_mos   <= registers_in(6)(1);
                 s_cross <= registers_in(6)(2);
-                s_pal   <= registers_in(6)(3);
+                s_rise  <= registers_in(6)(3);
                 s_src   <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_xs    <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -393,6 +414,7 @@ begin
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
 
             -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel
+            -- (v0.3.0: K5 is the palette step, decoded above, so it no longer has a channel)
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -402,9 +424,8 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
-                            when 5      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 4      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -423,13 +444,12 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 5      => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 4      => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 6 then z_grun <= '0'; end if;
+                        if z_gc = 5 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -498,7 +518,8 @@ begin
                     -- climb (played, the glide is done by zc 29): rows = (d + 8) >> 4, d = K4 - 512 less a
                     -- +-8 deadband (-31 .. 31); ro = rows mod Q on the divmod loop (idle until zc 300)
                     when 31 =>
-                        c_q <= C_SC_LUTQ(to_integer(s_g5(12 downto 9)));
+                        -- Rise (S10, v0.3.0): Braided Q 6 (Ron's dialled K5 138) / Open Q 14
+                        if s_rise = '1' then c_q <= to_unsigned(14, 5); else c_q <= to_unsigned(6, 5); end if;
                         v_g := signed(resize(s_g4(12 downto 3), 11)) - 512;
                         if v_g > -9 and v_g < 9 then v_g := (others => '0');
                         elsif v_g < 0 then v_g := v_g + 8;
@@ -582,6 +603,12 @@ begin
                         c_thr <= C_SC_LUTT(to_integer(s_g2(12 downto 9)));
                     when 267 =>
                         c_qm1 <= c_q - 1; c_lm1 <= c_l - 1;
+                        -- Lean clamp (v0.3.0): |G| <= floor(P / 2), so a glyph never steps nearer the next chain
+                        -- than its own and the lean never wraps the other way; a no-op wherever |G| <= P / 2
+                        v_h := signed('0' & c_p(7 downto 1));
+                        if resize(c_g, 8) > v_h then c_g <= resize(v_h, 6);
+                        elsif resize(c_g, 8) < -v_h then c_g <= resize(-v_h, 6); end if;
+                    when 268 =>
                         if c_g < 0 then v_g := -resize(c_g, 11); z_gn <= '1'; else v_g := resize(c_g, 11); z_gn <= '0'; end if;
                         z_ga <= unsigned(v_g(4 downto 0));
                     when 289 =>                   -- ro * G (signed)
@@ -796,7 +823,6 @@ begin
         variable v_bk  : unsigned(2 downto 0);
         variable v_f1, v_f2 : unsigned(2 downto 0);
         variable v_h1, v_h2 : std_logic;
-        variable v_pw  : std_logic_vector(29 downto 0);
     begin
         if rising_edge(clk) then
             -- 1: cell DDA (cx = fx >> 20) and the counters that follow it
@@ -903,9 +929,7 @@ begin
             else
                 if v_h1 = '1' then p12_code <= v_f1; else p12_code <= v_f2; end if;
             end if;
-            -- 13: palette, 14: copy
-            v_pw := C_SC_PAL(to_integer(s_pal & p12_code));
-            p13_w <= v_pw;
+            -- 13: palette (p_rom: block RAM, K5 step x 8 + code), 14: fabric copy
             p14_w <= p13_w;
             -- 15: black outside the generated avid
             if s_gav_sr(12) = '0' then

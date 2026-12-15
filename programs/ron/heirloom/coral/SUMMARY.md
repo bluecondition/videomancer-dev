@@ -1,5 +1,65 @@
 # Coral — a red bulb and a chevron eye in fans of red and cyan coral rings
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (batch 1), not flashed.** Ron's list, approved 2026-12-15.
+| Was (v0.1.5) | Now (v0.2.0) |
+|---|---|
+| S8 Palette Coral / Lagoon (default Lagoon) | **K5 Palette**, 10 steps: Photo (= Coral) / **Lagoon (default)** / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Bulb (default 425) | **removed**: its term frozen at Ron's 425 (outer-zone level fz = 794, the shapes widen by g − 726 px); P12 Swell widens the same shapes |
+| S9 Twin | **S7 Twin** |
+| S7 Flip | **S8 Flip** |
+| S9 (Twin, moved to S7) | **S9 unused**: no TOML block, so the switch is unlabelled (the converter packs 11/12 parameters, the packer validates it) |
+| K6 Camera default 451 | **K6 default 1023** (100 %) |
+| S11 Source default Video | **S11 default Osc** |
+| Osc drift counter `s_ot` 8 bits | 11 bits: the line starts (× 128) and the field start (× 96) now wrap on whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed |
+
+K1-K4, P12 and S10 are unchanged.
+
+**The shared steps (2..9) are keyed on coral's band scalar, not on luma.** Coral's own palettes are nearly flat in
+luma (Y 490-520 except the red), so a recolour keyed on output luma, as in yolk, would wash the rings into one or two
+bands. The palette stage reads the scalar w (0-255) that indexes the palette ROM, after the fold, the ground floor,
+the outer zone, the solid shapes and Steps.
+- **Band** = w >> 3 (0 in the gaps .. 31 on the crests and solid shapes; the accent from w 216).
+- **Warm** = the Photo palette's U >= 512 at that w. Whenever a shared step is on, the palette ROM reads Photo, so
+  that U is already in the pipeline (one FF). The Photo palette runs cyan → blue → violet → pink → red, and its U
+  crosses 512 at w = 120, exactly the start of band 15: bands 0-14 take the cool ramp (ground → B), bands 15-31 the
+  warm ramp (A → accent). Each ring runs ground, B, A, accent, so all four colours of every palette show. Steps
+  (S10) gives three tones (band 5 cool, band 17 warm, the accent).
+- Same 512 × 16 `C_KPAL` from the shared snippet (pasted unchanged into `coral.py`, `post13 = True`: the 13/16 luma
+  comes after the stage); the generated table is identical to yolk's.
+- The ripple is added to Y/U/V after the palette ROM, so the shared steps are flat-toned (no ripple bricks).
+
+**K5 default (label index 1).** The firmware loads the label index, not a position. For the first 16 fields after
+configuration a register value < 10 selects that step directly. After that, 1..9 hold the current step: the index
+stays in the register until the knob turns or a preset loads, so a plain zone decode would drop Lagoon to Photo at
+field 17. 0 decodes as Photo; a turned knob takes Photo at ≤ 89, above that range. Hysteresis as in yolk (an eighth
+of a step, both ends excepted).
+
+**Presets.**
+- K5 Bulb dropped from every preset (only Red Tide set it: 424; v0.1.5's glide settled at 426 for both 424 and 425,
+  so 425 is within a pixel).
+- Old S8 Palette was Lagoon on all eight (explicit on Lagoon Twins, the default elsewhere) → **K5 = 154** on all
+  eight, set explicitly: the converter fills an unset labelled knob with round(1 × 1023 / 9) = 114, which is inside
+  step 1's hysteresis edge and would not be taken from another step.
+- Hanging Bulb: S7 Flip 1 → **S8 1**. Lagoon Twins: S9 Twin 1 → **S7 1**.
+- Presets that don't set K6 or S11 follow the new defaults (K6 100 %, Osc); Camera Coral keeps K6 800.
+
+**Latency 24 → 28.** The 4-clock palette stage (address, table read, fabric copy, select; black off the generated
+avid) sits at stages 20-23 ahead of the two output boxes. Every later tap moved by 4: box histories and box B's
+input gate (`s_gav_sr` 20 / 22), the final gate and avid (`C_LAT` − 2 / − 1), the sync ring read (`rg_wa − 25`).
+`processing_delay_clks = 28`.
+
+**Cost** (standalone synthesis, v0.1.5 → v0.2.0): LUT 3,354 → 3,344 (−10: the K5 glide slot and the Bulb maths
+went), DFF 2,104 → 2,270 (+166), CARRY 1,235 → 1,242, EBR 23 → 25 (`C_KPAL`). `emulate_transparency` 1 in both: the
+line buffer, kept read-before-write by design.
+
+**Build** (stock flow, router1, 8 configs, `./build_heirloom.sh coral`): HD Analog 78.47 / HD HDMI 86.14 /
+HD Dual 75.45 / HD Standalone 86.56 MHz, SD Analog 81.06 / SD HDMI 81.06 / SD Dual 80.48 / SD Standalone 87.86 MHz;
+5,882-6,114 / 7,680 LC (77-80 %); 25 EBR on HD Analog (29 on SD Dual). Every config routed in 48-58 s, so on the
+first attempt (seed 1; the stock log doesn't print the seed). HD Dual has the thinnest margin (+1.2 MHz).
+iceunpack OK ×8; a fresh converter run is identical to the packed `program_config.bin`.
+Output: `out/rev_b/ron/heirloom/coral.vmprog`; v0.1.5 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/coral_v0.1.5.vmprog`.
+
 **v0.1.1 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20230905_00_44_28_t0p5.png` (clip WIN_20230905_00_44_28, frame 15 at 0.5 s). The 17 s clip, and clip
 WIN_20230905_00_44_50, is one patch cycling with an 8.9 s period, with no knob turned. The still shows a solid red

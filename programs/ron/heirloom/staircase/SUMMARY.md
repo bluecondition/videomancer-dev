@@ -1,5 +1,47 @@
 # Staircase — pixel stair glyphs climbing a cyan and grey brick checker
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls (batch 1), not flashed.** Ron's list, approved 2026-12-15.
+| Was (v0.2.1) | Now (v0.3.0) |
+|---|---|
+| S10 Colours Cyan Grey / Pink Teal | **K5 Palette**, 10 steps: Photo (= Cyan Grey) / Pink Teal / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Rise (Q 5..20 from a 16-step table; Ron's dialled 138 = Q 6) | **S10 Rise**: Braided (Q 6) / Open (Q 14), default Braided; an instant flip |
+| K3 Lean: G = −8..23 taken mod the chain spacing P, so once \|G\| > P/2 (P12 above ~42 %) the chains lean back the other way, and at P12 100 % the travel cycles ~3 times | **K3 Lean** clamped to \|G\| ≤ floor(P/2): monotonic at every P12 (it holds at the half-spacing zigzag); unchanged wherever \|G\| ≤ P/2, i.e. the whole K3 travel at P12 ≤ ~42 %, the default P 120 included |
+| K6 Etch | **K6 Camera** (label only) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched half a period every 256 fields) | 11 bits: 2048 × 128 and 2048 × 96 are whole lattice periods; same drift speed |
+| K4 Climb (hand-played position) | unchanged: Ron's 11-19 choice, an exception to K4 Speed |
+| S9 Cross `168 - signed(...)` (GHDL builds it reversed) | kept exactly as is: Ron has seen and liked the hardware look |
+
+- **Palette steps 2..9: 8-colour versions in the program's own palette path, not the yolk block.** Staircase draws
+  8 flat colour codes through one palette lookup. The yolk block (tone band + warm / cool on the finished picture)
+  would merge codes of similar luma: yellow, white and silver all sit at 708-776 on the warm side, grey (483) and
+  magenta (449) nearly meet, so the treads and tips would collapse. It would also cost +4 latency, ~150 FF and 2
+  EBR. Instead `C_SC_PAL` grew from 16 to 128 entries (step × 8 + code, read at the same stage 13 with the fabric
+  copy at 14) and moved from LUT logic into 2 EBR: **no latency change**.
+- **The colours** come from the K5 snippet pasted unchanged into `staircase.py` (`KPAL` and `kpal_hw10`; its
+  `C_KPAL` is not emitted). `kpal8()` builds each 8-colour set by role: C → the cooler middle colour and g → the
+  warmer (the brick checker, as cyan / grey and teal / pink do), K rails → ground, M tread tips → accent, Y / W
+  treads → the warm / cool middle half-way to the accent, D caps / S feet → the warm / cool middle half-way to
+  the ground. Luma is stored as is (the snippet's post13 law: the shell's 13/16 then gives the same levels as the
+  other programs' shared steps); full 10-bit precision. Steps 10..15 (never selected) repeat Photo. The camera's
+  colour walk still steps C g M Y W S K D, now through the chosen set.
+- **K5 decode** as yolk: `s_k5p` = K5 × 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. The default is index 0 (Photo), so no load-time special case. K5's channel
+  left the shared glide (six channels now).
+- **Presets:** Alt Mosaic S10 Pink Teal → K5 154 (step 1's centre). Dense Flight K5 200 (Q 6) → S10 Braided (0).
+  The rest set neither and load Photo / Braided, as before (the old K5 default 138 was Q 6). Only Osc Weave sets
+  S11 (Osc), so every other preset now loads on Osc.
+- **Latency** 20 → 20 (unchanged; `processing_delay_clks` 20).
+- **Cost** (standalone synthesis vs v0.2.1): LUT 3,309 → 3,308, DFF 2,710 → 2,674, CARRY 1,227 → 1,257, RAM 6 → 8;
+  `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all pass): HD Analog 96.72 / HD HDMI 101.82 / HD Dual 96.16 /
+  HD Standalone 78.67 MHz, SD Analog 100.14 / SD HDMI 96.46 / SD Dual 93.08 / SD Standalone 95.63 MHz;
+  5,976-6,242 LC (78-81 %), 8 EBR on HD Analog (12 on SD Dual). Seed 1 except **SD Standalone: seed 1 stalled
+  (killed at 300 s, the core's Standalone self-add), passed on the stock fallback seed 2**. Every bitstream
+  passed iceunpack; `program_config.bin` matches a fresh converter run.
+- Output `out/rev_b/ron/heirloom/staircase.vmprog`; v0.2.1 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/staircase_v0.2.1.vmprog`. Not simulated, not flashed.
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom (video clips), from the clip `WIN_20230318_14_13_38` at
 0.5 s (`photos/vid/WIN_20230318_14_13_38_t0p5.png`). The still is a digital pattern on a coarse cell grid. A
 cyan / grey brick checker fills the ground. Diagonal chains of identical stair glyphs climb up-right across

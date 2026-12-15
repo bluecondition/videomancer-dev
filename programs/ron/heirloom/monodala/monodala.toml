@@ -1,12 +1,14 @@
 # Monodala - one colour, topographic rings (from Heirloom Mandala), v0.2.0 (2026-11-04).
 # Concentric contour rings over the whole screen, bent by the video, drawn in an accent colour over one solid
 # ground colour (Mandala with its red key at -100, without the face).  See monodala.vhd and SUMMARY.md.
+# v0.3.0 (2026-12-15): uniform Heirloom controls (K4 Speed, K5 Palette, K6 Camera, S7 Centres, S8 Lines,
+# S10 Night, S11 default Osc); latency 32.
 
 [program]
-processing_delay_clks = 28
+processing_delay_clks = 32
 program_id = "com.czartroniks.monodala"
 program_name = "Monodala"
-program_version = "0.2.2"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,45 +50,41 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Level"
+name_label = "Speed"
 control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 800
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
-name_label = "Flow"
-control_mode = "linear"
+initial_value = 329
 display_min_value = -100
 display_max_value = 100
-initial_value = 329
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Dark", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Melt"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Lines"
-value_labels = ["One", "Spectrum"]
+name_label = "Centres"
+value_labels = ["One", "Two"]
 initial_value_label = "One"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Ink"
-value_labels = ["Bright", "Dark"]
-initial_value_label = "Bright"
+name_label = "Lines"
+value_labels = ["One", "Spectrum"]
+initial_value_label = "One"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -96,15 +94,15 @@ initial_value_label = "Solid"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Centres"
-value_labels = ["One", "Two"]
-initial_value_label = "One"
+name_label = "Night"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -121,32 +119,32 @@ name = "Blue Topo"
 
 [[preset]]
 name = "Spectrum"
-toggle_switch_7 = 1
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Amber Video"
-toggle_switch_9 = 1
 rotary_potentiometer_1 = 96
 rotary_potentiometer_2 = 512
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Dark Ink"
-toggle_switch_8 = 1
 rotary_potentiometer_1 = 172
 rotary_potentiometer_2 = 0
-rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 154
+toggle_switch_10 = 0
 
 [[preset]]
 name = "Night Rings"
-rotary_potentiometer_4 = 0
-toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Moire Climax"
-linear_potentiometer_12 = 1023
-toggle_switch_7 = 1
 rotary_potentiometer_3 = 800
+toggle_switch_8 = 1
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Twin Centres"
-toggle_switch_10 = 1
+toggle_switch_7 = 1

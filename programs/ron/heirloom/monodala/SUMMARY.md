@@ -1,5 +1,52 @@
 # Monodala: one colour, topographic rings
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls (batch 1), not flashed.** Ron's list, approved 2026-12-15.
+Monodala has no palette switch (K1 Hue and K2 Accent pick its two colours). So K5's own two steps are the two
+inks, and the shared steps recolour the finished picture on top. K1 and K2 keep working on every step.
+
+| Was (v0.2.2) | Now (v0.3.0) |
+|---|---|
+| K5 Flow | **K4 Speed** (same law, same range, default 329) |
+| S8 Ink Bright / Dark | **K5 Palette**: Photo (= Bright ink, today's picture) / Dark (= Dark ink) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold. Default Photo |
+| K4 Level (knob, glided) | **S10 Night** Off / On, instant. Off = the knob's old default 800 (level 200: deep blue; Video ground black level 74). On = a black Solid ground (level 0); in Video ground, On is the full-range picture (the old knob at 1023, black level 19), so the switch is never dead |
+| S10 Centres | **S7 Centres** (the mirror-type switch) |
+| S7 Lines | **S8 Lines** |
+| K6 Melt | **K6 Camera** (name only) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+
+K1, K2, K3, K6, S9 and P12 behave exactly as before. The glide set lost its K4 channel (five channels: K1, K2, K3,
+K6, P12), with the same 1/8 ease.
+
+- **Palette steps 2..9:** yolk's stage, unchanged. A 512 x 16 block-RAM table (`C_KPAL`, from the `kpal_snippet`
+  pasted into `monodala.py`, `post13` since the output box scales luma 13/16 afterwards) is indexed by step mod 8,
+  warm (U >= 512) and 32 tone bands (1.25 (Y - 64) / 32) of the final stage-21 colour. Steps 2..9 recolour the
+  Bright-ink picture. The step is decoded as in yolk: `s_k5p` = knob x 10, hysteresis an eighth of a step inside
+  the zone, ends excepted. The default is index 0, so the firmware's label-index load needs no special case.
+- **Pixel path:** the palette stage sits at stages 22..25 (address, ROM, fabric copy, select; black off the
+  generated avid), just before the output box. Box input 26, blanking gate 31, output 32.
+- **Presets:**
+  - Spectrum: S7 1 -> S8 1.
+  - Dark Ink: S8 Dark -> K5 154. K4 1023 -> **S10 Off** (nearer 800). Its ground is now level 200, not 255.
+  - Night Rings: K4 0 -> **S10 On**; S7 1 -> S8 1.
+  - Moire Climax: S7 1 -> S8 1.
+  - Twin Centres: S10 1 -> S7 1.
+  - Blue Topo and Amber Video are unchanged. No preset sets S11, so all now bend from the Osc, Amber Video
+    included (its Video ground still shows the camera).
+- **Osc drift:** no fix needed. The Osc is two 16-bit phase accumulators (f_ta +151, f_tb -113 per field, plus the
+  per-pixel and per-line steps) read through `f_tri`, a triangle whose period is exactly 2^16. So the wrap is
+  seamless (f_tri(65535) = -128, f_tri(0) = -129). The breathe LFO and the 17-bit flow phase also wrap on whole
+  periods.
+- **Latency 28 -> 32** in every mode (`processing_delay_clks` = 32; the sync ring reads C_LAT - 3 back, and the
+  generated-avid shift register is C_LAT long). The +4 keeps the hsync-to-avid parity.
+- **Cost (standalone synthesis vs v0.2.2):** LUT 3,760 -> 3,774 (+14), CARRY +15, DFF 1,998 -> 2,132 (+134),
+  RAM 14 -> 16 (+2). `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 91.69 / HD HDMI 93.74 / HD Dual
+  92.23 / HD Standalone 93.62 MHz; SD Analog 97.91 / SD HDMI 86.53 / SD Dual 92.52 / SD Standalone 89.17.
+  5,892-6,151 / 7,680 LC (77-80 %). 16 EBR on HD Analog (20 on SD Dual). All 8 bitstreams pass iceunpack, and
+  program_config.bin matches a fresh converter run.
+- **vmprog:** `out/rev_b/ron/heirloom/monodala.vmprog` (551,340 bytes). v0.2.2 is archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/monodala_v0.2.2.vmprog`.
+
 **v0.2.0 (2026-11-04): built, NOT flashed.** Not from a photo: the effect Ron found on
 [Mandala](../mandala/SUMMARY.md) (Diag v0.6.0) with its red key at −100, on its own and over the whole screen.
 
