@@ -1,5 +1,54 @@
 # Grotto — a blue cavern face: a keyed black eye and slit inside white bands with green edges, breathing
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S9 Palette Blue / Gold (default Blue) | **K5 Palette**, 10 steps: Photo (= the old Blue) / **Amber** (= the old Gold, renamed because shared step 9 is also Gold) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Slit (bipolar knob, default 512) | **S9 Slit Photo / Wing**: Photo = the old knob at 512 (the still's slit; the default picture is unchanged), Wing = the old knob at 900 (the "Flood" preset's value: the slit opened into a big black wing, the clip's 0.5 s look). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Photo |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| K6 Etch, default 1023 | **K6 Camera** (name only; already 100 %) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift | no change: Grotto has no 8-bit `s_ot`; its Osc phases are 16-bit accumulators that wrap on whole lattice periods (no lurch) |
+
+**Displaced control.** Grotto has no pair in `pairs.txt`, so K5 Slit became a two-way switch on the slot the draft
+names (S9, freed by the palette): first setting = the knob's TOML default, second = the existing "Flood" preset's
+900, the clearly different open-wing look (the other direction, a closed slit, only pales the top-right corner and
+the LFO already closes the slit as the eye opens). Nothing was frozen or cut.
+
+**Presets.** Gold Iris: S9 Gold -> **K5 154** (Amber, step 1's centre; the name is kept). Flood: K5 Slit 900 -> **S9
+Wing** (exact). The other five set none of these and follow the new defaults (Palette Photo, Slit Photo, Camera
+100 %, Source **Osc**: no preset sets S11, so all seven load on Osc).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `grotto.py`, emitted with `post13` (the shell scales luma 13/16 after it; table
+identical to yolk's), read between the seam / avid stage (23) and the first output box as stages 24..27 (address,
+table, fabric copy, select). Off the generated avid the stage gives black (Y 64, U/V 512), what the boxes snap back
+to. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends
+excepted; the default label is index 0, so no load-time index rule is needed), except that the Amber (`s_pal`) and
+shared-step flags follow the NEW step in the field it latches (no one-field flash of the old step's colours). On the
+shared steps the picture underneath is Photo (Blue). **Latency 28 -> 32** in every mode (`C_LAT` 32 for the syncs
+and the generated avid, box gates `s_gav_sr(26)`, `processing_delay_clks` 32); the pixel path is now 33 stages.
+
+**Router1 self-add fix** (BRIEF rule 6). dupin on the v0.1.3 netlist found two LUTs with duplicate inputs, present
+since v0.1.0: the seam line's chroma 3/4 at stage 23 (`3c / 4` on a sign-extended `c = U - 512`, the kelp shape).
+Rewritten on the unsigned value as `floor(3 U / 4) + 128`, which is bit-exact for all 1024 inputs
+(`.heirloom_work/uniformity/rollout/grotto_work/seam_check.py`). dupin on the v0.2.0 netlist: 0 duplicate-input cells.
+
+Cost (standalone synthesis against HEAD): LUT 4108 -> 4179 (+71, of which +15 is the seam rewrite), DFF 2418 ->
+2592 (+174), CARRY 1427 -> 1452 (+25), EBR 23 -> 25. `emulate_transparency` 0 -> 0.
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh grotto`, every config on its first attempt, seed 1,
+69-78 s each, no fallback): HD Analog 103.44 / HD HDMI 94.42 / HD Dual 99.59 / HD Standalone 87.00 MHz, SD Analog
+106.85 / SD HDMI 88.79 / SD Dual 95.14 / SD Standalone 97.31 MHz; 6,782-7,009 / 7,680 LC (88-91 %), 25 EBR on HD
+Analog (29 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/grotto.vmprog` (643,317 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/grotto_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 94.42 MHz | HDMI HSYNC-clk
+-0.66 ns, data -3.01..-1.02 ns (analog HSYNC -0.21, data -0.47..+0.61). Record only (Ron's rule: not swept). The
+v0.1.3 router2 s16 HD HDMI bitstream picked by the old skew screen is gone with this rebuild (that screen predates the
+stock core). If HD HDMI shows lines on hardware, re-screen with the skew tools on router1 and pin a `[firmware] seed`.
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20240104_00_30_04_t3p0.png` (clip WIN_20240104_00_30_04, frame at 3.0 s; the same patch at 0.5, 5.0
 and 10.5 s, and in clip WIN_20240104_00_15_02, where the colouriser is turned to gold). A hard-keyed black eye with a

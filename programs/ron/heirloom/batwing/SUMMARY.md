@@ -1,5 +1,59 @@
 # Batwing — a mirrored magenta bat-wing kaleido with a lilac bowtie in rolling violet, yellow and green bands
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| K1 Tiles, K2 Rows (the same law, x0.35 .. x2.8 both), HW defaults 1023 / 378 | **K1 Tiles sets both** (the `pairs.txt` REAL pair, yolk pattern): the rows' glide reads K1 with the old Rows law (+-1.5 octaves). Label kept, as yolk / ironwork / tatter kept theirs |
+| K5 Waist (default 512) | **K2 Waist** (same law, glide and default). The pair freed K2, so Waist stays a knob (the draft had demoted it to an S9 switch) |
+| K4 Bands | **K3 Bands** (same law, glide and default; the draft's K3 / K4 trade) |
+| K3 Roll | **K4 Speed** (label; same law, default 784; no Ron note makes it hand-played: his captured 784 is the clip's roll) |
+| S9 Colours Magenta / Meadow (default Magenta) | **K5 Palette**, 10 steps: **Photo (= Magenta, default)** / Meadow / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| (S9 freed) | **S9 Shape Even / Tall (default Tall)**: Tall puts the rows' exponent 484 / 256 octave below the tiles' (x0.27), the ratio of Ron's HW-dialled K1 1023 / K2 378 (exponents 383 / -101). At K1 1023 Tall gives -101 exactly, so **the default picture is unchanged**; Even is the photo's equal ratio (K1 1023: 396-line rows, ~2.7 rows of bowties) |
+| S11 Source default Video | **S11 default Osc** (TOML; no preset sets S11, so all eight load on Osc) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+S7, S8, S10 and P12 are unchanged. Rows over K1 (0 / 512 / 1023): Even 3159 / 1117 / 396 lines, Tall 11715 / 4142 /
+1468 (tiles 2693 / 952 / 337 virtual px). The roll runs in oscillator phase per field, so a period still passes in
+7 s at the default Speed whatever the rows (tall rows roll faster in lines/s). The Tall offset has its own sequencer
+clock (zc 27; the rows' exp ROM read moved from zc 28 to 29), so it adds no path depth; the `c_kv` select gained
+shifts -3 / -4.
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block, luma band + warm side), stages 17-20 between
+  the compose and output box A; black off the generated avid (Y 64, U / V 512, the boxes' snap-back value), so the
+  running sums still resync every blanking; the snap-back history `s_bah` moved to stage 20. Same 512 x 16 `C_KPAL`
+  (snippet pasted unchanged into `batwing.py`, `post13 = True`; table identical to yolk's). Meadow is the old
+  switch's job (`s_col`: the palette ROM's upper half and the Meadow lilac / shade words).
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The flags (`s_col`, `s_kpon`) follow the step every clock, so they change in the field it latches. The default is
+  index 0 (Photo), so no label-index start-up decode is needed.
+- **Presets** (K5 and S9 set explicitly on all eight): Meadow Zigzag and Hex Cells (old S9 Meadow) -> **K5 154**; the
+  rest K5 0. Old K4 Bands -> K3: Chevrons 700, Hex Cells 640, Dense Roll 860. Old K3 Roll -> K4: Dense Roll 900. Old
+  K5 Waist -> K2: Pinched 1023. Old K2 Rows dropped; S9 = the ratio nearest each preset's old rows exponent: Photo,
+  Chevrons, Hex Cells **Tall** (exact, as the default); Folded (old K2 640, e +96) **Tall** (-101; Even +383), rows
+  0.77 octave taller than before; Meadow Zigzag (K1 760, old e -101) **Tall** (-298; Even +186), rows 0.77 octave
+  taller; Hard Sync (K1 640, old e -101) **Even** (+96; Tall -388), rows 0.77 octave finer; Dense Roll (old K2 760,
+  e +186) **Even** (+383; Tall -101), rows 0.77 octave finer; Pinched (K1 420, old e -101) **Even** (-69; Tall -553).
+- **router1 duplicate-input shapes** (dupin: 3 LUTs, the kelp shape, in v0.1.3 too: sign-extended `x + 2x` in the
+  tile and rows exponents and `t * 34` in the lilac ripple), rewritten bit-exactly on unsigned operands: exponent =
+  (3 k >> 2) - 384 (Tall - 868), ripple = ((t + 128) 34 >> 7) - 34 with t + 128 = (not t(7)) & t(6..0); exhaustive
+  check `.heirloom_work/uniformity/rollout/batwing_work/selfadd_check.py`. Now 0 LUT / 0 `CARRY I0==I1`.
+- **Latency 20 -> 24** in every mode (`processing_delay_clks = 24`, `C_LAT` 24: the sync / avid FF chains; box A's
+  gate and box B's snap-back history `s_gav_sr(19)`, final gate `C_LAT` - 2). The output signals keep their names
+  (`s_u18` is now stage 22, `s_y21` stage 25).
+- **Cost** (standalone synthesis vs v0.1.3): LUT 4,156 -> 4,250 (+94), DFF 2,321 -> 2,493 (+172), CARRY
+  1,206 -> 1,254 (+48), RAM 21 -> 23; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh batwing`, every config on its first attempt, 62-79 s
+  each; the HD HDMI re-route on seed 1 reproduced its Fmax): HD Analog 91.73 / HD HDMI 89.34 / HD Dual 78.70 /
+  HD Standalone 85.90 MHz; SD Analog 92.11 / SD HDMI 86.01 / SD Dual 85.08 / SD Standalone 70.80 MHz;
+  6,779-7,050 / 7,680 LC (88-92 %); 23 EBR on HD Analog (27 on SD Dual). iceunpack OK x8; a fresh converter run is
+  identical to the packed `program_config.bin`.
+- **HD HDMI line-risk reading** (seed 1, same placement as shipped; a record only): `router1 hd_hdmi s1 Fmax 89.34 MHz
+  | HDMI hs-clk +0.07 data -3.11..-0.98 | analog hs-clk -1.96 data -2.21..-0.52`.
+- Output: `out/rev_b/ron/heirloom/batwing.vmprog`; v0.1.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/batwing_v0.1.3.vmprog`.
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20230927_23_58_07` at 2.5 s
 (`photos/vid/WIN_20230927_23_58_07_t2p5.png`). Three mirrored tiles across the frame. In each a lilac, camera-textured
 "bat wing" bowtie with ragged, torn side edges sits inside nested contour bands: magenta, a violet ramp, dark green,

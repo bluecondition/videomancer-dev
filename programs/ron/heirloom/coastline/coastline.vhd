@@ -1,7 +1,12 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Coastline v0.1.0 -- Heirloom (video phase), from the clip WIN_20240117_22_55_32 at 0.5 s.
+-- Coastline v0.2.0 -- Heirloom (video phase), from the clip WIN_20240117_22_55_32 at 0.5 s.
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K5 Palette (10 steps: Photo = the old S10 Day, Sunset = the old
+--   S10 Sunset, then eight shared palettes through C_KPAL), K6 named Camera, S7 Mirror (was S9), S9 Coast (was S7),
+--   S10 Weave Woven / Smooth (was the K5 knob: Woven = the old 554, Smooth = the old 0, the still; through the same
+--   glide), S11 Source defaults to Osc (TOML), the Osc drift counter 11 bits (no lurch every 256 fields).
+--   Latency 24 -> 28.
 --
 -- The still: a blue field cut by a curved coastline.  On the coast a rainbow ridge (cyan fringe, lime, yellow with a
 -- thin white streak, salmon, orange, grey-pink, orange-red, olive, red, black) whose bands wave more and more the
@@ -19,19 +24,23 @@
 --   K2  Reach     the sawtooth's period: a ridge filling the frame .. the still .. a thin ridge with arcs behind it
 --   K3  Waves     the wave count (+-3 octaves about the still's 2.8 per frame)
 --   K4  Speed     bipolar: the waves travel down (+, 700 = the clip's 2.6 s per wave) or up
---   K5  Weave     a horizontal chevron oscillator into the colouriser (0 = the still; the sibling clip 22_57_37)
---   K6  Etch      how far the camera (or the Osc) bends the coast and every band
---   S7  Coast     Clean (the still: the coast and the arc never wave) / Ripple: wave 1 also moves the ramp
+--   K5  Palette   Photo (the still's colours) / Sunset (U and V swapped: an amber sea with a blue-violet ridge) /
+--                 Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (C_KPAL: the finished picture
+--                 recoloured by tone and warm / cool)
+--   K6  Camera    how far the camera (or the Osc) bends the coast and every band
+--   S7  Mirror    one coast / two coasts mirrored about the centre (a canyon)
 --   S8  Rainbows  only the ridge cycle is a rainbow (the still) / every sawtooth cycle is
---   S9  Mirror    one coast / two coasts mirrored about the centre (a canyon)
---   S10 Sunset    the still's colours / U and V swapped: an amber sea with a blue-violet ridge
---   S11 Source    Video / Osc
+--   S9  Coast     Clean (the still: the coast and the arc never wave) / Ripple: wave 1 also moves the ramp
+--   S10 Weave     a horizontal chevron oscillator into the colouriser: Woven (the old K5 at 554, Ron's dialled
+--                 default) / Smooth (the old K5 at 0: the still's clean bands; the sibling clip 22_57_37 is woven)
+--   S11 Source    Video / Osc (default Osc)
 --   P12 SURF      the wave depth: 0 = a calm ridge of clean arcs .. the still .. storm surf, tongues to the arc
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide), a per-line engine kicked at each line start
 -- (computes the NEXT line: the coast and width by Horner on a serial multiplier, the field gain by a restoring
 -- divider, the ramp's start value, the two wave sines and m), a beam DDA for u and the weave phase (reversing at the
--- centre for Mirror), a 25-stage pixel path.  Virtual 1080-line coordinates (SD shows the centre 4:3).  Generated
+-- centre for Mirror), a 29-stage pixel path (the K5 palette stage at 20..23).  Virtual 1080-line coordinates (SD
+-- shows the centre 4:3).  Generated
 -- avid; output conditioning (Y, U and V through two [1 2 2 2 2 2 2 2 1]/16 boxes with the running-sum resync, luma
 -- 13/16) before the blanking gate.  Colours in the hardware convention (u = Cr, v = Cb).
 -- 2026-11-15: K6 camera top +25 % (Ron)
@@ -48,7 +57,7 @@ use work.coastline_pkg.all;
 use work.all;
 
 architecture coastline of program_top is
-    constant C_LAT : integer := 24;   -- = processing_delay_clks
+    constant C_LAT : integer := 28;   -- = processing_delay_clks (v0.2.0: + 4 for the K5 palette stage)
 
     -- fitted constants (h = half virtual px; Q4 h; Q14 h per line; see coastline.py)
     constant C_CI0 : integer := 19795;     -- coast x at dy = 0, Q4 h
@@ -109,7 +118,7 @@ architecture coastline of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 320 x 270 virtual px, drifting, at 6x the camera's gain
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits (v0.2.0): 2048 x 128 / x 96 = whole periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(204, 9);
     signal s_oys : unsigned(10 downto 0) := to_unsigned(242, 11);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -140,6 +149,16 @@ architecture coastline of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_rip, s_rain, s_mirr, s_sun, s_src : std_logic := '0';
+    signal s_wv : std_logic := '0';                               -- S10 Weave: Woven (554) / Smooth (0) into the K5 glide
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo (Day), 1 Sunset (s_sun), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- per-field constants
     signal c_xb0  : unsigned(11 downto 0) := to_unsigned(16, 12);     -- beam start x (h)
@@ -304,6 +323,8 @@ begin
         variable v_e  : signed(10 downto 0);
         variable v_k  : unsigned(9 downto 0);
         variable v_d  : unsigned(9 downto 0);
+        variable v_pn : unsigned(3 downto 0);
+        variable v_wu : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -345,13 +366,28 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_rip  <= registers_in(6)(0);
+                s_mirr <= registers_in(6)(0);
                 s_rain <= registers_in(6)(1);
-                s_mirr <= registers_in(6)(2);
-                s_sun  <= registers_in(6)(3);
+                s_rip  <= registers_in(6)(2);
+                s_wv   <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Sunset and shared-step flags follow the new step in the same
+                -- field (no one-field flash of the old step's colours).
+                v_pn := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_pn := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_pn;
+                if v_pn = 1 then s_sun <= '1'; else s_sun <= '0'; end if;
+                if v_pn >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4 =>
@@ -379,7 +415,9 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 3      =>                                                     -- S10 Weave: Woven 554 / Smooth 0
+                                s_gm <= s_g5;
+                                if s_wv = '1' then s_gr <= (others => '0'); else s_gr <= to_unsigned(554, 10); end if;
                             when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
@@ -484,9 +522,10 @@ begin
                             when 0      => c_rch <= resize(z_mt(15 downto 7), 10);
                             when others => c_rch <= z_mt(15 downto 6);
                         end case;
-                        -- waves exponent = 1.5 (k3 - 512): +-3 octaves
-                        v_e := signed(resize(s_g3(12 downto 3), 11)) - 512;
-                        v_e := v_e + shift_right(v_e, 1);
+                        -- waves exponent = 1.5 (k3 - 512): +-3 octaves, as k3 + k3 / 2 - 768 (v0.2.0, bit-exact: the old
+                        -- (k3 - 512) + (k3 - 512) / 2 put one sign net on both inputs of a LUT, the router1 hang shape)
+                        v_wu := resize(s_g3(12 downto 3), 11) + resize(s_g3(12 downto 4), 11);
+                        v_e := signed(v_wu) - 768;
                         r_ex_a <= unsigned(v_e(7 downto 0)); z_sh3 <= v_e(10 downto 8);
                     when 26 => z_mt <= r_ex_q;
                     when 50  => c_ci2 <= m_acc(23 downto 8);
@@ -846,9 +885,51 @@ begin
             else
                 s_y19 <= unsigned(p18_q(31 downto 22)); s_u19 <= unsigned(p18_q(21 downto 12)); s_v19 <= unsigned(p18_q(11 downto 2));
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(16);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Sunset
+    -- pass it through.  Four clocks in every mode (stages 20..23); black off
+    -- the generated avid, so the output boxes still snap back to neutral in
+    -- every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 20: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y19 > 64 then v_d := s_y19 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u19(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u19(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y19; kp_u1 <= s_u19; kp_v1 <= s_v19;
+            -- 21: table read (p_kprom); 22: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 23: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(20) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(20);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: U and V through two [1 2 2 2 2 2 2 2 1]/16 boxes
@@ -863,25 +944,25 @@ begin
         if rising_edge(clk) then
             -- The running 8-sums snap back to neutral (the off-avid input of both boxes) once 8 blank
             -- samples are in, so a glitched sample can't offset the colours for good.
-            -- chroma box A: stage 20 sums, stage 21 output
-            s_cau(0) <= s_u19; s_cav(0) <= s_v19;
+            -- chroma box A: stage 24 sums, stage 25 output (input: the K5 palette stage)
+            s_cau(0) <= kp_uo; s_cav(0) <= kp_vo;
             for i in 1 to 7 loop s_cau(i) <= s_cau(i - 1); s_cav(i) <= s_cav(i - 1); end loop;
             if s_bah = "00000000" then
                 s_bau <= to_unsigned(512 * 8, 13); s_bav <= to_unsigned(512 * 8, 13);
             else
-                s_bau <= s_bau + s_u19 - s_cau(7);
-                s_bav <= s_bav + s_v19 - s_cav(7);
+                s_bau <= s_bau + kp_uo - s_cau(7);
+                s_bav <= s_bav + kp_vo - s_cav(7);
             end if;
             s_baud <= s_bau; s_bavd <= s_bav;
             -- box B input: neutral off the generated avid (what box A gives there anyway)
-            if s_gav_sr(18) = '1' then
+            if s_gav_sr(22) = '1' then
                 v_sc := resize(s_bau, 14) + s_baud; s_u21 <= v_sc(13 downto 4);
                 v_sc := resize(s_bav, 14) + s_bavd; s_v21 <= v_sc(13 downto 4);
             else
                 s_u21 <= to_unsigned(512, 10); s_v21 <= to_unsigned(512, 10);
             end if;
-            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(18);
-            -- chroma box B: stage 22 sums, stage 23 output (centred 8 compose samples back)
+            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(22);
+            -- chroma box B: stage 26 sums, stage 27 output (centred 8 palette-stage samples back)
             s_cbu(0) <= s_u21; s_cbv(0) <= s_v21;
             for i in 1 to 7 loop s_cbu(i) <= s_cbu(i - 1); s_cbv(i) <= s_cbv(i - 1); end loop;
             if s_bbh = "00000000" then
@@ -893,16 +974,16 @@ begin
             s_bbud <= s_bbu; s_bbvd <= s_bbv;
             v_sc := resize(s_bbu, 14) + s_bbud; s_u23 <= v_sc(13 downto 4);
             v_sc := resize(s_bbv, 14) + s_bbvd; s_v23 <= v_sc(13 downto 4);
-            -- luma [1 2 1] / 4 on the same centre: s_ly(k) holds the compose luma of the pixel k - 2 ahead
-            s_ly(0) <= s_y19;
+            -- luma [1 2 1] / 4 on the same centre: s_ly(k) holds the palette-stage luma of the pixel k - 2 ahead
+            s_ly(0) <= kp_yo;
             for i in 1 to 11 loop s_ly(i) <= s_ly(i - 1); end loop;
             v_yl := resize(s_ly(9), 12) + shift_left(resize(s_ly(10), 12), 1) + s_ly(11);
             s_y23 <= v_yl(11 downto 2);
-            -- 24: luma 13/16
+            -- 28: luma 13/16
             if s_y23 > 64 then v_dl := s_y23 - 64; else v_dl := (others => '0'); end if;
             s_y24 <= s_y23 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u24 <= s_u23; s_v24 <= s_v23;
-            -- 25: blanking gate
+            -- 29: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y25 <= s_y24; s_u25 <= s_u24; s_v25 <= s_v24;
             else

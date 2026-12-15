@@ -2,13 +2,14 @@
 # WIN_20231116_23_41_37 t3.5 (the clip writhes: the rope tubes' S-curves travel up the frame, ~3 s per writhe).
 # Solid amber rope tubes with dark-orange edges and a silver rim swing in growing S-curves over bundles of thin
 # peach / amber / silver cords on black, with red glints on the cords.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K5 Palette, S7 Mirror, S8 Braid, S9 Glints, S11 default Osc).
 # See hawser.vhd, hawser.py, SUMMARY.md.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.hawser"
 program_name = "Hawser"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,13 +61,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Glints"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 0
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Lemon", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -80,21 +77,21 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Braid"
+name_label = "Mirror"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Palette"
-value_labels = ["Amber", "Lemon"]
-initial_value_label = "Amber"
+name_label = "Braid"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Mirror"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Glints"
+value_labels = ["Camera", "Rows"]
+initial_value_label = "Camera"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -106,7 +103,7 @@ initial_value_label = "Solid"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,37 +117,45 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Lemon Clip"
-toggle_switch_8 = 1
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Hanging"
-linear_potentiometer_12 = 0
 rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Tangle"
-linear_potentiometer_12 = 1000
 rotary_potentiometer_4 = 820
+rotary_potentiometer_5 = 0
+linear_potentiometer_12 = 1000
 
 [[preset]]
 name = "Braid"
-toggle_switch_7 = 1
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Mirror Wire"
-toggle_switch_9 = 1
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
 toggle_switch_10 = 1
 
 [[preset]]
 name = "Ripples"
-rotary_potentiometer_2 = 900
 rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 900
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Camera Bend"
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 700
-rotary_potentiometer_5 = 640
+toggle_switch_9 = 1
+toggle_switch_11 = 0

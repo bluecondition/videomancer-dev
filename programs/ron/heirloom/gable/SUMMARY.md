@@ -1,5 +1,45 @@
 # Gable — a fan of pointed cyan chevrons torn into rolling strokes
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| S9 Colours Red Cyan / Magenta | **K5 Palette**, 10 steps: Photo (= Red Cyan, the still) / **Magenta** (= the old Magenta, the 23_50_10 clip's family; no clash with a shared name) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Tear (knob, captured default 538) | **S9 Tear Torn / Clean**: Torn = the old knob at 538 (Ron's dialled default, tear gain x1.1), Clean = the old knob at 0 (no per-run slips: clean parallelogram strokes, smooth chevron edges). No `pairs.txt` line, so a two-way switch on the draft's slot; Clean rather than the knob's top (x4 staircases) because it is the clearly different look the draft named, the "Clean Roof" preset needs it, and the top was listed under Deviations for thin dark separations. The value goes through the knob's own glide (slot 3, `s_g5`), as herringbone's Bunch |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1 Fan, K2 Bands, K3 Strokes, K4 Speed (already Speed; no Ron notes make it hand-played), S7 Twin, S8 Flip, S10 Arch
+and P12 Pitch are unchanged.
+
+- **Palette steps 2..9** recolour the finished picture: the yolk v0.4.0 block (`C_KPAL` 512 x 16, 2 EBR, from the
+  `kpal_snippet` pasted unchanged into `gable.py`, `post13 = True`: the shell's 13/16 comes after), read between the
+  compose (stage 26) and the output boxes as stages 27..30 (address, table, fabric copy, select; black off the
+  generated avid). Red areas (U >= 512) take each palette's warm ramp, cyan and the white core the cool one. Steps
+  0 / 1 select the colour-ROM bank (`s_pal`) as the old switch did. Shared steps recolour the Red Cyan picture.
+- **K5 decode** as yolk: `s_k5p` = K5 x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. The step-0/1 flag and the shared-on flag follow the NEW step one clock after
+  it latches (same field, inside the vblank zone), so no one-field flash of the previous palette. Default index 0
+  (Photo), so no load-time special case.
+- **Presets:** Spire: K5 Tear 700 -> **S9 Torn**. Clean Roof: K5 Tear 0 -> **S9 Clean**. Shredded: K5 Tear 1023 ->
+  **S9 Torn** (nearest; it keeps K3 Strokes 1023, so it still shreds, but its tear drops from x4 to x1.1). Magenta
+  Valley: S9 Magenta -> **K5 154** (step 1's centre). The rest set none of these and follow the new defaults (Photo,
+  Torn, Camera 100 %, Source Osc); no preset set S11 and there is no Video / Osc pair, so none needed S11 = Video.
+- **Latency 32 -> 36** in every mode (`C_LAT` 36 for the syncs and the generated avid, `processing_delay_clks` 36);
+  every output-box tap moved 4 later (`s_gav_sr` 23 / 25 -> 27 / 29; the signal names keep their old stage numbers).
+- **Cost** (standalone synthesis vs v0.1.2): LUT 3,400 -> 3,465 (+65), DFF 2,954 -> 3,131 (+177), CARRY 1,355 ->
+  1,383 (+28), RAM 19 -> 21; `emulate_transparency` 1 -> 1 (the camera line buffer, as before; the table is a ROM).
+  dupin on the HD HDMI netlist: 0 duplicate-input cells.
+- **Build** (stock flow, router1, 8 configs, every config 65-81 s, so none fell back past seed 1): HD Analog 92.58 /
+  HD HDMI 91.28 / HD Dual 84.43 / HD Standalone 83.66 MHz (worst HD 83.66), SD Analog 80.96 / SD HDMI 80.64 /
+  SD Dual 82.31 / SD Standalone 88.78 MHz; 6,726-6,970 LC (87.6-90.8 %), 21 EBR on HD Analog (25 on SD Dual).
+  iceunpack OK x8; `program_config.bin` identical to a fresh converter run.
+- **HD HDMI line-risk record** (seed 1, router1; a record only): `Fmax 91.28 MHz | HDMI hs-clk -0.30 data
+  -2.82..-1.06 | analog hs-clk +0.40 data -0.81..+1.06`.
+- vmprog `out/rev_b/ron/heirloom/gable.vmprog` (612,032 bytes); v0.1.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/gable_v0.1.2.vmprog`.
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20230129_23_23_56` at 0.5 s
 (`photos/vid/WIN_20230129_23_23_56_t0p5.png`). A gable of nested pointed cyan chevrons on black, apex top centre,
 every band torn into short horizontal strokes. Red hairlines cross the top and thicken going down into red flanks

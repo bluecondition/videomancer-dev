@@ -3,10 +3,10 @@
 # around one measured field; the eye breathes (grows and sinks) on a 10 s LFO.  See grotto.vhd, grotto.py.
 
 [program]
-processing_delay_clks = 28
+processing_delay_clks = 32
 program_id = "com.czartroniks.grotto"
 program_name = "Grotto"
-program_version = "0.1.3"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -58,17 +58,13 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Slit"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "Amber", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -90,9 +86,9 @@ initial_value_label = "Hole"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Blue", "Gold"]
-initial_value_label = "Blue"
+name_label = "Slit"
+value_labels = ["Photo", "Wing"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -104,7 +100,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -132,13 +128,13 @@ rotary_potentiometer_1 = 700
 [[preset]]
 name = "Gold Iris"
 toggle_switch_8 = 1
-toggle_switch_9 = 1
+rotary_potentiometer_5 = 154
 rotary_potentiometer_1 = 760
 
 [[preset]]
 name = "Flood"
 rotary_potentiometer_2 = 150
-rotary_potentiometer_5 = 900
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Swim"

@@ -1,5 +1,49 @@
 # Hawser — amber rope tubes swinging over thin cords, with red glints
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run: no per-program review, the bulk-run rules
+decided each call (no `pairs.txt` line for hawser).
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| K5 Glints (glint size, glided; Ron's HW default 0) | **S9 Glints Camera / Rows** (default Camera). Camera = the old K5 at 0 (size offset -128 px: no cell glints, only the ones the camera / Osc sprouts), so **the default picture is unchanged**; Rows = the old K5 at 512, the photo's two rows of ragged red rings on the cord bundles. No glide now (a switch flips at once) |
+| S8 Palette Amber / Lemon (default Amber) | **K5 Palette**, 10 steps: Photo (= Amber, default) / Lemon / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| S9 Mirror | **S7 Mirror** (same) |
+| S7 Braid | **S8 Braid** (same) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1-K4, K6 (already Speed and Camera, K6 default 1023), S10 and P12 are unchanged. K4 stays Speed: no Ron note makes it
+a hand-played control.
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side), stages 20-23 between
+  the pixel path's stage-19 gate and the first output box; black (64 / 512 / 512) off the generated avid, what the
+  boxes snap back to. Same 512 x 16 `C_KPAL` (snippet pasted unchanged into `hawser.py`, `post13 = True`: the output
+  scales luma 13/16 after it; table identical to yolk's). Lemon still swaps the tube / cord ROM pages and the glint
+  ring colours (`s_lemon`), as v0.1.4's switch did; the shared steps recolour the Amber picture.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The step flags (`s_lemon`, `s_kpon`) follow the step every clock, so they change in the field it latches. Default
+  index 0 (Photo), so no load-index code is needed.
+- **Glide**: K5's glide slot (channel 4 of 7) is now idle; the other six channels keep their timing.
+- **Presets** (K5 set on all eight): Lemon Clip (old S8 1) -> **K5 154**, the other seven K5 0. Old K5 Glints ->
+  S9: only Camera Bend set it (640) -> **Rows** (nearest of 0 / 512; its glints are now 32 px smaller than its old
+  +32 offset). Braid's S7 -> S8, Mirror Wire's S9 -> S7. **Camera Bend gets S11 = Video** (it is the camera bending the
+  ropes, so it keeps the source its name relies on); the other seven follow the new Osc default.
+- **Latency 24 -> 28** in every mode (`processing_delay_clks = 28`): `C_LAT` 28, sync ring read 25 back (was 21), box
+  A input from the K5 stage (`s_bah` from `s_gav_sr(20)`), box B gate `s_gav_sr(22)` (was 18), final gate / avid at
+  `C_LAT` - 2 / - 1.
+- **Cost** (standalone synthesis vs v0.1.4): LUT 3,723 -> 3,757 (+34), DFF 2,548 -> 2,669 (+121), CARRY 1,323 -> 1,356
+  (+33), RAM 22 -> 24; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design). dupin: 0
+  duplicate-input LUTs, 0 `CARRY I0==I1`.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh hawser`, every config on its first attempt, seed 1,
+  62-75 s): HD Analog 88.29 / HD HDMI 87.80 / HD Dual 84.43 / HD Standalone 84.83 MHz; SD Analog 85.24 / SD HDMI
+  85.39 / SD Dual 84.01 / SD Standalone 81.54 MHz; 6,634-6,884 / 7,680 LC (86-90 %); 24 EBR on HD Analog (28 on SD
+  Dual). iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+  Output: `out/rev_b/ron/heirloom/hawser.vmprog`; v0.1.4 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/hawser_v0.1.4.vmprog`.
+- **HD HDMI line-risk reading** (seed 1, same as shipped; record only): `router1 hd_hdmi s1 Fmax 87.80 MHz | HDMI
+  hs-clk +0.18 data -2.04..-0.39 | analog hs-clk +1.40 data -0.68..+1.29`. v0.1.4's hand-installed HD HDMI placement
+  (router1 s25, chosen by the old skew screen) is gone: this build ships the builder's seed 1 in every config, per
+  Ron's 12-05 rule. Not swept. If HD HDMI shows lines, re-seed that config.
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20231116_23_41_37_t3p5.png` (clip WIN_20231116_23_41_37, 9.5 s, frame at 3.5 s; the same patch at
 0.5 s and in clip 23_43_35, where it is turned to lemon). Solid amber rope tubes with dark-orange edges and a silver

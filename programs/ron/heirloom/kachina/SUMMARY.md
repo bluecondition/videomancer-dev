@@ -1,5 +1,55 @@
 # Kachina — a four-way mirrored totem mask, breathing and scrolling on a V oscillator
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| K4 Scroll (bipolar scroll rate, default 700) | **K4 Speed** (label only, same law and default; no Ron note makes it hand-played) |
+| S10 Palette Kachina / Frost (default Kachina) | **K5 Palette**, 10 steps: **Photo (= Kachina, default)** / Frost / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Colour (chain rotation, +-28 entries, default 512 = none) | **S10 Colour Photo / Fire**: Photo = the old knob at 512 (no rotation, so the default picture is unchanged); Fire = the old knob at 300 (-11.75 chain entries, the value the Ember Melt preset used): the black cavities turn red, the red masks yellow and orange, the magenta ground blue and the blue bands near-black. The value goes through the knob's own glide (slot 4, `s_g6`), so a flip walks the colours along the chain over about half a second. Default Photo |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1-K3, S7-S9 and P12 are unchanged.
+
+- **Why a switch for Colour.** There's no `pairs.txt` line for kachina. The rotation moves each element of the totem
+  to another chain colour, so it is structural colouring, not a turn of the finished picture. It also changes what
+  every palette step gets to recolour. So it became the draft's two-way switch rather than being frozen. Fire was
+  picked over the knob's ends (0: a maroon ground; 1023: an orange-red ground) because it is a clearly different
+  look and it keeps the Ember Melt preset exact.
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side U >= 512), stages
+  13-16 between the compose stage and the output box. The block outputs black off the generated avid, and the box's
+  snap-back history (`s_bah`) now comes from `s_gav_sr(14)`. It uses the same 512 x 16 `C_KPAL`: the snippet is
+  pasted unchanged into `kachina.py` with `post13 = True`, because the shell's 13/16 luma comes after the box.
+  Kachina's own palette luma is pre-scaled 16/13, so its colours land in distinct tone bands: black ~3, navy ~6,
+  blue ~9, red ~12, magenta ~16, yellow ~22. Frost still swaps the chain palette ROM half (`s_pal`), as the old
+  switch did.
+- **K5 decode** works as in yolk: `s_k5p` = K5 x 10, step = bits 13..10, hysteresis of an eighth of a step, both
+  ends excepted. The step flags (`s_pal`, `s_kpon`) follow the step every clock, so they change in the same field
+  the step latches. The default is index 0 (Photo), so no start-up window is needed.
+- **Presets:**
+  - Frost Masks: S10 Frost -> **K5 154**.
+  - Ember Melt: K5 Colour 300 -> **S10 Fire** (exact). Its palette is Photo, and it keeps its explicit S11 Osc.
+  - The other six set neither control, so they load Photo / Photo, and they now load on Osc. There's no Photo /
+    Photo-Osc pair, so none was given S11 = Video.
+- **Latency 16 -> 20** in every mode (`C_LAT` 20, `processing_delay_clks = 20`). The sync / avid taps and the final
+  gate (`C_LAT` - 2 / - 1) move with it.
+- **Cost** (standalone synthesis vs v0.1.4): LUT 4,276 -> 4,313 (+37), DFF 2,311 -> 2,487 (+176), CARRY
+  1,417 -> 1,449, RAM 24 -> 26. `emulate_transparency` stays at 0. dupin finds 0 duplicate-input LUTs and 0
+  `CARRY I0==I1`.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh kachina`): every config passed on its first
+  attempt (77-83 s each, no fallback seed).
+  - HD: Analog 95.30, HDMI 84.95, Dual 89.25, Standalone 93.55 MHz.
+  - SD: Analog 83.70, HDMI 81.98, Dual 89.90, Standalone 69.85 MHz. SD runs on the 13.5 MHz clock.
+  - 6,687-6,931 / 7,680 LC (87-90 %). EBR: 26 on HD Analog, 30 on SD Dual.
+  - iceunpack OK x8, and a fresh converter run is identical to the packed `program_config.bin`.
+  - Output: `out/rev_b/ron/heirloom/kachina.vmprog`. v0.1.4 is archived as
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/kachina_v0.1.4.vmprog`.
+- **HD HDMI line-risk reading** (router1 seed 1, same bitstream as shipped; record only): `Fmax 84.95 MHz | HDMI
+  hs-clk +0.25 data -2.55..-1.17 | analog hs-clk +0.37 data -1.21..+0.59`. The v0.1.4 hand placements (HD HDMI
+  router2 s69, HD Analog router1 s15, HD Dual router1 s2) are gone: this is a plain seed-1 build.
+
 **v0.1.1 built 2026-11-09, NOT flashed** (v0.1.0 the same day; see [v0.1.1](#v011)). Heirloom from the video clips
 (phase 3), made from the still `photos/vid/WIN_20231227_22_52_47_t3p5.png` (clip WIN_20231227_22_52_47, 12.0 s, frame
 at 3.5 s; the clip's other looks at 0.5, 5.5 and 10.5 s are the same patch at other settings). A magenta ground with

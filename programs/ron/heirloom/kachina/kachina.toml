@@ -1,13 +1,15 @@
 # Kachina - Heirloom (video phase), v0.1.0 2026-11-09, from clip WIN_20231227_22_52_47 at 3.5 s.
 # v0.1.1 (2026-11-09): Etch default 480 -> 380; the Osc lattice enters at 3x the camera's level.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K4 Speed, K5 Palette 10 steps, K6 Camera, S10 Colour Photo / Fire =
+# the old K5 Colour knob, S11 default Osc); latency 20.
 # A four-way mirrored totem mask (magenta ground, blue bands with red rims in a big X, yellow spindles, shaded red
 # masks with slit eyes), read row by row through a breathing, scrolling V oscillator.  See kachina.vhd, kachina.py.
 
 [program]
-processing_delay_clks = 16
+processing_delay_clks = 20
 program_id = "com.czartroniks.kachina"
 program_name = "Kachina"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,31 +51,27 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Scroll"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 700
 display_min_value = -100
 display_max_value = 100
-initial_value = 700
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Colour"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "Frost", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -97,15 +95,15 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Kachina", "Frost"]
-initial_value_label = "Kachina"
+name_label = "Colour"
+value_labels = ["Photo", "Fire"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -127,36 +125,36 @@ rotary_potentiometer_4 = 512
 
 [[preset]]
 name = "Stripes"
-linear_potentiometer_12 = 40
 rotary_potentiometer_3 = 0
+linear_potentiometer_12 = 40
 
 [[preset]]
 name = "Totem Pole"
-linear_potentiometer_12 = 1000
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 760
+linear_potentiometer_12 = 1000
 
 [[preset]]
 name = "Frost Masks"
-toggle_switch_8 = 1
-toggle_switch_10 = 1
 rotary_potentiometer_3 = 300
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Saw Stack"
-toggle_switch_7 = 1
 rotary_potentiometer_2 = 700
 rotary_potentiometer_4 = 820
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Torn Quad"
-toggle_switch_9 = 1
 rotary_potentiometer_1 = 800
 rotary_potentiometer_3 = 0
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Ember Melt"
-rotary_potentiometer_5 = 300
 rotary_potentiometer_3 = 900
 rotary_potentiometer_6 = 700
+toggle_switch_10 = 1
 toggle_switch_11 = 1

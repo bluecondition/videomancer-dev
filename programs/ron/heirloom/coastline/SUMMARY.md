@@ -1,5 +1,55 @@
 # Coastline — a rainbow ridge on a curved coastline, its bands waving harder away from the shore
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Sky Day / Sunset | **K5 Palette**, 10 steps: Photo (= the old Day) / Sunset (U and V swapped, as before) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Weave (knob, default 554) | **S10 Weave Woven / Smooth**: Woven = the old knob at 554 (Ron's HW-captured default, chevron depth 0.13 of a band cycle), Smooth = the old knob at 0 (the still's clean bands: no chevron oscillator). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Woven |
+| S9 Mirror | **S7 Mirror** (moved) |
+| S7 Coast Clean / Ripple | **S9 Coast** (moved) |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| K6 Etch, default 1023 | **K6 Camera** (name only; already 100 %) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+**Displaced control.** Coastline has no pair in `pairs.txt`, so K5 Weave became a two-way switch on the slot the
+draft names (S10, freed by the palette): first setting = the knob's TOML default 554 (the default picture is
+unchanged), second = 0, the photo's own look (neither the still nor its clip has the weave; it came from the
+sibling clip 22_57_37), which the 554 default otherwise leaves out of reach; it was also the v0.1.0 default that
+seven of the eight presets were written around. The other candidate, 1023 (depth 0.45), is the same zigzag
+deeper. Not a fold: no other control adds the chevrons (Surf is the vertical waves' depth, Waves their count).
+Nothing was frozen or cut.
+
+**Presets.** Sunset River: S10 Sunset -> **K5 154** (Sunset, step 1's centre), S7 Ripple -> **S9**. Canyon: S9
+Mirror -> **S7**. Weave: K5 560 -> **S10 Woven** (nearest: 6 from 554, so it now differs from the defaults only by
+Surf 520, as it nearly did in v0.1.3). Still, Calm Shore, Storm, Rainbow Bay and Hook set none of these. All
+presets now follow the new defaults (Palette Photo, Weave Woven, Camera 100 %, Source **Osc**: none sets S11, and
+none has a Video / Osc twin, so "Still" now opens on the Osc's jagged coast).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `coastline.py`, emitted with `post13` (the shell scales luma 13/16 after it),
+read between the compose (stage 19, where Sunset still swaps U and V) and the first chroma box as stages 20..23
+(address, table, fabric copy, select), black off the generated avid. K5 is decoded as in yolk (`s_k5p` = knob x 10,
+step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label is index 0, so no
+load-time index rule is needed), except that the Sunset and shared-step flags follow the NEW step in the field it
+latches (no one-field flash of the old step's colours). **Latency 24 -> 28** in every mode (`C_LAT` 28 for the
+syncs and the generated avid, the boxes' avid taps +4, `processing_delay_clks` 28).
+**Router1 self-add rewritten.** dupin on the new netlist found one LUT with a duplicate input: the Waves exponent
+`(k3 - 512) + (k3 - 512) / 2` (the old code; bits 9 and 10 of k3 - 512 are the same net). It is now
+`k3 + k3 / 2 - 768`, bit-exact over all 1024 knob values (checked exhaustively); dupin is clean after it.
+Cost (standalone synthesis against HEAD): LUT 3863 -> 3923 (+60), DFF 2623 -> 2800 (+177), CARRY 1286 -> 1312
+(+26), EBR 15 -> 17. `emulate_transparency` stays 1 (the line buffer's, kept on purpose as before; `C_KPAL` is a
+ROM).
+Build (stock flow, router1, 8 configs, each 60-74 s on seed 1, no fallback): HD Analog 85.19 / HD HDMI 91.12 /
+HD Dual 89.71 / HD Standalone 80.28 MHz, SD Analog 85.63 / SD HDMI 91.07 / SD Dual 90.24 / SD Standalone
+94.51 MHz; 6,737-6,962 LC (88-91 %), 17 EBR on HD Analog (21 on SD Dual). iceunpack OK x8; `program_config.bin`
+identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/coastline.vmprog` (601,893 bytes); v0.1.3
+archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/coastline_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped; record only): Fmax 91.12 MHz |
+HDMI HSYNC-clk +0.81 ns, data -2.82..-1.01 ns (analog HSYNC +1.67, data +0.25..+2.21). Not swept (Ron's rule).
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20240117_22_55_32` at 0.5 s
 (`photos/vid/WIN_20240117_22_55_32_t0p5.png`). A blue field cut by a clean curved coastline. On the coast sits a
 rainbow ridge: a cyan fringe, lime, yellow with a thin white streak, salmon, orange, grey-pink, orange-red, olive,
