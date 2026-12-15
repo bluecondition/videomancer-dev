@@ -1,12 +1,14 @@
 # Steeple - Heirloom photo set 2, pilot 1, rebuilt 2026-12-04 from WIN_20220428_23_47_04; v0.2.0 camera rework 2026-12-05.
 # A magenta spire inside nested roof-shaped bands, alternate bands cut into horizontal bars, over a
 # cyan-to-green wash.  See steeple.vhd, steeple.py and SUMMARY.md.
+# v0.3.0 (2026-12-15): uniform Heirloom controls (K4 Motion, K5 Palette 10 steps, S7 Count, S9 Point,
+# S10 Split Even / Sheared = the old K4 knob, S11 default Osc); latency 24.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.steeple"
 program_name = "Steeple"
-program_version = "0.2.1"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,23 +50,19 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Split"
+name_label = "Motion"
 control_mode = "linear"
-display_min_value = -100
+initial_value = 358
+display_min_value = 0
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
-suffix_label = ""
+suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Motion"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 358
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Dusk", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -78,9 +76,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Point"
-value_labels = ["Up", "Down"]
-initial_value_label = "Up"
+name_label = "Count"
+value_labels = ["One", "Two"]
+initial_value_label = "One"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -90,21 +88,21 @@ initial_value_label = "Level"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Count"
-value_labels = ["One", "Two"]
-initial_value_label = "One"
+name_label = "Point"
+value_labels = ["Up", "Down"]
+initial_value_label = "Up"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Photo", "Dusk"]
-initial_value_label = "Photo"
+name_label = "Split"
+value_labels = ["Even", "Sheared"]
+initial_value_label = "Even"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -127,20 +125,20 @@ linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Twin Dusk"
-toggle_switch_9 = 1
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
+toggle_switch_7 = 1
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Diamonds"
-toggle_switch_7 = 1
-toggle_switch_8 = 1
 rotary_potentiometer_3 = 380
+toggle_switch_8 = 1
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Sheared"
-rotary_potentiometer_4 = 900
-rotary_potentiometer_5 = 600
+rotary_potentiometer_4 = 600
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Low Gables"

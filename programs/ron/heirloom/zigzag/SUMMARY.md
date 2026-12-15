@@ -1,5 +1,32 @@
 # Zigzag — rainbow zigzag ribbons on green, smoked by the camera
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Draft class A: zigzag already had
+its palette on K5, so it keeps its own eight steps there (kiln pattern: no shared table, no palette stage).
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| K5 Palette: Still / GBR / BRG / RBG / GRB / BGR / Negative / Neg GBR | **K5 Palette**, the same eight gun permutations and the same decode; step 0 relabelled **Photo** (was Still), default Photo |
+| S7 Fold Zigzag / Slant | **S8 Fold** (same law) |
+| S8 Mirror Off / On | **S7 Mirror** (same law) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| K4 Speed, K6 Camera (default 100 %) | unchanged (already standard names and default) |
+| K1-K3, S9 Ground, S10 Tone, P12 Pitch | unchanged |
+
+- **No displaced control**: nothing had to give way, so no fold, pair or new switch.
+- **Osc drift fix**: not applicable. The Osc texture has no 8-bit `s_ot` counter; its three sines drift through
+  16-bit phase accumulators (`t_fld`) whose top 8 bits index a 256-entry sine ROM, so the wrap is a whole period.
+- **VHDL**: two register reads swapped (`s_mir` <- `registers_in(6)(0)`, `s_slant` <- `registers_in(6)(1)`) plus the
+  header comment. The hook and pkg are unchanged.
+- **Presets**: Diamonds S8 Mirror On -> S7 = 1; Pastel Slant S7 Slant -> S8 = 1. Neon Night keeps K5 192 (GBR).
+  Only Shredded sets S11 (Osc), so the other six presets (Clip included) now load on Osc.
+- **Latency** 32 -> 32 (unchanged; `processing_delay_clks` 32).
+- **Cost** (standalone synthesis vs v0.1.3): LUT 3,321 -> 3,321, DFF 2,115 -> 2,115, CARRY 1,132 -> 1,132,
+  RAM 21 -> 21 (identical); `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all on seed 1, no fallback): HD Analog 93.19 / HD HDMI 93.68 / HD Dual
+  96.98 / HD Standalone 94.23 MHz, SD Analog 95.62 / SD HDMI 85.90 / SD Dual 92.39 / SD Standalone 91.63 MHz;
+  5,598-5,869 LC (73-76 %), 21 EBR on HD Analog (25 on SD Dual). Config = fresh converter run (cmp), iceunpack 8/8.
+  `out/rev_b/ron/heirloom/zigzag.vmprog`; previous v0.1.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/zigzag_v0.1.3.vmprog`.
+
 **v0.1.1 (2026-11-15): K6 camera pass, built, NOT flashed** (K6 Camera = the old K5 Smoke, K5 Palette; see
 [K6 camera pass](#k6-camera-pass-2026-11-15)).
 

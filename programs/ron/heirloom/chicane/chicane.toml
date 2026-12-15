@@ -4,10 +4,10 @@
 # lens at the lower right.  See chicane.vhd, chicane.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.chicane"
 program_name = "Chicane"
-program_version = "0.1.1"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,23 +49,19 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Rings"
+name_label = "Motion"
 control_mode = "linear"
+initial_value = 358
 display_min_value = 0
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Motion"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 358
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Mono", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -97,15 +93,15 @@ initial_value_label = "Cycle"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Inks"
-value_labels = ["CMYK", "Mono"]
-initial_value_label = "CMYK"
+name_label = "Rings"
+value_labels = ["Photo", "Wide"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -122,30 +118,30 @@ name = "Photo"
 
 [[preset]]
 name = "Racetrack"
-toggle_switch_7 = 1
 rotary_potentiometer_3 = 800
+toggle_switch_7 = 1
 linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Night Ink"
-toggle_switch_10 = 1
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 154
 linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Diamond Run"
-toggle_switch_8 = 1
 rotary_potentiometer_2 = 650
-rotary_potentiometer_4 = 700
+toggle_switch_8 = 1
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Bounce"
-toggle_switch_9 = 1
 rotary_potentiometer_1 = 380
+toggle_switch_9 = 1
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Wide Bends"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_3 = 300
-rotary_potentiometer_4 = 800
+toggle_switch_10 = 1

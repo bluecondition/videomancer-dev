@@ -1,5 +1,43 @@
 # Steeple — a magenta spire in nested roof-shaped bands, alternate bands cut into bars, over a cyan-to-green wash
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's switch moves, decided by the BRIEF's bulk rules.
+| Was (v0.2.1) | Now (v0.3.0) |
+|---|---|
+| S10 Palette Photo / Dusk | **K5 Palette**, 10 steps: Photo / Dusk / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Motion (LFO-bank depth, default 358) | **K4 Motion**: same law, range, default and glide. Name kept: it is a depth (amplitude of eight fixed-period LFOs), not a speed, so the "speed knobs named Speed" rule doesn't apply (the draft keeps it too) |
+| K4 Split (bipolar knob, default 512) | **S10 Split Even / Sheared**: Even = the knob's default 512 (centre lines together), Sheared = the knob at 900 (even / odd centre lines +-190 px apart, the old Sheared preset's value); an instant flip (the value is written straight into the old glide slot `s_g4`). The Motion LFO still sways the split at both settings. Not a pair: nothing else in K1-K3 shares its law |
+| S7 Point Up / Down | **S9 Point** (moved) |
+| S9 Count One / Two | **S7 Count** (moved: the mirror-type switch, two spires = x folded about the centre) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched every 256 fields) | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods; same drift speed (`s_ot` has no other use) |
+
+K1, K2, K3, K6 (Camera, already 100 %), S8 and P12 are unchanged.
+
+- **Palette steps 2..9:** yolk's stage unchanged. `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet` pasted unchanged
+  into `steeple.py`, emitted with `post13 = False` (Steeple has no 13/16 luma scale after this point; its luma cap
+  776 sits before it, so the stored luma is pre-scaled to the same white). Steeple's colours are continuous class
+  ramps + a wash, not an indexed palette, so the shared steps recolour the finished picture (step & warm (U >= 512)
+  & 1.25 (Y - 64) / 32 tone band). Stages 18..21 (address, table, fabric copy, select; black off the generated
+  avid), between the luma cap / gate (17) and the output box, which now reads the palette stage.
+- **K5 decode** as yolk: `s_k5p` = knob x 10 (shift-add, registered), step = bits 13..10, a new step taken an
+  eighth of a step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule is needed. The Dusk
+  and shared-step flags follow the step one clock later (in the blank), so no field ever reads a stale slot.
+- **Presets:** Twin Dusk: S10 Dusk -> **K5 154** (step 1's centre), S9 Count Two -> **S7 1**. Diamonds: S7 Point
+  Down -> **S9 1**. Sheared: K4 Split 900 -> **S10 Sheared** (exact), K5 Motion 600 -> **K4 600**. Photo,
+  Cathedral and Low Gables set none of these. No preset sets S11, so every preset now loads on Osc.
+- **Latency 20 -> 24** in every mode (`C_LAT` 18 -> 22 for the syncs and the generated avid, + the 2 IO-align
+  stages; `processing_delay_clks` 24).
+- **Cost** (standalone synthesis against HEAD): LUT 4,038 -> 4,091 (+53), DFF 2,710 -> 2,884 (+174), CARRY 1,601
+  -> 1,628 (+27), RAM 22 -> 24; `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, 65-90 s each): HD Analog 88.90 / HD HDMI 77.68 / HD Dual
+  80.89 / HD Standalone 81.12 MHz; SD Analog 78.36 / SD HDMI 74.15 / SD Dual 71.87 / SD Standalone 73.43 MHz
+  (SD Fmin is 27 MHz); 6,770-7,006 LC (88-91 %; HD 6,770-6,878), 24 EBR on HD Analog (28 on SD Dual).
+  iceunpack OK x8; `program_config.bin` identical to a fresh converter run. The HD HDMI / HD Dual pin-skew
+  placements of v0.2.0 (seeds 40 / 12) were already gone in v0.2.1 and were not re-screened.
+  vmprog `out/rev_b/ron/heirloom/steeple.vmprog` (637,800 bytes); v0.2.1 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/steeple_v0.2.1.vmprog`.
+
 **v0.2.0 (2026-12-05, camera rework): built, timing-closed, NOT flashed.** The camera now only reshapes the
 drawing (band edges bend, bars sag and swell); no camera value reaches a colour. Everything else is v0.1.1
 (Heirloom photo set 2, pilot 1, 2026-12-04), and the picture with a black input is bit-identical to it. Redraws

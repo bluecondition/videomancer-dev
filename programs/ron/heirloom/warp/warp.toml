@@ -1,4 +1,5 @@
-# Warp - Heirloom #48, v0.6.0 phase-2 diag (2026-11-09), from v0.5.1 (rebuilt from the photo WIN_20230909_23_29_18).
+# Warp - Heirloom #48, v0.7.0 (2026-12-15): uniform Heirloom controls (K3 Vanish, K4 Speed, K5 Palette, K6 Camera,
+# S7 Mirror, S9 Seam, S11 default Osc); was v0.6.2 phase 2 final (rebuilt from the photo WIN_20230909_23_29_18).
 # Orange / lavender / green stripes on a plane receding to a horizon seam, warped by a fitted phase map
 # (top-left checker, moire lenses, a band of hooks and loops), a green haze and a black/green margin.
 # See warp.vhd and SUMMARY.md.
@@ -7,7 +8,7 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.warp"
 program_name = "Warp"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -39,45 +40,45 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
-name_label = "Flow"
+name_label = "Vanish"
 control_mode = "linear"
+initial_value = 512
 display_min_value = -100
 display_max_value = 100
-initial_value = 640
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Palette"
-value_labels = ["Warp", "Ember", "Ice", "Toxic", "Candy", "Mono", "Neon", "Rust"]
-initial_value_label = "Warp"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
-name_label = "Vanish"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 640
 display_min_value = -100
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Ember", "Ice", "Toxic", "Candy", "Mono", "Neon", "Rust"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Seam"
+name_label = "Mirror"
 value_labels = ["Off", "On"]
-initial_value_label = "On"
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -87,9 +88,9 @@ initial_value_label = "Plane"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Mirror"
+name_label = "Seam"
 value_labels = ["Off", "On"]
-initial_value_label = "Off"
+initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -101,7 +102,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -122,34 +123,34 @@ linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Deep Warp"
+rotary_potentiometer_4 = 760
 linear_potentiometer_12 = 1023
-rotary_potentiometer_3 = 760
 
 [[preset]]
 name = "Mirror Ice"
-toggle_switch_9 = 1
-rotary_potentiometer_4 = 2
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 2
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Zone Plate"
+rotary_potentiometer_1 = 600
 toggle_switch_8 = 1
 linear_potentiometer_12 = 300
-rotary_potentiometer_1 = 600
 
 [[preset]]
 name = "Spine"
-rotary_potentiometer_5 = 775
-toggle_switch_7 = 0
+rotary_potentiometer_3 = 775
+toggle_switch_9 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Slide"
-rotary_potentiometer_3 = 900
+rotary_potentiometer_4 = 900
 linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Low Sky"
 rotary_potentiometer_2 = 140
+rotary_potentiometer_5 = 6
 rotary_potentiometer_6 = 760
-rotary_potentiometer_4 = 6

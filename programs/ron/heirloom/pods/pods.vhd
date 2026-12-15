@@ -2,8 +2,10 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- 2026-12-15: v0.2.0 uniform Heirloom controls: K1 sets rows and rings, K5 Cells -> K2, S8 Palette -> K5
+--             Palette (10 steps), S8 Shape, K6 Camera, S11 default Osc, 11-bit Osc drift counter
 --
--- Pods v0.1.1 -- Heirloom (video phase), from the clip WIN_20230328_00_11_14 at 0.5 s.
+-- Pods v0.2.0 -- Heirloom (video phase), from the clip WIN_20230328_00_11_14 at 0.5 s.
 --
 -- The picture: a lattice of cyan "eyes" and maroon cells in olive, yellow-green and red rings, cut into pods by
 -- mint gaps.  Rows of cells (a V oscillator, 187.5 lines) cross the rings of a zone plate whose centre sits just
@@ -17,16 +19,20 @@
 --   F    = V(y) + Ax cos(2 pi (kL r^2 + 0.567)) + 0.19 - Dv val(kE r^2) + etch * luma
 --   PAL[(F + 2.75) * 128]: mint | dark brown | maroon | red | olive | yellow-green | dark teal | cyan
 --
---   K1  Rows    the rows' density: x1/2.83 .. x2.83 (512 = the still's 187.5-line period)
---   K2  Rings   the zone-plate rings' density (the cells' spacing): x1/2.83 .. x2.83
+--   K1  Rows    the rows' density AND the zone-plate rings' density (the cells' spacing), one law:
+--               x1/2.83 .. x2.83 both (512 = the still's 187.5-line period and ring rate)
+--   K2  Cells   the ring level: bars only (0) .. the still (512, 0.58) .. ring stripes (1023, 1.98)
 --   K3  Arcs    the gap waveform's rate: x1/4 (one huge corner gap) .. x4 (many nested pod arcs)
 --   K4  Speed   bipolar (+-8 deadband): the rows scroll up (+) or down (-); 700 = the clip's 141.6 px/s
---   K5  Cells   the ring level: bars only (0) .. the still (512, 0.58) .. ring stripes (1023, 1.98)
---   K6  Etch    how far the camera (or the Osc) lifts the field and bends the r^2 ramp: bright areas close the
+--   K5  Palette 10 steps: Photo (the still) / Chevron (the clip at 00_17_52: grey and black with rainbow
+--               fringes) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (the shared Heirloom
+--               steps, keyed on the palette index: ground in the gaps .. accent on the eyes)
+--   K6  Camera  how far the camera (or the Osc) lifts the field and bends the r^2 ramp: bright areas close the
 --               gaps and grow the eyes; the Osc (2x on the level, 32x on the bend) makes the arcs and gaps wander
 --   S7  Quad    Off / On: the zone-plate origin moves to the middle line: mint half-discs at the side middles,
 --               arcs bowing round them, mirrored top and bottom (four-way)
---   S8  Palette Pods (the still) / Chevron (the clip at 00_17_52: grey and black with rainbow fringes)
+--   S8  Shape   Round (the still's rows : rings ratio) / Long: the rings one octave coarser than the rows
+--               (cells twice as long along every row)
 --   S9  Mosaic  Off / On: a 38 px horizontal sample-and-hold (the 00_17_52 clip's blocks)
 --   S10 Fold    Mirror (the still) / Sweep: no fold at the seam, the rings and arcs sweep on across the right
 --   S11 Source  Video / Osc
@@ -120,7 +126,7 @@ architecture pods of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 2048 x 128 / x 96: whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -140,7 +146,6 @@ architecture pods of program_top is
 
     -- knobs: glided (Q3), raw speed, switches
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(540 * 8, 13);
@@ -152,6 +157,13 @@ architecture pods of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_quad, s_pal, s_mos, s_swp, s_src : std_logic := '0';
+    -- K5 Palette (10 steps, 2026-12-15): 0 Photo, 1 Chevron (s_pal), 2..9 the shared steps (s_kpon) through
+    -- C_KPAL, keyed on the palette index; S8 Shape Long (s_long): the rings one octave below K1's rate
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon, s_long : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
 
     -- per-field constants
     signal z_sh1, z_sh2, z_sh3 : signed(2 downto 0) := (others => '0');
@@ -287,6 +299,7 @@ begin
             r_cos_q <= C_PD_COS(to_integer(r_cos_a));
             r_val_q <= C_PD_VAL(to_integer(r_val_a));
             r_pal_q <= C_PD_PAL(to_integer(r_pal_a));
+            kp_q    <= C_KPAL(to_integer(kp_a));
         end if;
     end process p_rom;
 
@@ -340,10 +353,22 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_quad <= registers_in(6)(0);
-                s_pal  <= registers_in(6)(1);
+                s_long <= registers_in(6)(1);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
+                if s_pali = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_mos  <= registers_in(6)(2);
                 s_swp  <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
@@ -367,7 +392,8 @@ begin
             g_wm1 <= s_w - 1;
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
 
-            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel
+            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel; five channels
+            -- (K1 Rows, K2 Cells, K3 Arcs, K6 Camera, P12 Pods)
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -375,10 +401,9 @@ begin
                     when "00" =>
                         case to_integer(z_gc) is
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
-                            when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
+                            when 1      => s_gm <= s_g5; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -395,14 +420,13 @@ begin
                     when others =>
                         case to_integer(z_gc) is
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 1      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -485,10 +509,11 @@ begin
                         z_mt1 <= r_ex_q;
                         -- scroll (last field's step): + speed advances the phase, the rows move UP (the clip)
                         if s_vneg = '1' then c_th0 <= c_th0 - c_dth; else c_th0 <= c_th0 + c_dth; end if;
-                    when 22 =>                        -- rings exponent: 0.75 (k2 - 512)
-                        v_u := resize(s_g2(12 downto 3), 12) + shift_left(resize(s_g2(12 downto 3), 12), 1);
+                    when 22 =>                        -- rings exponent: 0.75 (k1 - 512), K1 sets both; Long: - 1 octave
+                        v_u := resize(s_g1(12 downto 3), 12) + shift_left(resize(s_g1(12 downto 3), 12), 1);
                         v_e := signed(resize(v_u(11 downto 2), 11)) - 384;
-                        r_ex_a <= unsigned(v_e(7 downto 0)); z_sh2 <= v_e(10 downto 8);
+                        r_ex_a <= unsigned(v_e(7 downto 0));
+                        if s_long = '1' then z_sh2 <= v_e(10 downto 8) - 1; else z_sh2 <= v_e(10 downto 8); end if;
                     when 24 => z_mt2 <= r_ex_q;
                     when 26 =>                        -- arcs exponent: k3 - 512
                         v_e := signed(resize(s_g3(12 downto 3), 11)) - 512;
@@ -508,8 +533,9 @@ begin
                             when 0      => c_ky <= resize(f_acc(39 downto 15), 18);
                             when others => c_ky <= resize(f_acc(39 downto 14), 18);
                         end case;
-                    when 76 =>
+                    when 76 =>                        -- kL = KL0 mt >> (15 - sh), sh = -3 (Long) .. 1
                         case to_integer(z_sh2) is
+                            when -3     => c_kl <= resize(f_acc(39 downto 18), 13);
                             when -2     => c_kl <= resize(f_acc(39 downto 17), 13);
                             when -1     => c_kl <= resize(f_acc(39 downto 16), 13);
                             when 0      => c_kl <= resize(f_acc(39 downto 15), 13);
@@ -801,15 +827,29 @@ begin
             end if;
             -- 10: mosaic sample-and-hold (38 virtual px; the lines are held in the beam)
             if s_mos = '0' or ld_sr(9) = '1' then p10_i <= p9_i; end if;
-            -- 11: palette address (bit 9 = Chevron)
+            -- 11: palette address (bit 9 = Chevron); K5 steps 2..9: C_KPAL at step mod 8 & warm & band, keyed on
+            --     the index (band = index >> 4: the ground in the mint gaps .. the accent on the cyan eyes; warm =
+            --     the Pods palette's U >= 512 there, i.e. the brown / maroon / red cells take the warm ramp)
             r_pal_a <= s_pal & p10_i;
-            -- 12: ROM data (r_pal_q)
-            -- 13: fabric copy
+            if p10_i >= C_PD_WLO and p10_i < C_PD_WHI then
+                kp_a <= s_pali(2 downto 0) & '1' & p10_i(8 downto 4);
+            else
+                kp_a <= s_pali(2 downto 0) & '0' & p10_i(8 downto 4);
+            end if;
+            -- 12: ROM data (r_pal_q, kp_q)
+            -- 13: fabric copies
             p13_q <= r_pal_q;
-            -- 14: colours
-            p14_y <= unsigned(p13_q(31 downto 22));
-            p14_u <= unsigned(p13_q(21 downto 12));
-            p14_v <= unsigned(p13_q(11 downto 2));
+            kp_f  <= kp_q;
+            -- 14: colours (the shared step's colour, or the program's own palette)
+            if s_kpon = '1' then
+                p14_y <= unsigned(kp_f(15 downto 10)) & "0000";
+                p14_u <= unsigned(kp_f(9 downto 5)) & "00000";
+                p14_v <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                p14_y <= unsigned(p13_q(31 downto 22));
+                p14_u <= unsigned(p13_q(21 downto 12));
+                p14_v <= unsigned(p13_q(11 downto 2));
+            end if;
             -- 15: compose; black outside the generated avid
             if s_gav_sr(12) = '0' then
                 s_y15 <= C_BKY; s_u15 <= C_BKU; s_v15 <= C_BKV;

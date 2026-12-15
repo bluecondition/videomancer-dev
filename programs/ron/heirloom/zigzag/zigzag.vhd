@@ -3,6 +3,8 @@
 --
 -- Zigzag v0.1.0 -- Heirloom (phase 3), built from the clip still WIN_20230205_00_16_05 at 0.5 s.
 -- 2026-11-15: K6 camera top +25 % (Ron): camera gain c_gain x 1.25 (slot 10 constant 2051 -> 2564, knee 78 -> 98; 10 bits, max 636), texture path widened.
+-- v0.2.0 (2026-12-15): uniform Heirloom controls: S7 Mirror / S8 Fold swapped (two register reads), K5 keeps its
+-- own eight palettes (step 0 relabelled Photo), S11 Source defaults to Osc (TOML).  Nothing else changed.
 --
 -- The still: a bright green ground, two rounded-top red zigzag bands (period 940.5 px, apexes at x 520 and 1460)
 -- and pale blue / white ribbons down every branch, meeting in V's at x 990; a smoky texture (camera / feedback
@@ -21,14 +23,14 @@
 --   K2  Ribbon    the blue window's width, x4 .. x1/4 of the still's
 --   K3  Lines     the red shaper's rate, x0.4 .. x2.5 (more red lines; the table is re-indexed every field)
 --   K4  Speed     bipolar: the colours stream down the zigzag (or up), +-8 deadband
---   K5  Palette   which shaper drives which gun: Still, 5 permutations, Negative, Negative GBR
+--   K5  Palette   which shaper drives which gun: Photo (the still), 5 permutations, Negative, Negative GBR
 --   K6  Camera    how hard the texture (camera, or the Osc sines) bites into the ribbons (0 = clean ribbons;
 --                 25 % = the still's smoke, 50 % = twice it, 100 % = shredded lace); was K5 Smoke
---   S7  Fold      Zigzag (rectified) / Slant (a sawtooth: diagonal bands)
---   S8  Mirror    the ramp folded at the centre line: diamonds
+--   S7  Mirror    the ramp folded at the centre line: diamonds (v0.2.0; was S8)
+--   S8  Fold      Zigzag (rectified) / Slant (a sawtooth: diagonal bands) (v0.2.0; was S7)
 --   S9  Ground    Green / Black (the green shaper only inside the ribbon)
 --   S10 Tone      Neon / Pastel (chroma halved, luma lifted)
---   S11 Source    Video / Osc
+--   S11 Source    Video / Osc (default Osc from v0.2.0)
 --   P12 PITCH     the vertical ramp: vertical stripes (0 %) .. the still (41 %) .. two nested zigzags (100 %)
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, the shared glide, a per-field refill of the red table
@@ -403,8 +405,8 @@ begin
 
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_slant <= registers_in(6)(0);
-                s_mir   <= registers_in(6)(1);
+                s_mir   <= registers_in(6)(0);     -- S7 Mirror (v0.2.0; was S8)
+                s_slant <= registers_in(6)(1);     -- S8 Fold (v0.2.0; was S7)
                 s_blk   <= registers_in(6)(2);
                 s_pas   <= registers_in(6)(3);
                 s_src   <= registers_in(6)(4);

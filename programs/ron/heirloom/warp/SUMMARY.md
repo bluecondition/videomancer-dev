@@ -1,5 +1,48 @@
 # Warp — a perspective stripe plane warped into checkers, moiré and loops
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Applied by the rollout brief's bulk rules
+(no per-program review). Warp already had a palette knob, so it keeps its own eight palettes on K5 (kiln pattern):
+no shared table, no palette stage.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K3 Flow (stripe drift + warp slide, default 640) | **K4 Speed** (same control, renamed) |
+| K4 Palette: Warp / Ember / Ice / Toxic / Candy / Mono / Neon / Rust | **K5 Palette**, the same 8 steps: **Photo** (= Warp) / Ember / Ice / Toxic / Candy / Mono / Neon / Rust, default Photo |
+| K5 Vanish | **K3 Vanish** |
+| K6 Bend (default 100 %) | **K6 Camera** (same control, renamed; default already 1023) |
+| S7 Seam | **S9 Seam** |
+| S9 Mirror | **S7 Mirror** |
+| S11 Source default Video | **default Osc** (TOML) |
+
+K1 Stripes, K2 Horizon, S8 Form, S10 Zigzag and P12 Warp are unchanged.
+- **Nothing displaced**: the draft lost no control (a pure re-slot), so no switch or fold-in decision.
+- **K4 = Speed**: Ron left no notes on warp (K3 Flow was never made a hand-played control), so it is renamed.
+- **K5 decode unchanged**: 0..7 is the label index (program load writes index 0 = Photo), otherwise the top 3 bits
+  of the knob. The default is index 0, so the labelled-default trap needs nothing more.
+- **Osc drift fix: not applicable**: warp has no `s_ot`; its Osc lattice runs on 16-bit phases (`f_to`, `f_tz`).
+- **VHDL**: five register reads moved (Vanish glide `registers_in(4)` → `(2)`, Speed `(2)` → `(3)`, Palette
+  `(3)` → `(4)`, Seam bit 0 → 2, Mirror bit 2 → 0) and the header comment. The pkg is unchanged (hook rerun,
+  identical).
+
+**Presets** (values moved with their controls): Deep Warp K3 760 → **K4 760**; Mirror Ice S9 1 → **S7 1**, K4 2
+(Ice) → **K5 2**; Spine K5 775 → **K3 775**, S7 0 → **S9 0**; Slide K3 900 → **K4 900**; Low Sky K4 6 (Neon) → **K5 6**.
+Photo, Clean Plane and Zone Plate set no moved control. No preset sets S11, so all eight now open in Osc.
+
+**Latency 24, unchanged** (no palette stage). `processing_delay_clks = 24`.
+
+**Cost** (standalone synthesis, v0.6.2 → v0.7.0): LUT 3,668 → 3,676 (+8), CARRY 1,451 → 1,451, DFF 2,589 → 2,589,
+RAM 23 → 23. `emulate_transparency` 0 in both.
+
+**Build** (stock flow, router1, 8 configs, `./build_heirloom.sh warp`; first router1 build of warp): HD Analog 99.97 /
+HD HDMI 96.46 / HD Dual 93.21 / HD Standalone 90.88 MHz, SD Analog 95.90 / SD HDMI 93.31 / SD Dual 87.48 /
+SD Standalone 89.57 MHz; 6,243-6,449 / 7,680 LC (81-84 %); 23 EBR on HD Analog (27 on SD Dual).
+**SD Analog and SD HDMI: seed 1 stalled (killed at 300 s), passed on the stock fallback seed 2**; the other six on
+seed 1. dupin finds two pre-existing sign-extended self-adds (duplicate-input LUTs, the kelp shape) in the line
+engine, the likely cause: the 720p step `e_incp = n_F + (n_F >> 1)` and the Zigzag `v_z = 4 v_tr + v_tr`. Bit-exact
+rewrites are checked (`.heirloom_work/uniformity/rollout/warp_work/selfadd_check.py`) but not applied, since all 8
+configs passed. iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+Output: `out/rev_b/ron/heirloom/warp.vmprog`; v0.6.2 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/warp_v0.6.2.vmprog`.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/warp.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-09, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

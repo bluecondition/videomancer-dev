@@ -1,12 +1,14 @@
 # Tapers - Heirloom (video phase), built 2026-11-04 (v0.1.0) from the clip WIN_20230203_00_19_56 at 6.0 s.
 # A row of candle-flame columns filled with pink / lavender / sky / green mosaic rows, rising through a dark
 # field of blue and maroon dashes shaped by the camera.  See tapers.vhd, tapers.py and SUMMARY.md.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K4 Speed, K5 Palette, S8 Mosaic, S9 Hue Cycle Clip / Fine,
+# S10 Invert, S11 default Osc); latency 24.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.tapers"
 program_name = "Tapers"
-program_version = "0.1.3"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,7 +50,7 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Rise"
+name_label = "Speed"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
@@ -58,13 +60,9 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Hue Cycle"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Amber", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -84,27 +82,27 @@ initial_value_label = "Rise"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Invert"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
-
-[[parameter]]
-parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Neon", "Amber"]
-initial_value_label = "Neon"
-
-[[parameter]]
-parameter_id = "toggle_switch_10"
 name_label = "Mosaic"
 value_labels = ["Clip", "Coarse"]
 initial_value_label = "Clip"
 
 [[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Hue Cycle"
+value_labels = ["Clip", "Fine"]
+initial_value_label = "Clip"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Invert"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -134,14 +132,14 @@ linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Neon Wall"
-rotary_potentiometer_5 = 700
+toggle_switch_9 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Amber Ghosts"
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
 toggle_switch_8 = 1
-toggle_switch_9 = 1
+toggle_switch_10 = 1
 linear_potentiometer_12 = 560
 
 [[preset]]

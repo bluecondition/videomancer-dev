@@ -1,5 +1,54 @@
 # Tapers — candle-flame columns of neon mosaic rows rising through blue and maroon dashes
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the rollout brief's rules): the set's standard (K4 Speed, K5 Palette, K6 Camera at 100 %, S10 Invert, S11 default
+Osc), with the old Hue Cycle knob moved to a switch.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S9 Palette Neon / Amber | **K5 Palette**, 10 steps: Photo (= the old Neon, the clip) / Amber (= the old Amber) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Hue Cycle (knob, default 512) | **S9 Hue Cycle Clip / Fine**: Clip = the old knob at 512 (the clip's 206-line colour cycle), Fine = the old knob at 1023 (73-line rainbow stripes, about 3 mosaic rows per cycle; the background cycle follows at 62 lines). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second like S8 Mosaic. Default Clip |
+| K4 Rise | **K4 Speed** (name only; no Ron note makes it a hand-played control) |
+| S8 Invert | **S10 Invert** (the set's slot; unchanged) |
+| S10 Mosaic Clip / Coarse | **S8 Mosaic** (moved; unchanged) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| K6 Camera, default 1023 | unchanged |
+
+**Why a switch for Hue Cycle.** No pair in `pairs.txt`. The hue period is structure (how many colour rows climb a
+taper), not a colour turn the palette steps can carry, and no other control sweeps it, so it was neither folded nor
+frozen. Fine (the knob's documented top, "fine stripes") was picked over Long (the bottom, 582 lines, about two
+cycles per screen) as the bolder flip: at the clip mosaic it changes colour every row or so (about 3 rows per cycle),
+where Long is a slower version of the clip's gradient (judged from the numbers, not rendered). With S8 Coarse
+(~60-line rows) Fine aliases into a slow reversed gradient, as the old knob did there.
+
+**Osc drift fix: not needed.** Tapers has no `s_ot` counter; its Osc drifts are 16-bit accumulators (`c_ox0`,
+`c_ox20`, `c_oy0`) read through `(15 downto 8)`, whose wrap is the lattice's own 65,536 period, so nothing lurches.
+
+**Presets.** Neon Wall: K5 Hue Cycle 700 -> **S9 Clip** (nearer 512 than 1023; its colour rows go from ~140 to 206
+lines). Amber Ghosts: S9 Amber -> **K5 154** (Amber, step 1's centre), S10 Coarse -> **S8 Coarse**, S8 Invert On ->
+**S10 On**. The rest set none of these and follow the new defaults (Palette Photo, Hue Cycle Clip, Source Osc).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0 / herringbone v0.2.0: `C_KPAL` (512 x 16,
+2 EBR) from the `kpal_snippet` pasted unchanged into `tapers.py`, emitted with `post13` (the shell scales luma 13/16
+after it), read between the compose and the output boxes as stages 16..19 (address, table, fabric copy, select).
+K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends
+excepted; the default label is index 0, so no load-time index rule is needed). Off the generated avid the stage
+gives the off-avid colour the boxes snap back to: the palette black on Photo / Amber (unchanged), true black on the
+shared steps. **Latency 20 -> 24** in every mode (`C_LAT` 24 for the syncs and the generated avid,
+`processing_delay_clks` 24).
+Cost (standalone synthesis against HEAD): LUT 3449 -> 3516 (+67), DFF 2690 -> 2866 (+176), CARRY 1347 -> 1371
+(+24), EBR 9 -> 11. `emulate_transparency` 0.
+Build (stock flow, router1, 8 configs): HD Analog 101.68 / HD HDMI 88.10 / HD Dual 100.00 / HD Standalone 88.46 MHz,
+SD Analog 97.28 / SD HDMI 98.93 / SD Dual 102.22 / SD Standalone 103.18 MHz; 6,362-6,601 LC (83-86 %), 11 EBR on HD
+Analog (15 on SD Dual). Seed 1 except **SD Dual = stock fallback seed 2** (347.8 s: seed 1 killed at 300 s) and
+**SD Standalone = stock fallback seed 3** (636.8 s: seeds 1 and 2 killed; most likely the core's own `sync_out_gen`
+self-add hang). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/tapers.vmprog` (569,098 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/tapers_v0.1.3.vmprog`.
+**HD HDMI hsync:** the v0.1.3 hand-installed HD HDMI placement (router1 s43, below) is gone with the new netlist, so
+the `install.sh tapers router1 43` note no longer applies. One re-route of the shipped seed 1 (byte-identical):
+HSYNC **+0.72 ns**, data <= -1.11: positive but just under the +1.0..+2.3 window (v0.1.3's seed 1, which showed the
+red / blue lines, sat at -0.89). Not swept; watch HD HDMI for the lines on hardware.
+
 **v0.1.1 (2026-11-15): K6 camera pass, built, NOT flashed** (see [K6 camera pass](#k6-camera-pass-2026-11-15-v011)).
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom (video phase), from the clip `WIN_20230203_00_19_56` at
 6.0 s (`photos/vid/WIN_20230203_00_19_56_t6p0.png`). A row of seven candle-flame columns ("tapers") rises from

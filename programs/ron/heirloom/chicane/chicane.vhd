@@ -1,7 +1,11 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Chicane v0.1.0 -- Heirloom photo set 2, program 3, rebuilt from the photo WIN_20221124_23_23_55.
+-- Chicane v0.2.0 -- Heirloom photo set 2, program 3, rebuilt from the photo WIN_20221124_23_23_55.
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K4 Motion (was K5), K5 Palette (10 steps: Photo = the old S10
+--   CMYK, Mono = the old S10 Mono, then eight shared palettes through C_KPAL), S10 Rings Photo / Wide (was the K4
+--   knob: Photo = the old 512, Wide = 800, through the same glide and LFO), S11 Source defaults to Osc (TOML),
+--   the Osc drift counter 11 bits (no lurch every 256 fields).  Latency 20 -> 24.
 --
 -- The photo: white, grey, black, cyan, magenta and yellow bands; wide diagonals crossed by thin-banded
 -- ribbons that run in a stepped track and fall over curved edges, nested crescents at the lower left and a
@@ -20,23 +24,26 @@
 --   K1  Bands   diagonal band density 0.25x .. 4x (pivot at the disc's edge, so the disc keeps its colour)
 --   K2  Tilt    diagonal angle, bipolar +-8 deadband: band slope -0.7 .. 0.3 (photo) .. 1.3 lines per px
 --   K3  Steps   track step height, square law: 0 straight ribbons .. the photo .. 4x zigzag
---   K4  Rings   ring system radius 0.31x .. 3.3x about (330, 781): falls, crescents, lens size
---   K5  Motion  depth of the LFO bank (palette phase, band slide, track run, steps, cliff, radius,
+--   K4  Motion  depth of the LFO bank (palette phase, band slide, track run, steps, cliff, radius,
 --               ring wander, lens drift)
+--   K5  Palette Photo (CMYK) / Mono (eight greys) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold
+--               (C_KPAL: the finished Photo picture recoloured by tone and warm / cool)
 --   K6  Camera  (square law) the camera luma as a fourth term: posterized contours woven through the bands
 --   S7  Track   Chicane / Wave (a symmetric zigzag at twice the frequency, no mean descent)
 --   S8  Arcs    Round / Diamond (16 |w| for w^2 / 32 in the falls and crescents: straight chevrons that lean
 --               more than the arcs near the centre row and less far from it, nested chevron crescents;
 --               8 |w| in the lens: a diamond)
 --   S9  Stairs  Cycle / Bounce (the staircase folds 0..7..0)
---   S10 Inks    CMYK / Mono (eight greys)
---   S11 Source  Video / Osc
+--   S10 Rings   ring system radius about (330, 781): falls, crescents, lens size.  Photo (the old K4 at 512,
+--               1x) / Wide (800, 1.94x: the right-hand fall leaves the frame, the checker arc and the
+--               crescents move right, the lens doubles)
+--   S11 Source  Video / Osc (default Osc)
 --   P12 Cliff   ribbon tent height h: 2 (one stripe) .. 6 (the photo) .. 25 (three cycles), each 1/256 level
 --               under the whole level so a tent peak is never a 1-px ridge line at the defaults
 --
 -- Engine: vblank-zone sequencer on one serial multiplier (shared glide, LFO bank, field constants), a
 -- per-line serial multiplier (the next line's ring / lens / diagonal terms), per-pixel accumulators (no
--- per-pixel multiply), an 18-stage pixel path.  Virtual 1080-line coordinates (SD shows the centre 4:3).
+-- per-pixel multiply), a 22-stage pixel path (the K5 palette stage at 11..14).  Virtual 1080-line coordinates (SD shows the centre 4:3).
 -- Colour: 512-entry palette ROM (photo / mono x cycle / bounce x 128 eighths).  Output conditioning: chroma
 -- [1 2 2 2 2 2 2 2 1]/16 (8-sample delay in block RAM, per-line resync), luma [1 2 1]/4 and x 13/16,
 -- blanking gate.  Colours in the hardware convention (u = Cr).
@@ -54,13 +61,13 @@ use work.all;
 
 architecture chicane of program_top is
     -- IO-align pad: 3 register stages after the program's own output so the
-    -- data_in -> data_out latency (17 + 3 = 20 clocks) is a multiple of 4,
+    -- data_in -> data_out latency (21 + 3 = 24 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 20;
+    constant C_PROCESSING_DELAY_CLKS : natural := 24;
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
-    constant C_LAT : integer := 17;   -- = processing_delay_clks
+    constant C_LAT : integer := 21;   -- the program's own latency (v0.2.0: + 4 for the K5 palette stage)
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -176,7 +183,7 @@ architecture chicane of program_top is
     -- source side: oscillator lattice and the camera filter
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits (v0.2.0): 2048 x 128 / x 96 = whole periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -223,6 +230,16 @@ architecture chicane of program_top is
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
     signal s_wave, s_dia, s_bnc, s_mono, s_src : std_logic := '0';
+    signal s_wide : std_logic := '0';                             -- S10 Rings: Photo (512) / Wide (800) into the K4 glide
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo (CMYK), 1 Mono (s_mono), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- the serial multiplier (right-shifting accumulator), shared by the field sequencer (vblank zone) and the
     -- per-line engine (active lines), and the sequencer's scratch
@@ -381,13 +398,13 @@ begin
         end if;
     end process p_lb;
 
-    -- chroma box-filter delay: written every clock with the stage-11 U / V at rc + 6, read at rc, RAM
-    -- register, fabric register = the value of 8 clocks before (never the write address)
+    -- chroma box-filter delay: written every clock with the K5 palette stage's U / V at rc + 6, read at rc,
+    -- RAM register, fabric register = the value of 8 clocks before (never the write address)
     p_cring : process(clk)
     begin
         if rising_edge(clk) then
-            cru(to_integer(rc + 6)) <= "000000" & std_logic_vector(s_u10);
-            crv(to_integer(rc + 6)) <= "000000" & std_logic_vector(s_v10);
+            cru(to_integer(rc + 6)) <= "000000" & std_logic_vector(kp_uo);
+            crv(to_integer(rc + 6)) <= "000000" & std_logic_vector(kp_vo);
             r_cru <= cru(to_integer(rc));
             r_crv <= crv(to_integer(rc));
             s_csu8 <= unsigned(r_cru(9 downto 0));
@@ -473,13 +490,25 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_wave <= registers_in(6)(0);
                 s_dia  <= registers_in(6)(1);
                 s_bnc  <= registers_in(6)(2);
-                s_mono <= registers_in(6)(3);
+                s_wide <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
+                if s_pali = 1 then s_mono <= '1'; else s_mono <= '0'; end if;
+                if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 if s_xsr = 4 then s_oxs <= to_unsigned(204, 9); s_sd <= '1';
                 elsif s_xsr = 3 then s_oxs <= to_unsigned(153, 9); s_sd <= '0';
@@ -504,8 +533,10 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
-                            when 4      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 3      =>                                  -- S10 Rings: Photo 512 / Wide 800
+                                s_gm <= s_g4;
+                                if s_wide = '1' then s_gr <= to_unsigned(800, 10); else s_gr <= to_unsigned(512, 10); end if;
+                            when 4      => s_gm <= s_g5; s_gr <= unsigned(registers_in(3));   -- K4 Motion
                             when 5      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
@@ -1165,9 +1196,51 @@ begin
                 s_u10 <= unsigned(p9_pal(19 downto 10));
                 s_v10 <= unsigned(p9_pal(29 downto 20));
             end if;
-            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(8);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished Photo picture from C_KPAL (step & warm & tone band); Photo and
+    -- Mono pass it through.  Four clocks in every mode (stages 11..14); black
+    -- off the generated avid, so the chroma box still snaps back in every
+    -- blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 11: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y10 > 64 then v_d := s_y10 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u10(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u10(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y10; kp_u1 <= s_u10; kp_v1 <= s_v10;
+            -- 12: table read (p_kprom); 13: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 14: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(12) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(12);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: chroma [1 2 2 2 2 2 2 2 1]/16 (two adjacent 8-sums),
@@ -1184,18 +1257,18 @@ begin
             if s_bxh = "00000000" then
                 s_boxu <= to_unsigned(4096, 14); s_boxv <= to_unsigned(4096, 14);
             else
-                s_boxu <= s_boxu + s_u10 - s_csu8;
-                s_boxv <= s_boxv + s_v10 - s_csv8;
+                s_boxu <= s_boxu + kp_uo - s_csu8;
+                s_boxv <= s_boxv + kp_vo - s_csv8;
             end if;
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
-            v_sc := resize(s_boxu, 15) + s_boxud; s_u16 <= v_sc(13 downto 4);   -- centre = stage 16
+            v_sc := resize(s_boxu, 15) + s_boxud; s_u16 <= v_sc(13 downto 4);   -- centre = stage 20
             v_sc := resize(s_boxv, 15) + s_boxvd; s_v16 <= v_sc(13 downto 4);
-            s_y11 <= s_y10; s_y12 <= s_y11; s_y13 <= s_y12; s_y14 <= s_y13; s_y15 <= s_y14; s_y16x <= s_y15;
+            s_y11 <= kp_yo; s_y12 <= s_y11; s_y13 <= s_y12; s_y14 <= s_y13; s_y15 <= s_y14; s_y16x <= s_y15;
             v_sy := resize(s_y14, 12) + shift_left(resize(s_y15, 12), 1) + resize(s_y16x, 12);
-            s_yf <= v_sy(11 downto 2);                                            -- centre = stage 16
-            -- 17: luma toward black (x 13/16); blanking gate (the stage-16 pixel's avid)
+            s_yf <= v_sy(11 downto 2);                                            -- centre = stage 20
+            -- 21: luma toward black (x 13/16); blanking gate (the stage-20 pixel's avid)
             if s_yf > 64 then v_dl := s_yf - 64; else v_dl := (others => '0'); end if;
-            if s_gav_sr(15) = '1' then
+            if s_gav_sr(19) = '1' then
                 s_yo <= s_yf - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 s_uo <= s_u16; s_vo <= s_v16;
             else
@@ -1213,7 +1286,7 @@ begin
     s_io_align_in.avid    <= s_gav_sr(C_LAT - 1);
 
     -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (17 -> 20).
+    -- latency changes (21 -> 24).
     p_io_align_pad : process(clk)
     begin
         if rising_edge(clk) then

@@ -1,5 +1,42 @@
 # Chicane — ink-coloured diagonal bands crossed by stepped ribbons that fall over curved edges, crescents and a yellow disc
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the BRIEF's rules decide). The set's standard (K4 motion, K5 Palette, K6 Camera at 100 %, S11 default Osc), with the
+old Rings knob moved to the freed S10.
+| Was (v0.1.1) | Now (v0.2.0) |
+|---|---|
+| S10 Inks CMYK / Mono | **K5 Palette**, 10 steps: Photo (= the old CMYK) / Mono (= the old Mono, eight greys) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Motion (LFO depth, default 358) | **K4 Motion** (moved, same law and default). Kept the name, not "Speed": it is the depth of the eight fixed-period LFOs (0 = still), not a rate, and the draft keeps it |
+| K4 Rings (knob, default 512) | **S10 Rings Photo / Wide**: Photo = the old knob at 512 (1x, the default picture unchanged), Wide = the old knob at 800 (1.94x, the value the Wide Bends preset used): the right-hand fall leaves the frame so the upper ribbon steps out to the right edge, the checker arc moves to x ~1140, the crescents reach x ~860 and the lens doubles. The value goes through the knob's own glide (slot 3, `s_g4`) and the ring-radius LFO still rides on it at both settings; default Photo. Not a pair (pairs.txt has no chicane line) and not a fold (no other control sweeps the radius), so the BRIEF's two-way switch |
+| K6 Camera, default 1023 | unchanged |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+**Presets.** Night Ink: S10 Inks Mono -> **K5 154** (Mono, step 1's centre). Diamond Run: K4 Rings 700 -> **S10
+Wide** (nearer 800 than 512). Wide Bends: K4 Rings 800 -> **S10 Wide** (exact). No preset set K5 Motion, so none
+moves to K4. All six follow the new defaults otherwise (Palette Photo, Rings Photo, Source Osc: no preset set S11).
+
+**The shared palette steps (2..9)** are the yolk v0.4.0 block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+pasted unchanged into `chicane.py`, emitted with `post13` (luma 13/16 comes after it), read between the compose
+(stage 10) and the output conditioning as stages 11..14 (address, table, fabric copy, select). They recolour the
+finished Photo (CMYK) picture by tone and warm / cool (yellow and light grey, nearly the same luma, stay apart by
+warm / cool). The program's own palette ROM is addressed by a scalar index, but 8 more palettes there would cost
+far more than 2 EBR, so the shared steps use the standard block. K5 is decoded as in yolk (`s_k5p` = knob x 10,
+step = bits 13..10, eighth-step hysteresis, both ends excepted; the default label is index 0, so no load-time index
+rule). Black off the generated avid; the chroma box's snap-back history now follows the stage-14 avid.
+**Latency 20 -> 24** in every mode (`C_LAT` 17 -> 21 for the syncs and the generated avid, the 3 IO-align pad stages
+kept, `processing_delay_clks` 24).
+Cost (standalone synthesis against HEAD): LUT 3825 -> 3887 (+62), DFF 2724 -> 2901 (+177), CARRY 1427 -> 1453
+(+26), EBR 9 -> 11. `emulate_transparency` 0.
+Build (stock flow, router1, 8 configs): HD Analog 85.94 / HD HDMI 89.59 / HD Dual 82.58 / HD Standalone 89.96 MHz,
+SD Analog 85.44 / SD HDMI 92.58 / SD Dual 80.06 / SD Standalone 86.29 MHz; 6,724-6,927 LC (88-90 %), 11 EBR on
+HD Analog (15 on SD Dual). SD Standalone took 358 s: seed 1 was killed at 300 s and the stock fallback seed 2
+routed it (the core's own `sync_out_gen` self-add, CLAUDE.md); every other config on seed 1. iceunpack OK x8;
+`program_config.bin` identical to a fresh converter run. The v0.1.0 skew-screened HD placements (seeds 10 / 14,
+installed by hand) are gone with the stock rebuild, as they already were in v0.1.1. vmprog
+`out/rev_b/ron/heirloom/chicane.vmprog` (592,273 bytes); v0.1.1 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/chicane_v0.1.1.vmprog`.
+
 **v0.1.0 (Heirloom photo set 2, program 3, 2026-12-04): built, timing-closed, NOT flashed.** Redraws
 photos/WIN_20221124_23_23_55_Pro.jpg (1920 x 1080, the whole canvas). Presets are hand-written placeholders.
 Design: programs/ron/heirloom/PLAN2.md, section 8. Working files: .heirloom_work/rb_chicane/ (notes.md).

@@ -1,5 +1,49 @@
 # Pods — cyan eyes and maroon cells on corner zone-plate rings, cut into pods by mint arcs, rows rising
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| K1 Rows (rows' density), K2 Rings (rings' density), both x1/2.83 .. x2.83 | **K1 Rows sets both** (the pair from `pairs.txt`: same exponential law, 0.75 (k1 - 512) Q8 octaves, on the row step and on the zone-plate rate kL) |
+| K5 Cells (ring level) | **K2 Cells** (same law, same glide, default 512) |
+| S8 Palette Pods / Chevron | **K5 Palette**, 10 steps: Photo (= Pods) / Chevron / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| (S8 freed) | **S8 Shape Round / Long**: Long = the rings one octave below K1's rate (cells twice as long along every row; x1/5.66 .. x1.41 over K1), so the rows : rings ratio the shared knob gave up is one flip away. An octave down, not up: up would put K1's top at x5.66 rings, past the SD blur noted under Resolutions |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K3, K4 Speed (already Speed; no Ron notes make it hand-played), S7, S9, S10 and P12 are unchanged. The glide set
+lost its K2 Rings channel (five channels: K1, K2 Cells, K3, K6, P12; same 1/8 ease).
+
+- **Palette steps 2..9 are keyed on the palette index, not on luma** (the staircase / coral route). A yolk-block
+  recolour of the finished picture would merge the pods: the mint gaps (Y 940 pre-scale), the yellow-green rings
+  (865) and the cyan eyes (798) all sit in tone bands 28-31 on the cool side, so gaps, rings and eyes would take
+  the same accent. Keyed on the 9-bit index F (stage 11, read beside the palette ROM, selected at stage 14):
+  - **band** = index >> 4: the ground in the mint gaps, the accent from index 432 (yellow-green, teal, cyan);
+  - **warm** = the Pods palette's U >= 512 at that index, one interval [36, 313) emitted by `pods.py`
+    (`C_PD_WLO` / `C_PD_WHI`): the dark-brown, maroon and red cells take the warm ramp (ground -> A), olive and up
+    the cool one (B -> accent). E.g. Vega: navy gaps, magenta cells, blue olive bands, yellow eyes.
+  - Same 512 x 16 `C_KPAL` from the shared snippet (pasted unchanged into `pods.py`, `post13 = True`: the shell's
+    13/16 comes after); the generated table is identical to yolk's. Mosaic holds the index, so it works on every
+    step. Black off the generated avid as before (stage 15).
+- **K5 decode** as yolk: `s_k5p` = K5 x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. Default index 0 (Photo), so no load-time special case.
+- **Presets** (K5 set explicitly on all eight):
+  - Chevron Stack: S8 Chevron -> **K5 154**; its K2 Rings 300 dropped (yolk's rule: the shared knob keeps the
+    preset's K1 380, so its rings are 0.23 octave finer than before). S8 now Round.
+  - Sweep: its K2 Rings 650 dropped (rings now at K1's default 512, 0.4 octave coarser than before); K2 is Cells.
+  - Ring Stripes: K5 Cells 1023 -> **K2 1023**.
+  - The rest: K5 = 0. Only Osc Bloom sets S11 (Osc); every other preset now loads on Osc too.
+- **Latency** 20 -> 20 (unchanged; `processing_delay_clks` 20): the shared table is read in parallel with the
+  palette ROM.
+- **Cost** (standalone synthesis vs v0.1.2): LUT 3,368 -> 3,357, DFF 2,807 -> 2,830, CARRY 1,172 -> 1,189, RAM
+  19 -> 21; `emulate_transparency` 1 -> 1 (the line buffer, as before; the table adds none).
+- **Build** (stock flow, router1, 8 configs, all seed 1): HD Analog 98.24 / HD HDMI 100.39 / HD Dual 95.68 /
+  HD Standalone 94.63 MHz, SD Analog 101.78 / SD HDMI 96.67 / SD Dual 100.24 / SD Standalone 92.77 MHz;
+  6,111-6,339 LC (80-83 %), 21 EBR on HD Analog (25 on SD Dual). iceunpack OK x8; `program_config.bin` matches a
+  fresh converter run. Output `out/rev_b/ron/heirloom/pods.vmprog`; previous v0.1.2 in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/pods_v0.1.2.vmprog`.
+
 **v0.1.1 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20230328_00_11_14` at 0.5 s
 (`photos/vid/WIN_20230328_00_11_14_t0p5.png`). A lattice of cyan "eyes" (cyan core, dark-teal ring, yellow-green band)
 and maroon cells (dark-brown core, red ring) in olive, mirrored about a seam just right of centre. The cells are small

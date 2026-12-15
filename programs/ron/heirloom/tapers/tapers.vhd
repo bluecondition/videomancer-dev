@@ -1,7 +1,11 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Tapers v0.1.0 -- Heirloom (video phase), from the clip WIN_20230203_00_19_56 at 6.0 s.
+-- Tapers v0.2.0 -- Heirloom (video phase), from the clip WIN_20230203_00_19_56 at 6.0 s.
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K4 named Speed, K5 Palette (10 steps: Photo = the old S9 Neon,
+--   Amber = the old S9 Amber, then eight shared palettes through C_KPAL), S8 Mosaic (was S10), S9 Hue Cycle Clip /
+--   Fine (was the K5 knob: Clip = the old 512, Fine = the old 1023, through the same glide), S10 Invert (was S8),
+--   S11 Source defaults to Osc (TOML).  Latency 20 -> 24.
 --
 -- The clip: a row of candle-flame columns ("tapers") rising from the bottom, filled with horizontal
 -- mosaic rows of hot pink / lavender / sky / teal / green, on a dark background of blue, maroon, black
@@ -21,25 +25,28 @@
 --   K1  Tapers    count across the screen (2.3 .. 19; 6.63 = the clip)
 --   K2  Bowl      how much the outer tapers are shortened (0 = all equal .. 3x the clip)
 --   K3  Steps     the 7-per-frame sawtooth: 0 = smooth bells .. 358 = the clip .. 1023 = deep stair steps
---   K4  Rise      bipolar (deadband): the tips rise (right) or sink (left); the colour rows follow
---   K5  Hue cycle the interior colour cycle: long sweeps (0) .. 206 lines (512) .. fine stripes (1023)
+--   K4  Speed     bipolar (deadband): the tips rise (right) or sink (left); the colour rows follow
+--   K5  Palette   Photo (Neon: pink / green, the clip) / Amber (amber / cyan) / Vega / Ultra / Moss / Mint /
+--                 Terra / Ember / Ocean / Gold (C_KPAL: the finished picture recoloured by tone and warm / cool)
 --   K6  Camera    camera strength: the luma (or Osc) gain before the 8-level posteriser, 0 = none
 --                 (the black-input picture), 25 % = the v0.1.0 gain, 50 % = 1.5x (default), 100 % = 2x
 --   S7  Flip      tapers hang from the top and the motion mirrors
---   S8  Invert    swap the palettes: dark tapers on the striped field
---   S9  Palette   Neon (pink / green, the clip) / Amber (amber / cyan)
---   S10 Mosaic    block size: Clip (44 x 22 virtual px) / Coarse (C_MOS_BIG, ~119 x 60), glided
+--   S8  Mosaic    block size: Clip (44 x 22 virtual px) / Coarse (C_MOS_BIG, ~119 x 60), glided
+--   S9  Hue Cycle the interior colour cycle: Clip (the old K5 at 512, 206 lines) / Fine (the old K5 at 1023,
+--                 73-line stripes), glided; the background cycle follows at its 174/206 ratio
+--   S10 Invert    swap the palettes: dark tapers on the striped field
 --
 -- K6 camera pass 2026-11-15 (v0.1.1): K6 = Camera (new); the old K6 Mosaic knob moved to S10 as a
 -- two-position block size; S10's old Rows switch (Mosaic / Smooth, the weakest control) is fixed at Mosaic.
---   S11 Source    Video / Osc
+--   S11 Source    Video / Osc (default Osc)
 --   P12 HEIGHT    the threshold: 0 % = a row of small flames at the apex, 500 = the clip, 100 % = a
 --                 solid striped wall with dark notches
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide), a per-line engine (phase
 -- accumulators for the threshold sine, the band sawtooth, the hue wave and the background cycle; the
 -- sawtooth level on its own serial multiplier; the sine read from the shared ROM in hblank), per-pixel
--- accumulators for the carrier phase, the bowl and the mosaic columns, a 21-stage pixel path.  Virtual
+-- accumulators for the carrier phase, the bowl and the mosaic columns, a 25-stage pixel path (the K5
+-- palette stage at 16..19).  Virtual
 -- 1080-line coordinates (SD shows the centre 4:3).  Generated avid; output conditioning (Y, U and V
 -- through two [1 2 2 2 2 2 2 2 1]/16 boxes, luma 13/16) before the blanking gate.  Colours in the
 -- hardware convention (u = Cr, v = Cb).
@@ -56,10 +63,13 @@ use work.tapers_pkg.all;
 use work.all;
 
 architecture tapers of program_top is
-    constant C_LAT : integer := 20;   -- = processing_delay_clks
-    -- K6 camera pass: S10 picks the glided mosaic setting (the old K6 scale: 512 = 44 x 22, the clip)
+    constant C_LAT : integer := 24;   -- = processing_delay_clks (v0.2.0: + 4 for the K5 palette stage)
+    -- K6 camera pass: S10 (S8 since v0.2.0) picks the glided mosaic setting (the old K6 scale: 512 = 44 x 22, the clip)
     constant C_MOS_CLIP : unsigned(9 downto 0) := to_unsigned(512, 10);
     constant C_MOS_BIG  : unsigned(9 downto 0) := to_unsigned(840, 10);
+    -- v0.2.0: S9 Hue Cycle picks the glided hue-cycle setting (the old K5 scale: 512 = 206 lines, the clip)
+    constant C_HUE_CLIP : unsigned(9 downto 0) := to_unsigned(512, 10);
+    constant C_HUE_FINE : unsigned(9 downto 0) := to_unsigned(1023, 10);
 
     -- fitted constants (phases: 2^24 per cycle)
     constant C_PH_ANCH : integer := 2516582;   -- carrier phase at virtual x = 960: 0.15 cycles (peaks at 48 + 289.5 k)
@@ -148,7 +158,17 @@ architecture tapers of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_flip, s_inv, s_pal, s_cont, s_src : std_logic := '0';
-    signal s_mbig : std_logic := '0';                                   -- S10: coarse mosaic
+    signal s_mbig : std_logic := '0';                                   -- S8: coarse mosaic
+    signal s_hfine : std_logic := '0';                                  -- S9 Hue Cycle: Clip (512) / Fine (1023)
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo (Neon), 1 Amber (s_pal), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_gk   : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);  -- K6 camera, glided (Q3)
     signal c_cg   : unsigned(7 downto 0) := to_unsigned(96, 8);         -- camera gain, Q6 (64 = v0.1.0)
 
@@ -344,14 +364,26 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_flip <= registers_in(6)(0);
-                s_inv  <= registers_in(6)(1);
-                s_pal  <= registers_in(6)(2);
+                s_mbig <= registers_in(6)(1);      -- S8 Mosaic: Clip / Coarse (v0.2.0; was S10)
+                s_hfine <= registers_in(6)(2);     -- S9 Hue Cycle: Clip / Fine (v0.2.0; was the K5 knob)
+                s_inv  <= registers_in(6)(3);      -- S10 Invert (v0.2.0; was S8)
                 s_cont <= '0';                     -- K6 camera pass: Rows fixed at Mosaic
-                s_mbig <= registers_in(6)(3);      -- S10 Mosaic: Clip / Coarse
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
+                if s_pali = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 s_xs16 <= s_xsr & "0000";
                 -- the beam starts 8 px in (the two output boxes' group delay), as in lozenge
@@ -374,7 +406,9 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 3      =>                                  -- S9 Hue Cycle: Clip 512 / Fine 1023
+                                s_gm <= s_g5;
+                                if s_hfine = '1' then s_gr <= C_HUE_FINE; else s_gr <= C_HUE_CLIP; end if;
                             when 4      =>
                                 s_gm <= s_g6;
                                 if s_mbig = '1' then s_gr <= C_MOS_BIG; else s_gr <= C_MOS_CLIP; end if;
@@ -458,8 +492,13 @@ begin
             if s_zone = '1' then
                 case to_integer(s_zc) is
                     when 21 =>
+                        -- off-avid colour: the palette black (Photo / Amber); black on the shared steps
                         if s_pal = '1' then v_k := C_TP_POUT(32); else v_k := C_TP_POUT(0); end if;
-                        c_ky <= unsigned(v_k(31 downto 22)); c_ku <= unsigned(v_k(21 downto 12)); c_kv <= unsigned(v_k(11 downto 2));
+                        if s_kpon = '1' then
+                            c_ky <= to_unsigned(64, 10); c_ku <= to_unsigned(512, 10); c_kv <= to_unsigned(512, 10);
+                        else
+                            c_ky <= unsigned(v_k(31 downto 22)); c_ku <= unsigned(v_k(21 downto 12)); c_kv <= unsigned(v_k(11 downto 2));
+                        end if;
                     -- tapers: e = 0.75 (k1 - 512), +-1.5 octaves
                     when 28 =>
                         v_e := signed(resize(s_g1(12 downto 3), 11)) - 512;
@@ -478,7 +517,7 @@ begin
                     when 130 => c_d0  <= signed(resize(f_acc(23 downto 0), 24)) - 524288;
                     when 154 => z_a   <= f_acc(17 downto 0);
                     when 178 => c_drift <= f_acc(28 downto 10);
-                    -- hue cycle: e = 0.75 (512 - k5)
+                    -- hue cycle: e = 0.75 (k5 - 512) (v0.2.0: S9 Clip 512 / Fine 1023 through the K5 glide)
                     when 180 =>
                         v_e := signed(resize(s_g5(12 downto 3), 11)) - 512;
                         v_e := v_e - shift_right(v_e, 2);
@@ -837,9 +876,51 @@ begin
             else
                 s_y15 <= s_y13; s_u15 <= s_u13; s_v15 <= s_v13;
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(12);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Amber
+    -- pass it through.  Four clocks in every mode (stages 16..19); the off-avid
+    -- colour off the generated avid (the palette black on Photo / Amber, black
+    -- on the shared steps), the same value the boxes snap back to.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 16: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y15 > 64 then v_d := s_y15 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u15(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u15(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y15; kp_u1 <= s_u15; kp_v1 <= s_v15;
+            -- 17: table read (p_kprom); 18: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 19: the step's colour or the picture; the off-avid colour off the generated avid
+            if s_gav_sr(16) = '0' then
+                kp_yo <= c_ky; kp_uo <= c_ku; kp_vo <= c_kv;
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(16);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: Y, U and V through two [1 2 2 2 2 2 2 2 1]/16 boxes
@@ -852,24 +933,25 @@ begin
         variable v_dl : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            s_cay(0) <= s_y15; s_cau(0) <= s_u15; s_cav(0) <= s_v15;
+            -- box A input: the K5 palette stage (v0.2.0)
+            s_cay(0) <= kp_yo; s_cau(0) <= kp_uo; s_cav(0) <= kp_vo;
             for i in 1 to 7 loop s_cay(i) <= s_cay(i - 1); s_cau(i) <= s_cau(i - 1); s_cav(i) <= s_cav(i - 1); end loop;
             if s_bah = "00000000" then
                 s_bay <= c_ky & "000"; s_bau <= c_ku & "000"; s_bav <= c_kv & "000";
             else
-                s_bay <= s_bay + s_y15 - s_cay(7);
-                s_bau <= s_bau + s_u15 - s_cau(7);
-                s_bav <= s_bav + s_v15 - s_cav(7);
+                s_bay <= s_bay + kp_yo - s_cay(7);
+                s_bau <= s_bau + kp_uo - s_cau(7);
+                s_bav <= s_bav + kp_vo - s_cav(7);
             end if;
             s_bayd <= s_bay; s_baud <= s_bau; s_bavd <= s_bav;
-            if s_gav_sr(14) = '1' then
+            if s_gav_sr(18) = '1' then
                 v_sc := resize(s_bay, 14) + s_bayd; s_y17 <= v_sc(13 downto 4);
                 v_sc := resize(s_bau, 14) + s_baud; s_u17 <= v_sc(13 downto 4);
                 v_sc := resize(s_bav, 14) + s_bavd; s_v17 <= v_sc(13 downto 4);
             else
                 s_y17 <= c_ky; s_u17 <= c_ku; s_v17 <= c_kv;
             end if;
-            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(14);
+            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(18);
             s_cby(0) <= s_y17; s_cbu(0) <= s_u17; s_cbv(0) <= s_v17;
             for i in 1 to 7 loop s_cby(i) <= s_cby(i - 1); s_cbu(i) <= s_cbu(i - 1); s_cbv(i) <= s_cbv(i - 1); end loop;
             if s_bbh = "00000000" then
@@ -883,11 +965,11 @@ begin
             v_sc := resize(s_bby, 14) + s_bbyd; s_y19 <= v_sc(13 downto 4);
             v_sc := resize(s_bbu, 14) + s_bbud; s_u19 <= v_sc(13 downto 4);
             v_sc := resize(s_bbv, 14) + s_bbvd; s_v19 <= v_sc(13 downto 4);
-            -- 20: luma 13/16
+            -- 24: luma 13/16
             if s_y19 > 64 then v_dl := s_y19 - 64; else v_dl := (others => '0'); end if;
             s_y20 <= s_y19 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u20 <= s_u19; s_v20 <= s_v19;
-            -- 21: blanking gate
+            -- 25: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y21 <= s_y20; s_u21 <= s_u20; s_v21 <= s_v20;
             else

@@ -1,7 +1,9 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Warp v0.6.0 (phase-2 diag) -- Heirloom #48, rebuilt from the photo WIN_20230909_23_29_18.
+-- Warp v0.7.0 (2026-12-15: uniform Heirloom controls: K3 Vanish, K4 Speed (was K3 Flow), K5 Palette (was K4),
+-- K6 Camera (was Bend), S7 Mirror <-> S9 Seam; was v0.6.2 phase 2 final) -- Heirloom #48, rebuilt from the photo
+-- WIN_20230909_23_29_18.
 -- 2026-11-15: K6 camera top +25 % (Ron)
 --
 -- The photo: fine orange / lavender / green stripes on a plane receding to a horizon seam at
@@ -20,14 +22,14 @@
 --
 --   K1  Stripes  carrier density x0.25 .. x4, one octave per quarter turn (centre = the photo)
 --   K2  Horizon  the seam / horizon row, +-512 lines (centre = the photo, y 695)
---   K3  Flow     stripe drift, bipolar, still at the centre +-8 (square law); past the photo's speed
---                the warp field also slides sideways (ping-pong over the map)
---   K4  Bend     how far the camera luma (or the Osc) bends the stripe phase, to +-4 cycles
---   K5  Vanish   the plane's vanishing point x: far left .. the photo (x -94) .. far right
---   K6  Palette  Warp (the photo) / Ember / Ice / Toxic / Candy / Mono / Neon / Rust
---   S7  Seam     On: the photo's horizon seam (two laws) / Off: one through-zero law
+--   K3  Vanish   the plane's vanishing point x: far left .. the photo (x -94) .. far right  [was K5, v0.7.0]
+--   K4  Speed    stripe drift, bipolar, still at the centre +-8 (square law); past the photo's speed
+--                the warp field also slides sideways (ping-pong over the map)  [was K3 Flow, v0.7.0]
+--   K5  Palette  Photo (= Warp) / Ember / Ice / Toxic / Candy / Mono / Neon / Rust  [was K4, v0.7.0]
+--   K6  Camera   how far the camera luma (or the Osc) bends the stripe phase, to +-4 cycles  [was Bend]
+--   S7  Mirror   the right half mirrors the left  [was S9, v0.7.0]
 --   S8  Form     Plane (the photo's product field) / Rings (a zone plate: x^2 + y^2)
---   S9  Mirror   the right half mirrors the left
+--   S9  Seam     On: the photo's horizon seam (two laws) / Off: one through-zero law  [was S7, v0.7.0]
 --   S10 Zigzag   a rolling per-line zig-zag on the stripe phase (24-line period, +-0.3 cycle)
 --   S11 Source   Video / Osc
 --   P12 WARP     0 = the clean perspective plane; the warp grows out from the horizon; 50 % = the
@@ -340,15 +342,16 @@ begin
                 if v_d > 31 or v_d < -32 then g_k1 <= unsigned(signed(g_k1) + resize(shift_right(v_d, 3), 13)); end if;
                 v_d := signed(shift_left(resize(unsigned(registers_in(1)), 14), 3)) - signed(resize(g_k2, 14));
                 if v_d > 31 or v_d < -32 then g_k2 <= unsigned(signed(g_k2) + resize(shift_right(v_d, 3), 13)); end if;
-                v_d := signed(shift_left(resize(unsigned(registers_in(4)), 14), 3)) - signed(resize(g_k5, 14));
+                -- g_k5 = the Vanish glide (K3 since v0.7.0, was K5)
+                v_d := signed(shift_left(resize(unsigned(registers_in(2)), 14), 3)) - signed(resize(g_k5, 14));
                 if v_d > 31 or v_d < -32 then g_k5 <= unsigned(signed(g_k5) + resize(shift_right(v_d, 3), 13)); end if;
-                -- K3 Flow: bipolar, deadband 8
-                v_x := signed(resize(unsigned(registers_in(2)), 11)) - 512;
+                -- K4 Speed (was K3 Flow, v0.7.0): bipolar, deadband 8
+                v_x := signed(resize(unsigned(registers_in(3)), 11)) - 512;
                 if v_x > 8 then f_neg3 <= '0'; v_u := unsigned(v_x) - 8; f_m <= v_u(8 downto 0);
                 elsif v_x < -8 then f_neg3 <= '1'; v_u := unsigned(-v_x) - 8; f_m <= v_u(8 downto 0);
                 else f_neg3 <= '0'; f_m <= (others => '0'); end if;
-                -- K4 Bend gain: K4 / 32 up to the centre (default 100 -> 3, as v0.5), then
-                -- 16 + (K4 - 512) * 7/32, to 127 (+-4 cycles at full luma)
+                -- K6 Camera (Bend) gain: K6 / 32 up to the centre (default 100 -> 3, as v0.5), then
+                -- 16 + (K6 - 512) * 7/32, to 127 (+-4 cycles at full luma)
                 v_k4 := unsigned(registers_in(5));
                 if v_k4(9) = '0' then
                     f_bg <= resize(v_k4(8 downto 5), 7);
@@ -356,18 +359,19 @@ begin
                     v_t := shift_left(resize(v_k4(8 downto 0), 12), 3) - resize(v_k4(8 downto 0), 12);
                     f_bg <= to_unsigned(16, 7) + resize(v_t(11 downto 5), 7);
                 end if;
-                v_k6 := unsigned(registers_in(3));
+                -- K5 Palette (was K4, v0.7.0): labelled knob, 0..7 at program load is the label index
+                v_k6 := unsigned(registers_in(4));
                 if v_k6 < 8 then f_pal <= v_k6(2 downto 0); else f_pal <= v_k6(9 downto 7); end if;
-                f_seam <= registers_in(6)(0);
+                f_seam <= registers_in(6)(2);   -- S9 Seam (was S7, v0.7.0)
                 f_ring <= registers_in(6)(1);
-                f_mir  <= registers_in(6)(2);
+                f_mir  <= registers_in(6)(0);   -- S7 Mirror (was S9, v0.7.0)
                 f_zig  <= registers_in(6)(3);
                 f_osc  <= registers_in(6)(4);
                 -- drifts
                 f_T  <= unsigned(signed(f_T) + resize(f_spd, 24));
                 f_to <= f_to + 131;
                 f_tz <= f_tz + 1638;
-                -- warp slide: past the photo's flow speed (m > 120, i.e. K3 < 376 or > 648) the map
+                -- warp slide: past the photo's flow speed (m > 120, i.e. K4 < 376 or > 648) the map
                 -- slides (m - 120) / 2 units (1/16 px) per field, the stripes' way; wraps at 240 knots
                 -- (step here; the offset is added and wrapped at zone clocks 2 and 3)
                 if f_m > 120 then v_dv := resize(shift_right(f_m - 120, 1), 8); else v_dv := (others => '0'); end if;
@@ -396,7 +400,7 @@ begin
                     else
                         f_r2 <= (others => '0');
                     end if;
-                    -- vanishing point: vp = t_vp - 4 (K5 - 512) = (t_vp + 2048) - 4 K5  (the plane's x0 = -vp)
+                    -- vanishing point: vp = t_vp - 4 (K3 - 512) = (t_vp + 2048) - 4 K3  (the plane's x0 = -vp)
                     f_vp <= f_vpa - signed(shift_left(resize(g_k5(12 downto 3), 14), 2));
                     -- slide: first knot and direction of the ping-pong fill, fraction, mirror constant
                     if f_off(15 downto 8) < 120 then
