@@ -1,5 +1,67 @@
 # Brazier — a violet nested diamond breathing over a red ground of crescents, fins and flames
 
+**v0.3.0 (2026-12-16): uniform Heirloom controls, not flashed.** Bulk run (no per-program review; calls made by the
+rollout brief's rules).
+| Was (v0.2.0) | Now (v0.3.0) |
+|---|---|
+| S10 Colours Violet / Copper (Copper = the diamond's U and V exchanged at stage 13) | **K5 Palette**, 10 steps: Photo / Copper / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (default Photo) |
+| K5 Size: diamond zoom x0.3 .. x3.3 (exponential, 512 = the still), glided, default 855 | **S10 Size Large / Photo**: Large = the old default 855 (x2.21, kd 116, bit-identical), Photo = 512 (x1, the still's size); instant, default Large |
+| K6 Etch, default 540 | **K6 Camera**, default 1023 (name and default; it was already one job: camera / Osc luma pushes the diamond field and the fin phase) |
+| S8 Flames Rose / Ember | **S8 Flames Rose / Orange** (name only: "Ember" is a K5 step) |
+| S11 Source default Video | **default Osc** (TOML) |
+| K4 Breath | **kept** (brief rule 4): Ron asked for it as a hand-played control on 2026-11-21 ("make k4 do the same thing but as a performance control"), so it is not reverted to Speed |
+
+- **K5 Palette** is yolk's: `s_k5p` = knob x 10 (shift-add, registered every clock), step = bits 13..10, taken an
+  eighth of a step inside the zone, ends excepted; the Copper flag (`s_copper`, the old S10 swap at stage 13) and the
+  shared-on flag are set from the NEW step in the same field it latches. The default is index 0 (Photo), so no
+  start-up override is needed. Steps 2..9 recolour the finished picture from `C_KPAL` (512 x 16, 2 EBR;
+  `kpal_snippet` pasted unchanged into `brazier.py`, post13 = True: the output still scales luma 13/16 after it) in a
+  4-clock stage (16..19, `p_kpal`) between the stage-15 compose and the output conditioning, black off the generated
+  avid; the chroma box and its resync history now read the palette stage. Brazier's colours come from three ROMs
+  (ring, fin, ground) with no single scalar index, so it uses the shared table; it fits (block RAM below).
+- **Displaced control (K5 Size):** no pair in `pairs.txt`, so a two-way switch on the freed S10. First setting = the
+  TOML default 855 (Ron's HW-captured default: the diamond fills the frame, fins at the corners). Second = 512, the
+  still's own zoom (x1): the photo's composition, a whole diamond among the crescents, fins and flames, fully live
+  (Breath, Melt, Twin, Camera). 512 rather than the small end because it is the photo's framing and is still 2.2x
+  different. Sequencer slot 8 keeps the serial multiply, on constant operands (343 / 0). The K5 glide channel is gone;
+  the K4 channel now finishes 4 clocks earlier, still after its zc-17 read, so K4 lags one field as before.
+- **Rule 4:** `s_ot` widened 8 -> 11 bits (its only other use is the per-field increment): 2048 x 128 and 2048 x 96
+  are whole Osc lattice periods, so the lattice no longer jumps half a period every 256 fields; drift speed unchanged.
+- **Rule 6 (dupin):** the v0.2.0 netlists had one LUT with a duplicated input (HD Analog, SD Dual; SD HDMI another of
+  the same kind): the V-profile interpolation at `e_lc` 8, `(v_a >> 1) + (v_a >> 2)` on a 13-bit difference whose
+  bits 10..12 are all the borrow net. Now the step is held as d + 1024 (11 bits, no sign bits) and registered at
+  `e_lc` 8 (`e_vb`); the interpolation and the add to `e_va` (less 256 t on its top three bits) run at `e_lc` 9.
+  `e_vp` is bit-exact with v0.2.0 for every 10-bit operand pair and all four sub-steps (4.2 M cases,
+  `.heirloom_work/rb_brazier/vp_check_v030.py`). dupin after: 0 in the program (the core's two Standalone carries
+  remain).
+- **Timing restructure (one):** the first build (one-clock version of the rewrite) missed HD: HD Analog 73.37, HD Dual
+  72.83, HD Standalone 68.72 MHz (log `.heirloom_work/uniformity/rollout/builds/brazier_try1.log`). The critical path was that
+  step: ROM RDATA -> subtract -> shifted sum -> offset -> add in one clock (13.6 ns, 9.2 of it routing). Splitting
+  it over `e_lc` 8 / 9 (above) closed it; the line engine had the idle clock.
+- **Presets:** Twin Embers S10 Copper -> K5 154 (Copper; S8 Orange and S7 Twin as before). Tunnel K5 Size 900
+  (x2.46) -> S10 Large (x2.21, nearer than Photo; in presets_to_redial). Photo, Still Diamond, Liquid and Torn Signal
+  set none of the moved controls. None sets S11 or K6, so all open at Osc and Camera 100 %; none is named for the
+  camera and no two become identical.
+- **Latency 20 -> 24** in every mode (palette gate `s_gav_sr(16)`, box resync history from it, output gate
+  `s_gav_sr(22)`, avid and sync taps (23)); `processing_delay_clks = 24`.
+- **Cost** (standalone synthesis, v0.2.0 -> v0.3.0): LUT 3,481 -> 3,496 (+15), CARRY 1,224 -> 1,247, DFF 2,903 ->
+  3,077 (+174), RAM 24 -> 26. `emulate_transparency` 1 -> 1 (the line buffer, which keeps read-before-write on
+  purpose; C_KPAL is a ROM).
+- **Block RAM** (nextpnr, build log): HD Analog 24 -> **26**, SD Dual 28 -> **30** (v0.2.0 on the stock core, from
+  synthesis; the v0.2.0 old-core build log read 24 everywhere). v0.3.0 per config: HD Analog 26, SD Analog 27,
+  HD HDMI 26, SD HDMI 29, HD Dual 27, SD Dual 30, HD Standalone 26, SD Standalone 29.
+- **Build** (stock flow, router1, 8 configs): HD Analog 86.48 / HD HDMI 87.37 / HD Dual 84.43 / HD Standalone 87.48 MHz,
+  SD Analog 83.74 / SD HDMI 88.40 / SD Dual 92.06 / SD Standalone 84.40; 6,562-6,803 LC (85.4-88.6 %). Seed 1 except
+  **SD Standalone: seed 1 stalled 300 s (the core's Standalone self-add), passed on the stock fallback seed 2**.
+  iceunpack OK x8; config binary matches a fresh converter run. vmprog `out/rev_b/ron/heirloom/brazier.vmprog`;
+  v0.2.0 archived in `out/rev_b/ron/_archive/heirloom_2026-12-15/brazier_v0.2.0.vmprog` (that one carries the
+  v0.2.0 HD skew re-seeds below; this build ships the builder's seeds, per the 12-05 rule).
+- **HD HDMI reading** (router1 s1, the builder's seed; record only): Fmax 87.37 MHz | HDMI hs-clk +0.58, data
+  -2.73..-1.02 | analog hs-clk +0.96, data -1.04..+0.71 (same bitstream as shipped).
+- **On hardware:** the default now opens in Osc at Camera 100 %: the etch gain is 318 (was 88 at Ron's captured 540),
+  so the lattice pushes the rings up to ~1,190 px and frays the fins by up to ~1.2 fin cycles, much more bent than
+  the v0.2.0 default.
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20230930_01_37_53_t0p5.png` (clip WIN_20230930_01_37_53, 13.3 s, frame at 0.5 s; the same look in clip
 01_38_42, no other looks). A blue / violet nested diamond with glowing pink rims and red / green fringes is keyed over a

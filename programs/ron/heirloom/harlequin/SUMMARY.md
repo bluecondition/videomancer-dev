@@ -1,5 +1,73 @@
 # Harlequin — orange lemon diamonds in violet / red stripes that hug them, under glass, rolling up
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** No per-program review: the bulk-run rules decided
+each call. Harlequin was one of the four Heirloom programs Ron asked to get motion (12-13: "add motion to harlequin,
+peaks, pupil and temple"), so K4 became a new Speed control rather than a relabel.
+| Was (v0.1.7) | Now (v0.2.0) |
+|---|---|
+| (no motion besides P12 V-Hold's roll) | **K4 Speed** (new), bipolar -100..100, default 640: the stripes stream along the diamonds. Right of centre they leave each core's trailing (right) edge and travel right until the next core's left edge swallows them; centre (+-8 deadband) stands still; left of centre they flow back into the cores. Square law, `d^2 / 16` Q16 of a stripe cycle per field, `d` = knob - 512 outside the deadband, less 8: 640 = 900 (a cycle in 73 fields, 0.82 cycles/s at 60 Hz, about 50-90 virtual px/s), full = 15876 (0.24 cycle per field, 14.5 cycles/s). Through the shared glide, so it eases |
+| K4 Bend (the stripes' kick, default 284) | **S10 Bend Flat / Fan**: Flat = the old K4 at 284 (`c_bendp` 286, the glided value the hardware ran at: kick x0.12, the default); Fan = the old K4 at 1023 (`c_bendp` 1275, x4: the dense fan pressed against each core's right side, Ron's v0.1.4 HW default). Instant flip |
+| K5 Glass (the glass diamonds' size, default 461) | **frozen at 461** (`C_GLS` 231 = 3703 >> 4, the glided value the hardware ran at: glass x0.90) |
+| S10 Patch RGB / GBR | **K5 Palette**, 10 steps: **Photo (= RGB, default)** / GBR / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1-K3, S7 Shape, S8 Tear, S9 Core and P12 V-Hold are unchanged. The program has no Mirror or Invert (none added).
+
+- **Why stripe flow.** V-Hold already rolls the whole picture vertically, and a sideways drift of the lattice would
+  just pan it. The stripe oscillator is hard-synced at each core's trailing edge (the clip's defining feature), so
+  advancing its phase makes the stripes pour out of every diamond, dense against the edge and relaxing as they go,
+  like a wake; with S10 Fan the fan visibly unrolls. The cores, lemons, glass, seam and camera bend stay put.
+- **The motion.** A per-field accumulator `c_fph` (16 bits = one stripe cycle) adds or subtracts `c_fsp` = speed^2 / 16
+  (a new slot 5 on the field multiplier, zc 170; stored at zc 189 / 190), and the line engine subtracts its top
+  byte from each line's stripe phase (`e_phi`, new state 158; the zone's line-0 run reaches it at zc ~319). The
+  stripe phase is mod one cycle, so the wrap never jumps; it is in stripe cycles of virtual px, so the motion is
+  the same at SD, 720p and 1080p. It is 0 from power-up, so black input with K4 at centre is still the photo
+  exactly; after moving, centre stops the stripes where they are (as pupil), it does not glide home.
+- **Why Bend got S10 and Glass froze.** Only one switch slot was freed (S10, by the palette). Bend has the more
+  natural two-way look: Ron dialled both settings on hardware (1023 in v0.1.4, 284 in v0.1.6), and the fan is the
+  bigger look (it also makes the new flow read best). Glass at its default keeps the default picture; its size is
+  a softer change, and the palette steps now recolour the wash. Its glide channel went with the knob.
+- **Palette steps 2..9** recolour the finished picture (the yolk block: step & warm (U >= 512) & 1.25 (Y - 64) / 32
+  tone band), `C_KPAL` 512 x 16 (2 EBR) from the `kpal_snippet` pasted unchanged into `harlequin.py`, emitted with
+  `post13 = True` (the 13/16 luma comes after the boxes). Address at stage 20 from `p18_q`, table 21, fabric copy
+  22, and the select is box A's input register (23, black off the generated avid). The fourth clock is a 10-bit
+  pad on the palette ROM address (stage 16), cheaper than a fourth 30-bit video copy. GBR is the palette ROM's
+  bank 1 (`s_patch` = step 1). K5 decode as yolk / pupil (`s_k5p` = K5 x 10, hysteresis an eighth of a step, ends
+  excepted, step flags set every clock so they change in the field the step latches); the default is index 0,
+  so no start-up window.
+- **Presets:**
+  - Peacock: S10 GBR -> **K5 154** (exact); K4 Bend 820 (x2.8) -> **S10 Fan** (x4); K5 Glass 760 (x1.48) lost
+    (frozen x0.90). Giant: K5 Glass 900 (x1.76) lost. Osc Bloom: K4 Bend 1023 -> **S10 Fan** (exact). Both lost
+    looks are in `presets_to_redial.txt`.
+  - **Clip gets S11 = Video**: it is otherwise identical to Locked (both are the defaults since v0.1.6 made V-Hold's
+    default 0), so per the BRIEF the plain preset takes Video. Osc Bloom keeps its S11 = Osc; the other five
+    follow the Osc default. None sets K4, so all eight open with the gentle flow.
+- **Latency 24 -> 28** in every mode (`C_LAT` 28, `processing_delay_clks = 28`). The box gates and snap-back
+  histories moved with it (`s_gav_sr` 16 -> 20, 18 -> 22; the final gate is `C_LAT` - 2).
+- **Cost** (standalone synthesis vs v0.1.7): LUT 3,949 -> 4,074 (+125), DFF 2,570 -> 2,746 (+176), CARRY
+  1,392 -> 1,481 (+89), RAM 24 -> 26. `emulate_transparency` stays at 1 (the line buffer's deliberate
+  read-before-write, as before; `C_KPAL` is a ROM). dupin: 0 duplicate inputs before and after.
+- **Block RAM (EBR-tight tier).** HD Analog 24 + 2 + SD Dual's 4 = 30 <= 32, so the plain yolk block fits. Build
+  log RAMs: HD Analog 26 (v0.1.7: 24 by synthesis; no stock-core build log of it), HD HDMI 26, HD Standalone 26,
+  SD Analog 27, HD Dual 27, SD HDMI 29, SD Standalone 29, **SD Dual 30 / 32** (about 28 before).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh harlequin`): every config passed on seed 1, first
+  attempt (66-75 s each, no fallback).
+  - HD: Analog 84.69, HDMI 80.78, Dual 89.73, Standalone 81.59 MHz.
+  - SD: Analog 81.17, HDMI 79.95, Dual 80.69, Standalone 87.24 MHz. SD runs on the 13.5 MHz clock.
+  - 6,986-7,188 / 7,680 LC (91.0-93.6 %; HD 6,986-7,104). EBR: 26 on HD Analog, 30 on SD Dual.
+  - iceunpack OK x8, and a fresh converter run is identical to the packed `program_config.bin`.
+  - Output: `out/rev_b/ron/heirloom/harlequin.vmprog`. v0.1.7 is archived as
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/harlequin_v0.1.7.vmprog`.
+- **HD HDMI line-risk reading** (router1 seed 1, same placement as shipped, 80.78 MHz; record only): `HDMI hs-clk
+  -0.81 data -2.64..-1.62 | analog hs-clk +0.84 data -0.60..+0.92`. v0.1.7's hand-installed HD HDMI (router2 s15)
+  is gone: this is a plain seed-1 build.
+- **On hardware, check:** the stripes stream gently out of each diamond's right side at power-up; K4 to centre
+  stops them, left of centre pulls them back into the cores; nothing jumps over time; S10 Fan gives the dense fan;
+  K5 steps 2..9 recolour without a flash of the previous step.
+
+
 **v0.1.1 built 2026-11-10, not flashed.** v0.1.1: the default camera bend is smooth. Etch is on a square law and the default gives a quarter of v0.1.0's bend, the camera luma goes through an 8-px box and a vertical smoothing, and Osc is fed at 16× so it flips as strongly as before. A lighter camera product brings timing back to seed 1 everywhere. Heirloom (video phase), from the clip `WIN_20231218_00_10_10` at 0.5 s
 (`photos/vid/WIN_20231218_00_10_10_t0p5.png`). Two tall orange "lemon" diamonds (an olive band down the middle,
 red-orange shoulders) stand in a field of violet and red vertical stripes. Each diamond's left side cuts the stripes;

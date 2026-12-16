@@ -2,12 +2,14 @@
 # Orange lemon diamonds in violet / red stripes that hug each diamond's right side, a glass wash, a torn seam and a
 # squashed band, rolling up (V-hold).  See harlequin.vhd, harlequin.py and SUMMARY.md.
 # v0.1.7 (2026-11-21): GHDL integer-minus-signed fix (S7 Rhombus showed no cores / lemons on hardware).
+# v0.2.0 (2026-12-16): uniform Heirloom controls: K4 Speed (new: the stripes stream along the diamonds), K5 Palette
+# (10 steps; was S10 Patch), S10 Bend Flat / Fan (was K4), Glass frozen at its default (was K5), K6 Camera, S11 Osc.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.harlequin"
 program_name = "Harlequin"
-program_version = "0.1.7"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,31 +51,27 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Bend"
+name_label = "Speed"
 control_mode = "linear"
-display_min_value = 0
+initial_value = 640
+display_min_value = -100
 display_max_value = 100
-initial_value = 284
 display_float_digits = 0
-suffix_label = "%"
+suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Glass"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 461
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "GBR", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -97,15 +95,15 @@ initial_value_label = "Stripes"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Patch"
-value_labels = ["RGB", "GBR"]
-initial_value_label = "RGB"
+name_label = "Bend"
+value_labels = ["Flat", "Fan"]
+initial_value_label = "Flat"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,6 +117,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Clip"
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Locked"
@@ -131,9 +130,8 @@ linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Peacock"
+rotary_potentiometer_5 = 154
 toggle_switch_10 = 1
-rotary_potentiometer_5 = 760
-rotary_potentiometer_4 = 820
 
 [[preset]]
 name = "Lantern Row"
@@ -143,18 +141,17 @@ toggle_switch_9 = 1
 
 [[preset]]
 name = "Shredded"
+rotary_potentiometer_2 = 760
 toggle_switch_8 = 1
 linear_potentiometer_12 = 1023
-rotary_potentiometer_2 = 760
 
 [[preset]]
 name = "Giant"
 rotary_potentiometer_1 = 0
-rotary_potentiometer_5 = 900
 linear_potentiometer_12 = 250
 
 [[preset]]
 name = "Osc Bloom"
-toggle_switch_11 = 1
 rotary_potentiometer_6 = 700
-rotary_potentiometer_4 = 1023
+toggle_switch_10 = 1
+toggle_switch_11 = 1

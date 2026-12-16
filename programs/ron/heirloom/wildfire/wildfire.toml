@@ -2,12 +2,13 @@
 # v0.1.1 (2026-11-09): big top-left black blob, hot-pink / red lower third with navy patches, bolder S8 Deep.
 # Black flame pits on gold: an egg column with olive eyes, a fan of fins with a zig-zag edge, green and orange
 # fringes, a fine lace and a blue key in the lower third, flowing down.  See wildfire.vhd, wildfire.py, SUMMARY.md.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K5 Palette 10 steps, S9 Black Photo / Heavy, K6 Camera, S11 Osc).
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.wildfire"
 program_name = "Wildfire"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,17 +60,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Black"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Blaze", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -91,9 +88,9 @@ initial_value_label = "Fine"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Wildfire", "Ember"]
-initial_value_label = "Wildfire"
+name_label = "Black"
+value_labels = ["Photo", "Heavy"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -105,7 +102,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -132,8 +129,8 @@ rotary_potentiometer_3 = 800
 rotary_potentiometer_4 = 820
 
 [[preset]]
-name = "Ember Fan"
-toggle_switch_9 = 1
+name = "Blaze Fan"
+rotary_potentiometer_5 = 154
 rotary_potentiometer_1 = 300
 
 [[preset]]
@@ -144,7 +141,6 @@ rotary_potentiometer_1 = 760
 [[preset]]
 name = "Sawtooth"
 toggle_switch_8 = 1
-rotary_potentiometer_5 = 640
 
 [[preset]]
 name = "Gold Pits"

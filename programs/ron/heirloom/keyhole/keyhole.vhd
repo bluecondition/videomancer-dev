@@ -1,7 +1,8 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Keyhole v0.2.0 -- Heirloom photo set 2, program 5, rebuilt from the photo WIN_20220410_15_16_18.
+-- Keyhole v0.3.0 -- Heirloom photo set 2, program 5, rebuilt from the photo WIN_20220410_15_16_18.
+-- v0.3.0 (2026-12-15): uniform Heirloom controls (K4 Motion, K5 Palette, S10 Dome, S11 default Osc).
 --
 -- The photo: an arch of hard colour bands (orange, dark, green, teal, blue, violet, magenta, red) around a flat
 -- salmon core with an orange / olive rim; a grey bell-shaped key (window) with slats in the core, black-and-white
@@ -17,9 +18,10 @@
 --   K1  Bands   band density 0.25x .. 2.82x about the core edge (equal band widths crossfade in above 1.38x)
 --   K2  Window  the key's size about its top (0 closed .. 1023 twice the photo)
 --   K3  Teeth   tooth length, fourth power (0 a clean edge .. 1023 a curtain)
---   K4  Dome    dome radius and rise together
---   K5  Motion  depth of the LFO bank (palette phase, arch sway, opening breath, window size, window drift,
---               tooth drip + length, dome rise, shelf slide)
+--   K4  Motion  depth of the LFO bank (palette phase, arch sway, opening breath, window size, window drift,
+--               tooth drip + length, dome rise, shelf slide); was K5
+--   K5  Palette ten steps: Photo, Neon (pink, cyan, lime on black; was S10), then the shared steps Vega .. Gold
+--               (C_KPAL, keyed on the palette index: see stage 18)
 --   K6  Camera  the subject reshapes the drawing (law (K6 + K6^2) / 2; no camera luma reaches a pixel): the bands
 --               bend around it (peak ~90 virtual px at 100 %), the window's width per line, each tooth's length
 --               (held per tooth), the dome's width per line, the slats' thickness and the shelves' inner ends
@@ -27,7 +29,7 @@
 --   S7  Core    Flat / Banded (the band cycle continues inside the core)
 --   S8  Greys   Mono / Tint (window, teeth and dome greys through the band palette)
 --   S9  Arch    Round / Pointed (a gothic arch: two offset circles meeting in a point)
---   S10 Palette Photo / Neon (pink, cyan, lime on black)
+--   S10 Dome    Cap / High: the dome radius and rise (was the K4 knob) at 512 (the photo's cap) / 900
 --   S11 Source  Video / Osc
 --   P12 Arch    the opening: 0 a small door at the bottom centre .. 50 % the photo .. 100 % wider than the screen
 --
@@ -38,7 +40,7 @@
 -- vertical one-poles per cell in block RAM and two horizontal one-poles reading the line above 24 cells ahead
 -- (lag compensation), AC-coupled to the last field's mean; one smooth signal gives the bend and the push P.
 -- Virtual 1080-line coordinates (SD shows the centre 4:3 = the photo).  Output conditioning: chroma
--- [1 2 2 2 2 2 2 2 1]/16 (8-sample delay in block RAM, per-line resync), luma [1 2 1]/4 and x 13/16, blanking
+-- [1 2 2 2 2 2 2 2 1]/16 (8-sample FF delay, per-line resync), luma [1 2 1]/4 and x 13/16, blanking
 -- gate.  Colours in the hardware convention (u = Cr).
 
 library ieee;
@@ -232,14 +234,11 @@ architecture keyhole of program_top is
     signal tl_ab, tl_ap : unsigned(18 downto 0) := (others => '0');
     signal tl_bd : std_logic_vector(15 downto 0) := (others => '0');
     signal tl_pd : std_logic_vector(7 downto 0) := (others => '0');
-    -- chroma box delay (written every clock at rc + 6, read rc)
-    type t_cring is array (0 to 255) of std_logic_vector(15 downto 0);
-    signal cru, crv : t_cring := (others => (others => '0'));
-    attribute no_rw_check of cru : signal is true;
-    attribute no_rw_check of crv : signal is true;
-    signal r_cru, r_crv : std_logic_vector(15 downto 0) := (others => '0');
+    -- chroma box delay: 7 FF stages + s_csu8 / s_csv8 = the compose-stage U / V of 8 clocks before (v0.3.0: was a
+    -- block-RAM ring with the same delay, freed for C_KPAL)
+    type t_cdl is array (0 to 6) of unsigned(9 downto 0);
+    signal cdu, cdv : t_cdl := (others => (others => '0'));
     signal s_csu8, s_csv8 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal rc : unsigned(7 downto 0) := (others => '0');
 
     -- ROMs (registered address and data)
     signal r_ex_a  : unsigned(7 downto 0) := (others => '0');
@@ -260,7 +259,7 @@ architecture keyhole of program_top is
     -- source side: oscillator lattice and the camera filter
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 2048 x 128 / 96: whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -307,7 +306,15 @@ architecture keyhole of program_top is
     signal s_hcnt, s_wmax : unsigned(11 downto 0) := (others => '0');
     signal s_w    : unsigned(11 downto 0) := to_unsigned(1920, 12);
 
-    signal s_s7, s_s8, s_s9, s_s10, s_src : std_logic := '0';
+    signal s_s7, s_s8, s_s9, s_s10, s_src : std_logic := '0';   -- s_s10: S10 Dome (v0.3.0)
+    -- K5 Palette (v0.3.0, uniform Heirloom controls): 0 Photo, 1 Neon (s_pal: the palette ROM's second bank), 2..9
+    -- the shared steps (s_kpon) through C_KPAL, keyed on the palette index (stage 18)
+    constant C_DOME_HI : integer := 900;                          -- S10 Dome High (the K4 value it replaces)
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_pal, s_kpon : std_logic := '0';
+    signal kp_a   : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
     signal s_fc  : unsigned(15 downto 0) := (others => '0');     -- field counter (LFO phase = fc * inc)
 
     -- the field machine
@@ -613,26 +620,27 @@ begin
         end if;
     end process p_tr;
 
-    -- chroma box-filter delay: written every clock with the compose-stage U / V at rc + 6, read at rc, RAM
-    -- register, fabric register = the value of 8 clocks before (never the write address)
+    -- chroma box-filter delay: the compose-stage U / V of 8 clocks before, through 7 FF stages and s_csu8 / s_csv8
+    -- (the block-RAM ring it replaces had the same delay: write at rc + 6, read rc, RAM register, fabric register)
     p_cring : process(clk)
     begin
         if rising_edge(clk) then
-            cru(to_integer(rc + 6)) <= "000000" & std_logic_vector(s_u10);
-            crv(to_integer(rc + 6)) <= "000000" & std_logic_vector(s_v10);
-            r_cru <= cru(to_integer(rc));
-            r_crv <= crv(to_integer(rc));
-            s_csu8 <= unsigned(r_cru(9 downto 0));
-            s_csv8 <= unsigned(r_crv(9 downto 0));
+            cdu(0) <= s_u10; cdv(0) <= s_v10;
+            for i in 1 to 6 loop
+                cdu(i) <= cdu(i - 1); cdv(i) <= cdv(i - 1);
+            end loop;
+            s_csu8 <= cdu(6);
+            s_csv8 <= cdv(6);
         end if;
     end process p_cring;
 
-    p_ring : process(clk)
+    -- K5 Palette: the shared table (address at stage 18, read at 19, fabric copy at 20)
+    p_kprom : process(clk)
     begin
         if rising_edge(clk) then
-            rc <= rc + 1;
+            kp_q <= C_KPAL(to_integer(kp_a));
         end if;
-    end process p_ring;
+    end process p_kprom;
 
     p_rom : process(clk)
     begin
@@ -651,6 +659,7 @@ begin
     -- Controls, vblank zone, switch latch, sync delays
     ---------------------------------------------------------------------------
     p_ctrl : process(clk)
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -677,6 +686,8 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_s7  <= registers_in(6)(0);
@@ -684,6 +695,18 @@ begin
                 s_s9  <= registers_in(6)(2);
                 s_s10 <= registers_in(6)(3);
                 s_src <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  Neon and the shared flag follow the new step in the same field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs  <= s_xsr;
                 if s_xsr = 4 then s_oxs <= to_unsigned(204, 9); s_sd <= '1';
                 elsif s_xsr = 3 then s_oxs <= to_unsigned(153, 9); s_sd <= '0';
@@ -790,8 +813,11 @@ begin
                                 when 0      => v_ld := resize(unsigned(registers_in(0)), 16);
                                 when 1      => v_ld := resize(unsigned(registers_in(1)), 16);
                                 when 2      => v_ld := resize(unsigned(registers_in(2)), 16);
-                                when 3      => v_ld := resize(unsigned(registers_in(3)), 16);
-                                when 4      => v_ld := resize(unsigned(registers_in(4)), 16);
+                                -- v0.3.0: the program's K4 channel (dome) reads the S10 Dome switch, its K5
+                                -- channel (LFO depth) the K4 Motion knob
+                                when 3      => if s_s10 = '1' then v_ld := to_unsigned(C_DOME_HI, 16);
+                                               else v_ld := to_unsigned(512, 16); end if;
+                                when 4      => v_ld := resize(unsigned(registers_in(3)), 16);
                                 when 5      => v_ld := resize(unsigned(registers_in(5)), 16);
                                 when 6      => v_ld := resize(unsigned(registers_in(7)), 16);
                                 when 7      => v_ld := s_fc;
@@ -1413,6 +1439,9 @@ begin
         variable v_cp : signed(7 downto 0);
         variable v_lp : signed(9 downto 0);
         variable v_jk : signed(4 downto 0);
+        variable v_gd : unsigned(9 downto 0);
+        variable v_ge : unsigned(10 downto 0);
+        variable v_kc : unsigned(5 downto 0);
     begin
         if rising_edge(clk) then
             -- 1: normalising shift j (leading pair of T)
@@ -1578,14 +1607,36 @@ begin
             else
                 v_ad := '0' & p17_fidx;
             end if;
-            r_pal_a <= s_s10 & v_ad(7 downto 0);
+            r_pal_a <= s_pal & v_ad(7 downto 0);                      -- K5 step 1 (Neon): the second bank
             p18_isg <= q17_isg and not s_s8; p18_grey <= q17_grey;
+            -- K5 shared steps 2..9 (v0.3.0): C_KPAL address = slot (step mod 8) & warm & band, keyed on the same
+            -- palette index (keyhole.py KQ / KR / KS: the photo's bands in their order on the shared ramps, the
+            -- core the lightest colour, its rim down the warm ramp, the shelf bars); plain greys (S8 Mono) by
+            -- their luma on the warm ramp (band = 1.25 (Y - 64) / 32, as yolk).  Read beside the palette ROM.
+            if f_geu(q17_grey, 65) = '1' then v_gd := q17_grey - 64; else v_gd := (others => '0'); end if;
+            v_ge := resize(v_gd, 11) + resize(v_gd(9 downto 2), 11);
+            if s_s8 = '0' and q17_isg = '1' then
+                if v_ge(10) = '1' then v_kc := "111111"; else v_kc := '1' & v_ge(9 downto 5); end if;
+            elsif v_ad(7) = '0' then
+                v_kc := unsigned(C_KH_KQ(to_integer(v_ad(6 downto 2))));
+            elsif v_ad(6) = '0' then
+                v_kc := unsigned(C_KH_KR(to_integer(v_ad(5 downto 2))));
+            else
+                v_kc := unsigned(C_KH_KS(to_integer(v_ad(5 downto 3))));
+            end if;
+            kp_a <= s_pali(2 downto 0) & v_kc;
             -- 19: ROM; 20: fabric copy
             p19_isg <= p18_isg; p19_grey <= p18_grey;
             p20_pal <= r_pal_q(29 downto 0); p20_isg <= p19_isg; p20_grey <= p19_grey;
-            -- 21: compose; neutral black outside the generated avid (every ink and grey lies in 64 .. 732)
+            kp_f <= kp_q;
+            -- 21: compose; neutral black outside the generated avid (every ink and grey lies in 64 .. 732); a
+            -- shared K5 step takes its C_KPAL colour (Y / 16, U / 32, V / 32) for every pixel
             if s_gav_sr(19) = '0' then
                 s_y10 <= to_unsigned(64, 10); s_u10 <= to_unsigned(512, 10); s_v10 <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                s_y10 <= unsigned(kp_f(15 downto 10)) & "0000";
+                s_u10 <= unsigned(kp_f(9 downto 5)) & "00000";
+                s_v10 <= unsigned(kp_f(4 downto 0)) & "00000";
             elsif p20_isg = '1' then
                 s_y10 <= p20_grey; s_u10 <= to_unsigned(512, 10); s_v10 <= to_unsigned(512, 10);
             else

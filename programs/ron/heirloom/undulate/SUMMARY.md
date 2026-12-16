@@ -1,5 +1,55 @@
 # Undulate — green sine ripples bent into S-curves over a blue fold, red flecks crawling up their flanks
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15: apply the set's
+standard by the BRIEF's rules, re-dial later): K4 Speed, K5 Palette, K6 Camera at 100 %, S11 default Osc, with the
+old Flecks knob moved to a switch.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| S8 Palette Neon / Ember | **K5 Palette**, 10 steps: Photo (= the old Neon) / **Swap** (= the old Ember, the RGB cables swapped: red ripples, green fold, blue flecks; renamed so it doesn't clash with the shared Ember at step 7) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Flecks (knob, default 680) | **S8 Flecks Scatter / Flood**: Scatter = the old knob at 680 (Ron's dialled default, threshold 106 / 256), Flood = the old knob at 1023 (34 / 256: red flooding every flank). No pairs.txt line, so bulk rule 2: a two-way switch whose first setting keeps the default picture. Flood is the contrast because the "Red Flood" preset already used it, and the noise comparator keeps the flecks crawling at both settings. Both thresholds are bit-exact with the old knob's settled glide; K5's glide arm and the sequencer's threshold product (slot 13) went |
+| K4 Flow | **K4 Speed** (name only). The default stays register 0 = full-speed reverse (Ron's 11-20 capture); no Ron note makes it hand-played |
+| K6 Etch | **K6 Camera** (name only; the default was already 1023) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+S7 Flip, S9 Wobble and S10 Wave are unchanged (Flip is not a mirror; there is no Invert).
+
+**Presets.** Ember: S8 Palette Ember -> **K5 154** (Swap, step 1's centre; the preset keeps its name), and its
+K5 Flecks 300 -> **S8 Scatter** (the nearer of 680 / 1023, so it now has more flecks than before: in
+`presets_to_redial.txt`). Red Flood: K5 Flecks 1023 -> **S8 Flood** (exact). No preset sets S11, so all follow the
+new Osc default; none becomes identical to another.
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `undulate.py`, emitted with `post13` (luma 13/16 comes after it). K5 is decoded
+as in yolk (`s_k5p` = knob x 10, step = bits 13..10, eighth-step hysteresis with both ends excepted; the default
+label is index 0, so no load-time index rule), with the step flags taken from the new step in the same field.
+The stage sits before the output box: the address is registered at stage 14, beside the RGB -> YUV stage (band =
+1.25 (Y - 64) / 32 from Y', the same value yolk takes from the composed Y; warm = Cr >= 512 from the same Cr), the
+table reads at 15, the fabric copy at 16 and the select at 17 (black off the generated avid, so the box still snaps
+back). The box's two pure delay stages (old 18 and 19, kept "as the two-box shell") went, so **the latency stays
+20** in every mode (`C_LAT` 20, `processing_delay_clks` 20).
+
+**Router1 self-adds rewritten (bulk rule 6).** dupin flagged 6 duplicate-input LUTs (the kelp shape, there since
+v0.1.0): the wobble `258 sinv`, the jitter `20 pj`, the red `clip(5 ws)`, the fold's `80 u`, and the prefetch's
+`3 de` / `3 dr`. They are rewritten bit-exactly:
+- sign-flipped unsigned operands, with the bias folded into a constant that already exists (`c_base` + 520193, the
+  `n_dq` reset 187139, the fold constant -31744);
+- the red clip on 6 bits (0 below 0, 255 above 51);
+- owlet's `f_x3` for 3 d.
+
+Exhaustive check: `.heirloom_work/uniformity/rollout/undulate_work/selfadd_check.py` (34,087,968 cases, 0
+mismatches). dupin on the new netlist: 0.
+Cost (standalone synthesis against HEAD): LUT 4,127 -> 4,099 (-28), DFF 2,699 -> 2,722 (+23), CARRY 1,535 -> 1,542
+(+7), RAM 21 -> 23. `emulate_transparency` stays 1 (the line buffer's, as before; `C_KPAL` is a ROM).
+Build (stock flow, router1, 8 configs, all seed 1 at 62-71 s each, no fallback): HD Analog 81.46 / HD HDMI 93.71 /
+HD Dual 85.54 / HD Standalone 79.99 MHz, SD Analog 96.89 / SD HDMI 91.08 / SD Dual 93.46 / SD Standalone 93.21 MHz;
+6,694-6,943 LC (87-90 %); RAMs 23 / 32 on HD Analog, 27 / 32 on SD Dual (v0.1.4: 21 in synthesis; it had no
+stock-core build). iceunpack OK x8; `program_config.bin` identical to a fresh converter run.
+HD HDMI line-risk reading (record only, builder's seed 1): router1 s1 93.71 MHz | HDMI HSYNC-clk -0.19 ns, data
+-3.00..-0.88 ns (analog side HSYNC +0.77, data -0.87..+1.56); same placement as the shipped bitstream.
+vmprog `out/rev_b/ron/heirloom/undulate.vmprog` (636,457 bytes); v0.1.4 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/undulate_v0.1.4.vmprog`.
+
 **v0.1.1 built 2026-11-04, not flashed.** Heirloom (video phase), from the clip `WIN_20230301_23_17_23` at 0.5 s
 (`photos/vid/WIN_20230301_23_17_23_t0p5.png`). A field of green sine ripples sweeps from vertical stripes on the
 left into S-curves, a saddle and fine horizontal lines at the top right, over a blue 45-degree fold that is black

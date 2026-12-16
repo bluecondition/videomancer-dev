@@ -1,5 +1,46 @@
 # Portal — blue rings and magenta domes around a green trapezoid portal, striped eyes, pink bars rising
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run, built 2026-12-16), not flashed.** No per-program review:
+the bulk-run rules decided each call.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S9 Colours Magenta / Citrus (RGB rotated, default Magenta) | **K5 Palette**, 10 steps: **Photo (= Magenta, default)** / Citrus / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Stripes (eye stripes' density x1/2.8 .. x2.8, 512 = the still's 50 px) | **S9 Stripes Thin / Wide (default Thin)**: Thin = the old default (exponent 35, step 76, 50 px); Wide = one octave down (exponent 19, step 38: 100 px bands, the old knob at ~170). No pairs.txt line, so a two-way switch (bulk rule 2). Coarser rather than finer because the stripes are mostly chroma (blue on green) and in tile units: an octave finer would sit at 12.5 px at SD, where the 9-tap chroma box keeps ~45 % of their swing, and at 4 px at SD with Tiles at full. 100 px bands read the same at SD, 720p and 1080p. The lean (`c_slk` = step x 55 >> 8) scales with the step, so the bands lean at the same angle |
+| K6 Etch | **K6 Camera** (label only; default already 1023). K4 was already Speed |
+| S10 Polarity Positive / Negative | **S10 Invert** (name only, values kept, as grommets' Negative): every channel inverted, before the palette stage, so the shared steps' tone bands flip too |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1-K4, S7 Flip (upside down, not a mirror), S8 Arches and P12 are unchanged. The shared glide's K5 slot is a no-op
+now (the schedule of the other five channels is unchanged).
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side, 512 x 16 `C_KPAL`
+  pasted unchanged into `portal.py` with `post13 = True`, table identical to yolk's), four clocks between the colour
+  matrix (`p22`) and the filter input; that stage's generated-avid gate (now `s_gav_sr(22)`) blacks out the
+  blanking, so the palette stage has no gate of its own. Citrus is the old rotation (`s_rot` = step 1).
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends
+  excepted); the step flags (`s_rot`, `s_kpon`) are set from the NEW step in the field it latches. The default is
+  index 0 (Photo), so the plain zone decode reads the firmware's load value correctly.
+- **Presets**: Citrus (old S9 Citrus) -> **K5 154**; its old Stripes 700 (34 px stripes, x1.47) -> **S9 Thin**
+  (nearer than Wide by knob and by density; logged in `presets_to_redial.txt`). No other preset set K5 or S9.
+  No preset is named for the camera, so none gets S11 Video; Photo follows the new Osc default and stays distinct
+  from Osc Bend (K6 500).
+- **Latency 24 -> 28** in every mode (`processing_delay_clks = 28`): C_LAT 28 moves the sync ring (written at
+  rc + 26), the output gate (`s_gav_sr(26)`) and the avid (`s_gav_sr(27)`).
+- **Cost** (standalone synthesis vs v0.1.3): LUT 3,679 -> 3,664 (-15), DFF 2,810 -> 2,956 (+146), CARRY
+  1,605 -> 1,622, RAM 24 -> 26; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+  `dupin.py`: 0 duplicate-input cells.
+- **Build** (stock flow, router1, 8/8 on seed 1, no fallback): HD Analog 96.85 / HD HDMI 93.49 / HD Dual 95.11 /
+  HD Standalone 91.46 MHz; SD Analog 96.30 / SD HDMI 93.89 / SD Dual 90.36 / SD Standalone 81.03. 6,800-7,012 LC
+  (88.5-91.3 %). RAMs (nextpnr): HD Analog 26, SD Analog 27, HD HDMI 26, SD HDMI 29, HD Dual 27, **SD Dual 30**, HD
+  Standalone 26, SD Standalone 29 (v0.1.3 synth: 24 on HD Analog). iceunpack OK x8, config cmp identical.
+- **HD HDMI line-risk record** (router1 s1, the shipped route): 93.49 MHz | HDMI hs-clk -1.67, data -3.48..-1.58 |
+  analog hs-clk +1.08, data -1.64..+0.49. Record only.
+- The v0.1.3 hand-installed routes (HD HDMI router2 s18, HD Analog router1 s15) are gone: every config is the
+  stock builder's seed 1.
+- `out/rev_b/ron/heirloom/portal.vmprog` (v0.2.0); previous in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/portal_v0.1.3.vmprog`.
+
+
 **v0.1.0 built 2026-11-10, not flashed.** Heirloom (video phase), from the clip `WIN_20231121_21_36_42` at 0.5 s
 (`photos/vid/WIN_20231121_21_36_42_t0p5.png`). Two mirrored tiles: magenta / red domes under a thick cyan arc, a
 pink dome band with a red V at each cusp, a trapezoid "portal" running yellow → green → cyan → yellow down the

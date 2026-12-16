@@ -2,13 +2,14 @@
 # A blue / violet nested diamond with pink rims and red / green fringes over a red / black ground with three rows
 # of keyed fins (grey crescents, pink fins, magenta flames).  v0.2.0 (2026-11-21): K4 Breath is a performance control
 # that sets the phase of the clip's cycle (the fins' FM wave scroll and the diamond's squeeze / drop / rise); there is
-# no automatic LFO any more.  See brazier.vhd, brazier.py and SUMMARY.md.
+# no automatic LFO any more.  v0.3.0 (2026-12-16): uniform Heirloom controls (K5 Palette with Copper as step 1, S10 Size
+# Large / Photo, K6 Camera, S8 Rose / Orange, S11 default Osc); latency 24.  See brazier.vhd, brazier.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.brazier"
 program_name = "Brazier"
-program_version = "0.2.0"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,21 +61,17 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Size"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 855
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Copper", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 540
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -87,7 +84,7 @@ initial_value_label = "Off"
 [[parameter]]
 parameter_id = "toggle_switch_8"
 name_label = "Flames"
-value_labels = ["Rose", "Ember"]
+value_labels = ["Rose", "Orange"]
 initial_value_label = "Rose"
 
 [[parameter]]
@@ -98,15 +95,15 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colours"
-value_labels = ["Violet", "Copper"]
-initial_value_label = "Violet"
+name_label = "Size"
+value_labels = ["Large", "Photo"]
+initial_value_label = "Large"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -130,7 +127,7 @@ linear_potentiometer_12 = 0
 name = "Twin Embers"
 toggle_switch_7 = 1
 toggle_switch_8 = 1
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Liquid"
@@ -140,7 +137,7 @@ linear_potentiometer_12 = 1023
 [[preset]]
 name = "Tunnel"
 rotary_potentiometer_1 = 900
-rotary_potentiometer_5 = 900
+toggle_switch_10 = 0
 linear_potentiometer_12 = 300
 
 [[preset]]

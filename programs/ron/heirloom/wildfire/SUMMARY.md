@@ -1,5 +1,61 @@
 # Wildfire — black flame pits on gold, an egg column and a fan of fins, flowing down
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| S9 Palette Wildfire / Ember | **K5 Palette**, 10 steps: Photo (= the old Wildfire) / **Blaze** (= the old Ember: red-orange ground, green only at the peaks; renamed because Ember is a shared step) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Black (colouriser threshold knob, default 512) | **S9 Black Photo / Heavy**. Photo = the knob's default 512 (threshold -114: the photo's black pits, ~20 % black in the integer model at the photo's phase). Heavy = the knob at 1023, its designed top "black dominating" (threshold +13, ~49 % black: the eggs become gold lozenges on black, the fins gold blades; still live, ~39 % at the breathing peak, ~56 % with Blaze). Not a pair (pairs.txt has no wildfire line) and not a fold (no other control sweeps the threshold), so the BRIEF's two-way switch. Heavy rather than the thin end (0 .. 150), which loses the black almost entirely (0-2 %) and with it the flames. An instant flip: the per-field block picks the threshold constant (the glide channel K5 used is gone; the other five glide as before); the breathing LFO still raises the threshold at both settings |
+| K6 Etch | **K6 Camera** (label only; default 1023 as before) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched every 256 fields) | **11 bits**: the lattice starts are ot x 128 and ot x 96, so 2048 fields are whole periods; same drift speed; `s_ot` has no other use |
+
+K1, K2, K3, K4 (already Speed), S7 Fold, S8 Zigzag, S10 Invert and P12 are unchanged (Fold is not a mirror, so no
+Mirror was added).
+
+- **Palette steps 2..9:** yolk's stage. `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet` pasted unchanged into
+  `wildfire.py`, emitted with `post13 = True` (luma is scaled 13/16 after the stage). The shared steps recolour the
+  finished picture (step & warm (U >= 512) & 1.25 (Y - 64) / 32 tone band): stages 19..22 (address, table, fabric
+  copy, select) between the stage-18 compose and the output box. Off the generated avid the stage gives the palette
+  black (C_WF_KY / KU / KV) as the compose did, so the box's ring and snap-back are unchanged and steps 0 / 1 are
+  bit-identical to v0.1.4's Wildfire / Ember. Blaze is the old Ember (G threshold - 150), selected by the step.
+- **K5 decode** as yolk: `s_k5p` = knob x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth
+  of a step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule. The Blaze and shared-step
+  flags follow the step one clock after it latches (still in the vblank zone), so the same field draws the new step.
+- **Block RAM:** 23 -> 25 on HD Analog (`C_KPAL`); SD Dual 29 / 32 (nextpnr "RAMs"), within budget, so no EBR
+  freed. No stock-flow log existed for v0.1.4 (its bitstreams are from the old core); its standalone synthesis
+  gives 23 = HD Analog, so SD Dual was ~27.
+- **Router1 self-add fix** (BRIEF rule 6). dupin on HEAD found 7 LUTs with a duplicated input (none `CARRY I0==I1`),
+  the likely cause of the router1 stalls on HD Analog / SD Analog seed 1 (v0.1.0, v0.1.3). All rewritten bit-exactly,
+  checked exhaustively (`.heirloom_work/uniformity/rollout/wildfire_work/selfadd_check.py`, 0 mismatches):
+  - `m_a3 = 3 m_a` (the shared multiplier's 3a digit): offset binary (bit 15 flipped), 3u, + 5 on the top 3 bits
+    (65,536 cases);
+  - the 720p (xs = 3) knot slopes: V / H `3 sext(T1 - T0)` the same way (+ 13 on the top 4 bits, 65,536 cases),
+    D / K `3 (d1 - d0)` as 3 (d + 256) - 768 (all 65,536 8-bit pairs);
+  - `p12_dg = (D >> 1) + (D >> 3) [- 150]` as the unsigned halves of D + 1024, less 640 / 790 (4,096 cases);
+  - stage 17's Cb sum: the R ROM's Cb bits 7..6 and the G ROM's bit 7 are 1 in every word, so yosys merged them
+    into one register that fed both adder inputs. Written as constants; `wildfire.py` asserts the ROM bits.
+  dupin on the v0.2.0 netlist: 0 duplicate-input cells.
+- **Presets:** Ember Fan -> **Blaze Fan** (renamed with the step): S9 Ember -> **K5 154** (step 1's centre, the same
+  look). Sawtooth: K5 Black 640 -> **S9 Photo** (nearer 512 than 1023): black back to the photo's ~20 % from ~26 %
+  (logged in presets_to_redial.txt). The others set neither control. No preset set S11, so all eight now open on
+  Osc (the plain Photo preset follows the default, as on the pilots). Blue Lake keeps K6 500.
+- **Latency 24 -> 28** in every mode (`C_LAT` 28: the sync ring's read offset and the generated-avid shift register
+  follow; box gate `s_gav_sr(24)`, snap-back history from `s_gav_sr(22)`; `processing_delay_clks` 28).
+- **Cost** (standalone synthesis against HEAD): LUT 4,048 -> 4,096 (+48), DFF 2,629 -> 2,777 (+148), CARRY 1,618 ->
+  1,634 (+16), RAM 23 -> 25. `emulate_transparency` 1 -> 1 (an existing RAM's; `C_KPAL` adds none).
+- **Build** (stock flow, router1, 8 configs, all seed 1, 70-99 s each, no fallback): HD Analog 89.01 / HD HDMI 85.99
+  / HD Dual 86.32 / HD Standalone 83.81 MHz; SD Analog 89.89 / SD HDMI 81.91 / SD Dual 83.20 / SD Standalone
+  85.68 MHz; 6,863-7,124 LC (89-93 %; HD 6,863-7,004), 25 EBR on HD Analog (29 on SD Dual). iceunpack OK x8;
+  `program_config.bin` identical to a fresh converter run.
+  HD HDMI line-risk reading (record only, builder's seed 1): router1 s1 85.99 MHz | HDMI HSYNC-clk -0.29 ns, data
+  -3.01..-1.57 | analog HSYNC-clk +0.23, data -0.57..+1.14 | same as shipped.
+  **The v0.1.4 re-seeds are gone:** v0.1.4 shipped hand-installed HD HDMI router1 s46 and HD Analog s9 against the
+  horizontal cyan lines Ron saw on 2026-11-21 (old core). v0.2.0 ships the builder's seed 1 in every config, per the
+  12-05 rule; check HD HDMI for those lines on the first flash. Previous vmprog:
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/wildfire_v0.1.4.vmprog`.
+- vmprog: `out/rev_b/ron/heirloom/wildfire.vmprog`.
+
 **v0.1.1 built 2026-11-09, NOT flashed** (v0.1.0 built 2026-11-04). Heirloom phase 3 (video clips), from clip WIN_20230509_23_58_21 at 0.5 s
 (`photos/vid/WIN_20230509_23_58_21_t0p5.png`). The clip shows a modular patch of two oscillators summed into a
 high-gain RGB colouriser: black pits on a yellow ground, a column of eggs with thin olive "eyes", a fan of long fins

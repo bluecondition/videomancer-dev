@@ -1,5 +1,70 @@
 # Keyhole — an arch of hard colour bands around a salmon core, a grey keyhole window dripping zebra teeth, a white barred dome
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc. Built 2026-12-16 (EBR-tight tier).
+
+| Was (v0.2.1) | Now (v0.3.0) |
+|---|---|
+| K5 Motion (depth of the 8-LFO bank, default 358) | **K4 Motion**: same law, default (358) and glide. Name kept, not "Speed": K5 is only the depth factor of each LFO's span (`LFO x G5 >> (18 + ex)`), and the phases step by fixed increments per field, so it sets how far things move, not how fast |
+| S10 Palette Photo / Neon | **K5 Palette**, 10 steps: Photo / Neon (the old switch's two banks of the palette ROM) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K4 Dome (knob, default 512) | **S10 Dome Cap / High**: Cap = the knob's default 512 (the photo's cap: dome top at line 822); High = 900, the Rising Dome preset's value (dome top at line 611, radius 1.17x: it fills most of the lower left). Through K4's old glide channel (1/8 per field, about 0.4 s), so the dome rises and falls rather than snapping; LFO 6 (dome rise) still breathes it at both settings |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched half a period every 256 fields) | **11 bits**: 2048 x 128 and 2048 x 96 are whole lattice periods; same drift speed; `s_ot` has no other use |
+| K1-K3, K6 Camera (1023), S7 Core, S8 Greys, S9 Arch, P12 Arch | unchanged |
+
+**Displaced control.** No pairs.txt line, so K4 Dome became a two-way switch on the freed S10. First setting = its
+TOML default (512), so the default picture is unchanged. Second = 900, not 1023: a clearly bigger, higher dome that
+is still a dome (not the half-screen cover), and it is exactly the Rising Dome preset's value, so that preset keeps
+its look. 0 would push the dome below the frame (a dead setting). Nothing was frozen or cut.
+**Not changed:** S9 Arch (Round / Pointed) and P12 Arch (the opening) still share the name "Arch" (left as is; a
+rename such as S9 "Apex" would tell them apart, Ron's call). Keyhole has no Mirror or Invert; none added.
+
+- **Palette steps 2..9 are keyed on keyhole's own palette index, not on luma.** The photo's bands sit at nearly one
+  luma (green, teal, blue, magenta and red all at Y 0.31-0.36, olive below, orange above), so the yolk block's
+  luma recolour would wash the arch into two tones. Stage 18 forms a `C_KPAL` address (slot & warm & band) from the
+  same index that addresses the palette ROM, through three small logic tables generated in `keyhole.py`: `KQ` (32
+  x 6) gives each photo band its own place on the shared ramps in the photo's order (orange light warm, olive dark,
+  green cool middle with a gentle step, teal light cool, blue darker cool, violet / magenta / red up the warm ramp),
+  `KR` (16 x 6) runs the core at the lightest colour and its rim down the warm ramp to the green band's level, `KS`
+  (8 x 6) gives the eight shelf bars alternating places. Plain greys (S8 Mono: window, teeth, dome) take their luma
+  on the warm ramp, as in yolk; S8 Tint sends them through the band cycle as before. The table is read beside the
+  palette ROM (19 read, 20 fabric copy) and the compose stage (21) takes its colour, so **the latency is unchanged**.
+  `C_KPAL` (512 x 16) is the `kpal_snippet` pasted unchanged into `keyhole.py`, emitted with `post13 = True` (the
+  output scales luma 13/16 after it); its words are identical to yolk's.
+- **Block RAM (EBR-tight tier).** Program block RAM (= HD Analog) 26 before, so the yolk block would have put SD Dual
+  at 32. The chroma box's 8-sample delay, two 256 x 16 block-RAM rings (`cru` / `crv`, written at rc + 6, read at
+  rc, RAM register + fabric register), is now 7 FF stages + the existing `s_csu8` / `s_csv8` per channel: the same
+  delay and all-zero start, so bit-exact (+140 FF; the `rc` counter is gone). Those 2 EBR hold `C_KPAL`, so the
+  program stays at 26. Option 1 alone could not hold the shared colours: the palette ROM (512 x 32, Photo / Neon x
+  256 indices) has only ~114 spare words (the shelves' repeated entries), against 8 palettes x 64 colours.
+- **K5 decode** as yolk: `s_k5p` = knob x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth
+  of a step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule. Neon (`s_pal`, the palette
+  ROM's second bank as S10 was) and the shared-step flag follow the NEW step in the field it latches. The field
+  machine's K4 load reads the S10 switch (512 / 900) and its K5 load the K4 knob, so the field program is unchanged.
+- **Presets.** Neon Door: S10 Neon -> **K5 154** (step 1's centre). Rising Dome: K4 Dome 900 -> **S10 High** (exact),
+  K5 Motion 700 -> **K4 700**. Photo, Cathedral, Curtain and Dense Arch set none of these. No preset set S11 and none
+  is named for the camera, so all six now load on Osc (the plain Photo preset follows the default, as on the
+  pilots). No look was lost; nothing in presets_to_redial.txt.
+- **Latency** 28 -> 28 (`processing_delay_clks` 28, unchanged).
+- **Rule 6** (dupin): no duplicate-input cells in HEAD or in v0.3.0.
+- **Cost** (standalone synthesis against HEAD): LUT 3,597 -> 3,670 (+73), DFF 3,117 -> 3,290 (+173), CARRY 1,367 ->
+  1,382 (+15), RAM 26 -> 26; `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, 80-94 s each, no fallback): HD Analog 76.53 / HD HDMI 88.25 /
+  HD Dual 95.19 / HD Standalone 84.73 MHz; SD Analog 92.11 / SD HDMI 87.91 / SD Dual 88.35 / SD Standalone 84.63 MHz
+  (SD Fmin is 27 MHz); 6,821-7,064 LC (88.8-92.0 %; HD 6,821-6,946), 26 EBR on HD Analog (27 SD Analog / HD Dual,
+  29 SD HDMI / SD Standalone, 30 SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run.
+  HD Analog's margin is thin (+3 %): its critical path (seed 1 re-routed: the same 76.53) is the field machine's
+  output-register decode (`u_o` -> the `c_*` load enables, 11.2 of 13.1 ns routing), logic v0.2.1 already had, not
+  the new palette code.
+- **Block RAM before / after** (nextpnr): HD Analog 26 / 26, SD Dual 30 / 30. v0.2.1 was never built on the stock
+  core, so "before" is its standalone synth count (= HD Analog) and the core's usual +4 for SD Dual; icebox_stat on
+  the old-core v0.2.1 bitstreams read 29 / 30 (it overstates).
+- **HD HDMI line-risk record** (builder's seed 1, router1): 88.25 MHz | HDMI hs-clk +0.75 ns, data -2.37..-0.88 ns |
+  analog hs-clk +0.97, data -0.92..+0.48 (same placement as the shipped bitstream).
+- vmprog `out/rev_b/ron/heirloom/keyhole.vmprog` (645,432 bytes); v0.2.1 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/keyhole_v0.2.1.vmprog`.
+
 **v0.2.1 (2026-12-05, camera rework): built, timing-closed, NOT flashed.** The camera now only reshapes the
 drawing (band bend + element modulation); no camera value reaches a colour. Everything else is v0.1.0 (Heirloom
 photo set 2, program 5, 2026-12-04), and the picture with a black input is bit-identical to it. Redraws

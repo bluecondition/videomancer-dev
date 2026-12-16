@@ -3,8 +3,11 @@
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
 --
--- Undulate v0.1.1 -- Heirloom (video phase), from the clip WIN_20230301_23_17_23 at 0.5 s.
+-- Undulate v0.2.0 -- Heirloom (video phase), from the clip WIN_20230301_23_17_23 at 0.5 s.
 -- v0.1.1: S10 Square is a hard full-level bar (48 % duty) for the ripples and a hard bar for the flecks.
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K5 Palette (10 steps; Photo / Swap = the old S8 Neon / Ember,
+-- then the shared C_KPAL steps), S8 Flecks Scatter / Flood (the old K5 at 680 / 1023), K4 Speed, K6 Camera,
+-- the Osc drift counter 11 bits.
 --
 -- The still: a field of green sine ripples (period 23 .. 110 px) bent into S-curves on the left, a saddle
 -- on the right and fine horizontal lines at the top right, over a blue 45-degree folded ramp (blue in the
@@ -28,11 +31,12 @@
 --   K1  Ripples   stripe density x0.4 .. x2.5 (512 = the clip)
 --   K2  Bands     the breathing bands: 1.6 .. 14 per screen and deeper away from the centre (512 = 4.8, 30 %)
 --   K3  Blue      the blue fold's level: none .. x4 (512 = the clip)
---   K4  Flow      bipolar: the ripples stream through the field (centre = still, as the clip)
---   K5  Flecks    red density: sparse .. flooding the flanks
---   K6  Etch      how far the camera (or the Osc) bends the ripples
+--   K4  Speed     bipolar: the ripples stream through the field (centre = still, as the clip)
+--   K5  Palette   Photo (the clip) / Swap (the RGB cables swapped: red ripples, green fold, blue flecks) /
+--                 Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (the shared C_KPAL steps)
+--   K6  Camera    how far the camera (or the Osc) bends the ripples
 --   S7  Flip      the field upside down
---   S8  Palette   Neon (the clip) / Ember (the RGB cables swapped: red ripples, green fold, blue flecks)
+--   S8  Flecks    red density: Scatter (threshold 106 / 256, the old K5 at 680) / Flood (34 / 256, K5 at 1023)
 --   S9  Wobble    the band oscillator also bends the ripples (wavy stripes)
 --   S10 Wave      Sine (the clip's glowing ripples) / Square (hard-keyed neon bars: green and red pulses square)
 --   S11 Source    Video / Osc
@@ -42,9 +46,10 @@
 -- oscillator, fold / red-offset line steps, noise seeds), a node prefetch unit that reads the two table rows
 -- at every 32-px cell entry (vertical interpolation, D scaled by N U on a radix-8 serial multiplier, the
 -- next cell's slope), three value lanes A / B / P, forward beam DDAs, and a 15-stage pixel path (pulse ROMs,
--- fold, comparator, RGB -> YUV) into the output conditioning (one [1 2 2 2 2 2 2 2 1]/16 box on Y, U and V,
--- luma 13/16, gate).  Virtual 1080-line coordinates (SD shows the centre 4:3); generated avid; one latency (C_LAT
--- 20) in every mode; colours in the hardware convention (u = Cr, v = Cb).
+-- fold, comparator, RGB -> YUV), the K5 palette stage (address in parallel with stage 14, table, fabric copy,
+-- select at 17) and the output conditioning (one [1 2 2 2 2 2 2 2 1]/16 box on Y, U and V, luma 13/16, gate).
+-- Virtual 1080-line coordinates (SD shows the centre 4:3); generated avid; one latency (C_LAT 20) in every mode;
+-- colours in the hardware convention (u = Cr, v = Cb).
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -95,11 +100,21 @@ architecture undulate of program_top is
             return unsigned(q(11 downto 6));
         end if;
     end function;
-    function f_clip8(v : signed) return unsigned is
+    -- 3 x on a signed x without a sign-extended self-add (router1 hang shape): the low n bits plus x's low n - 1
+    -- bits doubled, as an unsigned add whose carry is bit n; the bits above are x's sign (owlet's f_x3)
+    function f_x3(x : signed; w : natural) return signed is
+        constant n : natural := x'length;
+        variable xv : signed(n - 1 downto 0);
+        variable a, b : unsigned(n downto 0);
+        variable r : signed(w - 1 downto 0);
     begin
-        if v < 0 then return to_unsigned(0, 8);
-        elsif v > 255 then return to_unsigned(255, 8);
-        else return unsigned(v(7 downto 0)); end if;
+        xv := x;
+        a := (others => '0'); a(n - 1 downto 0) := unsigned(xv);
+        b := (others => '0'); b(n - 1 downto 1) := unsigned(xv(n - 2 downto 0));
+        a := a + b;
+        r := (others => xv(n - 1));
+        r(n downto 0) := signed(a);
+        return r;
     end function;
 
     -- line buffer: (luma >> 2) - 16, clipped at 0
@@ -126,7 +141,7 @@ architecture undulate of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 2048 x 128 and 2048 x 96: whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -148,7 +163,6 @@ architecture undulate of program_top is
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(320 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(465 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
@@ -158,6 +172,15 @@ architecture undulate of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_flip, s_pal, s_wob, s_sq, s_src : std_logic := '0';
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo, 1 Swap (s_pal, the old S8 Ember), 2..9 the shared steps (s_kpon)
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y16, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u16, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v16, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- per-field constants
     signal z_e    : signed(11 downto 0) := (others => '0');
@@ -227,7 +250,7 @@ architecture undulate of program_top is
     signal e_pjt  : signed(7 downto 0) := (others => '0');
     signal e_th   : unsigned(15 downto 0) := (others => '0');
     signal e_cosv, e_sinv : signed(7 downto 0) := (others => '0');
-    signal e_wob  : signed(16 downto 0) := (others => '0');
+    signal e_wob  : unsigned(15 downto 0) := (others => '0');          -- 258 (sinv + 128) mod 2^16 (+33024 vs v0.1)
     signal m_a    : unsigned(23 downto 0) := (others => '0');
     signal m_b    : unsigned(15 downto 0) := (others => '0');
     signal m_acc  : unsigned(23 downto 0) := (others => '0');
@@ -301,8 +324,8 @@ architecture undulate of program_top is
     signal p4_ph  : unsigned(15 downto 0) := (others => '0');
     signal p4_el  : unsigned(13 downto 0) := (others => '0');
     signal p5_phi : unsigned(15 downto 0) := (others => '0');
-    signal p5_b1  : unsigned(16 downto 0) := (others => '0');
-    signal p5_b3  : signed(16 downto 0) := (others => '0');
+    signal p5_b1  : signed(17 downto 0) := (others => '0');            -- 144 |v| + 9216 - 40960
+    signal p5_b3  : unsigned(16 downto 0) := (others => '0');          -- 80 (u + 512)
     signal p6_bs  : unsigned(8 downto 0) := (others => '0');
     signal p7_bsm : unsigned(14 downto 0) := (others => '0');
     signal p8_bs, p9_bs, p10_bs : unsigned(7 downto 0) := (others => '0');
@@ -337,8 +360,6 @@ architecture undulate of program_top is
     -- output conditioning
     signal s_bay, s_bau, s_bav, s_bayd, s_baud, s_bavd : unsigned(12 downto 0) := to_unsigned(4096, 13);
     signal s_bah : std_logic_vector(7 downto 0) := (others => '0');
-    signal s_y17, s_u17, s_v17 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_y18, s_u18, s_v18 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y19, s_u19, s_v19 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y20, s_u20, s_v20 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y21 : unsigned(9 downto 0) := to_unsigned(64, 10);
@@ -385,6 +406,7 @@ begin
         variable v_m  : unsigned(9 downto 0);
         variable v_e  : signed(11 downto 0);
         variable v_t  : unsigned(19 downto 0);
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -424,10 +446,25 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_flip <= registers_in(6)(0);
-                s_pal  <= registers_in(6)(1);
+                -- S8 Flecks: the fleck threshold (Q8) the old K5 Flecks gave at 680 (Scatter) / 1023 (Flood)
+                if registers_in(6)(1) = '1' then c_thr <= to_signed(34, 9); else c_thr <= to_signed(106, 9); end if;
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The step flags follow the new step in the same field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_wob  <= registers_in(6)(2);
                 s_sq   <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
@@ -459,8 +496,7 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -479,12 +515,11 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -533,12 +568,7 @@ begin
                     when 10 => z_fa <= resize(s_g3(12 downto 3), 28);   z_fb <= resize(s_g3(12 downto 3), 16); -- blue
                     when 11 => z_fa <= resize(s_vm, 28);                z_fb <= resize(s_vm, 16);         -- flow^2
                     when 12 => z_fa <= resize(z_a(17 downto 1), 28);    z_fb <= to_unsigned(1092, 16);    -- flow step (m^2 / 2)
-                    when 13 =>                                                                             -- threshold
-                        if s_g5(12 downto 3) > 512 then
-                            z_fa <= resize(s_g5(12 downto 3) - 512, 28); z_fb <= to_unsigned(108, 16);
-                        else
-                            z_fa <= resize(512 - s_g5(12 downto 3), 28); z_fb <= to_unsigned(77, 16);
-                        end if;
+                    -- slot 13: unused since v0.2.0 (the Flecks threshold is S8's constant)
                     when 14 => z_fa <= resize(s_g6(12 downto 3), 28);   z_fb <= resize(s_g6(12 downto 3), 16); -- etch^2
                     when 15 => z_fa <= resize(z_a(9 downto 0), 28);     z_fb <= to_unsigned(964, 16);     -- etch (771 x1.25)
                     when 16 => z_fa <= resize(c_sxh, 28);               z_fb <= resize(c_xb0, 16);        -- plane at xb0
@@ -602,7 +632,8 @@ begin
                     when 170 =>
                         -- base = -(2.58095 N) mod 1: the fraction 0.58095 N (Q26 >> 6) plus 2 N mod 1
                         v_t := f_acc(25 downto 6) + shift_left(resize(c_n10(8 downto 0), 20), 11);
-                        c_base <= (not v_t) + 1;
+                        -- (+ 520193 = 1 - 528384: carries the wobble's -33024 x 16, see e_wob)
+                        c_base <= (not v_t) + to_unsigned(520193, 20);
                         if s_g2(12 downto 3) >= 512 then z_a <= resize(s_g2(12 downto 3) - 512, 20); z_neg <= '0';
                         else z_a <= resize(512 - s_g2(12 downto 3), 20); z_neg <= '1'; end if;
                     when 194 =>
@@ -623,9 +654,6 @@ begin
                     when 290 => c_bg <= f_acc(19 downto 12);
                     when 314 => z_a <= f_acc(19 downto 0);
                     when 338 => c_flstep <= resize(f_acc(27 downto 17), 16);
-                    when 362 =>
-                        if s_g5(12 downto 3) > 512 then c_thr <= to_signed(141, 9) - signed(resize(f_acc(16 downto 9), 9));
-                        else c_thr <= to_signed(141, 9) + signed(resize(f_acc(16 downto 9), 9)); end if;
                     when 386 => z_a <= resize(f_acc(19 downto 10), 20);
                     when 410 => c_eq <= f_acc(19 downto 10);
                     when 434 => c_px0 <= f_acc(19 downto 0);
@@ -728,8 +756,10 @@ begin
         variable v_vy  : unsigned(10 downto 0);
         variable v_j   : unsigned(5 downto 0);
         variable v_ym  : unsigned(9 downto 0);
-        variable v_w   : signed(16 downto 0);
-        variable v_pj  : signed(15 downto 0);
+        variable v_w   : unsigned(15 downto 0);
+        variable v_pj  : unsigned(15 downto 0);
+        variable v_su  : unsigned(7 downto 0);
+        variable v_pu  : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             e_zk <= '0';
@@ -740,7 +770,8 @@ begin
                 e_lc <= (others => '0');
                 n_vs <= (not to_unsigned(1482910, 22)) + 1;      -- v at (X, Y) = (-1, -1): -sqrt2
                 n_uv <= to_unsigned(1482910, 22);                -- u - v at Y = -1: +sqrt2
-                n_dq <= to_unsigned(350979, 20);                 -- red offset at (X, Y) = (-1, -1): 0.335 cycle
+                n_dq <= to_unsigned(187139, 20);                 -- red offset at (X, Y) = (-1, -1): 0.335 cycle
+                                                                 -- (350979, less the jitter's 512 x 20 x 16 bias)
             elsif g_start = '1' then
                 e_vy <= e_vy + resize(s_ys, 19);
                 e_lc <= (others => '0');
@@ -791,15 +822,17 @@ begin
                 when 44 =>
                     e_sinv <= r_cs_q;
                 when 45 =>
-                    -- wobble: sin * 0.5 cycle (Q16: sinv * 258)
+                    -- wobble: sin * 0.5 cycle (Q16: sinv * 258), on sinv + 128 (no sign-extended self-add); the
+                    -- 128 x 258 = 33024 is taken back through c_base (bit-exact mod 2^16)
                     if s_wob = '1' then
-                        e_wob <= shift_left(resize(e_sinv, 17), 8) + shift_left(resize(e_sinv, 17), 1);
+                        v_su := unsigned(std_logic_vector(e_sinv) xor x"80");
+                        e_wob <= shift_left(resize(v_su, 16), 8) + shift_left(resize(v_su, 16), 1);
                     else
-                        e_wob <= (others => '0');
+                        e_wob <= to_unsigned(33024, 16);
                     end if;
                 when 46 =>
-                    v_w := signed(resize(c_fl, 17)) + e_wob;
-                    n_L <= n_L + shift_left(resize(unsigned(v_w(15 downto 0)), 20), 4);
+                    v_w := c_fl + e_wob;
+                    n_L <= n_L + shift_left(resize(v_w, 20), 4);
                 when 59 =>
                     v_ym := to_unsigned(256, 10);
                     if e_cosv < 0 then v_ym := v_ym - resize(m_acc(15 downto 7), 10);
@@ -827,9 +860,11 @@ begin
                     n_pxs <= n_L + c_px0;
                     n_dqs <= n_dq + resize(c_dq0, 20);
                 when 134 =>
-                    -- jitter into the red offset: 20 pj (Q16, up to +-0.04 cycle), << 4 -> Q20
-                    v_pj := shift_left(resize(n_pj, 16), 4) + shift_left(resize(n_pj, 16), 2);
-                    n_dqs <= n_dqs + shift_left(resize(unsigned(v_pj), 20), 4);
+                    -- jitter into the red offset: 20 pj (Q16, up to +-0.04 cycle), << 4 -> Q20; on pj + 512 (no
+                    -- sign-extended self-add), the 512 x 20 x 16 taken back in n_dq's reset value
+                    v_pu := unsigned(std_logic_vector(n_pj) xor "1000000000");
+                    v_pj := shift_left(resize(v_pu, 16), 4) + shift_left(resize(v_pu, 16), 2);
+                    n_dqs <= n_dqs + shift_left(resize(v_pj, 20), 4);
                 when others => null;
             end case;
 
@@ -895,8 +930,7 @@ begin
                         when 0      => pf_pe <= (others => '0'); pf_pr <= (others => '0');
                         when 1      => pf_pe <= resize(pf_de, 7); pf_pr <= resize(pf_dr, 7);
                         when 2      => pf_pe <= shift_left(resize(pf_de, 7), 1); pf_pr <= shift_left(resize(pf_dr, 7), 1);
-                        when others => pf_pe <= shift_left(resize(pf_de, 7), 1) + resize(pf_de, 7);
-                                       pf_pr <= shift_left(resize(pf_dr, 7), 1) + resize(pf_dr, 7);
+                        when others => pf_pe <= f_x3(pf_de, 7); pf_pr <= f_x3(pf_dr, 7);
                     end case;
                 when 7 =>
                     pf_vd <= shift_left(resize(pf_d0, 15), 2) + resize(shift_right(pf_pd, 3), 15);
@@ -996,12 +1030,15 @@ begin
         variable v_r11 : signed(10 downto 0);
         variable v_av  : signed(10 downto 0);
         variable v_b   : signed(17 downto 0);
-        variable v_r5  : signed(15 downto 0);
+        variable v_rc  : unsigned(7 downto 0);
+        variable v_uu  : unsigned(9 downto 0);
         variable v_bb  : signed(9 downto 0);
         variable v_r16 : unsigned(15 downto 0);
         variable v_y   : unsigned(11 downto 0);
         variable v_c   : signed(11 downto 0);
         variable v_na, v_nb : signed(8 downto 0);
+        variable v_kd, v_ke : unsigned(10 downto 0);
+        variable v_kw : std_logic;
     begin
         if rising_edge(clk) then
             -- 2: envelope / amplitude interpolation products (2-bit fraction; at a cell entry the lanes
@@ -1027,15 +1064,17 @@ begin
             p4_ph <= b_pl(19 downto 4) + b_da(21 downto 6);
             p4_el <= c_eq(9 downto 4) * p3_lm;
             p4_av <= p3_av; p4_u <= p3_u;
-            -- 5: the phase; fold terms 9216 + 144 |v| and 80 u
+            -- 5: the phase; fold terms 9216 + 144 |v| and 80 u, as 144 |v| + 9216 - 40960 and 80 (u + 512) (no
+            --    sign-extended self-add; the same sum)
             p5_phi <= p4_ph + shift_left(resize(p4_el, 16), 4);
-            p5_b1 <= to_unsigned(9216, 17) + shift_left(resize(p4_av, 17), 7) + shift_left(resize(p4_av, 17), 4);
-            p5_b3 <= shift_left(resize(p4_u, 17), 6) + shift_left(resize(p4_u, 17), 4);
+            p5_b1 <= to_signed(-31744, 18) + signed(shift_left(resize(p4_av, 18), 7)) + signed(shift_left(resize(p4_av, 18), 4));
+            v_uu := unsigned(std_logic_vector(p4_u) xor "1000000000");
+            p5_b3 <= shift_left(resize(v_uu, 17), 6) + shift_left(resize(v_uu, 17), 4);
             -- 6: ROM addresses (Wave picks the pulse tables' half; the red offset from the beam, 4 px late); fold
             pg_a  <= s_sq & p5_phi(15 downto 8);
             v_r16 := p5_phi + b_dq(19 downto 4);
             pr_a  <= s_sq & v_r16(15 downto 8);
-            v_b := signed(resize(p5_b1, 18)) + resize(p5_b3, 18);
+            v_b := p5_b1 + signed(resize(p5_b3, 18));
             if v_b < 0 then p6_bs <= (others => '0'); else p6_bs <= unsigned(v_b(16 downto 8)); end if;
             -- 7: ROM data (EBR); fold x Blue (Q4)
             p7_bsm <= p6_bs * c_bg(7 downto 2);
@@ -1071,14 +1110,18 @@ begin
             if p9_g0(15) = '1' then p10_g <= (others => '1'); else p10_g <= p9_g0(14 downto 7); end if;
             p10_ws <= signed(resize(p9_w(15 downto 6), 13)) + resize(p9_na, 13) - resize(c_thr, 13);
             p10_bs <= p9_bs;
-            -- 11: red = clip(5 ws), blue = fold - green / 4; palette (Ember = the cables swapped)
-            v_r5 := shift_left(resize(p10_ws, 16), 2) + resize(p10_ws, 16);
+            -- 11: red = clip(5 ws), blue = fold - green / 4; palette (K5 Swap = the cables swapped)
+            -- (5 ws clipped to 0 .. 255: 0 below 0, 255 above 51, else 5 ws on its low 6 bits; no sign-extended
+            --  self-add)
+            if p10_ws < 0 then v_rc := (others => '0');
+            elsif p10_ws > 51 then v_rc := (others => '1');
+            else v_rc := shift_left(resize(unsigned(p10_ws(5 downto 0)), 8), 2) + resize(unsigned(p10_ws(5 downto 0)), 8); end if;
             v_bb := signed(resize(p10_bs, 10)) - signed(resize(p10_g(7 downto 2), 10));
             if v_bb < 0 then v_bb := (others => '0'); end if;
             if s_pal = '1' then
-                p11_r <= p10_g; p11_g <= unsigned(v_bb(7 downto 0)); p11_b <= f_clip8(v_r5);
+                p11_r <= p10_g; p11_g <= unsigned(v_bb(7 downto 0)); p11_b <= v_rc;
             else
-                p11_r <= f_clip8(v_r5); p11_g <= p10_g; p11_b <= unsigned(v_bb(7 downto 0));
+                p11_r <= v_rc; p11_g <= p10_g; p11_b <= unsigned(v_bb(7 downto 0));
             end if;
             -- 12: luma partials 80 R, 144 G, 32 B (BT.601 within 4 %); 2.5 R + 512, 2 B + 512
             p12_yr <= shift_left(resize(p11_r, 16), 6) + shift_left(resize(p11_r, 16), 4);
@@ -1096,20 +1139,62 @@ begin
             if v_c < 24 then p14_cb <= to_unsigned(24, 10); elsif v_c > 1000 then p14_cb <= to_unsigned(1000, 10); else p14_cb <= unsigned(v_c(9 downto 0)); end if;
             v_c := signed(resize(p13_r25, 12)) - signed(shift_left(resize(p13_ys(15 downto 8), 12), 1)) - signed(resize(p13_ys(15 downto 9), 12));
             if v_c < 24 then p14_cr <= to_unsigned(24, 10); elsif v_c > 1000 then p14_cr <= to_unsigned(1000, 10); else p14_cr <= unsigned(v_c(9 downto 0)); end if;
+            -- 14: K5 palette address, from the same values as yolk's (stage 15's Y and U): band = 1.25 (Y - 64) / 32
+            --     (Y - 64 = 4.25 Y'; above Y 940 the band is 31 either way), warm = U (= Cr) >= 512
+            if v_c >= 512 then v_kw := '1'; else v_kw := '0'; end if;
+            v_kd := shift_left(resize(p13_ys(15 downto 8), 11), 2) + resize(p13_ys(15 downto 10), 11);
+            v_ke := v_kd + resize(v_kd(10 downto 2), 11);
+            if v_ke(10) = '1' then kp_a <= s_pali(2 downto 0) & v_kw & "11111";
+            else kp_a <= s_pali(2 downto 0) & v_kw & v_ke(9 downto 5); end if;
             -- 15: compose (u = Cr, v = Cb); black outside the generated avid
             if s_gav_sr(12) = '0' then
                 s_y15 <= C_KY; s_u15 <= C_KC; s_v15 <= C_KC;
             else
                 s_y15 <= p14_y; s_u15 <= p14_cr; s_v15 <= p14_cb;
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(12);
         end if;
     end process p_pix;
 
     ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Swap
+    -- pass it through.  Address at 14 (p_pix), table at 15, fabric copy at 16,
+    -- select at 17; black off the generated avid, so the output box still
+    -- snaps back in every blanking interval.  The box's two pure delay stages
+    -- (18, 19) went, so the latency stays C_LAT 20.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+    begin
+        if rising_edge(clk) then
+            -- 16: fabric copy
+            kp_f <= kp_q;
+            kp_y16 <= s_y15; kp_u16 <= s_u15; kp_v16 <= s_v15;
+            -- 17: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(14) = '0' then
+                kp_yo <= C_KY; kp_uo <= C_KC; kp_vo <= C_KC;
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y16; kp_uo <= kp_u16; kp_vo <= kp_v16;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(14);
+        end if;
+    end process p_kpal;
+
+    ---------------------------------------------------------------------------
     -- Block-RAM delay rings: the envelope / amplitude pair from stage 3 to 8
     -- (read pointer = write - 3, then the RAM's output register) and the output
-    -- box's 8-back tap (write - 6, RAM register, fabric register)
+    -- box's 8-back tap of the palette stage's output (write - 6, RAM register,
+    -- fabric register)
     ---------------------------------------------------------------------------
     p_ring : process(clk)
     begin
@@ -1117,8 +1202,8 @@ begin
             rg_w <= rg_w + 1;
             rg_e(to_integer(rg_w)) <= std_logic_vector(p3_eq(8 downto 1)) & std_logic_vector(p3_rq(9 downto 2));
             rg_e_q <= rg_e(to_integer(rg_w - 3));
-            rg_a1(to_integer(rg_w)) <= std_logic_vector(s_y15) & std_logic_vector(s_u15(9 downto 4));
-            rg_a2(to_integer(rg_w)) <= std_logic_vector(s_u15(3 downto 0)) & std_logic_vector(s_v15) & "00";
+            rg_a1(to_integer(rg_w)) <= std_logic_vector(kp_yo) & std_logic_vector(kp_uo(9 downto 4));
+            rg_a2(to_integer(rg_w)) <= std_logic_vector(kp_uo(3 downto 0)) & std_logic_vector(kp_vo) & "00";
             rg_a1_q <= rg_a1(to_integer(rg_w - 6)); rg_a2_q <= rg_a2(to_integer(rg_w - 6));
             rg_a1_f <= rg_a1_q; rg_a2_f <= rg_a2_q;
         end if;
@@ -1135,25 +1220,22 @@ begin
         variable v_dl : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            -- box: stage 16 sums, stage 17 output (black off the generated avid)
+            -- box: stage 18 sums, stage 19 output (black off the generated avid)
             if s_bah = "00000000" then
                 s_bay <= C_KY & "000"; s_bau <= C_KC & "000"; s_bav <= C_KC & "000";
             else
-                s_bay <= s_bay + s_y15 - unsigned(rg_a1_f(15 downto 6));
-                s_bau <= s_bau + s_u15 - unsigned(std_logic_vector'(rg_a1_f(5 downto 0) & rg_a2_f(15 downto 12)));
-                s_bav <= s_bav + s_v15 - unsigned(rg_a2_f(11 downto 2));
+                s_bay <= s_bay + kp_yo - unsigned(rg_a1_f(15 downto 6));
+                s_bau <= s_bau + kp_uo - unsigned(std_logic_vector'(rg_a1_f(5 downto 0) & rg_a2_f(15 downto 12)));
+                s_bav <= s_bav + kp_vo - unsigned(rg_a2_f(11 downto 2));
             end if;
             s_bayd <= s_bay; s_baud <= s_bau; s_bavd <= s_bav;
-            if s_gav_sr(14) = '1' then
-                v_sc := resize(s_bay, 14) + s_bayd; s_y17 <= v_sc(13 downto 4);
-                v_sc := resize(s_bau, 14) + s_baud; s_u17 <= v_sc(13 downto 4);
-                v_sc := resize(s_bav, 14) + s_bavd; s_v17 <= v_sc(13 downto 4);
+            if s_gav_sr(16) = '1' then
+                v_sc := resize(s_bay, 14) + s_bayd; s_y19 <= v_sc(13 downto 4);
+                v_sc := resize(s_bau, 14) + s_baud; s_u19 <= v_sc(13 downto 4);
+                v_sc := resize(s_bav, 14) + s_bavd; s_v19 <= v_sc(13 downto 4);
             else
-                s_y17 <= C_KY; s_u17 <= C_KC; s_v17 <= C_KC;
+                s_y19 <= C_KY; s_u19 <= C_KC; s_v19 <= C_KC;
             end if;
-            -- 18, 19: delay (one latency, C_LAT 20, as the two-box shell)
-            s_y18 <= s_y17; s_u18 <= s_u17; s_v18 <= s_v17;
-            s_y19 <= s_y18; s_u19 <= s_u18; s_v19 <= s_v18;
             -- 20: luma 13/16
             if s_y19 > 64 then v_dl := s_y19 - 64; else v_dl := (others => '0'); end if;
             s_y20 <= s_y19 - shift_right(v_dl, 3) - shift_right(v_dl, 4);

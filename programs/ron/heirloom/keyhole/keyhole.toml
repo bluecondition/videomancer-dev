@@ -3,6 +3,8 @@
 # dome width, shelf ends), no camera luma.
 # v0.2.1 (2026-12-05): the bend follows the subject's outline: a one-sided dark-below-mean signal at the 16-32 px
 # scale (8-px cells, 1/4 per line, two 1/16 horizontal poles, read ahead), slew-limited so bands never reverse.
+# v0.3.0 (2026-12-15): uniform Heirloom controls: K4 Motion (was K5), K5 Palette (10 steps: Photo, Neon - was S10 -
+# and the shared steps), S10 Dome Cap / High (was the K4 knob: 512 / 900), S11 default Osc; latency 28.
 # An arch of hard colour bands around a salmon core, a grey bell-shaped key with slats, zebra teeth hanging
 # from it, a white dome with grey bars, colour shelves in the lower corners.
 # See keyhole.vhd, keyhole.py and SUMMARY.md.
@@ -11,7 +13,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.keyhole"
 program_name = "Keyhole"
-program_version = "0.2.1"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -53,23 +55,19 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Dome"
+name_label = "Motion"
 control_mode = "linear"
+initial_value = 358
 display_min_value = 0
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Motion"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 358
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Neon", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -101,15 +99,15 @@ initial_value_label = "Round"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Photo", "Neon"]
-initial_value_label = "Photo"
+name_label = "Dome"
+value_labels = ["Cap", "High"]
+initial_value_label = "Cap"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -126,21 +124,21 @@ name = "Photo"
 
 [[preset]]
 name = "Cathedral"
-toggle_switch_9 = 1
 rotary_potentiometer_2 = 700
+toggle_switch_9 = 1
 linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Neon Door"
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
 linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Curtain"
-rotary_potentiometer_3 = 900
-rotary_potentiometer_2 = 640
 rotary_potentiometer_1 = 380
+rotary_potentiometer_2 = 640
+rotary_potentiometer_3 = 900
 
 [[preset]]
 name = "Dense Arch"
@@ -150,6 +148,6 @@ linear_potentiometer_12 = 640
 
 [[preset]]
 name = "Rising Dome"
-rotary_potentiometer_4 = 900
-rotary_potentiometer_5 = 700
+rotary_potentiometer_4 = 700
+toggle_switch_10 = 1
 linear_potentiometer_12 = 420
