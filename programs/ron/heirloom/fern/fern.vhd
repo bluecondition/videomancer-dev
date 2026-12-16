@@ -2,6 +2,8 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.7.0 (2026-12-15): uniform Heirloom controls: K3 Flesh / K4 Speed swapped, K5 Palette (10 steps, the old S8's
+--   Pink / Green as steps 0 / 1), K5 Maze -> S8 Maze Photo / Curly, K6 Bend -> Camera; latency 32 -> 36.
 --
 -- Fern v0.6.0 -- Heirloom #46, rebuilt from the photo WIN_20230713_00_17_11 (phase 2: Fan, Lean, Speed waves,
 -- flames follow Arrow, Echo).
@@ -27,14 +29,16 @@
 --   K2  Lean    the stems tilt with |dy|, up to 3 px per line: left = "<" against the arms (a diamond lattice),
 --               centre = upright (the photo, deadband 8), right = ">" with the arms (nested chevron bands);
 --               signed dy under Sweep
---   K3  Speed   bipolar, still at the centre +-8: the fronds stream outward (default) / inward; the depth of a
+--   K3  Flesh   frond thickness: bare wireframe .. flames everywhere (level offset +-40; centre = the photo)
+--   K4  Speed   bipolar, still at the centre +-8: the fronds stream outward (default) / inward; the depth of a
 --               wave running out from the axis rises with speed^2: it ripples the arms (to 0.24 cycle) and sways
 --               the stems with them (to 0.48 stem period)
---   K4  Flesh   frond thickness: bare wireframe .. flames everywhere (level offset +-40; centre = the photo)
---   K5  Maze    maze modulation depth: straight scan stripes .. tight curly maze (27 % = the photo)
---   K6  Bend    how far the source (camera luma / Osc) bends the fronds, the window edge and the maze
+--   K5  Palette 10 steps: Photo (pink, the photo) / Green (Cr negated: green fronds on a magenta maze, blue ground) /
+--               Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (C_KPAL recolours the finished picture)
+--   K6  Camera  how far the source (camera luma / Osc) bends the fronds, the window edge and the maze
 --   S7  Mirror  Photo (mirrored chevron) / Sweep (one-way sweep: the top half bends the other way)
---   S8  Palette Pink (the photo) / Green (Cr negated: green fronds on a magenta maze, blue ground)
+--   S8  Maze    maze curl (phase modulation by the arm phase): Photo (~0.9 cycle, the old K5 default 280) /
+--               Curly (3.4 cycles, the old K5 at 1023: a tight curly maze)
 --   S9  Echo    Single (the photo) / Echo (blue ground bands with pink rims where c mod 512 is in [384, 512),
 --               from c = 1280: nested copies of the boundary across the fronds)
 --   S10 Stems   On / Off (the level table read between the stems: pure nested chevrons)
@@ -46,7 +50,7 @@
 -- Virtual 1080-line coordinates; SD shows virtual x 0 .. 1440 (left-aligned 4:3).  Generated avid
 -- (parity-locked start, field-latched width); output conditioning (luma [1 2 1], chroma
 -- [1 2 2 2 2 2 2 2 1]/16 as running 8-sums that resync to neutral every blanking interval, luma x 13/16,
--- pre-boosted 16/13) before the blanking gate.  Latency 32 clocks in
+-- pre-boosted 16/13) before the blanking gate.  Latency 36 clocks in
 -- every mode (syncs through a block-RAM ring).  Generated colours in the hardware convention (u = Cr, v = Cb).
 
 library ieee;
@@ -61,7 +65,7 @@ use work.fern_pkg.all;
 use work.all;
 
 architecture fern of program_top is
-    constant C_LAT : integer := 32;   -- matches processing_delay_clks
+    constant C_LAT : integer := 36;   -- matches processing_delay_clks (32 + the 4-clock K5 palette stage)
     constant C_CY256 : integer := 131968;   -- mirror row 515.5, Q.8
 
     function f_tri8(p : unsigned(15 downto 0)) return signed is
@@ -100,7 +104,7 @@ architecture fern of program_top is
     signal s_avq : std_logic := '0';
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
 
-    -- controls: glided K1, K2, K4, K5, K6, P12 (Q.3)
+    -- controls: glided K1, K2, K3 (Flesh), -, K6, P12 (Q.3); channel 3 (the old K5 Maze) is idle since v0.7.0
     type t_g is array(0 to 5) of unsigned(12 downto 0);
     signal s_g : t_g := (to_unsigned(785 * 8, 13), to_unsigned(512 * 8, 13), to_unsigned(512 * 8, 13),
                          to_unsigned(280 * 8, 13), to_unsigned(256 * 8, 13), to_unsigned(512 * 8, 13));
@@ -112,6 +116,16 @@ architecture fern of program_top is
     signal s_m3 : unsigned(8 downto 0) := (others => '0');
     signal s_s3 : std_logic := '0';
     signal f_sw, f_pal, f_echo, f_nost, f_osc : std_logic := '0';
+    -- K5 Palette (10 steps, v0.7.0): 0 Photo, 1 Green (f_pal), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    -- chroma carried as U / V bits 9..2: the output box reads no more
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(7 downto 0) := to_unsigned(128, 8);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(7 downto 0) := to_unsigned(128, 8);
 
     -- per-field values
     signal f_kneg, f_lneg : std_logic := '0';
@@ -121,7 +135,7 @@ architecture fern of program_top is
     signal f_wph : unsigned(15 downto 0) := (others => '0');            -- the Speed wave phase
     signal f_gs : unsigned(9 downto 0) := to_unsigned(256, 10);        -- Arrow 1/16x .. 3x (Q.8)
     signal f_lofs : signed(8 downto 0) := to_signed(3, 9);
-    signal f_mza5 : unsigned(4 downto 0) := to_unsigned(13, 5);
+    signal f_mza5 : unsigned(4 downto 0) := to_unsigned(7, 5);        -- S8 Maze curl: Photo 7 / Curly 27
     signal f_k6s : unsigned(5 downto 0) := to_unsigned(16, 6);
     signal f_sxf : unsigned(10 downto 0) := to_unsigned(512, 11);
     signal f_ps : unsigned(10 downto 0) := to_unsigned(318, 11);
@@ -212,7 +226,7 @@ architecture fern of program_top is
     signal r_bq0, r_bq1, r_bq2, r_bq3 : std_logic_vector(15 downto 0) := (others => '0');
     type t_w16 is array(0 to 3) of std_logic_vector(15 downto 0);
 
-    -- sync ring (hsync, vsync, field): written every clock, read 30 back, two registers -> 32 clocks
+    -- sync ring (hsync, vsync, field): written every clock, read 34 back, two registers -> 36 clocks
     type t_ring is array(0 to 255) of std_logic_vector(3 downto 0);
     signal r_ring : t_ring := (others => (others => '1'));
     attribute no_rw_check of r_ring : signal is true;
@@ -340,7 +354,7 @@ architecture fern of program_top is
     -- output conditioning
     type t_u10 is array (natural range <>) of unsigned(9 downto 0);
     signal s_boxu, s_boxv, s_boxud, s_boxvd : unsigned(13 downto 0) := to_unsigned(4096, 14);
-    signal s_g24h : std_logic_vector(7 downto 0) := (others => '0');   -- generated avid of the last 8 p24 samples
+    signal s_g24h : std_logic_vector(7 downto 0) := (others => '0');   -- generated avid of the last 8 box inputs (kp_uo)
     signal s_y25, s_y26, s_y27, s_y28, s_y29, s_y30x, s_yf30 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u30, s_v30 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y31, s_y32 : unsigned(9 downto 0) := to_unsigned(64, 10);
@@ -401,14 +415,14 @@ begin
     p_ring : process(clk) begin
         if rising_edge(clk) then
             r_ring(to_integer(r_wp)) <= '0' & data_in.field_n & data_in.vsync_n & data_in.hsync_n;
-            r_rq <= r_ring(to_integer(r_wp - 30));
+            r_rq <= r_ring(to_integer(r_wp - 34));
             r_rq2 <= r_rq;
             r_wp <= r_wp + 1;
         end if;
     end process p_ring;
     p_cring : process(clk) begin
         if rising_edge(clk) then
-            r_cring(to_integer(r_wp)) <= std_logic_vector(p24_u(9 downto 2)) & std_logic_vector(p24_v(9 downto 2));
+            r_cring(to_integer(r_wp)) <= std_logic_vector(kp_uo) & std_logic_vector(kp_vo);
             r_cq <= r_cring(to_integer(r_wp - 6));
             r_cq2 <= r_cq;
             r_dring(to_integer(r_wp)) <= std_logic_vector(p_bp5(4)) & std_logic_vector(p_ln(11)) &
@@ -428,12 +442,15 @@ begin
         variable v_ng : signed(13 downto 0);
         variable v_k  : unsigned(9 downto 0);
         variable v_f  : unsigned(9 downto 0);
-        variable v_s  : signed(12 downto 0);
         variable v_r  : unsigned(9 downto 0);
         variable v_d  : unsigned(15 downto 0);
+        variable v_st : unsigned(3 downto 0);
+        variable v_u13 : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
             v_id := to_integer(unsigned(registers_in(8)(3 downto 0)));
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             t_sx2 <= unsigned(C_T_SX2(v_id)); t_ys <= unsigned(C_T_YS(v_id));
             t_bsl <= unsigned(C_T_BSL(v_id)); t_mzl <= unsigned(C_T_MZL(v_id)); t_mzq <= unsigned(C_T_MZQ(v_id));
             t_kax <= unsigned(C_T_KAX(v_id)); t_kay <= unsigned(C_T_KAY(v_id));
@@ -466,16 +483,29 @@ begin
 
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                -- K3 Speed (bipolar, deadband 8)
-                v_x := signed(resize(unsigned(registers_in(2)), 11)) - 512;
+                -- K4 Speed (bipolar, deadband 8; K3 until v0.6.4)
+                v_x := signed(resize(unsigned(registers_in(3)), 11)) - 512;
                 if v_x > 7 then s_s3 <= '0'; v_u := unsigned(v_x) - 8; s_m3 <= v_u(8 downto 0);
                 elsif v_x < -7 then s_s3 <= '1'; v_u := unsigned(-v_x) - 8; s_m3 <= v_u(8 downto 0);
                 else s_s3 <= '0'; s_m3 <= (others => '0'); end if;
                 f_sw    <= registers_in(6)(0);
-                f_pal   <= registers_in(6)(1);
+                -- S8 Maze (the old K5 knob's default 280 / its top 1023): the curl depth, an instant flip
+                if registers_in(6)(1) = '1' then f_mza5 <= to_unsigned(27, 5); else f_mza5 <= to_unsigned(7, 5); end if;
                 f_echo  <= registers_in(6)(2);
                 f_nost  <= registers_in(6)(3);
                 f_osc   <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Green and shared-step flags follow the NEW step this field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then f_pal <= '1'; else f_pal <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 -- field phases
                 if s_s3 = '1' then f_thoff <= f_thoff - f_spd; else f_thoff <= f_thoff + f_spd; end if;
                 f_mzoff <= f_mzoff + 262;
@@ -487,8 +517,9 @@ begin
                 if s_s3 = '1' then v_d := 0 - v_d; end if;
                 f_wph <= f_wph + v_d;
             end if;
-            -- glides: K1, K2, K4, K5, K6, P12 ease 1/8 of the gap per field (deadband 4); one channel per
-            -- four zone clocks (4..27): select, difference, ease, write
+            -- glides: K1, K2, K3 (Flesh), K6, P12 ease 1/8 of the gap per field (deadband 4); one channel per
+            -- four zone clocks (4..27): select, difference, ease, write.  Channel 3 (the old K5 Maze) writes
+            -- nothing since v0.7.0, so the others keep their schedule.
             if s_zone = '1' and s_zc >= 4 and s_zc < 28 then q_gon <= '1'; else q_gon <= '0'; end if;
             q_gi <= s_zc(4 downto 2) - 1; q_gph <= s_zc(1 downto 0);
             if q_gon = '1' then
@@ -497,7 +528,7 @@ begin
                         case to_integer(q_gi) is
                             when 0 => gl_k <= unsigned(registers_in(0)) & "000"; gl_o <= s_g(0);
                             when 1 => gl_k <= unsigned(registers_in(1)) & "000"; gl_o <= s_g(1);
-                            when 2 => gl_k <= unsigned(registers_in(3)) & "000"; gl_o <= s_g(2);
+                            when 2 => gl_k <= unsigned(registers_in(2)) & "000"; gl_o <= s_g(2);
                             when 3 => gl_k <= unsigned(registers_in(4)) & "000"; gl_o <= s_g(3);
                             when 4 => gl_k <= unsigned(registers_in(5)) & "000"; gl_o <= s_g(4);
                             when others => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(5);
@@ -514,7 +545,7 @@ begin
                                 when 0 => s_g(0) <= gl_n;
                                 when 1 => s_g(1) <= gl_n;
                                 when 2 => s_g(2) <= gl_n;
-                                when 3 => s_g(3) <= gl_n;
+                                when 3 => null;
                                 when 4 => s_g(4) <= gl_n;
                                 when others => s_g(5) <= gl_n;
                             end case;
@@ -533,13 +564,11 @@ begin
                 v_u := unsigned(v_x) - 8;
                 f_lean <= v_u(8 downto 0) & '0';                                -- x2: to 3 px per line
             end if;
-            v_s := signed(resize(s_g(2)(12 downto 3), 13)) - 512;                       -- K4 Flesh (+-40)
-            v_s := shift_right(shift_left(v_s, 2) + v_s, 6);
-            f_lofs <= resize(v_s, 9) + 3;
-            v_k := s_g(3)(12 downto 3);                                                 -- K5 Maze
-            v_k := v_k - resize(v_k(9 downto 3), 10) - resize(v_k(9 downto 5), 10);
-            f_mza5 <= v_k(9 downto 5);
-            f_k6s <= s_g(4)(12 downto 7);                                               -- K6 Bend
+            -- K3 Flesh (+-40): (5 (k - 512)) >> 6 + 3, written unsigned as (5 k) >> 6 - 37 (v0.7.0, bit-exact over
+            -- k 0..1023): the signed x4 + x put the sign net on two inputs of one LUT (router1 self-add hang)
+            v_u13 := shift_left(resize(s_g(2)(12 downto 3), 13), 2) + resize(s_g(2)(12 downto 3), 13);
+            f_lofs <= signed(resize(v_u13(12 downto 6), 9)) - 37;
+            f_k6s <= s_g(4)(12 downto 7);                                               -- K6 Camera
             f_bk <= shift_right(resize(f_k6s, 7) + resize(f_k6s(5 downto 2), 7), 1);   -- x1.25 / 2 (top 39 = 78 / 2; bit 6 stays 0)
             -- P12 Arrow: octaves 1/16x .. 1x over the lower half (128 counts each), then linear 1x .. 3x
             v_k := s_g(5)(12 downto 3);
@@ -1145,45 +1174,44 @@ begin
             p23_ub <= signed(shift_left(resize(v_bb, 17), 4) + shift_left(resize(v_bb, 17), 1));                    -- 18 B
             p23_vg <= signed(shift_left(resize(v_gg, 17), 6) + shift_left(resize(v_gg, 17), 3) + shift_left(resize(v_gg, 17), 2) - resize(v_gg, 17));   -- 75 G
             p23_vb <= signed(shift_left(resize(v_bb, 17), 7) - shift_left(resize(v_bb, 17), 4));                    -- 112 B
-            -- 24: sums to 10 bits; Palette Green: Cr negated
+            -- 24: sums to 10 bits; Palette Green (K5 step 1): Cr negated.  (Since v0.7.0 the chroma is made neutral
+            -- off the generated avid in the K5 palette stage, 4 clocks on: the same pixel, s_gav_sr(26).)
             v_y := shift_right(resize(C_YR(to_integer(p23_rs)), 18) + resize(p23_yg, 18) + resize(p23_yb, 18), 6) + 64;
             v_u := shift_right(resize(C_UR(to_integer(p23_rs)), 18) - resize(p23_ug, 18) - resize(p23_ub, 18), 6) + 512;
             v_v := shift_right(resize(C_VR(to_integer(p23_rs)), 18) - resize(p23_vg, 18) + resize(p23_vb, 18), 6) + 512;
             if f_pal = '1' then v_u := 1024 - v_u; end if;
             if v_y > 1023 then p24_y <= to_unsigned(1023, 10); else p24_y <= unsigned(v_y(9 downto 0)); end if;
-            -- chroma is neutral off the generated avid, so the 8-sums below can resync in every blanking interval
-            if s_gav_sr(22) = '0' then p24_u <= to_unsigned(512, 10);
-            elsif v_u < 0 then p24_u <= (others => '0'); elsif v_u > 1023 then p24_u <= to_unsigned(1023, 10); else p24_u <= unsigned(v_u(9 downto 0)); end if;
-            if s_gav_sr(22) = '0' then p24_v <= to_unsigned(512, 10);
-            elsif v_v < 0 then p24_v <= (others => '0'); elsif v_v > 1023 then p24_v <= to_unsigned(1023, 10); else p24_v <= unsigned(v_v(9 downto 0)); end if;
-            s_g24h <= s_g24h(6 downto 0) & s_gav_sr(22);
+            if v_u < 0 then p24_u <= (others => '0'); elsif v_u > 1023 then p24_u <= to_unsigned(1023, 10); else p24_u <= unsigned(v_u(9 downto 0)); end if;
+            if v_v < 0 then p24_v <= (others => '0'); elsif v_v > 1023 then p24_v <= to_unsigned(1023, 10); else p24_v <= unsigned(v_v(9 downto 0)); end if;
 
-            -- 25..30: output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent 8-sums, luma [1 2 1]).
+            -- 25..28: the K5 palette stage (p_kpal) -> kp_yo / kp_uo / kp_vo.
+            -- 29..34 (named 25..30 below, from before v0.7.0): output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as
+            -- two adjacent 8-sums, luma [1 2 1]).
             -- The running 8-sums snap back to neutral once 8 blank samples are in: a sample the RAM ring returns
             -- wrong (start-up, a clock glitch on a source re-lock) would otherwise offset the chroma for good,
             -- wrapping the colours (hardware 2026-11-01: maroon ground, olive maze, green fronds).
             if s_g24h = "00000000" then
                 s_boxu <= to_unsigned(4096, 14); s_boxv <= to_unsigned(4096, 14);
             else
-                s_boxu <= s_boxu + (p24_u(9 downto 2) & "00") - (unsigned(r_cq2(15 downto 8)) & "00");
-                s_boxv <= s_boxv + (p24_v(9 downto 2) & "00") - (unsigned(r_cq2(7 downto 0)) & "00");
+                s_boxu <= s_boxu + (kp_uo & "00") - (unsigned(r_cq2(15 downto 8)) & "00");
+                s_boxv <= s_boxv + (kp_vo & "00") - (unsigned(r_cq2(7 downto 0)) & "00");
             end if;
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
             v_sc := resize(s_boxu, 15) + s_boxud; s_u30 <= v_sc(13 downto 4);
             v_sc := resize(s_boxv, 15) + s_boxvd; s_v30 <= v_sc(13 downto 4);
-            s_y25 <= p24_y; s_y26 <= s_y25; s_y27 <= s_y26; s_y28 <= s_y27;
+            s_y25 <= kp_yo; s_y26 <= s_y25; s_y27 <= s_y26; s_y28 <= s_y27;
             s_y29 <= s_y28; s_y30x <= s_y29;
             v_sy := resize(s_y28, 12) + shift_left(resize(s_y29, 12), 1) + resize(s_y30x, 12);
             s_yf30 <= v_sy(11 downto 2);
-            -- 31: luma toward black (x 13/16); blanking gate
+            -- 35 (31): luma toward black (x 13/16); blanking gate
             if s_yf30 > 64 then v_dl := s_yf30 - 64; else v_dl := (others => '0'); end if;
-            if s_gav_sr(29) = '1' then
+            if s_gav_sr(33) = '1' then
                 s_y31 <= s_yf30 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 s_u31 <= s_u30; s_v31 <= s_v30;
             else
                 s_y31 <= to_unsigned(64, 10); s_u31 <= to_unsigned(512, 10); s_v31 <= to_unsigned(512, 10);
             end if;
-            -- 32: pad to the 32-clock latency
+            -- 36 (32): pad to the 36-clock latency
             s_y32 <= s_y31; s_u32 <= s_u31; s_v32 <= s_v31;
 
             -- delays
@@ -1197,6 +1225,50 @@ begin
             for i in 17 to 19 loop p_mz(i) <= p_mz(i - 1); p_g8(i) <= p_g8(i - 1); p_bm(i) <= p_bm(i - 1); end loop;
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.7.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Green
+    -- pass it through.  Four clocks (25..28) in every mode; black off the
+    -- generated avid, so the output box still snaps back in every blanking
+    -- interval.  Chroma is carried as bits 9..2 (all the box reads).
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 25: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if p24_y > 64 then v_d := p24_y - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & p24_u(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & p24_u(9) & v_e(9 downto 5); end if;
+            kp_y1 <= p24_y; kp_u1 <= p24_u(9 downto 2); kp_v1 <= p24_v(9 downto 2);
+            -- 26: table read (p_kprom); 27: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 28: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(26) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(128, 8); kp_vo <= to_unsigned(128, 8);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            -- the generated avid of the last 8 samples into the output box (its snap-back)
+            s_g24h <= s_g24h(6 downto 0) & s_gav_sr(26);
+        end if;
+    end process p_kpal;
 
     data_out.y       <= std_logic_vector(s_y32);
     data_out.u       <= std_logic_vector(s_u32);

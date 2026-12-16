@@ -2,6 +2,9 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- 2026-12-16: v0.2.0 uniform Heirloom controls: K5 Palette (10 steps; Oil / Contour were S8), S7 Reflect (was S9),
+--             S8 Boil (was S10), S9 Voids Dim / Black (was the K5 knob), S10 Invert (was S7 Slick), K4 Speed,
+--             K6 Camera; the Osc drift counter s_ot 8 -> 11 bits
 --
 -- Oilslick v0.1.0 -- Heirloom from the video clips (phase 3b), made from WIN_20231022_00_05_49 at 0.5 s.
 --
@@ -17,18 +20,20 @@
 --            the kaleidoscope), bilinear per pixel; the line engine interpolates the next line's row into a
 --            ping-pong row buffer, the pixel path interpolates across the row
 --   phase  = pivot + (phi - pivot) * Rings + flow + tide offset + oil ripple + Etch * luma
---   colour = Palette(phase) * V' + green line where V crosses 0.15   (V' = V + Voids, the lower tier lifted by Tide)
+--   colour = Palette(phase) * V' + line colour where V crosses 0.15   (V' = V + Voids, the lower tier lifted by Tide)
 --
 --   K1  Domes    kaleidoscope period: ~0.7 .. 5.8 domes across (512 = the still's 2.04)
 --   K2  Horizon  the horizon height, y 293 .. 907 (512 = 600): the domes sink under it or gain a mirror image
 --   K3  Rings    contour density about the dome's red rim: x0.35 (an ember wash) .. x2.83 (fine oil rings)
---   K4  Flow     bipolar palette flow through the rings (centre +-8 still); 640 = a slow drift
---   K5  Voids    the darkness: no voids (0) .. the still (512) .. black swallowing all but the domes (1023)
---   K6  Etch     how far the camera (or the Osc, x4) bends the rings
---   S7  Slick    Dark (the still) / Light: the negative, the voids glow and the domes sink into shadow
---   S8  Colours  Oil (the still) / Contour (the green / magenta / cyan look of clip 00_04_37)
---   S9  Reflect  Tier (the still's own lower tier) / Mirror: the domes reflected upside-down in the water
---   S10 Boil     Calm / Boil: strong ripple warp, the oil boils and the water heaves
+--   K4  Speed    bipolar palette flow through the rings (centre +-8 still); 640 = a slow drift
+--   K5  Palette  Photo (Oil) / Contour (the green / magenta / cyan look of clip 00_04_37) / the eight shared
+--                steps (Vega .. Gold, C_OS_KPI keyed on the palette phase; line colour = the palette's cool middle)
+--   K6  Camera   how far the camera (or the Osc, x4) bends the rings
+--   S7  Reflect  Tier (the still's own lower tier) / Mirror: the domes reflected upside-down in the water
+--   S8  Boil     Calm / Boil: strong ripple warp, the oil boils and the water heaves
+--   S9  Voids    Dim (the old knob at Ron's 409: the voids dim colour, edged in green) / Black (the knob at 1023:
+--                black swallowing all but the dome cores)
+--   S10 Invert   Dark (the still) / Light: the negative, the voids glow and the domes sink into shadow
 --   S11 Source   Video / Osc
 --   P12 TIDE     Ron's sweep: 0 = moonlit (white-hot cores in blue domes over black water) .. 50 % = the still ..
 --                100 % = high tide (the lower tier blazes white / yellow, the domes run red / orange)
@@ -95,6 +100,9 @@ architecture oilslick of program_top is
     signal mu_q, ml_q : unsigned(9 downto 0) := (others => '0');
     signal r_pa   : unsigned(8 downto 0) := (others => '0');
     signal r_pq   : std_logic_vector(31 downto 0) := (others => '0');
+    -- K5 Palette steps 2..9: C_OS_KPI (slot & phase group), read beside the palette ROM
+    signal r_ka   : unsigned(8 downto 0) := (others => '0');
+    signal r_kq   : std_logic_vector(15 downto 0) := (others => '0');
 
     -- row buffer: 2 banks x 64 words {phi0, V0, phi1, V1} (phi 6.2, V 4.4); written by the row builder in the
     -- bank the pixel path is not reading
@@ -110,7 +118,7 @@ architecture oilslick of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 240 x 180 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 2048 x 320 / x 192: whole lattice periods
     signal s_oxs : unsigned(9 downto 0) := to_unsigned(273, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
 
@@ -141,6 +149,10 @@ architecture oilslick of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_neg, s_pal, s_refl, s_boil, s_src : std_logic := '0';
+    -- K5 Palette (10 steps): 0 Photo (Oil), 1 Contour (s_pal), 2..9 the shared steps (s_kpon) through C_OS_KPI
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
 
     -- per-field constants
     signal z_e    : signed(10 downto 0) := (others => '0');
@@ -336,6 +348,14 @@ begin
         end if;
     end process p_rom;
 
+    -- K5 Palette steps 2..9 (v0.2.0): the shared words by slot & phase group, read in the palette ROM's clock
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            r_kq <= C_OS_KPI(to_integer(r_ka));
+        end if;
+    end process p_kprom;
+
     ---------------------------------------------------------------------------
     -- Controls, vblank zone, per-field sequencer (one small operation per zone
     -- clock; quasi-static but timed at the pixel clock)
@@ -387,13 +407,29 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            -- step flags follow the step every clock (so they change in the field the step latches)
+            if s_pali = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
+
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_neg  <= registers_in(6)(0);
-                s_pal  <= registers_in(6)(1);
-                s_refl <= registers_in(6)(2);
-                s_boil <= registers_in(6)(3);
-                s_src  <= registers_in(6)(4);
+                s_refl <= registers_in(6)(0);                  -- S7 Reflect
+                s_boil <= registers_in(6)(1);                  -- S8 Boil
+                -- S9 Voids: Dim = the old K5 knob at Ron's 409, Black = the knob at 1023 (an instant flip)
+                if registers_in(6)(2) = '1' then s_g5 <= to_unsigned(1023 * 8, 13);
+                else s_g5 <= to_unsigned(409 * 8, 13); end if;
+                s_neg  <= registers_in(6)(3);                  -- S10 Invert
+                s_src  <= registers_in(6)(4);                  -- S11 Source
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(546, 10);
@@ -403,7 +439,8 @@ begin
             end if;
             g_wm1 <= s_w - 1;
 
-            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel
+            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel (K1, K2, K3, K6, P12;
+            -- v0.2.0: K5 left it, s_g5 is the S9 Voids setting written at the zone start)
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -413,8 +450,7 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -433,12 +469,11 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -518,11 +553,11 @@ begin
                     when 26 =>
                         if s_boil = '1' then c_ra <= to_unsigned(82, 8); c_au <= to_unsigned(88, 8); c_al <= to_unsigned(80, 8);
                         else c_ra <= to_unsigned(8, 8); c_au <= to_unsigned(8, 8); c_al <= to_unsigned(12, 8); end if;
-                        if s_pal = '1' then
-                            c_ly <= to_signed(387, 10); c_lu <= to_signed(347, 10); c_lv <= to_signed(215, 10);
-                        else
-                            c_ly <= to_signed(496, 10); c_lu <= to_signed(-294, 10); c_lv <= to_signed(-233, 10);
-                        end if;
+                        -- line colour by K5 step: 0 Oil green (496, -294, -233), 1 Contour magenta (387, 347, 215),
+                        -- 2..9 the shared palette's cool middle colour (oilslick.py kline)
+                        c_ly <= C_OS_KLY(to_integer(s_pali));
+                        c_lu <= C_OS_KLU(to_integer(s_pali));
+                        c_lv <= C_OS_KLV(to_integer(s_pali));
                     when 50 =>                       -- kt = 8905 mt >> (15 - sh), sh = -2 .. 1
                         case to_integer(z_sh) is
                             when -2     => c_kt <= resize(f_acc(31 downto 17), 16);
@@ -978,6 +1013,7 @@ begin
             p11_bp <= p10_bp;
             -- 12: palette address; V clamp
             r_pa <= s_pal & p11_ph(15 downto 8);
+            r_ka <= s_pali(2 downto 0) & p11_ph(15 downto 10);     -- K5 shared steps: slot & phase group
             if p11_vn < 0 then p12_vs <= (others => '0');
             elsif p11_vn > 960 then p12_vs <= to_unsigned(960, 10);
             else p12_vs <= unsigned(p11_vn(9 downto 0)); end if;
@@ -987,8 +1023,13 @@ begin
                     + shift_left(resize(p12_vs, 26), 12);
             p13_b <= v_vs(22 downto 17);                 -- brightness 0 .. 31 (of 32)
             p13_g <= p12_g;
-            -- 14: fabric copy
-            p14_q <= r_pq; p14_b <= p13_b; p14_g <= p13_g;
+            -- 14: fabric copy (K5 steps 2..9: the shared word, Y / 16, U / 32, V / 32, in the palette's format)
+            if s_kpon = '1' then
+                p14_q <= r_kq(15 downto 10) & "0000" & r_kq(9 downto 5) & "00000" & r_kq(4 downto 0) & "00000" & "00";
+            else
+                p14_q <= r_pq;
+            end if;
+            p14_b <= p13_b; p14_g <= p13_g;
             -- 15: palette x b; line colour x g / 32
             p15_y <= resize((unsigned(p14_q(31 downto 22)) - 64) * p14_b, 16);
             p15_u <= resize((signed('0' & p14_q(21 downto 12)) - 512) * signed('0' & p14_b), 16);

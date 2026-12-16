@@ -832,4 +832,52 @@ package oilslick_pkg is
         x"EAC1", x"EB64", x"EC07", x"ECAB", x"ED4F", x"EDF4", x"EE99", x"EF3F", x"EFE5", x"F08B", x"F132", x"F1DA", x"F281", x"F32A", x"F3D3", x"F47C",
         x"F525", x"F5D0", x"F67A", x"F725", x"F7D1", x"F87D", x"F929", x"F9D6", x"FA84", x"FB32", x"FBE0", x"FC8F", x"FD3E", x"FDEE", x"FE9E", x"FF4F"
     );
+    type t_c_os_kpi is array (0 to 511) of std_logic_vector(15 downto 0);
+    constant C_OS_KPI : t_c_os_kpi := (
+        x"65D4", x"65D4", x"65D4", x"7DB3", x"89B3", x"9593", x"9593", x"9593", x"AD93", x"B992", x"C192", x"C192", x"C192", x"C192", x"C192", x"C192",
+        x"C192", x"C192", x"C592", x"C5B1", x"CDB1", x"CDB1", x"CDB1", x"C9B1", x"C192", x"C192", x"B992", x"B992", x"AD93", x"9593", x"89B3", x"7DB3",
+        x"7DB3", x"7DB3", x"65D4", x"4DD4", x"41D4", x"1DF5", x"4195", x"6515", x"3D95", x"1DF5", x"1DF5", x"1DF5", x"1DF5", x"1DF5", x"1DF5", x"1DF5",
+        x"1DF5", x"1DF5", x"1DF5", x"25F5", x"5555", x"A592", x"BDD1", x"C5D0", x"D60F", x"DE0F", x"DE0F", x"D9F0", x"D1F0", x"D1F0", x"C5B1", x"9593",
+        x"3A2E", x"3A2E", x"3A2E", x"422D", x"4A4C", x"4E4C", x"4E4C", x"4E4C", x"5A4B", x"5E4B", x"666A", x"666A", x"666A", x"666A", x"626A", x"626A",
+        x"626A", x"626A", x"6A6A", x"6E6A", x"7A69", x"7A69", x"7A69", x"7269", x"666A", x"626A", x"5E4B", x"5E4B", x"5A4B", x"4E4C", x"4A4C", x"422D",
+        x"422D", x"422D", x"3A2E", x"2E2E", x"2A2F", x"1A10", x"3A2E", x"5A4B", x"362E", x"1A10", x"1A10", x"1A10", x"1A10", x"1A10", x"1A10", x"1A10",
+        x"1A10", x"1A10", x"1A10", x"1E10", x"4A4C", x"9A4C", x"B24C", x"BE4C", x"CE2D", x"9A88", x"9688", x"8E88", x"8669", x"8669", x"6E6A", x"4E4C",
+        x"4673", x"4673", x"4673", x"4EB3", x"52D3", x"56D3", x"56D3", x"56D3", x"5F13", x"6733", x"7331", x"7331", x"7331", x"7331", x"6B32", x"6B32",
+        x"6B32", x"6B32", x"7710", x"7F0F", x"8AED", x"8AED", x"8AED", x"82EE", x"7331", x"6B32", x"6733", x"6733", x"5F13", x"56D3", x"52D3", x"4EB3",
+        x"4EB3", x"4EB3", x"4673", x"3E53", x"3A33", x"2DD4", x"5575", x"8115", x"4D94", x"2DD4", x"2DD4", x"2DD4", x"2DD4", x"2DD4", x"2DD4", x"2DD4",
+        x"2DD4", x"2DD4", x"2DD4", x"31D4", x"6955", x"A5AD", x"AE09", x"B228", x"BA45", x"BE64", x"BA85", x"AAA7", x"9EC9", x"9EC9", x"7F0F", x"56D3",
+        x"3654", x"3654", x"3654", x"4255", x"4655", x"4A55", x"4A55", x"4A55", x"5276", x"5A76", x"6256", x"6256", x"6256", x"6256", x"5E76", x"5E76",
+        x"5E76", x"5E76", x"6A35", x"7215", x"7DD4", x"7DD4", x"7DD4", x"75F5", x"6256", x"5E76", x"5A76", x"5A76", x"5276", x"4A55", x"4655", x"4255",
+        x"4255", x"4255", x"3654", x"2E33", x"2633", x"1A11", x"5991", x"9D11", x"51B1", x"1A11", x"1A11", x"1A11", x"1A11", x"1A11", x"1A11", x"1A11",
+        x"1A11", x"1A11", x"1A11", x"2611", x"7D51", x"B192", x"B5F3", x"B613", x"BA33", x"ACD1", x"A8F1", x"9932", x"8D73", x"8D73", x"7215", x"4A55",
+        x"5E4C", x"5E4C", x"5E4C", x"6E6A", x"768A", x"7EA9", x"7EA9", x"7EA9", x"8EC7", x"96C7", x"9EC7", x"9EC7", x"9EC7", x"9EC7", x"9AC7", x"9AC7",
+        x"9AC7", x"9AC7", x"A2A7", x"AAA8", x"B289", x"B289", x"B289", x"AE88", x"9EC7", x"9AC7", x"96C7", x"96C7", x"8EC7", x"7EA9", x"768A", x"6E6A",
+        x"6E6A", x"6E6A", x"5E4C", x"4E2D", x"460E", x"2DF0", x"59CF", x"89CD", x"55CF", x"2DF0", x"2DF0", x"2DF0", x"2DF0", x"2DF0", x"2DF0", x"2DF0",
+        x"2DF0", x"2DF0", x"2DF0", x"35F0", x"71CE", x"964A", x"9688", x"96A8", x"96C7", x"D60C", x"D22C", x"CA4B", x"BE6A", x"BE6A", x"AAA8", x"7EA9",
+        x"6270", x"6270", x"6270", x"728F", x"76AF", x"7ECF", x"7ECF", x"7ECF", x"8AEE", x"930D", x"9EED", x"9EED", x"9EED", x"9EED", x"970D", x"970D",
+        x"970D", x"970D", x"A2EE", x"AACE", x"B6AE", x"B6AE", x"B6AE", x"AECE", x"9EED", x"970D", x"930D", x"930D", x"8AEE", x"7ECF", x"76AF", x"728F",
+        x"728F", x"728F", x"6270", x"5631", x"5231", x"3DD2", x"6172", x"8932", x"5D92", x"3DD2", x"3DD2", x"3DD2", x"3DD2", x"3DD2", x"3DD2", x"3DD2",
+        x"3DD2", x"3DD2", x"3DD2", x"41D2", x"7552", x"B991", x"C9D0", x"D1D0", x"DE10", x"E20F", x"DE2F", x"D24F", x"C66F", x"C66F", x"AACE", x"7ECF",
+        x"4E6E", x"4E6E", x"4E6E", x"568E", x"5EAD", x"62AD", x"62AD", x"62AD", x"6ECD", x"72CD", x"76AD", x"76AD", x"76AD", x"76AD", x"76CD", x"76CD",
+        x"76CD", x"76CD", x"76AD", x"768E", x"7A6E", x"7A6E", x"7A6E", x"7A6E", x"76AD", x"76CD", x"72CD", x"72CD", x"6ECD", x"62AD", x"5EAD", x"568E",
+        x"568E", x"568E", x"4E6E", x"426E", x"3E4F", x"2A2F", x"4DF0", x"71D1", x"4A10", x"2A2F", x"2A2F", x"2A2F", x"2A2F", x"2A2F", x"2A2F", x"2A2F",
+        x"2A2F", x"2A2F", x"2A2F", x"322F", x"61D0", x"A20F", x"B22E", x"B62E", x"C24D", x"7DB1", x"79D1", x"79F0", x"7A2F", x"7A2F", x"768E", x"62AD",
+        x"2E6E", x"2E6E", x"2E6E", x"368E", x"3A8E", x"3AAE", x"3AAE", x"3AAE", x"42CE", x"46CD", x"4AED", x"4AED", x"4AED", x"4AED", x"46CD", x"46CD",
+        x"46CD", x"46CD", x"4EED", x"52EC", x"5B0C", x"5B0C", x"5B0C", x"570C", x"4AED", x"46CD", x"46CD", x"46CD", x"42CE", x"3AAE", x"3A8E", x"368E",
+        x"368E", x"368E", x"2E6E", x"2A6F", x"264F", x"1E2F", x"2E6E", x"42CE", x"2E6F", x"1E2F", x"1E2F", x"1E2F", x"1E2F", x"1E2F", x"1E2F", x"1E2F",
+        x"1E2F", x"1E2F", x"1E2F", x"222F", x"3A8E", x"7ACB", x"92AA", x"9EAA", x"AEA9", x"7769", x"7349", x"6B4A", x"672A", x"672A", x"52EC", x"3AAE"
+    );
+    type t_os_kl is array (0 to 15) of signed(9 downto 0);
+    constant C_OS_KLY : t_os_kl := (
+        "0111110000", "0110000011", "0111100100", "0111111111", "0111111111", "0111111111", "0111111111", "0111111111",
+        "0101111100", "0111111111", "0111110000", "0111110000", "0111110000", "0111110000", "0111110000", "0111110000"
+    );
+    constant C_OS_KLU : t_os_kl := (
+        "1011011010", "0101011011", "1011100011", "0001000111", "1110111110", "1011111100", "0001001000", "0010100100",
+        "1011101010", "0000101010", "1011011010", "1011011010", "1011011010", "1011011010", "1011011010", "1011011010"
+    );
+    constant C_OS_KLV : t_os_kl := (
+        "1100010111", "0011010111", "0010110101", "0001110101", "1110100000", "0001000000", "1110011111", "1100010101",
+        "0010101111", "1110010110", "1100010111", "1100010111", "1100010111", "1100010111", "1100010111", "1100010111"
+    );
 end package oilslick_pkg;

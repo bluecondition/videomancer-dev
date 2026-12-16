@@ -1,8 +1,8 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Triplicate v0.6.1 -- Heirloom #53 phase 2 diag (2026-11-09); v0.5.0 (2026-10-21) rebuilt from selfie.jpg
--- (a paper collage).
+-- Triplicate v0.7.0 -- uniform Heirloom controls (2026-12-16); phase 2 diag v0.6.0 (2026-11-09); v0.5.0
+-- (2026-10-21) rebuilt from selfie.jpg (a paper collage).
 --
 -- The collage: a bear with a skull for a face and a TI home computer on its lap, photocopied in
 -- red, green and blue ink at three enlargements and cascaded diagonally down to the right over a
@@ -20,25 +20,31 @@
 --   K1  Recede   size step between the copies (reverse: front biggest .. equal .. the collage .. front tiny)
 --   K2  Size     figure size (x0.33 .. x1 .. x1.58)
 --   K3  Ink      photocopy contrast (faint prints .. the collage .. solid silhouettes)
---   K4  Tiles    print size on the wall
---   K5  Speed    bipolar: the cascade breathes and the wall scrolls (centre = still); past the default
+--   K4  Speed    bipolar: the cascade breathes and the wall scrolls (centre = still); past the default
 --                speed either way each copy circles on its own quarter-phase of the LFO and the wall races
+--   K5  Palette  10 steps: Photo (the RGB inks), CMYK (CMY copies, the front a black plate), then
+--                Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold recolour the finished picture
 --   K6  Camera   how strongly the picture shows: the store's luma contrast about level 9 and its
 --                chroma, 0 = a flat mid grey (flat silhouettes, blank prints), 50 % = v0.6.0,
 --                100 % = 1.94x contrast and saturation
 --   S7  Order    RGB / BGR (which ink is at the back)
---   S8  Inks     RGB / CMYK (CMY copies, the front a black plate)
---   S9  Print    Positive / Negative (the photocopies printed as negatives; the original stays)
---   S10 Flip     Off / On (the 2nd and 4th copies mirrored)
---   S11 Source   Video / Osc
+--   S8  Flip     Off / On (the 2nd and 4th copies mirrored)
+--   S9  Tiles    Photo / Large: the wall's print size, 101 lines (the photo's 0.094 H) / 202 lines
+--   S10 Print    Positive / Negative (the photocopies printed as negatives; the original stays)
+--   S11 Source   Video / Osc (default Osc)
 --   P12 CASCADE  0 = the copies nested on one spot, 50 % = the collage, 100 % = fanned across
 --
 -- Geometry in virtual 1080-line units (timing-ID steps).  Engines: a per-field register machine
 -- (register file in one EBR; one shift-right multiplier, one restoring divider, one post-adder)
 -- that also runs the knob glides; a per-line engine in hblank that steps the copies' rows, reads
 -- and interpolates the outline ROM, loads the copies' column DDAs and steps the wall rows.
--- Generated avid; output conditioning (luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1]/16, luma to
--- ~777) before the blanking gate.  Latency 21, all modes.  Colours: hardware convention (u = Cr).
+-- Generated avid; K5 palette stage (4 clocks), then output conditioning (luma [1 2 1], chroma
+-- [1 2 2 2 2 2 2 2 1]/16, luma to ~777) before the blanking gate.  Latency 25 (+3 pad = 28), all
+-- modes.  Colours: hardware convention (u = Cr).
+
+-- v0.7.0 (2026-12-16, uniform Heirloom controls): K4 Speed (was K5), K5 Palette (10 steps; steps 0 / 1
+-- = the old S8 Inks RGB / CMYK), S8 Flip (was S10), S9 Tiles Photo / Large (was the K4 knob; the glide
+-- stays, so a flip zooms the wall over ~half a second), S10 Print (was S9), S11 default Osc (TOML).
 
 -- K6 camera pass 2026-11-15 (v0.6.1 diag): K6 = Camera (camera strength, new); K5 = Speed (was K6); K5
 -- Wall (the weakest control) fixed at 512 (C_KFIX_5).  The gain acts on the store writes (one Q4 gain on
@@ -57,14 +63,18 @@ use work.all;
 
 architecture triplicate of program_top is
     -- IO-align pad: 3 register stages after the program's own output so the
-    -- data_in -> data_out latency (21 + 3 = 24 clocks) is a multiple of 4,
+    -- data_in -> data_out latency (25 + 3 = 28 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 24;
+    constant C_PROCESSING_DELAY_CLKS : natural := 28;
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
     constant C_KFIX_5 : std_logic_vector(9 downto 0) := std_logic_vector(to_unsigned(512, 10));   -- K6 camera pass: fixed knob
-    constant C_LAT : integer := 21;
+    constant C_LAT : integer := 25;
+    -- S9 Tiles (v0.7.0, was the K4 knob): the glide target (knob x 4).  Photo = the old default 467
+    -- (101 lines, the photo's 0.094 H); Large = knob 771 (202 lines, twice the print size)
+    constant C_TILE_PHOTO : integer := 467 * 4;
+    constant C_TILE_LARGE : integer := 771 * 4;
 
     ---------------------------------------------------------------------------
     -- mode tables (timing ID)
@@ -380,6 +390,15 @@ architecture triplicate of program_top is
     signal s_gk  : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_cn  : unsigned(4 downto 0) := to_unsigned(16, 5);
     signal s_order, s_cmy, s_neg, s_flip, s_osc : std_logic := '0';
+    -- K5 Palette (10 steps, v0.7.0): 0 Photo, 1 CMYK (s_cmy), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     ---------------------------------------------------------------------------
     -- register machine
@@ -521,7 +540,7 @@ architecture triplicate of program_top is
     signal s_crp : unsigned(7 downto 0) := (others => '0');
     signal r_cr_q, r_cr_f : std_logic_vector(15 downto 0) := (others => '0');
     signal s_boxu, s_boxv, s_boxud, s_boxvd : unsigned(10 downto 0) := to_unsigned(1024, 11);
-    signal s_gsr : std_logic_vector(0 to 12) := (others => '0');   -- generated avid delayed 1..13 (s_gsr(12): stage-14 pixel)
+    signal s_gsr : std_logic_vector(0 to 16) := (others => '0');   -- generated avid delayed 1..17 (s_gsr(12): stage-14 pixel, s_gsr(16): K5 select)
     signal s_bxh : std_logic_vector(7 downto 0) := (others => '0');   -- generated avid of the last 8 box inputs
     signal s_y16, s_y17, s_y18, s_y19, s_y20, s_y21x, s_yf21 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u21x, s_v21x : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -646,7 +665,7 @@ begin
     begin
         if rising_edge(clk) then
             r_cr_q <= r_cr(to_integer(s_crp));
-            r_cr(to_integer(s_dwp)) <= std_logic_vector(p_u15(9 downto 2)) & std_logic_vector(p_v15(9 downto 2));
+            r_cr(to_integer(s_dwp)) <= std_logic_vector(kp_uo(9 downto 2)) & std_logic_vector(kp_vo(9 downto 2));
         end if;
     end process;
     p_orom : process(clk)
@@ -672,6 +691,7 @@ begin
     p_ctrl : process(clk)
         variable v_s : signed(10 downto 0);
         variable v_gd, v_gn : signed(14 downto 0);
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -703,7 +723,7 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
-            v_s := signed(resize(unsigned(registers_in(4)), 11)) - 512;      -- K6 Speed, deadband
+            v_s := signed(resize(unsigned(registers_in(3)), 11)) - 512;      -- K4 Speed, deadband
             if v_s > -16 and v_s < 16 then s_spr <= (others => '0'); else s_spr <= v_s(9 downto 0); end if;
             -- K6 camera: glide per field (1/8 of the gap, +-4 deadband); gain Q4 = k / 32 (0 below k = 32)
             if s_zgo = '1' then
@@ -714,13 +734,27 @@ begin
                 end if;
             end if;
             s_cn <= s_gk(12 downto 8);
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_sp <= s_spr;
                 s_order <= registers_in(6)(0);
-                s_cmy   <= registers_in(6)(1);
-                s_neg   <= registers_in(6)(2);
-                s_flip  <= registers_in(6)(3);
+                s_flip  <= registers_in(6)(1);       -- S8 Flip (was S10)
+                s_neg   <= registers_in(6)(3);       -- S10 Print (was S9); S9 Tiles is read by the machine (L_T4)
                 s_osc   <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a
+                -- step (13 counts) inside it, the two ends excepted.  The label index the firmware loads at
+                -- start (0 = Photo) reads as step 0.  The CMYK / shared flags follow the new step in the
+                -- same field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_cmy <= '1'; else s_cmy <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 if s_wmax /= 0 then s_w <= s_wmax(10 downto 0); end if;
                 s_wmax <= (others => '0');
             end if;
@@ -728,10 +762,10 @@ begin
             s_xc <= ('0' & s_w(10 downto 1)) - resize(s_xco, 11);
             s_xca <= s_xc - 5;
 
-            -- delay line: written each clock, read 18 entries back (s_dq = input delayed 19),
-            -- then two registers (delay 20, 21 = C_LAT)
+            -- delay line: written each clock, read 22 entries back (s_dq = input delayed 23),
+            -- then two registers (delay 24, 25 = C_LAT; v0.7.0: +4 for the K5 palette stage)
             s_dwp <= s_dwp + 1;
-            s_drp <= s_dwp - 17;
+            s_drp <= s_dwp - 21;
             s_prp <= s_dwp - 4;                 -- reads 5 back: RAM register + fabric register = 7
             s_crp <= s_dwp - 5;                 -- reads 6 back: = 8
             s_dg <= s_dq; s_do <= s_dg;
@@ -806,7 +840,9 @@ begin
                             when L_T12 => v_l := signed(resize(unsigned(registers_in(7)) & "00", 16));
                             when L_T1  => v_l := signed(resize(unsigned(registers_in(0)) & "00", 16));
                             when L_T2  => v_l := signed(resize(unsigned(registers_in(1)) & "00", 16));
-                            when L_T4  => v_l := signed(resize(unsigned(registers_in(3)) & "00", 16));
+                            when L_T4  =>                                       -- S9 Tiles (was the K4 knob)
+                                if registers_in(6)(2) = '1' then v_l := to_signed(C_TILE_LARGE, 16);
+                                else v_l := to_signed(C_TILE_PHOTO, 16); end if;
                             when L_K3  => v_l := signed(resize(unsigned(registers_in(2)), 16));
                             when L_K5  => v_l := signed(resize(unsigned(C_KFIX_5), 16));
                             when L_W   => v_l := signed(resize(s_w, 16));
@@ -1312,26 +1348,28 @@ begin
             end if;
             -- (chroma neutral off the generated avid, so the box sums resync every blanking interval)
             s_gsr(0) <= g_avid;
-            for i in 1 to 12 loop s_gsr(i) <= s_gsr(i - 1); end loop;
+            for i in 1 to 16 loop s_gsr(i) <= s_gsr(i - 1); end loop;
             if s_gsr(12) = '1' then
                 p_u15 <= p_u14; p_v15 <= p_v14;
             else
                 p_u15 <= to_unsigned(512, 10); p_v15 <= to_unsigned(512, 10);
             end if;
-            s_bxh <= s_bxh(6 downto 0) & s_gsr(12);
+            -- 16..19: the K5 palette stage (p_kpal) reads p_y15 / p_u15 / p_v15 and gives kp_yo / kp_uo / kp_vo
+            s_bxh <= s_bxh(6 downto 0) & s_gsr(16);
 
-            -- 16..21: output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent 8-sums
-            -- on 8-bit chroma, luma [1 2 1]); 22: luma toward black (white 940 -> 777), the gate
+            -- 20..25: output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent 8-sums
+            -- on 8-bit chroma, luma [1 2 1]); 26: luma toward black (white 940 -> 777), the gate.
+            -- (The s_y16 .. s_y22 names keep the v0.6 stage numbers: add 4 since v0.7.0.)
             if s_bxh = "00000000" then
                 s_boxu <= to_unsigned(1024, 11); s_boxv <= to_unsigned(1024, 11);
             else
-                s_boxu <= s_boxu + resize(p_u15(9 downto 2), 11) - resize(unsigned(r_cr_f(15 downto 8)), 11);
-                s_boxv <= s_boxv + resize(p_v15(9 downto 2), 11) - resize(unsigned(r_cr_f(7 downto 0)), 11);
+                s_boxu <= s_boxu + resize(kp_uo(9 downto 2), 11) - resize(unsigned(r_cr_f(15 downto 8)), 11);
+                s_boxv <= s_boxv + resize(kp_vo(9 downto 2), 11) - resize(unsigned(r_cr_f(7 downto 0)), 11);
             end if;
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
             v_sc := resize(s_boxu, 12) + s_boxud; s_u21x <= v_sc(11 downto 2);
             v_sc := resize(s_boxv, 12) + s_boxvd; s_v21x <= v_sc(11 downto 2);
-            s_y16 <= p_y15; s_y17 <= s_y16; s_y18 <= s_y17; s_y19 <= s_y18;
+            s_y16 <= kp_yo; s_y17 <= s_y16; s_y18 <= s_y17; s_y19 <= s_y18;
             s_y20 <= s_y19; s_y21x <= s_y20;
             v_sy := resize(s_y19, 12) + shift_left(resize(s_y20, 12), 1) + resize(s_y21x, 12);
             s_yf21 <= v_sy(11 downto 2);
@@ -1346,6 +1384,47 @@ begin
     end process p_pix;
 
     ---------------------------------------------------------------------------
+    -- K5 Palette (v0.7.0, uniform Heirloom controls; the yolk block): steps 2..9
+    -- recolour the finished picture from C_KPAL (slot & warm & tone band);
+    -- Photo and CMYK pass it through.  Four clocks in every mode; black off the
+    -- generated avid, so the output box still snaps back in every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 16: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512 (U = Cr on the hardware)
+            if p_y15 > 64 then v_d := p_y15 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & p_u15(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & p_u15(9) & v_e(9 downto 5); end if;
+            kp_y1 <= p_y15; kp_u1 <= p_u15; kp_v1 <= p_v15;
+            -- 17: table read (p_kprom); 18: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 19: the step's colour or the picture; black off the generated avid
+            if s_gsr(16) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+        end if;
+    end process p_kpal;
+
+    ---------------------------------------------------------------------------
     -- Write path: source pixels -> box sums -> store (and chroma store)
     ---------------------------------------------------------------------------
     p_wr : process(clk)
@@ -1355,6 +1434,7 @@ begin
         variable v_cu, v_cv : signed(8 downto 0);
         variable v_lv : signed(9 downto 0);
         variable v_q : signed(17 downto 0);
+        variable v_qa : unsigned(9 downto 0);
         variable v_ca : signed(8 downto 0);
         variable v_c4u, v_c4v : signed(3 downto 0);
         variable v_ad : unsigned(4 downto 0);
@@ -1528,12 +1608,16 @@ begin
                     a_we <= '1'; a_wa <= w_sc7; a_wd <= std_logic_vector(w_sum);
                 end if;
             end if;
-            -- stage 5: quantize to 4 bits (as v0.5)
-            v_q := signed(resize(w_avg8, 18)) - 16;
-            v_q := shift_right(v_q + shift_right(v_q, 3), 4);                                 -- x 9/128
-            if v_q < 0 then w_q9 <= "0000";
-            elsif v_q > 15 then w_q9 <= "1111";
-            else w_q9 <= unsigned(v_q(3 downto 0)); end if;
+            -- stage 5: quantize to 4 bits (as v0.5): (avg - 16) x 9/128, clamped to 0 .. 15.  v0.7.0: unsigned
+            -- form of the old signed (v + v/8) / 16 (bit-exact over 0..511; that one's sign-extended self-add
+            -- gave a LUT with duplicate inputs, the router1 hang shape)
+            if w_avg8 < 16 then
+                w_q9 <= "0000";
+            else
+                v_qa := resize(w_avg8 - 16, 10);
+                v_qa := v_qa + shift_right(v_qa, 3);
+                if v_qa(9 downto 8) /= "00" then w_q9 <= "1111"; else w_q9 <= v_qa(7 downto 4); end if;
+            end if;
             w_st9 <= w_st8; w_sc9 <= w_sc8;
             -- stage 6 (K6 camera pass): (q - 9) x cn (Q4)
             w_lp10 <= (signed(resize(w_q9, 6)) - 9) * signed('0' & s_cn);

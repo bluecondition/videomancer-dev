@@ -3,12 +3,15 @@
 # between them, a purple sky, and a dark lower tier (the reflection) under a horizon.  See oilslick.vhd,
 # oilslick.py and SUMMARY.md.
 # v0.1.4 (2026-11-21): GHDL integer-minus-signed fix (S7 Slick = Light was an almost black screen on hardware).
+# v0.2.0 (2026-12-16): uniform Heirloom controls: K4 Speed, K5 Palette (Photo / Contour + 8 shared steps; was S8), K6
+# Camera, S7 Reflect (was S9), S8 Boil (was S10), S9 Voids Dim / Black (was the K5 knob), S10 Invert (was S7 Slick),
+# S11 default Osc.
 
 [program]
 processing_delay_clks = 20
 program_id = "com.czartroniks.oilslick"
 program_name = "Oilslick"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -50,63 +53,59 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Flow"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 916
 display_min_value = -100
 display_max_value = 100
-initial_value = 916
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Voids"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 409
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Contour", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Slick"
-value_labels = ["Dark", "Light"]
-initial_value_label = "Dark"
-
-[[parameter]]
-parameter_id = "toggle_switch_8"
-name_label = "Colours"
-value_labels = ["Oil", "Contour"]
-initial_value_label = "Oil"
-
-[[parameter]]
-parameter_id = "toggle_switch_9"
 name_label = "Reflect"
 value_labels = ["Tier", "Mirror"]
 initial_value_label = "Mirror"
 
 [[parameter]]
-parameter_id = "toggle_switch_10"
+parameter_id = "toggle_switch_8"
 name_label = "Boil"
 value_labels = ["Calm", "Boil"]
 initial_value_label = "Calm"
 
 [[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Voids"
+value_labels = ["Dim", "Black"]
+initial_value_label = "Dim"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Invert"
+value_labels = ["Dark", "Light"]
+initial_value_label = "Dark"
+
+[[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -127,28 +126,28 @@ linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Moonlit"
-linear_potentiometer_12 = 80
 rotary_potentiometer_3 = 700
+linear_potentiometer_12 = 80
 
 [[preset]]
 name = "Contour"
-toggle_switch_8 = 1
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Mirror Lake"
-toggle_switch_9 = 1
+toggle_switch_7 = 1
 linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Boiling"
-toggle_switch_10 = 1
 rotary_potentiometer_3 = 760
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Negative"
-toggle_switch_7 = 1
 rotary_potentiometer_1 = 700
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Many Domes"

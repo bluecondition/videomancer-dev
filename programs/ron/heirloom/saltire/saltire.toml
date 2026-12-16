@@ -1,12 +1,13 @@
 # Saltire - Heirloom (video phase) v0.1.0, rebuilt 2026-11-04 from the clip WIN_20230620_00_50_54 at 0.5 s.
 # A neon X: jagged magenta bands with white-fringed scallop teeth meeting at a flaming vertex, yellow arms,
 # a blue field with soft black blobs, over wavy green / teal stripes.  See saltire.vhd, saltire.py, SUMMARY.md.
+# v0.2.0 (2026-12-16): uniform Heirloom controls (K5 Palette, K6 Camera, S10 Spread, S11 default Osc).
 
 [program]
 processing_delay_clks = 40
 program_id = "com.czartroniks.saltire"
 program_name = "Saltire"
-program_version = "0.1.3"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -58,21 +59,17 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Spread"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 570
-display_float_digits = 0
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "BRG", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Blobs"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -96,15 +93,15 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Guns"
-value_labels = ["RGB", "BRG"]
-initial_value_label = "RGB"
+name_label = "Spread"
+value_labels = ["Photo", "Thin"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,42 +115,48 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Inferno"
 rotary_potentiometer_4 = 860
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Calm X"
 rotary_potentiometer_2 = 160
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Twin Blades"
+rotary_potentiometer_5 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 linear_potentiometer_12 = 420
 
 [[preset]]
 name = "Quad Neon"
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
-toggle_switch_10 = 1
 
 [[preset]]
 name = "Deep Wave"
 rotary_potentiometer_1 = 330
 rotary_potentiometer_2 = 1023
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Wide Open"
 rotary_potentiometer_3 = 300
-rotary_potentiometer_5 = 206
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 800
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Narrow Gate"
 rotary_potentiometer_1 = 760
-rotary_potentiometer_5 = 885
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
+toggle_switch_10 = 0

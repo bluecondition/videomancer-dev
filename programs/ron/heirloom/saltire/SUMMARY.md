@@ -1,5 +1,87 @@
 # Saltire — a neon X: jagged magenta bands with white-fringed teeth, flaming at the crossing, over wavy green stripes
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). Built 2026-12-16.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Guns RGB / BRG (default RGB) | **K5 Palette**, 10 steps: **Photo (= RGB, default)** / BRG / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Spread (knob: vertical scale of the X, gain 0.45 .. 2.2; HW default 570) | **S10 Spread Photo / Thin** (default Photo). Photo = the old knob at Ron's 570, gain 234 / 256 = 0.91. That is exactly what the hardware ran (its glide settles at 568, which gives the same gain), so **the default picture is unchanged**. Thin = the old knob at 206, the Wide Open preset's value: gain 1.61, the X 1.76x thinner and hugging the centre line, with everything still in frame. The flip is instant (K5 left the shared glide) |
+| K6 Blobs (blob depth m 0.36 .. 2.8, **and** how far the camera / Osc punches holes and bends the band; default 1023) | **K6 Camera**, default 1023: the camera / Osc gain only, (k6 + 16) >> 5 / 32 on whatever feeds the line buffer (camera luma in Video, the drifting lattice in Osc), so it scales the blob holes and the band bend together; below 16 there is no camera / Osc term at all. **The blob depth is frozen at the hardware's K6-1023 value** (below) |
+| S11 Source default Video | **S11 default Osc** |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+K1, K2, K3, K4 Speed (already Speed; no Ron note makes it hand-played), S7 Fold, S8 Teeth, S9 Twin and P12 are
+unchanged. No Invert was added.
+
+- **Displaced control (K5 Spread).** `pairs.txt` has no saltire line, so it became a two-way switch on the freed S10.
+  It was not folded: nothing else scales the X vertically, and it is not a colour turn. The second setting is Thin,
+  not the opened X at the old knob's other end (arms out of the frame). Thin keeps the whole X, the flames and both
+  arms live and in frame, and it is the existing Wide Open preset's exact value. Both gains are constants worked
+  out from v0.1.3's own arithmetic (`294 - (k5 x 147 >> 8)` through the exp2 ROM), so sequencer slots 6 and 7 are
+  now free.
+- **K6 (my call; look at it on hardware).** In v0.1.3, K6 set the blob depth m (thresholds T / m). It also set how
+  far the camera / Osc punched and bent: the etch shift `c_ke`, and K6 <= 8 switched blobs and camera off. Under
+  rule 4, K6 is now the camera gain only.
+  - The exception (keep both jobs) does not apply. In Osc, the new default, the lattice feeds the same buffer, so
+    K6 visibly swells and shrinks the Osc blob holes and bulges.
+  - **The blob depth is frozen at what the hardware ran at the old default 1023:** e6 = 383, m = 2.82 (the
+    heaviest), thresholds 78 / 82 / 87 / 92, etch shift 0. There is no `N - signed` in this path: the K6 arithmetic
+    is `signed - 384` and a unary minus.
+  - At K6 1023 the gain is exactly 1, so the default picture is v0.1.3's bit for bit.
+  - Lost: K6 can no longer thin out or remove the photo's own lattice blobs. K6 0 used to give a field with no blobs
+    and no camera; now it gives no camera, with the blobs at full depth as in the still.
+  - The gain is applied on the line buffer's write side over two clocks (x c(2..0) and x c(5..3), then >> 5). The
+    write follows the source 2 clocks later with its own delayed avid, so every sample lands at the same address as
+    before. The beam reads it 2-3 clocks after the write (was 4-5), so the buffer stays collision-free
+    (`no_rw_check`).
+- **Palette steps 2..9 are keyed on saltire's own palette index** (rule 3). This saves the yolk block's 4 clocks and
+  about 120 FF.
+  - Stage 32 forms a 6-bit key beside the palette ROM address.
+    - The X's indices 128..159 (black, yellow, red, the magenta and blue hole quarters, the neon fringe) get the exact
+      warm side and tone band that yolk's stage would compute from the Photo colour (`f_sl_key`, emitted by
+      `saltire.py` from the palette).
+    - The stripe ground (0..127) gets band = level / 2 - level / 8 (within one band of the luma rule), on the cool
+      side.
+  - Stage 33 reads the same 512 x 16 `C_KPAL`, stage 34 copies it, and stage 35 (the compose) takes it on a shared
+    step. It is black off the generated avid, as before. The snippet is pasted unchanged into `saltire.py` with
+    `post13 = True` (the shell's 13/16 comes after), and the table is identical to yolk's.
+  - BRG is the old Guns bank (`s_pal`).
+  - As with the luma rule, the blue field and the black land near each ramp's ground on most steps.
+- **K5 decode** as in yolk: `s_k5p` = K5 x 10, step = bits 13..10, an eighth-step hysteresis with both ends
+  excepted. The BRG and shared-step flags follow the NEW step in the field it latches. The default is index 0
+  (Photo), so no load-time index rule is needed.
+- **Presets** (K5 set explicitly on all eight):
+  - Quad Neon and Narrow Gate (old S10 BRG) -> **K5 154** (BRG); the rest K5 0.
+  - Old K5 -> S10 by the nearer spread exponent: Wide Open (206) -> **Thin** (exact). Narrow Gate (885, gain 0.56:
+    the X opened 1.6x, arms out of the frame) -> **Photo**, so its opened X is gone (logged for redial). The other
+    six didn't set K5 and get Photo (exact).
+  - Wide Open keeps K6 800. That is now gain 25/32 at full blob depth (before: depth m 1.80 and the etch at half),
+    so it shows more lattice holes and about 1.5x the bend (logged).
+  - No preset sets S11, so all eight now load on Osc (none is a Video / Osc twin or camera-named).
+- **router1 duplicate-input shapes.** dupin found 2 LUTs of the kelp shape, both pre-existing:
+  `p12_tm = toff/2 + toff/8` and `p13_vo = tn/8 + tn/32` on sign-extended operands (`p11_toff`'s bits 10..7 are one
+  net). Both are rewritten bit-exactly as sign copies over the carry-out of the narrower sum. The exhaustive check
+  `.heirloom_work/uniformity/rollout/saltire_work/selfadd_check.py` gives 0 mismatches over p11_toff's whole
+  reachable range -128..127 and every 14-bit p12_tn. dupin on the new netlist finds none.
+- **Latency 40 -> 40** in every mode (`processing_delay_clks` 40, unchanged): the shared table is read beside the
+  palette ROM.
+- **Cost** (standalone synthesis vs v0.1.3): LUT 3,494 -> 3,464, DFF 3,272 -> 3,235, CARRY 1,412 -> 1,423, RAM
+  24 -> 26; `emulate_transparency` 0 -> 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1 on the first attempt, no fallback, no `[firmware] seed`):
+  - HD: Analog 81.25 / HDMI 76.83 / Dual 84.13 / Standalone 78.49 MHz.
+  - SD: Analog 73.64 / HDMI 77.67 / Dual 75.11 / Standalone 81.71 MHz.
+  - 6,725-6,973 / 7,680 LC (88-91 %). RAMs (nextpnr): **HD Analog 26, SD Dual 30** (v0.1.3: synth 24, so about 28
+    on SD Dual).
+  - HD HDMI has the thinnest margin (3.5 %).
+  - HD Dual printed the builder's "HD timing not met" warning. That comes from nextpnr's pre-route estimate line; the
+    routed result is the 84.13 MHz PASS.
+  - iceunpack OK x8; `program_config.bin` is identical to a fresh converter run.
+- **HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped; a record only): Fmax 76.83 MHz | HDMI hs-clk
+  -1.50 ns, data -2.23..-0.43 | analog hs-clk +0.77, data -2.12..+0.06.
+- Output: `out/rev_b/ron/heirloom/saltire.vmprog` (618,891 bytes). v0.1.3 is archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/saltire_v0.1.3.vmprog`. The v0.1.3 hand-installed HD HDMI route
+  (router1 s41, picked for skew on the old core) is gone with this rebuild.
+
 **v0.1.0 (2026-11-04): built, NOT flashed.** Heirloom (video phase), rebuilt from the clip
 `WIN_20230620_00_50_54` at 0.5 s (`photos/vid/WIN_20230620_00_50_54_t0p5.png`). The still is mirrored
 top to bottom. In each half a magenta band runs from the left edge to a vertex at x ≈ 1530, where the

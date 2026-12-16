@@ -1,5 +1,65 @@
 # Oilslick — an oil-slick kaleidoscope of orange domes, blue cores and green-edged black voids over a dark reflection
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| S8 Colours Oil / Contour (default Oil) | **K5 Palette**, 10 steps: Photo (= Oil) / Contour / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Voids (knob, default 409 = Ron's 11-20 dial) | **S9 Voids Dim / Black**: Dim = the knob's default 409 (voids offset +48: the voids filled with dim colour, green-edged, almost no true black); Black = the knob at 1023, its designed end (offset -584: black swallowing all but the dome cores, about half the upper-tier cells and three quarters of the lower before the tide lift; the line moves in to ring the cores). An instant flip: the value is written straight into the old glide slot `s_g5` at the zone start (K5 left the shared glide, now K1 K2 K3 K6 P12) |
+| S9 Reflect Tier / Mirror (default Mirror) | **S7 Reflect** (moved) |
+| S10 Boil Calm / Boil | **S8 Boil** (moved) |
+| S7 Slick Dark / Light | **S10 Invert Dark / Light** (renamed, settings kept): Light is the brightness negative (V' -> 960 - V': the voids glow with colour, the domes sink into shadow), the picture's invert in effect, as grommets' / idol's Negative |
+| K4 Flow | **K4 Speed** (label only): the bipolar palette flow rate. No Ron note makes it hand-played (his 11-20 capture only set its default, 916) |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | **11 bits**. Not the brief's x128 / x96 form: the lattice starts are ot x 320 (x) and ot x 192 (y) on 2^16 periods, so every 256 fields x lurched a quarter and y three quarters of a period; 2048 x 320 and 2048 x 192 are 10 and 6 whole periods. Same drift speed; `s_ot` has no other use |
+
+K1 Domes, K2 Horizon, K3 Rings and P12 Tide are unchanged.
+
+- **Displaced control.** No pairs.txt line, and not a fold (nothing else sets the void level: P12 lifts only the
+  lower tier), so the BRIEF's two-way switch on the freed S9. Black rather than 0: at 0 (offset +470) the voids AND
+  the green lines go (the line sits where V + offset crosses 0.15, which no cell then reaches), deleting the photo's
+  signature edges. Not 512 (the still): 14 / 31 % black against Dim's ~0, too close to read as a flip. Nothing cut.
+- **Palette steps 2..9 are keyed on oilslick's own palette phase, not on the finished luma** (rule 3; idol's
+  pattern). `C_OS_KPI` (512 x 16, 2 EBR) holds the shared snippet's words (`kpal_snippet` pasted unchanged into
+  `oilslick.py`, post13 = True: the output scales luma 13/16 after), re-indexed by slot (step mod 8) & phase group
+  (palette index bits 7..2). Each group takes the shared word (warm, band): warm = the Oil palette's U (= Cr) >= 512
+  there, band = the Oil palette's own luma there, scaled so its darkest group (the blue cores) is band 0 and its
+  lightest (the cream) band 27. So the rings keep the photo's light / dark order and K4 Speed, P12 Tide, K3 Rings
+  and K6 Camera flow through the shared colours exactly as through Oil; V' (voids, tide lift, Invert) still darkens
+  them. Read in the palette ROM's clock (stage 13), the expanded word muxed into its fabric copy (14): **no latency
+  change**, and ~150 FF less than the yolk block at 91-95 % LC.
+- **Line colour per step** (`C_OS_KLY/KLU/KLV`, 16 x 10, loaded per field where S8 used to pick it): 0 Oil's green
+  and 1 Contour's magenta (the old constants, exact), 2..9 the shared palette's cool middle colour (its B ramp, as
+  green is the photo's cool line against the warm domes), Y delta capped at 511. Model renders of the ten steps at
+  the defaults (`imodel.py` with the new tables, not GHDL): `.heirloom_work/uniformity/rollout/oilslick_work/proto/`.
+- **K5 decode** as yolk: `s_k5p` = K5 x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule. The Contour (`s_pal`) and
+  shared-on flags follow the step every clock and the line colour reads the step at zone clock 26, so the field the
+  step latches uses it.
+- **Presets:** Contour: S8 Contour -> **K5 154** (step 1's centre). Mirror Lake: S9 -> **S7 1**. Boiling: S10 ->
+  **S8 1**. Negative: S7 -> **S10 1**. No preset set K5 Voids, so all load Dim (the old default; exact, where the
+  glide used to settle within its +-2 deadband). No preset sets S11, so all eight now load on Osc (Photo follows the
+  default, as on the pilots; no two presets become identical). Nothing for presets_to_redial.txt.
+- **Latency** 20 -> 20 (unchanged; `processing_delay_clks` 20).
+- **Cost** (standalone synthesis vs v0.1.4): LUT 4,125 -> 4,277 (+152), DFF 2,536 -> 2,567 (+31), CARRY 1,193 ->
+  1,214, RAM 24 -> 26; `emulate_transparency` 1 -> 1 (the video line buffer `lb`, pre-existing). dupin: 0
+  duplicate-input LUTs, 0 `CARRY I0==I1`.
+- **Block RAM (EBR-tight tier):** program block RAM 24 -> 26, so the 2 new EBR fit without freeing any (oilslick's
+  chroma box is already FFs; no other ring to convert). nextpnr RAM cells after: **HD Analog 26, SD Dual 30**
+  (before: 24 by synthesis, about 28 on SD Dual; no stock-core build of v0.1.4 exists to read).
+- **Build** (stock flow, router1, 8 configs): HD Analog 81.53 / HD HDMI 78.25 / HD Dual 87.00 / HD Standalone
+  87.59 MHz, SD Analog 86.71 / SD HDMI 83.59 / SD Dual 84.03 / SD Standalone 78.41 MHz; 7,000-7,266 LC (91-95 %;
+  SD Dual 94.6 %), RAMs 26 / 27 / 26 / 29 / 27 / 30 / 26 / 29. Seed 1 except **SD Standalone: seed 1 stalled (killed
+  at 300 s, the core's Standalone self-add), passed on the stock fallback seed 2**. Every bitstream passes
+  iceunpack; `program_config.bin` matches a fresh converter run.
+- **HD HDMI line-risk reading** (record only, builder's seed 1): `router1 hd_hdmi s1 Fmax 78.25 MHz | HDMI hs-clk
+  -1.61 data -4.78..-3.30 | analog hs-clk +0.95 data -0.86..+1.21 | same-as-shipped=yes`.
+- `out/rev_b/ron/heirloom/oilslick.vmprog` (681,813 bytes); v0.1.4 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/oilslick_v0.1.4.vmprog`. The v0.1.4 per-config skew seeds (below) are
+  not re-installed: this is the builder's seed-1 build.
+
 **v0.1.0 built 2026-11-10, NOT flashed.** Heirloom from the video clips (phase 3b), made from the still
 `photos/vid/WIN_20231022_00_05_49_t0p5.png` (clip WIN_20231022_00_05_49, frame at 0.5 s; the same patch in clip
 WIN_20231022_00_04_37 at 0.5 s and 9.0 s, in a green / magenta / cyan palette). A camera-feedback frame seen through a

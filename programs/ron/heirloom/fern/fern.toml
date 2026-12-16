@@ -1,13 +1,14 @@
 # Fern - Heirloom #46, v0.6.2 (2026-11-02, phase 2 final): K1 Fan, K2 Lean, Speed waves, flames follow Arrow, S9 Echo; wide Lean / Flesh / Arrow.
+# v0.7.0 (2026-12-15): uniform Heirloom controls: K3 Flesh, K4 Speed, K5 Palette (10 steps), S8 Maze, K6 Camera, S11 Osc.
 # v0.5.0 (2026-10-27): rebuilt from WIN_20230713_00_17_11.
 # Nested pink frond arms on vertical stems over a green maze, a blue scanline ground and a small dart.
 # See fern.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 32
+processing_delay_clks = 36
 program_id = "com.czartroniks.fern"
 program_name = "Fern"
-program_version = "0.6.4"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -39,41 +40,37 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
+name_label = "Flesh"
+control_mode = "linear"
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
 name_label = "Speed"
 control_mode = "linear"
+initial_value = 600
 display_min_value = -100
 display_max_value = 100
-initial_value = 600
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
-parameter_id = "rotary_potentiometer_4"
-name_label = "Flesh"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Maze"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 280
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Green", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -85,9 +82,9 @@ initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Palette"
-value_labels = ["Pink", "Green"]
-initial_value_label = "Pink"
+name_label = "Maze"
+value_labels = ["Photo", "Curly"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -105,7 +102,7 @@ initial_value_label = "On"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,38 +116,51 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Wireframe"
-rotary_potentiometer_4 = 316
-rotary_potentiometer_5 = 200
+rotary_potentiometer_3 = 316
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 0
 
 [[preset]]
 name = "Deep Arrow"
+rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 757
-rotary_potentiometer_3 = 760
 
 [[preset]]
 name = "Lattice"
-rotary_potentiometer_2 = 282
 rotary_potentiometer_1 = 600
+rotary_potentiometer_2 = 282
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Echo Bands"
-toggle_switch_9 = 1
 rotary_potentiometer_2 = 710
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Bows"
 rotary_potentiometer_1 = 80
-toggle_switch_8 = 1
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Writhe"
-rotary_potentiometer_3 = 1000
-rotary_potentiometer_4 = 576
+rotary_potentiometer_3 = 576
+rotary_potentiometer_4 = 1000
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Sweep"
-toggle_switch_7 = 1
 rotary_potentiometer_2 = 402
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): v0.7.0 seed 1 left HD Dual at 74.17 MHz
+# (0.08 short; the line engine's e_st -> multiplier-load path, routing-bound) and HD HDMI at 74.32; seeds 2, 3 and 5
+# put HD Analog at 72.4-73.9; seed 4 routes every HD config at 74.99 MHz or better.
+seed = 4

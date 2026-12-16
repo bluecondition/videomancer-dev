@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-CRUCIBLE v0.2.0 - build hook.  Writes crucible_pkg.vhd next to this file (pure python: the builder runs it
+CRUCIBLE v0.3.0 - build hook.  Writes crucible_pkg.vhd next to this file (pure python: the builder runs it
 with the system python3).  Heirloom from the video clips; still WIN_20230518_23_23_28 t0.5.
 
 The patch, as fitted (.heirloom_work/rb_crucible/notes.md):
@@ -30,6 +30,9 @@ Fixed-point units used by the RTL and imodel.py:
   palette : 3 x 1024 x 8 (Y >> 2, Cr >> 2, Cb >> 2; hardware convention, luma pre-scaled 16/13, cap 940):
             0..255 violet [band 3][mauve 5], 256..319 red/pink, 320..383 yellow/orange, 384..447 lens depth,
             448 black, 449 cream, 450 cyan, 451 rim
+            512..1023 (v0.3.0): the K5 Palette shared steps 2..9, keyed on the photo palette's index:
+            512 + slot (step mod 8) x 64 + key, key = index >> 3 (56..59 = the four single colours 448..451);
+            each key takes the shared snippet's word (warm, band) chosen in KMAP below
 """
 import math
 import os
@@ -127,10 +130,126 @@ def tables():
     return zone, lens, cosr, exp2, rnd
 
 
+
+# --- K5 Palette (Heirloom uniform controls, 2026-12) -------------------------------------------------------------
+# Master copy: .heirloom_work/uniformity/palette/kpal_snippet.py.  Paste it into a program's build hook unchanged
+# (the program folder stays self-contained) and emit kpal_vhdl(post13) into its package.
+#
+# K5 has 10 steps (2026-12-14: Ocean and Gold added as steps 9 and 10): 0 Photo, 1 the program's own second
+# palette, 2..9 recolour the finished picture from eight of the Kinetic set's shared palettes
+# (.kinetic_work/tools/kpalette.py).  Each palette gives two ramps sorted by luma: ground -> A -> accent and
+# ground -> B -> accent; the ramp whose middle colour is the warmer (higher Cr) serves pixels whose U register
+# (= Cr on the hardware) is >= 512, the other the rest, so areas that differ only in hue stay apart.
+# Address = slot (3 bits) & warm (1) & band (5); slot = step mod 8 (steps 2..7 in slots 2..7, steps 8 and 9 in
+# the slots 0 and 1 that Photo and the own palette never read); band = 1.25 (Y - 64) / 32, the lightest colour
+# from band 27.  Word = Y / 16 (6 bits) & U / 32 (5) & V / 32 (5): neutral chroma 512 = 16 x 32 exactly.
+# post13: the program scales luma 13/16 toward black after this point (store the palette's luma as is); else
+# store it pre-scaled so the colours come out the same.
+KPAL = [  # label, ground, A, B, accent (sRGB) -- in knob order, steps 2..9
+    ("Vega",   "#0B1E5B", "#1BB5E8", "#D81E8C", "#F5D90A"),
+    ("Ultra",  "#0D0221", "#7B2CBF", "#E0AAFF", "#3CF2C0"),
+    ("Moss",   "#0F2A1D", "#7FB069", "#E6F0A3", "#F18F01"),
+    ("Mint",   "#F7F3E9", "#2EC4B6", "#FF6B6B", "#1D3557"),
+    ("Terra",  "#2B1A12", "#C8553D", "#F2D0A4", "#588B8B"),
+    ("Ember",  "#1A0A00", "#FF4500", "#FFB347", "#8C1C13"),
+    ("Ocean",  "#03045E", "#0096C7", "#90E0EF", "#F4F1DE"),
+    ("Gold",   "#0A0A0A", "#D4A017", "#F6E7B0", "#7A5C00"),
+]
+KPAL_TOP = 27
+
+
+def kpal_hw10(h):
+    """sRGB hex -> (y, u = Cr, v = Cb) 10-bit, BT.601, Y = 64 + 876 y (the hardware convention)."""
+    h = h.lstrip("#")
+    r, g, b = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    y = 0.299 * r + 0.587 * g + 0.114 * b
+    return (64 + y * 876, 512 + (r - y) / 1.402 * 896, 512 + (b - y) / 1.772 * 896)
+
+
+def kpal_ramp(i, post13):
+    """64 words of palette i: warm (1 bit) & band (5 bits)."""
+    words = [0] * 64
+    g, a, b, acc = [kpal_hw10(x) for x in KPAL[i][1:]]
+    if a[1] < b[1]:
+        a, b = b, a
+    for warm, mid in ((1, a), (0, b)):
+        st = sorted([g, mid, acc], key=lambda c: c[0])
+        for band in range(32):
+            t = 2.0 * min(1.0, band / float(KPAL_TOP))
+            k = 0 if t < 1.0 else 1
+            f = t - k
+            y, cu, cv = [st[k][j] + (st[k + 1][j] - st[k][j]) * f for j in range(3)]
+            if not post13:
+                y = 64 + (y - 64) * 13.0 / 16.0
+            qy = max(0, min(63, int(round(y / 16.0))))
+            qu = max(0, min(31, int(round(cu / 32.0))))
+            qv = max(0, min(31, int(round(cv / 32.0))))
+            words[(warm << 5) | band] = (qy << 10) | (qu << 5) | qv
+    return words
+
+
+def kpal_words(post13):
+    """512 words: palette i (step i + 2) in slot (i + 2) mod 8."""
+    words = [0] * 512
+    for i in range(len(KPAL)):
+        s = (i + 2) % 8
+        words[s << 6:(s + 1) << 6] = kpal_ramp(i, post13)
+    return words
+
+
+def kpal_vhdl(post13):
+    """VHDL lines for the package: type t_kpal and constant C_KPAL (512 x 16)."""
+    w = kpal_words(post13)
+    lines = ['    -- K5 Palette steps 3..10 (%s): slot (step mod 8) & warm & band -> Y/16, U/32, V/32'
+             % ', '.join(p[0] for p in KPAL),
+             '    type t_kpal is array (0 to 511) of std_logic_vector(15 downto 0);',
+             '    constant C_KPAL : t_kpal := (']
+    for r in range(0, 512, 12):
+        row = ', '.join('x"%04X"' % v for v in w[r:r + 12])
+        lines.append('        ' + row + (',' if r + 12 < 512 else ''))
+    lines.append('    );')
+    return lines
+# --- end K5 Palette ------------------------------------------------------------------------------------------------
+
+
+def kmap(k):
+    """(warm, band) of the shared ramps for palette key k (0..63; see the docstring).  Hand-placed so the
+    photo's parts stay apart on every step: the violet ground and the blue lenses on the cool ramp, the
+    ground darker and the lenses lighter; the red / pink flames and the yellow X on the warm ramp, the red
+    below the yellow; the figure the darkest colour, its pale rim and the cream crossings light."""
+    if k < 32:                       # violet: vertical band vb (0 = the middle line) & mauve q (0 = at the figure)
+        vb, q = k >> 2, k & 3
+        return 0, 4 + vb + q         # 4 .. 14
+    if k < 40:                       # red .. pink (pink toward the top / bottom)
+        return 1, 14 + (k - 32)      # 14 .. 21
+    if k < 48:                       # yellow -> orange -> yellow (the photo's own tones, 23 .. 31)
+        return 1, (31, 30, 26, 23, 23, 26, 28, 28)[k - 40]
+    if k < 56:                       # lens depth: the rim light, the centre deeper
+        return 0, 26 - (k - 48)      # 26 .. 19
+    return {56: (1, 0),              # black (the figure)
+            57: (0, 31),             # cream (the X over a lens)
+            58: (0, 29),             # cyan (the lens rims / eyes)
+            59: (1, 27)}.get(k, (1, 0))   # the pale rim; 60..63 unused (black)
+
+
+def shared_yuv():
+    """512 (y, u, v) 10-bit entries for palette 512..1023: slot x 64 + key -> the snippet's word (post13: the
+    shell scales luma 13/16 after the palette), expanded exactly (Y/16, U/32, V/32 -> 10 bits)."""
+    w = kpal_words(True)
+    out = []
+    for slot in range(8):
+        for k in range(64):
+            warm, band = kmap(k)
+            x = w[(slot << 6) | (warm << 5) | band]
+            out.append(((x >> 10) << 4, ((x >> 5) & 31) << 5, (x & 31) << 5))
+    return out
+
+
 def main():
     zone, lens, cosr, exp2, rnd = tables()
     pal = palette()
     yuv = [rgb_to_hw10(*c) for c in pal]
+    yuv[512:1024] = shared_yuv()          # v0.3.0: K5 Palette steps 2..9
     L = ["-- Generated by crucible.py: do not edit.  Zone / lens / cos / exp2 tables and the palette.",
          "library ieee;", "use ieee.std_logic_1164.all;", "use ieee.numeric_std.all;", "",
          "package crucible_pkg is"]

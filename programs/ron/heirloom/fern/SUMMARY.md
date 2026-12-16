@@ -1,5 +1,68 @@
 # Fern — Heirloom #46
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Built 2026-12-16 (EBR-tight tier). No
+per-program review: the BRIEF's bulk-run rules decided each call.
+
+| Was (v0.6.4) | Now (v0.7.0) |
+|---|---|
+| K3 Speed (bipolar, default 600) | **K4 Speed**: same law and default; every preset's value moved with it |
+| K4 Flesh (frond thickness +-40, default 512) | **K3 Flesh**: same law, glide and default; presets moved with it |
+| S8 Palette Pink / Green (Cr negated) | **K5 Palette**, 10 steps: **Photo** (= Pink, default) / **Green** / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Maze (maze curl 0 .. 3.4 cycles, default 280 = 0.87 cycle, the photo's ~0.92) | **S8 Maze Photo / Curly** (default Photo): Photo = the knob's default (0.87 cycle), Curly = the knob's top 1023 (3.36 cycles, the tight curly maze) |
+| K6 Bend (default already 1023) | **K6 Camera** (name only; no preset sets K6) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Fan, K2 Lean, S7 Mirror (Photo / Sweep), S9 Echo, S10 Stems and P12 Arrow are unchanged. There is no Invert, and
+none was added. No `s_ot` drift counter (the Osc triangle phase is 16 bits, one whole period): rule 4 n/a. The
+sections below predate this pass (their K3 / K4 / K5 / K6 / S8 names are the old ones).
+- **Displaced control.** No `pairs.txt` line and nothing else sweeps the curl, so K5 Maze became a two-way switch on
+  the freed S8 (bulk rule 2). Photo is the old default, so the default picture doesn't change. Curly (the knob's
+  designed top, "a tight curly maze") was chosen over 0 (straight scan stripes, i.e. no curl at all) so the second
+  setting is still a live curl. The switch is latched per field and writes `f_mza5` (7 / 27, the old law's values at
+  280 and 1023) directly: an instant flip, no glide. The glide's channel 3 (the old K5) writes nothing; the other
+  five keep their schedule.
+- **Palette: the yolk C_KPAL block** (512 x 16, 2 EBR; `kpal_snippet` pasted unchanged into `fern.py`, post13 = True
+  because the output scales luma 13/16 after it; the table is identical to yolk's), after the RGB -> YUV sums
+  (stage 24), before the output box. Address = step & warm (U >= 512) & 1.25 (Y - 64) / 32. Four clocks (25..28),
+  black off the generated avid (`s_gav_sr(26)`). The chroma box, its block-RAM ring and its snap-back history
+  (`s_g24h`) now read the palette stage, so the **box-filter resync is intact**; the old stage-24 chroma gate moved
+  into the palette stage (same pixel). Chroma is carried as bits 9..2, all the box reads. Green (step 1) drives the
+  old `f_pal` exactly as S8 did. The Green and shared-step flags follow the NEW step in the field it latches. K5's
+  default is index 0 (Photo), so no load-time index decode is needed. EBR check (BRIEF tier "ebr"): 25 + 2 + 4 = 31
+  <= 32, so the block went in as is (no ring moved to FFs).
+- **Pre-existing bug kept (ask Ron).** Green's `v_u := 1024 - v_u` is integer - signed, which GHDL synthesis builds
+  reversed (`v_u - 1024`): on hardware Green pins U (Cr) at 0, a green / teal wash rather than "Cr negated" (GHDL-sub
+  audit 2026-11-21, batch 2; never fixed, Green never reported on hardware). The fix would be
+  `to_signed(1024, 18) - v_u`; left as is (bulk rule 6: no other changes).
+- **Router1 self-add (bulk rule 6).** `dupin.py` reported one LUT with a net on two inputs: the Flesh law
+  `(5 (k - 512)) >> 6 + 3`, written `shift_left(v_s, 2) + v_s` on a sign-extended `v_s` (pre-existing). Rewritten
+  unsigned as `(5 k) >> 6 - 37`, bit-exact over k 0..1023 (exhaustive check, 0 mismatches). dupin now 0.
+- **Presets.** K3 <-> K4 values swapped (Wireframe Flesh 316 -> K3; Deep Arrow Speed 760 -> K4; Writhe Speed 1000 ->
+  K4, Flesh 576 -> K3). Bows' S8 Green -> **K5 154** (step 1); the rest K5 0. Wireframe's Maze 200 (0.62 cycle) ->
+  S8 Photo (0.87 cycle; in presets_to_redial.txt); no other preset set K5. No preset sets S11, none is named for the
+  camera and the plain Photo preset follows the new Osc default (rule 3), so none got an explicit Video.
+- **Latency 32 -> 36** in every mode (`processing_delay_clks` = 36): C_LAT 36, the sync ring read at `r_wp - 34`,
+  the blanking gate `s_gav_sr(33)`, the avid `s_gav_sr(35)`.
+- **Cost** (standalone synthesis, v0.6.4 -> v0.7.0): LUT 4,147 -> 4,139, DFF 2,529 -> 2,658 (+129), CARRY
+  1,599 -> 1,605, RAM 25 -> 27; `emulate_transparency` 0 -> 0.
+- **Build** (stock flow, router1, 8 configs, **`[firmware] seed = 4`**, no fallback): HD Analog 78.73 / HD HDMI
+  76.56 / HD Dual 74.99 / HD Standalone 82.29 MHz; SD Analog 70.52 / SD HDMI 86.56 / SD Dual 68.12 / SD Standalone
+  78.84. 6,977-7,185 LC (90.8-93.6 %). RAMs (nextpnr): HD Analog 27, SD Analog 28, HD HDMI 27, SD HDMI 30, HD Dual 28,
+  **SD Dual 31**, HD Standalone 27, SD Standalone 30 (before: 25 by synthesis = HD Analog, so ~29 on SD Dual; v0.6.4
+  was never built on the stock core). iceunpack OK x 8, config binary identical to a fresh converter run.
+  - **Why seed 4.** Seed 1 built 8/8 but HD Dual came in at 74.17 MHz (0.08 short) and HD HDMI at 74.32. Both
+    critical paths are pre-existing and routing-bound (~9-10 ns routing vs ~4 ns logic): the line engine's
+    `e_st` -> multiplier-load enables (HD Dual s1, HD Analog s3) and the stage-24 YUV sum + clamp (HD Analog s2).
+    Scratch routes of the four HD netlists (MHz, HD Analog / HDMI / Dual / Standalone): s1 75.01 / 74.32 / 74.17 /
+    81.15, s2 73.26 / 78.28 / 76.14 / 77.14, s3 73.94 / 84.18 / 77.84 / 82.72, **s4 78.73 / 76.56 / 74.99 / 82.29**,
+    s5 72.39 / 81.10 / 76.58 / 77.94. Seed 4 is the first where all four pass; HD Dual's margin is thin (0.74 MHz).
+    No RTL restructure.
+  - **HD HDMI line-risk record** (router1 s4, the shipped route): 76.56 MHz | HDMI hs-clk -0.74, data -2.91..-1.42 |
+    analog hs-clk +0.85, data -0.81..+1.05 (record only). The v0.6.4 hand-installed routes are gone.
+  - vmprog `out/rev_b/ron/heirloom/fern.vmprog` (655,541 B); previous one archived in
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/fern_v0.6.4.vmprog`. Build log
+    `.heirloom_work/uniformity/rollout/builds/fern.log` (seed-1 log: `.../rollout/fern_work/fern_seed1.log`).
+
 **v0.6.2 (2026-11-02): phase 2 FINAL, merged into production; built, not yet flashed.** Ron chose this version, the v0.6 diag ("I like the overall look of the diag version better, the movement, the colors"), and added production v0.5.2's wider ranges: K2 Lean x2, K4 Flesh x2 and P12 Arrow 1/16x .. 3x (see [Phase 2](#phase-2-v060)). Production v0.5.2 (dbf3c18) was the interim build those ranges came from.
 v0.5.0 (2026-10-27): rebuilt from the photo, built, NOT flashed. Source photo:
 `photos/WIN_20230713_00_17_11_Pro.jpg` (1920×1080 capture, 2023-07-13). This replaces v0.1.0 (nested parabola

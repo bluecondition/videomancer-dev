@@ -1,5 +1,72 @@
 # Crucible — an orange flame cross on magenta, a breathing black figure, a column of blue lenses
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+
+| Was (v0.2.2) | Now (v0.3.0) |
+|---|---|
+| K2 Roll (bipolar roll rate; the morph and the lens breathing locked to it; default 770) | **K4 Speed** (same law and default; renamed: the SUMMARY has no note of Ron playing Roll by hand) |
+| K4 Morph (0 head holds / 512 the clip's breathing / 1023 diamond holds) | **K2 Morph** (same law, default 512) |
+| S9 Palette Flame / Ice (Cr <-> Cb) | **K5 Palette**, 10 steps: Photo (= Flame) / Ice / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Lenses (knob: slivers 0 .. the photo 512 .. fat merging lenses 1023) | **S9 Lenses Photo / Fused**: Photo = the knob's default (threshold 166); Fused = the old knob at 760 (threshold 284): every lens row joins its neighbours, one beaded column (necks ~160 vpx wide, bulges ~670 vpx) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+
+K1 Stripes, K3 Figure, K6 Camera (already camera, default 1023), S7 Twin, S8 Flip, S10 Tear and P12 Heat are
+unchanged. No Mirror / Invert added.
+
+**Displaced control.** No pairs.txt line and nothing else sizes the lenses, so the BRIEF's two-way switch on the freed
+S9. Fused rather than the knob's ends: slivers (0) only shrink the photo's feature, and 1023 is a wide wavy bar that
+with Twin On covers ~3/4 of the screen; at 760 the rows fuse but stay readable as lenses, and it is the value the
+"Big Figure" preset already used. Instant per-field flip as before (the knob's glide is gone). Nothing frozen or cut.
+
+**The shared steps (2..9) are keyed on the photo palette's index, not on the finished luma** (BRIEF rule 3 /
+EBR-tight option 1).
+- Why not the yolk block: crucible's violet ground (palette bands 8-14 by luma, Cr > 0) and its red flames (12-14,
+  Cr > 0) land on the same ramp at the same tone, so the yolk recolour paints the flame wedges into the ground (model
+  check `.heirloom_work/uniformity/rollout/crucible_work/sheet_yolkstyle.png`). It would also cost 2 EBR, 4 clocks
+  and ~150 FF at ~94 % LC.
+- The palette ROMs (3 x 1024 x 8) only used 0..451. Their top half now holds the shared colours: entry 512 + slot
+  (step mod 8) x 64 + key, key = palette index >> 3 (violet band & mauve level, red .. pink, yellow .. orange, lens
+  depth in 8 groups each; the four single colours black / cream / cyan / rim keep keys 56..59). Each key takes the
+  `kpal_snippet` word (pasted unchanged into `crucible.py`, post13 = True) for a hand-placed (ramp, band) in
+  `kmap()`: the violet ground on the cool ramp, bands 4..14 (darker toward the figure); the lenses on the cool ramp,
+  19..26 (lighter, the rims lightest); red .. pink on the warm ramp, 14..21; the yellow X on the warm ramp at the
+  photo's own tones 23..31; the figure band 0; cream / cyan / the pale rim light. Word expanded exactly (the same
+  values the yolk table would give). Sheet of all ten steps (integer model, still):
+  `.heirloom_work/uniformity/rollout/crucible_work/sheet_a.png`.
+- RTL: the stage-9 priority now registers the index (`p9_a`); stage 10 forms the ROM address (the index, or
+  `1 & slot & key` when a shared step is on); the ROM read and its fabric copy follow, so one of the old pads goes.
+  **Latency 20 -> 20** (unchanged, `processing_delay_clks` 20). **No new block RAM.** Every control stays live on every
+  step (they all act through the index).
+- **K5 decode** as yolk: `s_k5p` = K5 x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of a
+  step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule. The Ice and shared-step flags
+  follow the step one clock after it latches (still in the vblank zone), so the field that takes a step shows it.
+- K5 was glided; its glide channel is now idle (the palette is a stepped knob read from the raw register).
+
+**Rules 4 and 6.** The Osc lattice's field counter `s_ot` was 8 bits feeding `x 128` / `x 96` lattice starts: now 11
+bits (whole lattice periods, no lurch every 256 fields; same drift; it has no other use). dupin: 0 duplicate-input
+cells on the new netlist (nothing to rewrite).
+
+**Presets.**
+- Head Holds K4 0 -> **K2 0**; Diamond K4 1023 -> **K2 1023**; Molten K2 900 -> **K4 900** (moved with their controls).
+- Twin Ice: S9 Ice -> **K5 154** (step 1's centre).
+- Big Figure: K5 Lenses 760 -> **S9 Fused** (the same threshold, 284: unchanged look).
+- Photo, Cold, Torn Flip unchanged. None sets S11, so all open in Osc now (none is named for the camera, no Photo /
+  Photo Osc pair). No preset lost its look: nothing for presets_to_redial.txt.
+
+- **Cost** (standalone synthesis vs v0.2.2): LUT 4,313 -> 4,248, DFF 2,676 -> 2,657, CARRY 1,658 -> 1,649, RAM 25 -> 25;
+  `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 77.44 / HD HDMI 91.89 / HD Dual
+  83.79 / HD Standalone 89.51 MHz, SD Analog 95.05 / SD HDMI 83.63 / SD Dual 88.13 / SD Standalone 91.87 MHz;
+  6,768-7,015 LC (88-91 %), 25 EBR on HD Analog (29 on SD Dual). nextpnr RAM cells: HD Analog 25 -> 25, SD Dual 29
+  (the synth count is unchanged at 25; v0.2.2's last build, on the old core, placed 25 in every config). Every
+  bitstream passes iceunpack; program_config.bin matches a fresh converter run. HD Analog is the thinnest (77.44 MHz).
+  The v0.2.2 hand-installed HD placements (HD HDMI router1 s53, HD Analog s2) are gone: v0.3.0 ships the builder's
+  seed 1 everywhere (Ron's 12-05 rule).
+- **HD HDMI line-risk reading** (record only): router1 HD HDMI seed 1, Fmax 91.9 MHz | HDMI hs-clk -2.53, data -3.42..-2.31 | analog hs-clk +1.93, data -0.51..+1.47 (same bitstream as shipped)
+- `out/rev_b/ron/heirloom/crucible.vmprog`; previous build archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/crucible_v0.2.2.vmprog`.
+
 **v0.2.0 built 2026-11-21 (Ron's preview notes: glitch fixes + a P12 climax; see the last section). v0.1.x was flashed.**
 **v0.1.1 built 2026-11-04.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20230518_23_23_28_t0p5.png` (clip WIN_20230518_23_23_28 at 0.5 s; 8.7 s clip, 30 fps).

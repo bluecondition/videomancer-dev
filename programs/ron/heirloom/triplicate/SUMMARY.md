@@ -1,5 +1,56 @@
 # Triplicate — the picture photocopied in red, green and blue, cascading over a wall of prints (Heirloom #53)
 
+**v0.7.0 (2026-12-16): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+
+| Was (v0.6.4) | Now (v0.7.0) |
+|---|---|
+| K5 Speed (bipolar, default 640) | **K4 Speed**: same law (drift / breathing / scroll, the orbit and wall race past the 384..640 band), same default and deadband |
+| S8 Inks RGB / CMYK | **K5 Palette**, 10 steps: **Photo** (the RGB inks) / **CMYK** (CMY copies, the front copy a black plate) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K4 Tiles (knob 43..323 lines, default 467 = 101 lines) | **S9 Tiles Photo / Large** (see below) |
+| S10 Flip Off / On | **S8 Flip** (same) |
+| S9 Print Positive / Negative | **S10 Print** (same: only the photocopies' density inverts, the colour original stays positive, so not a whole-picture Invert; name kept) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| K1 Recede, K2 Size, K3 Ink, K6 Camera (1023), S7 Order, P12 Cascade | unchanged (no Mirror in this program; none added) |
+
+**Displaced control.** No pairs.txt line, so K4 Tiles became a two-way switch on the freed S9, through K4's old
+register-machine input (`L_T4`) and its glide (1/8 of the gap per field), so a flip zooms the wall over about half a
+second instead of snapping. **Photo** = the knob's TOML default 467: 101-line prints, the photo's measured 0.094 H
+(the default picture is unchanged). **Large** = knob 771: 202-line prints, exactly twice the size, about 5 rows per
+frame height instead of 10.7; each print still shows its own 64 x 64 window of the live store, so the wall becomes a
+grid of big camera prints behind the cascade. Not the 323-line top (about 3 rows: it stops reading as a wall of
+prints) and not the small 43-line end (25 rows of tiny prints read as texture). Nothing frozen or cut.
+
+- **Palette steps 2..9** are the yolk block: the finished picture (copies, original and wall) is recoloured just
+  before the output box from `C_KPAL` (512 x 16, 2 EBR; the `kpal_snippet` pasted unchanged into `triplicate.py`,
+  emitted with `post13 = True`: the shell scales luma 13/16 after it), addressed by step slot, warm (U >= 512, = Cr
+  on the hardware) and 32 tone bands. Black off the generated avid, so the chroma box still snaps back every
+  blanking interval. Decode as yolk (`s_k5p` = K5 x 10, hysteresis an eighth of a step inside, ends excepted); the
+  CMYK and shared-on flags follow the NEW step in the same field (no one-field flash). Default label Photo = index
+  0, so no start-up index window is needed.
+- **Latency 24 -> 28** in every mode: the palette stage adds 4 clocks (program 21 -> 25, plus the existing 3-stage
+  IO-align pad). The sync / avid ring now reads 22 back (`s_drp = s_dwp - 21`), the generated-avid chain runs to
+  `s_gsr(16)`, the chroma box's 8-back ring and the luma [1 2 1] take the palette stage's output.
+- **dupin (rule 6):** one duplicate-input LUT, the store quantizer's signed `(v + v/8) / 16` (sign-extended
+  self-add, the router1 hang shape). Rewritten in an unsigned form: bit-exact over all 512 inputs
+  (`.heirloom_work/uniformity/rollout/triplicate_work/q9check.py`); dupin on the new netlist reports none. No `s_ot`
+  counter in this program (rule 4 n/a).
+- **Presets:** CMYK Plates S8 1 -> K5 154 (step 1's centre); Silhouettes S10 Flip -> S8; Negatives S9 Print -> S10;
+  Dance K5 Speed 900 -> K4. No preset set K4 Tiles or S11; Photo follows the new Osc default. No look lost.
+- **Cost** (standalone synthesis vs v0.6.4): LUT 4194 -> 4255 (+61), DFF 2757 -> 2902 (+145), CARRY +26, RAM
+  26 -> 28; no RAM transparency emulation.
+- **Build** (stock flow, router1, 8 configs, `.heirloom_work/uniformity/rollout/builds/triplicate.log`): HD Analog
+  86.78 / HD HDMI 79.85 / HD Dual 83.91 / HD Standalone 91.37 MHz; SD Analog 86.58 / SD HDMI 86.21 / SD Dual 85.76 /
+  SD Standalone 81.88. Seed 1 except **SD Standalone: seed 1 stalled (killed at 300 s, the core's Standalone
+  self-add), passed on the stock fallback seed 2**. 7,322-7,542 / 7,680 LC (95.3-98.2 %; was 7,143-7,360). Block
+  RAM (nextpnr): HD Analog 26 -> 28, **SD Dual 30 -> 32 / 32** (full, but placed and routed; no EBR-freeing
+  restructure, which would have cost LC the program doesn't have). iceunpack OK x8; config binary matches the TOML.
+  `out/rev_b/ron/heirloom/triplicate.vmprog`; previous v0.6.4 in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/triplicate_v0.6.4.vmprog`.
+- HD HDMI line-risk reading (record only, router1 s1, same route as shipped): 79.85 MHz | HDMI hs-clk -1.83, data
+  -3.28..-1.84 | analog hs-clk +1.95, data -0.20..+1.84.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/triplicate.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.1 (2026-11-15): K6 camera pass on the diag copy, built, NOT flashed** (see [K6 camera pass](#k6-camera-pass-2026-11-15-v061-diag)).

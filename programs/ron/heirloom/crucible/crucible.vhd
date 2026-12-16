@@ -1,6 +1,20 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
+-- v0.3.0 (2026-12-15, uniform Heirloom controls):
+--   * K2 Roll and K4 Morph trade places: K4 Speed = the roll (same law, default 770), K2 Morph (same law, 512).
+--   * K5 Palette, 10 steps: 0 Photo (the old S9 Flame), 1 Ice (the old S9 Ice: Cr <-> Cb), 2..9 the shared
+--     steps Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold, keyed on the photo palette's index: the
+--     palette ROM's unused upper half (512..1023) holds them, read at 512 + slot (step mod 8) x 64 + key
+--     (key = index >> 3; the four single colours 448..451 keep their own keys).  The remap takes one pixel
+--     stage before the ROM, in place of one of the old pads: latency unchanged (20), no new block RAM.
+--     Decode as yolk (K5 x 10, step = bits 13..10, an eighth of a step inside, both ends excepted); the Ice /
+--     shared flags follow the new step one clock after it latches (same field).
+--   * the K5 Lenses knob becomes S9 Lenses: Photo (the knob's default 512, th 166) / Fused (th 284 = the old
+--     knob at 760: every row joined into one beaded column).
+--   * the Osc lattice's field counter s_ot is 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods:
+--     no lurch every 256 fields; the drift is unchanged).
+--
 -- 2026-11-15: K6 camera top +25 % (Ron)
 --
 -- v0.2.0 (2026-11-21, Ron's hardware note "appearance seems ok but glitchy and not fun"):
@@ -42,16 +56,16 @@
 --   lens column: (x - 875)^2 < LT(y), LT from the chirped row table, breathing 9 % with the roll
 --
 --   K1  Stripes   the flame stripes' period (x0.35 .. x2.8; 512 = the photo's 356 lines)
---   K2  Roll      bipolar roll speed (still in the centre +-8); 770 = the clip's 172 lines/s down
+--   K2  Morph     0 = the head holds, 512 = the clip's head <-> diamond breathing, 1023 = the diamond holds
 --   K3  Figure    the black figure's size (x0.44 .. x2.3)
---   K4  Morph     0 = the head holds, 512 = the clip's head <-> diamond breathing, 1023 = the diamond holds
---   K5  Lenses    the blue lenses' size: slivers .. the photo (512) .. fat lenses merging into a column
+--   K4  Speed     bipolar roll speed (still in the centre +-8); 770 = the clip's 172 lines/s down
+--   K5  Palette   Photo / Ice (Cr and Cb swapped) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold
 --   K6  Camera    how far the camera's light (or the Osc) heats the flame field
 --   S7  Twin      one lens column (the photo, offset) / two columns at +-420 vpx, one each side of the figure
 --   S8  Flip      the figure upright (head on top) / inverted
---   S9  Palette   Flame (the photo) / Ice (Cr and Cb swapped: a blue cross on teal and orange)
+--   S9  Lenses    Photo (the photo's stacked lenses) / Fused (fatter lenses joined into one beaded column)
 --   S10 Tear      Off (the photo's faint line jitter) / On (sync tear: bursts of 8..39 lines shifted 40..198 vpx)
---   S11 Source    Video / Osc
+--   S11 Source    Video / Osc (default Osc)
 --   P12 HEAT      the flame level: 0 = cold (violet, black figure, lenses), 546 = the photo; above it the
 --                 flame swing grows x2.86 and the stripes bend the picture (+-59 vpx): 100 % = roaring fire
 --
@@ -59,8 +73,9 @@
 -- per-field products), a per-line engine kicked at each line start computing the NEXT line (the roll
 -- phase and W, the zone half-widths from the tables, the flame thresholds, the lens row threshold, the
 -- tear offset and the lens-DDA starts), a beam with two exact second-order lens DDAs, a 15-stage pixel
--- path ending in a 1024-entry palette, then the shell's output conditioning (Y, U, V through two
--- [1 2 2 2 2 2 2 2 1]/16 boxes whose 8-back taps sit in block-RAM rings, luma 13/16, blanking gate).
+-- path ending in a 1024-entry palette (the photo's 452 colours + the K5 shared steps), then the shell's
+-- output conditioning (Y, U, V through two [1 2 2 2 2 2 2 2 1]/16 boxes whose 8-back taps sit in block-RAM
+-- rings, luma 13/16, blanking gate).
 -- Virtual 1080-line coordinates (SD shows the centre 4:3).  Colours in the hardware convention.
 
 library ieee;
@@ -129,6 +144,7 @@ architecture crucible of program_top is
     signal r_rn_a : unsigned(9 downto 0) := (others => '0');
     signal r_rn_q : std_logic_vector(15 downto 0) := (others => '0');
     signal r_pa_a : unsigned(9 downto 0) := to_unsigned(448, 10);
+    signal p9_a   : unsigned(8 downto 0) := to_unsigned(448, 9);       -- the photo palette index (0 .. 451)
     signal r_py_q, r_pu_q, r_pv_q : std_logic_vector(7 downto 0) := (others => '0');
 
     -- output box rings (the 8-back taps of the two running sums) and the sync delay ring
@@ -148,7 +164,7 @@ architecture crucible of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 2048 x 128 / x 96 = whole periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -168,16 +184,19 @@ architecture crucible of program_top is
 
     -- knobs: glided (Q3), switches
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g2 : unsigned(12 downto 0) := to_unsigned(770 * 8, 13);
+    signal s_g2 : unsigned(12 downto 0) := to_unsigned(770 * 8, 13);   -- the roll (K4 Speed since v0.3.0)
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g4 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
+    signal s_g4 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);   -- the morph (K2 Morph since v0.3.0)
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(400 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(546 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
-    signal s_twin, s_flip, s_ice, s_tear, s_src : std_logic := '0';
+    signal s_twin, s_flip, s_ice, s_tear, s_src, s_lens : std_logic := '0';
+    -- K5 Palette (v0.3.0): 0 Photo, 1 Ice (s_ice), 2..9 the shared steps (s_kpon) from the palette ROM's top half
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
 
     -- per-field constants
     signal z_sh1, z_sh3, z_sh3n : signed(2 downto 0) := (others => '0');
@@ -316,7 +335,6 @@ architecture crucible of program_top is
     signal p8_yi : unsigned(5 downto 0) := (others => '0');
     type t_fl is array (5 to 8) of std_logic_vector(17 downto 0);   -- inz inb inl rim | dep(6) mid(5) band(3)
     signal p_fl : t_fl := (others => (others => '0'));
-    signal p11_y, p11_u, p11_v : unsigned(7 downto 0) := (others => '0');
     signal p12_y, p12_u, p12_v : unsigned(7 downto 0) := (others => '0');
     signal p13_y, p13_u, p13_v : unsigned(7 downto 0) := (others => '0');
     signal p14_y, p14_u, p14_v : unsigned(7 downto 0) := (others => '0');
@@ -431,13 +449,23 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_twin <= registers_in(6)(0);
                 s_flip <= registers_in(6)(1);
-                s_ice  <= registers_in(6)(2);
+                s_lens <= registers_in(6)(2);
                 s_tear <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -448,11 +476,17 @@ begin
                                    c_dd <= to_unsigned(8, 6);  c_xsq <= to_unsigned(4, 5);
                 end case;
             end if;
+            -- the Ice / shared-step flags follow the step one clock after it latches (still in the vblank
+            -- zone), so the field that takes a new step also shows it
+            if s_pali = 1 then s_ice <= '1'; else s_ice <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
             g_wm1 <= s_w - 1;
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
             c_xb0 <= resize(s_x0, 12) + shift_left(resize(s_xs, 12), 3);
 
             -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel, seven channels
+            -- (v0.3.0: the roll s_g2 reads K4 Speed, the morph s_g4 reads K2 Morph; channel 4 is idle, K5 Palette
+            -- is a stepped knob decoded from the raw register)
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -460,10 +494,9 @@ begin
                     when "00" =>
                         case to_integer(z_gc) is
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
-                            when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
+                            when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(3));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
-                            when 4      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 3      => s_gm <= s_g4; s_gr <= unsigned(registers_in(1));
                             when 5      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
@@ -484,7 +517,7 @@ begin
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 3      => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 4      => null;
                             when 5      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
@@ -532,15 +565,10 @@ begin
                         if v_d > 8 then c_s <= resize(v_d - 8, 11); c_vneg <= '0';
                         elsif v_d < -8 then c_s <= resize(-(v_d + 8), 11); c_vneg <= '1';
                         else c_s <= (others => '0'); c_vneg <= '0'; end if;
-                    when 41 =>                                        -- lens threshold (Q8)
-                        v_k := s_g5(12 downto 3);
-                        if v_k >= 512 then
-                            v_d := signed(resize(v_k - 512, 12));
-                            c_th8 <= resize(166 + shift_right(v_d, 1) - shift_right(v_d, 5) + shift_right(v_d, 7), 10);
-                        else
-                            v_d := signed(resize(512 - v_k, 12));
-                            c_th8 <= resize(to_signed(166, 12) - shift_right(v_d, 1) - shift_right(v_d, 3), 10);
-                        end if;
+                    when 41 =>                                        -- lens threshold (Q8): S9 Lenses
+                        -- Photo = the old K5 knob's default (512: 166); Fused = the old knob at 760
+                        -- (166 + 248/2 - 248/32 + 248/128 = 284: every row joined into one beaded column)
+                        if s_lens = '1' then c_th8 <= to_signed(284, 10); else c_th8 <= to_signed(166, 10); end if;
                     when 42 =>                                        -- heat (Q8): 0.75 p - 410
                         v_t13 := shift_left(resize(s_gp(12 downto 3), 13), 1) + resize(s_gp(12 downto 3), 13);
                         c_h8 <= resize(signed(shift_right(v_t13, 2)) - 410, 11);
@@ -1089,7 +1117,7 @@ begin
             elsif v_dq > 63 then p8_yi <= (others => '1');
             else p8_yi <= unsigned(v_dq(5 downto 0)); end if;
             p_fl(8) <= p_fl(7);
-            -- 9: the palette address (priority)
+            -- 9: the palette index (priority)
             v_f := p_fl(8);
             -- v_f: 17 inz, 16 inb, 15 inl, 14 rim, 13..8 dep, 7..3 mid, 2..0 band
             if v_f(17) = '1' then
@@ -1112,14 +1140,24 @@ begin
                     v_a := "00" & unsigned(v_f(2 downto 0)) & unsigned(v_f(7 downto 3));
                 end if;
             end if;
-            r_pa_a <= v_a;
-            -- 10: palette data (EBR); 11: fabric copy
-            p11_y <= unsigned(r_py_q); p11_u <= unsigned(r_pu_q); p11_v <= unsigned(r_pv_q);
-            -- 12, 13: pads (one latency, a multiple of 4)
-            p12_y <= p11_y; p12_u <= p11_u; p12_v <= p11_v;
+            p9_a <= v_a(8 downto 0);
+            -- 10: the ROM address: the photo's index, or (K5 steps 2..9) the shared step's colour for the index's
+            -- key in the top half: 512 + slot (step mod 8) x 64 + key, key = index >> 3 (448..451 keep their own)
+            if s_kpon = '1' then
+                if p9_a(8 downto 6) = "111" then
+                    r_pa_a <= '1' & s_pali(2 downto 0) & "111" & '0' & p9_a(1 downto 0);
+                else
+                    r_pa_a <= '1' & s_pali(2 downto 0) & p9_a(8 downto 3);
+                end if;
+            else
+                r_pa_a <= '0' & p9_a;
+            end if;
+            -- 11: palette data (EBR); 12: fabric copy
+            p12_y <= unsigned(r_py_q); p12_u <= unsigned(r_pu_q); p12_v <= unsigned(r_pv_q);
+            -- 13, 14: pads (one latency, a multiple of 4)
             p13_y <= p12_y; p13_u <= p12_u; p13_v <= p12_v;
             p14_y <= p13_y; p14_u <= p13_u; p14_v <= p13_v;
-            -- 15: Ice (Cr <-> Cb), black outside the generated avid (the box input)
+            -- 15: Ice (K5 step 1: Cr <-> Cb), black outside the generated avid (the box input)
             if s_gav_sr(12) = '0' then
                 s_y15 <= to_unsigned(64, 10); s_u15 <= to_unsigned(512, 10); s_v15 <= to_unsigned(512, 10);
             else
