@@ -1,12 +1,13 @@
 # Tongues - Heirloom (video phase), rebuilt 2026-11-04 (v0.1.0) from the clip WIN_20230127_01_48_55 at 25.5 s.
 # Eight columns, a vertical cosine, a window key that opens from left to right: thin green lines, red and yellow
 # flame tongues meeting at a bright apex, broad green bands on black.  See tongues.vhd, tongues.py and SUMMARY.md.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K5 Palette, S10 Open, K6 Camera, S11 default Osc).
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.tongues"
 program_name = "Tongues"
-program_version = "0.1.2"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -58,17 +59,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Open"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Ice", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -96,15 +93,15 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colours"
-value_labels = ["Fire", "Ice"]
-initial_value_label = "Fire"
+name_label = "Open"
+value_labels = ["Photo", "Thin"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,33 +115,38 @@ suffix_label = "%"
 
 [[preset]]
 name = "Clip"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Night Lines"
-rotary_potentiometer_5 = 200
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Ablaze"
 rotary_potentiometer_3 = 700
-rotary_potentiometer_5 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Filled Ice"
-toggle_switch_8 = 1
-toggle_switch_10 = 1
 rotary_potentiometer_1 = 420
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Sixteen"
-toggle_switch_7 = 1
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 820
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Slow Stairs"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 820
 rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 0
 toggle_switch_9 = 1

@@ -1,4 +1,57 @@
 # Cathedral — teal egg-crate arches around a pink diamond
+
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S10 Invert, S11 default Osc. S7 stays Wedges (Cathedral is always mirrored and has no Mirror switch; the draft keeps it).
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Jewel / Night (default Jewel) | **K5 Palette**, 10 steps: Photo (= the old Jewel) / **Night** (= the old Night, R G B -> B R G) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Spill (knob, default 512) | **S9 Spill Photo / Wide**: Photo = the old knob at 512 (spill x1, the photo; the default picture is unchanged), Wide = the old knob at 1023 (x2.8, the knob's own top: the warm stripes and spikes fan out from the pink shapes over most of the green ramp, about 65 % of the frame warm against 34 % at Photo). The chosen value goes through the knob's own glide (slot 3, `g_k5`), so a flip eases over about half a second; default Photo |
+| S9 Invert | **S10 Invert** (moved; behaviour unchanged) |
+| K6 Picture, default 1023 | **K6 Camera** (renamed; it was already the camera depth only, default 1023) |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| (no `s_ot`) | the Osc plaid drifts on the LFO phase `f_lm`; there is no 8-bit drift counter, so the s_ot fix doesn't apply |
+
+**Displaced control.** Cathedral has no pair in `pairs.txt`, so K5 Spill became a two-way switch on the slot the
+draft names (S9, freed when Invert moved to S10): first setting = the knob's TOML default (512), second = 1023.
+The low end (x0.35) only thins the halo (about 13 % of the frame warm, a quieter Photo), so the top end is the
+clearly different look. Coverage figures are from the key formulas (`.heirloom_work/uniformity/rollout/cathedral_work/spill_cov.py`).
+Spill is not swept by any other control and is not a colour turn, so nothing was frozen or cut.
+
+**Presets.** Night Nave: S10 Night -> **K5 154** (Night, step 1's centre). Lead Glass: S9 Invert -> **S10 Invert
+On**. No preset set K5 Spill, so all five sit on S9 Photo (their old 512). No preset sets S11 and none pairs a Video
+preset with an Osc one, so all five load on Osc.
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `cathedral.py`, emitted with `post13` (the output conditioning scales luma 13/16
+after it; table identical to spine's). They are read between the luma knee / chroma gate (stage 46) and the output box
+as stages 47..50 (address, table, fabric copy, select), and recolour the finished picture. Off the generated avid
+the stage gives black (Y 64, U/V 512), what the box snaps back to. K5 is decoded as in yolk (`s_k5p` = knob x 10,
+step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label is index 0, so no load-time
+index rule is needed), except that Night (`s_night`) and the shared-step flag follow the NEW step in the field it
+latches. On the shared steps the picture underneath is Photo (Jewel). **Latency 56 -> 60** in every mode (`C_LAT` 60
+for the sync rings and the generated avid; palette gate and box history `s_gav_sr(49)`, final gate
+`s_gav_sr(C_LAT - 4)`; `processing_delay_clks` 60).
+
+**Router1 self-adds** (BRIEF rule 6): dupin on the standalone netlist reported 2 LUT duplicate-input cells, both
+sign-extended `x + x/4` / `x + 2x` shapes in code v0.6.3 already had. Both were rewritten bit-exactly, checked
+exhaustively (`cathedral_work/dupfix_check.py`):
+- `p6_svk = sv + floor(sv / 4)` is now `w + w/4 - 320` on `w = sv + 256` (sign bit flipped), sv = -256 .. 255.
+- The Osc plaid's `3 (a + b - 127) / 8 + 110` is now `(3 (a + b) + 499) / 8`, unsigned, a, b = 0 .. 127.
+
+dupin now reports 0.
+
+Cost (standalone synthesis against HEAD): LUT 3667 -> 3735 (+68), DFF 2875 -> 3044 (+169), CARRY 1309 -> 1329 (+20),
+EBR 20 -> 22. `emulate_transparency` 0 -> 0.
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh cathedral`, every config on its first attempt, seed 1,
+57-77 s each, no fallback): HD Analog 75.99 / HD HDMI 81.12 / HD Dual 79.10 / HD Standalone 80.12 MHz, SD Analog
+81.12 / SD HDMI 81.12 / SD Dual 80.76 / SD Standalone 81.12 MHz; 6,902-7,128 / 7,680 LC (90-93 %), 22 EBR on HD
+Analog (26 on SD Dual). HD Analog's margin is thin (+1.7 MHz). iceunpack OK x8; `program_config.bin` identical to a
+fresh converter run. vmprog `out/rev_b/ron/heirloom/cathedral.vmprog` (629,378 bytes); v0.6.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/cathedral_v0.6.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 81.12 MHz | HDMI HSYNC-clk
+-0.37 ns, data -2.73..-0.83 ns (analog HSYNC +0.53, data -0.98..+1.13). Record only (Ron's rule: not swept).
 **v0.6.0 (phase 2, 2026-10-30): K2 Arch and K3 Diamond ranges widened; built, NOT flashed.** Heirloom #41, from `photos/WIN_20230602_01_30_58_Pro.jpg`
 (the same patch session as facet, four minutes later). v0.1.0 drew parabola arches over a rainbow and Ron judged it
 too abstract. This version is rebuilt from a numeric reading of the photo: a float prototype iterated to a

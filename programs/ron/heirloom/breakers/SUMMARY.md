@@ -1,5 +1,63 @@
 # Breakers — wavy blue ribbons on cyan, green surf eating them, a lagoon with a sinking eye
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| S10 Palette Sea / Crab (default Sea) | **K5 Palette**, 10 steps: Photo (= Sea) / Crab / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Grain (knob, HW-captured default 511) | **S10 Grain Torn / Clean**: Torn = the old knob at 511 (the default picture is unchanged), Clean = the old knob at 0 (smooth surf stripes with no jitter, a smooth shore, streaks and slabs 8x shorter). Read per field, unglided, as the knob was; default Torn |
+| K6 Etch, default 851 | **K6 Camera**, default 1023 (100 %); same single job (the camera / Osc bend gain) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (`s_ot` has no other use) |
+
+K1-K3, K4 Speed (already Speed; no Ron note makes it hand-played), S7-S9 and P12 are unchanged.
+
+- **Displaced control.** No `pairs.txt` line, so K5 Grain became a two-way switch on the draft's slot (S10, freed
+  by the palette). Second setting Clean (the knob's 0) rather than its top: P12 Break's top already deepens the
+  shredding and multiplies the tears, so Grain's upper half overlaps the slider, while a clean surf (no jitter, a
+  smooth shore) is a look no other control gives; it is also the draft's "clean / torn" and where the Fine Chop
+  preset (Grain 120) lands. Nothing frozen or cut.
+- **Palette steps 2..9 are keyed on the palette index**, not the yolk block. The still is bright: the cyan sea
+  (Y 825 before the 13/16), most surf greens (720-930), the pink ring (913) and the white ring (940) all sit in
+  C_KPAL's top tone bands (27-31), and all but the pink are cool, so a tone recolour of the finished picture would
+  paint sea, rings and bright surf one accent colour (the surf would vanish into the sea). Instead a tone-code ROM
+  `C_BR_KC` (1024 x 8, 2 EBR, from `breakers.py` `kc_rom()`) gives each Sea-palette index (surf half & 9-bit index)
+  a C_KPAL address below the slot:
+  - **band** = the Sea colour's luma re-spread so the sea sits on the middle colour: Y <= 330 -> 0, 825 -> 14,
+    940 -> 27, linear between (ribbon cores darkest, sea / lagoon / dropouts the middle, white rings the lightest,
+    lagoon dashes 2 and 8, the open-water contour 12);
+  - **warm** = the surf half, or the Sea colour's U >= 512 (the pink ring): the surf takes the warm ramp (dark broad
+    stripes, middle and light fine stripes), the sea and ribbons the cool one. E.g. Vega: cyan-blue sea, navy cores,
+    yellow rings, magenta / navy surf.
+  - Read beside the palette ROM: code at stage 13 (from `p12_ad`), C_KPAL address at 14, read at 15, fabric copy 16,
+    the compose (17) picks it on steps 2..9; black off the generated avid as before. The eye, dashes, Fold and
+    tears all go through the same index, so every element keeps its place on every step.
+  - Same 512 x 16 `C_KPAL` from the shared snippet (pasted unchanged into `breakers.py`, `post13 = True`: the
+    shell's 13/16 comes after); the generated table is identical to yolk's.
+- **K5 decode** as yolk: `s_k5p` = K5 x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. Default index 0 (Photo), so no load-time special case. The Crab (`s_pal`)
+  and shared-step flags follow the NEW step in the field it latches (no one-field flash).
+- **Router1 self-add fix** (BRIEF rule 6). dupin on the new netlist found one LUT with a duplicate input: the shore
+  jitter `3 n` written as `2n + n` on the sign-extended noise `p7_n8` (the kelp shape). Now `3 (n + 128) - 384` on
+  the sign-flipped unsigned operand; GHDL check over all 256 values: 0 mismatches. dupin after: none.
+- **Presets** (K5 set explicitly on all eight): Crab: S10 Crab -> **K5 154** (S10 now Torn). Straight Swell: Grain
+  900 -> **S10 Torn** (nearer 511 than 0; it loses its deeper shredding). Fine Chop: Grain 120 -> **S10 Clean**.
+  The rest: K5 = 0. Tide Pool keeps its K6 210 and S11 Osc; no preset pairs Video with Osc, so all eight load on
+  Osc now.
+- **Latency** 20 -> 20 (unchanged; `processing_delay_clks` 20): the shared colour is read in parallel with the
+  palette ROM.
+- **Cost** (standalone synthesis vs v0.1.4): LUT 4,037 -> 4,050, DFF 2,563 -> 2,580, CARRY 1,520 -> 1,522, RAM
+  21 -> 25 (C_KPAL 2, C_BR_KC 2); `emulate_transparency` 1 -> 1 (the line buffer, as before; the new ROMs add none).
+- **Build** (stock flow, router1, 8 configs): HD Analog 85.19 / HD HDMI 90.33 / HD Dual 82.98 / HD Standalone
+  86.45 MHz, SD Analog 86.30 / SD HDMI 87.21 / SD Dual 85.38 / SD Standalone 80.94 MHz; 6,674-6,907 LC (87-90 %;
+  v0.1.4 on the old core: 7,003-7,035), 25 EBR on HD Analog (29 on SD Dual). Seed 1 everywhere except SD
+  Standalone, which passed on the stock fallback (its 363 s = one 300-s kill of seed 1, the core's own Standalone
+  self-add; seed 2). iceunpack OK x8; `program_config.bin` matches a fresh converter run. Output
+  `out/rev_b/ron/heirloom/breakers.vmprog`; previous v0.1.4 in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/breakers_v0.1.4.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 90.33 MHz | HDMI hs-clk +1.13,
+  data -2.21..-0.83 | analog hs-clk +0.93, data +0.24..+1.67.
+
 **v0.1.1 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20230214_23_42_08` at 0.5 s
 (`photos/vid/WIN_20230214_23_42_08_t0p5.png`). Two wavy vertical ribbons (deep blue core, pink and white edges)
 swing left and right down a saturated cyan sea. From the left, green "surf" eats them: fine dark-teal, green, mint

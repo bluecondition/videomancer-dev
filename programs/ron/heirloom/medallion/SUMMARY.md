@@ -1,5 +1,69 @@
 # Medallion — Heirloom #12: fire-ring diamonds and a plaid medallion
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K5 Speed | **K4 Speed** (same law, range and default 680) |
+| S8 Steps Posterize / Smooth (bank 0 / 1 of the palette ROM `C_MD_PAL`) | **K5 Palette**, 10 steps: Photo (= Posterize) / **Smooth** (= Steps Smooth) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K4 Bands (knob, bipolar, default 512: left Cascade, right Lens) | **S8 Bands Photo / Lens**: Photo = the knob's default 512 (the photo's 18 measured boundaries, warp off), Lens = the knob's top 1023 (centre band ~236 lines, the outer ones crowd; the "Lens Bands" preset's value). The chosen value goes through the knob's own glide (slot 4, `s_g4`), so a flip morphs the bands over about half a second; default Photo |
+| K6 Etch, default 1023 | **K6 Camera** (name only; already 100 %) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+
+K1 Lean, K2 Rings, K3 Reach, S7 Flip, S9 Swap, S10 Wave and P12 Medallion are unchanged. K4 becomes Speed: no Ron note
+makes the old K4 (Bands) a hand-played control.
+
+**Draft corrected from the code: step 1 is Smooth, not Swap.** The draft (class D, "no palette switch") folded S9
+Swap into K5 and put Bands on S9. But S9 Swap is the medallion key inversion (plaid outside, fire rings inside), not
+a colour switch, while S8 Steps selects the bank of the program's own palette ROM (`r_pal_a <= s_smooth & level`:
+bank 0 = the photo's 8 flat levels, bank 1 = smooth ramps between the same colours). So Steps is the program's
+second palette (the BRIEF's "own second" / "colour switch the program already has"), Smooth becomes step 1, and the
+freed S8 takes Bands. Swap stays a switch on S9 and combines with every palette step; nothing is cut. Not applied:
+Ron's "Invert on S10" slot rule (Swap is a key flip, and moving it would move Wave too).
+
+**Displaced control.** Medallion has no pair in `pairs.txt`, so K4 Bands became a two-way switch on the freed slot:
+first setting = the knob's TOML default (the default picture is unchanged, bit-exact: 512 sits in the ±4 deadband,
+warp 0), second = the knob's right end, Lens, the bolder of its two ends (the left end, Cascade, is a ~2 : 1 density
+gradient; phase-2 open question 2 already asked whether it is strong enough). Nothing was frozen or cut.
+
+**Osc drift counter:** no fix needed. Medallion's `s_ot` (8 bits) sets the lattice starts as `s_ot x 768`
+(`shift 8 + shift 9`), and 256 x 768 = 3 x 65,536 is a whole number of lattice periods, so the 8-bit wrap is already
+seamless (the 88-program bug is the `x 128` / `x 96` shape).
+
+**The shared palette steps (2..9)** are yolk v0.4.0's block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+pasted unchanged into `medallion.py` (emitted with `post13`: the shell scales luma 13/16 after it), read between the
+compose (stage 17) and the output box as stages 18..21 (address, table, fabric copy, select). Off the generated avid
+the stage gives black (Y 64, U/V 512), what the box snaps back to. They recolour the finished Photo picture: the
+fire levels (all Cr > 512, tone bands 10..31) and the plaid's white / magenta / yellow take each palette's warm
+ramp, the plaid's cyan, black and greys the cool one. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits
+13..10, an eighth-step hysteresis with both ends excepted; the default label is index 0, so no load-time index rule
+is needed), except that the Smooth (`s_smooth`) and shared-step flags follow the NEW step in the field it latches.
+
+**Presets.** Lens Bands: K4 1023 -> **S8 Lens** (1). Cascade: K4 120 -> **S8 Photo** (0; 120 is nearer 512 than
+1023), so it keeps its Rings 63 % but **loses its cascade bands** (the name no longer describes it). No preset set
+S8 Steps or K5 Speed, so no K5 remaps. None sets S11, so every preset now loads on **Osc**; none sets K6 (100 %).
+
+**Latency 24 -> 28** in every mode (`C_LAT` 28 for the sync delays and the generated avid; box history fed
+`s_gav_sr(19)`, final gate `s_gav_sr(26)`; `processing_delay_clks` 28). Output signals renamed `s_y27` / `s_y28`.
+
+Cost (standalone synthesis against HEAD): LUT 4005 -> 4045 (+40), DFF 2434 -> 2607 (+173), CARRY 1611 -> 1635
+(+24), EBR 15 -> 17. `emulate_transparency` 1 -> 1 (the line buffer's, unchanged; collisions are possible there).
+dupin on the v0.7.0 netlist: 0 duplicate-input cells.
+
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh medallion`, every config on its first attempt, seed 1,
+59-74 s each, no fallback): HD Analog 90.38 / HD HDMI 93.49 / HD Dual 86.39 / HD Standalone 81.97 MHz, SD Analog
+89.79 / SD HDMI 85.51 / SD Dual 81.46 / SD Standalone 87.08 MHz; 6,837-7,077 / 7,680 LC (89-92 %), 17 EBR on HD
+Analog (21 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/medallion.vmprog` (599,307 bytes); v0.6.2 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/medallion_v0.6.2.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 93.49 MHz | HDMI HSYNC-clk
++0.21 ns, data -2.74..-1.03 ns (analog HSYNC -0.38, data -1.00..+1.29). Record only (Ron's rule: not swept).
+
+Not simulated, not flashed. On hardware: K5 Smooth and the shared steps, S8 Lens (and its half-second morph), and
+that the default now opens on Osc.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/medallion.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (`Medallion Diag`,

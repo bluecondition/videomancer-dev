@@ -1,12 +1,13 @@
-# Medallion - Heirloom #12, rebuilt 2026-10-21 (v0.5.0) from WIN_20230305_23_51_38; phase 2 diag v0.6.0 (2026-11-03).
+# Medallion - Heirloom #12, rebuilt 2026-10-21 (v0.5.0) from WIN_20230305_23_51_38; phase 2 diag v0.6.0 (2026-11-03);
+# uniform Heirloom controls v0.7.0 (2026-12-15).
 # Two diamonds of stepped fire rings cut by MSB-flipping stripes; an oval medallion keys in a CMY plaid.
 # See medallion.vhd, medallion.py (fitted constants) and SUMMARY.md.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.medallion"
 program_name = "Medallion"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,31 +49,27 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Bands"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
 name_label = "Speed"
 control_mode = "linear"
+initial_value = 680
 display_min_value = -100
 display_max_value = 100
-initial_value = 680
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Smooth", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -84,9 +81,9 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Steps"
-value_labels = ["Posterize", "Smooth"]
-initial_value_label = "Posterize"
+name_label = "Bands"
+value_labels = ["Photo", "Lens"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -104,7 +101,7 @@ initial_value_label = "Tri"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -139,16 +136,16 @@ linear_potentiometer_12 = 380
 
 [[preset]]
 name = "Cascade"
-rotary_potentiometer_4 = 120
 rotary_potentiometer_2 = 640
+toggle_switch_8 = 0
 
 [[preset]]
 name = "Lens Bands"
-rotary_potentiometer_4 = 1023
 rotary_potentiometer_1 = 760
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Inside Out"
-toggle_switch_9 = 1
 rotary_potentiometer_1 = 900
+toggle_switch_9 = 1
 linear_potentiometer_12 = 420

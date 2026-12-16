@@ -3,11 +3,15 @@
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
 --
--- Breakers v0.1.1 -- Heirloom (video phase), from the clip WIN_20230214_23_42_08 at 0.5 s.
+-- Breakers v0.2.0 -- Heirloom (video phase), from the clip WIN_20230214_23_42_08 at 0.5 s.
 --
 -- v0.1.1: K5 Grain's travel made obvious (0 = clean smooth surf stripes, no jitter; 512 = the clip; 1023 = 12x
 -- deeper shredding, long smears, tall slabs slipped sideways); the camera bend softened (default Etch 80, was 200)
 -- with Osc raised to 10x the camera's gain, so the default Osc flip is unchanged.
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K5 Palette (10 steps: Photo = Sea, Crab = the old S10, then
+--   eight shared palettes keyed on the palette index); S10 Grain Torn / Clean (was the K5 knob: Torn = its 511
+--   default, Clean = 0); K6 named Camera (default 100 %); S11 Source defaults to Osc (TOML); the Osc drift
+--   counter widened to 11 bits (no lurch every 256 fields).  Latency unchanged (20).
 --
 -- The still: two wavy ribbons (blue core, pink and white edges) on saturated cyan, swinging left and right down
 -- the frame; green "surf" (fine dark-teal / green / mint / lime stripes, torn into streaks) eating the ribbons
@@ -31,13 +35,16 @@
 --   K2  Swell    wave amplitude 0 (straight ribbons) .. the clip (512) .. 3x
 --   K3  Ripple   waves per frame x0.33 .. x3 (512 = the clip, ~2.7 waves)
 --   K4  Speed    bipolar: the waves roll down (+) or up (-); 700 = the clip (one wave per second)
---   K5  Grain    surf texture: clean smooth stripes (0) .. the clip (512) .. deep shredding, long smears, slipped slabs (1023)
---   K6  Etch     how far the camera (or the Osc) bends the ribbons
+--   K5  Palette  Photo (Sea, the clip) / Crab (the sibling clip's black, green, orange, red and blue rings) /
+--                Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (C_KPAL, keyed on the palette index:
+--                ribbon cores dark, the sea the cool middle colour, white rings light, the surf the warm ramp)
+--   K6  Camera   how far the camera (or the Osc) bends the ribbons
 --   S7  Mirror   the right half reflected onto the left: ribbons meeting in the middle
 --   S8  Lagoon   On (the clip) / Off: ribbons all the way down, no curl, no lagoon
 --   S9  Fold     the colouriser repeats: endless ribbons over the open water (and slipped bands in the lagoon)
---   S10 Palette  Sea (the clip) / Crab (the sibling clip's black, green, orange, red and blue rings)
---   S11 Source   Video / Osc
+--   S10 Grain    surf texture: Torn (the old K5 Grain at 511, the clip) / Clean (the old Grain 0: smooth surf
+--                stripes, no jitter, a smooth shore)
+--   S11 Source   Video / Osc (default Osc)
 --   P12 BREAK    calm water (0: clean ribbons, a thin strip of surf) .. the clip (410) .. a storm (surf over
 --                all but the last ribbon, tears everywhere)
 --
@@ -139,7 +146,7 @@ architecture breakers of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- v0.2.0: 11 bits (2048 x 128 / 96 = whole periods)
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -171,6 +178,14 @@ architecture breakers of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_mir, s_lagoff, s_fold, s_pal, s_src : std_logic := '0';
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo (Sea), 1 Crab (s_pal), 2..9 the shared steps (s_kpon) through C_KPAL,
+    -- keyed on the palette index (C_BR_KC: warm & band per Sea index); S10 Grain Torn / Clean sets s_g5
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kc_q : std_logic_vector(7 downto 0) := (others => '0');
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
     signal z_gp  : std_logic_vector(1 downto 0) := "00";
     signal z_gc  : unsigned(2 downto 0) := (others => '0');
     signal z_grun : std_logic := '0';
@@ -382,6 +397,16 @@ begin
         end if;
     end process p_rom;
 
+    -- K5 shared steps (v0.2.0): the tone code of the Sea index (read at stage 13 from p12_ad), then the C_KPAL
+    -- colour (address at 14, read at 15, beside the palette ROM); the compose (17) picks it on steps 2..9
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kc_q <= C_BR_KC(to_integer(p12_ad(9 downto 0)));
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
     ---------------------------------------------------------------------------
     -- Controls, vblank zone, per-field sequencer (one small operation per zone
     -- clock; the zone is quasi-static but timed at the pixel clock)
@@ -396,6 +421,7 @@ begin
         variable v_u  : unsigned(11 downto 0);
         variable v_b  : std_logic;
         variable v_mt : t_mtab;
+        variable v_pn : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -439,15 +465,30 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_g5 <= unsigned(registers_in(4)) & "000";       -- Grain and Etch: per-field, unglided
+                -- Grain (S10 since v0.2.0: Torn = the old K5 knob's default 511, Clean = 0) and Etch: per-field
+                if registers_in(6)(3) = '1' then s_g5 <= (others => '0'); else s_g5 <= to_unsigned(511 * 8, 13); end if;
                 s_g6 <= unsigned(registers_in(5)) & "000";
                 s_mir    <= registers_in(6)(0);
                 s_lagoff <= registers_in(6)(1);
                 s_fold   <= registers_in(6)(2);
-                s_pal    <= registers_in(6)(3);
                 s_src    <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Crab and shared-step flags follow the new step in the same
+                -- field (no one-field flash of the old step's colours).
+                v_pn := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_pn := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_pn;
+                if v_pn = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if v_pn >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs     <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -1020,6 +1061,8 @@ begin
         variable v_e  : signed(18 downto 0);
         variable v_dd : unsigned(7 downto 0);
         variable v_j  : signed(10 downto 0);
+        variable v_u8 : unsigned(7 downto 0);
+        variable v_u3 : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
             -- 2: field in Q4 index units; the surf field's (this line's moved to the noise row's start,
@@ -1068,7 +1111,11 @@ begin
             -- 8: the surf's field; clean index; the eye's ramp (from band 1's white edge, f = 1.3, half a band
             -- per unit) and the field capped at the open water's 1.5
             p8_dash <= p7_dash; p8_dsh2 <= p7_dsh2;
-            v_j := shift_left(resize(p7_n8, 11), 1) + resize(p7_n8, 11);      -- the shore's jitter (none in Grain's bottom quarter)
+            -- the shore's jitter 3 n (none in Grain's bottom quarter), as 3 (n + 128) - 384 on the sign-flipped
+            -- unsigned operand (v0.2.0: the sign-extended n + 2n put one net on two LUT pins, a router1 hang shape)
+            v_u8 := unsigned(p7_n8) xor to_unsigned(128, 8);
+            v_u3 := shift_left(resize(v_u8, 11), 1) + resize(v_u8, 11);
+            v_j  := signed(v_u3) - to_signed(384, 11);
             if s_g5(12 downto 11) = "00" then p8_j <= (others => '0'); else p8_j <= v_j; end if;
             p8_sd  <= l_lsd - p7_fin;                        -- shore - the surf's field
             p8_ic0 <= resize(shift_right(p7_fin, 4), 15) + 128;
@@ -1118,12 +1165,19 @@ begin
             -- 12: bank and palette set; 13: address delay (keeps the 20-clock latency on 12 bits)
             if p11_surf = '1' then p12_ad <= s_pal & '1' & p11_is; else p12_ad <= s_pal & '0' & p11_ic; end if;
             p13_ad <= p12_ad;
-            -- 14: palette address, 15: palette ROM (EBR), 16: fabric copy
+            -- 14: palette address, 15: palette ROM (EBR), 16: fabric copy.  K5 shared steps beside it: the Sea
+            -- index's tone code (kc_q, read at 13) gives the C_KPAL address slot (step mod 8) & warm & band at 14
             r_pa <= p13_ad;
+            kp_a <= s_pali(2 downto 0) & unsigned(kc_q(5 downto 0));
             p16_q <= r_pq;
-            -- 17: compose; neutral black outside the generated avid
+            kp_f  <= kp_q;
+            -- 17: compose (the shared step's colour on K5 steps 2..9); neutral black outside the generated avid
             if s_gav_sr(14) = '0' then
                 s_y17 <= to_unsigned(64, 10); s_u17 <= to_unsigned(512, 10); s_v17 <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                s_y17 <= unsigned(kp_f(15 downto 10)) & "0000";
+                s_u17 <= unsigned(kp_f(9 downto 5)) & "00000";
+                s_v17 <= unsigned(kp_f(4 downto 0)) & "00000";
             else
                 s_y17 <= unsigned(p16_q(31 downto 22)); s_u17 <= unsigned(p16_q(21 downto 12)); s_v17 <= unsigned(p16_q(11 downto 2));
             end if;

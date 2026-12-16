@@ -1,5 +1,51 @@
 # Chalice — a mirrored chalice of rainbow contour rings
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run: no per-program review, the bulk-run rules
+decided each call (no `pairs.txt` line for chalice).
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Palette Chalice / Ice (default Chalice) | **K5 Palette**, 10 steps: Photo (= Chalice, default) / Ice / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Breathe (breathe depth, Ron's HW default 937) | **K4 Breathe** (moved: same law, glide and default 937). Name kept, not "Speed": it is the depth of a fixed 20 s LFO (0 = still), not a rate, as on steeple / chicane / bobbin, and the draft keeps it |
+| K4 Rings (blue colouriser rate x0.25 .. x4, Ron's HW default 807) | **S10 Rings Fine / Broad** (default Fine). Fine = the old K4 at 807 (x2.19, the default picture unchanged); Broad = the old K4 at 256 (x0.5 exactly: fat contour rings at half the photo's density, 4.4x sparser than Fine, the bands and the chalice still drawn in rings). The value goes through the knob's own glide (slot 3, `s_g4`), so a flip eases over about half a second. Not a pair (no `pairs.txt` line; K1-K3 are different laws) and not a fold (no other control sweeps the ring rate), so the bulk rule's two-way switch. Broad rather than Soft (the knob's 0, x0.25): at x0.25 the blue colouriser makes only one or two broad bands across the whole frame and the contour rings that draw the chalice vanish |
+| K6 Camera, default 1023 | unchanged |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+| K1 Ramp, K2 Bowl, K3 Foot, S7 Lobes, S8 Rim, S9 Flip, P12 Chalice | unchanged |
+
+**Presets** (K5 set on all seven). Ice Goblet: S10 Ice -> **K5 154** (Ice, step 1's centre); its K4 Rings 700 ->
+**S10 Fine** (nearer 807 than 256: its rings are now x2.19 instead of x1.63). Fine Rings: K4 Rings 900 -> **S10 Fine**
+(nearer 807 than 256; x2.19 instead of x2.81, so its rings are the default density now and it differs from the default
+only by Breathe), K5 Breathe 500 -> **K4 500**. **Camera Cup gets S11 = Video** (a camera-themed preset keeps the
+source its name relies on). Photo, Deep Well, Horizon and Upturned set none of the moved controls; they and Ice Goblet /
+Fine Rings follow the new Osc default (no preset pairs a Video preset with an Osc twin).
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side), stages 24-27 between the
+  pixel path's stage-23 gate and the first output box; black (64 / 512 / 512) off the generated avid, what the boxes
+  snap back to. Same 512 x 16 `C_KPAL` (snippet pasted unchanged into `chalice.py`, `post13 = True`: the output scales
+  luma 13/16 after it; table identical to yolk's). Ice still swaps the R and B colourisers (`s_pal`); the shared steps
+  recolour the Chalice picture.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The step flags (`s_pal`, `s_kpon`) follow the step every clock, so they change in the field it latches. Default
+  index 0 (Photo), so no load-index code is needed. K5 no longer feeds the glide; glide channel 3 now takes the S10
+  Rings value and channel 4 takes K4 (Breathe), so all seven channels keep their timing.
+- **Self-add rewrite** (bulk rule 6): dupin found one duplicate-input LUT, the G shaper's `5 dg` on a sign-extended
+  `dg` (stage 13, the kelp shape). Now computed in offset binary (`u = dg + 32768`, `5u = 5 dg + 163840`, and
+  163840 / 32 = 5120 exactly, so the clamp tests become `< 5120` / `>= 5248` and the low byte is unchanged);
+  bit-exact with the old form over all 65,536 values of `dg`. dupin afterwards: 0 duplicate-input LUTs, 0 `CARRY I0==I1`.
+- **Latency 28 -> 32** in every mode (`processing_delay_clks = 32`): `C_LAT` 32, sync ring read 29 back (was 25), box
+  A input from the K5 stage (`s_bah` from `s_gav_sr(24)`), box B gate `s_gav_sr(26)` (was 22), final gate / avid at
+  `C_LAT` - 2 / - 1.
+- **Cost** (standalone synthesis vs v0.1.3): LUT 4,049 -> 4,078 (+29), DFF 2,458 -> 2,623 (+165), CARRY 1,556 -> 1,587
+  (+31), RAM 17 -> 19; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh chalice`, every config on its first attempt, seed 1,
+  46-65 s each): HD Analog 97.07 / HD HDMI 94.48 / HD Dual 98.48 / HD Standalone 93.52 MHz; SD Analog 96.36 / SD HDMI
+  95.20 / SD Dual 90.24 / SD Standalone 92.91 MHz; 6,851-7,066 / 7,680 LC (89-92 %); 19 EBR on HD Analog (23 on SD
+  Dual). iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+  Output: `out/rev_b/ron/heirloom/chalice.vmprog`; v0.1.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/chalice_v0.1.3.vmprog`.
+- **HD HDMI line-risk reading** (seed 1, same as shipped; record only): `router1 hd_hdmi s1 Fmax 94.48 MHz | HDMI
+  hs-clk +0.32 data -2.21..-0.56 | analog hs-clk +0.86 data -0.95..+1.13`. Not swept.
+
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20230305_00_05_43_t0p5.png` (clip WIN_20230305_00_05_43 at 0.5 s; the clip is static).
 A goblet drawn by thin rainbow contour lines on olive and black bands: a bowl of nested U rings with two

@@ -1,5 +1,75 @@
 # Bunsen — an orange bat-crown key over a swaying magenta contour field, its flame fading down the bat
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| S7 Gas Ember / Blue (default Ember) | **K5 Palette**, 10 steps: Photo (= the old Ember) / **Blue** (= the old Blue: blue-black field, yellow bat, magenta pools) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Bat (knob, default 512) | **S8 Bat Photo / Thin**: Photo = the old knob at 512 (the still; the default picture is unchanged), Thin = the old knob at 0 (every run edge pulled in 256 virtual px: a slender bat of thin X arms, side triangles and a ring round the arch, ~17 % of the frame keyed instead of 57 %). The chosen value goes through the knob's own glide (slot 4, `s_g5`), so a flip eases over about half a second; default Photo |
+| S10 Flip Off / On | **S7 Flip** (moved: the set's mirror-type slot) |
+| S8 Key Bat / Cutout | **S10 Key** (moved: the set's Invert slot; default Bat) |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| K6 Camera, default 1023 | unchanged (already the camera / Osc gain and nothing else: the contour bend and the bat push are both camera strength) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift: `s_ot` 8 bits (the lattice lurched every 256 fields) | `s_ot` 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods); drift speed unchanged, `s_ot` has no other use |
+
+**Displaced control.** Bunsen has no pair in `pairs.txt`, and nothing else sweeps the bat's weight (K6's camera push
+moves its edges only over bright areas, P12 moves the fade, not the shape), so K5 Bat became a two-way switch on the
+slot the draft names (S8, freed by moving Key to S10): first setting = the knob's TOML default, second = the knob's
+designed low end, "thin slivers" (`.heirloom_work/uniformity/rollout/bunsen_work/masks.png`: the key mask at 0 / 192
+/ 256 / 512 / 768 / 1023). Thin rather than the swollen top end: at 1023 the bat covers 88 % of the frame and the
+field shows only through slits (with Key Cutout, only those slits are keyed); at 0 it is a clearly different, still
+readable figure, and the camera push (luma / 4 px) visibly swells its thin arms over bright areas. Nothing frozen
+or cut.
+
+**Presets.** Blue Flames: S7 Gas Blue -> **K5 154** (Blue, step 1's centre). Cutout: S8 Key -> **S10**. Hanging Bat:
+S10 Flip -> **S7**; its K5 Bat 640 -> **S8 Photo** (nearer 512 than 0; the bat is +64 px less swollen than before).
+The other five set none of these and follow the new defaults (Palette Photo, Bat Photo, Camera 100 %, Source
+**Osc**: no preset sets S11 and none pairs a Video preset with an Osc one, so all eight load on Osc).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `bunsen.py`, emitted with `post13` (the shell scales luma 13/16 after it), read
+between the compose (stage 19) and the first output box as stages 20..23 (address, table, fabric copy, select). Off
+the generated avid the stage gives black (Y 64, U/V 512), what the boxes snap back to. K5 is decoded as in yolk
+(`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label is
+index 0, so no load-time index rule is needed), except that the Blue (`s_pal`) and shared-step flags follow the NEW
+step in the field it latches. **One per-program call: the shared steps recolour the Blue picture, not Photo's**
+(`s_pal` stays on for steps 1..9). On the Photo picture the orange bat and the magenta field are both warm (Cr > 512)
+and sit in the same tone bands, so every shared palette mapped them to one ramp and the bat vanished into the
+contours; on the Blue picture the blue-black field takes the cool ramp and the yellow bat the warm one, so the bat
+stays the subject in all eight (modelled with `.heirloom_work/rb_bunsen/imodel.py` + the snippet:
+`bunsen_work/kpal_look.png`, top row Photo underneath, bottom row Blue). The field is darker there (its contours sit
+in the palettes' lower bands). **Latency 24 -> 28** in every mode (`C_LAT` 28 for the generated avid and the gate,
+the sync ring read `rg_wa - 25`, box gates `s_gav_sr(20)` / `(22)`, `processing_delay_clks` 28).
+
+**Router1 self-add fix** (BRIEF rule 6). dupin on the v0.1.2 netlist found one LUT with duplicate inputs (the
+v0.1.0 note "0 CARRY I0==I1" counted carries only): the line engine's `3 d` for the warp interpolation
+(`shift_left(e_dd, 1) + e_dd`; `e_dd` is a sign-extended 9-bit difference, so its bits 9 and 8 are one net, the
+kelp shape). Now `3 (d + 256)` on the sign-flipped 9-bit unsigned operand, with the + 256 that restores the 10-bit
+wrap taken on bits 9..8 only. Bit-exact for every reachable d (-255..255, and all 512 9-bit values;
+`.heirloom_work/uniformity/rollout/bunsen_work/selfadd_check.py`). dupin on the v0.2.0 netlist: 0 duplicate-input
+cells.
+
+**Timing restructure (one, BRIEF rule 5).** The first 8-config build (seed 1 everywhere) closed every config but
+HD Analog at 74.04 MHz (0.21 short; HD HDMI 78.86, HD Dual 80.60, HD Standalone 82.03). Its critical path was old
+code, not the palette stage: the line engine's fade alpha at clock 83 (`26 + m_acc + max(0, e - 200) x 3.25`, a
+four-adder chain, then the > 1023 clamp driving the `n_al` set pins; 4.6 ns logic + 8.9 ns routing). The steep term
+is now precomputed from `e_e` at clocks 66 (`max(0, e - 200)`) and 67 (x 3.25), clock 83 does one sum and clock 84
+the clamp (the engine has idle clocks there; `n_al` is read at the next line start). Bit-exact with the 13-bit wrap
+over every `e_e` x `m_acc` value (16.8 M cases, `bunsen_work/alpha_check.py`); +38 FF.
+
+Cost (standalone synthesis against HEAD): LUT 3919 -> 3984 (+65), DFF 2538 -> 2741 (+203), CARRY 1538 -> 1567
+(+29), EBR 23 -> 25. `emulate_transparency` 1 -> 1 (the line buffer's, unchanged; collisions are possible there).
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh bunsen`, every config on its first attempt, seed 1,
+53-61 s each, no fallback): HD Analog 91.99 / HD HDMI 91.46 / HD Dual 85.54 / HD Standalone 97.71 MHz, SD Analog
+84.43 / SD HDMI 92.28 / SD Dual 90.88 / SD Standalone 88.46 MHz; 6,841-7,078 / 7,680 LC (89-92 %), 25 EBR on HD
+Analog (29 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/bunsen.vmprog` (631,896 bytes); v0.1.2 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/bunsen_v0.1.2.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 91.46 MHz | HDMI HSYNC-clk
+-1.03 ns, data -3.01..-1.11 ns (analog HSYNC +1.47, data +0.10..+1.85). Record only (Ron's rule: not swept).
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20231205_23_09_56_t0p5.png` (clip WIN_20231205_23_09_56, frame 15 at 0.5 s of a 6 s clip; the
 alts 23_09_56 t4.0, 23_13_01 t0.5 / t7.5 and 23_05_36 t6.5 are the same patch). An orange "bat / crown" key (two

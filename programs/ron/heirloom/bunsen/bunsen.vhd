@@ -1,8 +1,12 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Bunsen v0.1.0 -- Heirloom from the video clips, built from the still WIN_20231205_23_09_56 t0.5
+-- Bunsen v0.2.0 -- Heirloom from the video clips, built from the still WIN_20231205_23_09_56 t0.5
 -- (clip frame 15 at 0.5 s of a 6 s clip; Ron raises the key's fade through the clip).
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K5 Palette (10 steps: Photo = the old Gas Ember, Blue = the old
+--   Gas Blue, then eight shared palettes recolouring the Blue picture), S7 Flip (was S10), S8 Bat Photo / Thin
+--   (was the K5 knob: 512 / 0), S10 Key (was S8), S11 Source defaults to Osc (TOML), the Osc drift counter
+--   11 bits.  Latency 24 -> 28.
 --
 -- The still: an orange "bat / crown" key (two peaks with a notch, two wings, an X crossing, two side
 -- triangles, two bottom lobes round an arch) over a magenta contour field with dark contour lines, blue pools
@@ -17,7 +21,7 @@
 --   u   = frac(F x rings)  ->  background palette (magenta / violet / dark lines)  and key palette (orange / red)
 --   bg  = mix(palette, blue, beta)      beta: the three blue pools (per-row edges, 64-px soft ramps)
 --   key = the still's shape: a per-row table (4-line rows) of runs |x - 1006| in [a0, a1), [b0, b1),
---         [c0, edge), grown by K5;  S8 inverts it;  S9 adds a field-level key (flame blobs)
+--         [c0, edge), grown by S8;  S10 inverts it;  S9 adds a field-level key (flame blobs)
 --   out = mix(bg, key colour, alpha)    alpha: a V in y about the notch (P12), with the field's contours in it;
 --         below the notch the key's red falls (olive / dark red), the trailing edges get a dark red band
 --
@@ -25,21 +29,23 @@
 --   K2  Lattice   the oscillators' spatial scale: big cells .. a fine lattice (x0.5 .. x2)
 --   K3  Warp      the cross-modulation depth: a straight lattice .. swirling drapes (x0 .. x1 .. x4)
 --   K4  Speed     the LFO sway: still .. 0.5 s cycles (square law); 377 = the clip's 3.9 s
---   K5  Bat       the key shape's weight: thin slivers .. swollen (+-256 virtual px)
+--   K5  Palette   Photo (magenta field, orange bat) / Blue (blue-black field, yellow bat) / Vega / Ultra / Moss /
+--                 Mint / Terra / Ember / Ocean / Gold (C_KPAL: the Blue picture recoloured by tone and warm / cool)
 --   K6  Camera    how far the picture (or the Osc) bends the contours and pushes the bat's edges
---   S7  Gas       Ember (magenta field, orange bat) / Blue (blue-black field, yellow bat)
---   S8  Key       Bat / Cutout (inverted)
+--   S7  Flip      the bat upside down
+--   S8  Bat       the key shape's weight: Photo (the still) / Thin (slender arms, -256 virtual px per edge)
 --   S9  Flames    Off / On: flame blobs keyed from the field's level
---   S10 Flip      the bat upside down
---   S11 Source    Video / Osc
+--   S10 Key       Bat / Cutout (inverted)
+--   S11 Source    Video / Osc (default Osc)
 --   P12 FADE      the key fade's notch: 0 = embers (the bat clear at the top, dark red / olive below);
 --                 643 = the still; 100 % = the whole bat lit solid orange
 --
 -- Engine: vblank-zone sequencer (shared glide, one serial multiplier), a per-line engine kicked at each line start
 -- computing the NEXT line (row table read, D interpolated, grow, D x warp, the H start, |Y| x lattice, the fade
--- alpha, the red fall-off), a 19-stage pixel path, the shell's output conditioning (Y, U, V through two
--- [1 2 2 2 2 2 2 2 1]/16 boxes with block-RAM taps and the resync, luma 13/16) and the blanking gate.
--- Generated avid; one latency (24) in every mode; colours in the hardware convention (u = Cr).
+-- alpha, the red fall-off), a 19-stage pixel path, the K5 palette stage (4 clocks), the shell's output conditioning
+-- (Y, U, V through two [1 2 2 2 2 2 2 2 1]/16 boxes with block-RAM taps and the resync, luma 13/16) and the
+-- blanking gate.
+-- Generated avid; one latency (28) in every mode; colours in the hardware convention (u = Cr).
 -- 2026-11-15: K6 camera top +25 % (Ron)
 
 library ieee;
@@ -54,7 +60,7 @@ use work.bunsen_pkg.all;
 use work.all;
 
 architecture bunsen of program_top is
-    constant C_LAT : integer := 24;   -- = processing_delay_clks
+    constant C_LAT : integer := 28;   -- = processing_delay_clks (v0.2.0: + 4 for the K5 palette stage)
     constant C_FL  : integer := C_BU_FLAME;   -- flame level (Q8 bands), from bunsen.py
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
@@ -133,7 +139,7 @@ architecture bunsen of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- v0.2.0: 11 bits (2048 x 128 / x 96 = whole periods)
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -164,6 +170,17 @@ architecture bunsen of program_top is
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
     signal s_pal, s_inv, s_flm, s_flip, s_src : std_logic := '0';
+    signal s_thin : std_logic := '0';                             -- S8 Bat: Photo (K5 512) / Thin (K5 0), via s_g5
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo (Ember), 1 Blue (s_pal), 2..9 the shared steps (s_kpon) through
+    -- C_KPAL, recolouring the Blue picture (s_pal stays on)
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal z_gp  : std_logic_vector(1 downto 0) := "00";
     signal z_gc  : unsigned(2 downto 0) := (others => '0');
     signal z_grun : std_logic := '0';
@@ -211,6 +228,8 @@ architecture bunsen of program_top is
     signal e_hs   : signed(12 downto 0) := (others => '0');
     signal e_e    : unsigned(11 downto 0) := (others => '0');
     signal e_ab   : unsigned(11 downto 0) := (others => '0');
+    signal e_d2   : unsigned(11 downto 0) := (others => '0');   -- v0.2.0: the fade split over clocks 66 / 67 / 83 / 84
+    signal e_x, e_u : unsigned(12 downto 0) := (others => '0');
     signal e_jc   : unsigned(2 downto 0) := (others => '0');
     signal e_dn   : std_logic := '0';
     signal m_a    : unsigned(23 downto 0) := (others => '0');
@@ -332,9 +351,9 @@ begin
     begin
         if rising_edge(clk) then
             ba1_q <= ba1(to_integer(rg_ra));
-            ba1(to_integer(rg_wa)) <= std_logic_vector(s_y19) & std_logic_vector(s_u19(9 downto 4));
+            ba1(to_integer(rg_wa)) <= std_logic_vector(kp_yo) & std_logic_vector(kp_uo(9 downto 4));
             ba2_q <= ba2(to_integer(rg_ra));
-            ba2(to_integer(rg_wa)) <= std_logic_vector(s_u19(3 downto 0)) & std_logic_vector(s_v19) & "00";
+            ba2(to_integer(rg_wa)) <= std_logic_vector(kp_uo(3 downto 0)) & std_logic_vector(kp_vo) & "00";
             bb1_q <= bb1(to_integer(rg_ra));
             bb1(to_integer(rg_wa)) <= std_logic_vector(s_y21) & std_logic_vector(s_u21(9 downto 4));
             bb2_q <= bb2(to_integer(rg_ra));
@@ -352,6 +371,7 @@ begin
         variable v_d  : signed(11 downto 0);
         variable v_p  : unsigned(11 downto 0);
         variable v_s  : signed(7 downto 0);
+        variable v_pn : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -382,13 +402,29 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_pal  <= registers_in(6)(0);
-                s_inv  <= registers_in(6)(1);
+                s_flip <= registers_in(6)(0);
+                s_thin <= registers_in(6)(1);
                 s_flm  <= registers_in(6)(2);
-                s_flip <= registers_in(6)(3);
+                s_inv  <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Blue and shared-step flags follow the new step in the same
+                -- field (no one-field flash of the old step's colours).  The shared steps recolour the Blue
+                -- picture: on Photo's the orange bat and the magenta field share one tone range and warm ramp.
+                v_pn := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_pn := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_pn;
+                if v_pn >= 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if v_pn >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9); s_otap <= to_unsigned(2, 3);
@@ -411,7 +447,9 @@ begin
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
                             when 3      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
-                            when 4      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 4      =>                        -- S8 Bat: the old K5 at 512 (Photo) / 0 (Thin)
+                                s_gm <= s_g5;
+                                if s_thin = '1' then s_gr <= (others => '0'); else s_gr <= to_unsigned(512, 10); end if;
                             when 5      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
@@ -491,7 +529,7 @@ begin
                         c_oh <= shift_right(v_s, 1);
                         v_s := f_sin6(c_ph(15 downto 10) + 16);
                         c_ov <= resize(shift_right(v_s, 3), 9);
-                        -- bat grow: (k5 - 512) / 2
+                        -- bat grow: (k5 - 512) / 2 (k5 = S8 Bat's glided 512 / 0)
                         v_d := signed(resize(s_g5(12 downto 3), 12)) - 512;
                         c_g <= v_d(10 downto 1);
                         -- fade notch: -150 + 1.75 p12
@@ -600,6 +638,8 @@ begin
         variable v_d  : signed(11 downto 0);
         variable v_e0, v_e1 : boolean;
         variable v_a0, v_a1, v_b0, v_b1, v_c0 : signed(11 downto 0);
+        variable v_u3 : unsigned(8 downto 0);
+        variable v_t3 : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             e_zk <= '0';
@@ -658,7 +698,14 @@ begin
                         when "00"   => e_dp <= (others => '0');
                         when "01"   => e_dp <= e_dd;
                         when "10"   => e_dp <= shift_left(e_dd, 1);
-                        when others => e_dp <= shift_left(e_dd, 1) + e_dd;
+                        when others =>
+                            -- 3 d (10-bit wrap) without the sign-extended self-add that hangs router1 (e_dd's
+                            -- bits 9 and 8 are one net): u = d + 256 (9 bits), 3 u = 3 d + 768, then + 256 on
+                            -- bits 9..8.  Bit-exact for every d (-255 .. 255; rollout/bunsen_work/selfadd_check.py)
+                            v_u3 := (not e_dd(8)) & unsigned(e_dd(7 downto 0));
+                            v_t3 := shift_left(resize(v_u3, 10), 1) + resize(v_u3, 10);
+                            v_t3 := (v_t3(9 downto 8) + 1) & v_t3(7 downto 0);
+                            e_dp <= signed(v_t3);
                     end case;
                 when 11 =>                                            -- D = D0 + p / 4
                     e_dv <= resize(signed(e_r0(31 downto 24)), 10) + shift_right(e_dp, 2);
@@ -718,13 +765,16 @@ begin
                     else e_e <= unsigned(v_y); e_ab <= unsigned(v_y); end if;
                 when 66 =>
                     m_a <= resize(e_e, 24); m_b <= to_unsigned(139, 12); m_acc <= (others => '0');
+                    -- v0.2.0: the fade's steep term precomputed (was one chain at clock 83, HD Analog's critical
+                    -- path); bit-exact with the 13-bit wrap (rollout/bunsen_work/alpha_check.py)
+                    if e_e > 200 then e_d2 <= e_e - 200; else e_d2 <= (others => '0'); end if;
+                when 67 =>                                            -- max(0, e - 200) x 3.25
+                    e_x <= shift_left(resize(e_d2, 13), 1) + resize(e_d2, 13) + resize(shift_right(e_d2, 2), 13);
                 when 83 =>                                            -- alpha8 = 26 + e / 470 + max(0, e - 200) x 3.25
-                    v_u := to_unsigned(26, 13) + resize(m_acc(19 downto 8), 13);
-                    if e_e > 200 then
-                        v_u := v_u + shift_left(resize(e_e - 200, 13), 1) + resize(e_e - 200, 13) + resize(shift_right(e_e - 200, 2), 13);
-                    end if;
-                    if v_u > 1023 then n_al <= (others => '1'); else n_al <= v_u(9 downto 0); end if;
+                    e_u <= to_unsigned(26, 13) + resize(m_acc(19 downto 8), 13) + e_x;
                     m_a <= resize(e_ab, 24); m_b <= to_unsigned(72, 12); m_acc <= (others => '0');
+                when 84 =>                                            -- clamped to 10 bits
+                    if e_u > 1023 then n_al <= (others => '1'); else n_al <= e_u(9 downto 0); end if;
                 when 100 =>                                            -- red fall-off below the notch: rr = 0.28 per line
                     if m_acc(19 downto 8) > 255 then v_r := (others => '1'); else v_r := m_acc(15 downto 8); end if;
                     -- key colour offsets for R = 255 - rr: dY = -1.2645 rr (luma pre-scaled), dCr = -1.757 rr, dCb = +0.593 rr
@@ -945,9 +995,50 @@ begin
                 if v_cu < 0 then s_u19 <= (others => '0'); elsif v_cu > 1023 then s_u19 <= (others => '1'); else s_u19 <= unsigned(v_cu(9 downto 0)); end if;
                 if v_cv < 0 then s_v19 <= (others => '0'); elsif v_cv > 1023 then s_v19 <= (others => '1'); else s_v19 <= unsigned(v_cv(9 downto 0)); end if;
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(16);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 3..10 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Blue
+    -- pass it through.  Four clocks in every mode; black off the generated
+    -- avid, so the output boxes still snap back in every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 20: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y19 > 64 then v_d := s_y19 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u19(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u19(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y19; kp_u1 <= s_u19; kp_v1 <= s_v19;
+            -- 21: table read (p_kprom); 22: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 23: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(20) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(20);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: Y, U and V through two [1 2 2 2 2 2 2 2 1]/16 boxes
@@ -964,31 +1055,31 @@ begin
             -- is the sample written 8 clocks before the one being added
             rg_wa <= rg_wa + 1;
             rg_ra <= rg_wa - 5;
-            sy_ra <= rg_wa - 21;
+            sy_ra <= rg_wa - 25;
             s_cay <= unsigned(ba1_q(15 downto 6)); s_cau <= unsigned(ba1_q(5 downto 0)) & unsigned(ba2_q(15 downto 12)); s_cav <= unsigned(ba2_q(11 downto 2));
             s_cby <= unsigned(bb1_q(15 downto 6)); s_cbu <= unsigned(bb1_q(5 downto 0)) & unsigned(bb2_q(15 downto 12)); s_cbv <= unsigned(bb2_q(11 downto 2));
             syr_c <= syr_q;
             -- The running 8-sums snap back to neutral (the off-avid input of both boxes) once 8 blank
             -- samples are in, so a glitched sample can't offset the colours for good.
-            -- box A: stage 20 sums, stage 21 output
+            -- box A: stage 24 sums, stage 25 output
             if s_bah = "00000000" then
                 s_bay <= to_unsigned(64 * 8, 13); s_bau <= to_unsigned(4096, 13); s_bav <= to_unsigned(4096, 13);
             else
-                s_bay <= s_bay + s_y19 - s_cay;
-                s_bau <= s_bau + s_u19 - s_cau;
-                s_bav <= s_bav + s_v19 - s_cav;
+                s_bay <= s_bay + kp_yo - s_cay;
+                s_bau <= s_bau + kp_uo - s_cau;
+                s_bav <= s_bav + kp_vo - s_cav;
             end if;
             s_bayd <= s_bay; s_baud <= s_bau; s_bavd <= s_bav;
             -- box B input: neutral off the generated avid (what box A gives there anyway)
-            if s_gav_sr(18) = '1' then
+            if s_gav_sr(22) = '1' then
                 v_sc := resize(s_bay, 14) + s_bayd; s_y21 <= v_sc(13 downto 4);
                 v_sc := resize(s_bau, 14) + s_baud; s_u21 <= v_sc(13 downto 4);
                 v_sc := resize(s_bav, 14) + s_bavd; s_v21 <= v_sc(13 downto 4);
             else
                 s_y21 <= to_unsigned(64, 10); s_u21 <= to_unsigned(512, 10); s_v21 <= to_unsigned(512, 10);
             end if;
-            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(18);
-            -- box B: stage 22 sums, stage 23 output
+            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(22);
+            -- box B: stage 26 sums, stage 27 output
             if s_bbh = "00000000" then
                 s_bby <= to_unsigned(64 * 8, 13); s_bbu <= to_unsigned(4096, 13); s_bbv <= to_unsigned(4096, 13);
             else
@@ -1000,11 +1091,11 @@ begin
             v_sc := resize(s_bby, 14) + s_bbyd; s_y23 <= v_sc(13 downto 4);
             v_sc := resize(s_bbu, 14) + s_bbud; s_u23 <= v_sc(13 downto 4);
             v_sc := resize(s_bbv, 14) + s_bbvd; s_v23 <= v_sc(13 downto 4);
-            -- 24: luma 13/16
+            -- 28: luma 13/16
             if s_y23 > 64 then v_dl := s_y23 - 64; else v_dl := (others => '0'); end if;
             s_y24 <= s_y23 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u24 <= s_u23; s_v24 <= s_v23;
-            -- 25: blanking gate
+            -- 29: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y25 <= s_y24; s_u25 <= s_u24; s_v25 <= s_v24;
             else

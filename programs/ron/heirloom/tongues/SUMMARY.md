@@ -1,5 +1,67 @@
 # Tongues — twin flame tongues between green bands, a window key opening across eight columns
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| S10 Colours Fire / Ice (default Fire) | **K5 Palette**, 10 steps: Photo (= the old Fire) / **Ice** (= the old Ice, chroma inverted) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Open (knob, default 512) | **S10 Open Photo / Thin**: Photo = the old knob at 512 (the still; the default picture is unchanged), Thin = the old knob at 200 (the "Night Lines" preset's value, window x0.45: the right bands become thin bright line pairs, the centre thin arcs, the left lines fainter). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Photo |
+| K6 Etch, default 1023 | **K6 Camera** (renamed; it was already the camera / Osc gain only, default 1023) |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift: `s_ot` 8 bits (the lattice lurched every 256 fields) | `s_ot` 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods); drift speed unchanged, `s_ot` has no other use |
+
+K1, K2, K3, S7, S8, S9 (Flip stays: the draft keeps FLIP switches in place) and P12 are unchanged.
+
+**Displaced control.** Tongues has no pair in `pairs.txt`, so K5 Open became a two-way switch on the slot the draft
+names (S10, freed by the palette): first setting = the knob's TOML default, second = 200, the existing "Night Lines"
+preset's value. Of the knob's two directions, the thin end is the distinct look (a line drawing across all eight
+columns, which the camera etch then bends); the wide end turns the right half into flat solid green from ~800 up,
+and S8 Fill already gives the filled direction. Integer-model sheet of 0 / 100 / 200 / 512 / 800 / 1023:
+`.heirloom_work/uniformity/rollout/tongues_work/open_sheet.png`. Nothing was frozen or cut.
+
+**Presets** (every preset now sets K5 explicitly). Filled Ice: S10 Ice -> **K5 154** (Ice, step 1's centre).
+Night Lines: K5 Open 200 -> **S10 Thin** (exact). Ablaze: K5 Open 700 -> **S10 Photo** (512 is nearer than 200), so
+**Ablaze loses its wider window** (x1.73 -> x1): it keeps K3 700 / P12 1023; Ron may want to re-dial it. Clip,
+Sixteen and Slow Stairs set none of these and get K5 0 (Photo). No preset sets S11 and none is a Video / Osc twin
+of another, so all six now load on **Osc** (Clip in Video with no input was exactly the still; under Osc it is the
+still bent by the lattice).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `tongues.py`, emitted with `post13` (the shell scales luma 13/16 after it; table
+identical to yolk's), read between the compose stage (15) and box A as stages 16..19 (address, table, fabric copy,
+select). Off the generated avid the stage gives black (Y 64, U/V 512), what the boxes snap back to; box A's
+block-RAM tap ring now stores the palette stage's output, and the box-A snap-back history `s_bah` moved to the
+palette gate. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both
+ends excepted; the default label is index 0, so no load-time index rule is needed), except that the Ice (`s_ice`)
+and shared-step flags follow the NEW step in the field it latches. On the shared steps the picture underneath is
+Photo (Fire): the red / yellow flame (Cr > 0) takes the warm ramp, the green lines and bands (Cr < 0) the cool one.
+**Latency 20 -> 24** in every mode (`C_LAT` 24 for the sync shift registers and the generated avid, palette gate
+`s_gav_sr(16)`, box-B input gate `s_gav_sr(18)`, output gate `s_gav_sr(22)`, `processing_delay_clks` 24); the
+beam's 12-pixel lead is unchanged (data and avid both moved by 4).
+
+**Router1 self-add fix** (BRIEF rule 6). dupin on the first v0.2.0 netlist found four LUTs with one net on two
+inputs, all in the vblank sequencer and present since v0.1.0 (the kelp shape, sign-extended operands summed):
+`c_br` = (breathv >> 4) + (breathv >> 6), `c_lev` = (k2 - 512) x 13 / 4 + driftv / 4, and the level-ramp weights
+`c_lv5` = lev/2 + lev/8 and `c_lv3` = lev/4 + lev/8. Rewritten on offset-binary / unsigned operands with one constant
+(e.g. `c_br` = (u >> 4) + (u >> 6) - 160 mod 4096, u = breathv xor 0x800), bit-exact over every input (4,096 /
+4,194,304 / 8,192 / 8,192 values: `.heirloom_work/uniformity/rollout/tongues_work/selfadd_check.py`). dupin on the
+final netlist: 0 duplicate-input cells.
+
+Cost (standalone synthesis against HEAD): LUT 4026 -> 4107 (+81), DFF 2728 -> 2908 (+180), CARRY 1426 -> 1479
+(+53), EBR 16 -> 18. `emulate_transparency` 1 -> 1 (the camera line buffer's intentional read-before-write, as
+before). Build (stock flow, router1, 8 configs, `./build_heirloom.sh tongues`, every config on its first attempt,
+seed 1, 61-72 s each, no fallback): HD Analog 77.85 / HD HDMI 76.11 / HD Dual 80.17 / HD Standalone 78.28 MHz,
+SD Analog 83.06 / SD HDMI 84.80 / SD Dual 75.67 / SD Standalone 77.14 MHz; 6,904-7,100 / 7,680 LC (90-92 %), 18 EBR
+on HD Analog (22 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/tongues.vmprog` (608,118 bytes); v0.1.2 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/tongues_v0.1.2.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 76.11 MHz | HDMI HSYNC-clk
+-0.26 ns, data -2.79..-0.81 ns (analog HSYNC +0.62, data -0.50..+1.26). Record only (Ron's rule: not swept). HD HDMI
+has the thinnest HD margin (+1.86 MHz); if it shows lines or glitches on hardware, re-screen it on router1 and pin
+a `[firmware] seed`.
+
 **v0.1.0 (2026-11-04): built, NOT flashed.** Heirloom (video phase), rebuilt from the clip
 `WIN_20230127_01_48_55` at 25.5 s (`photos/vid/WIN_20230127_01_48_55_t25p5.png`). The still has eight
 vertical columns. At the left, thin green lines run on dark red. In the centre, red and yellow flame
