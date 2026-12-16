@@ -1,5 +1,57 @@
 # Zebra — a neon zebra swirl: chevron stripes cut into staggered ribbons by concentric arc seams
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Colours Neon / Fire (default Neon) | **K5 Palette**, 10 steps: **Photo (= Neon, default)** / Fire / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Cells (black threshold T, default 536) | **S10 Cells Black / None**: Black = the old knob at its default 536 (T = 4721 / 4096 = 1.15, so the default picture is unchanged); None = T 0: no big black cells, only the thin black zebra lines at the dark folds (palette entries < 26 are black), an all-neon swirl. Default Black. Instant (no glide) |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| S7 Curl On / Off | **S8 Curl** (moved, same labels and default On) |
+| S8 Mirror Off / On | **S7 Mirror** (moved, same labels and default Off) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1-K4 (K4 was already Speed), S9 and P12 are unchanged.
+
+- **Why a switch for Cells.** There's no `pairs.txt` line for zebra. K1 Bands moves the black share too (it scales the
+  colouriser gain G against T), but it never removes the cells, so Cells isn't folded into it; T is structure, not a
+  colour turn, so it isn't frozen either. None was picked over the knob's top (mostly black) because any T above
+  1.26 blanks the whole picture at K1 Bands 0 (G = 1.26). On hardware the old knob's glide settled at 534-536 from
+  power-up, so Black is within 0.4 % of what Ron dialled in. Slot 10 of the field multiplier now takes 536 or 0
+  instead of the glided knob; the old K5 glide channel idles (same timing for the others).
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side U >= 512), stages
+  20-23 between the compose stage (19) and output box A. Off the generated avid the block outputs the program's own
+  black (Y 90, U 509, V 510), the value both boxes snap back to, and box A's snap-back history `s_bah` now comes
+  from `s_gav_sr(C_KPS = 20)`, box B's gate from `C_KPS + 2`. `C_KPAL` is the snippet pasted unchanged into
+  `zebra.py` with `post13 = True` (the 13/16 luma comes after the boxes). Fire still swaps the `C_ZB_PAL` half
+  (`s_pal`), as the old switch did.
+- **K5 decode** as in yolk: `s_k5p` = K5 x 10, step = bits 13..10, hysteresis of an eighth of a step, both ends
+  excepted. The step flags (`s_pal`, `s_kpon`) follow the latched step every clock, so they change in the same field
+  as the step. The default is index 0 (Photo), so no start-up window is needed.
+- **Presets:** every preset sets K5 explicitly. Fire Bricks: S10 Fire -> **K5 154**. Saddle: K5 Cells 520 ->
+  **S10 Black** (nearest 536). Hairline: K5 Cells 200 -> **S10 None** (nearer 0; its 4 % black at K1 1023 goes to
+  0 %), and its Curl Off moves S7 -> S8. Arch: Mirror S8 -> **S7**. The rest set none of these and load Photo /
+  Black. No preset sets S11 and there's no Photo / Photo-Osc pair, so all eight now open on Osc.
+- **Router1 self-add removed:** dupin found 2 duplicate-input LUTs (the sign bit of `c_kk` / `c_kkr`) in the 720p
+  crease step `kk x 16 + kk x 8` on a sign-extended kk (the kelp shape, there since v0.1.0). Now `f_x24`: 24 x the
+  low 10 bits, plus 40960 (= -24576 mod 2^16) when kk is negative. A GHDL check over all 2048 values gave 0
+  mismatches. dupin afterwards: 0 duplicate-input LUTs, 0 `CARRY I0==I1`.
+- **Latency 24 -> 28** in every mode (`C_LAT` 28, `processing_delay_clks = 28`). The sync / avid taps and the final
+  gate (`C_LAT` - 2 / - 1) move with it.
+- **Cost** (standalone synthesis vs v0.1.3): LUT 3,874 -> 3,948 (+74), DFF 2,871 -> 3,035 (+164), CARRY
+  1,507 -> 1,538, RAM 19 -> 21. `emulate_transparency` stays at 1 (the line buffer's, by design, as before).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh zebra`): every config passed on its first attempt
+  (seed 1, no fallback).
+  - HD: Analog 78.11, HDMI 80.62, Dual 78.95, Standalone 79.37 MHz.
+  - SD: Analog 78.45, HDMI 74.02, Dual 80.15, Standalone 82.34 MHz. SD runs on the 13.5 MHz clock.
+  - 6,765-6,983 / 7,680 LC (88-91 %). EBR: 21 on HD Analog, 25 on SD Dual.
+  - iceunpack OK x8, and a fresh converter run is identical to the packed `program_config.bin`.
+  - Output: `out/rev_b/ron/heirloom/zebra.vmprog`. v0.1.3 is archived as
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/zebra_v0.1.3.vmprog`.
+- **HD HDMI line-risk reading** (router1 seed 1, same bitstream as shipped; record only): `Fmax 80.62 MHz | HDMI
+  hs-clk +0.67 data -2.28..-0.15 | analog hs-clk -0.07 data -0.07..+1.98`.
+
 **v0.1.0 (2026-11-04): built, NOT flashed.** Heirloom phase 3 (video clips), made from the still
 `photos/vid/WIN_20230404_23_59_18_t9p5.png` (clip WIN_20230404_23_59_18 at 9.5 s). The still shows a neon zebra
 swirl. A stripe field of nested tall diamonds runs through a folded rainbow colouriser with black troughs, and

@@ -1,5 +1,61 @@
 # Scales — crescent fish scales: a bowed saw VCO, cyan lobes swelling on a travelling wave
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Colours Koi / Reef (default Koi) | **K5 Palette**, 10 steps: Photo (= the old Koi) / **Reef** (= the old Reef, the complementary hue) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Bands (knob, default 803) | **S10 Bands Narrow / Wide**: Narrow = the old knob at 803 (Ron's HW-captured default, ~4.6 pink / olive humps per frame; the default picture is unchanged), Wide = the old knob at 512 (the still's own 2.1 humps: two broad pink humps between the olive bands at the top, the seam and the bottom). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Narrow |
+| S7 Wave Saw / Tri (default Tri) | **S8 Wave**, unchanged (moved to make room for Mirror) |
+| S8 Mirror Off / On | **S7 Mirror**, unchanged (the set's Mirror slot) |
+| K4 Drift | **K4 Speed** (renamed only: the same bipolar wave speed / direction; no Ron note makes it hand-played) |
+| K6 Warp, default 1023 | **K6 Camera** (renamed only: it is the camera / Osc gain and nothing else; default 100 % unchanged) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift: `s_ot` 8 bits (the lattice lurched every 256 fields) | `s_ot` 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods); drift speed unchanged, `s_ot` has no other use |
+
+**Displaced control.** Scales has no pair in `pairs.txt`, and nothing else sweeps the band count (K3 Lobes and
+P12 move the cyan key, K1 / K2 the scales), so K5 Bands became a two-way switch on the slot the draft names (S10,
+freed by the palette): first setting = the knob's TOML default, second = the still's own band count, a clearly
+different and designed look (half as many, twice as broad bands; the other direction, 1023, is a similar x1.8 step
+into horizontal striping). Nothing was frozen or cut.
+
+**Presets.** Reef: S10 Reef -> **K5 154** (Reef, step 1's centre). Bow Tie: S8 Mirror -> **S7**. Lens Eyes: S7 Wave
+Tri -> **S8** Tri. The other five set none of these and follow the new defaults (Palette Photo, Bands Narrow = the
+803 they loaded before, Camera 100 %, Source **Osc**: no preset sets S11 and none pairs a Video preset with an Osc
+one, so all eight load on Osc).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `scales.py`, emitted with `post13` (the shell scales luma 13/16 after it), read
+between the compose (stage 15) and the first output box as stages 16..19 (address, table, fabric copy, select). Off
+the generated avid the stage gives black (Y 64, U/V 512), what the boxes snap back to. K5 is decoded as in yolk
+(`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label is
+index 0, so no load-time index rule is needed), except that the Reef (`s_pal`, the colour / key ROM half) and
+shared-step flags follow the NEW step in the field it latches. On the shared steps the picture underneath is Photo
+(Koi): the pink / olive / red scales (Cr > 512) take each palette's warm ramp, the cyan crescents the cool one.
+**Latency 20 -> 24** in every mode (`C_LAT` 24 for the sync delays and the generated avid, box gates
+`s_gav_sr(18)`, `processing_delay_clks` 24).
+
+**Router1 self-add fix** (BRIEF rule 6). dupin on the v0.1.3 netlist found three LUTs with duplicate inputs (the
+v0.1.0 note "0 CARRY I0==I1" counted carries only), all sign-extended `x + 2x` / `x + 4x` (the kelp shape):
+- the Tiled rows' `3 d` in the line engine (`e_dr + 2 e_dr`): now `3 r - 540` on the unsigned row position;
+- the opacity `3 (E - k)` (`p7_op`) and the blend weight's `5 d` (`p10_d5`): now `3 (e + 2^16)` / `5 (d + 2^16)`
+  on the sign-flipped unsigned operand, the constant taken off bits 18..16 / 19..16 only.
+
+All three are bit-exact over every input (2^9, 2^17 and 2^17 values,
+`.heirloom_work/uniformity/rollout/scales_work/selfadd_check.py`). dupin on the v0.2.0 netlist: 0 duplicate-input cells.
+
+Cost (standalone synthesis against HEAD): LUT 4060 -> 4125 (+65), DFF 2862 -> 3040 (+178), CARRY 1644 -> 1674
+(+30), EBR 20 -> 22. `emulate_transparency` 1 -> 1 (the line buffer's, unchanged; collisions are possible there).
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh scales`, every config on its first attempt, seed 1,
+56-87 s each, no fallback; v0.1.2's HD HDMI had needed seed 2 after seed 1 stalled router1, likely these self-adds):
+HD Analog 88.13 / HD HDMI 89.12 / HD Dual 90.65 / HD Standalone 89.90 MHz, SD Analog 89.31 / SD HDMI 82.43 / SD Dual
+78.97 / SD Standalone 84.73 MHz; 6,811-7,040 / 7,680 LC (89-92 %), 22 EBR on HD Analog (26 on SD Dual). iceunpack
+OK x8; `program_config.bin` identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/scales.vmprog`
+(637,983 bytes); v0.1.3 archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/scales_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 89.12 MHz | HDMI HSYNC-clk
++0.76 ns, data -2.36..-0.46 ns (analog HSYNC +0.76, data -0.45..+1.48). Record only (Ron's rule: not swept).
+
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom phase 3 (video clips), from the clip
 `WIN_20230712_00_46_37` at 2.5 s (`photos/vid/WIN_20230712_00_46_37_t2p5.png`). Ten-plus "(" crescent scales
 across the frame, bent harder toward the right; each scale runs pink → salmon → tan into a cyan (lower half) or

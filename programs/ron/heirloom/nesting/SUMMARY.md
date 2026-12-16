@@ -1,5 +1,50 @@
 # Nesting — two eyes of nested blue squares under magenta key rings, breathing into a lattice
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K5 Palette, K6 Camera at 100 %, S11 default
+Osc; K4 stays Breath.
+| Was (v0.2.1) | Now (v0.3.0) |
+|---|---|
+| S9 Palette Photo / Ember | **K5 Palette**, 10 steps: Photo / **Brass** (= the old Ember: gold / yellow contours, crimson outside, the key stays magenta; renamed so it doesn't clash with the shared Ember at step 7) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Tear (knob, default 707) | **S9 Tear Torn / Shredded**: Torn = the old knob at 707 (Ron's dialled default: +-11 px zigzag, 11-line period, 6.5 px wobble), Shredded = the old knob at 1023 (+-24 px, 14-line zigzag, 9.5 px wobble). The value goes through the knob's own glide (`s_g5`), so a flip eases over about half a second; default Torn |
+| K6 Etch, default 1001 | **K6 Camera**, default 1023 (100 %; same single job, the etch gain) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+| K1 Eyes, K2 Corners, K3 Pink, K4 Breath, S7 Quad, S8 Pink, S10 Colours, P12 Nesting | unchanged |
+
+**Calls made.** K4 stays **Breath**: Ron made it a played control in v0.2.0 ("Make P4 a performance control and not an
+animation"), and the program has no other animation a Speed knob could drive. Tear's second setting is **Shredded**,
+not Clean: Ron's own dial went up from the still's 512 to 707, the program's Shredded preset keeps its meaning, and
+the edges keep crawling in both positions (Clean would zero the wobble, the only internal motion with a still camera).
+
+**Presets.** Star Ember: S9 Ember -> **K5 154** (Brass, step 1's centre; the name is kept). Shredded: K5 Tear 1023 ->
+**S9 Shredded** (exact), K5 = 0 (Photo) set explicitly. Clip now sets **S11 = Video** explicitly: it is the clip's
+replica beside Osc Bloom, and under the new Osc default it would load the Osc-bent picture. Lattice, Big Eyes, Four
+Eyes, Red Eyes and Osc Bloom are unchanged; those that don't set S11 / K6 now load Osc and Camera 100 %.
+
+**The shared palette steps (2..9)** are the yolk v0.4.0 block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+pasted unchanged into `nesting.py`, emitted with `post13` (the shell scales luma 13/16 after it), read between the
+compose (stage 15) and the output boxes as stages 16..19 (address, table, fabric copy, select), black off the
+generated avid. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with
+both ends excepted); the Brass and shared-step flags follow the new step in the same field, so there is no one-field
+flash of the old step's colours. The default is label index 0, so no load-time index rule is needed. Brass is the
+old Ember half of `C_NS_PAL` (`s_pal` still selects it). **Latency 20 -> 24** in every mode (`C_LAT` 24 for the syncs
+and the generated avid, `processing_delay_clks` 24).
+Cost (standalone synthesis against HEAD): LUT 4052 -> 4106 (+54), DFF 2386 -> 2563 (+177), CARRY 1554 -> 1579 (+25),
+EBR 20 -> 22. `emulate_transparency` stays 1 (the line buffer's, as before; `C_KPAL` is a ROM). `dupin.py`: no
+duplicate-input cells before or after, so nothing to rewrite.
+Build (stock flow, router1, 8 configs; each 58-85 s, so none fell back past seed 1): HD Analog 92.30 / HD HDMI 88.38
+/ HD Dual 78.82 / HD Standalone 88.98 MHz, SD Analog 89.51 / SD HDMI 87.97 / SD Dual 78.39 / SD Standalone 83.82 MHz;
+6,823-7,031 LC (89-92 %), 22 EBR on HD Analog (26 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a
+fresh converter run. vmprog `out/rev_b/ron/heirloom/nesting.vmprog` (625,494 bytes); v0.2.1 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/nesting_v0.2.1.vmprog`. HD Dual is the thinnest margin (+6 %; it was
+88.98 MHz in v0.2.0).
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 88.38 MHz | HDMI HSYNC-clk
+-0.58 ns, data -3.48..-1.58 ns (analog HSYNC -0.39, data -0.65..+1.17). Record only (Ron's rule: not swept).
+**On the hardware:** the new power-up picture is Osc at Camera 100 %. The Osc feeds the bend at 8x the camera gain,
+so the default load is dominated by the Osc's diamond lattice rather than the two eyes (the Clip preset shows the
+eyes). Not flashed.
+
 **v0.1.0 built 2026-11-10, not flashed.** Heirloom (video phase), from the clip `WIN_20230627_23_37_56` at 7.0 s
 (`photos/vid/WIN_20230627_23_37_56_t7p0.png`). The picture is mirrored about the centre: two "eyes" of nested
 squares with bevelled corners, in blue, cyan, lavender and black contour rings with red outside. Magenta and purple

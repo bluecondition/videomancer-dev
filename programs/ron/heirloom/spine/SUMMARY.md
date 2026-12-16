@@ -1,5 +1,54 @@
 # Spine — a magenta band torn diagonally through a ring lattice, its edges hooked teeth with lit rims
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S10 Invert, S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S8 Palette Magenta / Verdant (default Magenta) | **K5 Palette**, 10 steps: Photo (= the old Magenta) / **Verdant** (= the old Verdant, the chroma complement) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Rings (knob, default 198) | **S9 Rings Broad / Fine**: Broad = the old knob at 198 (Ron's HW-captured default; the default picture is unchanged: ring density 0.43x the photo's, ~54 px lines), Fine = the old knob at 760 (the "Fine Comb" preset's value: 1.96x the photo's, ~12 px lines, 4.6x Broad). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Broad |
+| S10 Tear | **S8 Tear** (moved; behaviour unchanged) |
+| S9 Invert | **S10 Invert** (moved; behaviour unchanged) |
+| K6 Etch, default 1023 | **K6 Camera** (renamed; it was already the camera / Osc gain only, default 1023) |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift: `s_ot` 8 bits (the lattice lurched every 256 fields) | `s_ot` 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods); drift speed unchanged, `s_ot` has no other use |
+
+**Displaced control.** Spine has no pair in `pairs.txt`, so K5 Rings became a two-way switch on the slot the draft
+names (S9, freed when Invert moved to S10): first setting = the knob's TOML default, second = the existing "Fine
+Comb" preset's 760, a clearly finer lattice of wavy contour lines (the coarse end is already the default, and 1023
+is a moiré). Nothing was frozen or cut.
+
+**Presets.** Verdant Tear: S8 Verdant + S10 Tear -> **K5 154** (Verdant, step 1's centre) + **S8 Tear On**. Fine
+Comb: K5 Rings 760 -> **S9 Fine** (exact). Inside Out: S9 Invert -> **S10 Invert On**. The other five set none of
+these and follow the new defaults (Palette Photo, Rings Broad, Camera 100 %, Source **Osc**: no preset sets S11
+and none pairs a Video preset with an Osc one, so all eight load on Osc).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `spine.py`, emitted with `post13` (the shell scales luma 13/16 after it; table
+identical to pebble's), read between the Verdant complement / copy (stage 15) and the first output box as stages
+16..19 (address, table, fabric copy, select). Off the generated avid the stage gives black (Y 64, U/V 512), what
+the boxes snap back to. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step
+hysteresis with both ends excepted; the default label is index 0, so no load-time index rule is needed), except
+that the Verdant (`s_pal`) and shared-step flags follow the NEW step in the field it latches. On the shared steps
+the picture underneath is Photo (Magenta). **Latency 48 -> 52** in every mode (`C_LAT` 52 for the sync ring and the
+generated avid; palette gate and box A `s_gav_sr(16 + C_D)`, box B `s_gav_sr(18 + C_D)`; `processing_delay_clks`
+52); the pixel path is now 24 stages after the key's 28-pixel head start.
+
+**Router1 self-adds** (BRIEF rule 6): dupin on the v0.2.0 standalone netlist reports 0 duplicate-input cells, so
+nothing was rewritten.
+
+Cost (standalone synthesis against HEAD): LUT 4185 -> 4254 (+69), DFF 2323 -> 2488 (+165), CARRY 1367 -> 1395 (+28),
+EBR 22 -> 24. `emulate_transparency` 1 -> 1 (the line buffer's, unchanged; collisions are possible there).
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh spine`, every config on its first attempt, seed 1,
+55-72 s each, no fallback): HD Analog 85.24 / HD HDMI 91.63 / HD Dual 84.20 / HD Standalone 91.63 MHz, SD Analog
+83.01 / SD HDMI 95.75 / SD Dual 87.53 / SD Standalone 88.68 MHz; 6,804-7,040 / 7,680 LC (89-92 %), 24 EBR on HD
+Analog (28 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/spine.vmprog` (644,832 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/spine_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 91.63 MHz | HDMI HSYNC-clk
+-0.62 ns, data -2.37..-0.38 ns (analog HSYNC +1.07, data -0.44..+1.55). Record only (Ron's rule: not swept).
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom phase 3 (video clips), from the clip `WIN_20230906_00_33_30`
 at 11.0 s (`photos/vid/WIN_20230906_00_33_30_t11p0.png`). The same patch appears at 0.5 s of that clip and in the
 clips `WIN_20230906_00_33_43` (7.0 s) and `WIN_20230906_00_34_47` (10.5 s).

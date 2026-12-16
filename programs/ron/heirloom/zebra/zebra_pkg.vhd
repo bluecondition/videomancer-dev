@@ -1081,4 +1081,51 @@ package zebra_pkg is
     constant C_ZB_W0_Q20 : integer := 943718;
     constant C_ZB_OTOP_Q20 : integer := 524288;
     constant C_ZB_G_PHOTO_Q8 : integer := 909;
+    -- K5 Palette steps 3..10 (Vega, Ultra, Moss, Mint, Terra, Ember, Ocean, Gold): slot (step mod 8) & warm & band -> Y/16, U/32, V/32
+    type t_kpal is array (0 to 511) of std_logic_vector(15 downto 0);
+    constant C_KPAL : t_kpal := (
+        x"1DF5", x"25F5", x"29D5", x"31B5", x"35B5", x"3D95", x"4195", x"4975", x"4D75", x"5555", x"5935", x"6135",
+        x"6515", x"6D15", x"7515", x"7D15", x"8534", x"8D54", x"9553", x"9D73", x"A592", x"AD92", x"B5B1", x"BDD1",
+        x"C5D0", x"CDF0", x"D60F", x"DE0F", x"DE0F", x"DE0F", x"DE0F", x"DE0F", x"1DF5", x"29F5", x"35F5", x"41D4",
+        x"4DD4", x"59D4", x"65D4", x"71B4", x"7DB3", x"89B3", x"9593", x"A193", x"AD93", x"B992", x"C192", x"C192",
+        x"C592", x"C5B1", x"C9B1", x"CDB1", x"CDD1", x"D1D0", x"D1F0", x"D5F0", x"D9F0", x"DA0F", x"DE0F", x"DE0F",
+        x"DE0F", x"DE0F", x"DE0F", x"DE0F", x"1A10", x"1E10", x"260F", x"2A2F", x"2E2E", x"362E", x"3A2E", x"3E2D",
+        x"422D", x"4A4C", x"4E4C", x"524B", x"5A4B", x"5E4B", x"664A", x"6E4B", x"764B", x"7E4B", x"864B", x"924B",
+        x"9A4C", x"A24C", x"AA4C", x"B24C", x"BE4C", x"C62C", x"CE2D", x"D62D", x"D62D", x"D62D", x"D62D", x"D62D",
+        x"1A10", x"1E10", x"260F", x"2A2F", x"2E2E", x"362E", x"3A2E", x"3E2D", x"422D", x"4A4C", x"4E4C", x"524B",
+        x"5A4B", x"5E4B", x"626A", x"666A", x"6A6A", x"6E6A", x"7269", x"7A69", x"7E69", x"8269", x"8669", x"8A88",
+        x"8E88", x"9288", x"9688", x"9A88", x"9A88", x"9A88", x"9A88", x"9A88", x"2DD4", x"31D4", x"39B4", x"41B4",
+        x"4994", x"4D94", x"5575", x"5D75", x"6555", x"6955", x"7135", x"7915", x"8115", x"84F6", x"8D15", x"9114",
+        x"9532", x"9951", x"9D70", x"A18F", x"A5AD", x"A9CC", x"A9EB", x"AE09", x"B228", x"B647", x"BA45", x"BE64",
+        x"BE64", x"BE64", x"BE64", x"BE64", x"2DD4", x"31F4", x"3614", x"3A33", x"3E53", x"4253", x"4673", x"4A93",
+        x"4EB3", x"52D3", x"56D3", x"5AF3", x"5F13", x"6733", x"6B32", x"7331", x"7710", x"7F0F", x"82EE", x"8AED",
+        x"92CC", x"96CB", x"9EC9", x"A6A8", x"AAA7", x"B286", x"BA85", x"BE64", x"BE64", x"BE64", x"BE64", x"BE64",
+        x"1A11", x"2611", x"2DF1", x"39D1", x"45B1", x"51B1", x"5991", x"6571", x"7151", x"7D51", x"8531", x"9111",
+        x"9D11", x"A8F1", x"ACF1", x"AD11", x"B131", x"B151", x"B152", x"B172", x"B192", x"B5B2", x"B5D3", x"B5F3",
+        x"B613", x"BA13", x"BA33", x"BA54", x"BA54", x"BA54", x"BA54", x"BA54", x"1A11", x"1E32", x"2232", x"2633",
+        x"2E33", x"3233", x"3654", x"3A54", x"4255", x"4655", x"4A55", x"4E76", x"5276", x"5A76", x"5E76", x"6256",
+        x"6A35", x"7215", x"75F5", x"7DD4", x"81B4", x"8993", x"8D73", x"9552", x"9932", x"A112", x"A8F1", x"ACD1",
+        x"ACD1", x"ACD1", x"ACD1", x"ACD1", x"2DF0", x"35F0", x"3DEF", x"45CF", x"4DCF", x"55CF", x"59CF", x"61CE",
+        x"69CE", x"71CE", x"79CE", x"81CE", x"89CD", x"91CD", x"95CD", x"95EC", x"960C", x"960B", x"962B", x"962A",
+        x"964A", x"9669", x"9669", x"9688", x"96A8", x"96A7", x"96C7", x"9AE6", x"9AE6", x"9AE6", x"9AE6", x"9AE6",
+        x"2DF0", x"35EF", x"3E0E", x"460E", x"4E2D", x"564C", x"5E4C", x"666B", x"6E6A", x"768A", x"7EA9", x"86A8",
+        x"8EC7", x"96C7", x"9AC7", x"9EC7", x"A2A7", x"AAA8", x"AE88", x"B289", x"B689", x"BA69", x"BE6A", x"C24A",
+        x"CA4B", x"CE2B", x"D22C", x"D60C", x"D60C", x"D60C", x"D60C", x"D60C", x"3DD2", x"41D2", x"49B2", x"4DB2",
+        x"5592", x"5D92", x"6172", x"6972", x"6D72", x"7552", x"7D52", x"8132", x"8932", x"8D12", x"9512", x"9932",
+        x"A132", x"A551", x"AD71", x"B171", x"B991", x"BDB1", x"C5B0", x"C9D0", x"D1D0", x"D5F0", x"DE10", x"E20F",
+        x"E20F", x"E20F", x"E20F", x"E20F", x"3DD2", x"41F2", x"4A12", x"5231", x"5631", x"5E50", x"6270", x"6A70",
+        x"728F", x"76AF", x"7ECF", x"82CE", x"8AEE", x"930D", x"970D", x"9EED", x"A2EE", x"AACE", x"AECE", x"B6AE",
+        x"BA8E", x"BE8E", x"C66F", x"CA6F", x"D24F", x"D62F", x"DE2F", x"E20F", x"E20F", x"E20F", x"E20F", x"E20F",
+        x"2A2F", x"322F", x"360F", x"3E10", x"4210", x"4A10", x"4DF0", x"55F0", x"59F0", x"61D0", x"65D1", x"6DD1",
+        x"71D1", x"79B1", x"7DB1", x"85D1", x"89D0", x"91F0", x"95F0", x"99EF", x"A20F", x"A60F", x"AE0E", x"B22E",
+        x"B62E", x"BE4E", x"C24D", x"CA4D", x"CA4D", x"CA4D", x"CA4D", x"CA4D", x"2A2F", x"322F", x"364F", x"3E4F",
+        x"426E", x"466E", x"4E6E", x"528E", x"568E", x"5EAD", x"62AD", x"6ACD", x"6ECD", x"72CD", x"76CD", x"76AD",
+        x"76AD", x"768E", x"7A6E", x"7A6E", x"7A4F", x"7A2F", x"7A2F", x"7A10", x"79F0", x"79F0", x"79D1", x"7DB1",
+        x"7DB1", x"7DB1", x"7DB1", x"7DB1", x"1E2F", x"222F", x"224F", x"264F", x"2A6F", x"2E6F", x"2E6E", x"328E",
+        x"368E", x"3A8E", x"3AAE", x"3EAE", x"42CE", x"46CD", x"4ACD", x"52CD", x"5ACD", x"62CC", x"6ACC", x"72CB",
+        x"7ACB", x"82CB", x"8ACA", x"92AA", x"9EAA", x"A6A9", x"AEA9", x"B6A9", x"B6A9", x"B6A9", x"B6A9", x"B6A9",
+        x"1E2F", x"222F", x"224F", x"264F", x"2A6F", x"2E6F", x"2E6E", x"328E", x"368E", x"3A8E", x"3AAE", x"3EAE",
+        x"42CE", x"46CD", x"46CD", x"4AED", x"4EED", x"52EC", x"570C", x"5B0C", x"5F0B", x"632B", x"672A", x"672A",
+        x"6B4A", x"6F49", x"7349", x"7769", x"7769", x"7769", x"7769", x"7769"
+    );
 end package zebra_pkg;

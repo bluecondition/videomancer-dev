@@ -1,5 +1,60 @@
 # Arcade — textured globes in orange rings, blue ring stripes arching between them, chevrons rising from below
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Palette Photo / Neon (default Photo) | **K5 Palette**, 10 steps: Photo / **Neon** (= the old Neon: hue turned 90 degrees, magenta rings, green arches) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Texture (knob, default 821) | **S10 Texture Coarse / Fine**: Coarse = the old knob at 821 (Ron's HW-captured default, texture scale x1.73; the default picture is unchanged), Fine = the old knob at 150 (the "Fine Clip" preset's value, x0.52: the sibling clip's finer grain, 3.3x finer). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Coarse |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| K6 Etch, default 1023 | **K6 Camera** (name only), default 1023 |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift: `s_ot` 8 bits (the lattice lurched every 256 fields) | `s_ot` 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods); drift speed unchanged, `s_ot` has no other use |
+
+**Displaced control.** Arcade has no pair in `pairs.txt`, so K5 Texture became a two-way switch on the slot the
+draft names (S10, freed by the palette): first setting = the knob's TOML default, second = the existing "Fine Clip"
+preset's 150. The other direction (1023, x2.5) is only 1.44x coarser than the default and would read as nearly the
+same picture. Nothing was frozen or cut.
+
+**Presets.** Neon Valley: S10 Neon -> **K5 154** (Neon, step 1's centre). Fine Clip: K5 Texture 150 -> **S10 Fine**
+(exact). Photo: **S11 = Video** set explicitly (the marmalade rule: with Osc the default, Photo and Deep Etch
+(K6 900, Osc) would differ only by K6 1023 vs 900; Photo stays the camera-etched still, which is exactly the photo
+with no input). Deep Etch keeps its K6 900 and S11 Osc. The other four (Beads, Giants, Spires, Target Row) set none of these
+and follow the new defaults (Palette Photo, Texture Coarse, Camera 100 %, Source Osc).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `arcade.py`, emitted with `post13` (the shell scales luma 13/16 after it; table
+identical to pebble's), read between the compose (stage 16) and the first output box as stages 17..20 (address,
+table, fabric copy, select). Arcade's picture is 8-bit at that point (Y8 = Y10 / 4), so the tone band is taken on
+Y8 x 4 and warm on U8 >= 128; the table's Y/16, U/32, V/32 words land on Y8 / U8 / V8 exactly. Off the generated
+avid the stage gives black (Y 64, U/V 512), what the boxes snap back to. K5 is decoded as in yolk (`s_k5p` = knob
+x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label is index 0, so no
+load-time index rule is needed), except that the Neon (`s_neon`) and shared-step flags follow the NEW step in the
+field it latches. On the shared steps the picture underneath is Photo. **Latency 24 -> 28** in every mode (`C_LAT`
+28 for the sync ring and the generated avid, box gates `s_gav_sr(20)`, `processing_delay_clks` 28); the output
+stages are renumbered 21..28.
+
+**Router1 self-add fix** (BRIEF rule 6). dupin on the v0.1.3 netlist found two CARRY cells with I0 == I1, present
+before this pass: `e_pu = P - u` has its low three bits always zero (P = 24 n; u = (x0 - 1992) mod P with the
++-24 tear jitter, all multiples of 8), but yosys kept them as one FF (D = 0), and that net then sat on both inputs
+of the 720p `6 (P - u) = 4 e_pu + 2 e_pu` adder at bits 2 and 3. Now `e_pu = (P(11..3) - u(11..3)) & "000"`:
+bit-exact over every multiple-of-8 P and u (262,144 pairs), and the invariant holds for every reachable P and u
+(`.heirloom_work/uniformity/rollout/arcade_work/selfadd_check.py`). dupin on the v0.2.0 netlist: 0 duplicate-input
+cells.
+
+Cost (standalone synthesis against HEAD): LUT 3926 -> 3973 (+47), DFF 2609 -> 2747 (+138), CARRY 1424 -> 1443 (+19),
+EBR 19 -> 21. `emulate_transparency` 1 -> 1 (the line buffer's, unchanged).
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh arcade`, every config on its first attempt, seed 1,
+54-77 s each, no fallback): HD Analog 98.45 / HD HDMI 104.20 / HD Dual 99.97 / HD Standalone 95.56 MHz, SD Analog
+102.19 / SD HDMI 110.57 / SD Dual 92.18 / SD Standalone 101.13 MHz; 6,756-6,965 / 7,680 LC (88-91 %), 21 EBR on HD
+Analog (25 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/arcade.vmprog` (613,765 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/arcade_v0.1.3.vmprog`. The v0.1.3 hand-installed skew-screened routes
+(HD HDMI router1 s19, HD Analog router1 s5) are not carried over: the stock builder ships seed 1 for every config.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 104.20 MHz | HDMI HSYNC-clk
+-0.95 ns, data -3.33..-1.43 ns (analog HSYNC +0.34, data -1.21..+0.39). Record only (Ron's rule: not swept).
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20230825_00_00_20` at 6.5 s
 (`photos/vid/WIN_20230825_00_00_20_t6p5.png`). A row of three globes (two full, two halves at the edges), each a
 white/tan/cyan textured disc in an orange-to-red ring; blue ring stripes arch between them and meet in cusps;

@@ -1,5 +1,64 @@
 # Lentil — blue lenses pinched in a band, pink saw stripes flung out of each one
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Colours Flamingo / Lagoon (default Flamingo) | **K5 Palette**, 10 steps: Photo (= the old Flamingo, default) / Lagoon / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Pinch (knob, HW default 518) | **S10 Pinch Photo / River**: Photo = the old knob at 518 (Ron's HW-captured default; the default picture is unchanged), River = the old knob at 860 (the "River" preset's value: the lenses merge into a blue river with pink slits). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Photo |
+| K4 Breath | **K4 Speed** (label only; same law, default 470; no Ron note makes it a hand-played control) |
+| K6 Bend, default 1023 | **K6 Camera** (label only; it was already the camera / Osc gain and nothing else) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | **11 bits**: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (its only uses are the two lattice starts; drift speed unchanged) |
+
+K1, K2, K3, S7, S8, S9 and P12 are unchanged.
+
+**Displaced control.** Lentil has no pair in `pairs.txt`, so K5 Pinch became a two-way switch on the slot the draft
+names (S10, freed by the palette): first setting = the knob's TOML default, second = 860, the existing "River"
+preset's value. Of the knob's two directions, River (the lenses merging into one blue band) is the look no other
+control gives; the other end (small seeds, the "Seeds" preset's 120) shrinks the lenses, which P12 Band's low end
+also does in its own way (a seam of tiny flattened lentils). Nothing was frozen or cut.
+
+**Presets** (every preset now sets K5 explicitly). Lagoon: S10 Lagoon -> **K5 154** (Lagoon, step 1's centre).
+River: K5 Pinch 860 -> **S10 River** (exact). Seeds: K5 Pinch 120 -> **S10 Photo** (518 is nearer than 860), so
+**Seeds is no longer a seeds look**: it keeps its K3 700 / P12 450 (more, flatter lenses) at the default pinch; Ron
+may want to re-dial it. The other five set none of these and get K5 0 (Photo). No preset sets S11 and none is a
+Video / Osc twin of another, so all eight now load on **Osc**.
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `lentil.py`, emitted with `post13` (the shell scales luma 13/16 after it; table
+identical to yolk's), read between the compose stage (15) and the first output box as stages 16..19 (address,
+table, fabric copy, select). Off the generated avid the stage gives black (Y 64, U/V 512), what the boxes snap back
+to; the box-A snap-back history `s_bah` moved to the palette gate. K5 is decoded as in yolk (`s_k5p` = knob x 10,
+step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label is index 0, so no load-time
+index rule is needed), except that the Lagoon (`s_pal`) and shared-step flags follow the NEW step in the field it
+latches. On the shared steps the picture underneath is Photo (Flamingo): the purple / pink / yellow stripes and the
+fringe (Cr > 0) take the warm ramp; with Fill Solid the blue lenses (Cr < 0) take the cool one, while with Ghost
+(the default) the 3/8 stripes showing through put most of the lens on the warm side too, kept apart from the stripes
+by tone (the lens is darker). Lentil's own palette ROM, fill and rim
+colours (keyed by `s_pal`) are unchanged. **Latency 20 -> 24** in every mode (`C_LAT` 24 for the sync shift
+registers and the generated avid, box-B input gate `s_gav_sr(18)`, output gate `s_gav_sr(22)`,
+`processing_delay_clks` 24).
+
+**Router1 self-add fix** (BRIEF rule 6). dupin on the v0.1.3 netlist found one LUT with `z_d(10)` on two inputs,
+present since v0.1.0: the per-field band exponent `z_d + shift_right(z_d, 3)` on the sign-extended `z_d = P12 - 650`
+(the kelp shape). Rewritten on the offset-binary `u = z_d xor 0x400` as `u + (u >> 3) + 896` (11-bit wrap),
+bit-exact for all 2048 values (`.heirloom_work/uniformity/rollout/lentil_work/selfadd_check.py`). dupin on the
+v0.2.0 netlist: 0 duplicate-input cells.
+
+Cost (standalone synthesis against HEAD): LUT 3810 -> 3871 (+61), DFF 2828 -> 3005 (+177), CARRY 1336 -> 1361 (+25),
+EBR 17 -> 19. `emulate_transparency` 1 -> 1 (the camera line buffer's intentional read-before-write, as before).
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh lentil`, every config on its first attempt, seed 1,
+55-72 s each, no fallback): HD Analog 89.77 / HD HDMI 92.20 / HD Dual 92.44 / HD Standalone 85.01 MHz, SD Analog
+88.21 / SD HDMI 90.70 / SD Dual 87.66 / SD Standalone 89.81 MHz; 6,817-7,025 / 7,680 LC (89-91 %), 19 EBR on HD
+Analog (23 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/lentil.vmprog` (622,764 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/lentil_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 92.20 MHz | HDMI HSYNC-clk
+-0.26 ns, data -2.79..-1.11 ns (analog HSYNC +0.99, data +0.04..+1.95). Record only (Ron's rule: not swept). If HD
+HDMI shows lines on hardware, re-screen with the skew tools on router1 and pin a `[firmware] seed`.
+
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom phase 3 (video clips), from the clip
 `WIN_20230501_01_34_42` at 0.5 s (`photos/vid/WIN_20230501_01_34_42_t0p5.png`). A band of solid blue
 lumpy lenses across the middle of the frame, pinched to a point between them; the pink hourglass gaps are

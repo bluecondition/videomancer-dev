@@ -2,12 +2,14 @@
 # Two eyes of nested bevelled squares in blue / cyan / black contour rings, magenta key rings running into a purple
 # vase, a diamond floor, torn zigzag edges; K4 Breath plays the eyes into a dense lattice.  See nesting.vhd,
 # nesting.py and SUMMARY.md.
+# v0.3.0 (2026-12-15): uniform Heirloom controls: K5 Palette (10 steps), S9 Tear Torn / Shredded (the old K5),
+# K6 Camera at 100 %, S11 default Osc.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.nesting"
 program_name = "Nesting"
-program_version = "0.2.1"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,21 +61,17 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Tear"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 707
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Brass", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 1001
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -91,9 +89,9 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Photo", "Ember"]
-initial_value_label = "Photo"
+name_label = "Tear"
+value_labels = ["Torn", "Shredded"]
+initial_value_label = "Torn"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -105,7 +103,7 @@ initial_value_label = "Reverse"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,6 +117,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Clip"
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Lattice"
@@ -137,7 +136,7 @@ rotary_potentiometer_1 = 600
 
 [[preset]]
 name = "Star Ember"
-toggle_switch_9 = 1
+rotary_potentiometer_5 = 154
 rotary_potentiometer_2 = 80
 
 [[preset]]
@@ -148,7 +147,8 @@ linear_potentiometer_12 = 380
 
 [[preset]]
 name = "Shredded"
-rotary_potentiometer_5 = 1023
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 1
 rotary_potentiometer_4 = 900
 
 [[preset]]
