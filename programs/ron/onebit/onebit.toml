@@ -1,0 +1,165 @@
+# Onebit - concept round 13, 2026-12-16 (v0.1.0).  The picture on a one-bit screen: every pixel lit or unlit, tone
+# from error diffusion (as on the first Macintosh) steadied by a fixed threshold pattern.  See onebit.vhd.
+
+[program]
+processing_delay_clks = 16
+program_id = "com.czartroniks.onebit"
+program_name = "Onebit"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Computer", "Print", "Mosaic"]
+program_type = "processing"
+description = "A one-bit screen: every pixel lit or unlit, tone from error diffusion steadied by a threshold pattern."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# 0.5 x (soft, mostly scatter) .. 4.4 x (hard, mostly solid areas) about mid grey
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Contrast"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 200
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# darker / lighter
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Light"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+# how much of each pixel's rounding error is handed to its neighbours: none = a plain threshold; 76 % = the classic
+# six eighths; 100 % = all of it
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Spread"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 780
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how far the threshold follows the fixed pattern: low = free scatter (it shimmers on live video), high = the dots
+# stay on the pattern's places
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Steady"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 256
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 paper, 2 green, 3 amber, 4 plasma, 5 LCD, 6 pea, 7 ice, 8 neon
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Screen"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+# camera strength: at 0 the screen is an even half-lit scatter
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Pattern"
+value_labels = ["Bayer", "Hatch"]
+initial_value_label = "Bayer"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Invert"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Grid"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edges"
+value_labels = ["Soft", "Crisp"]
+initial_value_label = "Soft"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the screen pixel's size, 16 steps: 3 px (640 x 360) at 0; at 100 % blocks of 24 px (80 x 45)
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Pixel"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 1
+display_max_value = 16
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Ordered"
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 1023
+
+[[preset]]
+name = "Amber Blocks"
+rotary_potentiometer_5 = 320
+linear_potentiometer_12 = 620
+
+[[preset]]
+name = "Pocket Camera"
+rotary_potentiometer_5 = 704
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 1023
+linear_potentiometer_12 = 300
+toggle_switch_9 = 1
+
+[[preset]]
+name = "Plasma Panel"
+rotary_potentiometer_5 = 448
+linear_potentiometer_12 = 420
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Hatched Ice"
+rotary_potentiometer_5 = 832
+rotary_potentiometer_4 = 760
+toggle_switch_7 = 1
+toggle_switch_10 = 1
