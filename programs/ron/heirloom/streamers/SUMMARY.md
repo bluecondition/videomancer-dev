@@ -1,5 +1,44 @@
 # Streamers — bold rainbow ribbons swinging down the frame
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| S8 Cables RGB / GBR | **K5 Palette**, 10 steps: Photo (= RGB) / GBR / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Width (red share 9 .. 89 %, default 512 = 49 %) | **S8 Width Photo / Thin** (default Photo): Photo = the still's 49 %, Thin = 18.5 % (the old law at K5 120) |
+| K6 Bend (default 963, Ron's HW capture) | **K6 Camera**, default 1023 (same law: camera / Osc bend of both VCO phases) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Red, K2 Blue, K3 Wave, K4 Speed (already Speed; not hand-played), S7 Mirror (already on S7), S9 Sync, S10 Shape
+and P12 Swing are unchanged. There is no Invert, and none was added. The Controls table further down predates this pass.
+- **Displaced control.** No `pairs.txt` line, so K5 Width became a two-way switch on the freed S8. The first setting is
+  the old default (512, 49 %), so the default picture doesn't change. Thin (0.185 of each P cycle, `K_DUTY - 392 x 51`)
+  is the old "Thin Red" preset's value: thin red threads over mostly cool ribbons and gloss, still a live, clearly
+  different look. Red dominating (89 %) was the other candidate; it hides most of the cool ribbons and the gloss, so
+  Thin was chosen. The switch is latched per field with no glide (an instant flip), and the glide lost its K5 channel.
+- **Palette: the yolk C_KPAL block**, not keyed on the index. The program's palette is three phase-addressed 512 x 32
+  tables (T_LO / T_HI / T_GL, page 1 = GBR) blended with gloss and the rim, with no spare depth in any ROM, so keying
+  saves no block RAM. The tone-band / warm-side recolour suits it anyway: the warm ribbons (U >= 512) take each
+  palette's warm ramp, the cool ones the other. The step-1 page flag (`s_cab`) and the shared flag follow the NEW step
+  in the field it latches. K5's default is index 0, so the 16-field index decode isn't needed.
+- **Osc drift fix (rule 4)**: `s_ot` is 8 -> 11 bits. It is used only for the lattice starts (x 128, x 96), so the
+  lattice no longer lurches every 256 fields, and the drift speed is the same.
+- **dupin**: 0 duplicate-input cells on the new netlist (no rewrites).
+- **Presets**: Zig Cables S8 GBR -> K5 154 (GBR). Thin Red K5 120 -> S8 Thin (the same 18.5 %, its look kept). None
+  set K6. No preset sets S11, so all eight, Photo included, follow the Osc default. None is a camera preset and no two
+  become identical. Nothing lost its look, so there are no presets_to_redial lines.
+- **Latency** 20 -> 24 (`processing_delay_clks` 24, C_LAT 24 in every mode): palette stages 16-19, then the boxes at
+  20-23, luma 13/16 at 24 and the gate at 25.
+- **Cost** (standalone synthesis vs v0.1.4): LUT 4,033 -> 3,968, DFF 2,600 -> 2,743, CARRY 1,557 -> 1,557, RAM 24 -> 26;
+  `emulate_transparency` 1 -> 1 (the line buffer's read-before-write, kept on purpose since v0.1.0).
+- **Build** (stock flow, router1, 8 configs, all seed 1, no stalls): HD Analog 78.88 / HD HDMI 78.67 / HD Dual 78.62 /
+  HD Standalone 80.35 MHz, SD Analog 77.59 / SD HDMI 70.80 / SD Dual 79.76 / SD Standalone 74.52 MHz; 6,723-6,971 LC
+  (88-91 %). RAMs (nextpnr): 26 on HD Analog, 30 on SD Dual (v0.1.3 build: 24 in every config, on the old core).
+  The packed config matches a fresh converter run (cmp), and iceunpack passed 8/8. HD HDMI line-risk reading (record only):
+  router1 s1 78.67 MHz | HDMI hs-clk -0.16, data -2.69..-0.69 | analog hs-clk -0.29, data -0.91..+1.22.
+  `out/rev_b/ron/heirloom/streamers.vmprog`; previous v0.1.4 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/streamers_v0.1.4.vmprog`.
+
 **v0.1.1 built 2026-11-09, NOT flashed** (v0.1.0 built earlier the same day, superseded). Heirloom phase 3 (video
 clips), from the still `photos/vid/WIN_20231104_16_39_25_t0p5.png`. That is clip WIN_20231104_16_39_25 at 0.5 s;
 the clip is 5.5 s long.

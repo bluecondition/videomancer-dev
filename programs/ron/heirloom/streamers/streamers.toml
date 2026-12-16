@@ -2,12 +2,13 @@
 # Bold rainbow ribbons swinging down the frame: two hsync-reset VCOs FM'd per line by two travelling LFOs.
 # See streamers.vhd, streamers.py and SUMMARY.md.
 # v0.1.1 (2026-11-09): Sync continues VCO Q from the last off-screen red edge at each line start (no left-edge block); Bend default 280, Osc at twice the camera's level.
+# v0.2.0 (2026-12-15): uniform Heirloom controls: K5 Palette (Photo / GBR = the old S8 Cables / 8 shared steps), S8 Width Photo / Thin (was the K5 knob), K6 Camera (default 100 %), S11 default Osc.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.streamers"
 program_name = "Streamers"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,21 +60,17 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Width"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "GBR", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 963
 display_float_digits = 0
 suffix_label = "%"
 
@@ -85,9 +82,9 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Cables"
-value_labels = ["RGB", "GBR"]
-initial_value_label = "RGB"
+name_label = "Width"
+value_labels = ["Photo", "Thin"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -105,7 +102,7 @@ initial_value_label = "Zigzag"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -148,11 +145,11 @@ toggle_switch_9 = 1
 
 [[preset]]
 name = "Zig Cables"
-toggle_switch_8 = 1
+rotary_potentiometer_5 = 154
 toggle_switch_10 = 1
 linear_potentiometer_12 = 520
 
 [[preset]]
 name = "Thin Red"
-rotary_potentiometer_5 = 120
 rotary_potentiometer_4 = 900
+toggle_switch_8 = 1

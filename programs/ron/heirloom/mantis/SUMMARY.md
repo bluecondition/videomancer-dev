@@ -1,5 +1,50 @@
 # Mantis — a green / purple / white kaleidoscope insect with colour flowing down through it
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 12-15: rebuild each program with
+the agreed changes; he will adjust settings later). No pairs.txt entry, so the displaced K5 Grain became a two-way
+switch on the freed S8 (its first setting = the old K5 default, so the default picture is unchanged).
+| Was (v0.2.1) | Now (v0.3.0) |
+|---|---|
+| S8 Hue RGB / GBR (the keyers rotated) | **K5 Palette**: Photo / GBR / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (default Photo, index 0). Photo = the old RGB, GBR = the old S8 GBR, unchanged |
+| K5 Grain 0..100 % (wood-grain depth 0 .. 8 at 512 .. 63 at the top, glided) | **S8 Grain Photo / Deep**: Photo = the old default 501 (depth 7, Q3); Deep = the old knob's top (depth 63, x9: deep black wood-grain contours over the bands near the centre row). Instant (no glide) |
+| K4 Flow | **K4 Speed** (name only; the bipolar colour-flow speed, no Ron note makes it hand-played) |
+| K6 Etch | **K6 Camera** (name only; it already was the camera / Osc push, default 1023) |
+| S11 Source (default Video) | default **Osc** |
+| K1 Pillars, K2 Arms, K3 Bands, S7 Twin, S9 Key, S10 Invert, P12 Wings | unchanged (S7 Twin is not a plain mirror; S10 already Invert) |
+
+- Why Deep rather than "none": the knob's bottom removes an element (blank grain); its top is the climax Ron asked
+  for in the v0.2.0 notes ("more grainy at the top, 200 %"). Both are values the old knob reached.
+- The glides went from six channels to five (K1, K2, K3, K6, P12); each still eases 1/8 of the gap per field, and
+  the per-field reads see the same values as before.
+- **The shared steps (2..9)** recolour the finished picture (after the tone ROMs, cap and clamp) in a 4-clock stage
+  between stage 17 and the output box, black off the generated avid. `C_KPAL` comes from the kpal_snippet pasted
+  unchanged into `mantis.py` (post13: the shell scales luma 13/16 afterwards). Step decode as yolk; the GBR /
+  shared-on flags follow the latched step one clock later, in the same field (no one-field flash).
+- **Osc drift counter** `s_ot` 8 -> 11 bits (BRIEF rule 4): the lattice no longer lurches every 256 fields; same
+  drift speed, no other use of s_ot.
+- **dupin** (before building) found one LUT with a duplicated input: K3 Bands' exponent `3 (25 k3 - 12800)` as a
+  signed `x + 2x` (from v0.2.0's +-600 range). Rewritten as 3 x on the unsigned 25 k3, then - 38400; bit-exact for
+  all 1024 k3 (`.heirloom_work/uniformity/rollout/mantis_work/bands_check.py`). dupin now 0.
+- **Timing restructure (one)**: the first build missed on HD Analog (73.96 MHz, seed 1; HD HDMI 84.85, SD Analog
+  78.34, SD HDMI 71.55). Critical path: the line engine's control decode, `e_lc + 1` (an incrementer) into the
+  m_ld / m_sel enable, 3.98 ns logic + 9.54 ns routing. The decode's choices now compare e_lc itself with
+  (state - 1), the same function of e_lc (e_lc 0..511, every state 2..309), so the carry chain is gone: HD Analog
+  73.96 -> 88.80 MHz.
+- **Presets**: Night Moth's S8 GBR -> K5 = 154 (GBR, same look). Dense Grove's K5 Grain 900 (depth 50) is nearer
+  Deep than Photo (501), so it got S8 = Deep (63, a little deeper; in `presets_to_redial.txt`). No preset set S11
+  or K6, so all follow the Osc default and Camera 100 %; Clip is a plain clip preset (not identical to another
+  preset), so it follows Osc too.
+- **Latency 20 -> 24** in every mode (`C_LAT`: the hsync / vsync / field / generated-avid shifts and the output
+  gate follow it; the box's 8-back ring now carries the palette stage's output; `processing_delay_clks = 24`).
+- Cost (standalone synthesis against HEAD): LUT 4,530 -> 4,487 (-43), CARRY 1,700 -> 1,699, DFF 2,666 -> 2,825
+  (+159), RAM 23 -> 25; 0 emulated transparency; dupin 1 -> 0.
+- Build (stock flow, router1, 8 configs, all seed 1, every config 77-88 s, no stall or retry): HD Analog 88.80 /
+  HD HDMI 95.75 / HD Dual 80.62 / HD Standalone 92.24 MHz, SD Analog 92.61 / SD HDMI 94.12 / SD Dual 86.74 /
+  SD Standalone 86.37; 7,152-7,390 LC (93-96 %; HD 7,152-7,263), 25 EBR on HD Analog (29 on SD Dual). HD HDMI
+  reading (seed 1, record only, same bits as shipped): Fmax 95.75 MHz | HDMI hs-clk +0.56, data -2.33..-0.43 |
+  analog hs-clk -0.07, data -0.60..+1.66. `out/rev_b/ron/heirloom/mantis.vmprog` (655,361 bytes); v0.2.1 archived
+  as `out/rev_b/ron/_archive/heirloom_2026-12-15/mantis_v0.2.1.vmprog`.
+
 **v0.1.1 built 2026-11-10, NOT flashed.** v0.1.1: the default Etch is a quarter of v0.1.0's bend (K6 104, about 8 px), so the
 wing edges stay clean curves over a live camera. The Osc lattice is fed x16 instead of x4, so the Osc flip at the default is
 unchanged.

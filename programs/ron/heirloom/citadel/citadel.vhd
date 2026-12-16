@@ -1,7 +1,9 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Citadel v0.2.0 -- Heirloom photo set 2, program 8, rebuilt from the photo WIN_20220409_02_13_40.
+-- Citadel v0.3.0 -- Heirloom photo set 2, program 8, rebuilt from the photo WIN_20220409_02_13_40.
+-- v0.3.0 (2026-12-15): uniform Heirloom controls (K4 Motion, K5 Palette 10 steps, S7 Mirror, S9 Rings,
+-- S10 Zigzag Photo / Deep, S11 default Osc); latency 28; the chroma box delay moved from block RAM to FFs.
 --
 -- The photo: a glitching hot-pink / orange brick pyramid of nested diamond rings on black, a striped
 -- pink wall at the left, pink scan bars at the upper right, zigzag-striped clouds with black holes in
@@ -18,7 +20,7 @@
 --            brick takes its top-left pixel's value (ring level + a row-offset hash level + outline + the
 --            palette LFO) on its first line and holds it through a line store
 --   stripes  a 24.3 px x phase: the wall (latched per stripe), the comb, and the clouds (a triangle
---            zigzag per line, K4)
+--            zigzag per line, S10)
 --   clouds   F = three soft blobs max(0, W + camera - u^2 - v^2) (the camera swells / shrinks each blob):
 --            cloud, a blue-gapped fringe, a purple halo, a black hole
 --   camera   geometry only: the pyramid field, the rings, the wall edge, the bar ends, the stripe phases
@@ -28,20 +30,25 @@
 --
 --   K1  Rings    ring pitch 0.4x .. 4x            K2  Bricks   brick size 0.5x .. 4x
 --   K3  Wall     the wall's width and the comb's height: none .. the photo .. walls meeting the pyramid
---   K4  Zigzag   zigzag depth and band height together: straight stripes .. the photo .. a full period
---   K5  Motion   depth of the LFO bank (pyramid breath, cloud drift (figure 8), ring travel, brick scroll,
+--   K4  Motion   depth of the LFO bank (pyramid breath, cloud drift (figure 8), ring travel, brick scroll,
 --                wall crawl, zigzag run, bar roll, glow width / hole size, palette)
+--   K5  Palette  10 steps: Photo / Cold / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (Cold =
+--                the hot hues turned to violet .. cyan; steps 2..9 recolour the finished picture from C_KPAL:
+--                step & warm & tone band)
 --   K6  Camera   (3 K6 + K6^2) / 4 law: the bend / modulation depth (0 = the black-input picture)
---   S7  Rings    Diamond / Terrace       S8  Bars    Scan / Smear (bar lines drag the pyramid's colour)
---   S9  Mirror   Off / On                S10 Palette Hot / Cold      S11 Source  Video / Osc
+--   S7  Mirror   Off / On                S8  Bars    Scan / Smear (bar lines drag the pyramid's colour)
+--   S9  Rings    Diamond / Terrace       S10 Zigzag  Photo / Deep    S11 Source  Video / Osc
+--                (Zigzag = the old K4 knob at 512 (the photo) or 1023 (a full stripe period deep, teeth 1.41x tall):
+--                zigzag depth and band height together)
 --   P12 Pyramid  size 0.25x (a jewel) .. the photo .. 2.5x (a tunnel of bricks)
 --
 -- Engine: vblank-zone sequencer on one serial multiplier (glide, the ten-LFO bank, 21 field products), a
 -- per-line engine on the same multiplier (13 slots x 24 clocks: the next line's terms), per-pixel
 -- accumulators (no per-pixel multiply), a 16-stage pixel path (square ROMs, hash ROM, brick store,
 -- mirror RAM, smear hold, palette ROM; outside the generated avid the palette address is the neutral
--- entry 255).  Output conditioning: chroma [1 2 2 2 2 2 2 2 1]/16 (8-sample delay in block RAM, per-line
--- resync), luma [1 2 1]/4 (the palette's luma is pre-scaled x 13/16 toward black), blanking gate.
+-- entry 255), the K5 palette stage (4 clocks).  Output conditioning: chroma [1 2 2 2 2 2 2 2 1]/16
+-- (8-sample FF delay, per-line resync), luma [1 2 1]/4 (the palette's luma is pre-scaled x 13/16 toward
+-- black), blanking gate.
 -- Colours in the hardware convention (u = Cr).
 
 library ieee;
@@ -57,13 +64,13 @@ use work.all;
 
 architecture citadel of program_top is
     -- IO-align pad: 1 register stage after the program's own output so the
-    -- data_in -> data_out latency (23 + 1 = 24 clocks) is a multiple of 4,
+    -- data_in -> data_out latency (27 + 1 = 28 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 24;
+    constant C_PROCESSING_DELAY_CLKS : natural := 28;
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 0) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
-    constant C_LAT : integer := 23;   -- = processing_delay_clks
+    constant C_LAT : integer := 27;   -- program latency before the IO-align pad (v0.3.0: +4 for the K5 palette stage)
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -173,14 +180,13 @@ architecture citadel of program_top is
     signal s_lb_wd : std_logic_vector(15 downto 0) := (others => '0');
     signal s_lb_we, s_tb_we : std_logic := '0';
     signal s_lb_q, r_tb_q : std_logic_vector(15 downto 0) := (others => '0');
-    -- chroma box delay (written every clock at rc + 6, read rc)
-    type t_cring is array (0 to 255) of std_logic_vector(15 downto 0);
-    signal cru, crv : t_cring := (others => (others => '0'));
-    attribute no_rw_check of cru : signal is true;
-    attribute no_rw_check of crv : signal is true;
-    signal r_cru, r_crv : std_logic_vector(15 downto 0) := (others => '0');
+    -- chroma box delay: 7 FF stages + s_csu8 / s_csv8 = the palette stage's U / V of 8 clocks before (v0.3.0:
+    -- was a 256 x 16 block-RAM ring per channel, written at rc + 6 and read at rc; the same delay and the same
+    -- all-zero start, so bit-exact, and 2 EBR freed for C_KPAL)
+    type t_cdl is array (0 to 6) of unsigned(9 downto 0);
+    signal s_cdu, s_cdv : t_cdl := (others => (others => '0'));
     signal s_csu8, s_csv8 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal rc : unsigned(7 downto 0) := (others => '0');
+    type t_cring is array (0 to 255) of std_logic_vector(15 downto 0);
     -- brick store: held value (7 bits) per brick column (written on a brick row's first line, read on its
     -- other lines: never both on one line)
     signal st : t_cring := (others => (others => '0'));
@@ -215,7 +221,7 @@ architecture citadel of program_top is
     -- source side: oscillator lattice and camera filters (coronet)
     signal s_ox  : unsigned(11 downto 0) := (others => '0');
     signal s_oy  : unsigned(17 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(8 downto 0) := (others => '0');   -- 9 bits: 512 x 2 / 512 x 256 = whole lattice periods
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     signal s_wcol  : unsigned(10 downto 0) := (others => '0');
     signal s_lin   : unsigned(7 downto 0) := (others => '0');
@@ -264,7 +270,16 @@ architecture citadel of program_top is
     signal s_gm : unsigned(12 downto 0) := (others => '0');
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
-    signal s_ter, s_smear, s_mirror, s_cold, s_src : std_logic := '0';
+    signal s_ter, s_smear, s_mirror, s_cold, s_src, s_zig : std_logic := '0';
+    -- K5 Palette (10 steps, v0.3.0): 0 Photo, 1 Cold (s_cold), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- the serial multiplier (right-shifting accumulator), shared by the field sequencer (vblank zone) and the
     -- per-line engine (active lines), and the sequencer's scratch
@@ -435,7 +450,7 @@ architecture citadel of program_top is
     signal s_boxu, s_boxv, s_boxud, s_boxvd : unsigned(13 downto 0) := to_unsigned(4096, 14);
     signal s_yd1, s_yd2, s_yd3, s_yd4, s_yd5, s_yd6 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_yf  : unsigned(9 downto 0) := to_unsigned(64, 10);
-    signal s_u22, s_v22 : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_u26, s_v26 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_yo  : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_uo, s_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
@@ -470,26 +485,21 @@ begin
     s_lb_wd <= std_logic_vector(s_cvn);
     s_tb_we <= s_vf2 and s_vfirst;
 
-    -- chroma box-filter delay: written every clock with the stage-16 U / V at rc + 6, read at rc, RAM
-    -- register, fabric register = the value of 8 clocks before (never the write address)
+    -- chroma box-filter delay: the palette stage's (stage-20) U / V through 7 FF stages and s_csu8 / s_csv8 =
+    -- the value of 8 clocks before (v0.3.0: the block-RAM ring's exact delay and all-zero start, in FFs)
     p_cring : process(clk)
     begin
         if rising_edge(clk) then
-            cru(to_integer(rc + 6)) <= "000000" & std_logic_vector(s_u16);
-            crv(to_integer(rc + 6)) <= "000000" & std_logic_vector(s_v16);
-            r_cru <= cru(to_integer(rc));
-            r_crv <= crv(to_integer(rc));
-            s_csu8 <= unsigned(r_cru(9 downto 0));
-            s_csv8 <= unsigned(r_crv(9 downto 0));
+            s_cdu(0) <= kp_uo;
+            s_cdv(0) <= kp_vo;
+            for i in 1 to 6 loop
+                s_cdu(i) <= s_cdu(i - 1);
+                s_cdv(i) <= s_cdv(i - 1);
+            end loop;
+            s_csu8 <= s_cdu(6);
+            s_csv8 <= s_cdv(6);
         end if;
     end process p_cring;
-
-    p_ring : process(clk)
-    begin
-        if rising_edge(clk) then
-            rc <= rc + 1;
-        end if;
-    end process p_ring;
 
     p_st : process(clk)
     begin
@@ -591,13 +601,26 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block; the Cold and
+            -- shared-step flags follow the step one clock after it latches (still in the vblank zone)
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            if s_pali = 1 then s_cold <= '1'; else s_cold <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_ter    <= registers_in(6)(0);
-                s_smear  <= registers_in(6)(1);
-                s_mirror <= registers_in(6)(2);
-                s_cold   <= registers_in(6)(3);
-                s_src    <= registers_in(6)(4);
+                s_mirror <= registers_in(6)(0);   -- S7 Mirror
+                s_smear  <= registers_in(6)(1);   -- S8 Bars
+                s_ter    <= registers_in(6)(2);   -- S9 Rings
+                s_zig    <= registers_in(6)(3);   -- S10 Zigzag
+                s_src    <= registers_in(6)(4);   -- S11 Source
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_xs     <= s_xsr;
                 if s_xsr = 4 then s_sd <= '1'; else s_sd <= '0'; end if;
             end if;
@@ -644,8 +667,10 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
-                            when 4      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 3      => s_gm <= s_g4;     -- S10 Zigzag: the old K4 knob at 512 / 1023
+                                           if s_zig = '1' then s_gr <= to_unsigned(1023, 10);
+                                           else s_gr <= to_unsigned(512, 10); end if;
+                            when 4      => s_gm <= s_g5; s_gr <= unsigned(registers_in(3));   -- K4 Motion
                             when 5      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
@@ -666,7 +691,7 @@ begin
                             when 0      => s_g1 <= v_gn;
                             when 1      => s_g2 <= v_gn;
                             when 2      => s_g3 <= v_gn;
-                            when 3      => s_g4 <= v_gn;
+                            when 3      => s_g4 <= s_gr & "000";   -- a switch: instant, no ease
                             when 4      => s_g5 <= v_gn;
                             when 5      => s_g6 <= v_gn;
                             when others => s_gp <= v_gn;
@@ -1479,16 +1504,58 @@ begin
             s_y16 <= unsigned(r_pal_q(9 downto 0));
             s_u16 <= unsigned(r_pal_q(19 downto 10));
             s_v16 <= unsigned(r_pal_q(29 downto 20));
-            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(14);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.3.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Cold
+    -- pass it through (Cold = the palette ROM's cold half, as S10 was).  Four
+    -- clocks in every mode; black off the generated avid, so the output box
+    -- still snaps back in every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 17: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y16 > 64 then v_d := s_y16 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u16(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u16(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y16; kp_u1 <= s_u16; kp_v1 <= s_v16;
+            -- 18: table read (p_kprom); 19: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 20: the step's colour or the picture; black off the generated avid (the stage-19 pixel's)
+            if s_gav_sr(18) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(18);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: chroma [1 2 2 2 2 2 2 2 1]/16 (two adjacent 8-sums),
     -- luma [1 2 1]/4 (the palette's luma is already scaled x 13/16 toward
     -- black), the blanking gate.  The running sums snap
     -- back to neutral once 8 blank samples are in, so a glitched sample can't
-    -- offset the chroma for good.
+    -- offset the chroma for good.  v0.3.0: reads the K5 palette stage (20).
     ---------------------------------------------------------------------------
     p_out : process(clk)
         variable v_sc : unsigned(14 downto 0);
@@ -1498,19 +1565,19 @@ begin
             if s_bxh = "00000000" then
                 s_boxu <= to_unsigned(4096, 14); s_boxv <= to_unsigned(4096, 14);
             else
-                s_boxu <= s_boxu + s_u16 - s_csu8;
-                s_boxv <= s_boxv + s_v16 - s_csv8;
+                s_boxu <= s_boxu + kp_uo - s_csu8;
+                s_boxv <= s_boxv + kp_vo - s_csv8;
             end if;
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
-            v_sc := resize(s_boxu, 15) + s_boxud; s_u22 <= v_sc(13 downto 4);   -- centre = stage 22
-            v_sc := resize(s_boxv, 15) + s_boxvd; s_v22 <= v_sc(13 downto 4);
-            s_yd1 <= s_y16; s_yd2 <= s_yd1; s_yd3 <= s_yd2; s_yd4 <= s_yd3; s_yd5 <= s_yd4; s_yd6 <= s_yd5;
+            v_sc := resize(s_boxu, 15) + s_boxud; s_u26 <= v_sc(13 downto 4);   -- centre = stage 26
+            v_sc := resize(s_boxv, 15) + s_boxvd; s_v26 <= v_sc(13 downto 4);
+            s_yd1 <= kp_yo; s_yd2 <= s_yd1; s_yd3 <= s_yd2; s_yd4 <= s_yd3; s_yd5 <= s_yd4; s_yd6 <= s_yd5;
             v_sy := resize(s_yd4, 12) + shift_left(resize(s_yd5, 12), 1) + resize(s_yd6, 12);
-            s_yf <= v_sy(11 downto 2);                                            -- centre = stage 22
-            -- 23: blanking gate (the stage-22 pixel's avid)
-            if s_gav_sr(21) = '1' then
+            s_yf <= v_sy(11 downto 2);                                            -- centre = stage 26
+            -- 27: blanking gate (the stage-26 pixel's avid)
+            if s_gav_sr(25) = '1' then
                 s_yo <= s_yf;
-                s_uo <= s_u22; s_vo <= s_v22;
+                s_uo <= s_u26; s_vo <= s_v26;
             else
                 s_yo <= to_unsigned(64, 10); s_uo <= to_unsigned(512, 10); s_vo <= to_unsigned(512, 10);
             end if;
@@ -1526,7 +1593,7 @@ begin
     s_io_align_in.avid    <= s_gav_sr(C_LAT - 1);
 
     -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (23 -> 24).
+    -- latency changes (27 -> 28).
     p_io_align_pad : process(clk)
     begin
         if rising_edge(clk) then

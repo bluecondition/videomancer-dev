@@ -3,6 +3,10 @@
 -- 2026-11-15: K6 camera top +25 % (Ron)
 -- 2026-11-19 v0.2.0 (Ron's preview notes): K1 steps through 8 pillar designs (+ a +-1 octave spacing), K3 Bands
 --   range x1.5 both ways, K5 Grain top x2, K6 Etch x1.5
+-- 2026-12-15 v0.3.0 (uniform Heirloom controls): K4 Flow -> Speed and K6 Etch -> Camera (names only); S8 Hue
+--   (RGB / GBR) becomes K5 Palette steps 0 / 1, steps 2..9 recolour the finished picture from C_KPAL (4 clocks,
+--   latency 20 -> 24); K5 Grain becomes the S8 Grain switch (Photo = the old default depth 7, Deep = the knob's
+--   top, 63); S11 defaults to Osc (TOML); the Osc drift counter s_ot is 11 bits (no lurch every 256 fields)
 --
 -- Mantis v0.1.1 -- Heirloom from the video clips (phase 3b), made from the still WIN_20230906_22_43_27 @ 2.5 s.
 --
@@ -28,18 +32,20 @@
 --                fluted columns), stepped with hysteresis; spacing x0.5 (dense) .. 490 px (512) .. x2
 --   K2  Arms     the arms' height: dropped onto the centre row (0) .. the clip (512) .. raised to the edges (1023)
 --   K3  Bands    the vertical oscillator: 0.57 colour segment per frame (0) .. the clip (2.9) .. 14.7 (1023)
---   K4  Flow     bipolar colour flow, +-8 deadband; 687 = the clip (one cycle per 8.93 s, bands sliding down)
---   K5  Grain    wood-grain contour depth: none (0) .. the clip (512) .. x7.9 (1023)
---   K6  Etch     how far the camera (or the Osc lattice, x16) pushes the shapes sideways: 0 .. 167 px
+--   K4  Speed    bipolar colour flow, +-8 deadband; 687 = the clip (one cycle per 8.93 s, bands sliding down)
+--   K5  Palette  10 steps: Photo (R G B), GBR (the keyers rotated: green -> blue, magenta -> yellow ...), then
+--                Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (the finished picture recoloured)
+--   K6  Camera   how far the camera (or the Osc lattice, x16) pushes the shapes sideways: 0 .. 167 px
 --   S7  Twin     one mantis / two side by side
---   S8  Hue      R G B / G B R: the keyers rotated (green -> blue, magenta -> yellow ...)
+--   S8  Grain    wood-grain contour depth: Photo (7, the old K5 default) / Deep (63, x9: deep black contours)
 --   S9  Key      Soft (the clip) / Hard: the keyers' gain x4, posterised neon edges
 --   S10 Invert   the shape signal inverted: the insect's light and dark parts swap
---   S11 Source   Video / Osc
+--   S11 Source   Video / Osc (default Osc)
 --   P12 WINGS    the wings' span x0.35 .. x2.8: folded along the spine (0) .. the clip (512) .. spread wide (1023)
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide), a per-line engine kicked at each line start
--- (computes the NEXT line: the three vertical waves, the row table, the wing geometry), a 21-stage pixel path.
+-- (computes the NEXT line: the three vertical waves, the row table, the wing geometry), a 25-stage pixel path
+-- (stages 18-21: the K5 palette stage).
 -- Virtual 1080-line coordinates (SD shows the centre 4:3).  Generated avid; output conditioning (Y, U and V through
 -- a [1 2 2 2 2 2 2 2 1]/16 box: two 8-sums over a block-RAM delay ring, with the running-sum resync; luma 13/16)
 -- before the blanking gate.  Colours in the hardware convention (u = Cr, v = Cb).
@@ -56,7 +62,7 @@ use work.mantis_pkg.all;
 use work.all;
 
 architecture mantis of program_top is
-    constant C_LAT : integer := 20;   -- = processing_delay_clks
+    constant C_LAT : integer := 24;   -- = processing_delay_clks (v0.3.0: +4 for the K5 palette stage)
 
     -- vertical oscillator offsets (Q24 cycles), ramps (Q24 per virtual line) and gains (Q12), mantis.py AMA
     constant C_A0 : integer := 9319274;    -- frac(-0.444528)
@@ -216,7 +222,6 @@ architecture mantis of program_top is
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(104 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
@@ -226,6 +231,16 @@ architecture mantis of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_twin, s_hue, s_key, s_neg, s_src : std_logic := '0';
+    signal s_grn : std_logic := '0';                              -- S8 Grain: Photo (0) / Deep (1)
+    -- K5 Palette (v0.3.0, 10 steps): 0 Photo, 1 GBR (s_hue), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- per-field constants
     signal z_e    : signed(11 downto 0) := (others => '0');
@@ -243,7 +258,7 @@ architecture mantis of program_top is
     signal c_tau  : unsigned(23 downto 0) := to_unsigned(4696869, 24);        -- the colour flow phase (power-up: the still, 2.5 s into the cycle)
     signal c_tst  : unsigned(19 downto 0) := (others => '0');
     signal c_eg   : unsigned(7 downto 0) := (others => '0');                  -- etch px per luma step, Q8
-    signal c_ga   : unsigned(5 downto 0) := to_unsigned(8, 6);                -- grain depth, Q3
+    signal c_ga   : unsigned(5 downto 0) := to_unsigned(7, 6);                -- grain depth, Q3 (S8: 7 / 63)
     signal c_pd   : unsigned(2 downto 0) := to_unsigned(4, 3);                -- K1 pillar design (4 = the clip)
     signal c_kt0, c_kb0 : signed(10 downto 0) := (others => '0');             -- arm edges at the side (207 / 119 + offset)
     signal c_xb0  : unsigned(11 downto 0) := (others => '0');                 -- beam start (h)
@@ -326,7 +341,7 @@ architecture mantis of program_top is
     -- oscillator source (Source = Osc): a drifting 2-D triangle lattice, 240 x 180 virtual px
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 2048 x 128 / x 96 are whole lattice periods
     signal s_oxs : unsigned(9 downto 0) := to_unsigned(136, 10);
     signal s_oys : unsigned(11 downto 0) := to_unsigned(364, 12);
 
@@ -412,11 +427,12 @@ begin
         end if;
     end process p_rom;
 
-    -- writes stage-17 samples every clock; the read address runs 5 behind, so dl_qq holds the sample 8 back
+    -- writes stage-21 samples (the palette stage's output) every clock; the read address runs 5 behind, so dl_qq
+    -- holds the sample 8 back
     p_dl : process(clk)
     begin
         if rising_edge(clk) then
-            dl_ram(to_integer(dl_wa)) <= "00" & std_logic_vector(s_y17) & std_logic_vector(s_u17) & std_logic_vector(s_v17);
+            dl_ram(to_integer(dl_wa)) <= "00" & std_logic_vector(kp_yo) & std_logic_vector(kp_uo) & std_logic_vector(kp_vo);
             dl_wa <= dl_wa + 1;
             dl_ra <= dl_wa - 5;
             dl_q  <= dl_ram(to_integer(dl_ra));
@@ -436,6 +452,7 @@ begin
         variable v_u  : unsigned(15 downto 0);
         variable v_t  : unsigned(23 downto 0);
         variable v_m3 : signed(17 downto 0);
+        variable v_u3 : unsigned(17 downto 0);
         variable v_kb : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
@@ -478,13 +495,23 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_twin <= registers_in(6)(0);
-                s_hue  <= registers_in(6)(1);
+                s_grn  <= registers_in(6)(1);
                 s_key  <= registers_in(6)(2);
                 s_neg  <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(546, 10);
@@ -492,6 +519,9 @@ begin
                     when others => s_x0 <= (others => '0');     s_oxs <= to_unsigned(273, 10);
                 end case;
             end if;
+            -- the step's flags follow the latched step a clock later (the same field: no one-field flash)
+            if s_pali = 1 then s_hue <= '1'; else s_hue <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
             g_wm1 <= s_w - 1;
             case to_integer(unsigned(s_tid)) is      -- Osc lattice step per line = ys 364 / 256
                 when 0          => s_oys <= to_unsigned(1618, 12);
@@ -503,7 +533,8 @@ begin
                 when others     => s_oys <= to_unsigned(364, 12);
             end case;
 
-            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel
+            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel (v0.3.0: five channels;
+            -- K5 is the palette, Grain the S8 switch)
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -513,8 +544,7 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -533,12 +563,11 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -618,15 +647,17 @@ begin
                         z_r1 <= r_ex_q;
                         v_u := resize(s_g3(12 downto 3), 16);                        -- Bands: 3 (25 k3 - 12800) / 64 (+-600)
                         v_u := shift_left(v_u, 4) + shift_left(v_u, 3) + v_u;
-                        v_m3 := resize(signed(v_u), 18) - 12800;
-                        v_m3 := shift_right(shift_left(v_m3, 1) + v_m3, 6);
+                        -- v0.3.0: 3 x on the unsigned 25 k3, then - 38400 (bit-exact for all k3; the signed x + 2x
+                        -- put one net on both inputs of a LUT: the router1 self-add hang)
+                        v_u3 := shift_left(resize(v_u, 18), 1) + resize(v_u, 18);
+                        v_m3 := signed(v_u3) - 38400;
+                        v_m3 := shift_right(v_m3, 6);
                         v_e := v_m3(11 downto 0);
                         r_ex_a <= unsigned(v_e(7 downto 0)); z_h3 <= v_e(11 downto 8);
                     when 26 =>
                         z_r3 <= r_ex_q;
-                        -- grain depth (Q3): k5 / 64 below the centre, 1 + 7 (k5 - 512) / 512 above (top x2: 63)
-                        if s_g5(12) = '0' then c_ga <= resize(s_g5(12 downto 9), 6);
-                        else c_ga <= to_unsigned(8, 6) + resize(shift_right(shift_left(resize(s_g5(11 downto 3), 12), 3) - resize(s_g5(11 downto 3), 12), 6), 6); end if;
+                        -- grain depth (Q3), S8: Photo = 7 (the old K5 default 501), Deep = 63 (the old knob's top)
+                        if s_grn = '1' then c_ga <= to_unsigned(63, 6); else c_ga <= to_unsigned(7, 6); end if;
                         -- arm edges: 207 / 119 + (k2 - 512) 25 / 64 px
                         v_u := resize(s_g2(12 downto 3), 16);
                         v_u := shift_left(v_u, 4) + shift_left(v_u, 3) + v_u;
@@ -730,7 +761,6 @@ begin
         variable v_p  : unsigned(9 downto 0);
         variable v_h  : signed(12 downto 0);
         variable v_q  : unsigned(15 downto 0);
-        variable v_nx : integer range 0 to 512;
         variable v_ea : unsigned(23 downto 0);
         variable v_eb : unsigned(23 downto 0);
         variable v_ra, v_rb : signed(7 downto 0);
@@ -755,52 +785,53 @@ begin
             m_a <= m_a(26 downto 0) & '0';
             m_b <= '0' & m_b(15 downto 1);
 
-            -- controls decoded a clock ahead (from the next state) so no wide decode sits in front of an adder
-            v_nx := to_integer(e_lc) + 1;
-            case v_nx + 1 is                          -- the operand unit's K, two states ahead
-                when 139    => e_kk <= to_unsigned(190, 9);
-                when 156    => e_kk <= to_unsigned(10, 9);
-                when 173    => e_kk <= to_unsigned(183, 9);
-                when 190    => e_kk <= to_unsigned(395, 9);
+            -- controls decoded a clock ahead (from the next state, e_lc + 1) so no wide decode sits in front of an adder.
+            -- v0.3.0: the choices are written as (state - 1) on e_lc itself, so no incrementer sits in front of the
+            -- decode either (the same states: HD Analog's critical path ran through e_lc + 1 into m_ld)
+            case to_integer(e_lc) is                          -- the operand unit's K, two states ahead
+                when 139 - 2    => e_kk <= to_unsigned(190, 9);
+                when 156 - 2    => e_kk <= to_unsigned(10, 9);
+                when 173 - 2    => e_kk <= to_unsigned(183, 9);
+                when 190 - 2    => e_kk <= to_unsigned(395, 9);
                 when others => e_kk <= to_unsigned(125, 9);
             end case;
-            if v_nx = 2 then e_wsel <= '1'; else e_wsel <= '0'; end if;
-            case v_nx is
-                when 274    => e_rsel <= "00";
-                when 291    => e_rsel <= "01";
+            if e_lc = 2 - 1 then e_wsel <= '1'; else e_wsel <= '0'; end if;
+            case to_integer(e_lc) is
+                when 274 - 1    => e_rsel <= "00";
+                when 291 - 1    => e_rsel <= "01";
                 when others => e_rsel <= "10";
             end case;
-            case v_nx is                              -- a_c - tau for the operand loads at 37 / 73 / 107
-                when 37     => e_ka <= to_unsigned(C_A0, 24) - c_tau;
-                when 73     => e_ka <= to_unsigned(C_A1, 24) - c_tau;
+            case to_integer(e_lc) is                              -- a_c - tau for the operand loads at 37 / 73 / 107
+                when 37 - 1     => e_ka <= to_unsigned(C_A0, 24) - c_tau;
+                when 73 - 1     => e_ka <= to_unsigned(C_A1, 24) - c_tau;
                 when others => e_ka <= to_unsigned(C_A2, 24) - c_tau;
             end case;
             o_ld <= '0'; o_en <= '0'; o_sub <= '0'; o_hi <= '0';
-            case v_nx is
-                when 37 | 73 | 107 => o_ld <= '1';
-                when 54 | 88       => o_en <= '1'; o_sub <= '1'; o_hi <= '1';   -- - m_c y (R, G)
-                when 122           => o_en <= '1'; o_hi <= '1';                 -- + m_B y
-                when 71 | 105      => o_en <= '1';                              -- + A_c w
-                when 139           => o_en <= '1'; o_sub <= '1';                -- - |A_B| w
+            case to_integer(e_lc) is
+                when 37 - 1 | 73 - 1 | 107 - 1 => o_ld <= '1';
+                when 54 - 1 | 88 - 1       => o_en <= '1'; o_sub <= '1'; o_hi <= '1';   -- - m_c y (R, G)
+                when 122 - 1           => o_en <= '1'; o_hi <= '1';                 -- + m_B y
+                when 71 - 1 | 105 - 1      => o_en <= '1';                              -- + A_c w
+                when 139 - 1           => o_en <= '1'; o_sub <= '1';                -- - |A_B| w
                 when others => null;
             end case;
             m_ld <= '1';
-            case v_nx is
-                when 3 | 20 => m_sel <= x"0";
-                when 37     => m_sel <= x"1";
-                when 54     => m_sel <= x"2";
-                when 71     => m_sel <= x"3";
-                when 88     => m_sel <= x"4";
-                when 105    => m_sel <= x"5";
-                when 122    => m_sel <= x"6";
-                when 139    => m_sel <= x"7";
-                when 156    => m_sel <= x"8";
-                when 173    => m_sel <= x"9";
-                when 190 | 224 => m_sel <= x"A";
-                when 207    => m_sel <= x"B";
-                when 241    => m_sel <= x"C";
-                when 258    => m_sel <= x"D";
-                when 275 | 292 | 309 => m_sel <= x"E";
+            case to_integer(e_lc) is
+                when 3 - 1 | 20 - 1 => m_sel <= x"0";
+                when 37 - 1     => m_sel <= x"1";
+                when 54 - 1     => m_sel <= x"2";
+                when 71 - 1     => m_sel <= x"3";
+                when 88 - 1     => m_sel <= x"4";
+                when 105 - 1    => m_sel <= x"5";
+                when 122 - 1    => m_sel <= x"6";
+                when 139 - 1    => m_sel <= x"7";
+                when 156 - 1    => m_sel <= x"8";
+                when 173 - 1    => m_sel <= x"9";
+                when 190 - 1 | 224 - 1 => m_sel <= x"A";
+                when 207 - 1    => m_sel <= x"B";
+                when 241 - 1    => m_sel <= x"C";
+                when 258 - 1    => m_sel <= x"D";
+                when 275 - 1 | 292 - 1 | 309 - 1 => m_sel <= x"E";
                 when others => m_ld <= '0';
             end case;
             -- shared operand unit: |Y - K|
@@ -1159,9 +1190,50 @@ begin
                 v_c := p16_v;
                 if v_c(12) = '1' then s_v17 <= (others => '0'); elsif v_c(11 downto 10) /= "00" then s_v17 <= (others => '1'); else s_v17 <= unsigned(v_c(9 downto 0)); end if;
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(14);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.3.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and GBR
+    -- pass it through.  Four clocks in every mode; black off the generated
+    -- avid, so the output box still snaps back in every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 18: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y17 > 64 then v_d := s_y17 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u17(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u17(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y17; kp_u1 <= s_u17; kp_v1 <= s_v17;
+            -- 19: table read (p_kprom); 20: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 21: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(18) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(18);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: Y, U and V through a [1 2 2 2 2 2 2 2 1]/16 box (two
@@ -1173,23 +1245,23 @@ begin
         variable v_dl : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            -- stage 18 sums, stage 19 output; the 8-sums snap back to neutral once 8 blank samples are in
+            -- stage 22 sums, stage 23 output; the 8-sums snap back to neutral once 8 blank samples are in
             if s_bah = "00000000" then
                 s_bay <= to_unsigned(512, 13); s_bau <= to_unsigned(4096, 13); s_bav <= to_unsigned(4096, 13);
             else
-                s_bay <= s_bay + s_y17 - unsigned(dl_qq(29 downto 20));
-                s_bau <= s_bau + s_u17 - unsigned(dl_qq(19 downto 10));
-                s_bav <= s_bav + s_v17 - unsigned(dl_qq(9 downto 0));
+                s_bay <= s_bay + kp_yo - unsigned(dl_qq(29 downto 20));
+                s_bau <= s_bau + kp_uo - unsigned(dl_qq(19 downto 10));
+                s_bav <= s_bav + kp_vo - unsigned(dl_qq(9 downto 0));
             end if;
             s_bayd <= s_bay; s_baud <= s_bau; s_bavd <= s_bav;
             v_sc := resize(s_bay, 14) + s_bayd; s_y23 <= v_sc(13 downto 4);
             v_sc := resize(s_bau, 14) + s_baud; s_u23 <= v_sc(13 downto 4);
             v_sc := resize(s_bav, 14) + s_bavd; s_v23 <= v_sc(13 downto 4);
-            -- 20: luma 13/16
+            -- 24: luma 13/16
             if s_y23 > 64 then v_dl := s_y23 - 64; else v_dl := (others => '0'); end if;
             s_y24 <= s_y23 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u24 <= s_u23; s_v24 <= s_v23;
-            -- 21: blanking gate
+            -- 25: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y25 <= s_y24; s_u25 <= s_u24; s_v25 <= s_v24;
             else

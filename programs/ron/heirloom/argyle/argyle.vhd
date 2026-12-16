@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Argyle v0.6.0 -- Heirloom #8, rebuilt from the photo WIN_20230207_23_50_54.
+-- Argyle v0.7.0 -- Heirloom #8, rebuilt from the photo WIN_20230207_23_50_54.
 --
 -- The photo: a lattice of nested diamonds, 7.32 across and 4.14 down (2-cell
 -- period 524.8 px, row period 261.0 lines), every other diamond a row lower.
@@ -25,14 +25,17 @@
 --   K2  Scatter  every diamond its own random size (riding with the lattice, breathing with
 --                Drift's speed); 0 = the photo
 --   K3  Pairs    the big / small core alternation, 0 (all equal) .. 4x (photo 1x)
---   K4  Drift    the lattice slides along its diagonal, bipolar, still in the centre
---   K5  Bend     how far the source (camera luma / Osc) bends the field
---   K6  Fringe   the colour offset against the rings, 0 .. 64 px (photo 15)
+--   K4  Speed    the lattice slides along its diagonal, bipolar, still in the centre
+--   K5  Palette  10 steps: Photo (the neon photo) / Warm (red and blue swapped, an amber / orange
+--                lattice) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (C_KPAL: the
+--                finished picture recoloured by tone and warm / cool side)
+--   K6  Camera   how far the source (camera luma / Osc) bends the field
 --   S7  Saw      vertical oscillator as a sawtooth: diamonds -> stacked chevrons
 --   S8  Hard     hard-clipped rings
 --   S9  Shape    Lens (the photo) / Diamond: triangle horizontal oscillator, straight-sided cores
---   S10 Palette  Neon (the photo) / Warm: red and blue swapped, an amber / orange lattice
---   S11 Source   Video / Osc
+--   S10 Fringe   the colour offset against the rings: Photo (15 px, the capture's chroma offset) /
+--                Torn (64 px, a quarter diamond: the colours slide off the rings)
+--   S11 Source   Video / Osc (default Osc)
 --   P12 CORES    oscillator gain: 0 = no cores, soft rings; 50 % = the photo;
 --                100 % = cores and junctions clip flat, a solid argyle
 --
@@ -47,11 +50,16 @@
 -- Virtual 1080-line coordinates (diamonds keep their shape at SD / 720p /
 -- 1080; 4:3 SD shows 5.5 across).  Generated avid; output conditioning (luma
 -- [1 2 1], chroma [1 2 2 2 2 2 2 2 1]/16, luma to ~777) before the blanking
--- gate.  Latency 27 clocks in every mode.
+-- gate.  Latency 32 clocks in every mode.
 
 -- K6 camera pass 2026-11-15: K6 = Bend (camera strength, was K5), K5 = Fringe (was K6); default K6 50 %.
 -- 2026-11-15: K6 camera top +25 % (Ron): bend = g*25/64 x 1.25 (k_bend 0 .. 498, was 0 .. 399; the pixel
 -- path's 5-bit bend 0 .. 31, was 0 .. 24), one extra register stage on the quasi-static knob curve.
+-- v0.7.0 (2026-12-15), uniform Heirloom controls: K4 Speed, K5 Palette (10 steps; was S10 Neon / Warm),
+-- K6 Camera, S10 Fringe Photo / Torn (was the K5 knob), S11 default Osc.  Block RAM stays at 25: GE, GO and H
+-- share one 1024 x 12 ROM (C_GOH, 3 EBR, was 4; line 0 is computed after the G' builder) and the two
+-- per-diamond size tables are one 128 x 8 RAM read at the address the sign of s selects (one more stage);
+-- C_KPAL takes the 2 EBR freed.  Latency 28 -> 32 (+1 size-table stage, +4 palette; the IO-align pad goes).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -64,14 +72,10 @@ use work.argyle_pkg.all;
 use work.all;
 
 architecture argyle of program_top is
-    -- IO-align pad: 1 register stage after the program's own output so the
-    -- data_in -> data_out latency (27 + 1 = 28 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 28;
-    signal s_io_align_in : t_video_stream_yuv444_30b;
-    type t_io_align_pad is array (0 to 0) of t_video_stream_yuv444_30b;
-    signal s_io_align_pad : t_io_align_pad;
-    constant C_LAT : integer := 27;   -- matches processing_delay_clks
+    -- data_in -> data_out latency: 32 clocks in every mode (a multiple of 4, as the SDK requires; v0.7.0's
+    -- size-table stage and palette stage replace the old 1-clock IO-align pad); must match
+    -- processing_delay_clks in the TOML.
+    constant C_LAT : integer := 32;   -- matches processing_delay_clks
 
     -- phases carry extra top bits for the diamond index: 2 bits over the 2-cell period (8 columns),
     -- 3 bits over the row period (8 rows)
@@ -136,7 +140,11 @@ architecture argyle of program_top is
     signal q_wr : std_logic_vector(1 to 10) := (others => '0');
     signal s_m4 : unsigned(8 downto 0) := (others => '0');
     signal s_s4 : std_logic := '0';
-    signal s_k6 : unsigned(9 downto 0) := to_unsigned(240, 10);
+    signal s_frg : unsigned(9 downto 0) := to_unsigned(240, 10);   -- S10 Fringe: Photo 240 (15 px) / Torn 1023 (64 px)
+    -- K5 Palette (10 steps): 0 Photo, 1 Warm (f_warm), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
 
     -- knob curves
     signal k_d1   : signed(9 downto 0) := (others => '0');            -- Q.8 Bloom depth, -252 .. 252
@@ -213,7 +221,7 @@ architecture argyle of program_top is
     signal n_d, n_v, n_vp : t_s9a := (others => (others => '0'));
     signal n_p : t_s15a := (others => (others => '0'));
     signal r_ha : unsigned(7 downto 0) := (others => '0');
-    signal r_hq, r_hq2 : std_logic_vector(11 downto 0) := (others => '0');
+    signal r_hq2 : std_logic_vector(11 downto 0) := (others => '0');
     signal r_ca : unsigned(9 downto 0) := (others => '0');
     signal r_cq, r_cq2 : std_logic_vector(31 downto 0) := (others => '0');
     signal l_hp : signed(13 downto 0) := (others => '0');
@@ -231,16 +239,17 @@ architecture argyle of program_top is
     attribute no_rw_check : boolean;
     attribute no_rw_check of lr : signal is true;
 
-    -- per-diamond size tables, (row(3) & column(3)) -> k - 1 in Q.6: A diamonds, and B diamonds stored
-    -- negated (so the product carries the sign of s); rebuilt every field, read by the pixel path
-    type t_kt is array(0 to 63) of std_logic_vector(7 downto 0);
-    signal kta, ktb : t_kt := (others => (others => '0'));
-    attribute no_rw_check of kta : signal is true;
-    attribute no_rw_check of ktb : signal is true;
-    signal kt_wa, kta_ra, ktb_ra : unsigned(5 downto 0) := (others => '0');
+    -- per-diamond size table, (B(1) & row(3) & column(3)) -> k - 1 in Q.6: A diamonds, and B diamonds stored
+    -- negated (so the product carries the sign of s); rebuilt every field, read by the pixel path at the
+    -- A or the B address, whichever the sign of s selects (v0.7.0: one block RAM, was two)
+    type t_kt is array(0 to 127) of std_logic_vector(7 downto 0);
+    signal kt : t_kt := (others => (others => '0'));
+    attribute no_rw_check of kt : signal is true;
+    signal kt_wa, kt_ra : unsigned(6 downto 0) := (others => '0');
+    signal kt_aa, kt_ab : unsigned(5 downto 0) := (others => '0');
     signal kt_wd : std_logic_vector(7 downto 0) := (others => '0');
-    signal kta_we, ktb_we : std_logic := '0';
-    signal kta_q, ktb_q : std_logic_vector(7 downto 0) := (others => '0');
+    signal kt_we : std_logic := '0';
+    signal kt_q : std_logic_vector(7 downto 0) := (others => '0');
     -- size-table builder: one diamond per 16 clocks
     signal kb_on : std_logic := '0';
     signal kb_id : unsigned(6 downto 0) := (others => '0');   -- B & row & column
@@ -272,9 +281,8 @@ architecture argyle of program_top is
     -- G' builder
     signal e_run : std_logic := '0';
     signal e_cnt : unsigned(10 downto 0) := (others => '0');
-    signal e_ga : unsigned(8 downto 0) := (others => '0');
-    signal e_oa : unsigned(7 downto 0) := (others => '0');
-    signal r_eg, r_eo : std_logic_vector(11 downto 0) := (others => '0');
+    signal e_ma : unsigned(9 downto 0) := (others => '0');            -- C_GOH address: GE "0" & i, GO "10" & i/2
+    signal r_gq : std_logic_vector(11 downto 0) := (others => '0');   -- C_GOH out (G' builder or the line's H nodes)
     type t_u11a is array (natural range <>) of unsigned(10 downto 0);
     signal e_c : t_u11a(1 to 6) := (others => (others => '0'));
     signal e_v : std_logic_vector(1 to 6) := (others => '0');
@@ -305,7 +313,9 @@ architecture argyle of program_top is
     signal p6_gd : signed(13 downto 0) := (others => '0');
     signal p6_ta, p6_tb : unsigned(6 downto 0) := (others => '0');   -- swell thresholds / 16
     signal qa_e  : unsigned(7 downto 0) := (others => '0');
-    signal qa_k  : signed(7 downto 0) := (others => '0');
+    signal qd_k  : signed(7 downto 0) := (others => '0');
+    signal qd_e  : unsigned(7 downto 0) := (others => '0');
+    signal qd_s, qd_gd : signed(13 downto 0) := (others => '0');
     signal qa_s, qb_s, qc_s : signed(13 downto 0) := (others => '0');      -- s + 2048
     signal qa_gd, qb_gd, qc_gd : signed(13 downto 0) := (others => '0');   -- colour column + 1024
     signal qb_pl, qb_ph : signed(12 downto 0) := (others => '0');
@@ -321,6 +331,12 @@ architecture argyle of program_top is
     signal p14_y, p14_u, p14_v : signed(12 downto 0) := (others => '0');
     signal p15_y, p15_u, p15_v : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal p16_y, p16_u, p16_v : unsigned(9 downto 0) := to_unsigned(512, 10);
+    -- K5 palette stage (4 clocks between 15 and 16)
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
     type t_sl is array (natural range <>) of std_logic;
     signal p_hard : t_sl(8 to 9) := (others => '0');
     signal p_warm : t_sl(8 to 10) := (others => '0');
@@ -347,15 +363,24 @@ begin
     -- ROMs (registered address and output) and the line RAM
     ---------------------------------------------------------------------------
     p_rom : process(clk)
+        variable v_ga : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            r_eg  <= C_GE(to_integer(e_ga));
-            r_eo  <= C_GO(to_integer(e_oa));
+            -- C_GOH (GE, GO and H in one ROM): the G' builder's reads while it runs (vblank zone), else
+            -- the line engine's H nodes; line 0 is computed after the builder, so they never collide
+            if e_v(1) = '1' then v_ga := e_ma; else v_ga := "11" & r_ha; end if;
+            r_gq  <= C_GOH(to_integer(v_ga));
             r_rv  <= C_RING(to_integer(r_ra));
-            r_hq  <= C_HH(to_integer(r_ha));
             r_cq  <= C_CT(to_integer(r_ca));
         end if;
     end process p_rom;
+
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
 
     p_grw : process(clk)
     begin
@@ -390,8 +415,8 @@ begin
                 if e_cnt = 2047 then e_run <= '0'; end if;
                 e_cnt <= e_cnt + 1;
             end if;
-            -- E1: ROM addresses (entry i = cnt(10:1); GE index i(8:0), GO index i(8:1))
-            e_ga <= e_cnt(9 downto 1); e_oa <= e_cnt(9 downto 2);
+            -- E1: ROM address (entry i = cnt(10:1); phase 0 GE index i(8:0), phase 1 GO index i(8:1))
+            if e_cnt(0) = '0' then e_ma <= '0' & e_cnt(9 downto 1); else e_ma <= "10" & e_cnt(9 downto 2); end if;
             e_c(1) <= e_cnt; e_v(1) <= e_run;
             -- E2: ROM out; distance to the cell centre for the Diamond triangle
             e_c(2) <= e_c(1); e_v(2) <= e_v(1);
@@ -404,11 +429,11 @@ begin
                     v_t := signed(resize(e_u, 13)); v_t := shift_left(v_t, 2) + shift_left(v_t, 1) + shift_right(v_t, 1);
                     e_x <= to_signed(836, 13) - v_t;
                 else
-                    e_x <= resize(signed(r_eg), 13);
+                    e_x <= resize(signed(r_gq), 13);
                 end if;
                 e_y <= resize(k_a, 12);
             else
-                e_x <= resize(signed(r_eo), 13); e_n(3) <= e_c(2)(10);
+                e_x <= resize(signed(r_gq), 13); e_n(3) <= e_c(2)(10);
                 e_y <= f_ae;
             end if;
             -- E4: partial products (operand split 6/6)
@@ -449,24 +474,15 @@ begin
     p_ktw : process(clk)
     begin
         if rising_edge(clk) then
-            if kta_we = '1' then
-                kta(to_integer(kt_wa)) <= kt_wd;
+            if kt_we = '1' then
+                kt(to_integer(kt_wa)) <= kt_wd;
             end if;
         end if;
     end process p_ktw;
-    p_ktwb : process(clk)
-    begin
-        if rising_edge(clk) then
-            if ktb_we = '1' then
-                ktb(to_integer(kt_wa)) <= kt_wd;
-            end if;
-        end if;
-    end process p_ktwb;
     p_ktr : process(clk)
     begin
         if rising_edge(clk) then
-            kta_q <= kta(to_integer(kta_ra));
-            ktb_q <= ktb(to_integer(ktb_ra));
+            kt_q <= kt(to_integer(kt_ra));
         end if;
     end process p_ktr;
 
@@ -488,7 +504,7 @@ begin
         variable v_m  : unsigned(8 downto 0);
     begin
         if rising_edge(clk) then
-            kta_we <= '0'; ktb_we <= '0';
+            kt_we <= '0';
             if s_zone = '1' and s_zc = 64 then
                 kb_on <= '1'; kb_id <= (others => '0'); kb_st <= (others => '0'); kb_lf <= x"ACE1";
             elsif kb_on = '1' then
@@ -539,8 +555,7 @@ begin
                     when 14 =>
                         if kb_sg = '1' then kt_wd <= std_logic_vector(-kb_x(7 downto 0));
                         else kt_wd <= std_logic_vector(kb_x(7 downto 0)); end if;
-                        kt_wa <= kb_id(5 downto 0);
-                        if kb_id(6) = '0' then kta_we <= '1'; else ktb_we <= '1'; end if;
+                        kt_wa <= kb_id; kt_we <= '1';
                     when others =>
                         null;
                 end case;
@@ -599,12 +614,20 @@ begin
                 if v_x > 8 then s_s4 <= '0'; v_u := unsigned(v_x) - 8; s_m4 <= v_u(8 downto 0);
                 elsif v_x < -8 then s_s4 <= '1'; v_u := unsigned(-v_x) - 8; s_m4 <= v_u(8 downto 0);
                 else s_s4 <= '0'; s_m4 <= (others => '0'); end if;
-                s_k6 <= unsigned(registers_in(4));
+                -- S10 Fringe: Photo = the old K5 default 240 (15 px), Torn = the old knob's top (64 px)
+                if registers_in(6)(3) = '0' then s_frg <= to_unsigned(240, 10); else s_frg <= to_unsigned(1023, 10); end if;
                 f_saw  <= registers_in(6)(0);
                 f_hard <= registers_in(6)(1);
                 f_dia  <= registers_in(6)(2);
-                f_warm <= registers_in(6)(3);
                 f_osc  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 -- drift accumulators (last field's products)
                 if f_neg = '1' then
                     f_px <= f_px - resize(f_dpx, 26); f_qy <= f_qy - resize(f_dqy, 27);
@@ -617,7 +640,13 @@ begin
                 f_tau <= f_tau + resize(s_m4(8 downto 3), 12);
             end if;
 
-            -- glides: K1, K2, K3, K5, P12 ease 1/8 of the gap per field (deadband 4); one channel per
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block; the
+            -- palette flags follow the latched step one clock later, in the same field
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            if s_pali = 1 then f_warm <= '1'; else f_warm <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
+
+            -- glides: K1, K2, K3, K6, P12 ease 1/8 of the gap per field (deadband 4); one channel per
             -- four zone clocks (4..23): select, difference, ease, write
             if s_zone = '1' and s_zc >= 4 and s_zc < 24 then q_gon <= '1'; else q_gon <= '0'; end if;
             q_gi <= s_zc(4 downto 2) - 1; q_gph <= s_zc(1 downto 0);
@@ -688,7 +717,7 @@ begin
                     when 1  => m_a <= resize(C_COLS, 20);  m_b <= resize(t_kx, 18);
                     when 2  => m_a <= resize(C_COLS, 20);  m_b <= to_unsigned(273, 18);
                     when 3  => m_a <= f_inc;               m_b <= resize(s_w(11 downto 1), 18);
-                    when 4  => m_a <= resize(f_ck, 20);    m_b <= resize(s_k6, 18);
+                    when 4  => m_a <= resize(f_ck, 20);    m_b <= resize(s_frg, 18);
                     when 5  => m_a <= resize(C_ROWS, 20);  m_b <= resize(t_ys, 18);
                     when 6  => m_a <= resize(s_m4, 20);    m_b <= resize(s_m4, 18);
                     when 7  => m_a <= resize(f_ck, 20);    m_b <= resize(f_msq(17 downto 11), 18);
@@ -791,7 +820,7 @@ begin
         variable v_r4 : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
-            r_hq2 <= r_hq;
+            r_hq2 <= r_gq;
             r_cq2 <= r_cq;
             lr_we <= '0';
 
@@ -799,7 +828,8 @@ begin
                 n_q <= f_qtop; n_oy <= f_ot;
             end if;
 
-            if s_zone = '1' and s_zc = 700 then
+            if s_zone = '1' and e_v(2) = '1' and e_v(1) = '0' then
+                -- line 0, once the G' builder has finished reading the shared ROM
                 le_st <= to_unsigned(2, 5);
             elsif data_in.avid = '1' and s_avq = '0' then
                 -- commit this line's values, then compute the next line
@@ -954,6 +984,9 @@ begin
     ---------------------------------------------------------------------------
     p_pix : process(clk)
         variable v_a   : signed(10 downto 0);
+        variable v_s6  : signed(15 downto 0);
+        variable v_kd  : unsigned(9 downto 0);
+        variable v_ke  : unsigned(10 downto 0);
         variable v_t   : signed(12 downto 0);
         variable v_g   : signed(14 downto 0);
         variable v_s   : signed(16 downto 0);
@@ -982,8 +1015,8 @@ begin
             p_h(1) <= b_p(25 downto 22);
             if b_p(22) = '1' then p1_m <= b_p(21 downto 15); else p1_m <= not b_p(21 downto 15); end if;
             -- 2..5 alongside: the column window (reach 48/256 of a column) at an A diamond's cell edge
-            --    (the middle of a B column, m ~ 0) or a B diamond's (m ~ 127); at 5 the size tables are
-            --    addressed with the line's diamond rows (A column (h+1)/2, B column h/2)
+            --    (the middle of a B column, m ~ 0) or a B diamond's (m ~ 127); at 5 the size table's two
+            --    candidate addresses, with the line's diamond rows (A column (h+1)/2, B column h/2)
             for i in 2 to 4 loop p_h(i) <= p_h(i - 1); end loop;
             p_ca(2) <= not p1_m(6);
             if p1_m < 48 then p_wc(2) <= resize(48 - p1_m, 6);
@@ -991,7 +1024,7 @@ begin
             else p_wc(2) <= (others => '0'); end if;
             for i in 3 to 5 loop p_wc(i) <= p_wc(i - 1); p_ca(i) <= p_ca(i - 1); end loop;
             if p_h(4)(0) = '1' then v_c3 := p_h(4)(3 downto 1) + 1; else v_c3 := p_h(4)(3 downto 1); end if;
-            kta_ra <= l_ra & v_c3; ktb_ra <= l_rb & p_h(4)(3 downto 1);
+            kt_aa <= l_ra & v_c3; kt_ab <= l_rb & p_h(4)(3 downto 1);
 
             -- 2: RAM out; source value centred (Osc: 1.25 tx + 0.75 ty)
             if f_osc = '1' then
@@ -1012,30 +1045,36 @@ begin
             p5_g0 <= resize(p4_g0, 14) + resize(shift_right(p4_vb, 4), 14);
             p5_gd <= resize(p4_gd, 14) + resize(shift_right(p4_vb, 4), 14);
 
-            -- 6: field s = G + H'; the swell thresholds (the line's row window plus this column's)
-            p6_s0 <= resize(p5_g0, 16) + resize(l_hp, 16);
+            -- 6: field s = G + H'; the swell thresholds (the line's row window plus this column's); the size
+            --    table read at the A address (s >= 0) or the B one
+            v_s6 := resize(p5_g0, 16) + resize(l_hp, 16);
+            p6_s0 <= v_s6;
+            if v_s6(15) = '0' then kt_ra <= '0' & kt_aa; else kt_ra <= '1' & kt_ab; end if;
             p6_gd <= p5_gd;
             --    T / 16 = 8 + row window + column window, the column window going to A or B
             if p_ca(5) = '1' then p6_ta <= resize(l_twa, 7) + p_wc(5); p6_tb <= resize(l_twb, 7);
             else p6_ta <= resize(l_twa, 7); p6_tb <= resize(l_twb, 7) + p_wc(5); end if;
 
             -- 6a: the diamond's type is the sign of s: e = max(|s| - T, 0) / 16 (8 bits), s - T_A for
-            --     an A diamond, -T_B - s for a B one; its k - 1 (B stored negated, so the product
-            --     carries the sign of s)
+            --     an A diamond, -T_B - s for a B one (the size table read, p_ktr)
             if p6_s0 >= 0 then
-                v_ev := resize(p6_s0, 17) - signed(resize(shift_left(resize(p6_ta, 11), 4), 17)); qa_k <= signed(kta_q);
+                v_ev := resize(p6_s0, 17) - signed(resize(shift_left(resize(p6_ta, 11), 4), 17));
             else   -- -s - T = (not s) - (T - 1)
-                v_ev := resize(not p6_s0, 17) - signed(resize(shift_left(resize(p6_tb, 11), 4) - 1, 17)); qa_k <= signed(ktb_q);
+                v_ev := resize(not p6_s0, 17) - signed(resize(shift_left(resize(p6_tb, 11), 4) - 1, 17));
             end if;
             if v_ev < 0 then qa_e <= (others => '0');
             elsif v_ev(16 downto 12) /= 0 then qa_e <= (others => '1');
             else qa_e <= unsigned(v_ev(11 downto 4)); end if;
             qa_s <= resize(p6_s0, 14) + 2048; qa_gd <= resize(p6_gd, 14) + 1024;
 
+            -- 6a2 (v0.7.0): the diamond's k - 1 (fabric copy of the size table; B stored negated, so the
+            --     product carries the sign of s)
+            qd_k <= signed(kt_q); qd_e <= qa_e; qd_s <= qa_s; qd_gd <= qa_gd;
+
             -- 6b: e * (k - 1), operand split 4 / 4
-            qb_pl <= signed(resize(qa_e(3 downto 0), 5)) * qa_k;
-            qb_ph <= signed(resize(qa_e(7 downto 4), 5)) * qa_k;
-            qb_s <= qa_s; qb_gd <= qa_gd;
+            qb_pl <= signed(resize(qd_e(3 downto 0), 5)) * qd_k;
+            qb_ph <= signed(resize(qd_e(7 downto 4), 5)) * qd_k;
+            qb_s <= qd_s; qb_gd <= qd_gd;
 
             -- 6c: delta = 16 e * (k - 1) / 64
             v_dd := resize(qb_pl, 17) + shift_left(resize(qb_ph, 17), 4);
@@ -1043,7 +1082,8 @@ begin
             qc_s <= qb_s; qc_gd <= qb_gd;
 
             -- 7 (6d): ring and line-table addresses of the swollen field and colour column (stages
-            --    7 .. 24 below keep their v0.5 numbers and names; each runs 3 clocks later: 24 -> 27)
+            --    7 .. 24 below keep their v0.5 numbers and names; each runs 4 clocks later, and 16 .. 24
+            --    another 4 after the palette stage: 24 -> 32)
             --    (a swollen diamond whose ring index runs off the table is a flat core: no green, so the
             --    colour table's noisy edge column can't stripe it; never when delta = 0)
             v_ri := resize(qc_s, 17) + resize(qc_d, 17);
@@ -1099,21 +1139,46 @@ begin
             p14_u <= resize(shift_right(p13_u, 8), 13) + 512;
             p14_v <= resize(shift_right(p13_v, 8), 13) + 512;
 
-            -- 15: clamp (luma to 940: the conditioning brings it to ~777); 16: pad
+            -- 15: clamp (luma to 940: the conditioning brings it to ~777)
             if p14_y > 940 then p15_y <= to_unsigned(940, 10); else p15_y <= unsigned(p14_y(9 downto 0)); end if;
             if p14_u < 0 then p15_u <= (others => '0'); elsif p14_u > 1023 then p15_u <= (others => '1'); else p15_u <= unsigned(p14_u(9 downto 0)); end if;
             if p14_v < 0 then p15_v <= (others => '0'); elsif p14_v > 1023 then p15_v <= (others => '1'); else p15_v <= unsigned(p14_v(9 downto 0)); end if;
-            -- (chroma neutral off the generated avid, so the 8-sums below resync in every blanking interval)
-            p16_y <= p15_y;
-            if s_gav_sr(17) = '1' then
-                p16_u <= p15_u; p16_v <= p15_v;
+
+            -- K5 Palette (v0.7.0, uniform Heirloom controls), four clocks: steps 2..9 recolour the finished
+            -- picture from C_KPAL (step & warm & tone band); Photo and Warm pass it through; black off the
+            -- generated avid.  P1: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if p15_y > 64 then v_kd := p15_y - 64; else v_kd := (others => '0'); end if;
+            v_ke := resize(v_kd, 11) + resize(v_kd(9 downto 2), 11);
+            if v_ke(10) = '1' then kp_a <= s_pali(2 downto 0) & p15_u(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & p15_u(9) & v_ke(9 downto 5); end if;
+            kp_y1 <= p15_y; kp_u1 <= p15_u; kp_v1 <= p15_v;
+            -- P2: table read (p_kprom); P3: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- P4: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(21) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+
+            -- 16: pad (chroma neutral off the generated avid, so the 8-sums below resync in every
+            --     blanking interval)
+            p16_y <= kp_yo;
+            if s_gav_sr(22) = '1' then
+                p16_u <= kp_uo; p16_v <= kp_vo;
             else
                 p16_u <= to_unsigned(512, 10); p16_v <= to_unsigned(512, 10);
             end if;
-            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(17);
+            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(22);
 
-            -- 17..22 (20..25): output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as two
-            -- adjacent 8-sums, luma [1 2 1]; centre at stage 24 -> 25)
+            -- 17..22 (25..30): output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as two
+            -- adjacent 8-sums, luma [1 2 1])
             s_csu(0) <= p16_u; s_csv(0) <= p16_v;
             for i in 1 to 8 loop s_csu(i) <= s_csu(i - 1); s_csv(i) <= s_csv(i - 1); end loop;
             -- (the running 8-sums snap back to neutral once 8 blank samples are in)
@@ -1130,15 +1195,15 @@ begin
             s_y21 <= s_y20; s_y22x <= s_y21;
             v_sy := resize(s_y20, 12) + shift_left(resize(s_y21, 12), 1) + resize(s_y22x, 12);
             s_yf22 <= v_sy(11 downto 2);
-            -- 23 (26): luma toward black (white 940 -> 777); blanking gate
+            -- 23 (31): luma toward black (white 940 -> 777); blanking gate
             if s_yf22 > 64 then v_dl := s_yf22 - 64; else v_dl := (others => '0'); end if;
-            if s_gav_sr(24) = '1' then
+            if s_gav_sr(29) = '1' then
                 s_y23 <= s_yf22 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 s_u23 <= s_u22; s_v23 <= s_v22;
             else
                 s_y23 <= to_unsigned(64, 10); s_u23 <= to_unsigned(512, 10); s_v23 <= to_unsigned(512, 10);
             end if;
-            -- 24 (27): pad to the 27-clock latency
+            -- 24 (32): pad to the 32-clock latency
             s_y24 <= s_y23; s_u24 <= s_u23; s_v24 <= s_v23;
 
             -- delays
@@ -1148,23 +1213,12 @@ begin
         end if;
     end process p_pix;
 
-    s_io_align_in.y       <= std_logic_vector(s_y24);
-    s_io_align_in.u       <= std_logic_vector(s_u24);
-    s_io_align_in.v       <= std_logic_vector(s_v24);
-    s_io_align_in.hsync_n <= s_hsync_sr(C_LAT - 1);
-    s_io_align_in.vsync_n <= s_vsync_sr(C_LAT - 1);
-    s_io_align_in.field_n <= s_field_sr(C_LAT - 1);
-    s_io_align_in.avid    <= s_gav_sr(C_LAT - 1);
-
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (27 -> 28).
-    p_io_align_pad : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_io_align_pad(0) <= s_io_align_in;
-        end if;
-    end process p_io_align_pad;
-
-    data_out <= s_io_align_pad(0);
+    data_out.y       <= std_logic_vector(s_y24);
+    data_out.u       <= std_logic_vector(s_u24);
+    data_out.v       <= std_logic_vector(s_v24);
+    data_out.hsync_n <= s_hsync_sr(C_LAT - 1);
+    data_out.vsync_n <= s_vsync_sr(C_LAT - 1);
+    data_out.field_n <= s_field_sr(C_LAT - 1);
+    data_out.avid    <= s_gav_sr(C_LAT - 1);
 
 end architecture argyle;

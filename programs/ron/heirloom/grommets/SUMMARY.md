@@ -1,5 +1,53 @@
 # Grommets — two black keyhole holes drifting down a purple scanline lattice, with fanning stems
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run, built 2026-12-16), not flashed.** No per-program review:
+the bulk-run rules decided each call.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| K2 Columns (H period), K3 Rows (V period), same law `(512 - k) / 2` Q8 octaves each, HW defaults 364 / 395 | **K2 Columns sets both** (the `pairs.txt` REAL pair, yolk pattern): the rows read K2's glide with the old Rows law at K2 + 31 counts, so **K2 364 gives exactly the old 364 / 395** (rows exponent -59, 1352 lines). Label kept: clockwise still means more columns, and "Spacing" would read backwards (clockwise makes the spacing smaller) |
+| K5 Stems (default 1023) | **K3 Stems** (same law, same glide, same default) |
+| S8 Palette Violet / Rainbow (default Violet) | **K5 Palette**, 10 steps: **Photo (= Violet, default)** / Rainbow / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Etch | **K6 Camera** (label only; default already 1023). K4 was already Speed |
+| (S8 freed) | **S8 Rows Normal / Double (default Normal)**: Normal = today's ratio (rows at K2 + 31); Double = the rows' rate one octave up, twice the hole rows (half as tall) for the same columns. The still's own equal ratio is only 0.06 octave from today's, so it would not be a visible second setting |
+| S10 Negative (default On) | **S10 Invert** (name only, default On): it inverts the zone index, i.e. the whole field (the holes coloured, black at the lattice minima), the same job as yolk's S10 Invert |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1, K4, S7, S9 and P12 are unchanged. Rows over K2 (0 / 364 / 512 / 1023), with 1.03 / 1.68 / 2.05 / 4.1 holes
+across: Normal 2212 / 1352 / 1106 / 553 lines (old K3 range 2304 .. 576); Double 1106 / 676 / 553 / 277. The rows'
+exponent runs -241 .. 271 (Normal) and 15 .. 527 (Double) against the old -256 .. 255, so M = 2^24 / Py gets its own
+shift select (`f_shqr`, sh -1 .. 2, the same 4-way mux as before) and INCV / DV one more bit each (19 / 20 bits; max
+269.5k / 905k at Double, K2 1023, full Speed). The scroll speed in lines per field doesn't depend on the period, so
+Double scrolls the holes at the same px/s. S8 is latched per field as a constant (`z_roff` = 481 / -31), so the
+rows exponent stays one subtract and a shift, as before. Glide: five channels now (K1, K2, K3 Stems, K6, P12).
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side, 512 x 16 `C_KPAL`
+  pasted unchanged into `grommets.py` with `post13 = True`, table identical to yolk's), stages 12-15 between the
+  compose and the first output box; black (64 / 512 / 512) off the generated avid, so both boxes still snap back.
+  Rainbow is the colour table's second half, as the old switch (`s_pal`).
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The step flags (`s_pal`, `s_kpon`) follow the step every clock, so they change in the field it latches. The
+  default is index 0 (Photo), so the plain zone decode reads the firmware's load value correctly.
+- **Presets**: Rainbow Rows (old S8 Rainbow) -> **K5 154**; old K5 Stems -> K3: Open Lattice 0, Negative 800. Old
+  K3 Rows dropped; S8 = the ratio nearest each preset's old rows exponent: Rainbow Rows (K3 760: -> 823-line rows)
+  **Double** (676 lines; Normal would be 1352), Four Across (K2 1, K3 900: 681 lines) **Double** (1103 lines; Normal
+  2206), both logged in `presets_to_redial.txt`. Camera Lace gets **S11 Video** (named for the camera). The other
+  seven presets (Clip included) don't set S11 and follow the new Osc default.
+- **Latency 16 -> 20** in every mode (`processing_delay_clks = 20`): the sync / avid shift registers are C_LAT
+  long, box A takes the palette stage's output with history `s_gav_sr(12)`, box B's input gate `s_gav_sr(14)`, the
+  final gate / avid at `C_LAT` - 2 / - 1.
+- **Cost** (standalone synthesis vs v0.1.3): LUT 3,715 -> 3,819 (+104), DFF 2,659 -> 2,803 (+144), CARRY
+  1,373 -> 1,408, RAM 23 -> 25; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+  dupin: 0 duplicate-input LUTs, 0 `CARRY I0==I1`.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh grommets`, every config on its first attempt, seed
+  1, 81-102 s each): HD Analog 91.52 / HD HDMI 93.80 / HD Dual 96.72 / HD Standalone 97.12 MHz; SD Analog 97.01 /
+  SD HDMI 88.93 / SD Dual 84.13 / SD Standalone 92.24 MHz; 6,585-6,786 / 7,680 LC (86-88 %). Block RAM (the build log's "RAMs: n/32"): HD Analog 25, HD HDMI 25, HD Dual 26, HD Standalone 25, SD Analog 26, SD HDMI 28, SD Standalone 28, **SD Dual 29 / 32** (the largest); v0.1.3 was 23 on HD Analog (its standalone synthesis and old-core build agree), so about 27 on SD Dual; +2 for C_KPAL. (icebox_stat reads 3-4 more: it counts every BRAM tile with a routed pin.) iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+  Output: `out/rev_b/ron/heirloom/grommets.vmprog`; v0.1.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/grommets_v0.1.3.vmprog`. The v0.1.3 hand-installed HD configs
+  (router2 s110 HD HDMI, router1 s6 / s2 HD Analog / Dual) are not carried over: this is the stock builder's seed 1.
+- **HD HDMI line-risk reading** (seed 1, same as shipped): `router1 hd_hdmi s1 Fmax 93.80 MHz | HDMI hs-clk -0.44 data -2.59..-0.97 | analog hs-clk +1.78 data -0.28..+1.57  | same-as-shipped=yes`. A record
+  only (not swept, Ron's rule).
+
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom from the video clips, from the still
 `photos/vid/WIN_20230216_01_27_34_t2p5.png` (clip WIN_20230216_01_27_34 at 2.5 s, 11.5 s long). The still
 shows two big black keyhole holes over a purple / blue / magenta lattice of contours built from 9.5-line colour

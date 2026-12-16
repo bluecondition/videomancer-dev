@@ -1,5 +1,59 @@
 # Cathode — a cycling S&H colour mosaic with three-tube purple flames
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.6.4) | Now (v0.7.0) |
+|---|---|
+| K1 Cells (cell width 160 .. 12 px, square law, default 487 = 42.2 px), K2 Rows (row height 64 .. 4 lines, square law, default 502 = 13.9 lines) | **K1 Cells sets both** (`pairs.txt` REAL, yolk pattern): the rows take the old K2 law at K1 + 15 (saturated at 1023), so K1 487 gives exactly the old 487 / 502 and **the default picture is unchanged**. Rows over K1 0 / 487 / 1023: 63.8 / 13.9 / 4.0 lines (cells 160 / 42.2 / 12 px). Label kept |
+| K5 Flames (1 .. 4 across, latched per field, default 351) | **K2 Flames** (same law, same per-field latch, same default) |
+| S7 Patch RGB / BGR | **K5 Palette**, 10 steps: Photo (= RGB) / BGR / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| (S7 freed) | **S7 Shape Photo / Tall** (default Photo): Tall halves the rows' rate, so rows are twice as tall for the same cells (27.8 lines at the default; 127.8 / 8.0 at the K1 ends): the ratio the shared knob gave up, one flip away |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K3 Cycle, K4 Speed (already Speed; no Ron note makes it hand-played), K6 Camera (default already 1023), S8 Glow,
+S9 Core, S10 Flip and P12 Flames are unchanged. The Controls table further down predates this pass.
+- **Displaced control.** `pairs.txt` REAL, so nothing is frozen: K1 drives the rows (`k2v` = sat(K1 + 15) into the
+  same two serial-multiply states), K2 is free for Flames, and S7 takes the ratio flip (state 6 halves `s_rinc`). The
+  glide lost its Rows channel (K1, K6, P12 remain). With Tall the rows' break-up below row 48 in the flame columns
+  moves lower, as the old K2 did at the same row height.
+- **Palette: keyed on the mosaic's colour index (rule 3), not the yolk block.** The mosaic is drawn from an 8-entry
+  RGB palette. The yolk block (tone band + warm side of the finished picture) would put green (cool, band 24), mint
+  (cool, 26) and yellow (warm, top) all near each palette's lightest colour, and the purple flames (warm, bands 4-17)
+  on the same ramp as the pink cells: two or three colours, flames merging into the mosaic. It would also have cost
+  +4 latency and an estimated ~180 LC on a 98 %-full program. Instead the stage-9 palette case became **`C_PAL`** (256 x 24, 2
+  EBR): K5 step (4 bits) & fringe & colour index. The address is formed from the stage-7 registers in front of the
+  block RAM, whose own address register replaces `p_idx8` / `p_fr8`; stage 9 is its fabric copy, so **no latency
+  change**.
+  - Colours (`.heirloom_work/rb_cathode/k5pal/palgen.py`, KPAL from the shared snippet): each palette's four colours
+    sorted by luma take the photo's four sorted by luma (pink < green < mint < yellow); orange = mid(pink's,
+    yellow's), lime = mid(yellow's, mint's), violet = 3/4 pink's + 1/4 mint's; the fringe = green's colour at half
+    brightness (a shadow on those cells' leading edge). Steps 0 / 1 (and the unused 10..15) hold the photo's own
+    colours exactly, so Photo and BGR are the old RGB / BGR bit for bit.
+  - **The flames keep their own purple** in every shared step: the tubes' red / blue are generated, not indexed. The
+    keyer still turns the mosaic in the flame gaps into its R-for-B version (magenta / black). BGR is the old patch
+    on the whole picture.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis, both ends excepted).
+  Default index 0 (Photo), so no load-time special case. BGR follows the NEW step in the field it latches.
+- **Osc drift counter: not applicable** (no `s_ot`).
+- **dupin.** The old netlist had 2 LUTs with `s_sp(10)` on two inputs: the tube-phase increments sp/8 + sp/16 and
+  sp/8 + sp/32 add two sign-extended copies (yosys also merges `s_sp(9)` into `s_sp(10)`). Rewritten as two operands
+  that never carry the sign at the same bit (896 s on bits 9..7 of one, 32 s / 48 s on bit 5 / bits 5..4 of the
+  other), bit-exact over the whole range -512 .. 511 (`k5pal/dupcheck.py`). dupin on the new netlist: 0.
+- **Presets** (K5 set explicitly on all five). Pillars: K5 Flames 180 -> **K2 180**. Embers: S7 BGR -> **K5 154**; its
+  K1 700 now also sets the rows (13.9 -> 7.7 lines on Photo), so **S7 Tall** is set: 15.4 lines, the nearer to the old
+  13.9 (in `presets_to_redial.txt`). **Default gets S11 = Video** explicitly: under the Osc default it would otherwise
+  be identical to Generator. Generator and Pillars keep Osc; Embers and Rising follow the new default (Osc).
+- **Latency** 24 -> 24 (unchanged; `processing_delay_clks` 24).
+- **Cost** (standalone synthesis vs v0.6.4): LUT 4,361 -> 4,322, DFF 2,911 -> 2,908, CARRY 1,769 -> 1,751, RAM 2 -> 4;
+  `emulate_transparency` 0. Pack-only HD Analog on the stock core: 7,239 -> 7,178 LC.
+- **Build** (stock flow, router1, 8 configs, all seed 1, iceunpack OK x 8, config binary identical): HD Analog 95.71 /
+  HD HDMI 81.37 / HD Dual 82.41 / HD Standalone 91.66 MHz, SD Analog 93.03 / SD HDMI 91.02 / SD Dual 83.37 /
+  SD Standalone 91.66 MHz; 7,072-7,406 LC (92-96 %), 4 EBR on HD Analog (8 on SD Dual).
+- **HD HDMI line-risk reading** (record only): router1 s1 81.37 MHz | HDMI hs-clk +0.07, data -2.79..-0.81 ns |
+  analog hs-clk +0.92, data -0.70..+1.08 ns (same route as shipped).
+- vmprog: `out/rev_b/ron/heirloom/cathode.vmprog` (574,560 bytes); v0.6.4 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/cathode_v0.6.4.vmprog`.
+
 **v0.6.3 (2026-11-15), K6 camera pass:** K6 is now Camera (gain on the camera, 25 % = the shipped
 strength, default 50 % = 1.53×); Patch moved to S7 as RGB / BGR; Fringe is fixed at Blue. See
 [K6 camera pass](#k6-camera-pass-2026-11-15).

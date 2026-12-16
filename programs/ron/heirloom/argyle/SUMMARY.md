@@ -1,5 +1,50 @@
 # Argyle — Heirloom #8, rebuilt from the photo
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 12-15: rebuild each program with
+the agreed changes; he will adjust settings later). No pairs.txt entry, so the displaced K5 Fringe became a two-way
+switch on the freed S10 (its first setting = the old K5 default, so the default picture is unchanged).
+| Was (v0.6.4) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Neon / Warm | **K5 Palette**: Photo / Warm / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (default Photo, index 0). Photo = the old Neon, Warm = the old S10 Warm (red and blue swapped, the amber lattice), unchanged |
+| K5 Fringe 0..64 px (default 240 = 15 px, unglided, per field) | **S10 Fringe Photo / Torn**: Photo = the old default 240 (15 px, the capture's chroma offset); Torn = the old knob's top 1023 (64 px, a quarter diamond: the colours slide off their rings) |
+| K4 Drift | **K4 Speed** (name only; the bipolar lattice slide, no Ron note makes it hand-played) |
+| K6 Bend | **K6 Camera** (name only; default already 1023; camera luma, or the Osc triangles, bend rings and colours: one camera job, live in Osc) |
+| S11 Source (default Video) | default **Osc** |
+| K1 Bloom, K2 Scatter, K3 Pairs, S7 Saw, S8 Hard, S9 Shape, P12 Cores | unchanged (no Mirror / Invert added) |
+
+- Why Torn rather than 0 px ("clean"): 0 px is only 15 px (~6 % of a diamond) from the photo and barely reads on a
+  flip; the knob's top is the clearly different look and stays live (bend, drift, Pairs and the palette all act on it).
+  Both are values the old knob reached; the offset scales with the virtual coordinates, so SD / 720p match.
+- **The shared steps (2..9)** recolour the finished picture (after the RGB -> YUV clamp, stage 15) in a 4-clock stage
+  before the output box, black off the generated avid. `C_KPAL` comes from the kpal_snippet pasted unchanged into
+  `argyle.py` (post13: the shell scales luma 13/16 afterwards). Step decode as yolk; the Warm / shared-on flags follow
+  the latched step one clock later, in the same field (no one-field flash).
+- **Block RAM.** Build-log RAMs before (v0.6.4): HD Analog 25, SD Dual 29. Planned against an overstated icebox_stat
+  reading (28 / 32), so 2 EBR were freed bit-exactly to make room for C_KPAL (the plain block would also have fit, at
+  27 / 31). After: **HD Analog 25, SD Dual 29** (unchanged, below the 30+ congestion cliff).
+  - GE (512 x 12), GO (256 x 12) and H (256 x 12) share one 1024 x 12 ROM, `C_GOH`: 3 EBR (1024 x 4 mode), was
+    2 + 1 + 1. The G' builder (vblank) and the line engine (H nodes) take turns on its read port. Line 0, which ran at
+    zone clock 700 inside the builder's window, now starts when the builder ends (~zone clock 2450): same inputs,
+    same values; real vblanks are >= 19k clocks.
+  - The A and B per-diamond size tables (64 x 8, 1 EBR each) are one 128 x 8 RAM addressed by the builder's own
+    B & row & column. The pixel path reads only the entry the sign of s selects, taken at stage 6 from s itself; the
+    data arrives a clock later, so one stage (6a2) delays e, s and the colour column to meet it.
+  - Checked by tracing the pipeline, not by simulation. The default picture never reads the size table (all zero at
+    K1 centre / K2 0), so K1 Bloom and K2 Scatter are the controls to look at on hardware.
+- Osc drift counter rule: n/a (argyle's Osc phase `f_ot` is 16 bits, a whole triangle period). dupin: 0 before and after.
+- **Presets**: Amber Quilt's S10 Warm -> K5 = 154 (Warm, same look). No preset set K5 Fringe, K6 or S11, so all open
+  at Fringe Photo, Camera 100 % and the Osc default (none is camera-named, and none becomes identical to another).
+  Nothing for presets_to_redial.
+- **Latency 28 -> 32** in every mode: +1 size-table stage, +4 palette, and the old 1-clock IO-align pad is gone (32 is
+  already a multiple of 4). `C_LAT = 32`, `processing_delay_clks = 32`.
+- Cost (standalone synthesis against HEAD): LUT 3,989 -> 4,021 (+32), CARRY 1,442 -> 1,460 (+18), DFF 3,044 -> 3,229
+  (+185), RAM 25 -> 25; 0 emulated transparency.
+- **Build** (stock flow, router1, 8/8, all seed 1): HD Analog 92.52 / HD HDMI 91.16 / HD Dual 90.61 / HD Standalone
+  82.18 MHz, SD 89.20 / 95.56 / 89.84 / 86.48; 7,128-7,348 LC (SD Dual 95.7 %; v0.6.4 was 6,907-7,144); RAMs 25-29
+  (HD Analog 25, SD Dual 29). HD HDMI line-risk reading (record only): router1 s1 91.16 MHz | HDMI hs-clk -0.01,
+  data -2.82..-1.38 | analog hs-clk +1.88, data -0.06..+1.99 (same as shipped). vmprog
+  `out/rev_b/ron/heirloom/argyle.vmprog`; previous v0.6.4 in `out/rev_b/ron/_archive/heirloom_2026-12-15/`.
+
 **v0.6.0 (2026-10-29, phase 2): K1 Bloom and K2 Scatter size every diamond individually; built, NOT
 flashed.** v0.5.0 (2026-10-21) was the rebuild from `photos/WIN_20230207_23_50_54_Pro.jpg`
 after Ron judged v0.1.0 too abstract. It now redraws the photo itself: a lattice of nested diamonds

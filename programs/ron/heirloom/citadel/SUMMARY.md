@@ -1,5 +1,57 @@
 # Citadel — a hot-pink brick pyramid of diamond rings, a striped wall, rolling scan bars and zigzag clouds with black holes
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+| Was (v0.2.1) | Now (v0.3.0) |
+|---|---|
+| S10 Palette Hot / Cold | **K5 Palette**, 10 steps: Photo (= the old Hot) / Cold (= the old Cold: hot hues turned to violet .. cyan) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Motion (LFO-bank depth, default 358) | **K4 Motion**: same law, range, default and glide. Name kept, not "Speed": it scales the amplitude of the ten fixed-period LFOs (phase = increment x field count; K5 is only the B operand of each `r x K5` product), so it sets how far things move, not how fast, as on steeple / chicane / coronet |
+| K4 Zigzag (knob, default 512) | **S10 Zigzag Photo / Deep**: Photo = the knob's default 512 (the photo's zigzags: 0.37 stripe period deep, a 32-virtual-line zig period); Deep = the knob at 1023, its designed end (1.0 stripe period deep, the zig period 1.41x taller; the Big Bricks preset's value). An instant flip: the value is written straight into the old glide slot `s_g4`. LFO 6 (zigzag run) still moves the zigzags at both settings. Not a pair (pairs.txt has no citadel line) and not a fold (no other control sweeps the zigzag depth), so the BRIEF's two-way switch; Deep rather than Straight (0), which would remove the zigzags altogether |
+| S7 Rings Diamond / Terrace | **S9 Rings** (moved) |
+| S9 Mirror Off / On | **S7 Mirror** (moved) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched every 256 fields) | **9 bits**. Not the brief's `shift_left(.., 7)` form (same source side as coronet): the starts are 2 ot in x (lattice period 1024) and 256 ot in y (period 2^17), so 512 fields are one whole period of both; same drift speed; `s_ot` has no other use |
+
+K1, K2, K3, K6 (Camera, already 100 %), S8 Bars and P12 are unchanged.
+
+- **Block RAM (EBR-tight tier).** The yolk `C_KPAL` block needs 2 EBR. Option 1 (key on the own palette) doesn't fit:
+  `C_CI_PAL` (512 x 32, Hot / Cold halves x 256 indices) has no spare depth, and eight more 256-entry palettes would
+  cost 15 EBR. Option 2 did: the chroma box's 8-sample delay, two 256 x 16 block-RAM rings (`cru` / `crv`, written at
+  rc + 6, read at rc, RAM register + fabric register), is now 7 FF stages + the existing `s_csu8` / `s_csv8`
+  registers per channel: the same 8-clock delay and the same all-zero start, so bit-exact (+140 FF). Those 2 EBR hold
+  `C_KPAL`, so the program's block RAM is unchanged at 24. nextpnr RAM cells before / after: HD Analog 24 / 24,
+  SD Dual 28 / 28. icebox_stat (the BRIEF's measure) before / after: HD Analog 28 / 27, SD Dual 31 / 32 (it counts
+  every BRAM tile with a routed `ram/` pin, so it moves with placement: the eight v0.3.0 configs read 27-32 against
+  24-28 nextpnr RAM cells).
+- **Palette steps 2..9:** yolk's stage unchanged. `C_KPAL` (512 x 16) from the `kpal_snippet` pasted unchanged into
+  `citadel.py`, emitted with `post13 = False` (the palette ROM's luma is already scaled 13/16 and nothing scales it
+  after). Citadel draws from one indexed palette ROM, but its Hot / Cold halves fill it, so the shared steps
+  recolour the finished picture (step & warm (U >= 512) & 1.25 (Y - 64) / 32 tone band). Stages 17..20 (address,
+  table, fabric copy, select; black off the generated avid) between the palette ROM's fabric copy (16) and the
+  output box, which now reads the palette stage (box sums, the FF delay, the luma [1 2 1] chain and the snap-back
+  history `s_bxh`, now taken from `s_gav_sr(18)`). Cold (step 1) addresses the ROM's cold half exactly as S10 did.
+- **K5 decode** as yolk: `s_k5p` = knob x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule is needed. The Cold and
+  shared-step flags follow the step one clock after it latches (still in the vblank zone), so the same field uses
+  the new step.
+- **Presets:** Ziggurat: S7 Terrace -> **S9 1**, S9 Mirror -> **S7 1**, K4 Zigzag 800 -> **S10 Deep** (nearer 1023
+  than 512: deeper and taller zigzags than before, logged in presets_to_redial.txt). Cold Smear: S10 Cold -> **K5 154**
+  (step 1's centre), K5 Motion 600 -> **K4 600**. Big Bricks: K4 Zigzag 1023 -> **S10 Deep** (exact). Photo, Tunnel
+  and Jewel set none of these. No preset set S11, so every preset now loads on Osc (the plain Photo preset follows
+  the default, as on the pilots).
+- **Latency 24 -> 28** in every mode (`C_LAT` 23 -> 27 for the syncs and the generated avid, output gate
+  `s_gav_sr(21)` -> `(25)`, the 1 IO-align stage kept; `processing_delay_clks` 28).
+- **Cost** (standalone synthesis against HEAD): LUT 3,414 -> 3,446 (+32), DFF 2,892 -> 3,196 (+304), CARRY 1,405 ->
+  1,422 (+17), RAM 24 -> 24; `emulate_transparency` 0; dupin 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, 74-97 s each, no fallback): HD Analog 78.50 / HD HDMI 83.75
+  / HD Dual 86.71 / HD Standalone 86.03 MHz; SD Analog 80.21 / SD HDMI 83.13 / SD Dual 88.37 / SD Standalone
+  82.64 MHz (SD Fmin is 27 MHz); 6,596-6,799 LC (86-89 %; HD 6,596-6,684), 24 EBR on HD Analog (28 on SD Dual).
+  iceunpack OK x8; `program_config.bin` identical to a fresh converter run.
+  HD HDMI line-risk reading (record only, builder's seed 1): router1 s1 83.75 MHz | HDMI HSYNC-clk +0.43 ns, data
+  -2.74..-1.25 ns (analog side HSYNC +0.89, data -0.80..+0.14); same placement as the shipped bitstream.
+  vmprog `out/rev_b/ron/heirloom/citadel.vmprog` (622,670 bytes); v0.2.1 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/citadel_v0.2.1.vmprog`.
+
 **v0.2.0 (2026-12-05, camera rework): built, timing-closed, NOT flashed.** The camera now only reshapes the
 drawing (bends the pyramid, rings, wall and blobs, waves the scan bars); no camera value reaches a colour.
 Everything else is v0.1.0 (Heirloom photo set 2, program 8, 2026-12-04), and the picture with a black input is

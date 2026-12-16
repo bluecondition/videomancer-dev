@@ -3,12 +3,14 @@
 # every column) with two purple three-tube flames keyed over it.  See cathode.vhd and SUMMARY.md.
 # v0.6.3 (2026-11-15) K6 camera pass: K6 = Camera (gain on the camera luma, 25 % = the shipped strength);
 # K6's old Patch moved to S7 as RGB / BGR; the old S7 Fringe is fixed at Blue.
+# v0.7.0 (2026-12-15) uniform Heirloom controls: K1 Cells sets the rows too (S7 Shape Photo / Tall); K5 Flames -> K2;
+# S7 Patch -> K5 Palette (Photo / BGR + eight shared palettes on the mosaic); S11 defaults to Osc.
 
 [program]
 processing_delay_clks = 24
 program_id = "com.czartroniks.cathode"
 program_name = "Cathode"
-program_version = "0.6.4"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -30,12 +32,12 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Rows"
+name_label = "Flames"
 control_mode = "linear"
-display_min_value = 17
-display_max_value = 270
-initial_value = 502
-display_float_digits = 0
+initial_value = 351
+display_min_value = 1
+display_max_value = 4
+display_float_digits = 1
 suffix_label = ""
 
 [[parameter]]
@@ -60,13 +62,9 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Flames"
-control_mode = "linear"
-display_min_value = 1
-display_max_value = 4
-initial_value = 351
-display_float_digits = 1
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "BGR", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -80,9 +78,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Patch"
-value_labels = ["RGB", "BGR"]
-initial_value_label = "RGB"
+name_label = "Shape"
+value_labels = ["Photo", "Tall"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -106,7 +104,7 @@ initial_value_label = "Down"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,25 +118,31 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_5 = 0
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Generator"
+rotary_potentiometer_5 = 0
 toggle_switch_11 = 1
 
 [[preset]]
 name = "Pillars"
+rotary_potentiometer_2 = 180
+rotary_potentiometer_5 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 1023
-rotary_potentiometer_5 = 180
 
 [[preset]]
 name = "Embers"
+rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
 linear_potentiometer_12 = 300
-rotary_potentiometer_1 = 700
 
 [[preset]]
 name = "Rising"
-toggle_switch_10 = 1
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1

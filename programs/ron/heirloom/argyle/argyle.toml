@@ -1,13 +1,14 @@
 # Argyle - Heirloom #8, v0.6.0 (2026-10-29): rebuilt from the photo WIN_20230207_23_50_54.
 # Phase 2: K1 Bloom / K2 Scatter size every diamond individually (v0.5's Columns / Rows zoom is gone).
+# v0.7.0 (2026-12-15): uniform Heirloom controls: K4 Speed, K5 Palette (10 steps), K6 Camera, S10 Fringe, S11 Osc.
 # A lattice of nested diamonds: magenta lens-shaped cores, fine pink/white -> lavender -> blue -> cyan/green
 # rings, green and cyan junctions, big/small cores alternating.  See argyle.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 28
+processing_delay_clks = 32
 program_id = "com.czartroniks.argyle"
 program_name = "Argyle"
-program_version = "0.6.4"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,7 +50,7 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Drift"
+name_label = "Speed"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
@@ -59,17 +60,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Fringe"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 64
-initial_value = 240
-display_float_digits = 0
-suffix_label = "px"
+name_label = "Palette"
+value_labels = ["Photo", "Warm", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -97,15 +94,15 @@ initial_value_label = "Lens"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Neon", "Warm"]
-initial_value_label = "Neon"
+name_label = "Fringe"
+value_labels = ["Photo", "Torn"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -136,7 +133,7 @@ rotary_potentiometer_1 = 820
 
 [[preset]]
 name = "Amber Quilt"
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
 toggle_switch_9 = 1
 linear_potentiometer_12 = 700
 

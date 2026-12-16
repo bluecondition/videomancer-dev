@@ -1,12 +1,12 @@
-# Citadel - Heirloom photo set 2, program 8 (v0.2.0) from WIN_20220409_02_13_40.
+# Citadel - Heirloom photo set 2, program 8 (v0.3.0: uniform Heirloom controls) from WIN_20220409_02_13_40.
 # A hot-pink / orange brick pyramid of nested diamond rings, a striped wall, rolling scan bars and zigzag clouds
 # with black holes.  See citadel.vhd, citadel.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.citadel"
 program_name = "Citadel"
-program_version = "0.2.1"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,23 +48,19 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Zigzag"
+name_label = "Motion"
 control_mode = "linear"
+initial_value = 358
 display_min_value = 0
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Motion"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 358
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Cold", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -78,9 +74,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Rings"
-value_labels = ["Diamond", "Terrace"]
-initial_value_label = "Diamond"
+name_label = "Mirror"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -90,21 +86,21 @@ initial_value_label = "Scan"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Mirror"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Rings"
+value_labels = ["Diamond", "Terrace"]
+initial_value_label = "Diamond"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Hot", "Cold"]
-initial_value_label = "Hot"
+name_label = "Zigzag"
+value_labels = ["Photo", "Deep"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -121,29 +117,29 @@ name = "Photo"
 
 [[preset]]
 name = "Tunnel"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_1 = 700
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Jewel"
-linear_potentiometer_12 = 120
 rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 900
+linear_potentiometer_12 = 120
 
 [[preset]]
 name = "Ziggurat"
 toggle_switch_7 = 1
 toggle_switch_9 = 1
-rotary_potentiometer_4 = 800
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Cold Smear"
+rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 154
 toggle_switch_8 = 1
-toggle_switch_10 = 1
-rotary_potentiometer_5 = 600
 
 [[preset]]
 name = "Big Bricks"
-rotary_potentiometer_2 = 1000
 rotary_potentiometer_1 = 300
-rotary_potentiometer_4 = 1023
+rotary_potentiometer_2 = 1000
+toggle_switch_10 = 1
