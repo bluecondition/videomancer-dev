@@ -1,8 +1,9 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Riptide v0.6.0 (phase 2) -- Heirloom #15, rebuilt from WIN_20230309_00_28_35.
+-- Riptide v0.7.0 -- Heirloom #15, rebuilt from WIN_20230309_00_28_35.
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- 2026-12-16 (v0.7.0): uniform Heirloom controls: K5 Palette (10 steps), S9 Gain (Photo / Plateau), K6 Camera
 --
 -- The photo: a band of psychedelic swirl (rows 327..712 of 1080) MIRRORED top/bottom about the
 -- centre line, cut into strips by glitch zones of torn lines, with torn edges, between two blue
@@ -21,19 +22,22 @@
 --     32-entry zone table over the 375-px column period (mean hue, hue spread, mean / spread of
 --     value); where the hue noise passes the zone's threshold the column becomes a crimson bead;
 --   * pixel: hue + Hue knob + drift + etch, value x gain (float), a 256-entry colour ROM
---     (hue -> Y, Cr, Cb) and three radix-4 products.
+--     (hue -> Y, Cr, Cb) and three radix-4 products; K5's shared steps replace that colour by
+--     C_KPAL (slot & warm side of the hue & value band), read in parallel (no extra latency).
 --
 --   K1  Band     band half-height 24 .. 540 lines (193 = the photo); past 193 the field refolds
---   K2  Etch     the picture (Video) or the oscillator (Osc) rotates the hue
+--   K2  Columns  the texture's crimson-beaded column period, 4x .. 1/4 (1.3 .. 20 columns), scaled about
+--                the screen centre; 512 = the photo's 375 px (the ridges stay at the photo's spacing)
 --   K3  Hue      colourizer phase (0 = the photo)
 --   K4  Speed    bipolar: hue drift, strip slides, stripe crawl, column drift; centre still.  Past the
 --                default (|speed| > 128) it also slides the strips apart, each at its own rate (0 .. 376 px)
---   K5  Gain     value gain 0.4 .. 2.5 (dark ink .. posterized plateaus)
---   K6  Columns  the texture's crimson-beaded column period, 4x .. 1/4 (1.3 .. 20 columns), scaled about
---                the screen centre; 512 = the photo's 375 px (the ridges stay at the photo's spacing)
+--   K5  Palette  10 steps: Photo / Prism (strip k of the band turned k / 7 of the way round the colour
+--                wheel) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (the shared ramps)
+--   K6  Camera   the picture (Video) or the oscillator (Osc) rotates the hue (Etch)
 --   S7  Mirror   Fold (the photo) / Repeat (strips stacked, no reflection)
 --   S8  Quad     the band also mirrored left / right
---   S9  Palette  Photo / Prism (strip k of the band turned k / 7 of the way round the colour wheel)
+--   S9  Gain     value gain Photo (1.0, the old K5 default 547) / Plateau (2.25, the old K5 at 1023:
+--                posterized full-value plateaus)
 --   S10 Twin     one band / two bands
 --   S11 Source   Video / Osc
 --   P12 Rip      0 = clean mirrored band .. photo tears (default) .. 100 % strips sliding apart,
@@ -152,6 +156,22 @@ architecture riptide of program_top is
         end case;
     end function;
 
+    -- 3 x of a w-bit signed x, exact in w + 2 bits, with no shared operand bits (v0.7.0).  x + 2 x on a
+    -- sign-extended x puts the sign net on both inputs of the top adder bits, a router1 self-add hang (dupin).
+    -- Here the low w bits and the carry come from the unsigned x + 2 x without its sign bit, and the top bit
+    -- of 3 x is the sign of x (checked exhaustively for every width used).
+    function f_x3(x : signed) return signed is
+        variable xu : unsigned(x'length - 1 downto 0);
+        variable t  : unsigned(x'length downto 0);
+        variable r  : signed(x'length + 1 downto 0);
+    begin
+        xu := unsigned(x);
+        t := resize(xu, x'length + 1) + shift_left(resize(xu(x'length - 2 downto 0), x'length + 1), 1);
+        r(x'length + 1) := xu(x'length - 1);
+        r(x'length downto 0) := signed(t);
+        return r;
+    end function;
+
     -- lerp of two 8-bit values by a 2-bit fraction: lo, (3 lo + hi) / 4, (lo + hi) / 2, (lo + 3 hi) / 4
     function f_lerp4(lo : signed(7 downto 0); hi : signed(7 downto 0); f : unsigned(1 downto 0)) return signed is
         variable s1 : signed(10 downto 0);
@@ -167,7 +187,7 @@ architecture riptide of program_top is
 
     type t_i16 is array (natural range <>) of integer;
     constant C_SPH0 : t_i16(0 to 6) := (0, 17733, 32331, 45893, 55281, 9387, 27119);
-    -- S9 Prism: strip k of the band (and the glitch zone below it) turned k / 7 of the way round the colour wheel
+    -- K5 Prism (step 1): strip k of the band (and the glitch zone below it) turned k / 7 of the way round the colour wheel
     constant C_PRISM : t_i16(0 to 7) := (0, 37, 73, 110, 146, 183, 219, 0);
     -- K6 Columns: the zone phase at the screen centre stays the photo's (ZPX x 960, mod 2^24)
     constant C_ZC : integer := (C_RIP_ZPX * 960) mod 16777216;
@@ -231,6 +251,12 @@ architecture riptide of program_top is
     signal s_gl_d : signed(10 downto 0) := (others => '0');
     signal s_warm : unsigned(3 downto 0) := (others => '0');
     signal s_rep, s_quad, s_prism, s_twin, s_src : std_logic := '0';
+    -- K5 Palette (10 steps, v0.7.0): 0 Photo, 1 Prism (s_prism), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon, s_gsw : std_logic := '0';                     -- shared step on; S9 Gain Plateau
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
     signal s_sp : signed(9 downto 0) := (others => '0');            -- speed, -504 .. 503
     signal s_spm : unsigned(8 downto 0) := (others => '0');         -- |speed|
     signal s_hh : unsigned(17 downto 0) := to_unsigned(49408, 18);  -- band half-height, Q8 lines
@@ -243,9 +269,7 @@ architecture riptide of program_top is
     signal s_slr : unsigned(8 downto 0) := (others => '0');         -- Rip's part of it
     signal s_edge : unsigned(17 downto 0) := (others => '0');       -- torn edge depth, Q8 lines
     signal s_edgen : unsigned(17 downto 0) := (others => '0');      -- 0.7 x edge
-    signal s_k5q : unsigned(9 downto 0) := (others => '0');
-    signal s_gq : unsigned(9 downto 0) := to_unsigned(64, 10);      -- gain Q6
-    signal s_ge : unsigned(2 downto 0) := to_unsigned(3, 3);        -- its leading-one float
+    signal s_ge : unsigned(2 downto 0) := to_unsigned(3, 3);        -- value gain as a leading-one float (S9)
     signal s_gm : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal s_gg : unsigned(17 downto 0) := (others => '0');
     signal s_eh : unsigned(5 downto 0) := (others => '0');          -- etch hue (K6 x1.25 / 32, 0 .. 39; applied >> 1)
@@ -331,7 +355,7 @@ architecture riptide of program_top is
     signal l_band, l_fold : std_logic := '0';
     signal l_cst : signed(21 downto 0) := (others => '0');
     signal l_cstp : unsigned(12 downto 0) := (others => '0');
-    signal n_hoff : unsigned(7 downto 0) := (others => '0');        -- S9 Prism: the line's strip hue offset (256 / turn)
+    signal n_hoff : unsigned(7 downto 0) := (others => '0');        -- K5 Prism: the line's strip hue offset (256 / turn)
     signal l_th : unsigned(11 downto 0) := (others => '0');         -- field hue angle + that offset
     -- band column pipeline
     signal b_run : std_logic := '0';
@@ -430,12 +454,11 @@ architecture riptide of program_top is
     signal s_boxu, s_boxv, s_boxud, s_boxvd : unsigned(11 downto 0) := to_unsigned(1024, 12);
     signal s_bxh : std_logic_vector(7 downto 0) := (others => '0');   -- generated avid of the last 8 box inputs
     signal s_y16, s_y17, s_y18x, s_yf18 : unsigned(9 downto 0) := to_unsigned(64, 10);
-    -- pixel delay ring (v0.6): four clocks through block RAM (read 2 behind + EBR and fabric registers) for
+    -- pixel delay (v0.6 ring, v0.7.0 FF chain): four clocks for
     -- {luma 12 -> 16, column fraction 2 -> 6, band flag 12 -> 16, value 8 -> 12, band flag 8 -> 12}
-    type t_dring is array (0 to 255) of std_logic_vector(31 downto 0);
-    signal ram_dl : t_dring := (others => (others => '0'));
-    attribute no_rw_check of ram_dl : signal is true;
-    signal s_dl_q : std_logic_vector(31 downto 0) := (others => '0');
+    -- (v0.7.0: the 256 x 32 block-RAM ring, read 2 behind its write + the RAM register, became the two FF
+    -- stages s_dl_d1 / d2 + s_dl_q: the same delay and the same all-zero start; its 2 EBR hold C_KPAL)
+    signal s_dl_d1, s_dl_d2, s_dl_q : std_logic_vector(31 downto 0) := (others => '0');
     signal s_u18, s_v18 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y19, s_y20 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u19, s_v19, s_u20, s_v20 : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -501,14 +524,24 @@ begin
         end if;
     end process p_cring;
 
+    -- pixel delay: the word written at clock k comes out of s_dl_q at k + 2, as the ring's RAM register gave it
     p_dring : process(clk)
     begin
         if rising_edge(clk) then
-            s_dl_q <= ram_dl(to_integer(s_cd_wa - 2));
-            ram_dl(to_integer(s_cd_wa)) <= std_logic_vector(s_y12) & std_logic_vector(p_f2) & p_bnd12
-                                           & std_logic_vector(p8_v) & p_bnd(8) & "0000";
+            s_dl_d1 <= std_logic_vector(s_y12) & std_logic_vector(p_f2) & p_bnd12
+                       & std_logic_vector(p8_v) & p_bnd(8) & "0000";
+            s_dl_d2 <= s_dl_d1;
+            s_dl_q  <= s_dl_d2;
         end if;
     end process p_dring;
+
+    -- K5 Palette steps 2..9: the shared table (512 x 16, 2 EBR)
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
 
     ---------------------------------------------------------------------------
     -- Controls, vblank zone, per-field sequencer (one serial multiplier)
@@ -551,21 +584,36 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
-            -- zone clock 1: width, switches, speed
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the zone
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            -- zone clock 1: width, switches, speed, K5 step
             if s_zone = '1' and s_zc = 1 then
                 if s_warm /= 15 then s_warm <= s_warm + 1; end if;
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_rep  <= registers_in(6)(0);
                 s_quad <= registers_in(6)(1);
-                s_prism <= registers_in(6)(2);
+                s_gsw  <= registers_in(6)(2);
                 s_twin <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 v_s := signed(resize(unsigned(registers_in(3)), 11)) - 512;      -- K4 Speed
                 if v_s > -9 and v_s < 9 then v_s := (others => '0');
                 elsif v_s > 0 then v_s := v_s - 8;
                 else v_s := v_s + 8; end if;
                 s_sp <= v_s(9 downto 0);
                 if v_s < 0 then s_spm <= unsigned(resize(-v_s, 9)); else s_spm <= unsigned(v_s(8 downto 0)); end if;
+            end if;
+            -- zone clock 2: the step's flags, from the step latched one clock before (the same field uses it)
+            if s_zone = '1' and s_zc = 2 then
+                if s_pali = 1 then s_prism <= '1'; else s_prism <= '0'; end if;
+                if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
             end if;
             -- zone clocks 4 .. 15: glides, four clocks per channel on one shared datapath (channel = zc(3:2) 1..3);
             -- K2, K3 and K5 are read directly (their laws hide the pot noise)
@@ -649,7 +697,6 @@ begin
                     when 2      => m_a <= to_unsigned(C_RIP_ZPX, 20); m_b <= shift_left(resize('1' & s_g6(7 downto 0), 16), to_integer(s_g6(9 downto 8)));
                     when 3      => m_a <= resize(s_g1, 20);  m_b <= resize(s_g1, 16);
                     when 4      => m_a <= resize(s_gp, 20);  m_b <= resize(s_gp, 16);
-                    when 5      => m_a <= resize(unsigned(registers_in(4)), 20); m_b <= resize(unsigned(registers_in(4)), 16);
                     when 6      => m_a <= resize(s_zpx, 20); m_b <= resize(s_xc3 & "000", 16);
                     when 7      => m_a <= to_unsigned(C_RIP_SHF, 20); m_b <= resize(s_jb4, 16);
                     when 8      => m_a <= to_unsigned(C_RIP_SHC, 20); m_b <= resize(s_jb4(9 downto 1), 16);
@@ -658,7 +705,8 @@ begin
                     when 11     => m_a <= to_unsigned(C_STRP, 20); m_b <= resize(s_ys, 16);
                     when 12     => m_a <= to_unsigned(4369, 20); m_b <= resize(s_xsu, 16);                  -- band column of the first pixel
                     when 13     => m_a <= to_unsigned(337, 20); m_b <= resize(s_xsu(11 downto 4) & "000", 16);   -- stripe phase of the first lattice column
-                    when 14     => m_a <= to_unsigned(134, 20); m_b <= resize(s_k5q, 16);                  -- gain
+                    -- (v0.7.0: slots 5 and 14, K5 Gain's square and scale, are free; they fall through to the slide
+                    -- below and store the same s_slr that slot 15 stores again)
                     when others =>                                                                       -- Rip's strip slide 300 px x (2p - 1)
                         m_a <= to_unsigned(300, 20);
                         if s_gp(9) = '1' then m_b <= resize(s_gp(8 downto 0) & '0', 16); else m_b <= (others => '0'); end if;
@@ -674,7 +722,6 @@ begin
                     when 2      => s_zpx <= v_r(27 downto 10);
                     when 3      => s_hh <= to_unsigned(6144, 18) + resize(v_r(19 downto 3), 18) + resize(v_r(19 downto 10), 18) + resize(v_r(19 downto 11), 18);
                     when 4      => s_p2 <= v_r(19 downto 10);
-                    when 5      => s_k5q <= v_r(19 downto 10);
                     -- zone phase of the first lattice column: zpx (x - 992) + ZPX 960 + drift (columns scale about the centre)
                     when 6      => s_zl <= v_r(23 downto 0) - shift_left(resize(s_zpx, 24), 12) + to_unsigned(C_ZC, 24) + s_zdt;
                     when 7      => s_tyf0 <= to_unsigned(0, 21) - v_r(20 downto 0);
@@ -684,7 +731,6 @@ begin
                     when 11     => s_strpl <= v_r(24 downto 8);
                     when 12     => s_cx0 <= v_r(25 downto 4);
                     when 13     => s_scn <= v_r(15 downto 0);
-                    when 14     => s_gq <= to_unsigned(26, 10) + v_r(19 downto 10);
                     when others => s_slr <= v_r(18 downto 10);
                 end case;
             end if;
@@ -696,7 +742,10 @@ begin
                 -- torn edge depth 64 p2 (Q8 lines), near part 3/4 of it
                 s_edge <= resize(s_p2 & "000000", 18);
                 s_edgen <= resize(s_p2 & "000000", 18) - resize(s_p2 & "0000", 18);
-                s_ge <= f_fe(s_gq); s_gm <= f_fm(s_gq);
+                -- S9 Gain: Photo = the old K5 default 547 (gq 64 = 8 << 3: 1.0), Plateau = the old K5 at 1023
+                -- (gq 159 ~ 9 << 4: 2.25, posterized plateaus)
+                if s_gsw = '1' then s_ge <= to_unsigned(4, 3); s_gm <= to_unsigned(9, 4);
+                else s_ge <= to_unsigned(3, 3); s_gm <= to_unsigned(8, 4); end if;
                 -- K4 Speed also slides the strips apart past its default (|speed| 128 .. 504 -> 0 .. 376 px), plus Rip's slide
                 if s_spm > 128 then
                     s_slide <= resize(s_slr, 10) + resize(s_spm - 128, 10);
@@ -1026,7 +1075,7 @@ begin
                 v_h6h := unsigned(b_ae(7 downto 2)); v_v4h := (unsigned(b_ae(1 downto 0)) & unsigned(b_be));
             end if;
             v_d6 := v_h6h - v_h6l;
-            b4_h <= v_h6l & "00"; b4_dh <= resize(signed(v_d6), 8); b4_dh3 <= resize(signed(v_d6), 8) + shift_left(resize(signed(v_d6), 8), 1);
+            b4_h <= v_h6l & "00"; b4_dh <= resize(signed(v_d6), 8); b4_dh3 <= f_x3(signed(v_d6));   -- 3 dh (f_x3: no router1 self-add)
             b4_v <= "0000" & v_v4l;
             v_dv := signed('0' & v_v4h) - signed('0' & v_v4l);
             b4_dv <= resize(v_dv, 7); b4_dv3 <= shift_left(resize(v_dv, 7), 2) - resize(v_dv, 7);   -- 3 dv as 4 dv - dv (dv + 2 dv shares its sign bits: a router1 self-add)
@@ -1142,8 +1191,8 @@ begin
             end case;
             t2_qr <= t1_q;
             t2_p <= resize(t1_p, 10); t2_q <= v_hn; t2_st <= t1_st;
-            t2_p3 <= resize(t1_p, 10) + shift_left(resize(t1_p, 10), 1);
-            t2_q3 <= v_hn + shift_left(v_hn, 1);
+            t2_p3 <= resize(f_x3(t1_p), 10);   -- 3 x by f_x3 here and below (v0.7.0: router1 self-add, bit-exact)
+            t2_q3 <= f_x3(v_hn(7 downto 0));   -- |h| <= 128 fits 8 bits (its top bits are sign copies: one net)
             -- T3: two digits of each 6-bit coefficient; stripe terms
             t3_ahl <= resize(f_dig(t2_q, t2_q3, unsigned(t2_zt(22 downto 21))), 14) + shift_left(resize(f_dig(t2_q, t2_q3, unsigned(t2_zt(24 downto 23))), 14), 2);
             -- red bead: the hue noise q above the zone's threshold 2 T + 1 (T signed 6-bit, row bits 20:15)
@@ -1262,17 +1311,17 @@ begin
             p7_h <= v_hl; p7_dh <= signed(v_d8);
             p7_v <= v_vl; p7_dv <= signed('0' & v_vh) - signed('0' & v_vl);
             -- 8: H12 = 16 H + dH f (wraps), V12 = 16 V + dV f
-            v_x3 := resize(p7_dh, 11) + shift_left(resize(p7_dh, 11), 1);
+            v_x3 := resize(f_x3(p7_dh), 11);   -- f_x3: see T2
             v_m := resize(f_dig(resize(p7_dh, 11), v_x3, p_f7(1 downto 0)), 14) + shift_left(resize(f_dig(resize(p7_dh, 11), v_x3, p_f7(3 downto 2)), 14), 2);
             p8_h <= (p7_h & "0000") + unsigned(v_m(11 downto 0));
-            v_x3 := resize(p7_dv, 11) + shift_left(resize(p7_dv, 11), 1);
+            v_x3 := f_x3(p7_dv);
             v_m := resize(f_dig(resize(p7_dv, 11), v_x3, p_f7(1 downto 0)), 14) + shift_left(resize(f_dig(resize(p7_dv, 11), v_x3, p_f7(3 downto 2)), 14), 2);
             v_m := shift_left(resize(signed('0' & p7_v), 14), 4) + v_m;
             if v_m < 0 then p8_v <= (others => '0'); else p8_v <= unsigned(v_m(11 downto 0)); end if;
             s_lu1 <= signed(unsigned(s_lu_q) xor x"80");
             -- 9: hue + field angle; etch products l8 eh (6 bits), l8 eg (5 bits)
             p9_a <= p8_h + l_th;
-            v_e3 := resize(s_lu1, 10) + shift_left(resize(s_lu1, 10), 1);
+            v_e3 := f_x3(s_lu1);
             p9_he <= resize(f_dig(resize(s_lu1, 10), v_e3, s_eh(1 downto 0)), 14) + shift_left(resize(f_dig(resize(s_lu1, 10), v_e3, s_eh(3 downto 2)), 14), 2)
                    + shift_left(resize(f_dig(resize(s_lu1, 10), v_e3, s_eh(5 downto 4)), 14), 4);
             -- 10: hue + etch; gain = base + etch
@@ -1291,9 +1340,13 @@ begin
             if v_vg(22 downto 10) > v_vm then p14_v <= v_vm; else p14_v <= v_vg(17 downto 10); end if;
             p14_y <= signed('0' & p13_cl(23 downto 16)); p14_u <= resize(signed(p13_cl(15 downto 8)), 9); p14_w <= resize(signed(p13_cl(7 downto 0)), 9);
             p14_y3 <= resize(signed('0' & p13_cl(23 downto 16)), 11) + shift_left(resize(signed('0' & p13_cl(23 downto 16)), 11), 1);
-            p14_u3 <= resize(signed(p13_cl(15 downto 8)), 11) + shift_left(resize(signed(p13_cl(15 downto 8)), 11), 1);
-            p14_w3 <= resize(signed(p13_cl(7 downto 0)), 11) + shift_left(resize(signed(p13_cl(7 downto 0)), 11), 1);
+            p14_u3 <= resize(f_x3(signed(p13_cl(15 downto 8))), 11);
+            p14_w3 <= resize(f_x3(signed(p13_cl(7 downto 0))), 11);
             -- 15: partial products by the value digits
+            -- K5 shared steps: table address = slot (step mod 8) & warm side of the hue (Cr >= 0) & value band V' / 8
+            -- (16: table read in p_kprom; 17: fabric copy; 18: it replaces the colouriser's Y / U / V)
+            kp_a <= s_pali(2 downto 0) & (not p14_u(8)) & p14_v(7 downto 3);
+            kp_f <= kp_q;
             p15_yl <= resize(f_dig(resize(p14_y, 11), p14_y3, p14_v(1 downto 0)), 15) + shift_left(resize(f_dig(resize(p14_y, 11), p14_y3, p14_v(3 downto 2)), 15), 2);
             p15_yh <= resize(f_dig(resize(p14_y, 11), p14_y3, p14_v(5 downto 4)), 15) + shift_left(resize(f_dig(resize(p14_y, 11), p14_y3, p14_v(7 downto 6)), 15), 2);
             p15_ul <= resize(f_dig(resize(p14_u, 11), p14_u3, p14_v(1 downto 0)), 15) + shift_left(resize(f_dig(resize(p14_u, 11), p14_u3, p14_v(3 downto 2)), 15), 2);
@@ -1314,8 +1367,14 @@ begin
             if v_yy < 4 then p17_v <= to_unsigned(4, 10); elsif v_yy > 1019 then p17_v <= to_unsigned(1019, 10); else p17_v <= unsigned(v_yy(9 downto 0)); end if;
             -- 18: to the conditioning (v0.6: the two pads before it are gone, latency 26)
             -- (chroma neutral off the generated avid, so the 8-sums below resync in every blanking interval)
-            s_y12 <= p17_y;
-            if s_gav_sr(16) = '1' then
+            if s_kpon = '1' then
+                s_y12 <= unsigned(kp_f(15 downto 10)) & "0000";
+            else
+                s_y12 <= p17_y;
+            end if;
+            if s_gav_sr(16) = '1' and s_kpon = '1' then
+                s_u12 <= unsigned(kp_f(9 downto 5)) & "00000"; s_v12 <= unsigned(kp_f(4 downto 0)) & "00000";
+            elsif s_gav_sr(16) = '1' then
                 s_u12 <= p17_u; s_v12 <= p17_v;
             else
                 s_u12 <= to_unsigned(512, 10); s_v12 <= to_unsigned(512, 10);

@@ -1,5 +1,78 @@
 # Gothic — nested gothic arches of blue leaves and wavy red lines over rolling green stripes
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+Ron's HW-dialled defaults (v0.1.4, with the v0.1.5 K5 remap) still load the same picture.
+| Was (v0.1.5) | Now (v0.2.0) |
+|---|---|
+| S7 Stripes Green / Cyan (default Cyan, Ron's) | **K5 Palette**, 10 steps: **Photo** (= Cyan stripes, default) / **Green** (the still's green stripes) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Waves (glided knob, default 2: red line spacing 13 px at 0, 36 px at 512, 100 px at 1023) | **S7 Waves Fine / Broad**: Fine = the knob's 2 (13 px fine lines, Ron's look; default), Broad = the knob's 1023 (100 px broad looping swirls). Instant: read once per field, no glide |
+| K6 Etch | **K6 Camera** (renamed only; default already 1023; its one job is the camera / Osc bend) |
+| S11 Source, default Video | **S11 default Osc** |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (`s_ot` has no other use) |
+
+K1 Arches, K2 Curve, K3 Ribbons, K4 Speed (already Speed), S8 Swap, S9 Tear, S10 Flip and P12 Vault are unchanged.
+No Mirror or Invert was added (no free slot). The glide set lost its K5 channel and now has five (K1, K2, K3, K6,
+P12), with the same 1/8 ease. Line 770 (`35 - signed(...)`, the ground stripes) is still reversed on purpose, and
+no new `N - signed` form was added.
+
+- **Displaced control.** There is no `pairs.txt` line, so K5 Waves became a two-way switch on S7 (freed by
+  Stripes).
+  - Fine = the TOML default 2: z = 384 - floor(3 k / 4) = 383, the value Ron's captured 1023 ran at on the
+    reversed v0.1.4 hardware.
+  - Broad = the knob's top end, 1023: z = -383, 100 px broad looping swirls. It is the knob's designed other
+    extreme and the biggest look-flip. The still's 36 px (512) would be a milder copy of the same straight-ish
+    lines.
+  - Nothing is frozen or cut.
+- **Palette steps 2..9 are keyed on the colouriser's zone and level (rule 3), not the yolk block.**
+  - Why:
+    - No stage is added, so latency stays 20. The yolk block costs 4 clocks and ~150 LC on a 94 %-LC design.
+    - Under the yolk tone recolour, the blue leaves (tone band ~6), dark-green flanks (~7) and red waves (~9)
+      would all fall in the bottom third of each ramp. The ribbon bodies would come out as dim tints of the
+      darkest colour.
+  - `C_KPAL` comes from the shared snippet, pasted unchanged into `gothic.py` (post13 = True). The generated table
+    is identical to yolk's. It is read in parallel with `C_GT_PAL`: address at stage 13, block-RAM read at 14,
+    fabric copy at 15, chosen in the compose at 16.
+  - Address = slot (step mod 8) & warm & band.
+    - Warm = the red waves: the only Photo zone with U >= 512. It follows Swap and Tear, because it keys on the
+      final red / blue choice.
+    - Band: red waves and blue leaves level / 4 (darkest colour to A / B); dark-green flanks level / 8; the
+      stripes and the cyan edge line level / 2 (darkest to lightest).
+  - The black ground (level 0) takes the darkest colour, so all four colours of every palette show. Palettes
+    whose A and B are close (Ember, Gold) show red and blue in near-identical colours.
+  - The off-avid black and the box snap-back are unchanged (palette black).
+  - The shared steps draw over the Photo picture (cyan stripes). Step 1 only turns the cyan core off; the
+    Green / Cyan stripe logic is unchanged and only its control moved.
+- **K5 decode** works as in yolk: `s_k5p` = K5 x 10, and a new step is taken an eighth of a step inside it, with
+  both ends excepted.
+  - The step flags (cyan, shared-on) follow the new step in the same field.
+  - The default is index 0 (Photo), so there is no load-time special case.
+- **Presets.** K5 is now set explicitly on all eight.
+  - None set S7 = Green, so all get K5 = 0. Sway's S7 = 1 (Cyan) became K5 = 0; its S7 key went, so it opens on
+    Waves Fine as before.
+  - No preset set K5 Waves, so no look was lost (nothing for `presets_to_redial.txt`).
+  - Lattice keeps K6 600 and S11 = 1 (Osc).
+  - The other seven now load on Osc. Photo follows the default (rule 3): it is not identical to Lattice, which
+    has K6 600.
+- **Latency** 20 -> 20 (`processing_delay_clks` 20, unchanged).
+- **Router1 self-add check** (rule 6): dupin on the new netlist finds 0 duplicate-input cells.
+- **Cost** (standalone synthesis, v0.1.5 HEAD -> v0.2.0):
+  - LUT 4,302 -> 4,318 (+16); DFF 2,787 -> 2,807 (+20); CARRY 1,880 -> 1,872 (-8).
+  - RAM 23 -> 25 (`C_KPAL`). `emulate_transparency` stays 0.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh gothic`):
+  - Fmax, HD: Analog 87.97 / HDMI 89.57 / Dual 83.78 / Standalone 83.64 MHz.
+  - Fmax, SD: Analog 86.62 / HDMI 82.39 / Dual 77.81 / Standalone 86.42 MHz.
+  - Every config routed in 69-79 s, so on the first attempt with no fallback seed.
+  - 6,891-7,132 / 7,680 LC (90-93 %; HD 6,891-7,032). The stock core packs well below v0.1.5's 7,205-7,226.
+  - RAMs: 25/32 on HD Analog, 29/32 on SD Dual (26 SD Analog / HD Dual, 28 SD HDMI / SD Standalone).
+  - iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+- **Skew seeds gone.** The v0.1.5 vmprog carried hand-installed HD HDMI router1 s13 and HD Analog router1 s12
+  bitstreams (see v0.1.5 below). v0.2.0 ships the builder's seeds, per the rollout BRIEF.
+- **HD HDMI line-risk reading** (record only): router1 s1 89.57 MHz | HDMI hs-clk +0.02, data -2.73..-1.03 |
+  analog hs-clk +1.38, data -1.06..+0.53 | same as shipped.
+- Output: `out/rev_b/ron/heirloom/gothic.vmprog`. v0.1.5 is archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/gothic_v0.1.5.vmprog`. Not simulated, not flashed.
+
 **v0.1.1 built 2026-11-10, NOT flashed.** v0.1.0 was built the same day.
 v0.1.1: the camera luma is smoothed before it bends the field (8 px box plus a vertical IIR), the default camera bend
 is lowered (Etch 120), and the Osc has its own x32 multiplier. This fixes the hairy per-line jaggies on cyan lines and

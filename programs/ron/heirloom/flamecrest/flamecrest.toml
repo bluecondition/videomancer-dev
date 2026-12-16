@@ -3,12 +3,14 @@
 # A mirrored crest of flames hanging from the top on black: pink arch tops, cyan / green side tongues, a yellow / red
 # fan into a central X, black diamond notches with islands, hard red strokes, a wavy pink strip and left-edge bars.
 # See flamecrest.vhd, flamecrest.py and SUMMARY.md.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K5 Palette 10 steps with Frost as step 1, S9 Strokes Light / Heavy,
+# S7 Twin / S8 Rise swapped, K6 Camera, S11 Osc).
 
 [program]
-processing_delay_clks = 28
+processing_delay_clks = 32
 program_id = "com.czartroniks.flamecrest"
 program_name = "Flamecrest"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,41 +62,37 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Strokes"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 445
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Frost", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Frost"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 995
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Rise"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
-
-[[parameter]]
-parameter_id = "toggle_switch_8"
 name_label = "Twin"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
 [[parameter]]
-parameter_id = "toggle_switch_9"
-name_label = "Frost"
+parameter_id = "toggle_switch_8"
+name_label = "Rise"
 value_labels = ["Off", "On"]
-initial_value_label = "On"
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Strokes"
+value_labels = ["Light", "Heavy"]
+initial_value_label = "Light"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -106,7 +104,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,40 +118,53 @@ suffix_label = "%"
 
 [[preset]]
 name = "Still"
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Ablaze"
+rotary_potentiometer_5 = 154
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Dying Crest"
-linear_potentiometer_12 = 80
 rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 154
+linear_potentiometer_12 = 80
 
 [[preset]]
 name = "Bonfire"
-toggle_switch_7 = 1
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Twin Crest"
-toggle_switch_8 = 1
 rotary_potentiometer_2 = 700
+rotary_potentiometer_5 = 154
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Frost"
-toggle_switch_9 = 1
 rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Embers"
+rotary_potentiometer_5 = 154
+toggle_switch_9 = 1
 toggle_switch_10 = 1
 linear_potentiometer_12 = 300
-rotary_potentiometer_5 = 800
 
 [[preset]]
 name = "Lattice"
 rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 300
+rotary_potentiometer_5 = 154
 linear_potentiometer_12 = 800
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): v0.2.0 on seed 1 routed seven configs,
+# but SD Standalone hung on seeds 1, 2 and 3 (the core's own sync_out_gen self-add; the program has none).
+# Seed 4 routes all 8 on the first try (HD 90.4-97.2 MHz in a probe).
+seed = 4

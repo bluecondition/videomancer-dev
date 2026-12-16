@@ -1,5 +1,58 @@
 # Riptide — a torn, mirrored swirl band, Heirloom #15
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S9 Palette Photo / Prism | **K5 Palette**, 10 steps: Photo / Prism (= the old S9 Prism: strip k of the band turned k / 7 round the wheel; v0.5's "Opposite" hue + 180° is long gone) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Gain (value gain 0.41-2.48x, square law, default 547 = 1.0x) | **S9 Gain Photo / Plateau**: Photo = the old default 547 (1.0x, bit-exact); Plateau = the knob at 1023 (its float 9 << 4 = 2.25x): ~79 % of the band's knots and most of the texture clip to full value, the "posterized plateaus" end. Not a pair (pairs.txt has no riptide line), so the BRIEF's two-way switch. Plateau rather than dark ink (0.41x): the bolder flip, colours stay saturated, where 0.41x sinks the texture into its grey floor |
+| K6 Etch | **K6 Camera** (label; default already 1023) |
+| S11 Source default Video | **S11 default Osc** |
+
+K1 Band, K2 Columns, K3 Hue, K4 Speed, S7 Mirror, S8 Quad, S10 Twin and P12 Rip are unchanged. No Invert: no free slot.
+
+- **Block RAM (EBR-tight tier).** 28 EBR on HD Analog, 32/32 in SD Dual, so the yolk block (+2 EBR, +4 clocks, ~150
+  FF) could not go in as is. Option 1 (spare ROM depth) doesn't exist: the colour ROM `C_RIP_COL` (256 x 24) fills its
+  2 EBR and the knot ROMs fill theirs. Option 2 did: the v0.6 pixel delay ring (256 x 32 block RAM, read 2 behind the
+  chroma ring's write pointer, carrying luma, column fraction, band flags and value 4 clocks) is now two FF stages +
+  the existing `s_dl_q` register: the same delay and the same all-zero start, so bit-exact. Its 2 EBR hold `C_KPAL`.
+  nextpnr RAM cells before / after: HD Analog 28 / 28, SD Dual 32 / 32.
+- **Shared steps keyed on the colouriser** (BRIEF rule 3), not on the finished picture. Riptide draws every pixel as
+  hue x value through its colour ROM, so `C_KPAL` (512 x 16 from the `kpal_snippet` pasted unchanged into
+  `riptide.py`, `post13 = True`: the output's 13/16 luma comes after) is addressed by step slot & the hue's warm side
+  (the colour ROM's Cr >= 0: magenta / red / yellow take the warm ramp, green / cyan / blue the cool one) & value
+  band V' / 8 (the gained value, so S9 Gain still works on the shared steps). It is read in parallel with the value
+  products (address 15, table 16, fabric copy 17) and replaces the colouriser's Y / U / V at stage 18: **no latency
+  change, no pass-through pipeline**. Keying on value rather than luma keeps the blue fingerprint (luma ~0.1 of
+  white) off the ground colour. K3 Hue, K4's hue drift and K6 Camera's etch move areas between the warm and cool
+  ramps; the chroma gate and the box's snap-back are unchanged.
+- **K5 decode** as yolk: `s_k5p` = knob x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth
+  of a step inside it, both ends excepted. The Prism and shared-step flags follow the step one clock after it latches
+  (zone clock 2), so the same field uses it. Default index 0 (Photo): no load-time rule needed.
+- **Gain**: the serial multiplier's slots 5 and 14 (K5 squared, x 134) are free; S9 loads the float (exponent 3 /
+  mantissa 8, or 4 / 9) directly.
+- **Rule 6 (router1 self-adds)**: dupin found 8 LUTs with a duplicated input, all `x + 2 x` on a sign-extended x
+  (`b4_dh3`, `t2_p3`, `t2_q3`, the two 3x terms at pixel stage 8, the etch 3x at 9, `p14_u3`, `p14_w3`), present in
+  v0.6.3 too (its SD HDMI config took 424 s, a 300-s kill). Rewritten as `f_x3`: the unsigned x + 2x without the sign
+  bit gives the low bits and carry, and the sign is the top bit; exact over every operand (checked exhaustively;
+  `t2_q3` takes the 8-bit h, |h| <= 128, checked over all q, p and selects). dupin 8 -> 0.
+- **Rule 4**: not applicable. `s_ot` is a 10-bit triangle phase that wraps on one whole period, so it never lurched.
+- **Presets:** Prism Slide: S9 Prism -> **K5 154** (step 1's centre; same look). Pinstripes: K5 Gain 680 (1.33x) ->
+  **S9 Photo** (nearer 1.0x than 2.25x; its values a quarter darker, logged in presets_to_redial.txt). The rest set
+  neither. No preset sets S11, so every preset now loads on Osc; none becomes identical to another.
+- **Latency** 28 -> 28 (unchanged; `processing_delay_clks` 28).
+- **Cost** (standalone synthesis against HEAD): LUT 4,568 -> 4,448 (-120), DFF 2,793 -> 2,884 (+91), CARRY 1,560 ->
+  1,537 (-23), RAM 28 -> 28; `emulate_transparency` 0; dupin 0.
+- **Build** (stock flow, router1, 8 configs, all on the first attempt, 88-108 s each, no fallback): HD Analog 95.10 /
+  HD HDMI 77.01 / HD Dual 82.69 / HD Standalone 84.10 MHz; SD Analog 85.79 / SD HDMI 94.00 / SD Dual 85.21 / SD
+  Standalone 93.10 MHz; 7,207-7,403 LC (94-96 %; v0.6.3 7,211-7,407), 28 EBR on HD Analog (32 on SD Dual). HD HDMI
+  has the thinnest margin (+2.8 MHz; v0.6.3 had 86.92). iceunpack OK x8; `program_config.bin` identical to a fresh
+  converter run.
+  HD HDMI line-risk reading (record only, builder's seed 1): router1 s1 77.01 MHz | HDMI HSYNC-clk +0.03 ns, data
+  -2.08..-1.29 ns (analog side HSYNC -1.33, data -1.59..+0.38); same placement as the shipped bitstream.
+  vmprog `out/rev_b/ron/heirloom/riptide.vmprog` (715,650 bytes); v0.6.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/riptide_v0.6.3.vmprog`. Not simulated, not flashed.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/riptide.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (`Riptide Diag`,

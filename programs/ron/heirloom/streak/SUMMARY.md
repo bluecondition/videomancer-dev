@@ -1,5 +1,58 @@
 # Streak — smeared colour streaks over a frozen mosaic (Heirloom #7)
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Built 2026-12-16 (EBR-tight tier). No
+per-program review: the BRIEF's bulk-run rules decided each call.
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S8 Red Bands / Plaid (Plaid adds one red-sequence step per 256 px across x) | **K5 Palette**, 10 steps: Photo (= Bands) / Plaid / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Edge (diagonal wipe position, glided, default 267) | **S8 Edge Corner / Half** (default Corner): the old law at 267 / 420, an instant flip latched per field |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Bands, K2 Taper, K3 Blocks, K4 Speed, K6 Camera (default already 1023), S7 Mosaic, S9 Flip, S10 Smear and P12
+Streak are unchanged. No Mirror or Invert was added. The Controls table further down predates this pass. Rule 4 does
+not apply (there is no `s_ot` drift counter).
+- **Plaid is a colour step.** It changes only the red channel (the red sequence also steps across x in 256-px
+  columns: a red tartan over the same bands, mosaic and diagonal); no geometry moves. So it became step 1 and S8 was
+  freed for Edge.
+- **Displaced control.** No `pairs.txt` line, so K5 Edge became a two-way switch on S8. **Corner** = the old default
+  267 (wipe corner cx 810, cy 579: mosaic in the lower left, ~30 % of the frame), so the default picture doesn't
+  change. **Half** = the old knob at 420 (cx 1124, cy 391: the diagonal crosses the frame from (1124, 391) to the right
+  edge at y ~846, mosaic ~55 %); the ridge, edge stripes, blue / green ramps and red corner move with it, and P12's
+  tear still shreds it. Chosen over the knob's bottom (a 3 % corner: K3 Blocks would have almost nothing to show) and
+  top (the whole frame frozen); 420 is Thick Floor's own value. Implementation: f_cx / f_cy load per field straight
+  from the switch (the old law's exact values at 267 / 420), so the K5 glide channel and serial-multiplier slots 10
+  and 11 are idle.
+- **Palette: the yolk C_KPAL block** after stage 35 (the finished picture), 4 clocks (36..39), black off the generated
+  avid; address = step & warm (U >= 512) & 1.25 (Y - 64) / 32. Streak has no build hook, so the table is pasted into
+  `streak.vhd` as `kpal_vhdl(post13 = True)` generates it (the output box scales luma 13/16 after it). The chroma ring
+  and the output box read the palette's output. Plaid (`f_plaid`) and the shared-step flag follow the NEW step in the
+  field it latches. K5's default is index 0 (Photo), so no load-time index decode is needed.
+- **Presets:** every preset sets K5 (Red Plaid 154 = Plaid, the rest 0; Red Plaid's S8 is now Corner, as its old
+  Edge was the default). Edge: Calm Bands 150 -> **Corner** (its mosaic doubles, ~15 -> ~30 %), Thick Floor 420 ->
+  **Half** (exact), Sky Mosaic 470 -> **Half** (with S7 Above its top mosaic grows ~37 -> ~45 %); logged in
+  presets_to_redial.txt. Photo gets S11 = Video (rule 3: it would otherwise equal Photo Osc); the others follow the
+  Osc default.
+- **router1 duplicate-input shapes** (dupin: 7 LUTs, the kelp shape, all in v0.6.3 too): sign-extended `3 c_dv`
+  (red camera term), `5 v` (band jitter), `x 3` / `x 1.5` (blob gain, p9_inb), `9 x / 32` and `x/8 + x/64` (Osc
+  terms, p14), `d + d/4` and `d/8 + d/32` (key-path gain, p20). Rewritten bit-exactly on offset-binary operands (sign
+  bit inverted = x + 2^(w-1)) less the offset's share; exhaustive GHDL check of old vs new
+  (`.heirloom_work/uniformity/rollout/streak_work/selfadd/tb.vhd`: 8,192 / 65,536 / 131,072 / 8,192 / 4,096 cases, 0
+  differ). Now 0 LUT / 0 `CARRY I0==I1`.
+- **Latency 44 -> 48** in every mode: C_LAT 42 -> 46 (avid shift register; the sync ring reads 43 back) plus the
+  2-stage IO pad; `processing_delay_clks = 48`.
+- **Cost** (standalone synthesis, v0.6.3 -> v0.7.0): LUT 4,633 -> 4,604, CARRY 1,848 -> 1,807, DFF 2,742 -> 2,818,
+  RAM 23 -> 25; `emulate_transparency` 0 -> 0. The idle Edge products paid for the palette's logic; the rewrites
+  cost ~100 LUT of it back.
+- **Build** (stock flow, router1, 8 configs, all seed 1): HD Analog 83.67 / HD HDMI 89.79 / HD Dual 84.24 / HD
+  Standalone 82.65 MHz, SD Analog 90.85 / SD HDMI 82.99 / SD Dual 83.33 / SD Standalone 79.88; 7,299-7,536 LC
+  (95.0-98.1 %; v0.6.3 7,239-7,445); RAMs (nextpnr) HD Analog 25, SD Dual 29 (v0.6.3: 23 / 27). iceunpack OK x8,
+  config binary identical to a fresh converter run. HD HDMI line-risk record (router1 seed 1, same as shipped):
+  89.8 MHz | HDMI hs-clk -0.98, data -2.96..-1.16 | analog hs-clk +0.44, data -0.99..+0.38 ns. Vmprog:
+  `out/rev_b/ron/heirloom/streak.vmprog`; v0.6.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/streak_v0.6.3.vmprog`.
+- **Watch on hardware:** the Edge flip (Corner / Half) and the shared palette steps over the streaks and mosaic; at
+  98 % LC (SD Dual) there is no room left for additions.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/streak.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.2 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`. Ron's hardware-captured defaults from the heirloom v0.5.2 (2026-11-18) are carried over, converted to the diag's knob curves: Taper 900→962, Blocks 738→723 (Bands 250, Speed 342, Edge 267, Flip Right, Streak 536 unchanged; Streak 536 is past 43 %, so the bands tear gently). The captured S7 Mosaic Lines has no diag equivalent (the Lines option was dropped), so S7 stays at Below.
 
 **v0.6.0 (2026-11-09, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

@@ -3,6 +3,11 @@
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
 --
+-- v0.2.0 (2026-12-16): uniform Heirloom controls.  K5 Palette (10 steps): 0 Photo (cyan-cored stripes, Ron's
+-- default), 1 Green (the still's green stripes; the old S7 Stripes), 2..9 the shared C_KPAL steps keyed on the
+-- colouriser's own zone and level (no added stage, latency 20 unchanged).  The old K5 Waves knob is S7 Waves
+-- Fine / Broad (the knob's 2 and 1023, instant).  K6 Etch is labelled Camera.  The Osc drift counter s_ot is 11 bits.
+--
 -- Gothic v0.1.1 -- Heirloom (video clips), from clip WIN_20230817_00_06_49 at 0.5 s.
 --
 -- v0.1.1: the camera luma is smoothed before it bends the field (pair sums at half horizontal resolution,
@@ -29,9 +34,9 @@
 --   K2  Curve     vertical sine frequency at a fixed zero crossing: straight chevrons .. gothic .. wavy sway
 --   K3  Ribbons   colouriser density: nested ribbons per arch (x0.33 .. x3)
 --   K4  Speed     bipolar: arches sink, stripes roll, red patches rise (700 = the clip)
---   K5  Waves     red line spacing (x0.35 .. x2.8: fine straight lines .. broad looping swirls)
---   K6  Etch      how far the camera (or the Osc) bends the arch field
---   S7  Stripes   Green / Cyan (white-cored stripes, as later in the clip)
+--   K5  Palette   10 steps: Photo (cyan-cored stripes) / Green (the still's stripes) / 8 shared palettes
+--   K6  Camera    how far the camera (or the Osc) bends the arch field
+--   S7  Waves     red line spacing: Fine (13 px, Ron's default) / Broad (100 px looping swirls)
 --   S8  Swap      red waves <-> blue leaves
 --   S9  Tear      rolling V-hold slips: alternate 512-line bands (moving with Speed) where the arches
 --                 jump 0.37 of a ribbon cycle, the ground goes black and red / blue swap
@@ -170,7 +175,7 @@ architecture gothic of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: x 128 and x 96 wrap on whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -192,7 +197,6 @@ architecture gothic of program_top is
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(120 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(400 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
@@ -201,7 +205,14 @@ architecture gothic of program_top is
     signal s_k4 : unsigned(9 downto 0) := to_unsigned(700, 10);
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
-    signal s_cyan, s_swap, s_tear, s_flip, s_src : std_logic := '0';
+    signal s_cyan, s_swap, s_tear, s_flip, s_src, s_wav : std_logic := '0';
+    -- K5 Palette (v0.2.0, 10 steps): 0 Photo (cyan stripes), 1 Green (s_cyan off), 2..9 the shared steps (s_kpon)
+    -- through C_KPAL, addressed by the colouriser's own zone and level (stage 13)
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a   : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
 
     -- per-field sequencer scratch
     signal z_e    : signed(11 downto 0) := (others => '0');
@@ -384,6 +395,7 @@ begin
             r_fr_q  <= C_GT_FR(to_integer(r_fr_a));
             r_pro_q <= C_GT_PRO(to_integer(r_pro_a));
             r_pal_q <= C_GT_PAL(to_integer(r_pal_a));
+            kp_q    <= C_KPAL(to_integer(kp_a));
         end if;
     end process p_rom;
 
@@ -409,6 +421,7 @@ begin
         variable v_ls : unsigned(23 downto 0);
         variable v_d  : unsigned(15 downto 0);
         variable v_bd : unsigned(17 downto 0);
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -450,9 +463,23 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_cyan <= registers_in(6)(0);
+                s_wav  <= registers_in(6)(0);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The flags follow the new step in the same field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_cyan <= '0'; else s_cyan <= '1'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_swap <= registers_in(6)(1);
                 s_tear <= registers_in(6)(2);
                 s_flip <= registers_in(6)(3);
@@ -475,7 +502,7 @@ begin
                 when others     => s_oys <= to_unsigned(121, 10);
             end case;
 
-            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel
+            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel (K1, K2, K3, K6, P12)
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -485,8 +512,7 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -505,12 +531,11 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -633,9 +658,8 @@ begin
                         z_e2 <= signed(resize(v_u, 12)) - 770;
                     when 33 =>
                         z_e2n <= -z_e2;
-                        v_u := resize(s_g5(12 downto 3), 20);
-                        v_u := shift_right(v_u + shift_left(v_u, 1), 2);                                -- 3/4 k5
-                        z_e5n <= to_signed(384, 12) - signed(resize(v_u, 12));
+                        -- S7 Waves: the old K5 knob's 384 - 3/4 k at k = 2 (Fine, 13 px) or 1023 (Broad, 100 px)
+                        if s_wav = '1' then z_e5n <= to_signed(-383, 12); else z_e5n <= to_signed(383, 12); end if;
                     when 35 =>
                         r_vt_a <= s_gp(12 downto 5);
                     -- exp2 mantissa reads, just before each exponential slot (address at L - 7, copy at L - 5)
@@ -939,6 +963,7 @@ begin
         variable v_wb  : signed(6 downto 0);
         variable v_h   : unsigned(27 downto 0);
         variable v_x   : unsigned(10 downto 0);
+        variable v_kb  : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
             -- 1: triangle, warp ROM address, fold test of the v DDA, line-buffer address
@@ -1042,18 +1067,31 @@ begin
             -- 12: profile copy
             p12_wl <= r_pro_q;
             p12_z <= p11_z; p12_lv <= p11_lv; p12_rb <= p11_rb; p12_mred <= p11_mred;
-            -- 13: zone and level -> palette address
+            -- 13: zone and level -> palette address.  K5 shared steps: C_KPAL slot & warm & band from the same
+            -- zone and level (warm = the red waves; band: red and blue leaf lv / 4 (ground .. A / B), dark green
+            -- lv / 8, stripes and the cyan line lv / 2 (ground .. the lightest colour))
             if p12_rb = '1' then
                 v_z := "011"; v_lv := f_min6(p12_wl, p12_mred);
             else
                 v_z := p12_z; v_lv := p12_lv;
             end if;
             r_pal_a <= v_z & v_lv;
-            -- 15: palette copy
+            case v_z is
+                when "011" | "100" => v_kb := '0' & v_lv(5 downto 2);
+                when "101"         => v_kb := "00" & v_lv(5 downto 3);
+                when others        => v_kb := v_lv(5 downto 1);
+            end case;
+            kp_a <= s_pali(2 downto 0) & p12_rb & v_kb;
+            -- 15: palette copies
             p15_q <= r_pal_q;
-            -- 16: compose; palette black outside the generated avid
+            kp_f  <= kp_q;
+            -- 16: compose (own palette or the shared step); palette black outside the generated avid
             if s_gav_sr(14) = '0' then
                 s_y16 <= C_KY; s_u16 <= C_KU; s_v16 <= C_KV;
+            elsif s_kpon = '1' then
+                s_y16 <= unsigned(kp_f(15 downto 10)) & "0000";
+                s_u16 <= unsigned(kp_f(9 downto 5)) & "00000";
+                s_v16 <= unsigned(kp_f(4 downto 0)) & "00000";
             else
                 s_y16 <= unsigned(p15_q(31 downto 22)); s_u16 <= unsigned(p15_q(21 downto 12)); s_v16 <= unsigned(p15_q(11 downto 2));
             end if;

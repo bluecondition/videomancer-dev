@@ -2,8 +2,11 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.7.0 (2026-12-16): uniform Heirloom controls -- K5 Palette (10 steps; was S9 Palette), K6 Camera (was Bend),
+-- S7 Mirror (was S10), S9 Tear (was S7), S10 Ramps Photo / Dense (was the K5 Ramps knob), S11 default Osc;
+-- the palette stage adds 4 clocks (latency 28 -> 32 in every mode).
 --
--- Tangram v0.6.0 (phase-2 diag) -- Heirloom #9, rebuilt from the photo WIN_20230222_00_06_47.
+-- Tangram v0.7.0 -- Heirloom #9, rebuilt from the photo WIN_20230222_00_06_47.
 --
 -- The photo is an ADDITIVE RGB patch: each colour channel carries one oscillator layer.
 --   R  hot-pink stripe fans: a log-chirped stripe phase (thin dense lines on one side, each next stripe
@@ -32,19 +35,20 @@
 --   K4  Speed   bipolar flow: pink fans stream, green ramps scroll, blue rays flow (still at the centre; top x2);
 --               past the photo's speed three LFOs loosen the patch: the wedge swings about its apex, the pink
 --               phase sways down the frame and the plateau slides (all 0 at the default)
---   K5  Ramps   lower green sawtooth count x0.25 .. x4
---   K6  Bend    how far the source (camera luma / Osc) bends the pink stripes and lower ramps
---   S7  Tear    Shred / Photo (default Photo = the torn top-left band + glitch band; Shred = torn bands down the
---               whole left third and glitch tears every 64 lines)
+--   K5  Palette Photo / Rotate (pink fans -> green, green ramps -> blue, blue wedge -> red) / Vega / Ultra / Moss /
+--               Mint / Terra / Ember / Ocean / Gold (the shared steps recolour the finished picture from C_KPAL)
+--   K6  Camera  how far the source (camera luma / Osc) bends the pink stripes and lower ramps
+--   S7  Mirror  pink and green layers mirrored about the centre
 --   S8  Key     centre-triangle key + right cut (default On)
---   S9  Palette Photo / Rotate (pink fans -> green, green ramps -> blue, blue wedge -> red)
---   S10 Mirror  pink and green layers mirrored about the centre
---   S11 Source  Video / Osc
+--   S9  Tear    Shred / Photo (default Photo = the torn top-left band + glitch band; Shred = torn bands down the
+--               whole left third and glitch tears every 64 lines)
+--   S10 Ramps   Photo / Dense: lower green sawtooth count x1 (the photo) / x2.4 (the old K5 Ramps at 800)
+--   S11 Source  Video / Osc (default Osc)
 --   P12 FAN     pink stripe count x0.46 .. x4.2: broad bands .. photo (35 %) .. dense fine fans
 --
--- Shell (escalator v0.5): timing-ID virtual-1080 steps, vblank zone, generated avid, output
--- conditioning (luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1]/16, luma to ~777) before the gate.
--- Latency 28 clocks in every mode.  v0.6.0 diag: .heirloom_work/rb_tangram/p2 (mc2.py = the microcode).
+-- Shell (escalator v0.5): timing-ID virtual-1080 steps, vblank zone, generated avid, the K5 palette stage
+-- (4 clocks), output conditioning (luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1]/16, luma to ~777) before the gate.
+-- Latency 32 clocks in every mode (28 before v0.7.0).  v0.6.0 diag: .heirloom_work/rb_tangram/p2 (mc2.py = the microcode).
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -58,7 +62,7 @@ use work.tangram_pkg.all;
 use work.all;
 
 architecture tangram of program_top is
-    constant C_LAT : integer := 28;   -- matches processing_delay_clks
+    constant C_LAT : integer := 32;   -- matches processing_delay_clks (v0.7.0: 28 + the 4-clock palette stage)
     constant C_XC8 : unsigned(18 downto 0) := to_unsigned(255027, 19);   -- 996.2 px, Q.8
     constant C_XC2 : unsigned(19 downto 0) := to_unsigned(510054, 20);
     constant C_XH8 : unsigned(18 downto 0) := to_unsigned(255232, 19);   -- 997 px (lower V axis)
@@ -88,6 +92,16 @@ architecture tangram of program_top is
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
     signal f_tear : std_logic := '1';
     signal f_key, f_pal, f_mir, f_osc : std_logic := '0';
+    signal f_rmp : std_logic := '0';                                  -- S10 Ramps: 0 Photo (K5 400), 1 Dense (800)
+    -- K5 Palette (10 steps): 0 Photo, 1 Rotate (f_pal), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');       -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a   : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(7 downto 0) := to_unsigned(128, 8);   -- 8-bit chroma (as s_c8)
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(7 downto 0) := to_unsigned(128, 8);
     signal f_sd : std_logic := '0';                                   -- SD pixel width (faster smear)
 
     -- per-field values (engine OUT ports, hardwired phase accumulators)
@@ -333,14 +347,14 @@ architecture tangram of program_top is
     signal sd_q   : std_logic_vector(3 downto 0) := "1111";
     signal dl_wa  : unsigned(7 downto 0) := (others => '0');
     signal dl_rc  : unsigned(7 downto 0) := to_unsigned(249, 8);   -- dl_wa - 7: chroma 8 clocks back
-    signal dl_rs  : unsigned(7 downto 0) := to_unsigned(229, 8);   -- dl_wa - 27: syncs 28 clocks back
+    signal dl_rs  : unsigned(7 downto 0) := to_unsigned(225, 8);   -- dl_wa - 31: syncs 32 clocks back
     signal s_c8   : std_logic_vector(15 downto 0) := x"8080";
     signal s_boxu, s_boxv, s_boxud, s_boxvd : unsigned(10 downto 0) := to_unsigned(1024, 11);
     signal s_y19, s_y20, s_y21, s_y22, s_y23, s_y24x, s_yf24 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u24, s_v24 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y25  : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u25, s_v25 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    type t_bit_shift is array (0 to 28) of std_logic;
+    type t_bit_shift is array (0 to 32) of std_logic;
     signal s_gav_sr   : t_bit_shift := (others => '0');   -- s_gav_sr(k) = generated avid of the stage-(k+1) pixel
 
     -- ROM outputs
@@ -391,6 +405,7 @@ begin
     ---------------------------------------------------------------------------
     p_ctrl : process(clk)
         variable v_id : integer range 0 to 15;
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             v_id := to_integer(unsigned(registers_in(8)(3 downto 0)));
@@ -421,16 +436,30 @@ begin
 
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                f_tear <= registers_in(6)(0);
-                f_key  <= registers_in(6)(1);
-                f_pal  <= registers_in(6)(2);
-                f_mir  <= registers_in(6)(3);
-                f_osc  <= registers_in(6)(4);
+                f_mir  <= registers_in(6)(0);   -- S7 Mirror
+                f_key  <= registers_in(6)(1);   -- S8 Key
+                f_tear <= registers_in(6)(2);   -- S9 Tear
+                f_rmp  <= registers_in(6)(3);   -- S10 Ramps
+                f_osc  <= registers_in(6)(4);   -- S11 Source
                 if t_xs > 384 then f_sd <= '1'; else f_sd <= '0'; end if;
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The step flags follow the NEW step in the same field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then f_pal <= '1'; else f_pal <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
             end if;
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
 
             s_gav_sr(0) <= g_avid;
-            for i in 1 to 28 loop s_gav_sr(i) <= s_gav_sr(i - 1); end loop;
+            for i in 1 to 32 loop s_gav_sr(i) <= s_gav_sr(i - 1); end loop;
         end if;
     end process p_ctrl;
 
@@ -706,7 +735,8 @@ begin
                         when 8  => v_in := signed(resize(unsigned(registers_in(0)), 16));
                         when 9  => v_in := signed(resize(unsigned(registers_in(1)), 16));
                         when 10 => v_in := signed(resize(unsigned(registers_in(2)), 16));
-                        when 11 => v_in := signed(resize(unsigned(registers_in(4)), 16));
+                        when 11 =>   -- the lower-ramp count (was the K5 knob): S10 Photo = 400, Dense = 800
+                            if f_rmp = '1' then v_in := to_signed(800, 16); else v_in := to_signed(400, 16); end if;
                         when 12 => v_in := signed(resize(unsigned(registers_in(7)), 16));
                         when 13 => v_in := signed(resize(unsigned(registers_in(3)), 16));
                         when 14 => v_in := signed(resize(unsigned(registers_in(5)), 16));
@@ -1260,10 +1290,12 @@ begin
             if v_vv > 1023 then p18_v <= to_unsigned(1023, 10); elsif v_vv < 0 then p18_v <= (others => '0');
             else p18_v <= unsigned(v_vv(9 downto 0)); end if;
 
-            ------------------------------------------------------------ 19..28: output conditioning
+            ------------------------------------------------------------ 23..32: output conditioning
+            -- (v0.7.0: four stages later, after the K5 palette stage 19..22 in p_kpal; the s_* names keep their
+            -- old stage numbers)
             -- chroma box: 8-bit samples, neutral outside the line; the 8-clock-old sample comes from the
             -- delay RAM (cd_q); the running sums re-synchronise in every blanking interval
-            if s_gav_sr(17) = '0' and s_gav_sr(24) = '0' then
+            if s_gav_sr(21) = '0' and s_gav_sr(28) = '0' then
                 s_boxu <= to_unsigned(1024, 11); s_boxv <= to_unsigned(1024, 11);
             else
                 s_boxu <= s_boxu + unsigned(s_c8(15 downto 8)) - unsigned(cd_q(15 downto 8));
@@ -1272,14 +1304,14 @@ begin
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
             v_sc := resize(s_boxu, 15) + s_boxud; s_u24 <= v_sc(11 downto 2);
             v_sc := resize(s_boxv, 15) + s_boxvd; s_v24 <= v_sc(11 downto 2);
-            s_y19 <= p18_y; s_y20 <= s_y19; s_y21 <= s_y20; s_y22 <= s_y21;
+            s_y19 <= kp_yo; s_y20 <= s_y19; s_y21 <= s_y20; s_y22 <= s_y21;
             s_y23 <= s_y22; s_y24x <= s_y23;
             v_sy := resize(s_y22, 12) + shift_left(resize(s_y23, 12), 1) + resize(s_y24x, 12);
             s_yf24 <= v_sy(11 downto 2);
             if s_yf24 > 64 then v_dl := s_yf24 - 64; else v_dl := (others => '0'); end if;
-            -- gate: the conditioned value at stage 25 is centred 4 pixels back (box filter), so it belongs to the
-            -- stage-28 pixel's avid
-            if s_gav_sr(27) = '1' then
+            -- gate: the conditioned value at stage 29 is centred 4 pixels back (box filter), so it belongs to the
+            -- stage-32 pixel's avid
+            if s_gav_sr(31) = '1' then
                 s_y25 <= s_yf24 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 s_u25 <= s_u24; s_v25 <= s_v24;
             else
@@ -1288,8 +1320,49 @@ begin
         end if;
     end process p_pix;
 
-    -- stage-18 chroma (8 bits), neutral outside the line, into the box filter and its delay RAM
-    s_c8 <= std_logic_vector(p18_u(9 downto 2)) & std_logic_vector(p18_v(9 downto 2)) when s_gav_sr(17) = '1' else x"8080";
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.7.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Rotate
+    -- pass it through.  Four clocks (19..22) in every mode; black off the
+    -- generated avid.  Chroma is carried at the 8 bits the box filter reads.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 19: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if p18_y > 64 then v_d := p18_y - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & p18_u(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & p18_u(9) & v_e(9 downto 5); end if;
+            kp_y1 <= p18_y; kp_u1 <= p18_u(9 downto 2); kp_v1 <= p18_v(9 downto 2);
+            -- 20: table read (p_kprom); 21: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 22: the step's colour or the picture; black off the generated avid (kp_y3 is the stage-21 pixel)
+            if s_gav_sr(20) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(128, 8); kp_vo <= to_unsigned(128, 8);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+        end if;
+    end process p_kpal;
+
+    -- stage-22 chroma (8 bits), neutral outside the line, into the box filter and its delay RAM
+    s_c8 <= std_logic_vector(kp_uo) & std_logic_vector(kp_vo) when s_gav_sr(21) = '1' else x"8080";
 
     -- delay RAMs: chroma 8 clocks (box filter), syncs C_LAT clocks
     p_dly : process(clk) begin
@@ -1302,14 +1375,14 @@ begin
         end if;
     end process p_dly;
 
-    -- the picture leaves 29 clocks after the beam (25 stages + the 4-pixel filter centring) with its avid; the
-    -- syncs leave C_LAT = 28 behind the source, the beam starting one clock after the source's avid edge
+    -- the picture leaves 33 clocks after the beam (29 stages + the 4-pixel filter centring) with its avid; the
+    -- syncs leave C_LAT = 32 behind the source, the beam starting one clock after the source's avid edge
     data_out.y       <= std_logic_vector(s_y25);
     data_out.u       <= std_logic_vector(s_u25);
     data_out.v       <= std_logic_vector(s_v25);
     data_out.hsync_n <= sd_q(3);
     data_out.vsync_n <= sd_q(2);
     data_out.field_n <= sd_q(1);
-    data_out.avid    <= s_gav_sr(28);
+    data_out.avid    <= s_gav_sr(32);
 
 end architecture tangram;

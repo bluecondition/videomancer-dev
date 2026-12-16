@@ -1,5 +1,52 @@
 # Flamecrest — a mirrored crest of rainbow flames hanging on black
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| S9 Frost Off / On (U and V exchanged: blue, teal and violet flames; HW default On) | **K5 Palette**, 10 steps: Photo (= Frost Off) / **Frost (default)** / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold. No palette switch existed, so the draft's colour switch is step 1 (bulk rule 3) |
+| K5 Strokes (none 0 .. the still 512 .. heavy 1023; HW default 445) | **S9 Strokes Light / Heavy**. Light = the knob at 445 (Ron's captured default, so the default picture is unchanged). Heavy = the knob at 1023, its designed top: wide strokes (half-width 242 vs 133), ungated on every tongue (gate -359 vs +2), across every palette index into the black ground, shadow 7 / 3 px longer. No pairs.txt line and no other control sweeps the strokes, so the BRIEF's two-way switch; Heavy rather than 0 because 0 only removes a feature. An instant flip: the per-field block picks the old law's values as constants (multiplier slot 6 and the K5 glide channel are gone; the other five glide as before) |
+| S7 Rise, S8 Twin | **S7 Twin** (the symmetry slot: two crests side by side), **S8 Rise** (the crest flipped) |
+| K6 Etch (HW default 995) | **K6 Camera**, default 1023 (same law: camera / Osc bend of the tongues and colour level) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched every 256 fields) | **11 bits**: the lattice starts are ot x 128 and ot x 96, so 2048 fields are whole periods; same drift speed; `s_ot` has no other use |
+
+K1, K2, K3, K4 (already Speed, no Ron note making it hand-played), S10 Embers and P12 are unchanged. The program has
+no Invert and none was added. S10 "Embers" sits close to the shared step name "Ember"; kept as the program list asked.
+
+- **Palette steps 2..9:** yolk's stage. `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet` pasted unchanged into
+  `flamecrest.py`, emitted with `post13 = True` (luma is scaled 13/16 after the stage; table identical to yolk's).
+  Stages 25..28 (address, table, fabric copy, select) between the stage-24 compose and the output box; black
+  (64 / 512 / 512) off the generated avid, as the compose gives, so the box's ring and snap-back are unchanged and
+  steps 0 / 1 are bit-identical to v0.1.4's Frost Off / On. The shared steps recolour the finished picture (strokes,
+  olive shadows and embers included), keyed on the Photo colours.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The Frost and shared-step flags follow the step every clock, so they change in the field it latches.
+  **Default index 1 (Frost):** for the first 16 fields a register value < 10 selects that step directly; after that
+  1..9 hold the step and 0 decodes as Photo (ironwork / coral pattern).
+- **Presets:** every preset ran on Frost (the v0.1.4 default On; Frost set it explicitly) -> **K5 154** on all eight.
+  Bonfire's Rise -> S8, Twin Crest's Twin -> S7. Embers: K5 Strokes 800 -> **S9 Heavy** (nearer 1023 than 445):
+  heavier strokes than it had (logged in presets_to_redial.txt). No preset set S11 or K6: all eight now open on Osc
+  at Camera 100 % (none is camera-named or an Osc pair, so none was pinned to Video, and none became identical).
+- **Latency 28 -> 32** in every mode (`C_LAT` 32: the sync ring reads 29 back, the generated-avid shift register
+  follows; K5 stage gate and box snap-back history from `s_gav_sr(26)`; `processing_delay_clks` 32).
+- **Cost** (standalone synthesis against HEAD): LUT 4,409 -> 4,358 (-51), DFF 2,367 -> 2,496 (+129), CARRY 1,395 ->
+  1,396, RAM 23 -> 25. `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design). dupin: 0
+  duplicate-input cells before and after, so no self-add rewrites were needed.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh flamecrest`, **`[firmware] seed = 4`**, every
+  config on its first attempt): HD Analog 93.78 / HD HDMI 97.18 / HD Dual 92.89 / HD Standalone 90.40 MHz; SD Analog
+  98.89 / SD HDMI 87.12 / SD Dual 96.06 / SD Standalone 88.59 MHz; 6,953-7,219 / 7,680 LC (91-94 %; HD 6,953-7,079);
+  25 EBR on HD Analog (29 on SD Dual, "RAMs" in the build log). iceunpack OK x8; `program_config.bin` identical to a
+  fresh converter run.
+  **Why seed 4.** On seed 1 seven configs built (HD 80.4-92.1 MHz), but SD Standalone hung router1 on seeds 1, 2 and
+  3 (the "remaining arcs" count frozen, three 300-s kills), so the build packed nothing. dupin on that netlist shows
+  only the core's two `sync_out_gen` CARRY I0==I1 (the known Standalone trap; the program has none). A probe of seed 4
+  on all eight configs plus SD Standalone 5 / 6: seed 4 routed all eight (SD Standalone 6 also routed; 5 was stopped unfinished once 4 had passed).
+- HD HDMI line-risk reading (record only, builder's seed 4): router1 s4 97.18 MHz | HDMI HSYNC-clk +0.25 ns, data
+  -2.58..-0.57 | analog HSYNC-clk +1.01, data -1.37..+0.53 | same as shipped.
+- Previous vmprog: `out/rev_b/ron/_archive/heirloom_2026-12-15/flamecrest_v0.1.4.vmprog`.
+- vmprog: `out/rev_b/ron/heirloom/flamecrest.vmprog`.
+
 **v0.1.1 built 2026-11-09, NOT flashed** (v0.1.0 built the same day). Heirloom phase 3 (video clips), from clip
 WIN_20240213_23_38_52 at 3.0 s (`photos/vid/WIN_20240213_23_38_52_t3p0.png`). A mirrored crest of flames hangs from the
 top of the frame on black: pink and white arch tops, cyan and green tongues on the sides, a yellow, orange and red fan

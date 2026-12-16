@@ -3,12 +3,14 @@
 # green stripes; the arches sink, the stripes roll down.  See gothic.vhd, gothic.py and SUMMARY.md.
 # v0.1.1 (2026-11-10): camera luma smoothed (8 px box + vertical IIR), default camera bend lowered, Osc on its own x32.
 # v0.1.5 (2026-11-21): GHDL integer-minus-signed fix (K5 Waves ran reversed on hardware); K5 default 1023 -> 2 keeps the look.
+# v0.2.0 (2026-12-15): uniform Heirloom controls: K5 Palette (10 steps; the old S7 Stripes Cyan / Green are steps 0 / 1),
+#   S7 Waves Fine / Broad (the old K5 knob at 2 / 1023), K6 Camera, S11 defaults to Osc.
 
 [program]
 processing_delay_clks = 20
 program_id = "com.czartroniks.gothic"
 program_name = "Gothic"
-program_version = "0.1.5"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,29 +62,25 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Waves"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 2
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Green", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Stripes"
-value_labels = ["Green", "Cyan"]
-initial_value_label = "Cyan"
+name_label = "Waves"
+value_labels = ["Fine", "Broad"]
+initial_value_label = "Fine"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -106,7 +104,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,38 +118,45 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Chevrons"
 rotary_potentiometer_2 = 0
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Sway"
 rotary_potentiometer_2 = 900
-toggle_switch_7 = 1
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Colonnade"
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Slip"
-toggle_switch_9 = 1
 rotary_potentiometer_4 = 850
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Hanging"
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 0
 toggle_switch_8 = 1
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Cascade"
 rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 1000
 
 [[preset]]
 name = "Lattice"
-toggle_switch_11 = 1
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 600
+toggle_switch_11 = 1

@@ -1,5 +1,58 @@
 # Tangram — Heirloom #9, rebuilt from the photo
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S9 Palette Photo / Rotate (pink -> green, green -> blue, blue -> red) | **K5 Palette**, 10 steps: Photo / Rotate / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Ramps (lower green sawtooth count x0.25 .. x1 (400) .. x4, exponential, two slopes) | **S10 Ramps Photo / Dense**: Photo = the knob's default 400 (x1, the photo's 124..200-line spacing); Dense = the old knob at 800 (x2.43: about two and a half times as many lower ramps) |
+| S10 Mirror | **S7 Mirror** (same) |
+| S7 Tear Shred / Photo | **S9 Tear** (same, default Photo) |
+| K6 Bend | **K6 Camera** (name only; default already 1023) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+
+K1 Width, K2 Wedge, K3 Zigzag, K4 Speed (already Speed), S8 Key and P12 Fan are unchanged. No Invert (no free slot).
+No `s_ot` drift counter in this program (its Osc is the f_pa / f_pb triangle phases), so rule 4 does not apply.
+
+**Displaced control.** No pairs.txt line, nothing else sets the lower ramps' count, so the BRIEF's two-way switch on
+the freed S10. Dense = 800 rather than an end: 1023 (x4, ~40 px hatching) and 0 (x0.25, a single broad wash) are the
+extremes; 800 is the value the Inverted Zig preset already dialled, so that preset keeps its exact look. The switch
+feeds the engine's old K5 input (400 / 800), so the field program's K5 glide (1/8 per field) still eases the change
+over ~0.5 s and every downstream law (the x4 slant from K3, the camera's 0.6x into the ramps) is unchanged.
+
+**The shared steps (2..9) are the yolk recolour block** (finished picture: step & warm (U >= 512) & tone band
+1.25 (Y - 64) / 32), not keyed on the layers. Model check of the regions (`tangram_work/regions.py`): nothing merges.
+Navy ground band 3 (cool), blue wedge band 5 (cool), dark fringes band 2 (warm side), green ramps sweep the cool
+ramp bands 5..26, pink stripes the warm ramp up to band 14 (= the palette's A colour), pink over green the accent.
+The wedge reads only a little lighter than the ground (~50-100 luma codes) where the photo palette sets it apart by
+saturated blue. A layer-keyed table would not save the 2 EBR (the three colour ROMs are full-depth 256), and the
+latency-free variant (palette read in parallel with the colour ROMs) needs a luma estimate from the three layers
+(~8-term shift-add) for about the same LC as the yolk block's delay pipe.
+- Palette stage 19..22 in `p_kpal` / `p_kprom` (address, ROM read, fabric copy, select), between the stage-18 clip and
+  the output conditioning; black off the generated avid. Chroma is carried at the 8 bits the box filter reads
+  (`s_c8`), so the delay pipe is 26 bits, not 30. Step flags (Rotate, shared on) follow the NEW step in the same
+  field (the yolk one-field flash fix). K5 decode as yolk (`s_k5p` = K5 x 10, an eighth-step hysteresis, ends
+  excepted); the default label index 0 = Photo, so no start-up index window is needed.
+- **Latency 28 -> 32** in every mode (`processing_delay_clks` 32; the sync EBR delay reads 31 back, the generated
+  avid shift register is 33 long, every conditioning tap +4).
+
+**Presets.** Mirror Temple: S10 1 -> S7 1. Shredded: S7 0 -> S9 0. Inverted Zig: S9 Rotate -> K5 154 (step 1's
+centre), K5 Ramps 800 -> S10 Dense (exact). Photo keeps its explicit S11 = Osc (now the same as the default load; no
+two presets identical). The other presets follow the new Osc default. No preset lost its look (none in
+presets_to_redial.txt).
+
+**Cost** (standalone synthesis vs v0.6.2): +40 LUT, +36 carry, +146 FF, RAM 24 -> 26; `emulate_transparency` 0;
+dupin: no duplicate-input carries or LUTs.
+
+**Build** (stock flow, router1, 8 configs, 2026-12-16, all seed 1, no fallback): HD Analog 81.93 / HD HDMI **75.45** /
+HD Dual 75.87 / HD Standalone 80.71 MHz, SD Analog 82.77 / SD HDMI 80.57 / SD Dual 77.85 / SD Standalone 81.91 MHz;
+7,062-7,305 / 7,680 LC (92.0-95.1 %); RAMs 26/32 on HD Analog (24 before), 30/32 on SD Dual. HD HDMI and HD Dual
+have only ~1.2-1.6 MHz margin: if HD HDMI glitches, suspect timing first. Config binary identical to a fresh
+converter run, iceunpack OK x8. HD HDMI line-risk record: router1 seed 1, Fmax 75.45 MHz | HDMI hs-clk -0.43, data -2.59..-1.11 ns | analog hs-clk +1.37, data -0.87..+0.95 ns (record only; same route as shipped). Deliverable
+`out/rev_b/ron/heirloom/tangram.vmprog`; the replaced v0.6.2 is in
+`out/rev_b/ron/_archive/heirloom_2026-12-15/tangram_v0.6.2.vmprog`.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/tangram.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.2 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-09, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

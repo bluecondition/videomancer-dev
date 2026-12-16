@@ -7,7 +7,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.riptide"
 program_name = "Riptide"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,17 +59,13 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Gain"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 547
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Prism", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -91,8 +87,8 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Photo", "Prism"]
+name_label = "Gain"
+value_labels = ["Photo", "Plateau"]
 initial_value_label = "Photo"
 
 [[parameter]]
@@ -105,7 +101,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -143,14 +139,13 @@ rotary_potentiometer_3 = 340
 
 [[preset]]
 name = "Prism Slide"
-toggle_switch_9 = 1
+rotary_potentiometer_5 = 154
 rotary_potentiometer_4 = 860
 rotary_potentiometer_1 = 760
 
 [[preset]]
 name = "Pinstripes"
 rotary_potentiometer_2 = 1000
-rotary_potentiometer_5 = 680
 rotary_potentiometer_4 = 380
 
 [[preset]]
