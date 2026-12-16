@@ -1,5 +1,84 @@
 # Cutout — a collage head of torn magazine scraps on a yellow ground (Heirloom #55)
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier). This
+is cutout's first build on the stock LZX core (v0.6.3's vmprog was the old core's 6 configs).
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| K3 Speed (bipolar, still within ±16 of the centre, default 640) | **K4 Speed**: same law, range, default |
+| K4 Jaw (0 = closed, default 0) | **K3 Jaw**: same law, default |
+| S8 Inks Photo / Swap | **K5 Palette**, 10 steps: Photo / Swap (the old S8 Swap: blues and blacks to warm inks, the cup and plate to blues) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Paint (the ground, 8 positions: yellow, orange, red, magenta, violet, blue, cyan, green; default 0 = yellow) | **S8 Ground Yellow / Red**: Yellow = the photo (the knob's default, bit-exact); Red = paint 2 (Y 502, Cr 860, Cb 380). Not a pairs.txt program and not a fold, so the BRIEF's two-way switch |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| two duplicate-input adders (dupin 2) | rewritten bit-exactly (dupin 0) |
+
+K1 Rag, K2 Crops, K6 Camera (already 100 %), S7 Facing, S9 Chatter, S10 Eye and P12 Tear are unchanged. No `s_ot`
+(the Osc drift is `f_tos`, read as an 8-bit phase that wraps whole), so the BRIEF's rule 4 doesn't apply.
+
+- **Why Red.** The seven other paints ranked by mean CIEDE2000 against the scrap inks (all 16 levels of every family,
+  weighted by its area in the map): green 47.6, orange 46.4, red 43.6, magenta 38.2, cyan 36.5, violet 35.6, blue
+  35.3 (yellow, the photo, 58.4). Green and orange are almost as strong but sit next to the yellow (ΔE 24 and 39 from
+  it: another bright warm ground). Red is the next and the furthest from yellow among the strong three (ΔE 61), so
+  it's a clearly different ground that still stands off the blue / black scraps. Cyan, blue and violet melt into
+  them. Red is also the Smoking Mirror preset's paint (380 = paint 2).
+- **Palette steps 2..9: keyed on the ink ROM's output, no added latency (rule 3).** The yolk block would have cost
+  +4 clocks (~104 FF of y / u / v carry) on a design at 94 % (HD) / 97 % (SD Dual) packed LC. Instead `C_KPAL`
+  (512 x 16, 2 EBR; the `kpal_snippet` pasted unchanged into `cutout.py`, emitted by `kpal_y32_vhdl()`, the same
+  table as seaweed's) is addressed by slot (step mod 8) & warm (U >= 512) & Y(9..5) of the colour the compose stage
+  is about to make, and read beside it:
+  - a scrap's (and the cup's, plate's, teeth's, mirror's) finished colour is the ink ROM word itself (Y = TY x 4,
+    U = TU x 4), so the address is the fabric copy's `t_ru(7)` and `t_ry(7..3)`;
+  - the ground and the torn-edge fringe are constants: Yellow Y 941 / U 576 (warm, bin 29), Red Y 501 / U 860
+    (warm, bin 15), fringe Y 881 / U 500 (cool, bin 27).
+
+  So the shared steps recolour the finished picture exactly as yolk's would, except the luma bins are 32 codes
+  wide (yolk: 25.6), which is slightly coarser. A new stage 25 picks the word (black off the generated avid) or
+  passes the picture through. **The Ground switch shows on the shared steps:** Yellow takes the warm ramp's
+  accent end, Red its middle colour.
+- **K5 decode** as yolk: `s_k5p` = knob x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth
+  of a step inside it, both ends excepted. The Swap and shared flags come from the new step in the same field. The
+  default is index 0 (Photo), so no load-time rule is needed. The Paint knob's 32-step hysteresis index went.
+- **Block RAM (EBR-tight tier).** HEAD packs 27 RAMs on HD Analog and 31 on SD Dual (nextpnr pack, stock core), so
+  `C_KPAL` needed one block RAM freed. Option 2 did it: the 256 x 4 sync / avid delay ring (read 28 behind the write)
+  is now 29 flip-flop stages of {hsync, vsync, field} (initialised high like the ring; the field chain folds away
+  in the full build, the core ties field_n high), and the avid comes from the existing `s_gav_dl(28)`. It's the
+  same 30-clock delay, so bit-exact. RAMs (nextpnr) before / after: HD Analog 27 / 28, SD Dual 31 / 32.
+- **Latency 32 -> 32** (`processing_delay_clks` 32): the new select stage 25 moves the conditioning one clock later
+  (box resync `s_gav_dl(31..24)`, the gate on `s_dg(0)`), and the old pad stage 32 went. Photo and Swap are
+  bit-exact with v0.6.3 at the output.
+- **dupin (rule 6):** HEAD had 2 LUTs with a duplicated input. Both are rewritten bit-exactly, checked exhaustively:
+  - the Osc photo's `(t1 + t2 - 256) x 17 / 64` is now `(17 (t1 + t2) >> 6) - 68` on the unsigned sum;
+  - the camera quantizer's `(avg - 16) x 9/128` is unsigned, with avg < 16 clamped to 0 as before.
+- **Presets:**
+  - Chatterbox K4 420 -> **K3 420**; Scattered K3 900 -> **K4 900**.
+  - Smoking Mirror K5 Paint 380 (paint 2, red) -> **S8 Red** (exact). It also gets an explicit **S11 Video**: its
+    mirror shows the live camera, so it relied on the old Video default.
+  - Inverse: S8 Swap -> **K5 154** (step 1's centre). K5 Paint 640 (paint 5, blue) -> **S8 Red** (nearer: red sits
+    at ~320). Its blue ground is gone; logged in presets_to_redial.txt.
+  - Collage, Torn Strips, Shredded and One Picture set none of these and now load on Osc (Collage, the plain photo
+    preset, follows the default as on the pilots). No two presets are identical.
+- **S11 Source checked in the code:** `s_osc` (latched per field) picks what the write path puts in the 128 x 64 x
+  4-bit store: the camera's box-filtered luma (x 9/128) or the generated magazine photo (two drifting triangle-wave
+  gradients). Every scrap, the teeth and the S10 mirror print the store, so S11 switches all the scraps' pictures.
+  Both are written on the source's line timing, so Osc also needs an input signal present. The queue's "sim
+  ignores source" isn't explained by the code. Not simulated.
+- **Cost** (standalone synthesis against HEAD): LUT 3,913 -> 3,900 (-13), CARRY 1,857 -> 1,832 (-25), DFF 2,870 ->
+  2,932 (+62; the standalone keeps the field chain), RAM 27 -> 28; `emulate_transparency` 0; dupin 2 -> 0. Packed
+  LC (HEAD -> v0.7.0): HD Analog 7,215 -> 7,222, SD Dual 7,435 -> 7,469.
+- **Build** (stock flow, router1, 8 configs, each on its first attempt in 74-86 s, no fallback seed): HD Analog
+  82.62 / HD HDMI 83.58 / HD Dual 76.70 / HD Standalone 81.96 MHz; SD Analog 85.44 / SD HDMI 84.88 / SD Dual 74.34 /
+  SD Standalone 84.33 MHz. 7,222-7,469 / 7,680 LC (94-97 %; HD 7,222-7,337). 28 EBR on HD Analog, 32 on SD Dual.
+  HD Dual has the thinnest margin (+2.45 MHz): if HD Dual glitches, suspect timing first. iceunpack OK x8;
+  `program_config.bin` is identical to a fresh converter run.
+  HD HDMI line-risk reading (record only, builder's seed 1): router1 s1 83.58 MHz | HDMI HSYNC-clk +0.20 ns, data
+  -3.01..-1.53 ns (analog side HSYNC +0.16, data -1.00..+0.64); same placement as the shipped bitstream.
+  vmprog `out/rev_b/ron/heirloom/cutout.vmprog` (650,569 bytes). v0.6.3 is archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/cutout_v0.6.3.vmprog`.
+- **Watch on hardware:**
+  - the shared steps over the black scraps (30 % of the head, bins 5-9: the dark end of each ramp);
+  - S8 Red against the Swap step (warm head on a red ground);
+  - Smoking Mirror now opens on Video while the others open on Osc.
+
 **v0.6.2 (2026-11-15): K6 camera pass, K6 = Camera (the old K3 Ink), K3 = Speed; see [below](#k6-camera-pass-2026-11-15-v062).**
 **v0.6.0 (2026-11-01, phase 2): every scrap is its own module (crop, flip, scale, drift); built, NOT
 flashed.** v0.5.0 (2026-10-28) rebuilt it from the photo. Source: `photos/tezcatlipoca.jpg`.

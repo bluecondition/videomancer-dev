@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Cutout v0.6.2 -- Heirloom #55 (phase 2, 2026-11-01), rebuilt from tezcatlipoca.jpg (a paper collage).
+-- Cutout v0.7.0 -- Heirloom #55 (phase 2, 2026-11-01), rebuilt from tezcatlipoca.jpg (a paper collage).
 --
 -- The collage: a skull-like head in profile, facing left, cut out of a flat cadmium-yellow
 -- ground and filled with overlapping torn magazine scraps -- blues, teals, glossy blacks, a sea,
@@ -17,7 +17,7 @@
 -- (Source = Osc: a generated magazine photo) from a 128 x 64 x 4-bit store at its own crop, scale
 -- and flip, drifting on its own line, through its own ink ramp (16 luma quantiles of that scrap family
 -- in the photo).  The crop, flip and scale come per pixel from a slot word per scrap that the field
--- sequencer recomputes every field (the scraps are separate modules: K2 and K3 patch into all of them).  The
+-- sequencer recomputes every field (the scraps are separate modules: K2 and K4 patch into all of them).  The
 -- soup and its cream rim are chord quadratics (one squarer), the cup, saucer, garnish, plate, plate
 -- rim, gravy and pastries come from the map (rings from the distance), the teeth and the "Love."
 -- glyph from a 4096 x 2 detail ROM, the forks are per-line bars.
@@ -26,14 +26,15 @@
 --                fringe with it (none .. the photo's .. thick, on every scrap)
 --   K2  Crops    0 = every scrap prints one camera frame in register, zoomed to span the head; 50 % =
 --                the photo's crops; up: each scrap's crop slides off on its own, flips and rescales
---   K3  Speed    bipolar: each scrap's picture drifts on its own line and rate, "Love." crawls, the
---                Osc photo drifts, the torn strips sway (centre = still)   [was K6, v0.6.2]
---   K4  Jaw      the jaw drops open (0 = closed, the photo)
---   K5  Paint    the ground: yellow (the photo) and seven more poster paints
+--   K3  Jaw      the jaw drops open (0 = closed, the photo)   [was K4, v0.7.0]
+--   K4  Speed    bipolar: each scrap's picture drifts on its own line and rate, "Love." crawls, the
+--                Osc photo drifts, the torn strips sway (centre = still)   [was K3, v0.7.0; K6 before v0.6.2]
+--   K5  Palette  10 steps: Photo, Swap (the old S8 Inks: the scraps trade ink ramps, a warm head, a cool
+--                cup and plate), then eight shared palettes recolouring the finished picture   [v0.7.0]
 --   K6  Camera   how strongly the camera (or the Osc photo) prints in the scraps: 0 = flat paper
 --                colours (camera faded out) .. 50 % the photo .. 100 % hard (x1.94)   [was K3 Ink, v0.6.2]
 --   S7  Facing   Left (the photo) / Right (mirrored)
---   S8  Inks     Photo / Swap (the scraps trade ink ramps: a warm head, a cool cup and plate)
+--   S8  Ground   Yellow (the photo) / Red: the ground's paint (the old K5 Paint's yellow and red)   [v0.7.0]
 --   S9  Chatter  Off / On (the jaw chatters, at least a third open)
 --   S10 Eye      Soup / Mirror (the soup becomes Tezcatlipoca's mirror: the live camera, mirrored, in grey)
 --   S11 Source   Video / Osc
@@ -50,6 +51,11 @@
 
 -- K6 camera pass 2026-11-15 (v0.6.2): K6 = Camera (the old K3 Ink contrast, which is the camera strength:
 -- flat .. photo .. x1.94), K3 = Speed (was K6); default K6 50 % = the shipped look.  Pure register remap.
+-- Uniform Heirloom controls 2026-12-16 (v0.7.0): K3 Jaw / K4 Speed traded places; K5 Palette (Photo, Swap
+-- = the old S8 Inks, eight shared steps from C_KPAL keyed on the ink ROM's output: slot & U(9) & Y(9..5) of
+-- the finished colour, read beside the compose stage, picked at a new stage 25); S8 Ground Yellow / Red (the
+-- old K5 Paint at its default and at red).  The sync / avid delay ring became flip-flops (its block RAM holds
+-- C_KPAL) and the output pad stage went, so the latency is still 32 in every mode.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -189,9 +195,10 @@ architecture cutout of program_top is
     type t_acc is array (0 to 127) of std_logic_vector(15 downto 0);
     signal accr : t_acc := (others => (others => '0'));
     attribute no_rw_check of accr : signal is true;
-    type t_dly is array (0 to 255) of std_logic_vector(3 downto 0);
-    signal s_dly : t_dly := (others => "1110");
-    attribute no_rw_check of s_dly : signal is true;
+    -- the input syncs' delay (v0.7.0: flip-flops; it was a 256 x 4 block-RAM ring read 28 behind the write,
+    -- whose block RAM now holds C_KPAL): s_shv(k) = {hsync_n, vsync_n, field_n} sampled k + 1 clocks ago
+    type t_shv is array (0 to 28) of std_logic_vector(2 downto 0);
+    signal s_shv : t_shv := (others => "111");
     type t_srm is array (0 to 255) of std_logic_vector(15 downto 0);
     function f_srm_init return t_srm is      -- 0..15 strip offsets (written); 32 zoom, 64 rag gain, 96 paints
         variable r : t_srm := (others => (others => '0'));
@@ -233,8 +240,10 @@ architecture cutout of program_top is
     signal a_we : std_logic := '0';
     signal a_wa, a_ra : unsigned(6 downto 0) := (others => '0');
     signal a_wd, a_q : std_logic_vector(15 downto 0) := (others => '0');
-    signal s_dwp, s_drp : unsigned(7 downto 0) := (others => '0');
     signal s_dq, s_dg, s_do : std_logic_vector(3 downto 0) := "1110";
+    -- K5 Palette shared steps (v0.7.0): C_KPAL (512 x 16, 2 EBR) addressed beside the compose stage
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q : std_logic_vector(15 downto 0) := (others => '0');
     signal m_a0, m_a1, m_a2, m_a3 : unsigned(9 downto 0) := (others => '0');
     signal m_q0, m_q1, m_q2, m_q3 : std_logic_vector(7 downto 0) := (others => '0');
     signal m_r0, m_r1, m_r2, m_r3 : std_logic_vector(7 downto 0) := (others => '0');
@@ -267,16 +276,19 @@ architecture cutout of program_top is
     signal s_zc : unsigned(10 downto 0) := (others => '0');
     signal s_avq : std_logic := '0';
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
-    signal s_mir, s_swp, s_cht, s_eye, s_osc : std_logic := '0';
+    signal s_mir, s_swp, s_cht, s_eye, s_osc, s_pnt : std_logic := '0';
+    -- K5 Palette (v0.7.0, 10 steps): 0 Photo, 1 Swap (s_swp, the old S8 Inks), 2..9 the shared steps (s_kpon)
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
     signal s_spd : signed(9 downto 0) := (others => '0');
-    -- P12 glide (Q.3); K2 deadband latch; 32-step hysteresis indices: K1, K6 (s_kr3), K5
+    -- P12 glide (Q.3); K2 deadband latch; 32-step hysteresis indices: K1, K6 (s_kr3)
     signal s_g12 : unsigned(12 downto 0) := (others => '0');                      -- P12 glide (Q.3)
     signal s_g2 : unsigned(9 downto 0) := to_unsigned(512, 10);                    -- K2 Crops, powers up at the photo
     signal gl_d : signed(13 downto 0) := (others => '0');
     signal s_h1, s_h3 : unsigned(4 downto 0) := to_unsigned(16, 5);                 -- power up at the defaults
-    signal s_h5 : unsigned(4 downto 0) := to_unsigned(0, 5);
-    signal s_hn1, s_hn3, s_hn5 : unsigned(4 downto 0) := (others => '0');
-    signal s_kr1, s_kr2, s_kr3, s_kr5, s_kr12 : unsigned(9 downto 0) := (others => '0');
+    signal s_hn1, s_hn3 : unsigned(4 downto 0) := (others => '0');
+    signal s_kr1, s_kr2, s_kr3, s_kr12 : unsigned(9 downto 0) := (others => '0');
     signal f_tph, f_tsw, f_tos, f_tch : unsigned(15 downto 0) := (others => '0');
     signal f_tlb : unsigned(10 downto 0) := (others => '0');
     signal f_cra : unsigned(11 downto 0) := to_unsigned(512, 12);                 -- Crops gain A, Q.9 (0 .. 4)
@@ -436,6 +448,10 @@ architecture cutout of program_top is
     signal p_q19 : unsigned(3 downto 0) := (others => '0');
     signal p_cx20 : signed(10 downto 0) := (others => '0');
     signal p_y24, p_u24, p_v24 : unsigned(9 downto 0) := to_unsigned(512, 10);
+    -- 25 (v0.7.0): the K5 select (the picture, or a shared step's C_KPAL word); the conditioning below reads it,
+    -- so its stages (named 25 .. 31 before v0.7.0) now sit one clock later, and the old pad stage 32 went
+    signal q_y25 : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal q_u25, q_v25 : unsigned(9 downto 0) := to_unsigned(512, 10);
     -- conditioning
     -- the chroma box filter's 8-back tap: a 256 x 16 ring (u8 & v8), read 6 behind the write, + a fabric register
     type t_cring is array (0 to 255) of std_logic_vector(15 downto 0);
@@ -446,12 +462,13 @@ architecture cutout of program_top is
     signal s_crq, s_crr : std_logic_vector(15 downto 0) := x"8080";
     signal s_boxu, s_boxv, s_boxud, s_boxvd : unsigned(10 downto 0) := to_unsigned(1024, 11);
     -- g_avid delay line for the box resync: s_gav_dl(k) = generated avid of the stage-(k+1) pixel
-    -- (bit 22 gates p_u24 / p_v24; bits 23 .. 30 = the gates of the 8 samples in the box)
-    signal s_gav_dl : std_logic_vector(30 downto 0) := (others => '0');
+    -- (bit 22 gates p_u24 / p_v24, bit 23 the K5 select; bits 24 .. 31 = the gates of the 8 samples in the box;
+    -- bit 28 feeds the sync delay's avid)
+    signal s_gav_dl : std_logic_vector(31 downto 0) := (others => '0');
     signal s_y25, s_y26, s_y27, s_y28, s_y29, s_y30x, s_yf30 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u30, s_v30 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_y31, s_y32 : unsigned(9 downto 0) := to_unsigned(64, 10);
-    signal s_u31, s_v31, s_u32, s_v32 : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_y31 : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal s_u31, s_v31 : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     ---------------------------------------------------------------------------
     -- write path (source -> store)
@@ -497,11 +514,14 @@ begin
             if a_we = '1' then accr(to_integer(a_wa)) <= a_wd; end if;
         end if;
     end process;
+    -- sync delay (v0.7.0: flip-flops, bit-exact with the old block-RAM ring): s_dq = the input syncs and the
+    -- generated avid delayed 30 (the gate's), then s_dg (31) and s_do (32 = C_LAT)
     p_sdly : process(clk)
     begin
         if rising_edge(clk) then
-            s_dq <= s_dly(to_integer(s_drp));
-            s_dly(to_integer(s_dwp)) <= data_in.hsync_n & data_in.vsync_n & data_in.field_n & g_avid;
+            s_shv(0) <= data_in.hsync_n & data_in.vsync_n & data_in.field_n;
+            for k in 1 to 28 loop s_shv(k) <= s_shv(k - 1); end loop;
+            s_dq <= s_shv(28) & s_gav_dl(28);
         end if;
     end process;
     p_map : process(clk)
@@ -535,11 +555,24 @@ begin
             r_rq <= r_q;
         end if;
     end process;
+    -- K5 Palette shared steps (v0.7.0): C_KPAL (512 x 16, 2 EBR) addressed by the step's slot, the warm bit
+    -- (U >= 512) and the 32-code luma bin Y(9..5) of the colour the compose stage is about to make: for a scrap
+    -- that is the ink ROM's own output (t_ru(7), t_ry(7..3)); the ground's and the fringe's are constants (the
+    -- ground Y 941 / U 576 yellow, Y 501 / U 860 red; the fringe Y 881 / U 500).  The word arrives beside p_*24.
+    kp_a <= s_pali(2 downto 0) & '0' & "11011" when cb(23).frg = '1' else
+            s_pali(2 downto 0) & '1' & (not s_pnt) & "11" & s_pnt & '1' when cb(23).outg = '1' else
+            s_pali(2 downto 0) & t_ru(7) & unsigned(t_ry(7 downto 3));
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
     p_cring : process(clk)
     begin
         if rising_edge(clk) then
             s_crq <= s_cring(to_integer(s_crp));
-            s_cring(to_integer(s_cwp)) <= std_logic_vector(p_u24(9 downto 2)) & std_logic_vector(p_v24(9 downto 2));
+            s_cring(to_integer(s_cwp)) <= std_logic_vector(q_u25(9 downto 2)) & std_logic_vector(q_v25(9 downto 2));
             s_cwp <= s_cwp + 1; s_crp <= s_crp + 1;
         end if;
     end process;
@@ -571,6 +604,7 @@ begin
         variable v_p20 : unsigned(39 downto 0);
         variable v_p16 : unsigned(31 downto 0);
         variable v_j14 : unsigned(13 downto 0);
+        variable v_np : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             v_t := registers_in(8)(3 downto 0);
@@ -614,12 +648,26 @@ begin
             elsif f_720(s_tid) then g_wm1 <= to_unsigned(1279, 12);
             else g_wm1 <= to_unsigned(1919, 12); end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                v_x := signed(resize(unsigned(registers_in(2)), 11)) - 512;          -- K3 Speed (was K6)
+                v_x := signed(resize(unsigned(registers_in(3)), 11)) - 512;          -- K4 Speed (K3 before v0.7.0, K6 before v0.6.2)
                 if v_x > -16 and v_x < 16 then s_spd <= (others => '0'); else s_spd <= v_x(9 downto 0); end if;
                 s_mir <= registers_in(6)(0);
-                s_swp <= registers_in(6)(1);
+                s_pnt <= registers_in(6)(1);                                        -- S8 Ground: Yellow / Red (v0.7.0)
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Swap / shared flags follow the NEW step in the same field.
+                v_np := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_np := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_np;
+                if v_np = 1 then s_swp <= '1'; else s_swp <= '0'; end if;              -- step 1 = the old S8 Inks Swap
+                if v_np >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_cht <= registers_in(6)(2);
                 s_eye <= registers_in(6)(3);
                 s_osc <= registers_in(6)(4);
@@ -643,14 +691,14 @@ begin
             if s_zgo = '1' and (resize(s_kr2, 11) > resize(s_g2, 11) + 3 or resize(s_kr2, 11) + 3 < resize(s_g2, 11)) then
                 s_g2 <= s_kr2;
             end if;
-            -- K1 Rag, K6 Camera (was K3 Ink), K5 Paint: 32-step indices with hysteresis (no ADC flicker)
+            -- K1 Rag, K6 Camera (was K3 Ink): 32-step indices with hysteresis (no ADC flicker)
             s_kr1 <= unsigned(registers_in(0)); s_kr2 <= unsigned(registers_in(1));
-            s_kr3 <= unsigned(registers_in(5)); s_kr5 <= unsigned(registers_in(4));
+            s_kr3 <= unsigned(registers_in(5));
             s_kr12 <= unsigned(registers_in(7));
             s_hn1 <= f_hyst(s_kr1, s_h1);
-            s_hn3 <= f_hyst(s_kr3, s_h3); s_hn5 <= f_hyst(s_kr5, s_h5);
+            s_hn3 <= f_hyst(s_kr3, s_h3);
             if s_zgo = '1' then
-                s_h1 <= s_hn1; s_h3 <= s_hn3; s_h5 <= s_hn5;
+                s_h1 <= s_hn1; s_h3 <= s_hn3;
             end if;
             -- field values (settle long before the field sequencer reads them)
             f_c16 <= s_h3;                                                   -- K6 Camera, Q.3: flat .. 16 the photo .. 31 hard
@@ -667,7 +715,7 @@ begin
             f_fw <= shift_left(resize(f_g5, 7), 3) - resize(f_g5, 7);
             if f_g5 /= 0 then f_fon <= '1'; else f_fon <= '0'; end if;
             if f_g5 >= 10 then f_fall <= '1'; else f_fall <= '0'; end if;
-            v_jk := unsigned(registers_in(3));
+            v_jk := unsigned(registers_in(2));                                    -- K3 Jaw (K4 before v0.7.0)
             if s_cht = '1' then
                 if v_jk < 358 then v_jk := to_unsigned(358, 10); end if;
                 f_trich <= resize(f_tri8(f_tch), 9);
@@ -681,10 +729,7 @@ begin
             if s_mir = '1' then f_sxs <= -signed(resize(s_sx, 11)); else f_sxs <= signed(resize(s_sx, 11)); end if;
             f_xs0 <= s_x0;
 
-            -- sync / generated-avid delay: written each clock, read 28 entries back (s_dq = input
-            -- delayed 30, the gate's), then two registers (delay 32 = C_LAT)
-            s_dwp <= s_dwp + 1;
-            s_drp <= s_dwp - 28;
+            -- sync / generated-avid delay: s_dq = input delayed 30 (p_sdly), then two registers (32 = C_LAT)
             s_dg <= s_dq; s_do <= s_dg;
         end if;
     end process p_ctrl;
@@ -851,14 +896,15 @@ begin
                 pr_t <= pr_t + 1;
             end if;
             pr_sq <= '0';
-            -- vblank table reads (zone clocks 40..44, data 3 clocks later): zoom, rag gain, paint
+            -- vblank table reads (zone clocks 40..44, data 3 clocks later): zoom, rag gain, paint (S8 Ground:
+            -- paint 0 yellow / paint 2 red, v0.7.0; the old K5 Paint's 32-step index bits 4..2)
             if s_zone = '1' then
                 case to_integer(s_zc) is
                     when 40 => r_ra <= "001" & f_zi;
                     when 41 => r_ra <= "010" & s_h1;
-                    when 42 => r_ra <= "011" & s_h5(4 downto 2) & "00";
-                    when 43 => r_ra <= "011" & s_h5(4 downto 2) & "01"; f_zq <= unsigned(r_rq(12 downto 0));
-                    when 44 => r_ra <= "011" & s_h5(4 downto 2) & "10"; f_g5 <= unsigned(r_rq(4 downto 0));
+                    when 42 => r_ra <= "011" & '0' & s_pnt & '0' & "00";
+                    when 43 => r_ra <= "011" & '0' & s_pnt & '0' & "01"; f_zq <= unsigned(r_rq(12 downto 0));
+                    when 44 => r_ra <= "011" & '0' & s_pnt & '0' & "10"; f_g5 <= unsigned(r_rq(4 downto 0));
                     when 45 => f_pcy <= signed(r_rq(10 downto 0));
                     when 46 => f_pcu <= signed(r_rq(10 downto 0));
                     when 47 => f_pcv <= signed(r_rq(10 downto 0));
@@ -1330,7 +1376,7 @@ begin
                 when others => v_tx := (others => '0');
             end case;
             if p_out15c = '1' then v_off := resize(p_gl15, 10); else v_off := p_sh15c + v_tx; end if;
-            if s_swp = '1' then cb(16).fam <= C_SWP(to_integer(p_fam15c)); else cb(16).fam <= p_fam15c; end if;   -- S8 Inks
+            if s_swp = '1' then cb(16).fam <= C_SWP(to_integer(p_fam15c)); else cb(16).fam <= p_fam15c; end if;   -- K5 step 1 Swap (S8 Inks before v0.7.0)
             cb(16).outg <= p_out15c; cb(16).frg <= p_frg15;
             cb(16).off <= v_off + signed(resize(p_hb15(5 downto 3) & '0', 10));          -- + dither
             for k in 17 to 23 loop cb(k) <= cb(k - 1); end loop;
@@ -1373,48 +1419,62 @@ begin
             if s_gav_dl(22) = '0' then p_v24 <= to_unsigned(512, 10);
             elsif v_cv2 < 16 then p_v24 <= to_unsigned(16, 10); elsif v_cv2 > 1008 then p_v24 <= to_unsigned(1008, 10);
             else p_v24 <= unsigned(v_cv2(9 downto 0)); end if;
-            s_gav_dl <= s_gav_dl(29 downto 0) & g_avid;
+            s_gav_dl <= s_gav_dl(30 downto 0) & g_avid;
 
-            -- 25..30: output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent 8-sums on
-            -- 8-bit chroma, the 8-back tap from a ring; luma [1 2 1]); 31: luma toward black (white 940 ->
-            -- 777), the gate; 32: pad
+            -- 25 (v0.7.0): K5 select.  Photo / Swap: the picture, unchanged.  Shared steps: the C_KPAL word (kp_q,
+            -- read beside the compose stage from the same colour's slot & warm & luma bin), black off the
+            -- generated avid, so the box below still snaps back in every blanking interval.
+            if s_kpon = '1' then
+                if s_gav_dl(23) = '0' then
+                    q_y25 <= to_unsigned(64, 10); q_u25 <= to_unsigned(512, 10); q_v25 <= to_unsigned(512, 10);
+                else
+                    q_y25 <= unsigned(kp_q(15 downto 10)) & "0000";
+                    q_u25 <= unsigned(kp_q(9 downto 5)) & "00000";
+                    q_v25 <= unsigned(kp_q(4 downto 0)) & "00000";
+                end if;
+            else
+                q_y25 <= p_y24; q_u25 <= p_u24; q_v25 <= p_v24;
+            end if;
+
+            -- 26..31 (25..30 before v0.7.0): output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent
+            -- 8-sums on 8-bit chroma, the 8-back tap from a ring; luma [1 2 1]); 32 (31 before v0.7.0): luma
+            -- toward black (white 940 -> 777), the gate, the output (the old pad stage 32 went with v0.7.0)
             -- The running 8-sums snap back to neutral once 8 blank samples are in, so a sample the RAM
             -- ring returns wrong can't offset the chroma for good.
-            s_crr <= s_crq;                                                              -- p_u24 / p_v24 of 8 clocks ago
-            if s_gav_dl(30 downto 23) = "00000000" then
+            s_crr <= s_crq;                                                              -- q_u25 / q_v25 of 8 clocks ago
+            if s_gav_dl(31 downto 24) = "00000000" then
                 s_boxu <= to_unsigned(1024, 11); s_boxv <= to_unsigned(1024, 11);
             else
-                s_boxu <= s_boxu + resize(p_u24(9 downto 2), 11) - resize(unsigned(s_crr(15 downto 8)), 11);
-                s_boxv <= s_boxv + resize(p_v24(9 downto 2), 11) - resize(unsigned(s_crr(7 downto 0)), 11);
+                s_boxu <= s_boxu + resize(q_u25(9 downto 2), 11) - resize(unsigned(s_crr(15 downto 8)), 11);
+                s_boxv <= s_boxv + resize(q_v25(9 downto 2), 11) - resize(unsigned(s_crr(7 downto 0)), 11);
             end if;
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
             v_sc := resize(s_boxu, 12) + s_boxud; s_u30 <= v_sc(11 downto 2);
             v_sc := resize(s_boxv, 12) + s_boxvd; s_v30 <= v_sc(11 downto 2);
-            s_y25 <= p_y24; s_y26 <= s_y25; s_y27 <= s_y26; s_y28 <= s_y27;
+            s_y25 <= q_y25; s_y26 <= s_y25; s_y27 <= s_y26; s_y28 <= s_y27;
             s_y29 <= s_y28; s_y30x <= s_y29;
             v_sy := resize(s_y28, 12) + shift_left(resize(s_y29, 12), 1) + resize(s_y30x, 12);
             s_yf30 <= v_sy(11 downto 2);
             if s_yf30 > 64 then v_dl := s_yf30 - 64; else v_dl := (others => '0'); end if;
-            if s_dq(0) = '1' then
+            if s_dg(0) = '1' then                                                        -- the stage-31 avid (v0.7.0; s_dq before)
                 s_y31 <= s_yf30 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 s_u31 <= s_u30; s_v31 <= s_v30;
             else
                 s_y31 <= to_unsigned(64, 10); s_u31 <= to_unsigned(512, 10); s_v31 <= to_unsigned(512, 10);
             end if;
-            s_y32 <= s_y31; s_u32 <= s_u31; s_v32 <= s_v31;
         end if;
     end process p_pix;
 
     p_wr : process(clk)
         variable v_wu : unsigned(20 downto 0);
         variable v_j : unsigned(3 downto 0);
-        variable v_q : signed(17 downto 0);
         variable v_ad : unsigned(4 downto 0);
         variable v_cc, v_r : unsigned(7 downto 0);
         variable v_g : signed(11 downto 0);
         variable v_t1, v_t2, v_t3, v_t4, v_t5 : unsigned(7 downto 0);
         variable v_s : signed(10 downto 0);
-        variable v_x : signed(14 downto 0);
+        variable v_ou : unsigned(13 downto 0);
+        variable v_qu : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             -- stage 1: store-column DDA over the whole line, sample rank
@@ -1458,8 +1518,10 @@ begin
             o_p2 <= shift_left(v_cc, 3) - v_cc - shift_left(v_r, 3) - shift_left(v_r, 1) - v_r + 77;
             -- stage 4 (aligned with w_sc8): triangles, the broad terms, the blob product
             v_t1 := f_t8(o_p1); v_t2 := f_t8(o_p2);
-            v_x := resize(signed(resize(v_t1, 11)) + signed(resize(v_t2, 11)) - 256, 15);
-            v_s := resize(shift_right(shift_left(v_x, 4) + v_x, 6), 11);
+            -- (t1 + t2 - 256) x 17 / 64, floored, on the offset-binary sum (v0.7.0, bit-exact: 4352 = 68 x 64), so
+            -- no adder takes the same sign-extension net on both inputs (router1 self-add hang)
+            v_ou := shift_left(resize(resize(v_t1, 9) + resize(v_t2, 9), 14), 4) + resize(resize(v_t1, 9) + resize(v_t2, 9), 14);
+            v_s := signed(resize(v_ou(13 downto 6), 11)) - 68;
             o_s4 <= v_s;
 
             -- stage 3: add the earlier lines' partial sum
@@ -1485,11 +1547,13 @@ begin
                     if v_g < 0 then b_wd <= "0000"; elsif v_g > 255 then b_wd <= "1111";
                     else b_wd <= std_logic_vector(v_g(7 downto 4)); end if;
                 else
-                    v_q := signed(resize(w_avg8, 18)) - 16;
-                    v_q := shift_right(v_q + shift_right(v_q, 3), 4);                          -- x 9/128
-                    if v_q < 0 then b_wd <= "0000";
-                    elsif v_q > 15 then b_wd <= "1111";
-                    else b_wd <= std_logic_vector(v_q(3 downto 0)); end if;
+                    -- (avg - 16) x 9/128, clamped 0 .. 15; unsigned above 16 (v0.7.0, bit-exact: below 16 it was
+                    -- negative and clamped to 0), so the adder no longer takes a sign net twice (router1 hang)
+                    v_qu := resize(w_avg8 - 16, 10);
+                    v_qu := shift_right(v_qu + shift_right(v_qu, 3), 4);                       -- x 9/128
+                    if w_avg8 < 16 then b_wd <= "0000";
+                    elsif v_qu > 15 then b_wd <= "1111";
+                    else b_wd <= std_logic_vector(v_qu(3 downto 0)); end if;
                 end if;
                 b_wa <= w_row8 & w_sc8; b_we <= '1';
             end if;
@@ -1518,9 +1582,9 @@ begin
         end if;
     end process p_wr;
 
-    data_out.y       <= std_logic_vector(s_y32);
-    data_out.u       <= std_logic_vector(s_u32);
-    data_out.v       <= std_logic_vector(s_v32);
+    data_out.y       <= std_logic_vector(s_y31);
+    data_out.u       <= std_logic_vector(s_u31);
+    data_out.v       <= std_logic_vector(s_v31);
     data_out.hsync_n <= s_do(3);
     data_out.vsync_n <= s_do(2);
     data_out.field_n <= s_do(1);

@@ -1,5 +1,73 @@
 # Beacon — a candle flame and a hyperbolic bell keyed into blue bars
 
+**v0.7.0 (2026-12-16): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier); the
+first build on the stock LZX core (v0.6.4's vmprog was the old core, 6 configs).
+
+| Was (v0.6.4) | Now (v0.7.0) |
+|---|---|
+| S9 Palette Blue / Ember | **K5 Palette**, 10 steps: Photo (= Blue) / Crimson (= the old Ember, renamed: "Ember" is a shared step) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Beam (knob, x0.35 .. x2.83, default 512) | **S9 Beam Photo / Wide** (default Photo) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Bars, K2 Columns, K3 Dusk, K4 Speed, K6 Camera (default 1023), S7 Bands, S8 Bell, S10 Halo and P12 Flame are
+unchanged. No Mirror or Invert (no free slot). The Controls table further down predates this pass.
+- **Displaced control.** No `pairs.txt` line, so K5 Beam became a two-way switch on the freed S9 (rule 2). **Photo** =
+  the knob's default 512 (x1, the photo's bell and cone), so the default picture doesn't change. **Wide** = 700
+  (x1.47 spread, the wing cone follows), the value of the Wire Beam preset: clearly wider, still the photo's
+  composition. Chosen over 1023 (x2.83: the bell fills most of the stage) and a narrow setting (the photo's beam is
+  already slim). The switch feeds the micro engine's K5 input port, so the engine's Beam glide (G5, 1/8 of the gap
+  per field, hold band -4 .. +3) still eases the flip over ~1/2 s rather than snapping.
+- **Palette.** Step 0 Photo = the blue flame / amber bars (Ron's v0.6.1 choice), step 1 Crimson = the old Ember
+  (the RTL's shifts, now from K5). Steps 2..9: the shared C_KPAL (kpal_snippet pasted unchanged into `beacon.py`)
+  **keyed on the finished stage-20 picture with seaweed's table** (EBR-tight option 1): address = slot & warm (U >= 512)
+  & Y(9..5), a plain slice of the stage-20 registers, so the 512 x 16 read sits beside stage 20 and its colour takes
+  the box input's place one clock later. **The latency is unchanged (28)**; the cost is that the shared steps show the
+  picture **1 px to the right** of Photo / Crimson (invisible). Luma steps of 32 codes instead of yolk's 25.6, as
+  seaweed (slightly coarser). post13 (the shell scales luma 13/16 afterwards). Black off the pixel's generated avid.
+  The step's flags follow the NEW step in the field it latches. Default index 0, so no load-time decode; every preset
+  sets K5.
+  - To keep the latency, the box input became a register (x_u / x_v, stage 21) and the pure output register after
+    the blanking gate was dropped; luma's [1 2 1] taps moved one stage on.
+- **Block RAM (EBR-tight tier).** v0.6.4 synthesises to 29 (SD Dual 33: would not place). Freed bit-exactly:
+  - the micro engine's line-value staging RAM (64 x 32, 2 EBR, 25 ports used) now lives in the palette table's 32
+    never-read entries (luma bins 0 and 1: the picture's luma is always >= 64). It is 16 bits wide there; the one
+    wider value, LF0 (port 18, 23 bits), waits in a register. The copier reads in the blanking, the palette only in
+    the picture, OUT writes only staging entries: no address is read and written at once (`no_rw_check`);
+  - the camera luma's 256-entry column ring (1 EBR) only ever bridged 8 or 9 clocks: it is an 8-deep register chain
+    tapped by the generated avid's start parity (g_sel), as seaweed v0.2.0.
+  - Net: -3 + 2 (the table) = 28 on HD Analog, 32 on SD Dual.
+- **RTL check** (old and new in one GHDL bench, SD-length lines, random camera luma and chroma, random hsync -> avid
+  offsets of both parities, 4 fields, every data_out bit every clock; `.heirloom_work/uniformity/rollout/beacon_work/eq/tb.vhd`):
+  Photo + Beam Photo, and Crimson + Wide + Solid / Outline / Halo Close / Dusk 30 %, both in Video. Once the field
+  width is measured (fields 2-3, 69,120 active pixels a run): **identical except the first and last pixel of a
+  line, luma only, at most 2 codes**. The old ring re-read a stale entry outside the line (column 0 before the line,
+  column W mod 256 after it), which reached the edge pixels through luma's [1 2 1]; the chain gives the blanking
+  level there. Past the end of a source line shorter than the generated one (the first two fields of the bench,
+  before the width latch settles; analog jitter on hardware) the old ring gave stale columns, the chain gives
+  blanking. A Vega run against old Photo: every internal stage, sync and blanking sample identical, only the active
+  picture recoloured, never below black.
+- **Rule 4:** no `s_ot` (no Osc drift lattice).
+- **Rule 6:** dupin found 2 LUTs with duplicate inputs: the sign-extended 16 dw + 2 dw (stage 5, wing-cone mask) and
+  16 r8a + r8a (stage 6, bell ramp). Both are now computed on the magnitude (negative operands clip to 0 as before).
+  Exhaustive GHDL check: 8,192 + 8,192 cases, 0 differ (`beacon_work/selfadd/tb.vhd`). dupin now 0.
+- **Presets.** Every preset sets K5 (Red Night 154 = Crimson, its old S9 Ember; the rest 0). Beam: Wire Beam 700 ->
+  **Wide** (exact); Red Night's S9 set to Photo (its old Beam was the default); the rest follow the Photo default.
+  S11: Photo keeps Osc and K6 25 %; no preset is named for the camera; the rest follow the Osc default; no two presets
+  (or a preset and the default load) coincide. No preset lost its look (nothing logged in presets_to_redial.txt).
+- **Latency** 28 -> 28 (`processing_delay_clks` unchanged; one latency in every mode and every K5 step).
+- **Cost** (standalone synthesis, v0.6.4 -> v0.7.0): LUT 4,395 -> 4,410, CARRY 1,464 -> 1,434, DFF 2,519 -> 2,580,
+  RAM 29 -> 28; `emulate_transparency` 0. Packed (nextpnr pack-only): HD Analog 7,227 -> 7,275 LC, SD Dual 7,467 ->
+  7,507 LC. RAMs (nextpnr): **HD Analog 29 -> 28, SD Dual 33 -> 32** (32 / 32: no block RAM left in SD Dual).
+- **Build** (stock flow, router1, 8 configs, every config done in 57-67 s, so seed 1 with no fallback): HD Analog
+  84.65 / HD HDMI 88.21 / HD Dual 89.76 / HD Standalone 83.36 MHz, SD Analog 91.67 / SD HDMI 85.78 / SD Dual 77.92 /
+  SD Standalone 85.35. 7,189-7,507 LC (93.6-97.7 %). RAMs (nextpnr): HD Analog 28, SD Analog 29, HD HDMI 28, SD HDMI
+  31, HD Dual 29, SD Dual 32, HD Standalone 28, SD Standalone 31. iceunpack OK x8; the config binary is identical to
+  a fresh converter run. HD HDMI line-risk record (router1 seed 1, same as shipped): 88.21 MHz | HDMI hs-clk -0.06,
+  data -2.28..-0.79 | analog hs-clk +1.62, data -0.37..+1.03.
+- `out/rev_b/ron/heirloom/beacon.vmprog` (672,666 bytes, unsigned). Previous: `out/rev_b/ron/_archive/heirloom_2026-12-15/beacon_v0.6.4.vmprog`
+  (old core, 6 configs).
+
 **v0.6.3 (2026-11-15), K6 camera pass:** K6 is now Camera (gain on the camera, 25 % = the shipped
 strength, default 50 % = 2×); Halo moved to S10 (Edge / Close); Tear is fixed On; the white layer's green
 chroma wrap is fixed. See [K6 camera pass](#k6-camera-pass-2026-11-15).

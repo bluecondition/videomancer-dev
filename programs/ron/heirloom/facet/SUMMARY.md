@@ -1,4 +1,72 @@
 # Facet — mirrored green eyes, red cone, white-edged wedge and floor
+
+**v0.7.0 (2026-12-16): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). EBR-tight tier. First build on the stock LZX core.
+
+| Was (v0.6.4) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Jewel / Ember (chroma complement) | **K5 Palette**, 10 steps: **Photo** (= Jewel, default) / **Blaze** (= the old Ember) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Spread (knob: eye-pair heights 1 + i sigma, sigma −0.93 .. 0 at 50 % .. +1.55; default 512) | **S10 Spread Even / Swell** (default Even). Even = 512, sigma 0: the photo, so **the default picture is unchanged**. Swell = 768, sigma +0.78 a pair (pairs x1.78, x2.55, x3.3 outward): the edge half-eyes swell to just fill the frame height, tips still in frame. It still rides the old K5 glide channel (a constant 512 / 768 in place of the knob), so the flip eases in over about half a second |
+| S7 Floor V / Peak | **S9 Floor** (moved) |
+| S9 Twin Off / On | **S7 Twin** (moved: the symmetry slot) |
+| K6 Picture | **K6 Camera** (name only; default already 1023) |
+| S11 Source default Video | **S11 default Osc** |
+
+K1 Eyes, K2 Wedge, K3 Floor, K4 Speed (already Speed; its 0 .. 100 % square law with a still bottom is kept, no Ron
+note makes it hand-played), S8 Eyes and P12 Open are unchanged. No Invert (no free slot). No `s_ot` drift counter
+(the Osc plaid runs on 16-bit phases from the master LFO): rule 4 n/a.
+- **Step 1 is "Blaze"**, not Ember (now a shared step's name): the complement turns the blue-green ground red-orange,
+  the green eyes violet and the purple wedge teal. Preset "Ember Fan" is now **"Blaze Fan"** (K5 154).
+- **Displaced control (K5 Spread).** No `pairs.txt` line, so it became a two-way switch on the freed S10 (bulk rule 2).
+  It is not folded: nothing else sets the pairs' heights apart (P12 opens every eye together). The second setting
+  is a swell rather than the slits end: two of the three presets that set Spread swelled, and Swell keeps every eye
+  drawn (the slits end shrinks the side eyes to slivers). 768 is the middle of the knob's swell half; 1023
+  (Crown's value) pushes the outer pairs past the frame top and bottom, so they read as plain columns.
+- **Palette: the yolk block, keyed on the finished picture.** facet's colours come from three 32-bit ramp ROMs (CO,
+  CI, TG, 16 EBR) read by class & gradient index, then two lerps, edge targets, after-glow and streaks, so there is
+  no single index to key on: putting the shared steps into those ROMs would cost 4-8 EBR, and one shared table can't
+  stand in for the three reads. So `C_KPAL` (512 x 16, 2 EBR, `kpal_snippet` pasted unchanged into `facet.py`,
+  post13 = True) recolours the stage-19 pixel by step, hue side and tone band, as in yolk. Made cheap for a 97 % LC
+  program:
+  - the table's address is formed from the stage-19 registers and read in parallel with stage 20 (Blaze / blanking
+    chroma), and the new stage 21 selects the table's word straight from the block-RAM output (no fabric copy, a
+    2:1 mux into the register). That is **one** extra video stage (Y 10 + U/V 8 bits each: the box only ever used
+    the top 8 chroma bits), with black chroma off the generated avid, so the box still resyncs exactly as before
+    (its 8-back ring now holds the stage-21 chroma).
+  - the other 3 clocks of the new latency are in the beam: it starts and runs 3 clocks behind the generated avid
+    (`b_st` / `b_av`, 6 FF), the box's avid chain `s_gav` taps the beam's own avid (+1 FF), and the sync ring is read
+    29 behind (was 25). The generated avid and its hsync parity are untouched, so the output avid sits where it was
+    against hsync. The per-line values still change 4+ clocks after the last pixel has used them (was 7).
+  - Step / flags as the BRIEF: `s_k5p` = knob x 10, hysteresis with both ends excepted, Blaze / shared-on flags from
+    the step latched in the same field. K5's default is index 0 (Photo), so no load-time index decode.
+- **Router1 self-adds (bulk rule 6).** `dupin.py` found 2 LUTs with one net on two inputs, both sign-extended
+  additions: `p6_sme = p5_sm/4 + p5_sm/8` (the source's edge bend) and the Osc plaid's `3v` (`s_osc8`). They may be
+  behind v0.6.x's router1 stalls (HD Analog / SD Dual seed 1). Rewritten bit-exactly: p6_sme as
+  unsigned low bits plus the sign's −96 as bits 5/7/8 of the second operand; `s_osc8 = (3 (tx + ty) + 499) / 8`
+  unsigned (one adder fewer). Exhaustive check (`.heirloom_work/uniformity/rollout/facet_work/check_dups.py`):
+  0 mismatches over −256..255 and over tx, ty 0..127. dupin now 0.
+- **Presets.** Ember Fan → **Blaze Fan**, K5 154. Twin Eyes: S9 → **S7**; Spread 700 → **S10 Swell** (sigma +0.57 →
+  +0.78). Hourglass: S7 Peak → **S9**. Crown: Spread 1023 → **S10 Swell** (+1.55 → +0.78: the outer pairs about half
+  as swollen). Diamonds: Spread 250 → **S10 Even** (nearer; its shrinking pairs are gone). The three Spread presets
+  are in presets_to_redial.txt. No preset sets S11 or K6 and none is named for the camera; none become identical, so
+  all (including "Photo") follow the new Osc default.
+- **Latency 28 → 32** (`processing_delay_clks` 32). The TOML already said 32 while the program measured 28
+  (`measure.sh`: hsync 28 before; 32 now), so the value is true again.
+- **Cost** (standalone synthesis, v0.6.4 → v0.7.0): LUT 4,539 → 4,590 (+51), DFF 2,718 → 2,763 (+45), CARRY
+  1,448 → 1,468 (+20), RAM 26 → 28; `emulate_transparency` 0 → 0.
+- **Build** (stock flow, router1, 8 configs, every config routed first time in 73-85 s, so seed 1, no fallback):
+  HD Analog 78.73 / HD HDMI 83.13 / HD Dual 83.91 / HD Standalone 88.43 MHz; SD Analog 90.45 / SD HDMI 88.27 /
+  SD Dual 88.43 / SD Standalone 89.82. 7,210-7,432 / 7,680 LC (93.9-96.8 %; HD 7,210-7,326). RAMs (nextpnr): HD
+  Analog 28, SD Analog 29, HD HDMI 28, SD HDMI 31, HD Dual 29, **SD Dual 32/32 (full)**, HD Standalone 28, SD
+  Standalone 31 (before, by synthesis: 26 on HD Analog, so ~30 on SD Dual). No block RAM was freed: the only
+  candidates (the sync and chroma rings) cost 60-130 LC as FF chains, and LC is facet's tighter budget. iceunpack
+  OK x 8, config binary identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/facet.vmprog`; v0.6.4
+  archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/facet_v0.6.4.vmprog`. The v0.6.0 hand-installed HD HDMI
+  seed-10 route is gone.
+  - **HD HDMI line-risk record** (router1 s1, the shipped route): 83.13 MHz | HDMI hs-clk −3.76, data −5.35..−3.69 |
+    analog hs-clk +0.60, data −1.76..+0.15 (record only).
+
+The sections below predate this pass (their K5 / K6 / S7 / S9 / S10 names are the old ones).
 **v0.6.2 (2026-11-02, phase 2): approved by Ron 2026-11-02 after two diag rounds, merged. Each eye pair is its own
 module; the wedge sweeps to flat, the floor's slope rides its height, and the wedge/floor overlap is an XOR mix.**
 Presets are still placeholders. Heirloom #40, from

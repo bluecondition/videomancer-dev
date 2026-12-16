@@ -1,9 +1,14 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Beacon v0.6.1 -- Heirloom #26, rebuilt from WIN_20230424_23_53_49 (phase 2: wider
+-- Beacon v0.7.0 -- Heirloom #26, rebuilt from WIN_20230424_23_53_49 (phase 2: wider
 -- ranges, the flame centred on the tower, Dusk squeeze, Speed swell, more video; v0.6.1:
 -- a blue flame and beam against amber bars, the camera warped into the flame).
+--
+-- Uniform Heirloom controls 2026-12-16 (v0.7.0): K5 Palette (10 steps) replaces S9 Palette; K5 Beam became
+-- the S9 switch; the shared steps read a 512 x 16 table beside stage 20 (no added latency) whose never-read
+-- entries hold the line-value staging (its own 2 block RAMs freed); the camera's column ring became a register
+-- chain (1 more freed): block RAM 29 -> 28.  Latency unchanged (C_LAT).
 --
 -- K6 camera pass 2026-11-15 (v0.6.3): K6 = Camera (new): a gain on the camera luma before the luma
 -- ring and the flame-texture capture, so the bell interior, the background and the flame texture all
@@ -48,11 +53,14 @@
 --                squeeze radius that shrinks onto the tower outline); above it the dark deepens
 --   K4  Speed    bipolar: the bars roll and swell in a travelling wave whose depth
 --                follows |speed|; the flame flickers faster
---   K5  Beam     the bell / cone spread, x0.35 .. x2.83 (the wing cone follows it)
+--   K5  Palette  10 steps (v0.7.0): Photo (a blue flame, beam and halo against amber bars) / Crimson
+--                (crimson bars, warm white; the old S9 Ember) / Vega, Ultra, Moss, Mint, Terra, Ember, Ocean,
+--                Gold (the shared Heirloom palettes recolouring the finished picture by luma and warmth)
 --   K6  Camera   camera strength: 0 = a black input .. 25 % the shipped gain .. 50 % 2x .. 100 % 2.75x
 --   S7  Bands    Stripes (the photo) / Solid bands
 --   S8  Bell     Solid / Outline (the bell drawn as its outline only)
---   S9  Palette  Blue (a blue flame, beam and halo against amber bars) / Ember (red bars, warm white)
+--   S9  Beam     (v0.7.0, was the K5 knob) the bell / cone spread: Photo (x1, the old 50 %) / Wide
+--                (x1.47, the old 68 %); the wing cone follows it
 --   S10 Halo     the white ramps at the screen sides: Edge (the photo) / Close (they close in on the tower)
 --                (Tear, the ragged fade edges and tracking lines, is fixed On)
 --   S11 Source   Video (the camera fills the beam, shows through the dark outside the
@@ -146,15 +154,10 @@ architecture beacon of program_top is
     signal s_kw_d : std_logic_vector(15 downto 0) := (others => '0');
     signal s_kw_e : std_logic := '0';
     signal s_kr_q : std_logic_vector(15 downto 0) := (others => '0');
-    -- camera luma ring
-    type t_ring is array (0 to 255) of std_logic_vector(7 downto 0);
-    signal ram_lu : t_ring := (others => x"10");
-    attribute no_rw_check of ram_lu : signal is true;
-    signal s_lu_wa, s_lu_ra : unsigned(7 downto 0) := (others => '0');
-    signal s_lu_wd : std_logic_vector(7 downto 0) := x"10";
-    signal s_lu_we : std_logic := '0';
-    signal s_lu_q : std_logic_vector(7 downto 0) := x"10";
-    signal s_wcol, s_rx : unsigned(7 downto 0) := (others => '0');
+    -- camera luma delay (v0.7.0: an 8-deep register chain tapped by the generated avid's start parity; it was a
+    -- 256-entry column ring in block RAM that only ever bridged 8 or 9 clocks)
+    type t_cyd is array (1 to 8) of unsigned(7 downto 0);
+    signal s_cyd : t_cyd := (others => x"10");
     -- flame texture: a 64 x 64 x 4-bit thumbnail of the camera ({row, column}), written by the capture,
     -- read through the flame's warp (rows never written and read at once except at the very top)
     type t_tex is array (0 to 4095) of std_logic_vector(3 downto 0);
@@ -186,6 +189,10 @@ architecture beacon of program_top is
     signal s_avq : std_logic := '0';
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
     signal s_stripes, s_outline, s_ember, s_osc : std_logic := '0';
+    -- K5 Palette (v0.7.0): 0 Photo (blue), 1 Crimson (s_ember), 2..9 the shared steps (s_kpon) through the table
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_kpon : std_logic := '0';
     signal s_tear : std_logic := '1';                                -- K6 camera pass: Tear fixed On
     -- K6 camera gain in quarters (from the micro engine, OUT 37), and the three input stages
     signal f_cg  : unsigned(3 downto 0) := to_unsigned(8, 4);
@@ -251,12 +258,18 @@ architecture beacon of program_top is
     signal u_sh : unsigned(4 downto 0) := (others => '0');
     signal u_bin : unsigned(31 downto 0) := (others => '0');
     signal u_bx : std_logic := '0';
-    -- the line values: OUT writes them to a staging RAM (address = port); the copier moves them into the
-    -- current line's (l_) registers in the blanking after the program has halted
-    type t_stg is array (0 to 63) of std_logic_vector(31 downto 0);
-    signal ram_st : t_stg := (others => (others => '0'));
-    attribute no_rw_check of ram_st : signal is true;
-    signal s_st_q : std_logic_vector(31 downto 0) := (others => '0');
+    -- the line values: OUT writes them to a staging area (address = port); the copier moves them into the
+    -- current line's (l_) registers in the blanking after the program has halted.  v0.7.0: the staging area is
+    -- the 32 never-read entries (luma bins 0 and 1, below black) of the K5 palette table, 16 bits wide; the
+    -- one wider value, LF0 (port 18, 23 bits), waits in a register instead.  The copier reads in the blanking,
+    -- the palette only during the picture, and OUT writes only staging entries, so no address is ever read and
+    -- written at once.
+    signal ram_kp : t_kpal := C_KPAL;
+    attribute no_rw_check of ram_kp : signal is true;
+    signal kp_q : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_ra, kp_wa : unsigned(8 downto 0);
+    signal kp_we : std_logic;
+    signal n_lf0 : signed(22 downto 0) := (others => '0');
     signal e_pend, cp_run, cp_v : std_logic := '0';
     signal cp_i, cp_k : unsigned(5 downto 0) := (others => '0');
     signal cp_idle : unsigned(4 downto 0) := (others => '0');
@@ -390,13 +403,14 @@ architecture beacon of program_top is
     signal s_sr : unsigned(7 downto 0) := to_unsigned(233, 8);
     signal s_srq, s_srf, s_sr26, s_sr27 : std_logic_vector(3 downto 0) := "0111";
     signal s_boxu, s_boxv, s_boxud, s_boxvd : unsigned(13 downto 0) := to_unsigned(4096, 14);
-    signal s_bxh : std_logic_vector(7 downto 0) := (others => '0');   -- generated avid of the last 8 box inputs
-    signal s_y13, s_y14, s_y15, s_y16, s_y17, s_y18x, s_yf18 : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal s_bxh : std_logic_vector(9 downto 0) := (others => '0');   -- generated avid of the stage-20 pixels
+    signal x_u, x_v : unsigned(9 downto 0) := to_unsigned(512, 10);   -- the box input (picture or K5 shared step)
+    signal s_y13, s_y14, s_y15, s_y16, s_y17, s_y18x, s_y19x, s_yf18 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u18, s_v18 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_y19, s_y20 : unsigned(9 downto 0) := to_unsigned(64, 10);
-    signal s_u19, s_v19, s_u20, s_v20 : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_y19 : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal s_u19, s_v19 : unsigned(9 downto 0) := to_unsigned(512, 10);
 
-    -- syncs: one input register, then the EBR delay (taps C_LAT - 3 and C_LAT - 1); the early avid taps in FFs
+    -- syncs: one input register, then the EBR delay (taps C_LAT - 2 and C_LAT - 1); the early avid taps in FFs
     type t_bit_shift is array (0 to 9) of std_logic;
     signal s_hs0, s_vs0, s_fd0 : std_logic := '1';
     signal s_gav_sr   : t_bit_shift := (others => '0');
@@ -441,13 +455,20 @@ begin
         end if;
     end process p_tex;
 
-    p_ring : process(clk)
+    -- K5 palette table + line-value staging (v0.7.0): the copier's reads in the blanking, else the picture's
+    -- shared-step colour (slot & warm & luma bin of the stage-20 pixel; luma >= 64 never reads bins 0 and 1).
+    -- OUT writes ports 12 .. 36 at index port(4 .. 0) (12 .. 31, then 32 .. 36 as 0 .. 4) into those bins.
+    p_kp : process(clk)
     begin
         if rising_edge(clk) then
-            s_lu_q <= ram_lu(to_integer(s_lu_ra));
-            if s_lu_we = '1' then ram_lu(to_integer(s_lu_wa)) <= s_lu_wd; end if;
+            kp_q <= ram_kp(to_integer(kp_ra));
+            if kp_we = '1' then ram_kp(to_integer(kp_wa)) <= std_logic_vector(o_d(15 downto 0)); end if;
         end if;
-    end process p_ring;
+    end process p_kp;
+    kp_ra <= (cp_i(4 downto 1) & "0000" & cp_i(0)) when cp_run = '1'
+             else (s_pali(2 downto 0) & s_u12(9) & s_y12(9 downto 5));
+    kp_wa <= o_p(4 downto 1) & "0000" & o_p(0);
+    kp_we <= '1' when o_v = '1' and o_p >= 12 and o_p <= 36 else '0';
 
     ---------------------------------------------------------------------------
     -- Controls, vblank zone, per-field sequencer (one serial multiplier)
@@ -464,6 +485,7 @@ begin
         variable v_rs : signed(20 downto 0);
         variable v_ip : signed(20 downto 0);
         variable v_t : unsigned(23 downto 0);
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_vx <= f_vstep_x(registers_in(8)(3 downto 0));
@@ -490,12 +512,26 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read at zone clock 1
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+
             -- zone clock 1: switches, timing constants
             if s_zone = '1' and s_zc = 1 then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_stripes <= not registers_in(6)(0);
                 s_outline <= registers_in(6)(1);
-                s_ember   <= registers_in(6)(2);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted; the step's flags follow the NEW step at once.
+                -- The label index the firmware loads at start (0 = Photo) reads as step 0.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_ember <= '1'; else s_ember <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_tear    <= '1';                      -- K6 camera pass: Tear fixed On (S10 is Halo)
                 s_osc     <= registers_in(6)(4);
                 case to_integer(s_vx) is
@@ -577,10 +613,10 @@ begin
             if v_c > 255 then s_cy8 <= (others => '1'); else s_cy8 <= v_c(7 downto 0); end if;
             s_ca3 <= s_ca2;
 
-            s_lu_we <= s_ca3;
-            s_lu_wa <= s_wcol;
-            s_lu_wd <= std_logic_vector(s_cy8);
-            if s_ca3 = '1' then s_wcol <= s_wcol + 1; else s_wcol <= (others => '0'); end if;
+            -- the camera luma for stage 7: s_cy8 of 8 clocks before (the generated avid started 4 clocks after
+            -- the source's) or 9 (started 5 after, g_sel = '1'); tapped at stage 7 below
+            s_cyd(1) <= s_cy8;
+            for k in 2 to 8 loop s_cyd(k) <= s_cyd(k - 1); end loop;
 
             -- flame texture capture: each texel is the mean of the first 4 pixels of its 1/64 of the
             -- line; one row per 1/64 of the field (every line of the band rewrites it, the last wins)
@@ -627,17 +663,6 @@ begin
         end if;
     end process p_rf;
 
-    p_stg : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_st_q <= ram_st(to_integer(cp_i));
-            -- OUT writes the staging RAM at its port number (the copier reads ports 12 .. 36)
-            if o_v = '1' then
-                ram_st(to_integer(o_p)) <= std_logic_vector(resize(o_d, 32));
-            end if;
-        end if;
-    end process p_stg;
-
     -- the RF read address comes straight from the uROM word (the RF is read in D; its output is
     -- re-registered in fabric in R): an ST is not read by the next TWO instructions (masm inserts NOPs)
     u_ra <= unsigned(u_q(17 downto 10)) + u_ix when u_q(27 downto 26) = "11" else unsigned(u_q(17 downto 10));
@@ -679,29 +704,29 @@ begin
             end if;
             if cp_v = '1' then
                 case to_integer(cp_k) is
-                    when 12 => l_a <= s_st_q(0);
-                    when 13 => l_j <= signed(s_st_q(7 downto 0));
-                    when 14 => l_nl <= signed(s_st_q(3 downto 0));
-                    when 15 => l_sli <= unsigned(s_st_q(11 downto 0));
-                    when 17 => l_swl <= signed(s_st_q(8 downto 0));
-                    when 18 => l_lf0 <= signed(s_st_q(22 downto 0));
-                    when 19 => l_bell <= s_st_q(0);
-                    when 20 => l_hw <= unsigned(s_st_q(9 downto 0));
-                    when 21 => l_hww <= unsigned(s_st_q(9 downto 0));
-                    when 22 => l_iy <= unsigned(s_st_q(7 downto 2));
-                    when 23 => l_lp <= unsigned(s_st_q(7 downto 2));
-                    when 24 => l_dl <= unsigned(s_st_q(5 downto 0));
-                    when 25 => l_cap <= s_st_q(0);
-                    when 26 => l_hcl <= signed(s_st_q(6 downto 0));
-                    when 27 => l_vr <= unsigned(s_st_q(7 downto 2));
-                    when 28 => l_wingy <= s_st_q(0);
-                    when 29 => l_e0 <= signed(s_st_q(12 downto 0));
-                    when 30 => l_tev <= s_st_q(0);
-                    when 31 => l_tx0 <= unsigned(s_st_q(11 downto 0));
-                    when 33 => l_rsq <= unsigned(s_st_q(11 downto 0));
-                    when 34 => l_tdu <= unsigned(s_st_q(13 downto 0));
-                    when 35 => l_tu0 <= unsigned(s_st_q(15 downto 0));
-                    when 36 => l_tv <= unsigned(s_st_q(5 downto 0));
+                    when 12 => l_a <= kp_q(0);
+                    when 13 => l_j <= signed(kp_q(7 downto 0));
+                    when 14 => l_nl <= signed(kp_q(3 downto 0));
+                    when 15 => l_sli <= unsigned(kp_q(11 downto 0));
+                    when 17 => l_swl <= signed(kp_q(8 downto 0));
+                    when 18 => l_lf0 <= n_lf0;                       -- (23 bits: held in a register)
+                    when 19 => l_bell <= kp_q(0);
+                    when 20 => l_hw <= unsigned(kp_q(9 downto 0));
+                    when 21 => l_hww <= unsigned(kp_q(9 downto 0));
+                    when 22 => l_iy <= unsigned(kp_q(7 downto 2));
+                    when 23 => l_lp <= unsigned(kp_q(7 downto 2));
+                    when 24 => l_dl <= unsigned(kp_q(5 downto 0));
+                    when 25 => l_cap <= kp_q(0);
+                    when 26 => l_hcl <= signed(kp_q(6 downto 0));
+                    when 27 => l_vr <= unsigned(kp_q(7 downto 2));
+                    when 28 => l_wingy <= kp_q(0);
+                    when 29 => l_e0 <= signed(kp_q(12 downto 0));
+                    when 30 => l_tev <= kp_q(0);
+                    when 31 => l_tx0 <= unsigned(kp_q(11 downto 0));
+                    when 33 => l_rsq <= unsigned(kp_q(11 downto 0));
+                    when 34 => l_tdu <= unsigned(kp_q(13 downto 0));
+                    when 35 => l_tu0 <= unsigned(kp_q(15 downto 0));
+                    when 36 => l_tv <= unsigned(kp_q(5 downto 0));
                     when others => null;
                 end case;
             end if;
@@ -722,7 +747,8 @@ begin
                     when 10 => s_d3p <= unsigned(o_d(7 downto 0));
                     when 11 => s_tl <= unsigned(o_d(5 downto 0));
                     when 37 => f_cg <= unsigned(o_d(3 downto 0));         -- K6 camera gain (quarters)
-                    when 12 => n_a <= o_d(0);       -- (ports 12 .. 36 also go to the staging RAM)
+                    when 12 => n_a <= o_d(0);       -- (ports 12 .. 36 also go to the staging area)
+                    when 18 => n_lf0 <= o_d(22 downto 0);   -- LF0 is wider than the staging words
                     when 41 => u_ix <= unsigned(o_d(7 downto 0));
                     when 40 =>
                         -- KNOT: start the knot loop for row ACC(12:8), weight ACC(7:0), class n_a
@@ -766,7 +792,8 @@ begin
                     when 0  => v_in := signed(resize(unsigned(registers_in(0)), 24));
                     when 1  => v_in := signed(resize(unsigned(registers_in(1)), 24));
                     when 2  => v_in := signed(resize(unsigned(registers_in(2)), 24));
-                    when 3  => v_in := signed(resize(unsigned(registers_in(4)), 24));
+                    when 3  =>   -- S9 Beam (v0.7.0, was the K5 knob): Photo = 512, Wide = 700 (glided as G5)
+                        if registers_in(6)(2) = '1' then v_in := to_signed(700, 24); else v_in := to_signed(512, 24); end if;
                     when 4  => v_in := signed(resize(unsigned(registers_in(5)), 24));   -- K6 Camera (glided as G6)
                     when 5  => v_in := signed(resize(unsigned(registers_in(7)), 24));
                     when 6  => v_in := signed(resize(s_sy, 24));
@@ -957,9 +984,10 @@ begin
     begin
         if rising_edge(clk) then
             s_crq <= ram_cr(to_integer(s_cr));
-            -- spare bits 27 .. 20 carry pipeline flags 7 stages on (stage k in -> s_crq acts as stage k + 7)
+            -- spare bits 27 .. 20 carry pipeline flags 7 stages on (stage k in -> s_crq acts as stage k + 7);
+            -- bits 19 .. 0 the box input (v0.7.0: x_u / x_v, stage 21)
             ram_cr(to_integer(s_cw)) <= "0000" & s_gav_sr(9) & p_brn(4) & p_fl(3)(4) & p_fl(3)(3) & p_fl(2)(9 downto 8)
-                                        & std_logic_vector(s_u12) & std_logic_vector(s_v12);
+                                        & std_logic_vector(x_u) & std_logic_vector(x_v);
             s_srq <= ram_sr(to_integer(s_sr));
             ram_sr(to_integer(s_sw)) <= s_gav_sr(0) & s_hs0 & s_vs0 & s_fd0;
             s_cw <= s_cw + 1; s_cr <= s_cr + 1;
@@ -1111,8 +1139,11 @@ begin
             if p4_tt > 0 then p5_ttp <= '1'; else p5_ttp <= '0'; end if;
             p5_r8a <= -p4_tt - signed(resize(l_dl, 13));
             p5_cc <= f_clip8(shift_left(resize(p4_c5, 18), 4) + shift_left(resize(p4_c5, 18), 3) + resize(p4_c5, 18));
-            if p_fl(4)(7) = '1' then
-                p5_wm <= f_clip8(shift_left(resize(p4_dw, 18), 4) + shift_left(resize(p4_dw, 18), 1));
+            -- clip8(18 dw), computed on |dw| (v0.7.0: the sign-extended 16 dw + 2 dw put dw's sign net on both
+            -- inputs of one LUT, the router1 self-add hang; same values for every dw)
+            if p_fl(4)(7) = '1' and p4_dw(12) = '0' then
+                v_u := shift_left(resize(unsigned(p4_dw(11 downto 0)), 18), 4) + shift_left(resize(unsigned(p4_dw(11 downto 0)), 18), 1);
+                if v_u(17 downto 8) /= 0 then p5_wm <= (others => '1'); else p5_wm <= v_u(7 downto 0); end if;
             else
                 p5_wm <= (others => '0');
             end if;
@@ -1145,7 +1176,13 @@ begin
             if l_cap = '1' then
                 if p5_hc < p5_cc then p6_r <= p5_hc; else p6_r <= p5_cc; end if;
             else
-                p6_r <= f_clip8(shift_right(shift_left(resize(p5_r8a, 18), 4) + resize(p5_r8a, 18), 1));
+                -- clip8(17 r8a / 2), computed on |r8a| (v0.7.0: the self-add shape, as p5_wm)
+                if p5_r8a(12) = '1' then
+                    p6_r <= (others => '0');
+                else
+                    v_u := shift_left(resize(unsigned(p5_r8a(11 downto 0)), 18), 4) + resize(unsigned(p5_r8a(11 downto 0)), 18);
+                    if v_u(17 downto 9) /= 0 then p6_r <= (others => '1'); else p6_r <= v_u(8 downto 1); end if;
+                end if;
             end if;
             v_w := shift_left(resize(p5_wm, 16), 6) + shift_left(resize(p5_wm, 16), 5) + resize(p5_wm, 16);
             p6_ka <= v_w(15 downto 8);
@@ -1161,7 +1198,7 @@ begin
             p7_f8 <= signed(resize(p6_k0, 10)) + resize(shift_right(p6_pr, 6), 10);
             p7_gau <= to_unsigned(C_GAUSS(to_integer(p6_gi)), 8);
             p7_iyr <= resize(l_iy * p6_r, 16);
-            p7_ycam <= unsigned(s_lu_q);
+            if g_sel = '1' then p7_ycam <= s_cyd(8); else p7_ycam <= s_cyd(7); end if;
             p7_dm <= unsigned(p_d8(6)) * f_cg;                       -- K6 scales the Osc source too
             p7_dl <= signed(resize(p6_lift, 10)) + resize(s_d3n, 10);
             p7_ka <= p6_ka; p7_wa <= p6_wa;
@@ -1293,7 +1330,7 @@ begin
             if r19_gv = '0' then s_v12 <= to_unsigned(512, 10);
             elsif v_p < 0 then s_v12 <= (others => '0'); elsif v_p > 1023 then s_v12 <= (others => '1');
             else s_v12 <= unsigned(v_p(9 downto 0)); end if;
-            s_bxh <= s_bxh(6 downto 0) & r19_gv;
+            s_bxh <= s_bxh(8 downto 0) & r19_gv;
 
             -- pipes
             for k in 7 to 9 loop p_fl(k) <= p_fl(k - 1); end loop;
@@ -1303,40 +1340,51 @@ begin
             r10_op <= p_fl(9)(11);
             for k in 7 to 8 loop p_d8(k) <= p_d8(k - 1); end loop;
 
-            -- camera luma ring read address (arrives at stage 7)
-            if s_gav_sr(3) = '1' then s_rx <= s_rx + 1; else s_rx <= (others => '0'); end if;
-            s_lu_ra <= s_rx;
+            -- 21 (v0.7.0): the box input.  K5 steps 0 / 1: the stage-20 picture.  Steps 2 .. 9: the shared step's
+            -- colour from the table (slot & warm & luma bin of the stage-20 pixel, read in p_kp), which arrives
+            -- one clock later, so the shared steps show the picture 1 px to the right (the latency is unchanged);
+            -- black off that pixel's generated avid.  Luma takes the same choice into the [1 2 1] delay line.
+            if s_kpon = '0' then
+                x_u <= s_u12; x_v <= s_v12; s_y13 <= s_y12;
+            elsif s_bxh(1) = '1' then
+                x_u <= unsigned(kp_q(9 downto 5)) & "00000";
+                x_v <= unsigned(kp_q(4 downto 0)) & "00000";
+                s_y13 <= unsigned(kp_q(15 downto 10)) & "0000";
+            else
+                x_u <= to_unsigned(512, 10); x_v <= to_unsigned(512, 10); s_y13 <= to_unsigned(64, 10);
+            end if;
 
             -- output conditioning (centre of the chroma box at C_LAT - 3)
-            -- (the running 8-sums snap back to neutral once 8 blank samples are in)
-            if s_bxh = "00000000" then
+            -- (the running 8-sums snap back to neutral once 9 blank stage-20 samples are in: 8 box inputs in
+            -- either K5 case)
+            if s_bxh(9 downto 1) = "000000000" then
                 s_boxu <= to_unsigned(4096, 14); s_boxv <= to_unsigned(4096, 14);
             else
-                s_boxu <= s_boxu + s_u12 - s_cru;
-                s_boxv <= s_boxv + s_v12 - s_crv;
+                s_boxu <= s_boxu + x_u - s_cru;
+                s_boxv <= s_boxv + x_v - s_crv;
             end if;
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
             v_u := resize(s_boxu, 18) + s_boxud; s_u18 <= v_u(13 downto 4);
             v_u := resize(s_boxv, 18) + s_boxvd; s_v18 <= v_u(13 downto 4);
-            s_y13 <= s_y12; s_y14 <= s_y13; s_y15 <= s_y14; s_y16 <= s_y15;
-            s_y17 <= s_y16; s_y18x <= s_y17;
-            v_u := resize(s_y16, 18) + shift_left(resize(s_y17, 18), 1) + resize(s_y18x, 18);
+            s_y14 <= s_y13; s_y15 <= s_y14; s_y16 <= s_y15;
+            s_y17 <= s_y16; s_y18x <= s_y17; s_y19x <= s_y18x;
+            v_u := resize(s_y17, 18) + shift_left(resize(s_y18x, 18), 1) + resize(s_y19x, 18);
             s_yf18 <= v_u(11 downto 2);
-            -- luma toward black; blanking gate
+            -- luma toward black; blanking gate (the output register: v0.7.0 dropped the pure output delay that
+            -- followed, which pays for the box-input stage, so the latency stays C_LAT)
             if s_yf18 > 64 then v_a := resize(s_yf18 - 64, 11); else v_a := (others => '0'); end if;
-            if s_srf(3) = '1' then
+            if s_sr26(3) = '1' then
                 s_y19 <= s_yf18 - resize(shift_right(v_a, 3), 10) - resize(shift_right(v_a, 4), 10);
                 s_u19 <= s_u18; s_v19 <= s_v18;
             else
                 s_y19 <= to_unsigned(64, 10); s_u19 <= to_unsigned(512, 10); s_v19 <= to_unsigned(512, 10);
             end if;
-            s_y20 <= s_y19; s_u20 <= s_u19; s_v20 <= s_v19;
         end if;
     end process p_pix;
 
-    data_out.y       <= std_logic_vector(s_y20);
-    data_out.u       <= std_logic_vector(s_u20);
-    data_out.v       <= std_logic_vector(s_v20);
+    data_out.y       <= std_logic_vector(s_y19);
+    data_out.u       <= std_logic_vector(s_u19);
+    data_out.v       <= std_logic_vector(s_v19);
     data_out.hsync_n <= s_sr27(2);
     data_out.vsync_n <= s_sr27(1);
     data_out.field_n <= s_sr27(0);

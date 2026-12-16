@@ -3,12 +3,14 @@
 # around the light. See beacon.vhd and SUMMARY.md.
 # v0.6.3 (2026-11-15) K6 camera pass: K6 = Camera (gain on the camera luma, 25 % = the shipped strength);
 # K6's old Halo moved to S10 (Edge = the old 50 %, Close = the old 100 %); the old S10 Tear is fixed On.
+# v0.7.0 (2026-12-16) uniform Heirloom controls: K5 Palette (Photo, Crimson = the old S9 Ember, 8 shared steps);
+# K5 Beam became S9 Beam (Photo = the old 512, Wide = 700); S11 Source defaults to Osc.
 
 [program]
 processing_delay_clks = 28
 program_id = "com.czartroniks.beacon"
 program_name = "Beacon"
-program_version = "0.6.4"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,13 +62,9 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Beam"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Crimson", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -92,9 +90,9 @@ initial_value_label = "Solid"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Blue", "Ember"]
-initial_value_label = "Blue"
+name_label = "Beam"
+value_labels = ["Photo", "Wide"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -106,7 +104,7 @@ initial_value_label = "Edge"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,35 +118,42 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
-toggle_switch_11 = 1
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 256
+toggle_switch_11 = 1
 
 [[preset]]
 name = "Small Flame"
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Blaze"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 0
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Wire Beam"
+rotary_potentiometer_5 = 0
 toggle_switch_8 = 1
-rotary_potentiometer_5 = 700
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Red Night"
-toggle_switch_9 = 1
-toggle_switch_10 = 1
 rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 154
+toggle_switch_9 = 0
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Night Falls"
-toggle_switch_10 = 1
 rotary_potentiometer_3 = 0
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Swell"
-rotary_potentiometer_4 = 1000
 rotary_potentiometer_1 = 700
+rotary_potentiometer_4 = 1000
+rotary_potentiometer_5 = 0

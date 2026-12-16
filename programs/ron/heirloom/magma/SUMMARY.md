@@ -1,5 +1,81 @@
 # Magma — Heirloom #29
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16, the first build on the
+stock LZX core (v0.6.3 was built on the old core, 6 configs).
+
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| K3 Flow (all the motion) | **K3 Pockets** (v0.6's K4: same law, default 512) |
+| K4 Pockets | **K4 Speed** (v0.6's K3 Flow: same law, deadband and default 800; raw, field-latched as before) |
+| K5 Sky (bipolar: the colour rows read (512 - K5) virtual lines lower) | **K5 Palette**, 10 steps: **Photo** (= Magma, default) / **Ice** (the old S10 Ice: green/yellow stripes, blue lava) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Melt | **K6 Camera** (renamed only; default already 1023) |
+| S7 Cores Hot / Flat | **S7 Mirror** Off / Cross (was S9) |
+| S9 Mirror Off / Cross | **S9 Cores** Hot / Flat (was S7) |
+| S10 Palette Magma / Ice | **S10 Sky Photo / Night** (the old K5 Sky at 512 / 200) |
+| S11 Source, default Video | **S11 default Osc** |
+
+K1 Stripes, K2 Fan, S8 Flip and P12 Tide are unchanged. No Invert was added (no free slot). There is no `s_ot`
+counter (rule 4 doesn't apply; the Osc drift is `f_tb` / `l_pb`).
+
+- **Displaced control: K5 Sky -> S10 Sky.** There is no `pairs.txt` line. Sky is a colour control, but not a pure colour
+  turn the palette steps replace (it also moves the lava's hue and the pocket gate rows), so it became a two-way
+  switch rather than being frozen.
+  - **Photo** = the knob's TOML default 512: no shift, the photo's cyan-to-blue horizon (default).
+  - **Night** = 200, the value the "Ice Night" preset used (so that preset is bit-exact): the colour rows are read
+    312 virtual lines lower. The cyan sky shrinks to the top third and the deep blue (Gc <= 18) starts at about line
+    490 instead of about 800, and (per the v0.6 notes) the lava turns redder. The high side ("cyan everywhere") was the other
+    candidate; the low side was the one a preset had designed.
+  - Bit-exact to the knob at 512 / 200: `f_ssh` is now 0 or -312 picked by the switch.
+- **K5 steps 2..9 are keyed on the colourizer's final RGB, in parallel with the RGB -> YUV conversion** (BRIEF rule 3),
+  not the yolk block on the finished picture.
+  - Why: magma was at up to 99.7 % LC on the old core; the yolk block costs ~150 FF and 4 clocks. Magma has no scalar
+    colour index to key on (its colour is a formula of the band field, the colour rows and the lava key), and the
+    colour-row ROM `C_FP` has only 124 free words (the full table needs 256 x 32), so the steps key on the final RGB.
+  - `C_KPAL32` (256 x 32, **2 EBR**, the full 32-band table): the shared snippet pasted unchanged into `magma.py`
+    (post13 = True), plus `kpal32_vhdl()`, which puts both ramps of a band in one word (warm & cool); every 16-bit half
+    is bit-identical to a `C_KPAL` word.
+  - Stage 19: address = slot (step mod 8) & band, band = (R + 2 G + (G + B) / 2) / 32 from the stage-18 RGB (after
+    the lava mix). This approximates the snippet's 1.25 (Y - 64) / 32 (weights 1 / 2.5 / 0.5 against 1.29 / 2.52 /
+    0.49, so pure reds land about two bands darker); max 1020, so no clamp.
+  - Stage 20: the block-RAM read (both ramps). Stage 21: the warm ramp where U >= 512 (exactly: the sign of the U sum
+    one stage earlier), else the cool one, replaces Y / U / V; this select reads the block RAM's output register
+    directly (a mux, no arithmetic). Chroma is still forced neutral off the generated avid at stage 22, so the box
+    filter resyncs as before. **No latency change.**
+  - Step 1 Ice is the old S10 swap at stage 18, unchanged.
+- **K5 decode** as yolk: `s_k5p` = K5 x 10, a new step is taken an eighth of a step inside it, both ends excepted. The
+  Ice / shared-on flags follow the NEW step in the same field (no one-field flash). The default is index 0 (Photo),
+  so there is no load-time special case.
+- **K6 Camera in Osc** (Ron never decided the queue note "K6 moves the no-source picture", so the behaviour is
+  kept): in Osc the melt gain multiplies the Osc source (a triangle lattice of the beam's cell coordinate, 288
+  virtual px, plus a vertical triangle that drifts every field) into the band field, and 1/8 of it into the lava key.
+  K6 therefore bends the stripes into a slowly moving lattice and swells the lava along it; at 0 the fitted photo is
+  unbent.
+- **Presets.** K5 is set explicitly on all eight.
+  - Calm Stripes: Flow 680 -> K4 680. Lava Flood: Pockets 640 -> K3 640. Crosshatch: Mirror Cross -> S7 1.
+    Boil: Flow 1023 -> K4, Pockets 900 -> K3, K6 700 kept.
+  - Ice Night: S10 Ice -> K5 154 (Ice); Sky 200 -> S10 Night (exactly 200, so the look is unchanged).
+  - The others get K5 0. No preset set S11, so all eight now open on Osc; none is named for the camera, and no two
+    became identical. No preset lost its look, so nothing went into `presets_to_redial.txt`.
+- **Router1 self-add check** (rule 6): dupin found one shape, the pocket gain `q9_pk = 2 ta + (ta >> 1)` (the
+  sign-extended `ta` sign bit on both inputs of the top adder bits, the kelp shape). Rewritten bit-exactly: the low 11
+  bits add, their carry is bit 11, the sign is bit 12 (checked over all 2048 values of `ta`). dupin finds 0 after.
+- **Latency** 28 -> 28 (`processing_delay_clks` 28, unchanged).
+- **Cost** (standalone synthesis, v0.6.3 HEAD -> v0.7.0): LUT 4,565 -> 4,605 (+40); DFF 2,960 -> 2,970 (+10);
+  CARRY 1,677 -> 1,678 (+1); RAM 25 -> 27 (`C_KPAL32`). `emulate_transparency` stays 0.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh magma`, log
+  `.heirloom_work/uniformity/rollout/builds/magma.log`): HD Analog 89.43 / HD HDMI 88.49 / HD Dual 84.16 /
+  HD Standalone 82.98 MHz; SD Analog 87.35 / SD HDMI 84.61 / SD Dual 81.28 / SD Standalone 84.61 MHz (SD runs to a
+  27 MHz target). 7,363-7,603 LC (95.9-99.0 %; HD 7,363-7,458, SD Dual the fullest). **RAMs: 27/32 on HD Analog,
+  31/32 on SD Dual** (v0.6.3 would have been 25 / 29; HD Dual 28, SD HDMI and SD Standalone 30). No stock seed
+  fallback seen (the stock log doesn't print the seed; every config took 66-89 s, under one 300-s attempt). iceunpack
+  OK x 8, the converter's `program_config.bin` is identical. `out/rev_b/ron/heirloom/magma.vmprog` (691,899 B); the
+  v0.6.3 vmprog is archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/magma_v0.6.3.vmprog`.
+  - Headroom: SD Dual is at 99.0 % LC and 31/32 block RAM, so any further feature needs something removed first.
+- **HD HDMI line-risk reading** (record only, seed 1, router1; the re-route is bit-identical to the shipped HD HDMI
+  bitstream, so HD HDMI used seed 1): Fmax 88.49 MHz | HDMI hs-clk +0.21, data -2.22..-0.32 | analog hs-clk +1.00,
+  data -0.43..+1.26.
+
 **v0.6.3 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/magma.vmprog`, repacked from the diag's own v0.6.3 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.1 (2026-11-03, phase 2): diag built from Ron's notes on v0.6.0, awaiting HW** (`Magma Diag`,

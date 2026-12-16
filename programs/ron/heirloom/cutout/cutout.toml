@@ -1,4 +1,4 @@
-# Cutout - Heirloom #55, v0.6.2 (phase 2, 2026-11-01; K6 camera pass 2026-11-15: K6 Camera = the old K3 Ink, K3 = Speed), rebuilt from tezcatlipoca.jpg (a paper collage).
+# Cutout - Heirloom #55, v0.7.0 (phase 2, 2026-11-01; K6 camera pass 2026-11-15; uniform Heirloom controls 2026-12-16: K3 Jaw, K4 Speed, K5 Palette, S8 Ground), rebuilt from tezcatlipoca.jpg (a paper collage).
 # A skull-like head in profile cut out of a yellow ground, filled with torn magazine scraps that print
 # the camera picture, each at its own crop, flip and scale, drifting on its own line; a soup-cup eye,
 # a plate of pastries, stone teeth, a "Love." label, a black jaw.  See cutout.vhd and SUMMARY.md.
@@ -7,7 +7,7 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.cutout"
 program_name = "Cutout"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -39,33 +39,29 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
+name_label = "Jaw"
+control_mode = "linear"
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
 name_label = "Speed"
 control_mode = "linear"
+initial_value = 640
 display_min_value = -100
 display_max_value = 100
-initial_value = 640
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
-parameter_id = "rotary_potentiometer_4"
-name_label = "Jaw"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 0
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Paint"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 0
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Swap", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -85,9 +81,9 @@ initial_value_label = "Left"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Inks"
-value_labels = ["Photo", "Swap"]
-initial_value_label = "Photo"
+name_label = "Ground"
+value_labels = ["Yellow", "Red"]
+initial_value_label = "Yellow"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -105,7 +101,7 @@ initial_value_label = "Soup"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -122,24 +118,25 @@ name = "Collage"
 
 [[preset]]
 name = "Torn Strips"
-linear_potentiometer_12 = 620
 rotary_potentiometer_1 = 700
+linear_potentiometer_12 = 620
 
 [[preset]]
 name = "Chatterbox"
-rotary_potentiometer_4 = 420
+rotary_potentiometer_3 = 420
 toggle_switch_9 = 1
 
 [[preset]]
 name = "Smoking Mirror"
+toggle_switch_8 = 1
 toggle_switch_10 = 1
-rotary_potentiometer_5 = 380
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Shredded"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_1 = 1023
 rotary_potentiometer_6 = 900
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "One Picture"
@@ -148,10 +145,10 @@ rotary_potentiometer_6 = 700
 
 [[preset]]
 name = "Inverse"
+rotary_potentiometer_5 = 154
 toggle_switch_8 = 1
-rotary_potentiometer_5 = 640
 
 [[preset]]
 name = "Scattered"
 rotary_potentiometer_2 = 1023
-rotary_potentiometer_3 = 900
+rotary_potentiometer_4 = 900

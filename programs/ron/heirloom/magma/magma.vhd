@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Magma v0.6.1 (phase 2 diag) -- Heirloom #29, rebuilt from the photo WIN_20230515_00_46_28.
+-- Magma v0.7.0 (uniform Heirloom controls) -- Heirloom #29, rebuilt from the photo WIN_20230515_00_46_28.
 --
 -- The photo: fanned cyan/pink streaks sweeping down-right in the top half and blue/magenta ")"
 -- bands below, red pockets stacked in the bands, and big lava blobs -- yellow with red rims at
@@ -22,17 +22,19 @@
 --   K1  Stripes  how many bands, 0.25x .. 4x exponential (centre = the photo)
 --   K2  Fan      the fan of the stripes, -1x .. 3x (0 % = fanned the other way, 25 % = straight,
 --                50 % = the photo, 100 % = three times the photo's fan)
---   K3  Flow     all the motion, bipolar (centre +-8 = still): the bands stream (+ = right), the
+--   K3  Pockets  the red pockets in the bands (0 = none, centre = the photo, 100 % = a fat pocket
+--                in every slot: a red lattice over the bands)
+--   K4  Speed    all the motion, bipolar (centre +-8 = still): the bands stream (+ = right), the
 --                pockets rise (sink when reversed) and the lava rows heave out of step; v0.5's
 --                speed at the default, 6x faster at the ends
---   K4  Pockets  the red pockets in the bands (0 = none, centre = the photo, 100 % = a fat pocket
---                in every slot: a red lattice over the bands)
---   K5  Melt     how far the video (or Osc) bends the bands and swells the lava (8x at the top)
---   K6  Sky      the cyan/blue horizon: low = night blue/red, high = cyan/yellow
---   S7  Cores    Hot (yellow cores, the photo) / Flat (red lava)
+--   K5  Palette  10 steps: Photo / Ice (green/yellow stripes, blue lava) / 8 shared palettes (C_KPAL32,
+--                keyed on the colourizer's RGB in parallel with the YUV conversion: no added latency)
+--   K6  Camera   how far the video (or, in Osc, a drifting triangle lattice) bends the bands and swells
+--                the lava (8x at the top)
+--   S7  Mirror   Off / Cross: the stripes crossed with their mirror image (an X lattice)
 --   S8  Flip     Floor (the photo) / Ceiling: the lava field upside down (hanging from the top)
---   S9  Mirror   Off / Cross: the stripes crossed with their mirror image (an X lattice)
---   S10 Palette  Magma / Ice
+--   S9  Cores    Hot (yellow cores, the photo) / Flat (red lava)
+--   S10 Sky      Photo (the old K5 Sky at 512) / Night (its 200: the colour rows read 312 lines lower)
 --   S11 Source   Video / Osc
 --   P12 TIDE     a ragged, lapping shoreline rising from the bottom of the lava field: 0 = no
 --                lava (a calm striped flow); up to 50 % the shapes grow back from the bottom up
@@ -46,6 +48,8 @@
 
 -- K6 camera pass 2026-11-15: K6 = Melt (camera strength, was K5), K5 = Sky (was K6); default K6 50 %.
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.7.0 (2026-12-16, uniform Heirloom controls): K3 Flow <-> K4 Pockets (K4 = Speed), S10 Palette -> K5 Palette
+-- (10 steps), K5 Sky -> S10 Sky (Photo / Night), S7 Cores <-> S9 Mirror, K6 Melt renamed Camera.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -179,7 +183,7 @@ architecture magma of program_top is
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
     signal s_half : unsigned(10 downto 0) := to_unsigned(959, 11);
 
-    -- glides: K1, K2, P12 (Q.3), power up at the defaults; K4..K6 are field-latched raw
+    -- glides: K1, K2, P12 (Q.3), power up at the defaults; K3, K4, K6 are field-latched raw
     type t_g is array(0 to 2) of unsigned(12 downto 0);
     signal s_g : t_g := (to_unsigned(512 * 8, 13), to_unsigned(512 * 8, 13), to_unsigned(512 * 8, 13));
     signal gl_k, gl_o, gl_n : unsigned(12 downto 0) := (others => '0');
@@ -203,7 +207,7 @@ architecture magma of program_top is
     signal f_fanm  : unsigned(10 downto 0) := to_unsigned(512, 11);   -- |2 K2 - 512| (fan Q9, 0 .. 1534)
     signal f_dfan  : unsigned(10 downto 0) := (others => '0');        -- |512 - fan| = 2 |K2 - 512|
     signal f_fneg  : std_logic := '0';                                -- fan < 0 (K2 < 25 %)
-    signal f_spm   : unsigned(8 downto 0) := (others => '0');     -- |K3 - 512| - 8
+    signal f_spm   : unsigned(8 downto 0) := (others => '0');     -- |K4 - 512| - 8 (K4 Speed)
     signal f_sneg  : std_logic := '0';
     signal f_spd   : unsigned(11 downto 0) := (others => '0');    -- Q16 cycles per field (kinked sp^2)
     signal f_dq    : unsigned(11 downto 0) := to_unsigned(128, 12);  -- heave depth, 128 at the default Flow
@@ -214,10 +218,10 @@ architecture magma of program_top is
     signal f_pk4   : unsigned(8 downto 0) := (others => '0');        -- K4 above centre: 3/4 (K4 - 512)^2 / 512
     signal f_pa    : unsigned(6 downto 0) := (others => '0');        -- pocket lift of the non-positive entries
     signal f_ceil  : unsigned(8 downto 0) := to_unsigned(127, 9);    -- pocket amplitude ceiling (127 = v0.5)
-    signal f_k5    : unsigned(9 downto 0) := to_unsigned(400, 10);
+    signal f_k5    : unsigned(9 downto 0) := to_unsigned(400, 10);   -- K6 Camera (the melt gain)
     signal f_msh   : unsigned(1 downto 0) := (others => '0');        -- melt = m5 << msh
     signal f_drift : unsigned(15 downto 0) := (others => '0');
-    signal f_k4    : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal f_k4    : unsigned(9 downto 0) := to_unsigned(512, 10);   -- K3 Pockets
     signal f_po    : signed(9 downto 0) := (others => '0');            -- pocket offset, Q7
     signal f_m5    : unsigned(4 downto 0) := to_unsigned(12, 5);
     signal f_b9    : unsigned(12 downto 0) := to_unsigned(512, 13);  -- band slope ks * |fan|, Q9
@@ -232,6 +236,12 @@ architecture magma of program_top is
     signal f_ep    : unsigned(2 downto 0) := (others => '0');
     signal f_tb : unsigned(15 downto 0) := (others => '0');
     signal f_flat, f_flip, f_cross, f_ice, f_osc : std_logic := '0';
+    -- K5 Palette (10 steps, v0.7.0): 0 Photo, 1 Ice (f_ice), 2..9 the shared steps (s_kpon) through C_KPAL32
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a   : unsigned(7 downto 0) := (others => '0');
+    signal kp_q   : std_logic_vector(31 downto 0) := (others => '0');
 
     -- generated avid
     signal g_hsq, g_hsr, g_avq, g_avr : std_logic := '0';
@@ -478,6 +488,14 @@ begin
         end if;
     end process p_prom;
 
+    -- K5 Palette steps 2..9: both ramps of the band (warm & cool), read at stage 20
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL32(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
     p_kr : process(clk)
     begin
         if rising_edge(clk) then
@@ -535,6 +553,7 @@ begin
         variable v_m  : unsigned(15 downto 0);
         variable v_t3 : unsigned(12 downto 0);
         variable v_th : signed(12 downto 0);
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             t_kx  <= f_kx(registers_in(8)(3 downto 0));
@@ -573,21 +592,37 @@ begin
             g_wm1 <= s_w - 1;
             s_half <= s_w(11 downto 1) - 1;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                -- K3 Flow: bipolar, deadband 8 (raw: the speed shows no ADC noise)
-                v_x := signed(resize(unsigned(registers_in(2)), 11)) - 512;
+                -- K4 Speed (v0.6's K3 Flow): bipolar, deadband 8 (raw: the speed shows no ADC noise)
+                v_x := signed(resize(unsigned(registers_in(3)), 11)) - 512;
                 if v_x > 8 then f_sneg <= '0'; v_u := unsigned(v_x) - 8; f_spm <= v_u(8 downto 0);
                 elsif v_x < -8 then f_sneg <= '1'; v_u := unsigned(-v_x) - 8; f_spm <= v_u(8 downto 0);
                 else f_sneg <= '0'; f_spm <= (others => '0'); end if;
-                f_k4  <= unsigned(registers_in(3));
-                f_k5  <= unsigned(registers_in(5));                               -- K5 Melt
-                f_ssh <= signed(resize(unsigned(registers_in(4)), 11)) - 512;    -- K6 Sky
-                f_flat  <= registers_in(6)(0);
-                f_flip  <= registers_in(6)(1);
-                f_cross <= registers_in(6)(2);
-                f_ice   <= registers_in(6)(3);
-                f_osc   <= registers_in(6)(4);
+                f_k4  <= unsigned(registers_in(2));                               -- K3 Pockets
+                f_k5  <= unsigned(registers_in(5));                               -- K6 Camera (melt)
+                -- S10 Sky (v0.6's K5 Sky as a switch): Photo = its default 512 (no shift), Night = its 200
+                -- (sky - 512 = -312: the colour rows are read 312 virtual lines lower)
+                if registers_in(6)(3) = '1' then f_ssh <= to_signed(-312, 11); else f_ssh <= (others => '0'); end if;
+                f_cross <= registers_in(6)(0);                                    -- S7 Mirror
+                f_flip  <= registers_in(6)(1);                                    -- S8 Flip
+                f_flat  <= registers_in(6)(2);                                    -- S9 Cores
+                f_osc   <= registers_in(6)(4);                                    -- S11 Source
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The step flags follow the NEW step in the same field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then f_ice <= '1'; else f_ice <= '0'; end if;           -- step 1 Ice (v0.6's S10)
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 -- + flow streams the stripes right (phase down) and lifts the pockets; reversed, they sink
                 if f_sneg = '1' then
                     f_drift <= f_drift + resize(f_spd, 16);
@@ -651,14 +686,14 @@ begin
             if v_k(9) = '1' then f_dfan <= '0' & v_k(8 downto 0) & '0';                     -- 2 (K2 - 512)
             else f_dfan <= '0' & (not v_k(8 downto 0)) & '0'; end if;                        -- ~ 2 (512 - K2)
             f_fpos <= v_k(9);
-            -- K4 Pockets above the centre: lift the non-positive table entries too, and fatten (gain 2.5 -> 6.2)
-            --   (pk4 = 3/4 (K4 - 512)^2 / 512 from slot 9: offset and ceiling of the amplitudes, a quarter of
+            -- K3 Pockets above the centre: lift the non-positive table entries too, and fatten (gain 2.5 -> 6.2)
+            --   (pk4 = 3/4 (K3 - 512)^2 / 512 from slot 9: offset and ceiling of the amplitudes, a quarter of
             --    it lifts the non-positive entries; zero at and below the centre)
             f_pa <= f_pk4(8 downto 2);
             -- pocket rise 3.5 dq (448 per field at the default; v0.5 447)
             f_rise <= shift_left(resize(f_dq, 14), 2) - resize(f_dq(11 downto 1), 14);
             f_ceil <= to_unsigned(127, 9) + f_pk4;
-            -- K5 Melt: v0.5's K5 / 32 up to the default 400, then (K5 - 304) / 8 (12 .. 89), as m5 << msh.
+            -- K6 Camera (melt; v0.5's K5): K / 32 up to 400, then (K - 304) / 8 (12 .. 89), as m5 << msh.
             -- 2026-11-15, K6 top +25 %: in the top segment (K >= 816) the mantissa is 16 + (K - 816) / 16
             -- instead of / 32 (no logic: one bit finer), so the melt ramps from x1 at 816 to 112 (x1.27) at 1023
             v_e := f_k5 - 304;
@@ -677,7 +712,7 @@ begin
                 f_tA <= '0'; v_th := signed(v_t3) - 2814;
             end if;
             f_th <= v_th(11 downto 0);
-            -- pocket offset: (K4 - 512) / 4 + (P12 - 512) / 8 (Q7)
+            -- pocket offset: (K3 Pockets - 512) / 4 + (P12 - 512) / 8 (Q7)
             if f_k4(9) = '1' then
                 f_po <= signed(resize(f_pk4, 10)) + resize(signed(resize(v_k(9 downto 3), 9)) - 64, 10);
             else
@@ -687,7 +722,7 @@ begin
             if v_k(9) = '0' then f_hc8 <= (others => '0'); else f_hc8 <= v_k(8 downto 2); end if;
             -- serial products: slot p = zc/32 (2..8), phase 0 load, 1..12 step, 14 store
             --   2 spd = kink(sp^2 >> 9)   3 beta = (ks |fan|) >> 9   4 qq = (ks |512 - fan|) >> 9
-            --   5 alpha = +-(f0 qq) >> 9  6 dq = (spd 857) >> 10   7 pk4 = 3/4 ((K4 - 512)^2 >> 9)
+            --   5 alpha = +-(f0 qq) >> 9  6 dq = (spd 857) >> 10   7 pk4 = 3/4 ((K3 - 512)^2 >> 9)
             v_p  := to_integer(s_zc(9 downto 5));
             v_ph := to_integer(s_zc(4 downto 0));
             q_p <= s_zc(9 downto 5);
@@ -1133,6 +1168,9 @@ begin
         variable v_pm  : unsigned(18 downto 0);
         variable v_wm  : unsigned(7 downto 0);
         variable v_mt  : signed(10 downto 0);
+        variable v_l12 : unsigned(11 downto 0);
+        variable v_kt  : unsigned(9 downto 0);
+        variable v_kw  : std_logic_vector(15 downto 0);
     begin
         if rising_edge(clk) then
             -- video tap: 2-px luma average -> signed (Y - 512) / 2 (a few px early: invisible in a bend)
@@ -1247,8 +1285,11 @@ begin
             q8_hcp <= resize(q7_h * f_hc8, 14);
             q8_s <= q7_s; q8_gb <= q7_gb;
 
-            -- 9: pocket = 2.5 ta; lava green
-            q9_pk <= shift_left(resize(q8_ta, 13), 1) + resize(shift_right(q8_ta, 1), 13);
+            -- 9: pocket = 2.5 ta = 2 ta + (ta >> 1); lava green.  v0.7.0: written without the shared sign bit on
+            --    both adder inputs (router1 self-add hang): the low 11 bits add, bit 11 = their carry, bit 12 = the
+            --    sign (bit-exact, checked over all 2048 ta)
+            v_l12 := ('0' & unsigned(q8_ta(9 downto 0)) & '0') + ('0' & unsigned(q8_ta(10 downto 10)) & unsigned(q8_ta(10 downto 1)));
+            q9_pk <= signed(q8_ta(10) & std_logic_vector(v_l12));
             q9_s <= q8_s;
             if f_flat = '1' then
                 q9_gk <= to_unsigned(10, 8);
@@ -1321,7 +1362,7 @@ begin
             q17_gm <= resize(v_m * signed('0' & unsigned(la_q2(15 downto 12))), 13);
             q17_r <= q16_r; q17_g <= q16_g; q17_b <= q16_b;
 
-            -- 18: mix sums; S10 Ice palette (R, G, B) <- (G, B, R)
+            -- 18: mix sums; K5 step 1 Ice (v0.6's S10 Ice): (R, G, B) <- (G, B, R)
             v_r := resize(q17_r, 16) + resize(shift_right(q17_rm, 3), 16);
             v_b := resize(q17_b, 16) - resize(shift_right(q17_bm, 3), 16);
             v_gg := unsigned(resize(signed(resize(q17_g, 16)) + resize(shift_right(q17_gm, 3), 16), 16));
@@ -1342,19 +1383,33 @@ begin
             q19_vb  <= shift_left(v_b, 7) - shift_left(v_b, 4);
             q19_vrg <= resize(shift_left(v_r, 5), 17) + resize(shift_left(v_r, 3), 17)
                        + resize(shift_left(v_gg, 6), 17) + resize(shift_left(v_gg, 3), 17);
+            -- K5 shared steps (2..9), keyed on the colourizer's final RGB in parallel with the YUV conversion (no
+            -- added latency).  19: address = slot (step mod 8) & band, band = (R + 2 G + (G + B) / 2) / 32
+            -- (~ 1.25 (Y - 64) / 32, the snippet's band; max 1020, no clamp); 20: C_KPAL32 reads both ramps
+            -- (p_kprom); 21: the warm ramp where U >= 512 (q20_u >= 0), else the cool one, replaces Y / U / V.
+            v_kt := resize(q18_r, 10) + shift_left(resize(q18_g, 10), 1)
+                    + resize(shift_right(resize(q18_g, 9) + resize(q18_b, 9), 1), 10);
+            kp_a <= s_pali(2 downto 0) & v_kt(9 downto 5);
             -- 20: sums
             q20_y <= q19_yrg + resize(q19_yb, 17);
             q20_u <= signed(resize(q19_ur, 18)) - signed(resize(q19_ugb, 18));
             q20_v <= signed(resize(q19_vb, 18)) - signed(resize(q19_vrg, 18));
-            -- 21: Y, U, V (10 bit)
+            -- 21: Y, U, V (10 bit); K5 steps 2..9: the palette's colour instead
             v_y := shift_right(q20_y, 6);
-            q21_y <= to_unsigned(64, 10) + v_y(9 downto 0);
-            v_cs := shift_right(q20_u, 6) + 512;
-            if v_cs < 0 then q21_u <= (others => '0'); elsif v_cs > 1023 then q21_u <= (others => '1');
-            else q21_u <= unsigned(v_cs(9 downto 0)); end if;
-            v_cs := shift_right(q20_v, 6) + 512;
-            if v_cs < 0 then q21_v <= (others => '0'); elsif v_cs > 1023 then q21_v <= (others => '1');
-            else q21_v <= unsigned(v_cs(9 downto 0)); end if;
+            if q20_u(17) = '0' then v_kw := kp_q(31 downto 16); else v_kw := kp_q(15 downto 0); end if;
+            if s_kpon = '1' then
+                q21_y <= unsigned(v_kw(15 downto 10)) & "0000";
+                q21_u <= unsigned(v_kw(9 downto 5)) & "00000";
+                q21_v <= unsigned(v_kw(4 downto 0)) & "00000";
+            else
+                q21_y <= to_unsigned(64, 10) + v_y(9 downto 0);
+                v_cs := shift_right(q20_u, 6) + 512;
+                if v_cs < 0 then q21_u <= (others => '0'); elsif v_cs > 1023 then q21_u <= (others => '1');
+                else q21_u <= unsigned(v_cs(9 downto 0)); end if;
+                v_cs := shift_right(q20_v, 6) + 512;
+                if v_cs < 0 then q21_v <= (others => '0'); elsif v_cs > 1023 then q21_v <= (others => '1');
+                else q21_v <= unsigned(v_cs(9 downto 0)); end if;
+            end if;
 
             -- 22..28: output conditioning.  Chroma: box-8 pair [1 2 2 2 2 2 2 2 1]/16 in every mode over a
             -- block-RAM ring (the sums see samples 1..8 back), its centre at stage 28 -- summed straight

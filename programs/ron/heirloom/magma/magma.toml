@@ -1,4 +1,6 @@
-# Magma - Heirloom #29, v0.6.1 diag (2026-11-03, phase 2): P12 Tide (a ragged, lapping shoreline that grows
+# Magma - Heirloom #29, v0.7.0 (2026-12-16): uniform Heirloom controls (K3 Pockets, K4 Speed, K5 Palette, K6 Camera,
+# S7 Mirror, S9 Cores, S10 Sky Photo / Night, S11 default Osc).
+# v0.6.1 diag (2026-11-03, phase 2): P12 Tide (a ragged, lapping shoreline that grows
 # the lava shapes back from the bottom up, then floods in behind them), Flow's end speeds doubled.
 # v0.6.0 diag (2026-11-02): wider Stripes / Fan / Flow / Pockets / Melt, Flow moves everything (bands,
 # pockets, lava heave), S8 Flip (lava from the ceiling), S9 Cross.
@@ -11,7 +13,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.magma"
 program_name = "Magma"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -43,49 +45,45 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
-name_label = "Flow"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 800
-display_float_digits = 0
-suffix_label = ""
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_4"
 name_label = "Pockets"
 control_mode = "linear"
+initial_value = 512
 display_min_value = 0
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
-parameter_id = "rotary_potentiometer_5"
-name_label = "Sky"
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 800
 display_min_value = -100
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Ice", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Melt"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Cores"
-value_labels = ["Hot", "Flat"]
-initial_value_label = "Hot"
+name_label = "Mirror"
+value_labels = ["Off", "Cross"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -95,21 +93,21 @@ initial_value_label = "Floor"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Mirror"
-value_labels = ["Off", "Cross"]
-initial_value_label = "Off"
+name_label = "Cores"
+value_labels = ["Hot", "Flat"]
+initial_value_label = "Hot"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Magma", "Ice"]
-initial_value_label = "Magma"
+name_label = "Sky"
+value_labels = ["Photo", "Night"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -123,41 +121,48 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Calm Stripes"
+rotary_potentiometer_4 = 680
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 0
-rotary_potentiometer_3 = 680
 
 [[preset]]
 name = "Lava Flood"
+rotary_potentiometer_3 = 640
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 1023
-rotary_potentiometer_4 = 640
 
 [[preset]]
 name = "Crosshatch"
-toggle_switch_9 = 1
 rotary_potentiometer_1 = 700
 rotary_potentiometer_2 = 800
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Ice Night"
+rotary_potentiometer_5 = 154
 toggle_switch_10 = 1
-rotary_potentiometer_5 = 200
 
 [[preset]]
 name = "Ceiling"
+rotary_potentiometer_5 = 0
 toggle_switch_8 = 1
 linear_potentiometer_12 = 640
 
 [[preset]]
 name = "Boil"
-rotary_potentiometer_3 = 1023
-rotary_potentiometer_4 = 900
+rotary_potentiometer_3 = 900
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 700
 
 [[preset]]
 name = "Low Tide"
-linear_potentiometer_12 = 300
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 150
+rotary_potentiometer_5 = 0
+linear_potentiometer_12 = 300
