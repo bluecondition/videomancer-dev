@@ -1,5 +1,49 @@
 # Platter — a pink dotted platter with orbiting balls over breathing yellow and pink tubes
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run, built 2026-12-16), not flashed.** No per-program review:
+the bulk-run rules decided each call.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| S8 Colours Rose / Neon (default Rose) | **K5 Palette**, 10 steps: **Photo (= Rose, default)** / Neon / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold. Photo and Neon are the old switch (same profile-ROM bank, centre-zone and disc chroma); the balls keep their colours as before |
+| K5 Tubes (tube field gain x0.5 .. x3, exponential, 512 = the still) | **S9 Tubes Wide / Thin (default Wide)**: Wide = the old default 512 (gain x1, 6453); Thin = x2 (12906, bit-exact with the old knob settled at 835): twice the tubes, half as wide, the same S / bends / breathing. No pairs.txt line, so a two-way switch (bulk rule 2). Thin rather than Fat (x0.5, the knob's "fat single tubes" end) because the disc already covers the middle of the frame and x0.5 would leave fewer, fatter tubes at its sides, while x2 is a clearly different, still-live picture; it is also the side the one preset that set K5 (Thrash, 700) leaned to. The exponent maths (x203 shift-adds) and K5's glide channel went |
+| K4 Orbit | **K4 Speed** (name only; no Ron note makes it hand-played; default 700) |
+| S9 Mirror | **S7 Mirror** (bit 0) |
+| S7 Flip | **S8 Flip** (bit 1) |
+| K6 Camera | unchanged: the default has been 1023 (100 %) since v0.1.3 (2026-11-15; the 128 in the v0.1.1 notes below is history) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits (bulk rule 4): 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields; same drift speed (`s_ot` has no other use) |
+
+K1-K3, K6, S10 Window (no Invert, none added) and P12 are unchanged.
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side, 512 x 16 `C_KPAL`
+  pasted unchanged into `platter.py`, `post13 = True` since luma 13/16 comes after it). Four clocks between the
+  stage-15 avid gate and box A (stages 16-19: address, table read, fabric copy, select with black off the generated
+  avid); box A and its block-RAM 8-back ring now take the palette stage's output.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-step hysteresis with both ends
+  excepted); the step flags (`s_neon`, `s_kpon`) are set from the NEW step in the field it latches. The default is
+  index 0 (Photo), so the plain zone decode reads the firmware's load value correctly.
+- **Presets**: Neon Mirror: S8 Neon -> **K5 154** (step 1's centre), S9 Mirror -> **S7**. Big Record: S7 Flip ->
+  **S8**. Thrash: K5 Tubes 700 (x1.50) -> **S9 Thin** (x2, nearer than Wide; in `presets_to_redial.txt`).
+  Camera Platter is named for the camera, so it gets an explicit **S11 Video**; the others (Photo included) follow
+  the new Osc default, and none becomes identical to another.
+- **Latency 20 -> 24** in every mode (`processing_delay_clks = 24`): C_LAT 24 moves the sync ring read
+  (`rg_wa - 21`), box B's input gate (`s_gav_sr(18)`), the output gate (`s_gav_sr(22)`) and the avid
+  (`s_gav_sr(23)`).
+- **Cost** (standalone synthesis vs v0.1.4): LUT 4,033 -> 3,983 (-50), DFF 2,786 -> 2,938 (+152), CARRY
+  1,539 -> 1,553, RAM 24 -> 26; `emulate_transparency` 1 -> 1 (the camera line buffer, as before; `C_KPAL` is a
+  ROM). `dupin.py`: 0 duplicate-input cells before and after, so no self-add rewrites (bulk rule 6).
+- **Build** (stock flow, router1, 8/8): HD Analog 88.79 / HD HDMI 83.54 / HD Dual 82.44 / HD Standalone 80.20 MHz;
+  SD Analog 88.21 / SD HDMI 82.97 / SD Dual 82.62 / SD Standalone 84.18. Seed 1 everywhere except **HD Standalone:
+  seed 1 stalled (365 s: the core's Standalone self-add) and passed on the stock fallback seed 2**. 6,868-7,100 LC
+  (89.4-92.4 %). RAMs (nextpnr): HD Analog 26, SD Analog 27, HD HDMI 26, SD HDMI 29, HD Dual 27, **SD Dual 30**,
+  HD Standalone 26, SD Standalone 29 (v0.1.4: 24 on HD Analog by synthesis; it was never built on the stock core).
+  iceunpack OK x8, config cmp identical.
+- **HD HDMI line-risk record** (router1 s1, the shipped route): 83.54 MHz | HDMI hs-clk -1.36, data -2.78..-1.29 |
+  analog hs-clk +1.39, data -1.13..+0.85. Record only.
+- The v0.1.4 hand-installed routes (HD HDMI router1 s135, HD Analog router1 s15) are gone: every config is the
+  stock builder's.
+- `out/rev_b/ron/heirloom/platter.vmprog` (v0.2.0); previous in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/platter_v0.1.4.vmprog`.
+
 **v0.1.1 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20231204_21_01_30_t0p5.png` (clip WIN_20231204_21_01_30, 11.1 s, the frame at 0.5 s). The still shows
 a large pink-and-orange disc of horizontally smeared noise dots (a 4:3 circle shown 16:9) with a black spindle hole,

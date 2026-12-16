@@ -1,7 +1,8 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Idol v0.6.2 (phase 2; K6 camera pass 2026-11-15) -- Heirloom #31, rebuilt from the photo WIN_20230515_23_14_37.
+-- Idol v0.7.0 (uniform Heirloom controls 2026-12-15; phase 2; K6 camera pass 2026-11-15) -- Heirloom #31, rebuilt
+-- from the photo WIN_20230515_23_14_37.
 --
 -- The photo: a camera on a small idol figure (hat, eyes, an open "O" mouth -- it shows plainly in
 -- the blue channel, twice, 324 px apart), folded top-to-bottom about row 518.5 by a frame-store
@@ -32,15 +33,18 @@
 --   K4  Speed    bipolar colour cycling, still at the centre (+-8).  Past the default speed (either way) the
 --                colour bands also swell in sequence (a travelling sine on the palette position) and the
 --                rows ripple sideways (a travelling sine down the folded store, up to ~6 cells)
---   K5  Smear    horizontal smear, chroma box 1 .. 128 px (64 = the photo), luma a quarter of it
+--   K5  Palette  10 steps (v0.7.0, was S9 + the shared set): Photo (yellow ground) / Rainbow (the hue once round
+--                the wheel, black ground) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold.  The shared
+--                steps are keyed on the colourizer's own palette index (C_KPI, read beside the palette ROM)
 --   K6  Camera   how strongly the source shows (K6 camera pass 2026-11-15, was Ground).  Video: the camera's
 --                luma gain into the store, 0 (black: all yellow ground) .. 1 (the photo, 50 %) .. 2.  Osc: the
 --                old Ground key window inverted: 0 = all ground .. the photo's window (50 %) .. no ground
 --   S7  Mirror   Fold / Off (Osc: the top half repeats; Video: the plain camera)
 --   S8  Twin     left/right mirror too
---   S9  Palette  Photo (yellow ground) / Rainbow (the hue once round the wheel, black ground)
---   S10 Negative colourizer input inverted (band order reversed; Video: bright -> yellow)
---   S11 Source   Video / Osc
+--   S9  Smear    Soft / Sharp (v0.7.0, was the K5 knob): Soft = the photo's smear (chroma box 64 px, luma 16 at
+--                1080p, the old K5 default); Sharp = no smear (the knob's low end: the hard colourizer bands)
+--   S10 Invert   colourizer input inverted (band order reversed; Video: bright -> yellow); was "Negative"
+--   S11 Source   Video / Osc (default Osc since v0.7.0)
 --   P12 BANDS    colourizer gain 0.25 .. 1 (the photo, 50 %) .. 4 cycles, exponential: dense rings at 100 %
 --
 -- Generated avid; output conditioning (luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1]/16, luma to ~777)
@@ -165,6 +169,11 @@ architecture idol of program_top is
     signal s_gl_d : signed(10 downto 0) := (others => '0');
     -- per-field values
     signal f_osc, f_mir, f_twin, f_pal, f_neg : std_logic := '0';
+    -- K5 Palette (10 steps, v0.7.0): 0 Photo, 1 Rainbow (f_pal), 2..9 the shared steps (s_kpon) through C_KPI
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal r_kp   : std_logic_vector(15 downto 0) := (others => '0');
     signal f_sp : signed(10 downto 0) := (others => '0');
     signal f_acc : unsigned(15 downto 0) := (others => '0');
     signal f_ph : unsigned(10 downto 0) := (others => '0');
@@ -358,9 +367,9 @@ architecture idol of program_top is
     signal s21_y, s21_u, s21_v : unsigned(7 downto 0) := (others => '0');
     -- output conditioning
     type t_u10a is array (natural range <>) of unsigned(9 downto 0);
-    type t_ringb is array (0 to 255) of std_logic_vector(15 downto 0);
-    signal ringb : t_ringb := (others => (others => '0'));            -- output chroma filter's 8-back tap
-    attribute no_rw_check of ringb : signal is true;
+    -- output chroma filter's 8-back tap (v0.7.0: an FF chain again, freeing its block RAM for C_KPI)
+    type t_u16a is array (natural range <>) of std_logic_vector(15 downto 0);
+    signal s_cbd : t_u16a(1 to 6) := (others => (others => '0'));
     signal r_cb, r_cbf : std_logic_vector(15 downto 0) := x"8080";
     signal s_boxu, s_boxv, s_boxud, s_boxvd : unsigned(10 downto 0) := to_unsigned(1024, 11);
     signal s_bxh : std_logic_vector(7 downto 0) := (others => '0');   -- generated avid of the last 8 box inputs
@@ -392,6 +401,17 @@ begin
             r_pv <= C_PV(to_integer(a_pal));
         end if;
     end process p_rom;
+
+    -- K5 Palette steps 2..9 (v0.7.0): the shared words re-indexed by the photo palette's index group (palette
+    -- address bits 7..2), read in the same clock as the palette ROM; keyed pixels read group 0 (the yellow's place)
+    p_kprom : process(clk)
+        variable v_kg : unsigned(5 downto 0);
+    begin
+        if rising_edge(clk) then
+            if p_key(17) = '1' then v_kg := (others => '0'); else v_kg := a_pal(7 downto 2); end if;
+            r_kp <= C_KPI(to_integer(s_pali(2 downto 0) & v_kg));
+        end if;
+    end process p_kprom;
 
     p_vr00 : process(clk)
     begin
@@ -432,13 +452,15 @@ begin
             r_rgf <= r_rg;
         end if;
     end process p_ring;
-    -- output chroma filter delay (v0.6.0 fit, was two 8-deep FF chains): s21 written at s_wp, read 6 back,
-    -- plus one fabric register = the sample 8 clocks back
+    -- output chroma filter delay: the sample 8 clocks back.  v0.6.0 put it in a 256 x 16 block-RAM ring (written
+    -- at s_wp, read 6 back, RAM register + fabric register); v0.7.0 makes it 6 FF stages + r_cb + r_cbf again
+    -- (same delay, same all-zero start: bit-exact) so its block RAM holds the K5 palette table C_KPI
     p_ringb : process(clk)
     begin
         if rising_edge(clk) then
-            ringb(to_integer(s_wp)) <= std_logic_vector(s21_u) & std_logic_vector(s21_v);
-            r_cb <= ringb(to_integer(s_wp - 6));
+            s_cbd(1) <= std_logic_vector(s21_u) & std_logic_vector(s21_v);
+            for i in 2 to 6 loop s_cbd(i) <= s_cbd(i - 1); end loop;
+            r_cb <= s_cbd(6);
             r_cbf <= r_cb;
         end if;
     end process p_ringb;
@@ -529,8 +551,10 @@ begin
                 t_wv <= shift_left(resize(t_ys, 17), 5) - shift_left(resize(t_ys, 17), 1)
                         + resize(t_ys(11 downto 2), 17) + resize(t_ys(11 downto 4), 17) + resize(t_ys(11 downto 5), 17);
             elsif s_zone = '1' and s_zc = 124 then
-                -- K5 Smear: chroma box 2^kc (1 .. 128; the photo 64), luma 2^(kc - 2); half at 720p / SD
-                v_i := resize(unsigned(registers_in(4)(9 downto 7)), 5);
+                -- S9 Smear (v0.7.0; was the K5 knob, whose top 3 bits gave 0 .. 7 here): chroma box 2^kc, luma
+                -- 2^(kc - 2); Soft = the old default 800 (6: chroma 64, luma 16), Sharp = the knob's low end (0: no
+                -- smear); one step less at 720p / SD
+                if registers_in(6)(2) = '0' then v_i := to_unsigned(6, 5); else v_i := (others => '0'); end if;
                 if t_sm = '1' and v_i /= 0 then v_i := v_i - 1; end if;
                 f_kc <= v_i(2 downto 0);
                 if v_i >= 2 then v_i := v_i - 2; else v_i := (others => '0'); end if;
@@ -545,13 +569,24 @@ begin
             if s_zone = '1' and s_zc > 600 and s_zc <= 600 + resize(f_nc, 11) then s_bfc <= '1'; else s_bfc <= '0'; end if;
             if s_zone = '1' and s_zc > 600 and s_zc <= 600 + resize(f_ny, 11) then s_bfy <= '1'; else s_bfy <= '0'; end if;
 
+            -- K5 Palette (v0.7.0): K5 x 10 (step = the top 4 bits), registered every clock; the Rainbow and
+            -- shared-step flags follow the latched step one clock later (still in the zone: the same field)
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            if s_pali = 1 then f_pal <= '1'; else f_pal <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
             if s_zone = '1' and s_zc = 1 then
                 if s_warm /= 15 then s_warm <= s_warm + 1; end if;
+                -- ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step (13 counts)
+                -- inside it, the two ends excepted.  The label index the firmware loads (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_hl <= s_lcnt; s_lcnt <= (others => '0');
                 f_mir   <= not registers_in(6)(0);
                 f_twin  <= registers_in(6)(1);
-                f_pal   <= registers_in(6)(2);
                 f_neg   <= registers_in(6)(3);
                 f_osc   <= registers_in(6)(4);
                 -- K4 Speed: bipolar, deadband 8
@@ -1214,13 +1249,18 @@ begin
             p_key(17) <= p_key(16);
             -- 16: palette read
             p_key(18) <= p_key(17);
-            -- 17: fabric copy
-            p17_y <= unsigned(r_pyu(15 downto 8)); p17_u <= unsigned(r_pyu(7 downto 0)); p17_v <= unsigned(r_pv);
+            -- 17: fabric copy (K5 shared steps: the C_KPI word, Y / 16, U / 32, V / 32, in 8-bit samples)
+            if s_kpon = '1' then
+                p17_y <= unsigned(r_kp(15 downto 10)) & "00"; p17_u <= unsigned(r_kp(9 downto 5)) & "000";
+                p17_v <= unsigned(r_kp(4 downto 0)) & "000";
+            else
+                p17_y <= unsigned(r_pyu(15 downto 8)); p17_u <= unsigned(r_pyu(7 downto 0)); p17_v <= unsigned(r_pv);
+            end if;
             p_key(19) <= p_key(18);
-            -- 18: key fill (Photo: yellow; Rainbow: black)
+            -- 18: key fill (Photo: yellow; Rainbow: black; the shared steps: their own word, already in p17)
             if p_key(19) = '1' and f_pal = '1' then
                 c18_y <= to_unsigned(C_BLK_Y, 8); c18_u <= to_unsigned(C_BLK_U, 8); c18_v <= to_unsigned(C_BLK_V, 8);
-            elsif p_key(19) = '1' then
+            elsif p_key(19) = '1' and s_kpon = '0' then
                 c18_y <= to_unsigned(C_YEL_Y, 8); c18_u <= to_unsigned(C_YEL_U, 8); c18_v <= to_unsigned(C_YEL_V, 8);
             else
                 c18_y <= p17_y; c18_u <= p17_u; c18_v <= p17_v;

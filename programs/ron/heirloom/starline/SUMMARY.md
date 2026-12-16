@@ -1,5 +1,71 @@
 # Starline — a neon star of nested tubes, its colours sweeping sideways
 
+**v0.3.0 (2026-12-16): uniform Heirloom controls + a camera that comes through, not flashed.** Bulk run (Ron,
+2026-12-15: no per-program review; the BRIEF's rules decide), plus the camera fix asked for after Ron's 12-13/14
+camera-strength comparison ("the camera doesn't really come through on motley or starline").
+
+| Was (v0.2.0) | Now (v0.3.0) |
+|---|---|
+| S10 Colour Neon / Ember (Cb inverted) | **K5 Palette**, 10 steps: Photo (= Neon) / **Fire** (= the old Ember, Cb inverted; renamed because Ember is a shared step) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Bands (hue-ramp period, knob, glided, default 539) | **S10 Bands Photo / Rainbow**: Photo = the old knob at 539 (the default picture unchanged), Rainbow = the old knob at 900 (the Rainbow Bars preset's value: about 270 px hue stripes, a full rainbow every ~1/7 of the width). Still through its own glide slot (`s_g5`, a ~0.5 s slide). No pair in pairs.txt and no other control sweeps the hue period, so the BRIEF's two-way switch |
+| K4 Sweep | **K4 Sweep, kept** (not "Speed"): since v0.2.0 it is the hand-played sideways position of the colours (Ron: "Make K4 a performance knob rather than animation"), not the LFO rate the v0.1.x notes describe |
+| K6 Etch (default 1023) | **K6 Camera**, default 1023: the same bend, **x 2 and folded at the star's rim** (below) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits (2048 x 128 / x 96 are whole lattice periods: no lurch every 256 fields; `s_ot` has no other use) |
+
+**The camera (the extra job).** Measured first (integer model `imodel.py` brought to v0.2.0, full 1920 x 1080
+canvas, portrait / bear / totem scenes): the bend is neither smoothed nor slew-limited (per pixel, a 2-px
+line-buffer sample, no filter). It acted on the wrong scale and one way only: Etch only ADDS camera luma to T
+(up to 596 px), so a subject draws only as the 3 iso-contours where T + etch crosses the 3 default tubes, at
+fixed luma levels near the centre (~480 / 570 / 680 of 876); anything brighter is pushed past the outermost
+tube into the plain wash. A lit face (portrait) became an empty hole; only a mid-grey furry subject (bear) read.
+(Also: the 12-14 levels sheet rendered only the top-left 480 x 270 virtual px of the canvas, the magenta corner,
+because the sim raster is 480 x 270 at the 1080p timing ID; the star and the subject were off-picture there.)
+- **x 2:** the camera etch is taken one bit higher (`v_s(18..8) & '0'`, 0 .. 2382 h = up to 1191 px per full
+  luma at K6 100 %; K6 ~71 % = the old 100 %). The contour levels come down into the mid tones.
+- **The fold (stage 6/7):** a pixel inside the star's rim (T + c <= Bo, Bo = 1.125 B per line, just past the
+  outermost tube; B = b_k below the kink and in the fillet) that the etch pushes past the rim folds back inside:
+  T' + c -> 2 Bo - (T' + c), clamped at 0. A bright subject is redrawn as more nested tubes instead of leaving the
+  star; pixels already outside the rim are unchanged. Per line the engine computes Bo (state 158), the beam load
+  `l_boc` = Bo - c and `l_fb` = 2 Bo - c; the pixel path adds two compares and one subtract beside the existing add.
+- No camera value reaches a colour (it only moves T). Black input / K6 0 = no etch = no fold = the photo exactly
+  (model bit-exact). The Osc keeps its x 4 of the old gain (not doubled) and folds as well: busier nested diamonds.
+- Model sheet `.heirloom_work/uniformity/rollout/starline_work/proto/final_sheet.jpg` (rows: v0.2.0, v0.3.0 at K6
+  100 %, at K6 71 %; columns: black, portrait, bear, Osc): after = the man's head dome, eyes, nose and beard drawn in
+  contour tubes; the bear's face whole. Tried and dropped (same model): log-domain ripples of the tube phase
+  (one-sided, around the field mean, phase-only: they wiggle the 3 arcs, no face), a signed etch around the field
+  mean, triangle-folded etch amounts (the face's centre stays empty); x 2 alone already reads (eyes, outline,
+  beard) but leaves the face's middle a black void. Fold cost ~180 LUT / 40 FF (ablation).
+
+**Presets.** Ember Hooks (S10 Ember, K1 900) -> renamed **Fire Hooks**, K5 = 154 (Fire, step 1's centre: the same
+look). Rainbow Bars (K5 Bands 900) -> **S10 Rainbow** (exactly 900). No preset set K4, K6 or S11 and none is named
+for the camera, so all open on Osc now (plain Photo follows the default). Nothing to redial.
+
+**The palette stage** is the yolk v0.4.0 block (`kpal_snippet` pasted unchanged into `starline.py`, `post13`: the
+luma 13/16 comes after it), stages 37..40 between the compose and the output box; black off the generated avid;
+the box's snap-back history follows the stage-40 avid. K5 decoded as yolk (knob x 10, eighth-step hysteresis, ends
+excepted; default index 0 = Photo, so no load-index rule), with the step flags (Fire = `s_emb`, shared on) set from
+the new step in the same field. **Latency 40 -> 44** in every mode (`C_LAT`: the generated-avid shift register and
+the sync ring's read offset follow it; `processing_delay_clks` 44).
+
+**Timing restructure.** The first build (all six other configs fine) had HD Standalone at 73.99 MHz: a
+routing-bound (10 of 13.5 ns) path in the per-field sequencer's state 195 (tube counts: z_na + 16, clamp, the
+band's c_nib / c_imb, z_nx), unchanged since v0.1.0. The band's half is now registered (`z_nb`) at 195 and decoded
+at 200 (bit-exact; quasi-static, read only in active video): HD Standalone probe 91.22 MHz on seed 1.
+
+dupin: 0 duplicate-input cells (no self-add rewrites). Cost (standalone synthesis against HEAD): LUT 3699 -> 3927
+(+228), DFF 2641 -> 2835 (+194), CARRY 1359 -> 1458 (+99), RAM 23 -> 25. `emulate_transparency` 1 -> 1 (the line
+buffer's kept read-before-write, as before; C_KPAL adds none).
+
+**Build** (stock flow, router1, 8 configs, all seed 1, no fallbacks): HD Analog 95.71 / HD HDMI 84.62 / HD Dual
+86.66 / HD Standalone 91.22 MHz, SD Analog 87.42 / SD HDMI 88.53 / SD Dual 88.61 / SD Standalone 89.89 MHz;
+7,069-7,284 LC (92-95 %); 25 EBR on HD Analog, 29 on SD Dual (v0.2.0: 23). iceunpack OK x 8; program_config.bin
+identical to a fresh converter run. HD HDMI line-risk reading (record only): router1 s1 84.62 MHz, HDMI HSYNC-clk
++0.30 ns, data -1.83..+0.00 ns (same bitstream as shipped). vmprog `out/rev_b/ron/heirloom/starline.vmprog`
+(661,409 bytes); v0.2.0 archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/starline_v0.2.0.vmprog`. Log
+`.heirloom_work/uniformity/rollout/builds/starline.log` (the first build, before the state-195 split, HD Standalone
+73.99 MHz and SD Standalone on fallback seed 2: `.heirloom_work/uniformity/rollout/starline_work/build1.log`).
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), rebuilt from the clip
 `photos/vid/WIN_20231218_21_31_11` at 3.0 s. Presets are hand-written placeholders.
 

@@ -2,6 +2,8 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- 2026-12-16: v0.3.0, uniform Heirloom controls (K5 Palette, S10 Bands, S11 default Osc) and a camera that comes
+--             through (the etch x 2, folded back at the star's rim)
 -- Starline v0.1.0 -- Heirloom (video phase), from the clip WIN_20231218_21_31_11 at 3.0 s.
 --
 -- The still: a neon "star" drawn as bundles of thin bright tubes: a left point (313, 775) and a right point
@@ -13,7 +15,7 @@
 -- plays that sweep by hand (v0.2.0).
 --
 -- The patch, as fitted (starline.py has the tables, notes.md the measurements):
---   T      = |x - 1071| (rounded within 128 px of the centre) + Etch * luma
+--   T      = |x - 1071| (rounded within 128 px of the centre) + Camera * luma, folded back at the star's rim
 --   star   tubes where log2 B(y) - log2(T + c(y)) = i / 4, i = 0 .. N-1   (geometric nesting)
 --          B = 395 + q (y - 605)^2 above the kink row (the arcs), B = b_k, c = 5 (y - y_k) below it (the V),
 --          a parabolic fillet over +-4 rows at the points
@@ -24,19 +26,22 @@
 --   K2  Waist    the arcs' apex distance: arcs meet in a lens (0) .. the clip (449) .. pushed to the edges
 --   K3  Points   the row of the star points (and where the V starts): high (0) .. the clip (500) .. low
 --   K4  Sweep    the colours' sideways position, played: x_v - 2200 px (0) .. the clip (512) .. + 2200 px (1023)
---   K5  Bands    the hue ramp period: 2 lines' worth (0) .. one line, the clip (512) .. 140 px stripes (1023)
---   K6  Etch     how far the camera (or the Osc) bends the tubes
+--   K5  Palette  10 steps: Photo (the clip's neon) / Fire (Cb inverted: orange-red wash, cyan-blue tubes) / the
+--                eight shared steps (Vega .. Gold) recolouring the finished picture through C_KPAL
+--   K6  Camera   how far the camera (or the Osc) bends the tubes
 --   S7  Mirror   the star mirrored about its point row: arcs below too, a four-armed star
 --   S8  Beads    Zone (the clip: beads where the hue ramp passes green) / All: a 32 x 16 px mosaic everywhere
 --   S9  Wash     On (the clip) / Off: tubes and glow on black
---   S10 Colour   Neon (the clip) / Ember (Cb inverted: orange-red wash, cyan-blue tubes)
---   S11 Source   Video / Osc
+--   S10 Bands    the hue ramp period: Photo (the old K5 at 539, about one line) / Rainbow (the old K5 at 900,
+--                ~270 px stripes); glided
+--   S11 Source   Video / Osc (default Osc)
 --   P12 NEON     the tube count: one tube (0) .. three, the clip (187) .. a dozen nested tubes (100 %)
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide), a per-line engine kicked at each line
 -- start (computes the NEXT line: the arc / V / band terms; their log2 go through the pixel path's log2 in
--- hblank), a beam DDA and a late beam copy, a 40-stage pixel path (log2 ROM, two combs, two exp2 ROMs,
--- distances, profile ROMs, colour LUT).  Virtual 1080-line coordinates (SD shows the centre 4:3).
+-- hblank), a beam DDA and a late beam copy, a 44-stage pixel path (log2 ROM, two combs, two exp2 ROMs,
+-- distances, profile ROMs, colour LUT, the K5 palette stage).  Virtual 1080-line coordinates (SD shows the
+-- centre 4:3).
 -- Generated avid; output conditioning (Y, U and V through one [1 2 2 2 2 2 2 2 1]/16 box, luma 13/16) before
 -- the blanking gate; the colour LUT index is dithered with a period-8 pattern that the box cancels.  Colours in
 -- the hardware convention (u = Cr, v = Cb).
@@ -53,7 +58,7 @@ use work.starline_pkg.all;
 use work.all;
 
 architecture starline of program_top is
-    constant C_LAT : integer := 40;   -- = processing_delay_clks
+    constant C_LAT : integer := 44;   -- = processing_delay_clks (v0.3.0: + 4 for the K5 palette stage)
     constant C_XC  : integer := 2142; -- star centre x (h = half virtual px)
 
     type t_u8_64 is array (0 to 63) of unsigned(7 downto 0);
@@ -195,8 +200,8 @@ architecture starline of program_top is
     signal s_rw_d : std_logic_vector(15 downto 0) := (others => '0');
     signal s_rq   : std_logic_vector(15 downto 0) := (others => '0');
     -- sync delay ring (one EBR in place of 120 shift-register FFs): hsync / vsync / field written every clock
-    -- at s_rwp, read at s_rwp - 38 (s_sra, registered), EBR read register, fabric register: the output is the
-    -- input C_LAT - 1 = 39 clocks earlier, exactly as the old shift register
+    -- at s_rwp, read at s_rwp - 41 (s_sra, registered), EBR read register, fabric register: the output is the
+    -- input C_LAT - 1 = 43 clocks earlier, exactly as the old shift register
     type t_r4 is array (0 to 255) of std_logic_vector(3 downto 0);
     signal r_smem : t_r4 := (others => (others => '1'));
     attribute no_rw_check of r_smem : signal is true;
@@ -208,7 +213,7 @@ architecture starline of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, drifting, sharpened
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 2048 x 128 / x 96 are whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(204, 9);
     signal s_oys : unsigned(10 downto 0) := to_unsigned(242, 11);
     signal s_osum : unsigned(9 downto 0) := (others => '0');
@@ -239,6 +244,15 @@ architecture starline of program_top is
     signal s_g4 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal d_k4 : signed(10 downto 0) := (others => '0');
     signal s_mir, s_bead, s_woff, s_emb, s_src : std_logic := '0';
+    -- K5 Palette (10 steps, v0.3.0): 0 Photo, 1 Fire (s_emb: Cb inverted), 2..9 the shared steps (s_kpon) via C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- per-field constants
     signal c_qu   : unsigned(15 downto 0) := to_unsigned(983, 16);
@@ -283,6 +297,7 @@ architecture starline of program_top is
     signal z_dk2 : unsigned(17 downto 0) := (others => '0');
     signal z_na  : unsigned(7 downto 0) := to_unsigned(48, 8);
     signal z_nx  : unsigned(7 downto 0) := (others => '0');
+    signal z_nb  : unsigned(7 downto 0) := to_unsigned(64, 8);
     signal z_dx  : unsigned(13 downto 0) := (others => '0');
     signal z_xsel, z_inj : std_logic := '0';
     signal z_exa : unsigned(7 downto 0) := (others => '0');
@@ -335,6 +350,11 @@ architecture starline of program_top is
     signal l_vb   : std_logic := '0';
     signal l_wl   : unsigned(7 downto 0) := to_unsigned(48, 8);
     signal l_kc   : unsigned(1 downto 0) := to_unsigned(2, 2);
+    -- the camera fold (v0.3.0): the star's rim Bo = 1.125 B per line (h, clamped 4095); per line Bo - c and 2 Bo - c
+    signal n_bo   : unsigned(11 downto 0) := (others => '1');
+    signal l_boc  : unsigned(11 downto 0) := (others => '1');
+    signal l_fb   : unsigned(12 downto 0) := (others => '1');
+    signal l_fo   : std_logic := '0';
 
     -- beam (stage 0) and the late beam (aligned with stage 24)
     signal b_x  : unsigned(11 downto 0) := (others => '0');
@@ -354,6 +374,7 @@ architecture starline of program_top is
     signal p4_ea, p4_eb : unsigned(13 downto 0) := (others => '0');
     signal p5_ts, p5_et : unsigned(11 downto 0) := (others => '0');
     signal p6_tp : unsigned(11 downto 0) := (others => '0');
+    signal p6_in : std_logic := '0';
     signal p7_t, p8_t : unsigned(12 downto 0) := (others => '0');
     signal p8_e, p9_e, p10_e, p11_e : unsigned(3 downto 0) := (others => '0');
     signal p11_lg : unsigned(7 downto 0) := (others => '0');
@@ -462,9 +483,12 @@ begin
         variable v_u  : unsigned(12 downto 0);
         variable v_f  : unsigned(18 downto 0);
         variable v_x  : signed(14 downto 0);
+        variable v_stp : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             s_oys <= f_oys(s_tid);
@@ -498,8 +522,19 @@ begin
                 s_mir  <= registers_in(6)(0);
                 s_bead <= registers_in(6)(1);
                 s_woff <= registers_in(6)(2);
-                s_emb  <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The flags follow the new step in the same field.
+                -- The label index the firmware loads at start (0 = Photo) reads as step 0.
+                v_stp := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_stp := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_stp;
+                if v_stp = 1 then s_emb <= '1'; else s_emb <= '0'; end if;     -- Fire: Cb inverted
+                if v_stp >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(408, 9);
@@ -519,7 +554,11 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            -- S10 Bands (v0.3.0, was K5): Photo = the old knob at 539, Rainbow = at 900; glided
+                            when 3      =>
+                                s_gm <= s_g5;
+                                if registers_in(6)(3) = '1' then s_gr <= to_unsigned(900, 10);
+                                else s_gr <= to_unsigned(539, 10); end if;
                             when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when 5      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
@@ -642,11 +681,9 @@ begin
                         c_nia <= z_na(7 downto 4); c_nqa <= z_na(3 downto 2);
                         if z_na(3 downto 0) /= 0 then c_nfa <= '1'; c_ima <= z_na(7 downto 4);
                         else c_nfa <= '0'; c_ima <= z_na(7 downto 4) - 1; end if;
+                        -- the band's count: registered here, decoded at 200 (v0.3.0: split for HD Standalone timing)
                         v_u := resize(z_na, 13) + 16;
-                        if v_u > 128 then v_u := to_unsigned(128, 13); end if;
-                        c_nib <= v_u(7 downto 4); c_nqb <= v_u(3 downto 2);
-                        if v_u(3 downto 0) /= 0 then c_nfb <= '1'; c_imb <= v_u(7 downto 4);
-                        else c_nfb <= '0'; c_imb <= v_u(7 downto 4) - 1; end if;
+                        if v_u > 128 then z_nb <= to_unsigned(128, 8); else z_nb <= v_u(7 downto 0); end if;
                         if z_na > 48 then z_nx <= z_na - 48; else z_nx <= (others => '0'); end if;
                     when 196 =>
                         -- bands exponent: 2 (k5 - 512) above the centre, (k5 - 512) / 2 below
@@ -658,6 +695,10 @@ begin
                         z_exa <= unsigned(v_e(7 downto 0)); z_sh <= v_e(10 downto 8); z_xsel <= '1';
                     when 197 => z_xsel <= '1';
                     when 199 => z_m <= unsigned(r_exa_q);
+                    when 200 =>
+                        c_nib <= z_nb(7 downto 4); c_nqb <= z_nb(3 downto 2);
+                        if z_nb(3 downto 0) /= 0 then c_nfb <= '1'; c_imb <= z_nb(7 downto 4);
+                        else c_nfb <= '0'; c_imb <= z_nb(7 downto 4) - 1; end if;
                     when 218 =>
                         if f_acc(13 downto 10) >= 5 or f_acc(17 downto 14) /= 0 then c_gw <= to_unsigned(2, 3);
                         else c_gw <= to_unsigned(7, 3) - resize(f_acc(12 downto 10), 3); end if;
@@ -873,8 +914,10 @@ begin
                         n_dyb <= v_u(10 downto 0);
                     end if;
                     if e_ya = '1' or e_yad < 32 then n_vb <= '1'; else n_vb <= '0'; end if;
-                    -- log2 inputs
-                    if e_b = 0 then e_b <= to_unsigned(1, 12); end if;
+                    -- log2 inputs (below the kink and in the fillet B = b_k: its log2 is c_lbk, the line's own is
+                    -- unused there, so e_b carries b_k for the camera fold's rim)
+                    if e_bel = '1' or e_fil = '1' then e_b <= c_bk;
+                    elsif e_b = 0 then e_b <= to_unsigned(1, 12); end if;
                     if e_a = 0 or e_ya = '0' then e_a <= to_unsigned(1, 13); end if;
                     -- fillet product 1: SU (Dc + 4)
                     m_a <= resize(c_su, 22); m_acc <= (others => '0'); m_cnt <= to_unsigned(16, 5);
@@ -900,6 +943,10 @@ begin
                         v_q := signed(resize(c_gu, 15)) + shift_right(v_q, 3);
                         n_ga <= unsigned(v_q(7 downto 0));
                     end if;
+                when 158 =>
+                    -- the camera fold's rim: Bo = 1.125 B (B = b_k below the kink and in the fillet), clamped 4095
+                    v_t := resize(e_b, 14) + resize(e_b(11 downto 3), 14);
+                    if v_t > 4095 then n_bo <= to_unsigned(4095, 12); else n_bo <= v_t(11 downto 0); end if;
                 when others => null;
             end case;
 
@@ -927,12 +974,19 @@ begin
     ---------------------------------------------------------------------------
     p_beam : process(clk)
         variable v_x : unsigned(11 downto 0);
+        variable v_c : signed(13 downto 0);
     begin
         if rising_edge(clk) then
             if g_start = '1' then
                 b_x <= c_xst; b_u <= c_u0; b_n <= (others => '0');
                 l_c <= n_c; l_lba <= n_lba; l_lbb <= n_lbb; l_ga <= n_ga; l_dyb <= n_dyb; l_vb <= n_vb;
                 l_wl <= n_wl; l_kc <= n_kc;
+                -- the camera fold, per line: Bo - c (the fold applies only where Bo > c) and 2 Bo - c
+                v_c := signed(resize(n_bo, 14)) - signed(resize(n_c, 14));
+                if v_c > 0 then l_fo <= '1'; else l_fo <= '0'; end if;
+                l_boc <= unsigned(v_c(11 downto 0));
+                v_c := signed(resize(n_bo & '0', 14)) - signed(resize(n_c, 14));
+                l_fb <= unsigned(v_c(12 downto 0));
             elsif g_avid = '1' then
                 b_x <= b_x + s_xs; b_u <= b_u + c_usx; b_n <= b_n + 1;
             end if;
@@ -970,6 +1024,7 @@ begin
         variable v_k   : unsigned(8 downto 0);
         variable v_kk  : unsigned(9 downto 0);
         variable v_us  : signed(11 downto 0);
+        variable v_fd  : signed(13 downto 0);
     begin
         if rising_edge(clk) then
             -- 1: sample-and-hold zone (the hue ramp between 0.45 and 0.80, or everywhere) holds x
@@ -995,23 +1050,30 @@ begin
             p4_sf <= unsigned(r_sf_q(6 downto 0)); p4_dx <= p3_dx; p4_lt <= p3_lt;
             p4_ea <= p3_lm(4 downto 0) * c_eg;
             p4_eb <= p3_lm(9 downto 5) * c_eg;
-            -- 5: T rounded; etch = luma * gain >> 8 (x4 for the Osc)
+            -- 5: T rounded; etch = luma * gain >> 7 (v0.3.0: x 2, up to 2382 h; the Osc keeps its x 4 of the old gain)
             if p4_lt = '1' then p5_ts <= to_unsigned(128, 12) + resize(p4_sf, 12); else p5_ts <= p4_dx; end if;
             v_s := resize(p4_ea, 19) + shift_left(resize(p4_eb, 19), 5);
             if s_src = '1' then
                 p5_et <= v_s(17 downto 8) & "00";                   -- the Osc's 0 .. 765 keeps v_s < 2^18
             else
-                p5_et <= resize(v_s(18 downto 8), 12);
+                p5_et <= v_s(18 downto 8) & '0';
             end if;
-            -- 6: T' = T + etch
+            -- 6: T' = T + etch; the pixel lies inside the star's rim (T + c <= Bo) before the etch
             v_t := resize(p5_ts, 13) + resize(p5_et, 13);
             if v_t > 4095 then p6_tp <= to_unsigned(4095, 12); else p6_tp <= v_t(11 downto 0); end if;
+            if l_fo = '1' and p5_ts <= l_boc then p6_in <= '1'; else p6_in <= '0'; end if;
             -- 7: + the V's offset (one T for both combs: the band only lives where it is 0); into the ring.
+            --    The camera fold (v0.3.0): a pixel the etch pushes past the rim folds back inside it,
+            --    T' + c -> 2 Bo - (T' + c), so a bright subject redraws as more nested tubes instead of leaving
+            --    the star (black input: no etch, no fold).
             --    In blanking the line engine / sequencer inject a value here to borrow the log2.
+            v_fd := signed(resize(l_fb, 14)) - signed(resize(p6_tp, 14));
             if e_inj = '1' then
                 p7_t <= e_injv;
             elsif z_inj = '1' then
                 p7_t <= resize(c_bk, 13);
+            elsif p6_in = '1' and p6_tp > l_boc then
+                if v_fd(13) = '1' then p7_t <= (others => '0'); else p7_t <= unsigned(v_fd(12 downto 0)); end if;
             else
                 v_t := resize(p6_tp, 13) + resize(l_c, 13);
                 if v_t > 4095 then p7_t <= to_unsigned(4095, 13); else p7_t <= v_t; end if;
@@ -1203,7 +1265,6 @@ begin
                 s_y32 <= p35_y & "10"; s_u32 <= p35_u & "00";
                 if s_emb = '1' then s_v32 <= (not (p35_v & "00")) + 1; else s_v32 <= p35_v & "00"; end if;
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(34);
             -- ring write (stage-7 T) and read pointer (data for stage 17)
             s_rwp <= s_rwp + 1;
             s_rra <= s_rwp - 7;
@@ -1211,6 +1272,48 @@ begin
         end if;
     end process p_pix;
     s_rw_d <= "0000" & std_logic_vector(p7_t(11 downto 0));
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.3.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Fire
+    -- pass it through.  Four clocks (37 .. 40) in every mode; black off the
+    -- generated avid, so the output box still snaps back in every blanking.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 37: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y32 > 64 then v_d := s_y32 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u32(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u32(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y32; kp_u1 <= s_u32; kp_v1 <= s_v32;
+            -- 38: table read (p_kprom); 39: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 40: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(38) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(38);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: Y, U and V through one [1 2 2 2 2 2 2 2 1]/16 box
@@ -1222,29 +1325,29 @@ begin
         variable v_dl : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            -- 37 sums, 38 output; the sums snap back to neutral once 8 blank samples are in
-            s_cay(0) <= s_y32; s_cau(0) <= s_u32(9 downto 2); s_cav(0) <= s_v32(9 downto 2);
+            -- 41 sums, 42 output; the sums snap back to neutral once 8 blank samples are in
+            s_cay(0) <= kp_yo; s_cau(0) <= kp_uo(9 downto 2); s_cav(0) <= kp_vo(9 downto 2);
             for i in 1 to 7 loop s_cay(i) <= s_cay(i - 1); s_cau(i) <= s_cau(i - 1); s_cav(i) <= s_cav(i - 1); end loop;
             if s_bah = "00000000" then
                 s_bay <= to_unsigned(512, 13); s_bau <= to_unsigned(1024, 11); s_bav <= to_unsigned(1024, 11);
             else
-                s_bay <= s_bay + s_y32 - s_cay(7);
-                s_bau <= s_bau + s_u32(9 downto 2) - s_cau(7);
-                s_bav <= s_bav + s_v32(9 downto 2) - s_cav(7);
+                s_bay <= s_bay + kp_yo - s_cay(7);
+                s_bau <= s_bau + kp_uo(9 downto 2) - s_cau(7);
+                s_bav <= s_bav + kp_vo(9 downto 2) - s_cav(7);
             end if;
             s_bayd <= s_bay; s_baud <= s_bau; s_bavd <= s_bav;
-            if s_gav_sr(36) = '1' then
+            if s_gav_sr(40) = '1' then
                 v_sc := resize(s_bay, 14) + s_bayd; s_y34 <= v_sc(13 downto 4);
                 v_sc := resize(s_bau, 14) + s_baud; s_u34 <= v_sc(11 downto 2);
                 v_sc := resize(s_bav, 14) + s_bavd; s_v34 <= v_sc(11 downto 2);
             else
                 s_y34 <= to_unsigned(64, 10); s_u34 <= to_unsigned(512, 10); s_v34 <= to_unsigned(512, 10);
             end if;
-            -- 39: luma 13/16
+            -- 43: luma 13/16
             if s_y34 > 64 then v_dl := s_y34 - 64; else v_dl := (others => '0'); end if;
             s_y35 <= s_y34 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u35 <= s_u34; s_v35 <= s_v34;
-            -- 40: blanking gate
+            -- 44: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y36 <= s_y35; s_u36 <= s_u35; s_v36 <= s_v35;
             else

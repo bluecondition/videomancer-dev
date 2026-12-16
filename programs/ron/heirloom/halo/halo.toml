@@ -1,13 +1,14 @@
 # Halo - Heirloom #47 v0.6.0 (phase 2, 2026-11-02; v0.5.0 2026-10-27), rebuilt from the photo WIN_20230801_00_19_00.
+# v0.7.0 (2026-12-16): uniform Heirloom controls (K5 Palette, S8 Tear Rough / Clean, S9 Heat, K6 Camera, S11 Osc).
 # Glowing yellow ellipses in red-crescent cells between blue hourglass contour columns with
 # concave diamonds; a white noise band right of every seam; torn line starts near the cusps.
 # See halo.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 32
+processing_delay_clks = 36
 program_id = "com.czartroniks.halo"
 program_name = "Halo"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,21 +60,17 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Tear"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 300
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Swap", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Warp"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = -19
 display_max_value = 231
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -85,13 +82,13 @@ initial_value_label = "Cut"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Noise"
-value_labels = ["On", "Off"]
-initial_value_label = "On"
+name_label = "Tear"
+value_labels = ["Rough", "Clean"]
+initial_value_label = "Rough"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Ember"
+name_label = "Heat"
 value_labels = ["Crescent", "Core"]
 initial_value_label = "Crescent"
 
@@ -105,7 +102,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -122,25 +119,25 @@ name = "Photo"
 
 [[preset]]
 name = "Bare Rings"
+toggle_switch_8 = 1
 linear_potentiometer_12 = 0
-rotary_potentiometer_5 = 256
 
 [[preset]]
 name = "Suns"
-linear_potentiometer_12 = 1023
 toggle_switch_9 = 1
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Lattice"
-rotary_potentiometer_2 = 820
 rotary_potentiometer_1 = 420
+rotary_potentiometer_2 = 820
 rotary_potentiometer_3 = 900
 
 [[preset]]
 name = "Straight"
 rotary_potentiometer_3 = 320
 toggle_switch_7 = 1
-toggle_switch_8 = 1
+toggle_switch_8 = 0
 
 [[preset]]
 name = "Lenses"
@@ -148,5 +145,5 @@ rotary_potentiometer_3 = 0
 
 [[preset]]
 name = "Embers"
-toggle_switch_9 = 1
 rotary_potentiometer_1 = 600
+toggle_switch_9 = 1

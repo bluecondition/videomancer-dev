@@ -1,12 +1,14 @@
 # Starline - Heirloom (video phase), built 2026-11-09 (v0.1.0) from the clip WIN_20231218_21_31_11 at 3.0 s.
 # A neon star of nested tubes: two points, bowed arcs, a V and a band of rays, magenta-white to green, with the
 # colours slid sideways by K4 (v0.2.0; the clip sweeps them on a slow LFO).  See starline.vhd, starline.py, SUMMARY.md.
+# v0.3.0 (2026-12-16): uniform Heirloom controls (K5 Palette 10 steps, S10 Bands Photo / Rainbow = the old K5 knob,
+# K6 Camera, S11 default Osc) and a camera that comes through (etch x 2, folded back at the star's rim); latency 44.
 
 [program]
-processing_delay_clks = 40
+processing_delay_clks = 44
 program_id = "com.czartroniks.starline"
 program_name = "Starline"
-program_version = "0.2.0"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -58,17 +60,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Bands"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 539
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Fire", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -96,15 +94,15 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colour"
-value_labels = ["Neon", "Ember"]
-initial_value_label = "Neon"
+name_label = "Bands"
+value_labels = ["Photo", "Rainbow"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -129,13 +127,13 @@ toggle_switch_7 = 1
 linear_potentiometer_12 = 400
 
 [[preset]]
-name = "Ember Hooks"
-toggle_switch_10 = 1
+name = "Fire Hooks"
 rotary_potentiometer_1 = 900
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Rainbow Bars"
-rotary_potentiometer_5 = 900
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Mosaic"

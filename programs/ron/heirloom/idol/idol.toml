@@ -1,4 +1,4 @@
-# Idol - Heirloom #31 (v0.6.2 K6 camera pass 2026-11-15: K6 Ground -> Camera; v0.6.1 phase 2, 2026-11-03: the v0.6 diag merged, bold Axis; v0.5.0 2026-10-27), rebuilt from WIN_20230515_23_14_37.
+# Idol - Heirloom #31 (v0.7.0 uniform Heirloom controls 2026-12-15: K5 Palette 10 steps (was S9), S9 Smear Soft / Sharp (was the K5 knob), S10 Invert, S11 default Osc; v0.6.2 K6 camera pass 2026-11-15: K6 Ground -> Camera; v0.6.1 phase 2, 2026-11-03: the v0.6 diag merged, bold Axis; v0.5.0 2026-10-27), rebuilt from WIN_20230515_23_14_37.
 # A camera idol folded top-to-bottom, through a cyclic yellow/orange/blue/brown colourizer on a
 # flat yellow ground, smeared sideways and feathered into per-line streaks.
 
@@ -6,7 +6,7 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.idol"
 program_name = "Idol"
-program_version = "0.6.4"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -58,13 +58,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Smear"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 800
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Rainbow", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -90,13 +86,13 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Photo", "Rainbow"]
-initial_value_label = "Photo"
+name_label = "Smear"
+value_labels = ["Soft", "Sharp"]
+initial_value_label = "Soft"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Negative"
+name_label = "Invert"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -104,7 +100,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,6 +114,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Idol Osc"
@@ -132,7 +129,6 @@ linear_potentiometer_12 = 700
 [[preset]]
 name = "Shredded"
 rotary_potentiometer_1 = 1000
-rotary_potentiometer_5 = 900
 toggle_switch_11 = 1
 
 [[preset]]
@@ -142,7 +138,7 @@ toggle_switch_11 = 1
 
 [[preset]]
 name = "Rainbow"
-toggle_switch_9 = 1
+rotary_potentiometer_5 = 154
 toggle_switch_11 = 1
 linear_potentiometer_12 = 640
 

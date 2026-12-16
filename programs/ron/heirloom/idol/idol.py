@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-IDOL v0.6.1 (phase 2) - build hook.  Emits idol_pkg.vhd (pure Python, no dependencies).
+IDOL v0.7.0 (uniform Heirloom controls) - build hook.  Emits idol_pkg.vhd (pure Python, no dependencies).
 
 The tables were fitted to the source photo (WIN_20230515_23_14_37) in .heirloom_work/rb_idol
 (pal_fit.py, gfit.py, quant.py, mkpy.py) and are carried here as data:
@@ -23,6 +23,15 @@ The tables were fitted to the source photo (WIN_20230515_23_14_37) in .heirloom_
           at 0.95 of the gamut (.heirloom_work/rb_idol/p2/mkpal2.py).  The palette ROMs hold both families:
           address = family * 256 + index.
   BLK     the Rainbow family's key fill: black.
+  KPI     v0.7.0 K5 Palette steps 2..9: the shared K5 snippet's words (pasted below unchanged, post13 = True: the
+          output scales luma 13/16 after the palette), re-indexed by the colourizer's own palette index so the RTL
+          reads them beside the palette ROM (no logic table, no extra latency).  Address = slot (step mod 8) &
+          photo-palette group (palette index bits 7..2, 64 groups of 4).  Each group takes the shared word
+          (warm, band): warm = the photo palette's U (= Cr) >= 512 there (the photo's own warm / cool sides);
+          band = the cycle's tone ramp, linear in cycle position from the photo's yellow (group 0: band 27, the
+          ramp's lightest colour) down to the photo's darkest group (44: band 0) and back up to the yellow, so
+          every part of the cycle keeps its own colour (a luma-only map flattened the yellow .. cream half, where
+          the figure is drawn, into one colour).  The key fill (yellow) uses group 0's word.
 """
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -153,6 +162,111 @@ BLK = [16, 128, 128]
 YEL = [231, 144, 22]
 
 
+# --- K5 Palette (Heirloom uniform controls, 2026-12) -------------------------------------------------------------
+# Master copy: .heirloom_work/uniformity/palette/kpal_snippet.py.  Paste it into a program's build hook unchanged
+# (the program folder stays self-contained) and emit kpal_vhdl(post13) into its package.
+#
+# K5 has 10 steps (2026-12-14: Ocean and Gold added as steps 9 and 10): 0 Photo, 1 the program's own second
+# palette, 2..9 recolour the finished picture from eight of the Kinetic set's shared palettes
+# (.kinetic_work/tools/kpalette.py).  Each palette gives two ramps sorted by luma: ground -> A -> accent and
+# ground -> B -> accent; the ramp whose middle colour is the warmer (higher Cr) serves pixels whose U register
+# (= Cr on the hardware) is >= 512, the other the rest, so areas that differ only in hue stay apart.
+# Address = slot (3 bits) & warm (1) & band (5); slot = step mod 8 (steps 2..7 in slots 2..7, steps 8 and 9 in
+# the slots 0 and 1 that Photo and the own palette never read); band = 1.25 (Y - 64) / 32, the lightest colour
+# from band 27.  Word = Y / 16 (6 bits) & U / 32 (5) & V / 32 (5): neutral chroma 512 = 16 x 32 exactly.
+# post13: the program scales luma 13/16 toward black after this point (store the palette's luma as is); else
+# store it pre-scaled so the colours come out the same.
+KPAL = [  # label, ground, A, B, accent (sRGB) -- in knob order, steps 2..9
+    ("Vega",   "#0B1E5B", "#1BB5E8", "#D81E8C", "#F5D90A"),
+    ("Ultra",  "#0D0221", "#7B2CBF", "#E0AAFF", "#3CF2C0"),
+    ("Moss",   "#0F2A1D", "#7FB069", "#E6F0A3", "#F18F01"),
+    ("Mint",   "#F7F3E9", "#2EC4B6", "#FF6B6B", "#1D3557"),
+    ("Terra",  "#2B1A12", "#C8553D", "#F2D0A4", "#588B8B"),
+    ("Ember",  "#1A0A00", "#FF4500", "#FFB347", "#8C1C13"),
+    ("Ocean",  "#03045E", "#0096C7", "#90E0EF", "#F4F1DE"),
+    ("Gold",   "#0A0A0A", "#D4A017", "#F6E7B0", "#7A5C00"),
+]
+KPAL_TOP = 27
+
+
+def kpal_hw10(h):
+    """sRGB hex -> (y, u = Cr, v = Cb) 10-bit, BT.601, Y = 64 + 876 y (the hardware convention)."""
+    h = h.lstrip("#")
+    r, g, b = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    y = 0.299 * r + 0.587 * g + 0.114 * b
+    return (64 + y * 876, 512 + (r - y) / 1.402 * 896, 512 + (b - y) / 1.772 * 896)
+
+
+def kpal_ramp(i, post13):
+    """64 words of palette i: warm (1 bit) & band (5 bits)."""
+    words = [0] * 64
+    g, a, b, acc = [kpal_hw10(x) for x in KPAL[i][1:]]
+    if a[1] < b[1]:
+        a, b = b, a
+    for warm, mid in ((1, a), (0, b)):
+        st = sorted([g, mid, acc], key=lambda c: c[0])
+        for band in range(32):
+            t = 2.0 * min(1.0, band / float(KPAL_TOP))
+            k = 0 if t < 1.0 else 1
+            f = t - k
+            y, cu, cv = [st[k][j] + (st[k + 1][j] - st[k][j]) * f for j in range(3)]
+            if not post13:
+                y = 64 + (y - 64) * 13.0 / 16.0
+            qy = max(0, min(63, int(round(y / 16.0))))
+            qu = max(0, min(31, int(round(cu / 32.0))))
+            qv = max(0, min(31, int(round(cv / 32.0))))
+            words[(warm << 5) | band] = (qy << 10) | (qu << 5) | qv
+    return words
+
+
+def kpal_words(post13):
+    """512 words: palette i (step i + 2) in slot (i + 2) mod 8."""
+    words = [0] * 512
+    for i in range(len(KPAL)):
+        s = (i + 2) % 8
+        words[s << 6:(s + 1) << 6] = kpal_ramp(i, post13)
+    return words
+
+
+def kpal_vhdl(post13):
+    """VHDL lines for the package: type t_kpal and constant C_KPAL (512 x 16)."""
+    w = kpal_words(post13)
+    lines = ['    -- K5 Palette steps 3..10 (%s): slot (step mod 8) & warm & band -> Y/16, U/32, V/32'
+             % ', '.join(p[0] for p in KPAL),
+             '    type t_kpal is array (0 to 511) of std_logic_vector(15 downto 0);',
+             '    constant C_KPAL : t_kpal := (']
+    for r in range(0, 512, 12):
+        row = ', '.join('x"%04X"' % v for v in w[r:r + 12])
+        lines.append('        ' + row + (',' if r + 12 < 512 else ''))
+    lines.append('    );')
+    return lines
+# --- end K5 Palette ------------------------------------------------------------------------------------------------
+
+
+def kpi_groups():
+    """(warm, band) per photo-palette group of 4 (palette index bits 7..2), see KPI above."""
+    ys = [sum(PAL[4 * g + k][0] for k in range(4)) / 4.0 for g in range(64)]
+    us = [sum(PAL[4 * g + k][1] for k in range(4)) / 4.0 for g in range(64)]
+    d = ys.index(min(ys))                                  # the photo's darkest group (44)
+    out = []
+    for g in range(64):
+        if g <= d:
+            band = int(round(KPAL_TOP * (d - g) / float(d)))
+        else:
+            band = int(round(KPAL_TOP * (g - d) / float(64 - d)))
+        out.append((1 if 4 * us[g] + 2 >= 512 else 0, band))
+    # the key fill (YEL) reads group 0: it must be the yellow's own place (warm, top)
+    assert out[0] == (1 if 4 * YEL[1] + 2 >= 512 else 0, KPAL_TOP)
+    return out
+
+
+def kpi_words():
+    """512 words: slot (step mod 8) & group -> the shared word (slot & warm & band) of kpal_words(post13 = True)."""
+    w = kpal_words(True)
+    q = kpi_groups()
+    return [w[(s << 6) | (q[g][0] << 5) | q[g][1]] for s in range(8) for g in range(64)]
+
+
 def bits(v, w):
     return '"' + format(v & ((1 << w) - 1), "0" + str(w) + "b") + '"'
 
@@ -185,6 +299,7 @@ def emit():
     cs.append(arr("C_PYU", "t_pyu", [(p[0] << 8) | p[1] for p in PAL + PAL2], 16))
     cs.append(arr("C_PV", "t_pv", [p[2] for p in PAL + PAL2], 8))
     cs.append(arr("C_LEV", "t_lev", LEV + [0], 8))
+    cs.append(arr("C_KPI", "t_kpal", kpi_words(), 16))   # v0.7.0 K5 Palette steps 2..9 (post13)
     txt = ("-- idol_pkg.vhd -- GENERATED by idol.py; edit the generator, not this file.\n\n"
            "library ieee;\nuse ieee.std_logic_1164.all;\n\npackage idol_pkg is\n"
            "    type t_sc is array(0 to 1023) of std_logic_vector(3 downto 0);\n"
@@ -192,6 +307,7 @@ def emit():
            "    type t_pyu is array(0 to 511) of std_logic_vector(15 downto 0);\n"
            "    type t_pv is array(0 to 511) of std_logic_vector(7 downto 0);\n"
            "    type t_lev is array(0 to 15) of std_logic_vector(7 downto 0);\n"
+           "    type t_kpal is array(0 to 511) of std_logic_vector(15 downto 0);\n"
            "    constant C_YEL_Y : integer := %d;\n    constant C_YEL_U : integer := %d;\n"
            "    constant C_YEL_V : integer := %d;\n" % tuple(YEL) +
            "    constant C_BLK_Y : integer := %d;\n    constant C_BLK_U : integer := %d;\n"

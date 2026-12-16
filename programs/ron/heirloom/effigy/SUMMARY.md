@@ -1,5 +1,49 @@
 # Effigy — a yellow idol in red and black flames
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Built 2026-12-16 (EBR-tight tier). No
+per-program review: the BRIEF's bulk-run rules decided each call.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| K3 Speed (bipolar, default 212 = Ron's HW capture) | **K4 Speed**: same law and default; every preset's value moved with it |
+| K4 Contours (spacing x0.25 .. x4, default 494) | **K3 Contours**: same law, glide and default; presets moved with it |
+| S8 Palette Ember / Jade | **K5 Palette**, 10 steps: Photo (= Ember, the still's red halos) / Jade / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Bands (band half-height -128 .. +80 px, default 422 = -23 px) | **S8 Bands Thin / Thick** (default Thin): Thin = the knob's default 422 (-23 px), Thick = the knob at 1023 (+79 px) |
+| K6 Etch (default already 1023) | **K6 Camera** (name only; presets keep their own K6) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits (the lattice lurched every 256 fields) | **11 bits**: 2048 x 128 is a whole lattice period; same drift speed; `s_ot` has no other use |
+
+K1 Idol, K2 Stretch, S7 Mirror, S9 Twin, S10 Wave and P12 Burn are unchanged. There is no Invert, and none was added.
+The Controls table further down predates this pass.
+- **Displaced control.** No `pairs.txt` line, so K5 Bands became a two-way switch on the freed S8. Thin is the old
+  default, so the default picture doesn't change. Thick (the knob's designed top: thick black bands with glowing
+  red halos, the idol showing through narrower windows) was chosen over None (0): with no bands, S10 Wave would do
+  nothing and P12 Burn would lose its halos and teeth, i.e. two controls gated by a third. The switch is latched per
+  field and writes `c_thick` (-23 / +79, the old law's values at 422 and 1023) directly: an instant flip, no glide.
+  The glide lost its K5 channel (slot 3 is now idle).
+- **Palette: the yolk C_KPAL block** after the palette expand (stage 21), not keyed on the index: C_EF_PAL (512 x 24)
+  is full (fire / fire-green / Ember halo / Jade halo x 128) and the block fit the EBR budget as is. Address = step &
+  warm (U >= 512) & 1.25 (Y - 64) / 32; post13 = True (the output box scales luma 13/16 after it). Four clocks
+  (22..25), black off the generated avid; the output box, its snap-back history and the chroma rings now read the
+  palette stage. Jade (step 1) sets the old `f_jade` exactly as S8 did. The Jade and shared-step flags follow the NEW
+  step in the field it latches. K5's default is index 0 (Photo), so no load-time index decode is needed.
+- **Presets:** K3 <-> K4 values swapped. Jade Vase's S8 Jade -> K5 154 (step 1); the rest K5 0. Every preset's K5
+  Bands was nearer Thin (512 / 600 / 400 / 512 / 512 vs 422; Thick 1023), so all are S8 Thin; logged in
+  presets_to_redial.txt (Effigy, Twin Idols, Embers: bands 46 px shorter than the still's; Inferno 72 px; Jade Vase
+  about the same). Every preset sets S11 explicitly (four Video, Embers Osc), so they keep their values.
+- **Latency 28 -> 32** in every mode (`processing_delay_clks` = 32; `C_LAT` drives the avid shift register and the
+  sync ring).
+- **Cost** (standalone synthesis, v0.1.4 -> v0.2.0): LUT 3,872 -> 3,870, CARRY 1,371 -> 1,374, DFF 2,725 -> 2,845
+  (+120), RAM 23 -> 25; `emulate_transparency` 1 -> 1 (the line buffer's, as before). dupin on the HD Analog netlist:
+  clean.
+- **Build** (stock flow, router1, 8 configs, all seed 1): HD Analog 85.37 / HD HDMI 79.73 / HD Dual 82.34 / HD
+  Standalone 84.15 MHz, SD Analog 88.20 / SD HDMI 84.00 / SD Dual 75.85 / SD Standalone 84.65; 6,934-7,179 LC
+  (90.3-93.5 %); RAMs (nextpnr) HD Analog 25, SD Dual 29 (before: 23 by synthesis, so ~27 on SD Dual; v0.1.4 was
+  never built on the stock core). iceunpack OK on all 8; config binary identical to a fresh converter run.
+  **HD HDMI line-risk record** (router1 s1, same route as shipped): 79.73 MHz | HDMI hs-clk -2.05, data -3.90..-2.24
+  | analog hs-clk +2.05, data +0.22..+1.55 (record only; the v0.1.4 hand-placed HD HDMI seed 3 route is gone).
+  vmprog `out/rev_b/ron/heirloom/effigy.vmprog`; previous one archived in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/effigy_v0.1.4.vmprog`.
+
 **v0.1.0, built 2026-11-09. Not flashed.** This is a Heirloom program from the video clips (phase 3). It was rebuilt
 from the clip still `photos/vid/WIN_20231229_00_46_59_t6p0.png` (clip WIN_20231229_00_46_59 at 6.0 s).
 

@@ -1,5 +1,66 @@
 # Halo — glowing rings in red crescents between blue hourglass columns
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). Class D. Built 2026-12-16.
+
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K5 Tear (knob, −100 .. 300 %, default 512 = the photo's 100 %) and S8 Noise On / Off | **S8 Tear Rough / Clean**. Rough = both old defaults: the line starts torn at the photo's tear (the old K5 512) and the white band boiling. Clean = Noise Off's clean white contour plus straight, untorn line starts (the old K5 256, zero tear). It flips instantly, field-latched together with the noise; K5's old glide channel is idle |
+| (no palette) | **K5 Palette**, 10 steps: Photo / Swap / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K6 Warp | **K6 Camera** (name only: same law, −19 .. 231 %, default 1023) |
+| S9 Ember Crescent / Core | **S9 Heat** Crescent / Core (renamed only, because "Ember" is now a palette step) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| K1 Rings, K2 Cells, K3 Pinch, K4 Speed, S7 Seam, S10 Flip, P12 Halo | unchanged |
+
+- **Displaced control.** K5 Tear has no free switch, so it was folded into S8 (the draft's "clean / torn" hint). The fold
+  was clean: the tear amount is one per-field constant (`k_tear` -> the serial multiplier -> `f_tamp`), and the
+  switch now loads 256 (Rough) or 0 (Clean) into it. Lost: tears above the photo's (to 300 %) and the reversed tear
+  (negative values).
+- **Step 1 = Swap.** Halo has no colour mode of its own. S9 Heat moves the red source rather than changing the palette,
+  so it stays a switch. Step 1 therefore exchanges U and V on the finished picture. Worked from the photo palette in
+  BT.601, the blue columns turn red, the red crescents turn blue, the yellow glow turns pale cyan and the olive turns dark green.
+- **Palette stage** = the yolk block between the flare blend (22) and the output box: address, `C_KPAL` read, fabric
+  copy, select (stages 23..26). `C_KPAL` (512 x 16, 2 EBR) is the `kpal_snippet` pasted unchanged into `halo.py`,
+  emitted with `post13 = True`, and its words are identical to yolk's. The output is black off the generated avid, so
+  the box's 8-sums still resync. One side effect: the luma [1 2 1] at the first and last active pixel now mixes with
+  black instead of the pipeline's off-screen value, as in yolk. K5 decode as yolk (knob x 10, an eighth-step
+  hysteresis, both ends excepted). The Swap and shared flags follow the NEW step in the field it latches. The default
+  is index 0 (Photo), so no load-time rule is needed.
+- **Presets.**
+  - Bare Rings: K5 Tear 256 (no tear) -> **S8 Clean**. That matches its tear exactly, but its white band no longer
+    boils (it had Noise On); logged in presets_to_redial.
+  - Straight: S8 Noise Off -> **S8 Rough**. Its K5 was the default (100 %), and the nearest setting to that is Rough.
+    Its old Noise Off did nothing, because S7 Mirror has no noise band, so the look is unchanged (Clean would also have
+    straightened its torn line starts).
+  - No other preset set K5, K6 or S11, and none is named for the camera. All seven, Photo included, now load on Osc,
+    as on the pilots.
+- **Latency** 32 -> **36** (`processing_delay_clks` 36). The box, the gate and the two pads moved 4 later; the sync
+  ring reads `C_LAT - 3` back.
+- **Rule 4:** there is no `s_ot`. The Osc phases are 16-bit triangle phases, whose wrap is one whole period.
+- **Rule 6 (dupin):** HEAD had 2 duplicate-input LUTs, each with the sign bit on both inputs of a top adder bit:
+  - `k_warp = k_warp0 + (k_warp0 >> 2)`, K6's x1.25;
+  - `p3_gw = (ws >> 5) + (ws >> 7)`, the contour warp term.
+
+  Both are rewritten as unsigned low-bit adds with the sign bit outside (identical mod 512). A GHDL check over all 256
+  `k_warp0`, all 40,704 reachable `ws` and all 16,384 14-bit `ws` found 0 differences. dupin on v0.7.0: 0.
+- **Cost** (standalone synthesis against HEAD): LUT 4,109 -> 4,160 (+51), DFF 2,387 -> 2,525 (+138), CARRY 1,423 ->
+  1,439 (+16), RAM 23 -> 25; `emulate_transparency` 0.
+- **Block RAM:**
+  - HD Analog 23 -> 25. The "before" is the synth count: v0.6.2 was never built on the stock core.
+  - SD Dual about 27 -> 29.
+  - That leaves room under the 32 budget, so no EBR-tight option was needed.
+- **Build** (stock flow, router1, 8 configs, all seed 1, 60-72 s each, no fallback):
+  - HD: Analog 90.99 / HDMI 93.95 / Dual 85.65 / Standalone 86.21 MHz.
+  - SD: Analog 87.16 / HDMI 98.32 / Dual 91.81 / Standalone 91.42 MHz.
+  - 6,853-7,097 LC (89.2-92.4 %; HD 6,853-6,979).
+  - RAMs: 25 on HD Analog / HD HDMI / HD Standalone, 26 on SD Analog / HD Dual, 28 on SD HDMI / SD Standalone, 29 on
+    SD Dual.
+  - iceunpack OK x8; `program_config.bin` is identical to a fresh converter run.
+- **HSYNC record** (HD HDMI, router1 s1, a record only): Fmax 93.95 MHz | HDMI hs-clk −0.54, data −2.82..−1.11 | analog
+  hs-clk +1.67, data +0.18..+1.63 | same as shipped.
+- Vmprog `out/rev_b/ron/heirloom/halo.vmprog`; v0.6.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/halo_v0.6.2.vmprog`.
+
 **v0.6.0 (2026-11-02, phase 2): built, awaiting HW.** Ron approved the diag preview (`Halo Diag`) on 2026-11-02 and it
 was merged; see [Phase 2](#phase-2-v060).
 v0.5.0 (2026-10-27): built, NOT flashed. Heirloom #47, rebuilt from the photo
@@ -82,7 +143,7 @@ bpal3.py, glowfit.py, proto4.py, imodel.py).
 4. **Red.** A ROM indexed by the distance since the cell key's leading edge (Crescent), or by the ring field's
    distance outside the ring, e/2, with full heat inside it (Core; the interior then takes the full red).
 5. **Output.** Luma knee (whites to about 740); cell layer or band palette; line-start flare.
-6. **Shell.** Heirloom output conditioning and blanking gate, with generated avid. Latency 32 in every
+6. **Shell.** K5 palette stage (v0.7.0), Heirloom output conditioning and blanking gate, with generated avid. Latency 36 (v0.7.0; was 32) in every
    mode.
 
 | Control | Photo element it drives |
@@ -91,11 +152,11 @@ bpal3.py, glowfit.py, proto4.py, imodel.py).
 | K2 Cells | The cell lattice: 0.5–8 cells across, exponential (2.02 at 50 %); rings, columns and diamonds zoom together |
 | K3 Pinch | The hourglass and diamonds: −100 % = the columns pinch shut into stacked lenses, 0 = straight blue columns, 100 % = the photo (62 %), 220 % = diamonds fill the cells |
 | K4 Speed | Bipolar vertical roll (deadband ±8, square law). Cusps, diamonds, rings and tear strips ride with it; the default rolls slowly down (about 0.8 line per field) |
-| K5 Tear | The torn line starts: −100–300 % (100 % at 50 %); negative tears the other way |
-| K6 Warp | How far the source (camera luma / Osc) bends the contour lines and dents the rings: −15–185 % (15 %); negative bends against the source |
+| K5 Palette | (v0.7.0) Photo / Swap (U and V exchanged on the finished picture) / eight shared palettes (Vega .. Gold) |
+| K6 Camera | How far the source (camera luma / Osc) bends the contour lines and dents the rings: −19–231 % (default 100 %); negative bends against the source |
 | S7 Seam | Cut (the photo: the right family with its white noise band) / Mirror (symmetric seams) |
-| S8 Noise | The white band boils (On) / a clean white contour (Off) |
-| S9 Ember | Crescent (the photo: red fired at the cell's left edge, 125 px decay) / Core (red-hot inside every ring, cooling to brown away from it) |
+| S8 Tear | (v0.7.0, was S8 Noise + K5 Tear) Rough: the torn line starts at the photo's tear and the white band boils / Clean: straight line starts and a clean white contour |
+| S9 Heat | Crescent (the photo: red fired at the cell's left edge, 125 px decay) / Core (red-hot inside every ring, cooling to brown away from it) |
 | S10 Flip | The lattice mirrored left-right (tears and flare stay at the line start) |
 | S11 Source | Video / Osc |
 | P12 HALO | The ring glow, ×0.3 to ×4 (exponential, photo at 46 %): 0 = bare white ellipse outlines on olive; 100 % = the interior is gone and every cell is a blazing yellow-white disc |
@@ -124,8 +185,8 @@ bpal3.py, glowfit.py, proto4.py, imodel.py).
   - the tear strip type and amplitude;
   - the key jitter scaled by s;
   - the white band's noise lattice row (two ROM reads and a lerp).
-- **Pixel path.** 22 stages plus 8 of conditioning plus 2 pad = 32.
-- **ROMs (23 EBR).**
+- **Pixel path.** 22 stages plus 4 of K5 palette plus 8 of conditioning plus 2 pad = 36 (v0.7.0; was 32).
+- **ROMs (23 EBR; 25 with the K5 palette table `C_KPAL` since v0.7.0).**
 
   | ROM | EBR |
   |---|---|
@@ -142,7 +203,7 @@ bpal3.py, glowfit.py, proto4.py, imodel.py).
 
 - **Contracts.**
   - Generated avid.
-  - One 32-clock latency in every mode.
+  - One 36-clock latency in every mode (32 before v0.7.0).
   - [1 2 1] luma, [1 2 2 2 2 2 2 2 1]/16 chroma and 13/16 luma before the gate.
   - Palettes in the hardware convention (U = Cr).
   - Virtual 1080-line geometry. At SD the virtual width is 1440, so the rings stay round.

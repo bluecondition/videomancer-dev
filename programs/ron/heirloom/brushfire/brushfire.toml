@@ -2,13 +2,14 @@
 # WIN_20230820_01_33_09 t0.5 (the clip breathes: the flames swell into lens shapes and retreat on a 5.8 s cycle).
 # Two crowns of flame with red-cored lobes, nested arches and red streaks; chevrons stacked down each axis in a
 # pink zone; S-curved white/black/olive/blue bands sweeping to the lower right under pink diagonals.
+# v0.4.0 (2026-12-15): uniform Heirloom controls (K5 Palette 10 steps, old K5 Bands on S8 Density, S11 default Osc).
 # See brushfire.vhd, brushfire.py, SUMMARY.md.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.brushfire"
 program_name = "Brushfire"
-program_version = "0.3.0"
+program_version = "0.4.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,13 +61,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Bands"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 633
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Ice", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -86,9 +83,9 @@ initial_value_label = "Zigzag"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Palette"
-value_labels = ["Photo", "Ice"]
-initial_value_label = "Photo"
+name_label = "Density"
+value_labels = ["Fine", "Broad"]
+initial_value_label = "Fine"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -106,7 +103,7 @@ initial_value_label = "Solid"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,6 +117,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Wildfire"
@@ -139,11 +137,10 @@ linear_potentiometer_12 = 651
 [[preset]]
 name = "Zigzag Field"
 toggle_switch_7 = 1
-rotary_potentiometer_5 = 640
 
 [[preset]]
 name = "Ice Lines"
-toggle_switch_8 = 1
+rotary_potentiometer_5 = 154
 toggle_switch_10 = 1
 
 [[preset]]
@@ -155,3 +152,4 @@ rotary_potentiometer_3 = 700
 name = "Camera Burn"
 rotary_potentiometer_6 = 700
 linear_potentiometer_12 = 621
+toggle_switch_11 = 0

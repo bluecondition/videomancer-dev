@@ -1,5 +1,54 @@
 # Brushfire — crowns of flame over S-curved bands, breathing down and back
 
+**v0.4.0 (2026-12-15): uniform Heirloom controls (bulk run, built 2026-12-16), not flashed.** No per-program review:
+the bulk-run rules decided each call.
+| Was (v0.3.0) | Now (v0.4.0) |
+|---|---|
+| S8 Palette Photo / Ice (U and V swapped; default Photo) | **K5 Palette**, 10 steps: **Photo (default)** / Ice / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Bands (band density x0.25 .. x4, exponential, 512 = the photo; default 633 = x1.39, Ron's 11-21 HW capture) | **S8 Density Fine / Broad (default Fine)**: Fine = the old default 633 (x1.39 the photo); Broad = 313 (x0.58: bands 2.4x wider, the zigzag an octave shallower), the value Ron dialled on hardware for the v0.1.3 capture, so a look he has already chosen once. No pairs.txt line, so a two-way switch (bulk rule 2). Named Density because S7 is already "Bands" (Sweep / Zigzag). Instant (a constant per switch setting, no glide) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1-K3, K4 Speed, K6 Camera (default 1023), S7 Bands, S9 Flip, S10 Flames and P12 Blaze are unchanged. The program
+has no Mirror or Invert, and none was added. The shared glide's K5 slot is a no-op now (the other six channels keep
+their schedule).
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side, 512 x 16 `C_KPAL`
+  pasted unchanged into `brushfire.py` with `post13 = True`, table identical to yolk's). Four clocks between stage 18
+  and the stage-19 gate, whose generated-avid gate (now `s_gav_sr(20)`) blacks out the blanking. Ice is the old
+  U/V swap at stage 17, now driven by step 1 (`s_ice`): bit-identical to the old S8 Ice.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends
+  excepted); the step flags (`s_ice`, `s_kpon`) follow the NEW step in the field it latches. The default is index 0
+  (Photo), so the plain zone decode reads the firmware's load value correctly.
+- **Router1 self-add shapes (bulk rule 6).** `dupin.py` reported 2 LUTs with one net on two inputs, both
+  sign-extended sums in the per-field sequencer. Rewritten bit-exactly, checked exhaustively (0 mismatches):
+  - zc 30, the tile exponent `3 (k1 - 512) >> 2` (x + 2x on a sign-extended x) -> `(3 k1 >> 2) - 384`, unsigned,
+    k1 0..1023;
+  - zc 132/133, the wobble rate `(z_d >> 1) + (z_d >> 4)` -> `(w >> 1) + (w >> 4) - 288` with w = z_d + 512
+    (z_d's bit 9 flipped), z_d -504..503.
+  These are the `z_sh` / `z_d1` LUTs the v0.1.x notes suspected for the router1 seed-1 stalls. dupin now 0. Both
+  new forms are `signed - integer` or unsigned (no `integer - signed`).
+- **Presets.**
+  - Ice Lines (old S8 Ice) -> **K5 154**.
+  - Zigzag Field: Bands 640 -> **S8 Fine** (633, nearer than 313). S7 Zigzag is the default too, so it now equals the
+    default load (logged in `presets_to_redial.txt`). **Photo** gets S11 **Video** so the two stay apart (bulk rule 3);
+    that is exactly Photo's v0.3.0 picture.
+  - Camera Burn (named for the camera) gets S11 **Video**. The others follow the new Osc default.
+- **Latency 24 -> 28** in every mode (`processing_delay_clks = 28`): C_LAT 28, the sync ring read at `rg_wa - 25`,
+  box B's input gate `s_gav_sr(22)`, the output gate `s_gav_sr(26)`, the avid `s_gav_sr(27)`.
+- **Cost** (standalone synthesis vs v0.3.0): LUT 4,055 -> 4,127 (+72), DFF 2,649 -> 2,792 (+143), CARRY
+  1,429 -> 1,461, RAM 23 -> 25; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+- **Build** (stock flow, router1, 8/8 on seed 1, no fallback): HD Analog 80.76 / HD HDMI 81.20 / HD Dual 88.51 /
+  HD Standalone 90.59 MHz; SD Analog 89.68 / SD HDMI 87.80 / SD Dual 71.07 / SD Standalone 91.22. 6,902-7,142 LC
+  (89.9-93.0 %). RAMs (nextpnr): HD Analog 25, SD Analog 26, HD HDMI 25, SD HDMI 28, HD Dual 26, **SD Dual 29**, HD
+  Standalone 25, SD Standalone 28 (v0.3.0: 23 in synthesis on HD Analog; it never had a stock-flow build).
+  iceunpack OK x8, config cmp identical.
+- **HD HDMI line-risk record** (router1 s1, the shipped route): 81.20 MHz | HDMI hs-clk -0.81, data -3.59..-1.93 |
+  analog hs-clk +0.68, data -1.43..-0.07. Record only.
+- The v0.3.0 hand-installed routes (HD Analog router1 s13, HD HDMI router2 s16) are gone: every config is the stock
+  builder's seed 1.
+- `out/rev_b/ron/heirloom/brushfire.vmprog` (v0.4.0, 652,572 bytes, unsigned); previous in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/brushfire_v0.3.0.vmprog`.
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20230820_01_33_09_t0p5.png` (clip WIN_20230820_01_33_09, 9.5 s, frame at 0.5 s; the same patch in
 clips 01_32_42 and 01_36_37). Two crowns of flame across the top: red-cored lobes, nested white/yellow arches and

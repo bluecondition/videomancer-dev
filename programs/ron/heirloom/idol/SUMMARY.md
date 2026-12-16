@@ -1,5 +1,70 @@
 # Idol — a camera idol folded in a frame-store mirror, colourized on flat yellow (Heirloom #31)
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+
+| Was (v0.6.4) | Now (v0.7.0) |
+|---|---|
+| S9 Palette Photo / Rainbow | **K5 Palette**, 10 steps: Photo / Rainbow (the old S9's two palette-ROM families, unchanged) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Smear (knob: chroma box 1 .. 128 px in powers of two, luma a quarter; default 800 = 64 / 16 px at 1080p) | **S9 Smear Soft / Sharp**: Soft = the knob's default (chroma 64 px, luma 16 px at 1080p; 32 / 8 at 720p / SD, as before); Sharp = the knob's low end (both boxes 1 px: no smear, the colourizer's hard band edges and crisp streaks; the output conditioning's chroma 9-tap and luma [1 2 1] still apply). Latched per field as before (an instant flip) |
+| S10 Negative Off / On | **S10 Invert** (name only, settings kept): it inverts the colourizer input, i.e. the camera's luma in Video and the whole phase field in Osc |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| K6 Camera: Video = the camera's luma gain into the store, Osc = the key window (how much yellow ground) | **unchanged, both jobs kept** (BRIEF rule 4 exception): nothing else sets the key window, so freezing it would leave K6 dead in Osc, the default source. Default already 1023 (in Osc that is "no ground": the stored key is off from ~98 %, as since 2026-11-15) |
+
+K1 Feather, K2 Hue (still a knob), K3 Axis, K4 Speed, S7 Mirror, S8 Twin and P12 Bands are unchanged. No `s_ot`
+drift counter (rule 4 n/a); dupin 0 duplicate-input cells before and after (rule 6 n/a).
+
+**Displaced control.** No pairs.txt line and no other control sweeps the smear, so the BRIEF's two-way switch on the
+freed S9. Sharp rather than Wide (128 px): Wide is one power-of-two step from the photo (the fringes twice as wide),
+Sharp is a different look (the contour bands and streaks drawn hard, no whitish fringes) and is the knob's own end.
+Nothing frozen or cut.
+
+**The shared steps (2..9) are keyed on the colourizer's own palette index, not on the finished luma.**
+- Why not the yolk block: idol's palette luma is pre-boosted 16/13, so the whole yellow .. orange .. peach .. cream
+  half of the cycle sits at Y 195-233 (8-bit) and a tone-band recolour puts it at band 27+ = one flat colour. That is
+  where the figure is drawn (yellow against cream). The yolk block would also cost 4 clocks and ~150 FF at 95 % LC.
+- `C_KPI` (512 x 16, 2 EBR): the shared snippet's words (`kpal_snippet` pasted unchanged into `idol.py`, post13 =
+  True: the output scales luma 13/16 after), **re-indexed** in the hook by slot (step mod 8) & the palette index's
+  group (address bits 7..2, 64 groups of 4), so the RTL needs no logic table. Each group takes the shared word
+  (warm, band): warm = the photo palette's U (= Cr) >= 512 there (warm for the yellow .. cream and the dark brown ..
+  red .. orange arcs, cool for the blues); band = a tone ramp along the cycle, 27 (the ramp's lightest colour) at the
+  photo's yellow, linear down to 0 at the photo's darkest group (44, navy / dark brown) and linear back up to the
+  yellow. Every part of the cycle keeps its own colour; the cycle closes on the warm ramp, so there is no seam at the
+  yellow. Strips of all ten cycles: `.heirloom_work/uniformity/rollout/idol_work/cycles.png`.
+- Keyed pixels (the yellow ground) read group 0, the yellow's own place. Rainbow keeps its black key fill.
+- Read in the same clock as the palette ROM (address from `a_pal` and the key flag), the word muxed into the palette's
+  fabric copy (stage 17). K2 Hue, K4 Speed (cycling and band swell), P12 Bands and S10 Invert act through the index,
+  K6's Osc key window through the key flag, so all stay live on every step. **Latency unchanged.**
+- **K5 decode** as yolk: `s_k5p` = K5 x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of a
+  step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule. The Rainbow and shared-step
+  flags follow the step one clock after it latches (still in the vblank zone), so the same field uses the new step.
+
+**Block RAM (EBR-tight tier).** Program block RAM (= HD Analog) was 27, so `C_KPI` would have put SD Dual at 33. No
+existing ROM has spare depth (the palette ROMs hold Photo + Rainbow x 256 exactly; scene and camera stores are full).
+The output chroma filter's 8-sample delay, a 256 x 16 block-RAM ring since v0.6.0 (`ringb`: written at `s_wp`, read 6
+back, RAM register + fabric register), is now 6 FF stages + the existing `r_cb` / `r_cbf`: the same delay and the same
+all-zero start, so bit-exact (+96 FF). nextpnr RAM cells before / after: **HD Analog 27 / 28, SD Dual 31 / 32**
+(32 / 32 placed and routed on seed 1).
+
+**Presets.**
+- Photo: + **S11 Video** (explicit): under the Osc default it would otherwise be identical to "Idol Osc".
+- Shredded: K5 Smear 900 (chroma 128 / luma 32 px) -> **S9 Soft** (nearer 800 than 0): half the smear (logged in
+  presets_to_redial.txt).
+- Rainbow: S9 Rainbow -> **K5 154** (step 1's centre).
+- Idol Osc, Totem, Writhe, Kaleido and Calm Flood unchanged (all set S11 Osc; Calm Flood keeps its K6 146).
+
+- **Latency** 32 -> 32 (unchanged; `processing_delay_clks` 32).
+- **Cost** (standalone synthesis vs v0.6.4): LUT 4,473 -> 4,509, DFF 2,487 -> 2,611, CARRY 1,573 -> 1,570, RAM 27 -> 28;
+  `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 86.27 / HD HDMI 79.23 / HD Dual
+  86.27 / HD Standalone 76.80 MHz, SD Analog 86.32 / SD HDMI 81.45 / SD Dual 86.06 / SD Standalone 82.91 MHz;
+  7,128-7,455 LC (93-97 %; SD Dual 97.1 %, HD Dual 95.9 %), 28 EBR on HD Analog (32 on SD Dual). Every bitstream
+  passes iceunpack; program_config.bin matches a fresh converter run.
+- **HD HDMI line-risk reading** (record only): router1 HD HDMI seed 1, Fmax 79.2 MHz | HDMI hs-clk +1.21, data -2.46..-0.98 | analog hs-clk +1.35, data -0.37..+1.54 (same bitstream as shipped)
+- `out/rev_b/ron/heirloom/idol.vmprog`; previous build archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/idol_v0.6.4.vmprog`.
+
+
 **v0.6.2 (2026-11-15): K6 camera pass, K6 Ground → Camera; see [below](#k6-camera-pass-2026-11-15-v062).**
 **v0.6.1 (2026-11-03): phase 2 FINAL except presets.** Ron approved the v0.6.1 diag after flashing it, and it was
 merged into production (see [v0.6.1](#v061-bold-axis), [Phase 2](#phase-2-v060) and the
