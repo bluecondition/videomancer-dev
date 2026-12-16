@@ -1,18 +1,20 @@
 # Motley - Heirloom photo set 2, pilot 2 (2026-12-04), built from WIN_20220510_23_20_26_Pro.
 # A harlequin funnel: V channels converging on a centre line, cut by tall magenta-family rows and shorter
 # green-family rows, every cell a vertical gradient.  See motley.vhd, motley.py and SUMMARY.md.
+# v0.3.0 (2026-12-15): uniform Heirloom controls (K4 Motion, K5 Palette 10 steps, S10 Weave Photo / Bricks = the
+# old K4 knob, S11 default Osc) and a per-pixel camera row bend (the subject reads at K6 100 %); latency 36.
 
 [program]
-processing_delay_clks = 32
+processing_delay_clks = 36
 program_id = "com.czartroniks.motley"
 program_name = "Motley"
-program_version = "0.2.1"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Pattern", "Illusion", "Mirror"]
 program_type = "processing"
-description = "A harlequin funnel of V channels and graded magenta and green rows; the picture bends the channels and swells the rows."
+description = "A harlequin funnel of V channels and graded magenta and green rows; the picture displaces the rows and bends the channels."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -48,23 +50,19 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Weave"
+name_label = "Motion"
 control_mode = "linear"
-display_min_value = -100
+initial_value = 358
+display_min_value = 0
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
-suffix_label = ""
+suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Motion"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 358
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Harvest", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -96,15 +94,15 @@ initial_value_label = "Two"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Photo", "Harvest"]
+name_label = "Weave"
+value_labels = ["Photo", "Bricks"]
 initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -125,7 +123,7 @@ linear_potentiometer_12 = 256
 
 [[preset]]
 name = "Brickwork"
-rotary_potentiometer_4 = 1023
+toggle_switch_10 = 1
 linear_potentiometer_12 = 256
 
 [[preset]]
@@ -135,8 +133,8 @@ linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Harvest"
-rotary_potentiometer_5 = 600
-toggle_switch_10 = 1
+rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Fine Fan"

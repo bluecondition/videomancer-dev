@@ -2,12 +2,14 @@
 # A column of almond eyes on flat green: cream moire rings on the left, a blue core with a violet ball keyed on the
 # rows where the eye is deep enough.  v0.2.0: the beat removed (Ron); K4 Bricks, K5 Tilt.  See pupil.vhd, pupil.py, SUMMARY.md.
 # v0.2.2 (2026-11-21): GHDL integer-minus-signed fix (S9 Twin put the eyes off-screen on hardware).
+# v0.3.0 (2026-12-15): uniform Heirloom controls, motion added.  K4 Speed (the eye column drifts), K5 Palette (10 steps,
+# was S10 Colours), K6 Camera, S7 Twin / S9 Slip swapped, S10 Bricks Off / Heavy (was K4), Tilt frozen, S11 default Osc.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.pupil"
 program_name = "Pupil"
-program_version = "0.2.2"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,37 +51,33 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Bricks"
+name_label = "Speed"
 control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 0
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
-name_label = "Tilt"
-control_mode = "linear"
+initial_value = 640
 display_min_value = -100
 display_max_value = 100
-initial_value = 340
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Magenta", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Slip"
+name_label = "Twin"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -91,21 +89,21 @@ initial_value_label = "Blue"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Twin"
+name_label = "Slip"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colours"
-value_labels = ["Green", "Magenta"]
-initial_value_label = "Green"
+name_label = "Bricks"
+value_labels = ["Off", "Heavy"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -130,7 +128,7 @@ linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Twin Gaze"
-toggle_switch_9 = 1
+toggle_switch_7 = 1
 linear_potentiometer_12 = 420
 
 [[preset]]
@@ -140,14 +138,14 @@ toggle_switch_8 = 1
 
 [[preset]]
 name = "Slip Bricks"
-rotary_potentiometer_4 = 820
-toggle_switch_7 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Magenta Slits"
-rotary_potentiometer_2 = 900
 rotary_potentiometer_1 = 700
-toggle_switch_10 = 1
+rotary_potentiometer_2 = 900
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Osc Crystal"

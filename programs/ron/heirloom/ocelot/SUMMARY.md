@@ -1,5 +1,51 @@
 # Ocelot — orange zebra chevrons with a black ocelot body of glowing dashes and blue crescents rolling up
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). Production sources only; the stretch experiment
+(`_diag/ocelot_diag_v0.2.0.vmprog`, zoned / layered knobs) is untouched and its design not adopted.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Colours Ocelot / Ice (default Ocelot) | **K5 Palette**, 10 steps: Photo (= Ocelot, the clip) / Ice (U and V exchanged, as before) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Stretch (knob, HW-captured default 876) | **S8 Stretch Photo / None**: Photo = the old knob at 876 (gain 187: the bands stream out ~2x to the right beside the body; the default picture is unchanged), None = the old knob at 256 (gain 0: the bands hold straight while the body rolls through them). The switch loads its value straight into the glide channel (`s_g5`): an instant flip |
+| K4 Roll | **K4 Speed** (label only; same bipolar law, default 797; no Ron note makes it a played control) |
+| K6 Etch | **K6 Camera** (label only; single job, the camera / Osc bend gain; default already 1023) |
+| S8 Invert | **S10 Invert** (the standard's slot) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+| K1 Stripes, K2 Bands, K3 Chevron, S7 Twin, S9 Fur, P12 Body | unchanged |
+
+**Calls made.** pairs.txt has no ocelot line, so K5 Stretch became a two-way switch on the draft's slot (S8; Invert
+moved S8 -> S10 for the standard's S10 Invert). Second setting **None** (256) rather than the knob's bottom
+(Squeeze, gain -60): the squeeze only narrows the bands ~16 % and pushes the right edge of the body rows past the
+band-phase table (2048 virtual px), where it clamps to a flat strip ~150 px wide; None is a clean, clearly different
+look (a rigid zebra that the body rolls through, the dash columns lined up with the bands below) and still moves.
+Nothing frozen or cut.
+
+**Presets** (K5 set explicitly on all eight). Snow Leopard: S10 Ice -> **K5 154**. Inside Out: S8 Invert -> **S10**.
+Pounce: Stretch 800 -> **S8 Photo** (876; gain 161 -> 187, a slightly stronger fan). Zigzag: Stretch 1023 -> **S8
+Photo** (876; gain 239 -> 187, loses its maximal stream; logged in `presets_to_redial.txt`). The rest: K5 = 0. No
+preset sets S11 and none pairs Video with Osc, so all eight load on Osc now.
+
+**The shared palette steps (2..9)** are the yolk v0.4.0 block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+pasted unchanged into `ocelot.py`, emitted with `post13` (the shell scales luma 13/16 after it; the table is
+identical to yolk's). It is read on the finished picture (after the flame red and Ice) as new stages 15..18
+(address, table, fabric copy, select), between the old pipeline stage 14 and the box's input register, which still
+puts the off-avid black into the box on every step (now stage 19, `s_gav_sr(16)`). K5 is decoded as in yolk
+(`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted); the Ice and
+shared-step flags follow the new step in the same field. Default index 0 (Photo), so no load-time special case.
+**Latency 20 -> 24** in every mode (`C_LAT` 24 for the sync ring and the generated avid, `processing_delay_clks` 24).
+Cost (standalone synthesis against HEAD): LUT 3,203 -> 3,241 (+38), DFF 1,892 -> 2,030 (+138), CARRY 1,044 -> 1,070
+(+26), EBR 19 -> 21. `emulate_transparency` stays 1 (the line buffer's, read-before-write by design; `C_KPAL` is a
+ROM). `dupin.py` on the HD HDMI netlist: 0 duplicate-input LUTs, 0 `CARRY I0==I1`, so nothing to rewrite.
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh ocelot`, every config on its first attempt, seed 1,
+39-49 s): HD Analog 94.39 / HD HDMI 88.65 / HD Dual 98.14 / HD Standalone 97.29 MHz; SD Analog 101.36 / SD HDMI
+99.62 / SD Dual 95.27 / SD Standalone 97.89 MHz; 5,542-5,760 / 7,680 LC (72-75 %); 21 EBR on HD Analog (25 on SD
+Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/ocelot.vmprog` (528,605 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/ocelot_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same placement as shipped: 88.65 MHz): HDMI HSYNC-clk
+-1.78 ns, data -2.69..-0.71 ns (analog HSYNC +1.82, data -0.78..+1.40). Record only (Ron's rule: not swept).
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20231227_00_20_47` at 6.0 s
 (`photos/vid/WIN_20231227_00_20_47_t6p0.png`). The lower part of the frame is a zebra: orange vertical bands with a
 dark left ramp and a yellow right edge over soft salmon / grey-teal horizontal stripes, the bands dipped into "<"

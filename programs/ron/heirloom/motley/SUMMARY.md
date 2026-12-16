@@ -1,5 +1,66 @@
 # Motley — a harlequin funnel of V channels and graded magenta and green rows
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls + a camera that comes through, not flashed.** Bulk run (Ron,
+2026-12-15: no per-program review; the BRIEF's rules decide), plus the camera fix asked for after Ron's 12-13
+camera-strength comparison ("the camera doesn't really come through on motley").
+| Was (v0.2.1) | Now (v0.3.0) |
+|---|---|
+| S10 Palette Photo / Harvest | **K5 Palette**, 10 steps: Photo / Harvest (= the old S10 settings) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Motion (LFO depth, default 358) | **K4 Motion** (moved, same law and default). Kept the name, not "Speed": it is the depth of the eight fixed-period LFOs (0 = still), not a rate (as steeple / chicane) |
+| K4 Weave (bipolar knob, default 512 = no weave) | **S10 Weave Photo / Bricks**: Photo = the old knob at 512 (the default picture unchanged), Bricks = the old knob at 1023 (the magenta rows' channels slide one way, the green rows' the other, half a channel apart: the Brickwork preset's value). Through the knob's own glide slot (`s_g4`, ~0.5 s slide) and the weave LFO still rides on it. No pair in pairs.txt and no other control sweeps the weave, so the BRIEF's two-way switch |
+| K6 Camera: smoothed bends only (channels, rows, magenta swell) | **K6 Camera**, default 1023: the same bends **plus a per-pixel row bend** (below) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits (2048 x 128 / x 96 are whole lattice periods: no lurch every 256 fields; `s_ot` has no other use) |
+
+**The camera (the extra job).** Measured before: the v0.2.x camera only moved the layout (bends smoothed over
+~100 lines and slew-limited), so no subject was recognisable. Now every pixel's luma (a 4-px box of the sample,
+`(Y >> 2) - 16`, against the field mean x 1.04 = `c_mb` x 7/8) moves the ROW PHASE at that pixel: d4 = 4 level -
+box, clipped +-255, x K6/16, x 64 in Q20 = up to +-0.98 of a half-row (+-227 lines at the default K2; the same
+fraction of a row at any K2), added to the smoothed row push (`s_pcx`, stage 7). The rows, their magenta / green
+boundaries and every cell's gradient are redrawn displaced by the picture: a scan-line (Rutt-Etra style) relief of
+the subject in motley's own rows, inside the V funnel. No camera value reaches a colour, shade or ramp index (it
+moves where the row pattern is sampled). Black input = level 0, box 0 = the photo exactly; K6 0 = no camera.
+- Tried first and dropped: camera luma setting each channel pair's A / B width (a line screen in the channels).
+  The magenta rows' A / B (and C / D) ramps are too close in tone and the channels too wide (~238 px, much wider
+  at the knee), so nothing read; integer-model sweep of six candidates in `.heirloom_work/uniformity/rollout/
+  motley_cam/proto/` (sheet2 / sheet3 / sheet4.png): the per-pixel row bend was the only structural one that read.
+- GHDL renders (720p dec 1, portrait scene, K6 100 %, Video, Motion 0; `.heirloom_work/uniformity/rollout/
+  motley_cam/final_sheet.png`): before = layout warped, no face; after = face, eyes, beard and the woman behind
+  readable as displaced row bands. Blurred edge-map correlation with the source picture 0.065 -> 0.346. Model:
+  readable at 50 %, visible at 25 %. Osc at 100 % (the new default) is a strong drifting lattice of displaced
+  rows (busier than v0.2.x's Osc).
+- Line start: the box's first 3 px include blanking, so the leftmost ~3 px bend as if dark (invisible at HD).
+
+**Presets.** Brickwork: K4 Weave 1023 -> **S10 Bricks** (exact). Harvest: K5 Motion 600 -> **K4 600**, S10
+Harvest -> **K5 154** (step 1's centre). No other preset set K4, K5 or S10. None set S11, so all open on Osc now.
+No look lost by the remap (nothing to redial).
+
+**The palette stage** is the yolk v0.4.0 block (`kpal_snippet` pasted unchanged into `motley.py`, `post13`: the
+luma 13/16 comes after it), stages 26..29 between the compose and the output conditioning; black off the generated
+avid; the box's snap-back history follows the stage-29 avid. K5 decoded as yolk (knob x 10, eighth-step
+hysteresis, ends excepted; default index 0 = Photo, so no load-index rule), with the step flags (Harvest on, shared
+on) set from the new step in the same field. Harvest still works through the hue offsets (`c_hm` / `c_hg`).
+**Latency 32 -> 36** in every mode (`C_LAT` 31 -> 35 for the syncs and the generated avid, the 1 IO-align pad
+kept, `processing_delay_clks` 36).
+
+**Self-add rewrite.** dupin flagged one LUT with a repeated input (`o_slope = (v >> 8) + (v >> 9)` on a
+sign-extended v, present since v0.1.0). Rewritten on the offset form v + 16384 (|v| < 16384) less 96, bit-exact
+over every v (checked exhaustively); dupin now 0.
+
+Cost (standalone synthesis against HEAD): LUT 4066 -> 4325 (+259), DFF 2550 -> 2851 (+301), CARRY 1439 -> 1554
+(+115), EBR 15 -> 17. `emulate_transparency` 0.
+Build (stock flow, router1, 8 configs, all seed 1, no fallbacks): HD Analog 82.29 / HD HDMI 76.60 / HD Dual 78.84 /
+HD Standalone 79.54 MHz, SD Analog 75.83 / SD HDMI 82.29 / SD Dual 82.29 / SD Standalone 82.29 MHz; 7,088-7,325 LC
+(92-95 %; v0.2.1 was <= 6,847), 17 EBR on HD Analog (21 on SD Dual). HD HDMI has 2.35 MHz of margin.
+iceunpack OK x8; `program_config.bin` identical to a fresh converter run. HD HDMI line-risk reading (record only):
+router1 s1 76.60 MHz | HDMI HSYNC-clk -0.09 ns, data -2.59..-0.88 ns (same bitstream as shipped). The v0.2.0
+hand-installed HD placements (HD HDMI router2 s15, HD Analog router1 s11) are gone with the stock rebuild.
+vmprog `out/rev_b/ron/heirloom/motley.vmprog` (628,786 bytes); v0.2.1 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/motley_v0.2.1.vmprog`. Build log
+`.heirloom_work/uniformity/rollout/builds/motley.log` (built twice: the second run only packed a corrected TOML
+description; identical Fmax / LC and the same HD HDMI bitstream).
+
+
 **Status (2026-12-05):** v0.2.0, Heirloom photo set 2 pilot 2; camera rework: the camera now only bends the
 drawing and the picture itself is never shown (v0.1.0, 2026-12-04, repainted each cell's gradient with the camera
 tone). Timing-closed on all six configs (router1; seeds in the Status table), never flashed. GHDL render = integer

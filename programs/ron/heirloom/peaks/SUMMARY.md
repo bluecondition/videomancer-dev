@@ -1,5 +1,63 @@
 # Peaks — sunset peaks over a banded sky, reflected in rippling water
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run: no per-program review, the BRIEF's
+bulk-run rules decided each call. Peaks had no motion control, so it also gets a new K4 Speed (Ron 12-13: "add
+motion to the other 4").
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| (none) | **K4 Speed** (new, bipolar, default 640): the weave's curtains slide sideways (below) |
+| K4 Tint (bipolar, default 473) | **frozen at its default** (Cb + 3 on the sky, what the glide settles at from load) |
+| S10 Palette Sunset / Night | **K5 Palette**, 10 steps: Photo (Sunset) / Night / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Peaks (knob, default 468) | **S10 Peaks Photo / Tall**: Photo = 468 (the default picture is unchanged, apex ~line 313), Tall = 900 (apex ~line 69: the peaks swallow most of the sky; the Big Peaks preset's value). Still through the shared glide, so a flip raises the peaks in ~1/4 s |
+| K6 Picture | **K6 Camera** (name only; camera / Osc displacement depth, default 1023) |
+| S7 Tears, S8 Water | **S7 Water, S8 Tears** (swapped) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Bands, K2 Curtains, K3 Lean, S9 Suns and P12 Storm are unchanged.
+
+- **K4 Speed: the weave slides.** The clip's own moving element is the weave (it sways; the bands and suns stay put), so
+  Speed drifts the weave VCO's line-start phase per field (`c_phw0`, was the constant C_PW0). Step = v x fw with v =
+  (|k4 - 512| - 8)^2 / 32 Q8 h (square law, +-8 deadband, slot 16 now squares it, new slot 27 = v x fw, stored at zone
+  clock 698), so the curtains move the same distance at any Curtains setting, in virtual px (same at SD / 720p /
+  1080p). Default 640: 0.85 virtual px per field (~51 px/s at 60 Hz; one curtain every ~1.8 s at K2 858). 100 %:
+  15.4 px per field. Right of centre moves right, left reverses, the centre is still. The existing sway rides on top.
+  The water (Hold replays the horizon line, Mirror reflects) follows, since it is drawn from the same weave. No switch
+  halts it. The bands, the suns and their reflection do not move.
+- **Tint** has no free slot (six knobs and five switches all used), so per rule 2 (a pure colour turn the palette
+  steps replace) it is frozen at its TOML default: the glide settles at 474 from load, `c_tcb` = 3, `c_tcr` = 0. The
+  tint stage is now a constant +3 on the sky's V (Cb), clamped at 250.
+- **Peaks** became a two-way switch on the draft's slot (S10, freed by the palette); not folded: nothing else moves the apex.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block between the compose and the output box):
+  `C_KPAL` 512 x 16 in 2 EBR, snippet pasted unchanged into `peaks.py` (`post13 = True`). Night still switches the
+  program's own three palette ROMs (`s_pal`). K5 decode as yolk (`s_k5p` = K5 x 10, eighth-of-a-step hysteresis,
+  ends excepted); default index 0, so no load-time special case; the Night and shared-step flags follow the NEW
+  step in the field it latches.
+- **Osc drift counter:** `s_ot` widened 8 -> 11 bits (no other uses), so the lattice no longer lurches every 256 fields.
+- **Router1 self-add fix** (rule 6). dupin found six LUTs with a duplicate input, all already in v0.1.4: `f_mix`'s
+  3/4 arm `v_h + v_q`, where d's bits 9 and 8 are one merged net (d is a difference of two bytes). Now a 7-bit sum
+  (the two bit-7 terms add 2 d(8), which vanishes mod 256). GHDL check over all w, d in -255..255, a: 0 mismatches
+  of 654,080. dupin after: none.
+- **Presets** (K5 set on all seven): Four Moons S10 Night -> **K5 154**, Peaks 300 -> **S10 Photo** (nearer 468 than
+  900: the moons sit ~95 lines higher); Big Peaks Peaks 900 -> **S10 Tall** (exact); Glassy Dusk Tears -> **S8**;
+  Mirror Lake Water -> **S7**. Tint values dropped: Blue Hour (60, its blue cast) and Big Peaks (900, its pink cast);
+  both are in `presets_to_redial.txt`. Clip, Gale: K5 = 0. All now load on Osc, with Speed at its default.
+- **Latency** 20 -> 24 (`processing_delay_clks` 24, `C_LAT` 22 + 2 pad); the sync / avid shift registers are 4
+  longer; the box gate and the resync read `s_gav_sr(17)` / `(15)`.
+- **Cost** (standalone synthesis vs v0.1.4): LUT 3,924 -> 4,089, DFF 2,625 -> 2,798, CARRY 1,591 -> 1,653, RAM 17
+  -> 19; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write kept on purpose; the new table is a ROM).
+  A first version drifted the bands and the weave as one sheet with the suns held still (+325 LUT); cut to the weave
+  alone before building.
+- **Build** (stock flow, router1, 8 configs). HD Analog 81.76 / HD HDMI 81.45 / HD Dual 79.76 / HD Standalone 77.98
+  MHz; SD Analog 85.73 / SD HDMI 85.80 / SD Dual 77.39 / SD Standalone 83.59 MHz.
+  - 7,047-7,274 LC (91.8-94.7 %); 19 EBR on HD Analog (23 on SD Dual).
+  - Seed 1 everywhere except SD Standalone: it passed on the stock fallback seed 2 (361 s = one 300-s kill: the
+    core's own Standalone self-add).
+  - iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  - Output `out/rev_b/ron/heirloom/peaks.vmprog`. The previous v0.1.4 is in
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/peaks_v0.1.4.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 81.45 MHz | HDMI hs-clk
+  −0.09, data −3.15..−1.34 | analog hs-clk +0.26, data −0.80..+0.95.
+
 **v0.1.0 (2026-11-04): built, NOT flashed.** Heirloom from the video clips, from the still
 `photos/vid/WIN_20230210_01_00_21_t3p0.png` (clip WIN_20230210_01_00_21 at 3.0 s). Two yellow peaks rise out of a sky
 of diagonal peach/magenta bands and a green/violet weave. Below the horizon the horizon line is replayed with a

@@ -1,13 +1,13 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Pupil v0.2.0 -- Heirloom (video phase), rebuilt from the clip WIN_20230408_23_11_38 (still at 3.5 s).
+-- Pupil v0.3.0 -- Heirloom (video phase), rebuilt from the clip WIN_20230408_23_11_38 (still at 3.5 s).
 --
 -- The clip: a column of three almond "eyes" on flat green.  The left half of each eye is concentric cream /
 -- pale-green / teal ring arcs cut into brick-like dashes (a moire), with a soft dark-green halo outside; the
 -- middle is a blue core with a violet ball, a navy rim and a dark crescent, keyed only on the rows where the eye
 -- is deep enough at its centre (flat top and bottom).  (In the clip the eye snaps open on every beat of a rhythm;
--- v0.2.0 drops the beat at Ron's request and keeps the still's top-to-bottom opening as the Tilt knob.)
+-- v0.2.0 drops the beat at Ron's request and keeps the still's top-to-bottom opening as a tilt, frozen in v0.3.0.)
 --
 -- The patch, as fitted (pupil.py has the palettes):
 --   e     = R(y) + z(y) - Kv t(y)^2 - |x - cx|        eye depth: H triangle + V parabola-tile (squared triangle)
@@ -21,25 +21,30 @@
 --   K1  Eyes      eyes per frame height: 0.73 (one giant eye) .. 2.07 (the clip) .. 5.8
 --   K2  Squint    the eye's vertical curvature: merged wavy column .. the clip .. flat slits
 --   K3  Rings     ring scale: fat rings filling the eye .. the clip .. fine rings round a big core
---   K4  Bricks    the moire depth: clean rings (0) .. the clip (512) .. x4, heavy brick bands (1023)
---   K5  Tilt      the opening's slope down the screen: top eyes open (0) .. flat (512) .. bottom eyes open (1023)
---   K6  Bend      how far the camera (or the Osc) bends the eye
---   S7  Slip      Off / sync slips: whole bands of the picture thrown sideways
+--   K4  Speed     bipolar: the eye column drifts down / still (512) / up; square law, 640 = a gentle rise
+--   K5  Palette   10 steps: Photo (the clip) / Magenta (complementary chroma) / 8 shared palettes
+--   K6  Camera    how far the camera (or the Osc) bends the eye
+--   S7  Twin      one column / two mirrored columns gazing at each other
 --   S8  Core      Blue (the clip) / Rings (no core: ring moire through the whole eye, the clip's rest look)
---   S9  Twin      one column / two mirrored columns gazing at each other
---   S10 Colours   Green (the clip) / Magenta (complementary chroma)
---   S11 Source    Video / Osc
+--   S9  Slip      Off / sync slips: whole bands of the picture thrown sideways
+--   S10 Bricks    the moire depth: Off (clean rings) / Heavy (x2.8: brick bands breaking every ring)
+--   S11 Source    Video / Osc (default Osc)
 --   P12 DILATE    the pupil's opening: closed seeds .. the clip (343) .. the eye swallowing the screen
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide, exp2 ROM), a per-line engine kicked at each
 -- line start (computes the NEXT line: phase, t^2, Kv t^2, the tilt, the moire band, the slip band, the core
--- test), a 15-stage pixel path (two palette ROMs, one blend), C_LAT 20.  Virtual 1080-line
+-- test), a 15-stage pixel path (two palette ROMs, one blend), the K5 palette stage (4), C_LAT 24.  Virtual 1080-line
 -- coordinates (SD shows the centre 4:3).  Generated avid; output conditioning (Y, U and V through two
 -- [1 2 2 2 2 2 2 2 1]/16 boxes with the running-sum resync, luma 13/16) before the blanking gate.  Colours in
 -- the hardware convention (u = Cr, v = Cb).
 -- 2026-11-15: K6 camera top +25 % (Ron)
 -- 2026-11-19 v0.2.0 (Ron's preview note "I do not like the beat effect"): the beat and its envelope removed;
 --   K4 Beat -> Bricks (moire depth), K5 Pulse -> Tilt (the still's top-to-bottom opening, static)
+-- 2026-12-15 v0.3.0 (uniform Heirloom controls, and motion added): K4 Speed (new: the eye column drifts, a per-field
+--   phase accumulator in virtual lines added to the eye phase), K5 Palette (10 steps; was S10 Colours), K6 Camera
+--   (label), S7 Twin / S9 Slip (swapped), S10 Bricks Off / Heavy (was K4, 0 / 820), Tilt frozen at its default
+--   (340: top eyes open wider, so a rising eye opens as it climbs), S11 default Osc, Osc drift counter 11 bits,
+--   two sign-extended x + 2x / x + x/2 sums rewritten bit-exactly (router1 duplicate-input hang)
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -53,7 +58,7 @@ use work.pupil_pkg.all;
 use work.all;
 
 architecture pupil of program_top is
-    constant C_LAT : integer := 20;   -- = processing_delay_clks
+    constant C_LAT : integer := 24;   -- = processing_delay_clks
 
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
@@ -113,7 +118,7 @@ architecture pupil of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 160 x 135 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 2048 x 128 / x 96: whole lattice periods
     signal s_oxs : unsigned(9 downto 0) := to_unsigned(408, 10);
     signal s_oys : unsigned(11 downto 0) := to_unsigned(484, 12);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -136,13 +141,21 @@ architecture pupil of program_top is
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g4 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(354 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(343 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
-    signal s_slip, s_coreoff, s_twin, s_pal, s_src : std_logic := '0';
+    signal s_slip, s_coreoff, s_twin, s_pal, s_src, s_brk : std_logic := '0';
+    -- K5 Palette (v0.3.0, 10 steps): 0 Photo, 1 Magenta (s_pal), 2..9 the shared steps (s_kpon) via C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- per-field constants
     signal z_v8   : signed(10 downto 0) := (others => '0');   -- exponent scratch (Q8 octaves)
@@ -159,10 +172,16 @@ architecture pupil of program_top is
     signal c_g6   : unsigned(7 downto 0) := (others => '0');
     signal c_g6e  : unsigned(9 downto 0) := (others => '0');          -- bend gain (Osc x2)
     signal c_rb   : unsigned(10 downto 0) := to_unsigned(476, 11);    -- dilation, px
-    signal d_k5   : signed(10 downto 0) := (others => '0');            -- Tilt, -503 .. 503
+    -- Tilt frozen at its old default (K5 340: f_db = -164, top eyes open wider): per line = -164 ys / 32 (slot 5),
+    -- at line 0 = +164 x 4320 (Q12 px, 173 px)
     signal c_tls  : signed(15 downto 0) := (others => '0');            -- tilt per line, Q12 px
-    signal c_tl0  : signed(23 downto 0) := (others => '0');            -- tilt at line 0, Q12 px
-    signal z_d4   : unsigned(8 downto 0) := (others => '0');
+    constant C_TL0 : signed(23 downto 0) := to_signed(708480, 24);    -- tilt at line 0, Q12 px
+    -- K4 Speed: the eye column drifts (v0.3.0)
+    signal d_k4   : signed(10 downto 0) := (others => '0');            -- -503 .. 503 (+-8 deadband)
+    signal c_a4   : unsigned(8 downto 0) := (others => '0');           -- |d_k4|
+    signal c_up   : std_logic := '0';
+    signal c_vel  : unsigned(11 downto 0) := (others => '0');          -- d^2 / 64: virtual lines per field, Q8
+    signal c_dph  : unsigned(19 downto 0) := (others => '0');          -- drift, eye phase (Q20 of one eye period)
     signal c_zg   : unsigned(8 downto 0) := to_unsigned(128, 9);      -- Bricks gain, Q7 (x0 .. x4)
     signal c_cxh  : unsigned(11 downto 0) := to_unsigned(2154, 12);
     signal c_zph0 : unsigned(12 downto 0) := (others => '0');          -- moire phase at line 0 (Q8 lines)
@@ -301,7 +320,6 @@ begin
     -- clock; the zone is quasi-static but timed at the pixel clock)
     ---------------------------------------------------------------------------
     p_ctrl : process(clk)
-        variable v_e  : signed(10 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -332,13 +350,27 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            -- the step flags follow the latched step one clock later (same field: no flash of the old step)
+            if s_pali = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
+
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_slip    <= registers_in(6)(0);
+                s_twin    <= registers_in(6)(0);
                 s_coreoff <= registers_in(6)(1);
-                s_twin    <= registers_in(6)(2);
-                s_pal     <= registers_in(6)(3);
+                s_slip    <= registers_in(6)(2);
+                s_brk     <= registers_in(6)(3);
                 s_src     <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_xs      <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(816, 10);
@@ -360,9 +392,8 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
-                            when 5      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 4      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -381,13 +412,12 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 5      => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 4      => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 6 then z_grun <= '0'; end if;
+                        if z_gc = 5 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -406,6 +436,7 @@ begin
                     when 318 => z_sel <= to_unsigned(5, 4); z_pre <= '1';
                     when 342 => z_sel <= to_unsigned(6, 4); z_pre <= '1';
                     when 366 => z_sel <= to_unsigned(7, 4); z_pre <= '1';
+                    when 390 => z_sel <= to_unsigned(8, 4); z_pre <= '1';
                     when others => null;
                 end case;
             end if;
@@ -417,14 +448,15 @@ begin
                     when 2  => z_fa <= resize(c_fvl, 36);                z_fb <= to_unsigned(521, 16);       -- phase at line 0
                     when 3  => z_fa <= to_unsigned(3460, 36);            z_fb <= z_m2;                       -- Kv
                     when 4  => z_fa <= resize(s_g6(12 downto 3), 36);    z_fb <= resize(s_g6(12 downto 3), 16);  -- bend^2
-                    when 5  => z_fa <= resize(unsigned(abs(d_k5)), 36);  z_fb <= resize(s_ys, 16);           -- tilt / line
+                    when 5  => z_fa <= to_unsigned(164, 36);             z_fb <= resize(s_ys, 16);           -- tilt / line
                     when 6  =>                                                                               -- dilation
                         if s_gp(12 downto 3) < 343 then
                             z_fa <= resize(s_gp(12 downto 3), 36);       z_fb <= to_unsigned(973, 16);
                         else
                             z_fa <= resize(s_gp(12 downto 3) - 343, 36); z_fb <= to_unsigned(1250, 16);
                         end if;
-                    when others => z_fa <= resize(unsigned(abs(d_k5)), 36); z_fb <= to_unsigned(4320, 16);  -- tilt at line 0
+                    when 7  => z_fa <= resize(c_a4, 36);                 z_fb <= resize(c_a4, 16);           -- speed^2
+                    when others => z_fa <= resize(c_fvl, 36);            z_fb <= resize(c_vel, 16);          -- drift / field
                 end case;
             end if;
             if z_ld = '1' then
@@ -455,9 +487,8 @@ begin
 
                     -- exponents: K1 eyes (a = 0.75 (k - 512)), K2 squint (b = k - 512), K3 rings
                     -- (c = 0.75 (k - 512)) and its inverse; 256 = one octave
-                    when 30 =>
-                        v_e := signed(resize(s_g1(12 downto 3), 11)) - 512;
-                        z_v8 <= v_e + shift_right(v_e, 1);                        -- 1.5 (k - 512)
+                    when 30 =>                       -- 1.5 (k - 512) = k + k/2 - 768 (unsigned: no sign net twice)
+                        z_v8 <= signed(resize(s_g1(12 downto 3), 11) + resize(s_g1(12 downto 4), 11) - to_unsigned(768, 11));
                     when 31 =>
                         z_v8 <= shift_right(z_v8, 1);                             -- 0.75 (k - 512)
                     when 32 =>
@@ -465,8 +496,7 @@ begin
                         z_v8 <= signed(resize(s_g2(12 downto 3), 11)) - 512;
                     when 33 =>
                         r_ex_a <= unsigned(z_v8(7 downto 0)); z_sh2 <= z_v8(10 downto 8);
-                        v_e := signed(resize(s_g3(12 downto 3), 11)) - 512;
-                        z_v8 <= v_e + shift_right(v_e, 1);
+                        z_v8 <= signed(resize(s_g3(12 downto 3), 11) + resize(s_g3(12 downto 4), 11) - to_unsigned(768, 11));
                     when 34 =>
                         z_m1 <= r_ex_q;
                         z_v8 <= shift_right(z_v8, 1);
@@ -487,14 +517,15 @@ begin
                         end case;
                     when 38 =>
                         z_mi <= r_ex_q;
-                    -- K5 Tilt, K4 Bricks (the glide is done by zc 30)
+                    -- K4 Speed, S10 Bricks (the glide is done by zc 30)
                     when 41 =>
-                        d_k5 <= f_db(s_g5(12 downto 3));
-                        z_d4 <= s_g4(11 downto 3);                                -- k4 - 512 when k4 >= 512
+                        d_k4 <= f_db(s_g4(12 downto 3));
                     when 42 =>
-                        -- Bricks gain (Q7): k / 4 below 512 (x0 .. x1), 128 + 3 (k - 512) / 4 above (x1 .. x4)
-                        if s_g4(12) = '0' then c_zg <= resize(s_g4(12 downto 5), 9);
-                        else c_zg <= to_unsigned(128, 9) + resize(shift_right(shift_left(resize(z_d4, 11), 1) + resize(z_d4, 11), 2), 9); end if;
+                        -- Bricks gain (Q7): Off = the old K4 at 0 (x0, the default); Heavy = the old K4 at 820
+                        -- (128 + 3 (820 - 512) / 4 = 359, x2.8)
+                        if s_brk = '1' then c_zg <= to_unsigned(359, 9); else c_zg <= (others => '0'); end if;
+                        c_a4 <= resize(unsigned(abs(d_k4)), 9);                     -- <= 503
+                        c_up <= not d_k4(10);
                     when 40 =>                       -- bias = 256 / s (h): mi >> (7 - shi)
                         case to_integer(z_shi) is
                             when -2     => c_bias <= resize(shift_right(z_mi, 9), 11);
@@ -524,15 +555,18 @@ begin
                     when 315 =>
                         if s_src = '1' then c_g6e <= shift_left(resize(c_g6, 10), 1);              -- Osc: x2
                         else c_g6e <= resize(c_g6, 10) + resize(c_g6(7 downto 2), 10); end if;   -- camera x 1.25 (max 318)
-                    when 338 =>                      -- tilt per line = kd * ys / 32 (Q12 px; 1 px per virtual line at 512)
-                        if d_k5(10) = '0' then c_tls <= signed(resize(f_acc(19 downto 5), 16));
-                        else c_tls <= -signed(resize(f_acc(19 downto 5), 16)); end if;
+                    when 338 =>                      -- tilt per line = -164 * ys / 32 (Q12 px; 1 px per virtual line at 512)
+                        c_tls <= -signed(resize(f_acc(19 downto 5), 16));
                     when 362 =>
                         if s_gp(12 downto 3) < 343 then c_rb <= resize(shift_right(f_acc, 10), 11) + 150;
                         else c_rb <= resize(shift_right(f_acc, 10), 11) + 476; end if;
-                    when 386 =>                      -- tilt at line 0 = -540 virtual lines * kd * 8 (pivot at the centre)
-                        if d_k5(10) = '0' then c_tl0 <= -signed(resize(f_acc(22 downto 0), 24));
-                        else c_tl0 <= signed(resize(f_acc(22 downto 0), 24)); end if;
+                    when 386 =>                      -- speed: d^2 / 64 virtual lines per field (Q8; max 15.4)
+                        c_vel <= f_acc(17 downto 6);
+                    when 410 =>                      -- drift: +- vel * fvl / 256 of eye phase per field (up when K4 > 512)
+                        if c_up = '1' then c_dph <= c_dph + f_acc(27 downto 8);
+                        else c_dph <= c_dph - f_acc(27 downto 8); end if;
+                    when 411 =>                      -- the eye phase at line 0 carries the drift (the eyes rise as it grows)
+                        c_ph0 <= c_ph0 + c_dph;
                     when others => null;
                 end case;
             end if;
@@ -655,7 +689,7 @@ begin
                     if e_first = '1' then
                         e_ph <= c_ph0; e_zacc <= resize(c_zph0, 14); e_zn <= c_zn0;
                         e_sacc <= (others => '0'); e_sn <= (others => '0');
-                        e_tl <= c_tl0;
+                        e_tl <= C_TL0;
                     else
                         e_ph <= e_ph + c_fs;
                         e_zacc <= e_zacc + resize(s_ys, 14);
@@ -766,6 +800,8 @@ begin
         variable v_a  : signed(14 downto 0);
         variable v_t  : signed(16 downto 0);
         variable v_o  : signed(11 downto 0);
+        variable v_oy, v_ou, v_ov : unsigned(10 downto 0);
+        variable v_3y, v_3u, v_3v : signed(13 downto 0);
     begin
         if rising_edge(clk) then
             -- 2: folded x (Twin: 1920 - |x - 1920|)
@@ -820,15 +856,21 @@ begin
             p12_dv <= signed(resize(unsigned(p11_l(11 downto 2)), 11)) - signed(resize(unsigned(p11_r(11 downto 2)), 11));
             p12_ry <= unsigned(p11_r(31 downto 22)); p12_ru <= unsigned(p11_r(21 downto 12)); p12_rv <= unsigned(p11_r(11 downto 2));
             p12_a  <= p_a(11);
-            -- 13: (L - R) x A16 partials: A(4:2) (0..4) and A(1:0) (0..3)
+            -- 13: (L - R) x A16 partials: A(4:2) (0..4) and A(1:0) (0..3).  3 (L - R) is formed from the offset
+            -- difference d + 1024 (unsigned, the sign bit flipped) as 3 (d + 1024) - 3072, bit-exact, so the sign
+            -- net never lands on two inputs of one LUT (router1 duplicate-input hang, CLAUDE.md)
+            v_oy := (not p12_dy(10)) & unsigned(p12_dy(9 downto 0));
+            v_ou := (not p12_du(10)) & unsigned(p12_du(9 downto 0));
+            v_ov := (not p12_dv(10)) & unsigned(p12_dv(9 downto 0));
+            v_3y := signed(resize(v_oy, 14) + shift_left(resize(v_oy, 14), 1)) - 3072;
+            v_3u := signed(resize(v_ou, 14) + shift_left(resize(v_ou, 14), 1)) - 3072;
+            v_3v := signed(resize(v_ov, 14) + shift_left(resize(v_ov, 14), 1)) - 3072;
             case to_integer(p12_a(4 downto 2)) is
                 when 0      => p13_hy <= (others => '0'); p13_hu <= (others => '0'); p13_hv <= (others => '0');
                 when 1      => p13_hy <= resize(p12_dy, 14); p13_hu <= resize(p12_du, 14); p13_hv <= resize(p12_dv, 14);
                 when 2      => p13_hy <= shift_left(resize(p12_dy, 14), 1); p13_hu <= shift_left(resize(p12_du, 14), 1);
                                p13_hv <= shift_left(resize(p12_dv, 14), 1);
-                when 3      => p13_hy <= shift_left(resize(p12_dy, 14), 1) + resize(p12_dy, 14);
-                               p13_hu <= shift_left(resize(p12_du, 14), 1) + resize(p12_du, 14);
-                               p13_hv <= shift_left(resize(p12_dv, 14), 1) + resize(p12_dv, 14);
+                when 3      => p13_hy <= v_3y; p13_hu <= v_3u; p13_hv <= v_3v;
                 when others => p13_hy <= shift_left(resize(p12_dy, 14), 2); p13_hu <= shift_left(resize(p12_du, 14), 2);
                                p13_hv <= shift_left(resize(p12_dv, 14), 2);
             end case;
@@ -837,9 +879,7 @@ begin
                 when 1      => p13_ly <= resize(p12_dy, 13); p13_lu <= resize(p12_du, 13); p13_lv <= resize(p12_dv, 13);
                 when 2      => p13_ly <= shift_left(resize(p12_dy, 13), 1); p13_lu <= shift_left(resize(p12_du, 13), 1);
                                p13_lv <= shift_left(resize(p12_dv, 13), 1);
-                when others => p13_ly <= shift_left(resize(p12_dy, 13), 1) + resize(p12_dy, 13);
-                               p13_lu <= shift_left(resize(p12_du, 13), 1) + resize(p12_du, 13);
-                               p13_lv <= shift_left(resize(p12_dv, 13), 1) + resize(p12_dv, 13);
+                when others => p13_ly <= v_3y(12 downto 0); p13_lu <= v_3u(12 downto 0); p13_lv <= v_3v(12 downto 0);
             end case;
             p13_ry <= p12_ry; p13_ru <= p12_ru; p13_rv <= p12_rv;
             -- 14: out = R + ((hi << 2) + lo) / 16
@@ -852,7 +892,7 @@ begin
             v_t := shift_right(shift_left(resize(p13_hv, 17), 2) + resize(p13_lv, 17), 4);
             v_o := signed(resize(p13_rv, 12)) + resize(v_t, 12);
             p14_v <= unsigned(v_o(9 downto 0));
-            -- 15: compose: Colours = complementary chroma; black outside the generated avid
+            -- 15: compose: K5 step 1 (Magenta) = complementary chroma; black outside the generated avid
             if s_gav_sr(12) = '0' then
                 s_y15 <= C_KY; s_u15 <= C_KC; s_v15 <= C_KC;
             elsif s_pal = '1' then
@@ -862,12 +902,53 @@ begin
             else
                 s_y15 <= p14_y; s_u15 <= p14_u; s_v15 <= p14_v;
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(12);
             -- flag pipes
             for i in 5 to 12 loop p_a(i) <= p_a(i - 1); end loop;
             for i in 5 to 8 loop p_cr(i) <= p_cr(i - 1); end loop;
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.3.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Magenta
+    -- pass it through.  Four clocks (stages 16..19) in every mode; black off the
+    -- generated avid, so the output boxes still snap back in every blanking.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 16: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y15 > 64 then v_d := s_y15 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u15(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u15(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y15; kp_u1 <= s_u15; kp_v1 <= s_v15;
+            -- 17: table read (p_kprom); 18: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 19: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(16) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(16);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: Y, U and V through two [1 2 2 2 2 2 2 2 1]/16 boxes
@@ -881,27 +962,27 @@ begin
         if rising_edge(clk) then
             -- The running 8-sums snap back to black (the off-avid input of both boxes) once 8 blank
             -- samples are in, so a glitched sample can't offset the colours for good.
-            -- box A: stage 16 sums, stage 17 output
-            s_cay(0) <= s_y15; s_cau(0) <= s_u15; s_cav(0) <= s_v15;
+            -- box A: stage 20 sums, stage 21 output (signal names keep the v0.2 stage numbers: +4 since v0.3.0)
+            s_cay(0) <= kp_yo; s_cau(0) <= kp_uo; s_cav(0) <= kp_vo;
             for i in 1 to 7 loop s_cay(i) <= s_cay(i - 1); s_cau(i) <= s_cau(i - 1); s_cav(i) <= s_cav(i - 1); end loop;
             if s_bah = "00000000" then
                 s_bay <= C_KY & "000"; s_bau <= C_KC & "000"; s_bav <= C_KC & "000";
             else
-                s_bay <= s_bay + s_y15 - s_cay(7);
-                s_bau <= s_bau + s_u15 - s_cau(7);
-                s_bav <= s_bav + s_v15 - s_cav(7);
+                s_bay <= s_bay + kp_yo - s_cay(7);
+                s_bau <= s_bau + kp_uo - s_cau(7);
+                s_bav <= s_bav + kp_vo - s_cav(7);
             end if;
             s_bayd <= s_bay; s_baud <= s_bau; s_bavd <= s_bav;
             -- box B input: black off the generated avid (what box A gives there anyway)
-            if s_gav_sr(14) = '1' then
+            if s_gav_sr(18) = '1' then
                 v_sc := resize(s_bay, 14) + s_bayd; s_y17 <= v_sc(13 downto 4);
                 v_sc := resize(s_bau, 14) + s_baud; s_u17 <= v_sc(13 downto 4);
                 v_sc := resize(s_bav, 14) + s_bavd; s_v17 <= v_sc(13 downto 4);
             else
                 s_y17 <= C_KY; s_u17 <= C_KC; s_v17 <= C_KC;
             end if;
-            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(14);
-            -- box B: stage 18 sums, stage 19 output
+            s_bbh <= s_bbh(6 downto 0) & s_gav_sr(18);
+            -- box B: stage 22 sums, stage 23 output
             s_cby(0) <= s_y17; s_cbu(0) <= s_u17; s_cbv(0) <= s_v17;
             for i in 1 to 7 loop s_cby(i) <= s_cby(i - 1); s_cbu(i) <= s_cbu(i - 1); s_cbv(i) <= s_cbv(i - 1); end loop;
             if s_bbh = "00000000" then
@@ -915,11 +996,11 @@ begin
             v_sc := resize(s_bby, 14) + s_bbyd; s_y19 <= v_sc(13 downto 4);
             v_sc := resize(s_bbu, 14) + s_bbud; s_u19 <= v_sc(13 downto 4);
             v_sc := resize(s_bbv, 14) + s_bbvd; s_v19 <= v_sc(13 downto 4);
-            -- 20: luma 13/16
+            -- 24: luma 13/16
             if s_y19 > 64 then v_dl := s_y19 - 64; else v_dl := (others => '0'); end if;
             s_y20 <= s_y19 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u20 <= s_u19; s_v20 <= s_v19;
-            -- 21: blanking gate
+            -- 25: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y21 <= s_y20; s_u21 <= s_u20; s_v21 <= s_v20;
             else

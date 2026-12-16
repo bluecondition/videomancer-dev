@@ -4,10 +4,10 @@
 # SUMMARY.md.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.tilework"
 program_name = "Tilework"
-program_version = "0.2.1"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -29,11 +29,11 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Columns"
+name_label = "Skew"
 control_mode = "linear"
+initial_value = 790
 display_min_value = -100
 display_max_value = 100
-initial_value = 705
 display_float_digits = 0
 suffix_label = ""
 
@@ -59,21 +59,17 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Skew"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 790
-display_float_digits = 0
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "Turned", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -97,15 +93,15 @@ initial_value_label = "Thin"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colours"
-value_labels = ["Wheel", "Turned"]
-initial_value_label = "Wheel"
+name_label = "Columns"
+value_labels = ["Even", "Wide"]
+initial_value_label = "Wide"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,42 +115,54 @@ suffix_label = "%"
 
 [[preset]]
 name = "Still"
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Fine Mesh"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Giant Tiles"
-linear_potentiometer_12 = 0
 rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Swept In"
 rotary_potentiometer_4 = 820
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
 linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Tartan"
-toggle_switch_7 = 1
 rotary_potentiometer_1 = 700
-rotary_potentiometer_2 = 640
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Chevrons"
+rotary_potentiometer_5 = 0
 toggle_switch_8 = 1
-rotary_potentiometer_2 = 700
+toggle_switch_10 = 1
 linear_potentiometer_12 = 330
 
 [[preset]]
 name = "Fan"
-rotary_potentiometer_5 = 1023
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_5 = 0
 toggle_switch_9 = 1
-rotary_potentiometer_2 = 680
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Turned Wave"
+rotary_potentiometer_5 = 154
+rotary_potentiometer_6 = 500
 toggle_switch_10 = 1
 toggle_switch_11 = 1
-rotary_potentiometer_6 = 500

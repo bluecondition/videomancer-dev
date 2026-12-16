@@ -3,10 +3,10 @@
 # triplets and blue crescents rolling up through them.  See ocelot.vhd, ocelot.py, SUMMARY.md.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.ocelot"
 program_name = "Ocelot"
-program_version = "0.1.3"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,31 +48,27 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Roll"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 797
 display_min_value = -100
 display_max_value = 100
-initial_value = 797
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Stretch"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 876
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Ice", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -84,9 +80,9 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Invert"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Stretch"
+value_labels = ["Photo", "None"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -96,15 +92,15 @@ initial_value_label = "Crescents"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colours"
-value_labels = ["Ocelot", "Ice"]
-initial_value_label = "Ocelot"
+name_label = "Invert"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,38 +114,43 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Pounce"
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 1023
-rotary_potentiometer_5 = 800
 
 [[preset]]
 name = "Twin Cats"
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Snow Leopard"
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
 toggle_switch_9 = 1
 
 [[preset]]
 name = "Inside Out"
-toggle_switch_8 = 1
 rotary_potentiometer_3 = 900
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Fine Fur"
 rotary_potentiometer_1 = 800
 rotary_potentiometer_2 = 800
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Lazy"
 rotary_potentiometer_4 = 580
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 250
 
 [[preset]]
 name = "Zigzag"
 rotary_potentiometer_3 = 1023
-rotary_potentiometer_5 = 1023
+rotary_potentiometer_5 = 0

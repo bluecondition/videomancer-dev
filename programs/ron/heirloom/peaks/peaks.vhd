@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Peaks v0.1.0 -- Heirloom (video clips), from WIN_20230210_01_00_21 at 3.0 s.
+-- Peaks v0.2.0 -- Heirloom (video clips), from WIN_20230210_01_00_21 at 3.0 s.
 --
 -- The still: a sunset of two yellow peaks over a sky of diagonal peach/magenta bands and a green/violet
 -- weave, reflected in water that ripples line by line, with a few H-sync slips smearing the sky.
@@ -27,15 +27,17 @@
 --   K1  Bands     band VCO frequency (and so the suns'), x1/4 .. x4 (2.03 cycles per width at 512)
 --   K2  Curtains  weave VCO frequency, x1/4 .. x4 (8.4 at 512)
 --   K3  Lean      bipolar: the vertical LFO into both VCOs (0 = reversed, 512 = vertical, 700 = the clip)
---   K4  Picture   how far the camera (or the Osc) displaces the sky, 0 .. 300 px (square law)
---   K5  Peaks     the suns' apex: at the horizon (0) .. line 395 (400, the clip) .. the top of the frame
---   K6  Tint      bipolar: blue / cyan sky (left, the clip at 0.5 s) .. the still .. pink / orange (right, 12.5 s)
---   S7  Tears     the H-sync slips and smears On / Off
---   S8  Water     Hold (the clip: the horizon line replayed) / Mirror (a true rippled reflection)
+--   K4  Speed     bipolar: the weave's curtains (and their reflection) slide sideways behind the still bands
+--                 and peaks, 0 .. 15 virtual px per field (square law, +-8 deadband); right of centre = right
+--   K5  Palette   ten steps: Photo (Sunset) / Night / eight shared palettes recolouring the finished picture
+--   K6  Camera    how far the camera (or the Osc) displaces the sky, 0 .. 375 px (square law)
+--   S7  Water     Hold (the clip: the horizon line replayed) / Mirror (a true rippled reflection)
+--   S8  Tears     the H-sync slips and smears On / Off
 --   S9  Suns      Two / Four
---   S10 Palette   Sunset (the clip) / Night (blue sky, teal weave, white moons)
+--   S10 Peaks     the suns' apex: Photo (the old K5 Peaks at 468, line ~313) / Tall (900, line ~69)
 --   S11 Source    Video / Osc
 --   P12 STORM     0 = glassy water, no slips; 400 = the clip; 100 % = 400 px teeth, chaos, 3x slips
+--   (the old K4 Tint is frozen at its default: Cb + 3 on the sky)
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glides), a per-line engine kicked at each
 -- line start (computes the NEXT line's start phases, key ramps, ripple and smear window on its own serial
@@ -47,6 +49,8 @@
 
 -- K6 camera pass 2026-11-15: K6 = Picture (camera strength, was K4), K4 = Tint (was K6); default K6 50 %.
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.2.0 (2026-12-15): uniform Heirloom controls (K4 Speed new, K5 Palette, S10 Peaks, Water / Tears swapped,
+-- Tint frozen); the K5 palette stage adds 4 clocks (latency 20 -> 24).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -60,18 +64,19 @@ use work.all;
 
 architecture peaks of program_top is
     -- IO-align pad: 2 register stages after the program's own output so the
-    -- data_in -> data_out latency (18 + 2 = 20 clocks) is a multiple of 4,
+    -- data_in -> data_out latency (22 + 2 = 24 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 20;
+    constant C_PROCESSING_DELAY_CLKS : natural := 24;
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
-    constant C_LAT : integer := 18;   -- = processing_delay_clks
+    constant C_LAT : integer := 22;   -- = processing_delay_clks - 2 (v0.2.0: + 4 for the K5 palette stage)
 
     -- fitted constants (phases Q24 cycles)
     constant C_PB0 : unsigned(23 downto 0) := x"AC9561";   -- band phase at x = 0, y = 0 (peak at 1136 px)
     constant C_PW0 : unsigned(23 downto 0) := x"37047E";   -- weave phase (green at 407 px)
     constant C_SO  : unsigned(23 downto 0) := x"D32558";   -- sun trough: band phase - 0.175 (trough at 474 px)
+    constant C_TCB : unsigned(7 downto 0) := to_unsigned(3, 8);  -- the old K4 Tint frozen at its default (473: Cb + 3)
     constant C_HZ  : unsigned(18 downto 0) := to_unsigned(162816, 19);      -- horizon, Q8 virtual lines (636)
     constant C_HZ2 : unsigned(18 downto 0) := to_unsigned(325632, 19);      -- 2 * horizon
     constant C_KT0 : unsigned(10 downto 0) := to_unsigned(594, 11);         -- band key threshold at line 0 (Q10)
@@ -114,7 +119,10 @@ architecture peaks of program_top is
             when 0      => v_t := (others => '0');
             when 1      => v_t := v_q;
             when 2      => v_t := v_h;
-            when 3      => v_t := v_h + v_q;
+            -- v0.2.0: 7-bit sum.  d is a difference of two bytes (-255 .. 255), so d(9) = d(8) (yosys merges the
+            -- two FFs) and v_h(7) + v_q(7) = 2 d(8) vanishes mod 256; the full-width sum gave a LUT with the same
+            -- net on two pins (router1 self-add hang).  Bit-exact over -255 .. 255 (GHDL, all w, d, a).
+            when 3      => v_t := ('0' & v_h(6 downto 0)) + ('0' & v_q(6 downto 0));
             when others => v_t := unsigned(d(7 downto 0));
         end case;
         return w + v_t;
@@ -142,7 +150,7 @@ architecture peaks of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- v0.2.0: 11 bits (2048 x 128 / x 96 are whole lattice periods)
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -178,6 +186,15 @@ architecture peaks of program_top is
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
     signal s_tears, s_mirror, s_twin, s_pal, s_src : std_logic := '0';
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo (Sunset), 1 Night (s_pal), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- per-field constants
     signal z_e    : signed(11 downto 0) := (others => '0');
@@ -188,8 +205,9 @@ architecture peaks of program_top is
     signal z_a    : unsigned(19 downto 0) := (others => '0');
     signal z_k3   : unsigned(9 downto 0) := (others => '0');         -- |k3 - 512| - 8
     signal z_k3n  : std_logic := '0';                                -- k3 < 512
-    signal z_k6   : unsigned(9 downto 0) := (others => '0');
-    signal z_k6n  : std_logic := '0';
+    signal z_k6   : unsigned(9 downto 0) := (others => '0');         -- K4 Speed: |k4 - 512| - 8
+    signal z_k6n  : std_logic := '0';                                -- k4 < 512 (drift left)
+    signal z_vq   : unsigned(12 downto 0) := (others => '0');        -- drift per field, Q8 h (square law)
     signal z_p    : unsigned(9 downto 0) := (others => '0');         -- p12 - 400 (0 below)
     signal z_hi   : std_logic := '0';                                -- p12 > 400
     signal z_rs   : unsigned(15 downto 0) := (others => '0');        -- ripple step per vline, Q8 h
@@ -204,7 +222,7 @@ architecture peaks of program_top is
     signal c_lbn, c_lwn : std_logic := '0';                                  -- lean signs (1 = negative)
     signal c_dep  : unsigned(12 downto 0) := (others => '0');                -- displacement, Q20 phase per luma step
     signal c_hw0  : signed(18 downto 0) := to_signed(-161792, 19);           -- sun half-width at line 0, Q8 h
-    signal c_tcr, c_tcb : unsigned(7 downto 0) := (others => '0');           -- tint offsets (8-bit colour units)
+    signal c_phw0 : unsigned(23 downto 0) := C_PW0;                          -- K4 Speed: the drifting weave phase
     signal c_rst  : unsigned(15 downto 0) := (others => '0');                -- ripple step per output line, Q8 h
     signal c_rpr  : unsigned(7 downto 0) := to_unsigned(30, 8);              -- ripple period, output lines
     signal c_jpr  : unsigned(7 downto 0) := (others => '0');                 -- period jitter range
@@ -393,9 +411,12 @@ begin
         variable v_p  : unsigned(19 downto 0);
         variable v_tr : unsigned(6 downto 0);
         variable v_dp : unsigned(13 downto 0);
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
 
@@ -425,11 +446,23 @@ begin
 
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_tears  <= not registers_in(6)(0);      -- On = 0 (first label)
-                s_mirror <= registers_in(6)(1);
+                s_mirror <= registers_in(6)(0);          -- S7 Water (v0.2.0: was S8)
+                s_tears  <= not registers_in(6)(1);      -- S8 Tears, On = 0 (first label; was S7)
                 s_twin   <= registers_in(6)(2);
-                s_pal    <= registers_in(6)(3);
                 s_src    <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Night and shared-step flags follow the NEW step in the
+                -- field it latches.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs     <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9); s_mx <= to_unsigned(128, 9); s_c699 <= to_unsigned(11184, 14); s_xs16 <= to_unsigned(64, 7);
@@ -466,7 +499,9 @@ begin
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
                             when 3      => s_gm <= s_g4; s_gr <= unsigned(registers_in(5));
-                            when 4      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 4      =>                       -- S10 Peaks: Photo 468 (the old K5 default) / Tall 900
+                                s_gm <= s_g5;
+                                if registers_in(6)(3) = '1' then s_gr <= to_unsigned(900, 10); else s_gr <= to_unsigned(468, 10); end if;
                             when 5      => s_gm <= s_g6; s_gr <= unsigned(registers_in(3));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
@@ -530,6 +565,7 @@ begin
                     when 606 => z_sel <= to_unsigned(24, 5); z_pre <= '1';
                     when 630 => z_sel <= to_unsigned(25, 5); z_pre <= '1';
                     when 654 => z_sel <= to_unsigned(26, 5); z_pre <= '1';
+                    when 678 => z_sel <= to_unsigned(27, 5); z_pre <= '1';
                     when others => null;
                 end case;
             end if;
@@ -556,7 +592,7 @@ begin
                     when 13 => z_fa <= resize(z_a(19 downto 4), 36);    z_fb <= c_fb(15 downto 0);          -- k4^2 fb / 2^20
                     when 14 => z_fa <= resize(z_a, 36);                 z_fb <= to_unsigned(602, 16);       -- depth
                     when 15 => z_fa <= resize(to_unsigned(1023, 10) - s_g5(12 downto 3), 36); z_fb <= to_unsigned(231, 16);  -- hw0
-                    when 16 => z_fa <= resize(z_k6, 36);                z_fb <= to_unsigned(269, 16);       -- tint
+                    when 16 => z_fa <= resize(z_k6, 36);                z_fb <= resize(z_k6, 16);           -- speed^2
                     when 17 =>                                                                              -- ripple step per vline
                         if z_hi = '1' then z_fa <= resize(z_p, 36); z_fb <= to_unsigned(4350, 16);
                         else z_fa <= resize(s_gp(12 downto 3), 36); z_fb <= to_unsigned(1420, 16); end if;
@@ -568,7 +604,8 @@ begin
                     when 23 => z_fa <= to_unsigned(40, 36);             z_fb <= resize(z_gn, 16);
                     when 24 => z_fa <= to_unsigned(60, 36);             z_fb <= resize(z_gn, 16);
                     when 25 => z_fa <= to_unsigned(94, 36);             z_fb <= resize(z_gn, 16);
-                    when others => z_fa <= resize(c_sa(0), 36);         z_fb <= to_unsigned(1456, 16);      -- glide step
+                    when 26 => z_fa <= resize(c_sa(0), 36);             z_fb <= to_unsigned(1456, 16);      -- glide step
+                    when others => z_fa <= resize(c_fw, 36);            z_fb <= resize(z_vq, 16);           -- weave drift (27)
                 end case;
             end if;
             if z_ld = '1' then
@@ -592,7 +629,7 @@ begin
                         r_ex_a <= unsigned(v_e(7 downto 0)); z_sh2 <= v_e(10 downto 8);
                     when 25 => z_mt2 <= r_ex_q;
                     when 26 =>
-                        -- lean: |k3 - 512| - 8 (deadband), sign; tint likewise; storm split at 400
+                        -- lean: |k3 - 512| - 8 (deadband), sign; speed (K4, s_g6) likewise; storm split at 400
                         if s_g3(12 downto 3) >= 520 then z_k3 <= s_g3(12 downto 3) - 520; z_k3n <= '0';
                         elsif s_g3(12 downto 3) <= 504 then z_k3 <= 504 - s_g3(12 downto 3); z_k3n <= '1';
                         else z_k3 <= (others => '0'); z_k3n <= '0'; end if;
@@ -641,9 +678,7 @@ begin
                         v_dp := resize(f_acc(24 downto 12), 14) + resize(f_acc(24 downto 14), 14);
                         if v_dp(13) = '1' then c_dep <= (others => '1'); else c_dep <= v_dp(12 downto 0); end if;
                     when 410 => c_hw0 <= -signed(resize(f_acc(17 downto 0), 19));
-                    when 434 =>
-                        if z_k6n = '1' then c_tcb <= f_acc(18 downto 11); c_tcr <= (others => '0');
-                        else c_tcr <= f_acc(18 downto 11); c_tcb <= (others => '0'); end if;
+                    when 434 => z_vq <= f_acc(17 downto 5);                      -- speed^2 / 32: 0 .. 30.9 h per field
                     when 458 =>
                         if z_hi = '1' then z_rs <= f_acc(23 downto 8) + 2219; else z_rs <= f_acc(23 downto 8); end if;
                     when 482 => c_rst <= f_acc(23 downto 8);
@@ -655,6 +690,11 @@ begin
                     when 626 => c_sa(3) <= f_acc(17 downto 8);
                     when 650 => c_sa(4) <= f_acc(17 downto 8);
                     when 674 => c_gst <= f_acc(19 downto 8);
+                    -- K4 Speed: the weave's phase at the line start drifts v fw per field (v in h, so the curtains
+                    -- slide the same distance at any Curtains setting); right of centre lowers the phase, so the
+                    -- curtains (and their reflection) move right.  The bands and the suns stay put, as in the clip.
+                    when 698 =>
+                        if z_k6n = '1' then c_phw0 <= c_phw0 + f_acc(31 downto 8); else c_phw0 <= c_phw0 - f_acc(31 downto 8); end if;
                     when others => null;
                 end case;
             end if;
@@ -892,7 +932,7 @@ begin
                     if c_lbn = '1' then n_phb <= n_phb - n_lb; else n_phb <= n_phb + n_lb; end if;
                 when 145 =>
                     -- phase w: the product used fw / 4, so the term is m_acc 4
-                    if e_shw < 0 then n_phw <= C_PW0 - (m_acc(21 downto 0) & "00"); else n_phw <= C_PW0 + (m_acc(21 downto 0) & "00"); end if;
+                    if e_shw < 0 then n_phw <= c_phw0 - (m_acc(21 downto 0) & "00"); else n_phw <= c_phw0 + (m_acc(21 downto 0) & "00"); end if;
                     -- next ripple cycle: period = per +- lfsr * jitter range >> 7 (quartered in the calm half of the chaos LFO)
                     v_s8 := signed(resize(e_lfsr(7 downto 0), 9)) - 128;
                     if v_s8 < 0 then m_a <= resize(unsigned(-v_s8), 36); else m_a <= resize(unsigned(v_s8), 36); end if;
@@ -1050,11 +1090,11 @@ begin
             p11_y <= f_mix(p10_wy, p10_dy, p10_a1); p11_u <= f_mix(p10_wu, p10_du, p10_a1); p11_v <= f_mix(p10_wv, p10_dv, p10_a1);
             p11_sy <= unsigned(p10_sn(23 downto 16)); p11_su <= unsigned(p10_sn(15 downto 8)); p11_sv <= unsigned(p10_sn(7 downto 0));
             p11_a3 <= p10_a3;
-            -- 12: tint (Cr or Cb offset on the sky), clamped
+            -- 12: tint, frozen at the old K4's default (v0.2.0): Cb + 3 on the sky, clamped; no Cr offset (the
+            -- sky's U is already <= 250, so the old clamp there was a no-op at the default)
             p12_y <= p11_y;
-            v_u := resize(p11_u, 9) + resize(c_tcr, 9);
-            if v_u > 250 then p12_u <= to_unsigned(250, 8); else p12_u <= v_u(7 downto 0); end if;
-            v_u := resize(p11_v, 9) + resize(c_tcb, 9);
+            p12_u <= p11_u;
+            v_u := resize(p11_v, 9) + resize(C_TCB, 9);
             if v_u > 250 then p12_v <= to_unsigned(250, 8); else p12_v <= v_u(7 downto 0); end if;
             p12_sy <= p11_sy; p12_su <= p11_su; p12_sv <= p11_sv; p12_a3 <= p11_a3;
             -- 13: sun - sky differences
@@ -1070,9 +1110,51 @@ begin
                 s_u14 <= f_mix(p13_u, p13_du, p13_a3) & "00";
                 s_v14 <= f_mix(p13_v, p13_dv, p13_a3) & "00";
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(11);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (slot & warm & tone band); Photo and Night
+    -- pass it through (Night through the program's own palette ROMs).  Four
+    -- clocks in every mode; black off the generated avid, so the output box
+    -- still snaps back in every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 15: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y14 > 64 then v_d := s_y14 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u14(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u14(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y14; kp_u1 <= s_u14; kp_v1 <= s_v14;
+            -- 16: table read (p_kprom); 17: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 18: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(15) = '0' then
+                kp_yo <= C_KY; kp_uo <= C_KC; kp_vo <= C_KC;
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(15);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: U and V through a [1 2 2 2 2 2 2 2 1]/16 box (two
@@ -1087,21 +1169,22 @@ begin
         if rising_edge(clk) then
             -- The running 8-sums snap back to the neutral black (the off-avid input of the box) once
             -- 8 blank samples are in, so a glitched sample can't offset the colours for good.
-            -- stage 15: sums (and the luma delay line); stage 16: box output and the luma [1 2 1]
-            rg_wd(15 downto 8) <= std_logic_vector(s_u14(9 downto 2)); rg_wd(7 downto 0) <= std_logic_vector(s_v14(9 downto 2));
+            -- stage 19: sums (and the luma delay line); stage 20: box output and the luma [1 2 1] (v0.2.0: the
+            -- box reads the K5 palette stage's output, 4 clocks later than v0.1.x's stages 15 / 16)
+            rg_wd(15 downto 8) <= std_logic_vector(kp_uo(9 downto 2)); rg_wd(7 downto 0) <= std_logic_vector(kp_vo(9 downto 2));
             rg_wa <= rg_wa + 1;
             rg_ra <= rg_wa - 4;
             rg_qf <= rg_q;                                           -- = the input of 8 clocks ago
-            s_ly(0) <= s_y14;
+            s_ly(0) <= kp_yo;
             for i in 1 to 5 loop s_ly(i) <= s_ly(i - 1); end loop;
             if s_bah = "00000000" then
                 s_bau <= C_KC & "000"; s_bav <= C_KC & "000";
             else
-                s_bau <= s_bau + s_u14 - shift_left(resize(unsigned(rg_qf(15 downto 8)), 10), 2);
-                s_bav <= s_bav + s_v14 - shift_left(resize(unsigned(rg_qf(7 downto 0)), 10), 2);
+                s_bau <= s_bau + kp_uo - shift_left(resize(unsigned(rg_qf(15 downto 8)), 10), 2);
+                s_bav <= s_bav + kp_vo - shift_left(resize(unsigned(rg_qf(7 downto 0)), 10), 2);
             end if;
             s_baud <= s_bau; s_bavd <= s_bav;
-            if s_gav_sr(13) = '1' then
+            if s_gav_sr(17) = '1' then
                 v_sc := resize(s_bau, 14) + s_baud; s_u16 <= v_sc(13 downto 4);
                 v_sc := resize(s_bav, 14) + s_bavd; s_v16 <= v_sc(13 downto 4);
                 v_sy := resize(s_ly(3), 12) + resize(s_ly(4), 12) + resize(s_ly(4), 12) + resize(s_ly(5), 12);
@@ -1109,13 +1192,13 @@ begin
             else
                 s_y16 <= C_KY; s_u16 <= C_KC; s_v16 <= C_KC;
             end if;
-            -- 17: luma 13/16
+            -- 21: luma 13/16
             if s_y16 > 64 then v_dl := s_y16 - 64; else v_dl := (others => '0'); end if;
             s_y17 <= s_y16 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u17 <= s_u16; s_v17 <= s_v16;
-            -- 18: copy (even latency)
+            -- 22: copy (even latency)
             s_y18 <= s_y17; s_u18 <= s_u17; s_v18 <= s_v17;
-            -- 19: blanking gate
+            -- 23: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y19 <= s_y18; s_u19 <= s_u18; s_v19 <= s_v18;
             else
@@ -1133,7 +1216,7 @@ begin
     s_io_align_in.avid    <= s_gav_sr(C_LAT - 1);
 
     -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (18 -> 20).
+    -- latency changes (22 -> 24).
     p_io_align_pad : process(clk)
     begin
         if rising_edge(clk) then

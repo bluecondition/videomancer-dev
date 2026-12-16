@@ -1,5 +1,71 @@
 # Pupil — almond eyes of cream moire rings round a blue-violet pupil, snapping open on every beat
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** No per-program review: the bulk-run rules decided
+each call. Pupil was one of the four Heirloom programs with no motion control, and Ron's call (12-13) was "add motion
+to the other 4", so K4 became a new Speed control rather than a relabel.
+| Was (v0.2.2) | Now (v0.3.0) |
+|---|---|
+| (no motion: only the moire crawl and Slip's re-rolls moved) | **K4 Speed** (new), bipolar -100..100, default 640: the whole eye column drifts up (right of centre) / stands still (centre, +-8 deadband) / sinks (left). Square law, `d^2 / 64` Q8 virtual lines per field, `d` = knob - 512 outside the deadband, less 8: 640 = 0.88 lines per field (about 53 lines/s at 60 Hz, a new eye every ~6 s at the default Eyes), full = 15.4 lines per field (nearly a screen height a second). Through the shared glide, so it eases |
+| K4 Bricks (moire depth, default 0) | **S10 Bricks Off / Heavy**: Off = the old knob at 0 (clean rings, the default); Heavy = the old knob at 820 (x2.8: heavy brick bands breaking every ring and the core edge, the value the Slip Bricks preset used). Instant flip |
+| K5 Tilt (default 340) | **frozen at 340** (-164: the top eyes open wider, 173 px of extra opening at the top, -173 at the bottom) |
+| S10 Colours Green / Magenta | **K5 Palette**, 10 steps: **Photo (= Green, default)** / Magenta / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Bend | **K6 Camera** (label only; default already 1023) |
+| S7 Slip, S9 Twin | **S7 Twin, S9 Slip** (swapped); S8 Core unchanged |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1-K3, S8 and P12 are unchanged.
+
+- **The motion.** A per-field phase accumulator (`c_dph`, 20 bits, in units of one eye period) adds
+  `speed x fvl / 256` per field (two new products on the field multiplier: speed^2 in slot 7, which the frozen tilt
+  freed, and speed x the eye phase per virtual line in a new slot 8), and the eye phase at line 0 carries it
+  (`c_ph0 += c_dph` at zc 411). So the eyes, their rings, the core window and the crescents all travel together, in
+  virtual lines (the same fraction of the picture at SD, 720p and 1080p). The wrap is exactly one eye period, so it
+  never jumps, and changing K1 Eyes still zooms about the middle row. The brick moire, the dropout streaks and the
+  Slip bands stay where they were on the screen, so the eyes pass through them.
+- **Why Tilt froze.** Only one switch slot was freed (S10, by the palette), and Bricks (default 0, a natural Off / On)
+  took it. Tilt is now part of the motion: with the top eyes open wider, a rising eye opens as it climbs and a sinking
+  one narrows as it falls. Its glide channel and its two products went with the knob (`C_TL0` is a constant).
+- **Why Heavy for Bricks.** Ron dialled the default to 0 from the clip's 512, so the clip's own x1 is the look he
+  turned away from; Heavy is a clearly different look and keeps the Slip Bricks preset exact (as kachina's Fire did).
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side U >= 512), stages
+  16-19 between the compose stage and the first output box, black off the generated avid; the box's snap-back
+  history (`s_bah`) now comes from `s_gav_sr(16)`, box B's from `s_gav_sr(18)`. The snippet is pasted unchanged into
+  `pupil.py` with `post13 = True` (the 13/16 luma comes after the boxes). Magenta is the old complementary-chroma
+  compose (`s_pal`).
+- **K5 decode** as in yolk: `s_k5p` = K5 x 10, step = bits 13..10, hysteresis of an eighth of a step, both ends
+  excepted; the step flags follow the step every clock, so they change in the same field the step latches. The
+  default is index 0 (Photo), so no start-up window is needed.
+- **Router1 duplicate-input shapes** (dupin: 5 before, 0 after), rewritten bit-exactly and checked exhaustively:
+  - pixel stage 13, `3 (L - R)` for Y, U and V (`x + 2x` on a sign-extended difference): now
+    `3 (d + 1024) - 3072` from the offset difference (sign bit flipped), one sum shared by the hi and lo arms;
+  - the K1 / K3 exponents (zc 30 / 33, `v + v/2` on a signed `k - 512`): now `k + k/2 - 768` in unsigned.
+  They are the likely cause of v0.2.2's seed-1 router stalls on three configs.
+- **Presets:**
+  - Twin Gaze: S9 Twin -> **S7**. Slip Bricks: S7 Slip -> **S9**, K4 820 -> **S10 Heavy** (exact).
+  - Magenta Slits: S10 Magenta -> **K5 154** (exact).
+  - None set K5 Tilt, so none lost a tilt. All eight now drift gently (K4 default) and the ones without S11 load on
+    Osc; there's no Photo / Photo-Osc pair (Still = the defaults, Osc Crystal = Osc at K6 500), so none was given
+    S11 = Video. Nothing to re-dial.
+- **Latency 20 -> 24** in every mode (`C_LAT` 24, `processing_delay_clks = 24`). The sync / avid taps and the final
+  gate (`C_LAT` - 2 / - 1) move with it.
+- **Cost** (standalone synthesis vs v0.2.2): LUT 3,421 -> 3,532 (+111), DFF 2,649 -> 2,815 (+166), CARRY
+  1,261 -> 1,327 (+66), RAM 13 -> 15. `emulate_transparency` stays at 1: the camera line buffer's deliberate
+  read-before-write, as before (`C_KPAL` is a ROM).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh pupil`): every config passed on seed 1, first
+  attempt (43-52 s each, no fallback).
+  - HD: Analog 91.84, HDMI 95.71, Dual 88.53, Standalone 95.30 MHz.
+  - SD: Analog 100.85, HDMI 100.07, Dual 104.77, Standalone 95.43 MHz. SD runs on the 13.5 MHz clock.
+  - 6,309-6,538 / 7,680 LC (82-85 %). EBR: 15 on HD Analog, 19 on SD Dual.
+  - iceunpack OK x8, and a fresh converter run is identical to the packed `program_config.bin`.
+  - Output: `out/rev_b/ron/heirloom/pupil.vmprog`. v0.2.2 is archived as
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/pupil_v0.2.2.vmprog`.
+- **HD HDMI line-risk reading** (router1 seed 1, same placement as shipped, 95.71 MHz; record only): `HDMI hs-clk
+  -1.78 data -4.30..-2.65 | analog hs-clk +0.24 data -1.28..+0.99`. v0.2.2's hand-installed HD HDMI (router2 s35)
+  is gone: this is a plain seed-1 build.
+- **On hardware, check:** the eyes rise slowly at power-up; K4 to centre stops them, left of centre sinks them; the
+  rings and blue core travel with each eye without tearing, and nothing jumps when an eye leaves the top.
+
 **v0.1.0 built 2026-11-10, not flashed.** Heirloom (video phase), from the clip `WIN_20230408_23_11_38` at 3.5 s
 (`photos/vid/WIN_20230408_23_11_38_t3p5.png`, frame 105 of 177; the same patch at 0.5 s and 4.0 s). A column of three
 almond "eyes" on flat green. Each eye is cream / pale-green / teal ring arcs on its left half, cut into brick-like

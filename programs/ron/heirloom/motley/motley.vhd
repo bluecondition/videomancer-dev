@@ -1,7 +1,14 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Motley v0.2.0 -- Heirloom photo set 2, pilot 2, built from the photo WIN_20220510_23_20_26_Pro.
+-- Motley v0.3.0 -- Heirloom photo set 2, pilot 2, built from the photo WIN_20220510_23_20_26_Pro.
+-- v0.3.0 (2026-12-15, uniform Heirloom controls): K4 Motion (was K5), K5 Palette (10 steps: Photo, Harvest = the
+--   old S10, then eight shared palettes through C_KPAL), S10 Weave Photo / Bricks (was the K4 knob: Photo = the old
+--   512, Bricks = 1023, through the same glide and LFO), S11 Source defaults to Osc (TOML), the Osc drift counter
+--   11 bits (no lurch every 256 fields).  The camera now comes through: besides the smoothed bends, every pixel's
+--   luma (a 4-px box, against the field mean) moves the row phase there, up to about a half-row, so the rows and
+--   their gradients are redrawn displaced by the picture (a scan-line relief of the subject in the funnel's own
+--   rows, the subject readable at K6 100 %).  Latency 32 -> 36.
 --
 -- The photo: a harlequin funnel.  V-shaped channels (0.42 px per line) converge on a centre line at
 -- x 973 and are cut by horizontal rows (tall magenta-family rows, shorter green-family rows).  In each
@@ -20,22 +27,26 @@
 --   K1  Channels  channel pitch x1/4 .. x4 (exponential; 512 = the photo)
 --   K2  Rows      row density x1/4 .. x4 (512 = the photo)
 --   K3  Split     green share of each row 0 .. 100 % (395 = the photo's 38.6 %)
---   K4  Weave     bipolar: the magenta rows' channels slide one way, the green rows' the other (+-8 deadband)
---   K5  Motion    depth of an 8-LFO bank (hue, roll, flow, split, slope, zone, weave, bow); 0 = still
---   K6  Camera    how far the picture (or the Osc) bends the channels and rows and swells the magenta rows
---                 (geometry only: no camera value reaches a colour, a shade or a ramp index)
+--   K4  Motion    depth of an 8-LFO bank (hue, roll, flow, split, slope, zone, weave, bow); 0 = still
+--   K5  Palette   Photo / Harvest (magenta family -> orange / blue, green family -> yellow / violet) / Vega /
+--                 Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (C_KPAL: the finished picture recoloured
+--                 by tone band and warm / cool)
+--   K6  Camera    how far the picture (or the Osc) displaces the rows pixel by pixel (a relief of the subject),
+--                 bends the channels and rows and swells the magenta rows (geometry only: no camera value
+--                 reaches a colour, a shade or a ramp index; it moves where the drawing is sampled)
 --   S7  Fold      V (the photo) / Diamond (the channels fold again at the centre row)
 --   S8  Shade     Triangle (the photo: dark edges, bright middles) / Ramp (one-way sawtooth rows)
 --   S9  Zones     Two (the photo) / One (the inner pair everywhere)
---   S10 Palette   Photo / Harvest (magenta family -> orange / blue, green family -> yellow / violet)
---   S11 Source    Video / Osc
+--   S10 Weave     Photo (no weave, the old K4 at 512) / Bricks (the old K4 at 1023: the magenta rows' channels
+--                 slide one way, the green rows' the other, half a channel apart)
+--   S11 Source    Video / Osc (default Osc)
 --   P12 FUNNEL    channel slope: -0.42 (0 %), columns (25 %), the photo (50 %), 1.3 (100 %); pivot row 540
 --
 -- Engine: vblank-zone sequencer (shared glide, an 8-LFO bank and every per-field constant on one serial
 -- multiplier), a per-line engine kicked at each line start (computes the NEXT line's vertical term and
 -- row phase), a camera cell engine (8-px cells, two block-RAM cell stores, one cell update every 8
--- clocks), a 25-stage pixel path, output conditioning (luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1]/16,
--- luma 13/16) and the blanking gate.  Virtual 1080-line coordinates (SD shows the centre 1440 virtual
+-- clocks), a 25-stage pixel path, the K5 palette stage (4 clocks), output conditioning (luma [1 2 1],
+-- chroma [1 2 2 2 2 2 2 2 1]/16, luma 13/16) and the blanking gate.  Virtual 1080-line coordinates (SD shows the centre 1440 virtual
 -- px).  Generated avid.  Colours in the hardware convention (u = Cr, v = Cb).
 
 library ieee;
@@ -51,13 +62,13 @@ use work.all;
 
 architecture motley of program_top is
     -- IO-align pad: 1 register stage after the program's own output so the
-    -- data_in -> data_out latency (31 + 1 = 32 clocks) is a multiple of 4,
+    -- data_in -> data_out latency (35 + 1 = 36 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 32;
+    constant C_PROCESSING_DELAY_CLKS : natural := 36;
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 0) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
-    constant C_LAT : integer := 31;   -- = processing_delay_clks (final output register = stage 32)
+    constant C_LAT : integer := 35;   -- the program's own latency (v0.3.0: + 4 for the K5 palette stage; final output register = stage 36)
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -155,6 +166,18 @@ architecture motley of program_top is
     signal s_T     : unsigned(11 downto 0) := to_unsigned(1278, 12);
     signal s_pc    : unsigned(20 downto 0) := to_unsigned(786432, 21);
     signal s_m9    : unsigned(7 downto 0) := (others => '0');
+    -- the per-pixel row bend (v0.3.0): level = the field mean x 1.04 (c_mb x 7/8); a 4-px box of the sample,
+    -- d4 = 4 level - box (Q2, + where dark) clipped +-255; the row phase moves by d4 x K6/16 x 64 (Q20, up to
+    -- +-0.98 of a half-row, the same fraction of a row at any K2); s_pcx = the smoothed row push + this
+    signal c_lvl   : unsigned(8 downto 0) := (others => '0');
+    signal s_lq    : unsigned(7 downto 0) := (others => '0');
+    signal s_ls2, s_l2a, s_l2b : unsigned(8 downto 0) := (others => '0');
+    signal s_ls4   : unsigned(9 downto 0) := (others => '0');
+    signal s_rd    : signed(11 downto 0) := (others => '0');
+    signal s_rc    : signed(8 downto 0) := (others => '0');
+    signal s_rpl, s_rph : signed(12 downto 0) := (others => '0');
+    signal s_rp    : signed(15 downto 0) := (others => '0');
+    signal s_pcx   : signed(22 downto 0) := to_signed(786432, 23);
 
     -- ROMs (registered address and data; one read port each)
     signal r_kn_a : unsigned(9 downto 0) := (others => '0');
@@ -169,7 +192,7 @@ architecture motley of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits (v0.3.0): 2048 x 128 / x 96 = whole periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -203,6 +226,16 @@ architecture motley of program_top is
     signal z_gc  : unsigned(2 downto 0) := (others => '0');
     signal z_grun : std_logic := '0';
     signal s_fold, s_ramp, s_one, s_harv, s_src : std_logic := '0';
+    signal s_weave : std_logic := '0';                          -- S10 Weave: Photo (512) / Bricks (1023) into the weave glide
+    -- K5 Palette (10 steps, v0.3.0): 0 Photo, 1 Harvest (s_harv), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- LFO bank: a field counter; one 72-clock window per LFO (three products on the shared multiplier:
     -- phase = count * increment, the parabolic half sine, its depth)
@@ -405,13 +438,13 @@ begin
         end if;
     end process p_lb;
 
-    -- chroma box-filter delay: written every clock with the stage-25 U / V at rc + 6, read at rc, RAM
+    -- chroma box-filter delay: written every clock with the K5 palette stage's U / V at rc + 6, read at rc, RAM
     -- register, fabric register = the value of 8 clocks before (never the write address); syncs likewise
     p_cring : process(clk)
     begin
         if rising_edge(clk) then
-            cru(to_integer(rc + 6)) <= "000000" & std_logic_vector(s_u27);
-            crv(to_integer(rc + 6)) <= "000000" & std_logic_vector(s_v27);
+            cru(to_integer(rc + 6)) <= "000000" & std_logic_vector(kp_uo);
+            crv(to_integer(rc + 6)) <= "000000" & std_logic_vector(kp_vo);
             r_cru <= cru(to_integer(rc));
             r_crv <= crv(to_integer(rc));
             s_csu8 <= unsigned(r_cru(9 downto 0));
@@ -438,10 +471,13 @@ begin
         variable v_t   : unsigned(16 downto 0);
         variable v_ts  : signed(21 downto 0);
         variable v_sd  : signed(15 downto 0);
+        variable v_su  : unsigned(14 downto 0);
+        variable v_so  : unsigned(8 downto 0);
         variable v_bf  : signed(11 downto 0);
         variable v_cs  : signed(13 downto 0);
         variable v_hi  : unsigned(16 downto 0);
         variable v_w   : unsigned(11 downto 0);
+        variable v_stp : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -472,13 +508,27 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_fold <= registers_in(6)(0);
-                s_ramp <= registers_in(6)(1);
-                s_one  <= registers_in(6)(2);
-                s_harv <= registers_in(6)(3);
-                s_src  <= registers_in(6)(4);
+                s_fold  <= registers_in(6)(0);
+                s_ramp  <= registers_in(6)(1);
+                s_one   <= registers_in(6)(2);
+                s_weave <= registers_in(6)(3);
+                s_src   <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The step flags follow the new step in the same field.
+                v_stp := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_stp := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_stp;
+                if v_stp = 1 then s_harv <= '1'; else s_harv <= '0'; end if;
+                if v_stp >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 12); s_oxs <= to_unsigned(204, 9);
@@ -520,8 +570,10 @@ begin
                             when 0      => s_gm <= s_g1; v_w := resize(unsigned(registers_in(0)), 12);
                             when 1      => s_gm <= s_g2; v_w := resize(unsigned(registers_in(1)), 12);
                             when 2      => s_gm <= s_g3; v_w := resize(unsigned(registers_in(2)), 12);
-                            when 3      => s_gm <= s_g4; v_w := resize(unsigned(registers_in(3)), 12);
-                            when 4      => s_gm <= s_g5; v_w := resize(unsigned(registers_in(4)), 12);
+                            when 3      =>                                  -- S10 Weave: Photo 512 / Bricks 1023
+                                s_gm <= s_g4;
+                                if s_weave = '1' then v_w := to_unsigned(1023, 12); else v_w := to_unsigned(512, 12); end if;
+                            when 4      => s_gm <= s_g5; v_w := resize(unsigned(registers_in(3)), 12);   -- K4 Motion
                             when 5      => s_gm <= s_g6; v_w := resize(unsigned(registers_in(5)), 12);
                             when others => s_gm <= s_gp; v_w := resize(unsigned(registers_in(7)), 12);
                         end case;
@@ -586,7 +638,12 @@ begin
                             when 1 => o_roll  <= v_sd;
                             when 2 => o_flow  <= resize(shift_right(v_sd, 1), 15);
                             when 3 => o_split <= resize(shift_right(v_sd, 6), 10);
-                            when 4 => o_slope <= resize(shift_right(v_sd, 8) + shift_right(v_sd, 9), 9);
+                            when 4 =>
+                                -- (v >> 8) + (v >> 9) on the offset form v + 16384 (|v| < 16384), less 96: no
+                                -- sign net on both inputs of an adder bit (router1 self-add trap); bit-exact
+                                v_su := (not v_sd(14)) & unsigned(v_sd(13 downto 0));
+                                v_so := resize(v_su(14 downto 8), 9) + resize(v_su(14 downto 9), 9);
+                                o_slope <= signed(v_so) - to_signed(96, 9);
                             when 5 => o_zone  <= resize(shift_right(v_sd, 6), 10);
                             when 6 => o_weave <= resize(shift_right(v_sd, 6), 10);
                             when others => o_bow <= resize(shift_right(v_sd, 4), 12);
@@ -731,6 +788,9 @@ begin
                         -- the camera's field mean (a8 per cell) x 19/16, saturated: the silhouette level
                         if f_acc(27 downto 25) /= "000" then c_mb <= (others => '1');
                         else c_mb <= f_acc(24 downto 16); end if;
+                    when 828 =>
+                        -- the per-pixel row bend's level: c_mb x 7/8 = the field mean x 1.04
+                        c_lvl <= c_mb - shift_right(c_mb, 3);
                     when 850 =>
                         if z_wz = '1' then
                             c_fp <= resize(o_flow, 16); c_fn <= resize(o_flow, 16);
@@ -863,6 +923,31 @@ begin
             end if;
             s_lav <= data_in.avid;
             s_lc  <= s_wcol(2 downto 0);
+
+            -- the per-pixel row bend (v0.3.0), R1 .. R7 from the sample: s_lin holds pixel x after edge t0 + x and
+            -- stage 7 reads s_pcx after edge t0 + 8 + x (t0 + 9 + x on the other avid parity), which then holds the
+            -- term of pixels x - 2 .. x + 1 (x - 1 .. x + 2): the box is centred half a pixel off.  A black input
+            -- gives level 0, box 0: no bend (the photo).
+            -- R1: pairs
+            s_lq  <= s_lin;
+            s_ls2 <= resize(s_lin, 9) + resize(s_lq, 9);
+            -- R2: four
+            s_l2a <= s_ls2; s_l2b <= s_l2a;
+            s_ls4 <= resize(s_ls2, 10) + resize(s_l2b, 10);
+            -- R3: d4 = 4 level - box (Q2; + where the picture is darker than the level)
+            s_rd <= signed(shift_left(resize(c_lvl, 12), 2)) - signed(resize(s_ls4, 12));
+            -- R4: clipped +-255
+            if s_rd > 255 then s_rc <= to_signed(255, 9);
+            elsif s_rd < -255 then s_rc <= to_signed(-255, 9);
+            else s_rc <= s_rd(8 downto 0); end if;
+            -- R5: d4 x K6/16 partials (signed x 3-bit slices of K6/16)
+            s_rpl <= s_rc * signed('0' & c_kc(4 downto 2));
+            s_rph <= s_rc * signed('0' & c_kc(7 downto 5));
+            -- R6: p = d4 K6/16 (|p| <= 16065)
+            s_rp <= resize(s_rpl, 16) + shift_left(resize(s_rph, 16), 3);
+            -- R7: + 64 p (Q20 row phase, |64 p| <= 1028160; dark pushes the rows the same way as the smoothed
+            -- bend) on the smoothed row push (its offset form, 786432 + 24 hbo)
+            s_pcx <= signed(resize(s_pc, 23)) + shift_left(resize(s_rp, 23), 6);
             if data_in.avid = '1' then
                 s_wcol  <= s_wcol + 1;
                 s_la_ra <= s_wcol(10 downto 3) + 1;
@@ -1111,7 +1196,7 @@ begin
             p6_bow <= resize(p5_bl, 18) + shift_left(resize(p5_bh, 18), 4);
             -- 7: camera bends (offset forms: the line constants carry -1280 and -786432); threshold with the bow
             p7_u   <= p6_u + signed(resize(s_T, 18));
-            p7_psi <= l_psi + signed(resize(s_pc, 26));
+            p7_psi <= l_psi + resize(s_pcx, 26);
             p7_m9  <= s_m9;
             if c_bn = '1' then
                 p7_te <= c_T20 - signed(shift_left(resize(p6_bow, 22), 1));
@@ -1289,9 +1374,51 @@ begin
             else
                 s_y27 <= to_unsigned(64, 10); s_u27 <= to_unsigned(512, 10); s_v27 <= to_unsigned(512, 10);
             end if;
-            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(22);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.3.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and
+    -- Harvest pass it through.  Four clocks in every mode (stages 26..29);
+    -- black off the generated avid, so the chroma box still snaps back in
+    -- every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 26: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y27 > 64 then v_d := s_y27 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u27(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u27(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y27; kp_u1 <= s_u27; kp_v1 <= s_v27;
+            -- 27: table read (p_kprom); 28: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 29: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(26) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(26);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: chroma [1 2 2 2 2 2 2 2 1]/16 (two adjacent 8-sums),
@@ -1304,22 +1431,22 @@ begin
     begin
         if rising_edge(clk) then
             -- the running 8-sums snap back to neutral once 8 blank samples are in, so a glitched sample
-            -- can't offset the chroma for good; s_csu8 / s_csv8 = s_u27 / s_v27 of 8 clocks before
+            -- can't offset the chroma for good; s_csu8 / s_csv8 = kp_uo / kp_vo of 8 clocks before
             if s_bxh = "00000000" then
                 s_boxu <= to_unsigned(4096, 14); s_boxv <= to_unsigned(4096, 14);
             else
-                s_boxu <= s_boxu + s_u27 - s_csu8;
-                s_boxv <= s_boxv + s_v27 - s_csv8;
+                s_boxu <= s_boxu + kp_uo - s_csu8;
+                s_boxv <= s_boxv + kp_vo - s_csv8;
             end if;
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
             v_sc := resize(s_boxu, 15) + s_boxud; s_u33 <= v_sc(13 downto 4);
             v_sc := resize(s_boxv, 15) + s_boxvd; s_v33 <= v_sc(13 downto 4);
-            s_y28 <= s_y27; s_y29 <= s_y28; s_y30 <= s_y29; s_y31 <= s_y30; s_y32 <= s_y31; s_y33x <= s_y32;
+            s_y28 <= kp_yo; s_y29 <= s_y28; s_y30 <= s_y29; s_y31 <= s_y30; s_y32 <= s_y31; s_y33x <= s_y32;
             v_sy := resize(s_y31, 12) + shift_left(resize(s_y32, 12), 1) + resize(s_y33x, 12);
             s_yf33 <= v_sy(11 downto 2);
-            -- 32: luma toward black (x 13/16); blanking gate
+            -- 36: luma toward black (x 13/16); blanking gate
             if s_yf33 > 64 then v_dl := s_yf33 - 64; else v_dl := (others => '0'); end if;
-            if s_gav_sr(29) = '1' then
+            if s_gav_sr(33) = '1' then
                 s_y34 <= s_yf33 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 s_u34 <= s_u33; s_v34 <= s_v33;
             else
@@ -1337,7 +1464,7 @@ begin
     s_io_align_in.avid    <= s_gav_sr(C_LAT - 1);
 
     -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (31 -> 32).
+    -- latency changes (35 -> 36).
     p_io_align_pad : process(clk)
     begin
         if rising_edge(clk) then

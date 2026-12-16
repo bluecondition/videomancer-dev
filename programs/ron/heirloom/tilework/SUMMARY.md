@@ -1,5 +1,52 @@
 # Tilework — a skewed grid of colour blocks: a staircase of rows, an inverted centre column, rainbow seams
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.2.1) | Now (v0.3.0) |
+|---|---|
+| K1 Rows, K2 Columns (HW defaults 751 / 705) | **K1 Rows sets both** (the `pairs.txt` REAL pair, yolk pattern): the columns read K1's glide with the old Columns law (x650 / 256 top, x104 / 256 bottom), the rows keep the Rows law. Label kept, as yolk / tatter / batwing kept theirs |
+| K5 Skew (default 790) | **K2 Skew** (same law, glide and default). The pair freed K2, so Skew stays a knob (the draft had demoted it to an S10 switch) |
+| K4 Sweep | **unchanged** (name and behaviour): Ron's v0.2.0 note made it a hand-played zoom, so it is not Speed |
+| S10 Colours Wheel / Turned (default Wheel) | **K5 Palette**, 10 steps: **Photo (= Wheel, default)** / Turned / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Bend | **K6 Camera** (label only; default already 1023; its one job is the camera / Osc gain) |
+| (S10 freed) | **S10 Columns Even / Wide (default Wide)**: Wide lowers the columns' exponent by 117 / 256 octave (columns x1.37 wider), the ratio of Ron's HW-dialled K1 751 / K2 705 (exponents 462 / 469; K1 751 through the Columns law gives 586). At K1 751 Wide gives 469 exactly, so **the default picture is unchanged**; Even is the still's ratio (K1 512 = the photo's rows and columns) |
+| S11 Source default Video | **S11 default Osc** (TOML; only Turned Wave sets S11, already Osc) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K3, S7, S8, S9 and P12 are unchanged. Exponents over K1 (0 / 512 / 1023, octaves before the zoom terms): rows
+-1.97 / 0 / +3.93; columns Even -0.80 / 0 / +4.99, Wide -1.25 / -0.46 / +4.53 (the H zoom keeps its -1.5 .. +5
+octave clamp, so with P12 high the top of K1 saturates, as K2 did). The Wide offset is applied to the 0.55 zoom
+term at its own sequencer clock (zc 131, after the product lands at 130), so nothing moved in the sequencer. The
+glide lost its Skew-at-K5 channel (six channels: K1, K2 Skew, K3, K4, K6, P12); K5 is read raw.
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block, luma band + warm side), stages 16-19 between
+  the compose and output box A; black off the generated avid (Y 64, U / V 512, the boxes' snap-back value), so the
+  running sums still resync every blanking; the snap-back history `s_bah` moved to stage 19. Same 512 x 16 `C_KPAL`
+  (snippet pasted unchanged into `tilework.py`, `post13 = True`; table identical to yolk's). Turned is the old
+  switch's job (`s_col`: the hue wheel turned 3 steps).
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The flags (`s_col`, `s_kpon`) follow the step every clock, so they change in the field it latches. The default is
+  index 0 (Photo), so no label-index start-up decode is needed.
+- **Presets** (K5 and S10 set explicitly on all eight): Turned Wave (old S10 Turned) -> **K5 154**; the rest K5 0.
+  Old K5 Skew -> K2: Fan 1023. Old K2 Columns dropped (Tartan 640, Chevrons 700, Fan 680); S10 = the ratio nearest
+  each preset's old column exponent, **Wide on all eight**: Still, Fine Mesh, Giant Tiles, Swept In, Turned Wave
+  exact (as the default); Chevrons (old 457) 469 (Even 586), columns 3 % narrower; Tartan (K1 700, old 304) 340
+  (Even 457), columns 10 % narrower; Fan (old 406) 469 (Even 586), columns 19 % narrower.
+- **Latency 20 -> 24** in every mode (`processing_delay_clks = 24`, `C_LAT` 24: the sync / avid FF chains; box A's
+  snap-back history and the palette gate `s_gav_sr(16)`, box B's gate and history `s_gav_sr(18)`, final gate
+  `C_LAT` - 2). The output signals keep their names (`s_y17` is now stage 21, `s_y21` stage 25).
+- **Cost** (standalone synthesis vs v0.2.1): LUT 3,754 -> 3,792 (+38), DFF 2,626 -> 2,790 (+164), CARRY
+  1,369 -> 1,380 (+11), RAM 7 -> 9; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+  dupin: 0 duplicate-input LUTs, 0 `CARRY I0==I1`.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh tilework`, every config on its first attempt with
+  seed 1, 47-57 s each): HD Analog 96.45 / HD HDMI 95.17 / HD Dual 93.07 / HD Standalone 93.43 MHz; SD Analog 89.57 /
+  SD HDMI 87.53 / SD Dual 97.30 / SD Standalone 93.12 MHz; 6,657-6,898 / 7,680 LC (87-90 %); 9 EBR on HD Analog
+  (13 on SD Dual). iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+- **HD HDMI line-risk reading** (seed 1, same placement as shipped; a record only): `router1 hd_hdmi s1 Fmax 95.17 MHz
+  | HDMI hs-clk +0.16 data -3.01..-1.26 | analog hs-clk +1.53 data +0.10..+2.32`.
+- Output: `out/rev_b/ron/heirloom/tilework.vmprog`; v0.2.1 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/tilework_v0.2.1.vmprog`.
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20230318_12_24_18` at 4.0 s
 (`photos/vid/WIN_20230318_12_24_18_t4p0.png`). A grid of flat, saturated colour blocks: seven rows climb a staircase
 (blue, orange, pink, lime, yellow, cyan) into a long green band, and a centre column carries every row inverted

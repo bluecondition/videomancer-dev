@@ -1,28 +1,32 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# TRELLIS -- a three-oscillator colour synth (no input video).
+# TRELLIS -- a three-oscillator colour synth.
 #
 # Three 2-D wave fields are drawn straight into the red, green and blue guns
 # and summed, the way a patched analog video synth would do it: FM-bent
 # horizontal bands (red), tapered vertical columns (green) and a lens lattice
 # whose eye-shaped holes are filled with a fine vertical grating (blue).
 # Every overlap makes a new colour.  Warp (P12) bends, pinches and tapers all
-# three at once; Width sets the shape threshold; Speed is bipolar (centre =
-# still).  Knobs glide; nothing snaps.
+# three at once; Speed is bipolar (centre = still).  Knobs glide; nothing snaps.
+# v0.2.0 (2026-12-15): uniform Heirloom controls.  Camera (K6) is a second FM
+# input: the camera's brightness (or the Osc lattice, S11) bends the bands and
+# the lattice rows and swells the columns.  K4 Speed, K5 Palette (Photo,
+# Negative, eight shared steps), S8 Width Fine / Bold; the hue is frozen at 0
+# and the diagonal grating rides on S7 Mirror.  Latency 24.
 
 [program]
-processing_delay_clks = 0
+processing_delay_clks = 24
 program_id = "com.czartroniks.trellis"
-program_version = "0.1.0"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Trellis"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Demo", "Pattern", "Illusion"]
-program_type = "synthesis"
+program_type = "processing"
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
-description = "Three-oscillator RGB synth: FM-bent bands, tapered columns, a lens lattice with grating-filled holes. Warp folds it all."
+description = "Three-oscillator RGB synth: FM-bent bands, tapered columns, a lens lattice. Warp folds it; the camera bends it."
 
 # --- Rotary Potentiometers (Knobs 1-6) ---
 
@@ -64,17 +68,6 @@ parameter_id = "rotary_potentiometer_4"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 100
-display_min_value = 0
-display_max_value = 100
-name_label = "Width"
-suffix_label = "%"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
 initial_value = 640
 display_min_value = -100
 display_max_value = 100
@@ -82,15 +75,21 @@ name_label = "Speed"
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Negative", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 0
+initial_value = 1023
 display_min_value = 0
-display_max_value = 360
-name_label = "Hue"
-suffix_label = "deg"
+display_max_value = 100
+name_label = "Camera"
+suffix_label = "%"
 
 # --- Toggle Switches (7-11) ---
 
@@ -102,9 +101,9 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Negative"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Width"
+value_labels = ["Fine", "Bold"]
+initial_value_label = "Fine"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -120,9 +119,9 @@ initial_value_label = "Soft"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
-name_label = "Stripes"
-value_labels = ["Vertical", "Diagonal"]
-initial_value_label = "Vertical"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Osc"
 
 # --- Linear Potentiometer (Slider) ---
 
@@ -138,20 +137,23 @@ name_label = "Warp"
 suffix_label = "%"
 
 # --- Presets (placeholders until captured from the hardware) ---
+# v0.2.0 remap: K4 = the old K5 Speed; K5 = 0 (Photo) or 154 (Negative, was S8 On); K6 keeps its value (it was
+# Hue, now frozen at 0: 0 = no camera, so Reference / Test Card / Line Screen keep their look); S8 Width = the
+# nearer of Fine (old K4 100) / Bold (512); S11 Source = Osc; the old S11 Diagonal is Mirror's job now (Deep Fold
+# had both on).
 
 [[preset]]
 name = "Reference"
 rotary_potentiometer_1 = 290
 rotary_potentiometer_2 = 146
 rotary_potentiometer_3 = 512
-rotary_potentiometer_4 = 100
-rotary_potentiometer_5 = 640
-rotary_potentiometer_6 = 0
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
-toggle_switch_11 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 400
 
 [[preset]]
@@ -159,14 +161,13 @@ name = "Test Card"
 rotary_potentiometer_1 = 440
 rotary_potentiometer_2 = 440
 rotary_potentiometer_3 = 300
-rotary_potentiometer_4 = 400
-rotary_potentiometer_5 = 512
-rotary_potentiometer_6 = 0
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 0
-toggle_switch_8 = 0
+toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 1
-toggle_switch_11 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 0
 
 [[preset]]
@@ -174,9 +175,8 @@ name = "Deep Fold"
 rotary_potentiometer_1 = 200
 rotary_potentiometer_2 = 146
 rotary_potentiometer_3 = 700
-rotary_potentiometer_4 = 300
-rotary_potentiometer_5 = 640
-rotary_potentiometer_6 = 700
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -189,12 +189,11 @@ name = "Line Screen"
 rotary_potentiometer_1 = 290
 rotary_potentiometer_2 = 146
 rotary_potentiometer_3 = 800
-rotary_potentiometer_4 = 500
-rotary_potentiometer_5 = 560
-rotary_potentiometer_6 = 0
+rotary_potentiometer_4 = 560
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 1
-toggle_switch_11 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 400
