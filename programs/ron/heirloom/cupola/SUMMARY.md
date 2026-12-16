@@ -1,5 +1,58 @@
 # Cupola — red pillars rolling up behind two breathing cupolas that cross in yellow X's
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.2.2) | Now (v0.3.0) |
+|---|---|
+| K1 Pillars, K3 Rows (the same law, x0.33 .. x3 both), HW defaults 778 / 853 | **K1 Pillars sets both** (the `pairs.txt` REAL pair, yolk pattern): the rows' glide (`s_g3`) reads K1 with the old Rows law, offset by S9. Label kept, as yolk / batwing kept theirs |
+| K5 Dome (default 860) | **K3 Dome** (same law, glide and default). The pair freed K3, so Dome stays a knob (the draft had demoted it to an S9 switch) |
+| K4 Roll | **K4 Speed** (label only; same law, default 644; no Ron note makes it hand-played) |
+| S8 Colours Sunset / Lagoon (default Sunset) | **K5 Palette**, 10 steps: **Photo (= Sunset, default)** / Lagoon / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| S9 Lattice Single / Double | **S7 Lattice** (the set's symmetry slot, as the draft placed it; unchanged) |
+| S7 Flip Off / On | **S8 Flip** (moved; unchanged) |
+| (S9 freed) | **S9 Shape Short / Tall (default Short)**: Short puts the rows' exponent 61 / 256 octave above the pillars', the ratio of Ron's HW-dialled K1 778 / K3 853 (exponents 216 / 277), so **the default picture is unchanged** (to the glide's own +-2-count settle). Tall = one octave lower: the rows' step halved, half the rows, pillars twice as tall. The still's equal ratio ("Even") is not offered: only x1.18 from Short, too close to read as a flip |
+| S11 Source default Video | **S11 default Osc** (TOML; Osc Bend already set it; no preset pins Video: "Photo" has no "Photo Osc" twin) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+S10 Polarity and P12 Cupola are unchanged. Rows over K1 0 / 512 / 778 / 1023, x the still (pillars x0.34 / 1.00 /
+1.84 / 3.24): Short x0.40 / 1.24 / 2.16 / 3.72, Tall x0.20 / 0.62 / 1.08 / 1.86. Short's top end is 61 / 256 octave
+past the old K3 maximum; the rows' sequencer widths hold it (SD: `z_dr0` max 4232 of 13 bits, `c_dr` 512,072 of 20).
+Short is +61 x 32 in the exponent's rounding constant (exact); Tall is a bit-select at zc 170 (`c_dr` = product / 2),
+so the rows keep their full step precision and still scale about the centre line. The roll runs in table entries
+per field, so tall rows roll faster in lines/s.
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block, luma band + warm side) at stages 21-24,
+  between the colour matrix (p20) and the output box; black off the generated avid (it is the box's filter input,
+  so the chroma running sums still snap back every blanking; `s_bah` moved to stage 24). Same 512 x 16 `C_KPAL`
+  (snippet pasted unchanged into `cupola.py`, `post13 = True`; table identical to batwing's). Lagoon is the old
+  switch's job (`s_rot`: RGB rotated before the matrix).
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The flags (`s_rot`, `s_kpon`) follow the step every clock, so they change in the field it latches. The default
+  is index 0 (Photo), so no label-index start-up decode is needed.
+- **Presets** (K5 and S9 set explicitly on all eight): Lagoon (old S8 Lagoon) -> **K5 154**; the rest K5 0. Old K5
+  Dome -> K3: Arches 700, Bowls 850. Old S9 Lattice -> S7: Hourglass. Old S7 Flip -> S8: Bowls. Old K3 Rows dropped;
+  S9 = the ratio nearest each preset's old rows exponent, which is **Short on all eight**: Photo, Arches, Hourglass,
+  Bowls, Osc Bend exact (default rows); Lagoon (old K3 700, e 153) Short 277 (Tall 21), rows 124 / 256 octave finer
+  than before; Fast Rows (old K3 900, e 315) Short 277, rows 38 / 256 octave coarser; Negative (K1 300 with the
+  default rows, e 277) Short -111 (Tall -367): its rows now follow its K1 and are 1.5 octaves taller than before.
+- **Latency unchanged, 28** (`processing_delay_clks` and `C_LAT` unchanged): the palette's four stages replaced the
+  old gate-in stage (`s_y21`) and three of the four pure pad stages after luma 13/16 (`s_y25`..`s_y27`). The box's
+  signals keep their names (`s_u23` is now stage 26, `s_y24` stage 27).
+- **router1 duplicate-input shapes**: dupin 0 before and after (nothing to rewrite).
+- **Cost** (standalone synthesis vs v0.2.2): LUT 4,029 -> 4,109 (+80), DFF 2,615 -> 2,658 (+43), CARRY
+  1,489 -> 1,519 (+30), RAM 22 -> 24; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh cupola`, every config on seed 1 at the first
+  attempt, 63-82 s each): HD Analog 87.09 / HD HDMI 87.09 / HD Dual 83.91 / HD Standalone 84.31 MHz; SD Analog
+  82.01 / SD HDMI 81.75 / SD Dual 81.75 / SD Standalone 80.46 MHz; 6,649-6,871 / 7,680 LC (87-89 %); 24 EBR on HD
+  Analog (28 on SD Dual). iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+- **HD HDMI line-risk reading** (seed 1, same placement as shipped; a record only): `router1 hd_hdmi s1 Fmax 87.09 MHz
+  | HDMI hs-clk -1.28 data -2.28..-0.29 | analog hs-clk +1.79 data -0.48..+1.57`.
+- v0.2.2's hand-installed HD placements (HD HDMI router2 s22, HD Analog router1 s12) are gone: every config is now
+  the builder's seed-1 route.
+- Output: `out/rev_b/ron/heirloom/cupola.vmprog`; v0.2.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/cupola_v0.2.2.vmprog`.
+
 **v0.1.1 built 2026-11-09, not flashed.** v0.1.1 lowers the camera's etch gain (1/16, was 1/4) and widens its
 luma box (8 px, was 4), so the default Etch bends both X's smoothly instead of fraying them line by line. The Osc
 keeps its v0.1.0 strength.

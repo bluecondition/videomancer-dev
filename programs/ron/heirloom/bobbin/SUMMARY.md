@@ -1,5 +1,45 @@
 # Bobbin — black turned bulbs on blue posts, almond eyes and dashed ladders
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the BRIEF's rules decide). The set's standard (K4 motion, K5 Palette, K6 Camera at 100 %, S11 default Osc), with the
+old Columns knob moved to the freed S10.
+| Was (v0.2.0) | Now (v0.3.0) |
+|---|---|
+| S10 Palette Cream / Night | **K5 Palette**, 10 steps: Photo (= the old Cream) / Night (= the old Night: black ground, cream and dark inks swapped) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Motion (LFO depth, default 358) | **K4 Motion** (moved, same law, glide and default). Name kept, not "Speed": it is the depth of the nine fixed-period LFOs (0 = still), not a rate, as on steeple / chicane / coronet / cabana, and the draft keeps it |
+| K4 Columns (bipolar knob, default 512) | **S10 Columns Photo / Narrow**: Photo = the old knob at 512 (1x, the default picture unchanged); Narrow = the old knob at 128 (spread 0.70x about the eye axis): the stripes gather round the eye (tile u ~233..686 px instead of 135..782) and cream margins open between them and the bulbs. The value goes through the knob's own glide (`s_g4`) and the column-spread LFO still rides on it (128 keeps the LFO unclipped even at Motion 100 %, which 0 would not). Narrow rather than Wide: at 1.4-1.6x the rail and the pinched bands slide under the posts and bulbs, which would hide most of K3 Pinch. Not a pair (pairs.txt has no bobbin line) and not a fold (no other control sweeps the spread), so the BRIEF's two-way switch |
+| K6 Camera, default 1023 | unchanged |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML; no preset set S11, and no preset pair relied on Video) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+**Presets.** Night Lathe: S10 Night -> **K5 154** (Night, step 1's centre). Barber Run: K5 Motion 640 -> **K4 640**.
+Diamond Pinch: K4 Columns 700 -> **S10 Photo** (nearer 512 than 128; written explicitly). Photo, Wide Eyes and
+Straight Posts set none of the moved controls. All six follow the new defaults otherwise (Palette Photo, Columns
+Photo, Source Osc).
+
+**The shared palette steps (2..9)** are the yolk v0.4.0 block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+pasted unchanged into `bobbin.py`, emitted with `post13` (luma 13/16 comes after it), read between the compose and
+the output conditioning (address, table, fabric copy, select). They recolour the finished Photo picture by tone band
+and warm / cool. The program's own 512 x 32 blend palette is indexed by (night, ink, overlay ink, alpha), so eight
+more palettes there would cost far more than 2 EBR; the shared steps use the standard block. K5 is decoded as in
+yolk (`s_k5p` = knob x 10, step = bits 13..10, eighth-step hysteresis, both ends excepted; default label index 0,
+so no load-time index rule), with the BRIEF's one improvement: the Night and shared-on flags are set from the NEW
+step in the same field it latches (no one-field flash of Gold when turning back to Night). Black off the generated
+avid; the chroma box's snap-back history now follows the palette stage's avid.
+**Latency 24 -> 28** in every mode (`C_LAT` 24 -> 28 for the syncs and the generated avid, output gate
+`s_gav_sr(22)` -> `(26)`, `processing_delay_clks` 28).
+Cost (standalone synthesis against HEAD): LUT 3570 -> 3626 (+56), DFF 2662 -> 2838 (+176), CARRY 1438 -> 1464
+(+26), EBR 16 -> 18. `emulate_transparency` 0; dupin 0 (HD HDMI netlist).
+Build (stock flow, router1, 8 configs): HD Analog 83.17 / HD HDMI 79.27 / HD Dual 80.04 / HD Standalone 83.76 MHz,
+SD Analog 85.93 / SD HDMI 83.03 / SD Dual 83.27 / SD Standalone 81.28 MHz; 6,730-7,002 LC (88-91 %), 18 EBR on
+HD Analog (22 on SD Dual). HD Standalone took 355 s: seed 1 was killed at 300 s and the stock fallback seed 2
+routed it (the core's own `sync_out_gen` self-add, CLAUDE.md); every other config on seed 1. iceunpack OK x8;
+`program_config.bin` identical to a fresh converter run. HD HDMI line-risk reading (record only, builder's seed 1):
+router1 s1 79.27 MHz | HDMI HSYNC-clk -0.10 ns, data -3.22..-1.83 ns (analog side HSYNC +1.42, data -0.22..+1.64).
+The v0.2.0 hand-installed HD placements (HD HDMI router1 seed 20, HD Analog seed 2) are gone with the stock rebuild.
+vmprog `out/rev_b/ron/heirloom/bobbin.vmprog` (608,596 bytes); v0.2.0 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/bobbin_v0.2.0.vmprog`.
+
 **v0.2.0 (Heirloom photo set 2, program 6; camera rework 2026-12-05): built, timing-closed, NOT flashed.** The
 camera now only bends the drawing; the picture itself is never shown (v0.1.0, 2026-12-04, toned every ink with it).
 Redraws

@@ -1,6 +1,8 @@
 # Shield - Heirloom #38, rebuilt 2026-10-27 (v0.5.0) from WIN_20230529_22_56_41.
 # v0.6.0 (2026-11-03, phase-2 diag): K1 exponential 0.51..8.1 shields (photo at 512), K6 also bends the stripes,
 # S7 Line -> Pairs (Same / Facing), S10 Stripes -> Rows (Level / Brick).
+# v0.7.0 (2026-12-15, uniform Heirloom controls): K5 Palette (10 steps: Photo, Azure = the old S8 Tincture, then
+# eight shared palettes), S8 Pillars Photo / Tall (the old K5 knob at 512 / 768), K6 named Camera, S11 default Osc.
 # Two shields of nested U bands cut by orange / red stripes into a plaid, dark-red and blue outline ramps,
 # a red M body, blue pillars and seam stripes.  See shield.vhd, shield.py and SUMMARY.md.
 
@@ -8,7 +10,7 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.shield"
 program_name = "Shield"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,17 +62,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Pillars"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Azure", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -86,9 +84,9 @@ initial_value_label = "Same"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Tincture"
-value_labels = ["Gules", "Azure"]
-initial_value_label = "Gules"
+name_label = "Pillars"
+value_labels = ["Photo", "Tall"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -106,7 +104,7 @@ initial_value_label = "Level"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,45 +118,57 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 0
 
 [[preset]]
 name = "Banners"
 rotary_potentiometer_2 = 300
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Cascade"
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Six Shields"
 rotary_potentiometer_1 = 940
-rotary_potentiometer_5 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 linear_potentiometer_12 = 520
 
 [[preset]]
 name = "Azure Crown"
-toggle_switch_8 = 1
-toggle_switch_9 = 1
 rotary_potentiometer_2 = 700
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 0
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Facing"
-toggle_switch_7 = 1
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 linear_potentiometer_12 = 480
 
 [[preset]]
 name = "Brickwork"
-toggle_switch_10 = 1
 rotary_potentiometer_3 = 380
-rotary_potentiometer_5 = 380
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 0
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Harlequin"
-toggle_switch_7 = 1
-toggle_switch_10 = 1
-toggle_switch_8 = 1
 rotary_potentiometer_1 = 640
 rotary_potentiometer_2 = 760
+rotary_potentiometer_5 = 154
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_10 = 1

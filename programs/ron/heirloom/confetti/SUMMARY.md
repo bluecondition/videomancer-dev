@@ -1,5 +1,58 @@
 # Confetti — magenta petal cards sliced by slanted cuts over a striped fan and a red zone
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| S9 Palette Magenta / Citrus (default Magenta) | **K5 Palette**, 10 steps: Photo (= the old Magenta, default) / Citrus / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Size (knob, default 512) | **S9 Size Cards / Lattice**: Cards = the old knob at 512 (the still; the default picture is unchanged), Lattice = the old knob at 900 (the "Citrus Lattice" preset's value: fat cards merging into a slanted lattice). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Cards |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| K6 Warp, default 1023 | **K6 Camera** (name only; already 100 %) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | **11 bits**: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (its only uses are the two lattice starts; drift speed unchanged) |
+
+**Displaced control.** Confetti has no pair in `pairs.txt`, so K5 Size became a two-way switch on the slot the draft
+names (S9, freed by the palette): first setting = the knob's TOML default, second = 900, the existing "Citrus
+Lattice" preset's value: the cards swell and merge into a slanted lattice, a clearly different look that an
+existing preset was already built on (the other direction, small round chips, has no preset). Nothing was frozen or
+cut.
+
+**Presets.** Every preset now sets K5 explicitly. Citrus Lattice: S9 Citrus -> **K5 154** (Citrus, step 1's centre)
+and K5 Size 900 -> **S9 Lattice** (exact). Shower: K5 Size 640 -> **S9 Cards** (nearer 512 than 900). Bare Fan: K5
+Size 300 -> **S9 Cards**. The other five set neither and get K5 0 (Photo). Osc Storm sets S11 Osc itself; the other
+seven now load on **Osc** (none of them would become identical to Osc Storm, so none was pinned to Video).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `confetti.py`, emitted with `post13` (the shell scales luma 13/16 after it; table
+identical to yolk's), read between the compose stage (15) and the first output box as stages 16..19 (address,
+table, fabric copy, select). Off the generated avid the stage gives black (Y 64, U/V 512), what the boxes snap back
+to. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends
+excepted; the default label is index 0, so no load-time index rule is needed), except that the Citrus (`s_pal`) and
+shared-step flags follow the NEW step in the field it latches. On the shared steps the picture underneath is Photo
+(Magenta). Confetti's own palette tables (ground / card ROMs, keyed by `s_pal`) are unchanged. **Latency 20 -> 24**
+in every mode (`C_LAT` 24 for the syncs and the generated avid, box-B input gate `s_gav_sr(18)`, output gate
+`s_gav_sr(22)`, `processing_delay_clks` 24).
+
+**Router1 duplicate-input fix** (BRIEF rule 6). dupin on the v0.1.2 netlist found two LUTs with one net on two inputs,
+present since v0.1.0: the per-field K1 and P12 exponents, `v + (v >> 2)` and `v + (v >> 1)` on a sign-extended
+`v = knob - 512` (the kelp shape). Rewritten on the unsigned knob as `k + (k >> 2) - 640` and `k + (k >> 1) - 768`,
+bit-exact for all 1024 values (`.heirloom_work/uniformity/rollout/confetti_work/exp_check.py`). dupin on the v0.2.0
+netlist: 0 duplicate-input cells.
+
+Cost (standalone synthesis against HEAD): LUT 4199 -> 4264 (+65), DFF 2683 -> 2836 (+153), CARRY 1631 -> 1652 (+21),
+EBR 22 -> 24. `emulate_transparency` 1 -> 1 (the camera line buffer's intentional read-before-write, as before).
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh confetti`, every config on its first attempt, seed 1,
+70-93 s each, no fallback): HD Analog 96.33 / HD HDMI 91.11 / HD Dual 93.77 / HD Standalone 89.23 MHz, SD Analog
+86.20 / SD HDMI 85.51 / SD Dual 92.37 / SD Standalone 85.90 MHz; 6,779-7,002 / 7,680 LC (88-91 %), 24 EBR on HD
+Analog (28 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/confetti.vmprog` (634,015 bytes); v0.1.2 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/confetti_v0.1.2.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 91.11 MHz | HDMI HSYNC-clk
++0.80 ns, data -1.99..-0.19 ns (analog HSYNC +0.47, data -1.06..+0.38). Record only (Ron's rule: not swept). No pin-skew
+screen was ever run on this program. If HD HDMI shows lines on hardware, re-screen with the skew tools on router1 and
+pin a `[firmware] seed`.
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom phase 3 (video clips), from the clip `WIN_20231123_23_27_50`
 at 5.5 s (`photos/vid/WIN_20231123_23_27_50_t5p5.png`; 10.7 s clip, the same patch in `23_29_46`). Three columns
 of tall rounded petals, each wider than the last, are sliced by slanted cuts into big magenta cards, with thin

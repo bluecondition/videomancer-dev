@@ -1,7 +1,13 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Cupola v0.1.1 -- Heirloom (video phase), from the clip WIN_20230907_00_18_59 at 5.5 s.
+-- Cupola v0.3.0 -- Heirloom (video phase), from the clip WIN_20230907_00_18_59 at 5.5 s.
+-- v0.3.0 (2026-12-15, uniform Heirloom controls): K1 Pillars also sets the rows (Pillars and Rows share one knob),
+--   K3 Dome (was K5), K4 named Speed (was Roll), K5 Palette (10 steps: Photo = Sunset, Lagoon = the old S8 Colours,
+--   then eight shared palettes), K6 named Camera (was Etch), S7 Lattice (was S9), S8 Flip (was S7), S9 Shape Short /
+--   Tall (new: Short = the rows 61 / 256 octave above the pillars, Ron's dialled K1 778 / K3 853 ratio; Tall = one
+--   octave lower, half the rows), S11 Source default Osc (TOML), the Osc drift counter 11 bits.  Latency 28 (the
+--   palette stage took the place of the gate-in stage and three pad stages).
 -- v0.2.0 (2026-11-20, Ron: "why do the controls seem so stepped/choppy?"): K1 / K2 / K3 / K5 exponents in 1/256 octave
 --   (were 1/8: ~25 jumps of 9-12 % across each knob), the rolled rows table lerped by its phase fraction (it moved in
 --   whole entries), K4 Roll glided, K6's etch gain 2 bits finer
@@ -21,23 +27,27 @@
 -- In the clip the pillar rows roll up (~120 lines/s) and the cupola breathes: the X opens into V / inverted-V and
 -- closes again (~2.8 s) while the domes sink and the cream strip widens.
 --
---   K1  Pillars   oval columns x0.33 .. x3 (5.9 at the still)
+--   K1  Pillars   oval columns x0.33 .. x3 (5.9 at the still) and, with them, the pillar rows' vertical frequency
+--                 (the same law, x0.33 .. x3, offset by S9 Shape)
 --   K2  Cupolas   cupola cells x0.35 .. x2.8 (2.04 at the still)
---   K3  Rows      the pillar rows' vertical frequency x0.33 .. x3
---   K4  Roll      bipolar: the rows roll up (+) / down (-); 701 = the clip's 120 lines/s
---   K5  Dome      the domes' and arcs' curvature x0.25 .. x4
---   K6  Etch      how far the camera (or the Osc, 16x) bends every contour
---   S7  Flip      the picture upside down (domes hang as bowls)
---   S8  Colours   RGB rotated: blue domes, magenta lattice, red floor
---   S9  Lattice   Single / Double: the X lattice at twice the density
+--   K3  Dome      the domes' and arcs' curvature x0.25 .. x4
+--   K4  Speed     bipolar: the rows roll up (+) / down (-); 701 = the clip's 120 lines/s
+--   K5  Palette   Photo (Sunset) / Lagoon (RGB rotated: blue domes, magenta lattice, red floor) / Vega / Ultra /
+--                 Moss / Mint / Terra / Ember / Ocean / Gold (C_KPAL: the finished picture recoloured by tone and
+--                 warm / cool)
+--   K6  Camera    how far the camera (or the Osc, 16x) bends every contour
+--   S7  Lattice   Single / Double: the X lattice at twice the density
+--   S8  Flip      the picture upside down (domes hang as bowls)
+--   S9  Shape     Short (rows 61 / 256 octave above the pillars) / Tall (one octave lower: half the rows)
 --   S10 Polarity  Positive / Negative (every channel inverted)
---   S11 Source    Video / Osc
+--   S11 Source    Video / Osc (default Osc)
 --   P12 CUPOLA    the X: pulled apart into arches (0) .. the still's crossing (507) .. pinched into hourglass windows
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide), a per-line engine kicked at each line start
 -- (computes the NEXT line: the rolled / static line-table reads and the vertical terms), two phase accumulators, a
--- 20-stage pixel path, then the shell's output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16, luma [1 2 1]/4, luma
--- 13/16) and the blanking gate.  Virtual 1080-line coordinates (SD shows the centre 4:3).  Generated avid.
+-- 20-stage pixel path, the K5 palette stage (4 clocks), then the shell's output conditioning (chroma
+-- [1 2 2 2 2 2 2 2 1]/16, luma [1 2 1]/4, luma 13/16) and the blanking gate.  Virtual 1080-line coordinates (SD
+-- shows the centre 4:3).  Generated avid.
 -- Colours in the hardware convention (u = Cr, v = Cb).
 
 library ieee;
@@ -124,7 +134,7 @@ architecture cupola of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- v0.3.0: 11 bits (2048 x 128 / x 96 = whole periods)
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -157,6 +167,15 @@ architecture cupola of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_flp, s_rot, s_dbl, s_neg, s_src : std_logic := '0';
+    -- K5 Palette (10 steps, v0.3.0): 0 Photo, 1 Lagoon (s_rot), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon, s_tall : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- per-field constants
     signal z_e1, z_e2, z_e3 : signed(9 downto 0) := (others => '0');   -- 1/256-octave exponents (v0.2.0; were 1/8)
@@ -281,7 +300,6 @@ architecture cupola of program_top is
     signal p19_y  : unsigned(10 downto 0) := (others => '0');
     signal p19_u, p19_v : signed(12 downto 0) := (others => '0');
     signal p20_y, p20_u, p20_v : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_y21, s_u21, s_v21 : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- output conditioning: chroma [1 2 2 2 2 2 2 2 1]/16 (two adjacent 8-sums, the 8-back tap from a
     -- block-RAM ring), luma [1 2 1]/4 on taps aligned with the chroma centre, luma 13/16
@@ -301,9 +319,6 @@ architecture cupola of program_top is
     signal s_bah  : std_logic_vector(7 downto 0) := (others => '0');
     signal s_y23, s_u23, s_v23 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y24, s_u24, s_v24 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_y25, s_u25, s_v25 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_y26, s_u26, s_v26 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_y27, s_u27, s_v27 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y28, s_u28, s_v28 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y29 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u29, s_v29 : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -392,13 +407,23 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_flp <= registers_in(6)(0);
-                s_rot <= registers_in(6)(1);
-                s_dbl <= registers_in(6)(2);
-                s_neg <= registers_in(6)(3);
-                s_src <= registers_in(6)(4);
+                s_dbl  <= registers_in(6)(0);          -- S7 Lattice (v0.3.0; was S9)
+                s_flp  <= registers_in(6)(1);          -- S8 Flip (was S7)
+                s_tall <= registers_in(6)(2);          -- S9 Shape (new)
+                s_neg  <= registers_in(6)(3);
+                s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo, the default) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_xs  <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_oxs <= to_unsigned(204, 9); z_k1b <= to_unsigned(6453, 13); z_k2b <= to_unsigned(2231, 12);
@@ -409,6 +434,9 @@ begin
                                    z_n960 <= to_unsigned(960, 10); c_ksh <= '1';
                 end case;
             end if;
+            -- the step flags follow the step every clock: they change in the field the step latches
+            if s_pali = 1 then s_rot <= '1'; else s_rot <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
             g_wm1 <= s_w - 1;
             case to_integer(unsigned(s_tid)) is                              -- Osc lattice step per line = vstep 121 / 256
                 when 0 => s_oys <= to_unsigned(537, 10); when 4 => s_oys <= to_unsigned(272, 10);
@@ -427,8 +455,8 @@ begin
                         case to_integer(z_gc) is
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
-                            when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(0));   -- rows ride K1 Pillars (v0.3.0)
+                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(2));   -- K3 Dome (was K5)
                             when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when 5      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
@@ -524,7 +552,9 @@ begin
                         v_t := shift_left(resize(v_d, 16), 4) + shift_left(resize(v_d, 16), 3) + 16;
                         z_e2 <= resize(shift_right(v_t, 5), 10);
                         v_d := signed(resize(s_g3(12 downto 3), 11)) - 512;                 -- rows: 26 / 1024
-                        v_t := shift_left(resize(v_d, 16), 4) + shift_left(resize(v_d, 16), 3) + shift_left(resize(v_d, 16), 1) + 16;
+                        -- v0.3.0: the rows ride K1 (s_g3 glides on K1) 61 / 256 octave above the pillars (Ron's
+                        -- dialled K1 778 / K3 853): + 61 x 32 in the rounding constant (16 + 1952), exact
+                        v_t := shift_left(resize(v_d, 16), 4) + shift_left(resize(v_d, 16), 3) + shift_left(resize(v_d, 16), 1) + 1968;
                         z_e3 <= resize(shift_right(v_t, 5), 10);
                         v_d := signed(resize(s_g5(12 downto 3), 11)) - 512;                 -- dome: 32 / 1024
                         z_e5 <= resize(v_d, 10);                                             -- 1/256 octave: +-2 octaves
@@ -571,7 +601,8 @@ begin
                             when "00"   => z_dr0 <= resize(v_u, 13);
                             when others => z_dr0 <= resize(shift_left(v_u, 1), 13);
                         end case;
-                    when 170 => c_dr <= f_acc(19 downto 0);
+                    when 170 =>                                   -- S9 Tall (v0.3.0): half the rows (one octave lower)
+                        if s_tall = '1' then c_dr <= f_acc(20 downto 1); else c_dr <= f_acc(19 downto 0); end if;
                     when 194 =>
                         c_er0  <= c_roll + to_unsigned(16777216, 25) - f_acc(24 downto 0);
                         c_er0f <= c_roll + to_unsigned(16777216, 25) + f_acc(24 downto 0);
@@ -935,15 +966,51 @@ begin
             v_c := p19_v;
             if v_c < 0 then p20_v <= (others => '0'); elsif v_c > 1023 then p20_v <= (others => '1');
             else p20_v <= unsigned(v_c(9 downto 0)); end if;
-            -- 21: filter input, black outside the generated avid
-            if s_gav_sr(18) = '0' then
-                s_y21 <= to_unsigned(64, 10); s_u21 <= to_unsigned(512, 10); s_v21 <= to_unsigned(512, 10);
-            else
-                s_y21 <= p20_y; s_u21 <= p20_u; s_v21 <= p20_v;
-            end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(18);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.3.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Lagoon
+    -- pass it through.  Stages 21-24 in every mode; black off the generated
+    -- avid (the filter input), so the output box still snaps back in every
+    -- blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 21: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if p20_y > 64 then v_d := p20_y - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & p20_u(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & p20_u(9) & v_e(9 downto 5); end if;
+            kp_y1 <= p20_y; kp_u1 <= p20_u; kp_v1 <= p20_v;
+            -- 22: table read (p_kprom); 23: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 24: the step's colour or the picture; black off the generated avid (the filter input)
+            if s_gav_sr(21) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(21);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: chroma through one [1 2 2 2 2 2 2 2 1]/16 box (two
@@ -957,7 +1024,7 @@ begin
             rc <= rc + 1;
             -- chroma ring: written at rc + 6, read at rc, RAM register, fabric register = the input of 8
             -- clocks before (never the write address)
-            cr(to_integer(rc + 6)) <= std_logic_vector(s_u21) & std_logic_vector(s_v21);
+            cr(to_integer(rc + 6)) <= std_logic_vector(kp_uo) & std_logic_vector(kp_vo);
             cr_q <= cr(to_integer(rc));
             cr_f <= cr_q;
             -- sync ring: written at rc + C_LAT - 2, RAM register, fabric register = C_LAT clocks
@@ -973,31 +1040,29 @@ begin
         variable v_dl : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            -- 22: chroma running 8-sums (snap back to neutral once 8 blank samples are in, so a glitched
+            -- (v0.3.0: the box sits 3 stages later than its signal names say: s_u23 is stage 26, s_y24 stage 27)
+            -- 25: chroma running 8-sums (snap back to neutral once 8 blank samples are in, so a glitched
             -- sample can't offset the colours for good); luma taps
             if s_bah = "00000000" then
                 s_bau <= to_unsigned(4096, 13); s_bav <= to_unsigned(4096, 13);
             else
-                s_bau <= s_bau + s_u21 - unsigned(cr_f(19 downto 10));
-                s_bav <= s_bav + s_v21 - unsigned(cr_f(9 downto 0));
+                s_bau <= s_bau + kp_uo - unsigned(cr_f(19 downto 10));
+                s_bav <= s_bav + kp_vo - unsigned(cr_f(9 downto 0));
             end if;
             s_baud <= s_bau; s_bavd <= s_bav;
-            s_ly(0) <= s_y21;
+            s_ly(0) <= kp_yo;
             for i in 1 to 5 loop s_ly(i) <= s_ly(i - 1); end loop;
-            -- 23: chroma [1 2 2 2 2 2 2 2 1]/16, luma [1 2 1]/4 (both centred 4 pixels back)
+            -- 26: chroma [1 2 2 2 2 2 2 2 1]/16, luma [1 2 1]/4 (both centred 4 pixels back)
             v_sc := resize(s_bau, 14) + s_baud; s_u23 <= v_sc(13 downto 4);
             v_sc := resize(s_bav, 14) + s_bavd; s_v23 <= v_sc(13 downto 4);
             v_l := resize(s_ly(3), 12) + shift_left(resize(s_ly(4), 12), 1) + resize(s_ly(5), 12);
             s_y23 <= v_l(11 downto 2);
-            -- 24: luma 13/16
+            -- 27: luma 13/16
             if s_y23 > 64 then v_dl := s_y23 - 64; else v_dl := (others => '0'); end if;
             s_y24 <= s_y23 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u24 <= s_u23; s_v24 <= s_v23;
-            -- 25 .. 28: pipeline
-            s_y25 <= s_y24; s_u25 <= s_u24; s_v25 <= s_v24;
-            s_y26 <= s_y25; s_u26 <= s_u25; s_v26 <= s_v25;
-            s_y27 <= s_y26; s_u27 <= s_u26; s_v27 <= s_v26;
-            s_y28 <= s_y27; s_u28 <= s_u27; s_v28 <= s_v27;
+            -- 28: pipeline (v0.3.0: one pad stage, was four; the palette stage took the other three)
+            s_y28 <= s_y24; s_u28 <= s_u24; s_v28 <= s_v24;
             -- 29: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y29 <= s_y28; s_u29 <= s_u28; s_v29 <= s_v28;

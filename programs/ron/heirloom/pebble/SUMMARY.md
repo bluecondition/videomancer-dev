@@ -1,5 +1,58 @@
 # Pebble — red ripples dotted by rows, each crest a window onto a mirrored figure
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S8 Palette Fire / Ice (default Fire) | **K5 Palette**, 10 steps: Photo (= the old Fire) / **Ice** (= the old Ice, Cb <-> Cr) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Inlay (knob, default 586) | **S8 Inlay Narrow / Wide**: Narrow = the old knob at 586 (Ron's HW-captured default; the default picture is unchanged: windows 37 % of a ripple on A rows, 15 % on B rows), Wide = the old knob at 800 (the "Twin Inlay" preset's value: 66 % / 44 %, the figure layer, and with it the camera's false colour, through two thirds of every ripple and wide windows in the dotted rows). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second; default Narrow |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| K6 Camera, default 1023 | unchanged |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift: `s_ot` 8 bits (the lattice lurched every 256 fields) | `s_ot` 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods); drift speed unchanged, `s_ot` has no other use |
+
+**Displaced control.** Pebble has no pair in `pairs.txt`, so K5 Inlay became a two-way switch on the slot the draft
+names (S8, freed by the palette): first setting = the knob's TOML default, second = the existing "Twin Inlay"
+preset's 800, a clearly wider-window look (the other direction, 0, deletes the windows and with them the main place
+the camera shows). Nothing was frozen or cut.
+
+**Presets.** Ice Zigzag: S8 Ice -> **K5 154** (Ice, step 1's centre). Loops: K5 Inlay 640 -> **S8 Narrow** (586 is
+the nearer setting). Twin Inlay: K5 Inlay 800 -> **S8 Wide** (exact). The other five set none of these and follow
+the new defaults (Palette Photo, Inlay Narrow, Camera 100 %, Source **Osc**: no preset sets S11 and none pairs a
+Video preset with an Osc one, so all eight load on Osc).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `pebble.py`, emitted with `post13` (the shell scales luma 13/16 after it; table
+identical to grotto's), read between the Ice swap / copy (stage 15) and the first output box as stages 16..19
+(address, table, fabric copy, select). Off the generated avid the stage gives black (Y 64, U/V 512), what the boxes
+snap back to. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with
+both ends excepted; the default label is index 0, so no load-time index rule is needed), except that the Ice
+(`s_ice`) and shared-step flags follow the NEW step in the field it latches. On the shared steps the picture
+underneath is Photo (Fire). **Latency 20 -> 24** in every mode (`C_LAT` 24 for the sync ring and the generated
+avid, box gates `s_gav_sr(18)`, `processing_delay_clks` 24); the pixel path is now 25 stages.
+
+**Router1 self-add fix** (BRIEF rule 6). dupin on the v0.1.3 netlist found one LUT and one CARRY with duplicate
+inputs, both present before this pass:
+- the 720p DDA step `3 g` (`2g + g` on the sign-extended line gain `e_g`, the kelp shape), now `3 (g + 2^18) - 3 x 2^18`
+  on the sign-flipped unsigned gain;
+- the figure's triangle term `3 t1 >> 10`: `t1`'s bits 1 and 0 are always equal (`p5_m1` is even), so yosys merged
+  the two FFs and `2 t1 + t1` put one net on both inputs of a carry. Now `4 t1 - t1`.
+
+Both are bit-exact over every input (2^19 and 2^16 values, `.heirloom_work/uniformity/rollout/pebble_work/selfadd_check.py`).
+dupin on the v0.2.0 netlist: 0 duplicate-input cells.
+
+Cost (standalone synthesis against HEAD): LUT 4006 -> 4088 (+82), DFF 2621 -> 2786 (+165), CARRY 1504 -> 1529 (+25),
+EBR 21 -> 23. `emulate_transparency` 1 -> 1 (the line buffer's, unchanged; collisions are possible there).
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh pebble`, every config on its first attempt, seed 1,
+58-72 s each, no fallback): HD Analog 90.10 / HD HDMI 98.97 / HD Dual 90.70 / HD Standalone 91.87 MHz, SD Analog
+84.23 / SD HDMI 94.11 / SD Dual 89.96 / SD Standalone 92.52 MHz; 6,762-7,010 / 7,680 LC (88-91 %), 23 EBR on HD
+Analog (27 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/pebble.vmprog` (634,384 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/pebble_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 98.97 MHz | HDMI HSYNC-clk
+-1.78 ns, data -3.15..-0.93 ns (analog HSYNC +1.81, data -0.68..+1.17). Record only (Ron's rule: not swept).
+
 **v0.1.1 (2026-11-15, K6 camera pass: K6 = Camera, Rows on K3, Origin fixed) built, not flashed; v0.1.0 built 2026-11-04.** Heirloom phase 3 (video clips), from the clip `WIN_20230731_01_19_22`
 at 0.5 s (`photos/vid/WIN_20230731_01_19_22_t0p5.png`). The same clip at 4.5 s and 14.0 s shows the far ends of
 Ron's knob.

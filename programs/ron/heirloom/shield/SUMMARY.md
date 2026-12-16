@@ -1,5 +1,52 @@
 # Shield — twin striped shields, plaid in nested U bands, blue pillars
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S8 Tincture Gules / Azure (default Gules) | **K5 Palette**, 10 steps: **Photo (= Gules, default)** / Azure / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Pillars (knob, default 512) | **S8 Pillars Photo / Tall**: Photo = the old knob at 512 (the photo; **the default picture is unchanged**), Tall = the old knob at 768 (F1 level 410 px lower). Fitted-model coverage at K1 512: the pillars climb to the top of the frame and take ~39 % of it (Photo: 17 %, top at line ~85), with ~2 % clipped flat at F = 0 by the bottom seams. 1023 was rejected because it clips ~31 % of the frame flat; 0 only removes the pillars. The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases over about half a second. Not a `pairs.txt` program, and no other control sweeps the pillars, so it became a switch (not folded in) |
+| K6 Etch | **K6 Camera** (label only; default already 1023) |
+| S11 Source default Video | **S11 default Osc** (TOML; no preset sets S11, and there is no Photo / Photo Osc pair, so all eight load on Osc) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1 Shields, K2 Bands, K3 Stripes, K4 Speed (already Speed; no Ron note makes it hand-played), S7 Pairs, S9 Flip,
+S10 Rows and P12 Depth are unchanged.
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block, luma band + warm side) at stages 21-24,
+  between the compose (20) and box A. Black off the generated avid (Y 64, U / V 512, the boxes' anchor value), so the
+  running sums still re-anchor in every blanking. Same 512 x 16 `C_KPAL` (snippet pasted unchanged into `shield.py`,
+  `post13 = True`; table identical to yolk's). Azure is the old switch's job (`s_pal`: the palette ROM's upper half
+  and the white-line colour).
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The flags (`s_pal`, `s_kpon`) follow the step every clock, so they change in the field it latches. The default is
+  index 0 (Photo), so no label-index start-up decode is needed.
+- **Presets** (K5 and S8 set explicitly on all eight): Azure Crown and Harlequin (old S8 Azure) -> **K5 154**; the
+  rest K5 0. Old K5 Pillars -> S8 (nearest): Six Shields 700 -> **Tall** (768; Photo is 188 away), so its pillars sit
+  a little higher than before; Brickwork 380 -> **Photo** (512; Tall is 388 away), so its pillars rise to the photo's
+  height; the other six had the default 512 -> Photo (exact).
+- **Latency unchanged, 32** in every mode (`processing_delay_clks` 32, same sync taps). The palette stage took four
+  of the six pad stages (old 26..31, now 30..31): box A is stages 25-26, box B 27-28, luma 13/16 29, blanking gate 32.
+  The boxes' generated-avid taps moved +4 (19 -> 23, 21 -> 25); the output signals were renamed to their stages
+  (`s_y26`, `s_y28`, `s_y29`).
+- **router1 duplicate-input shapes** (dupin: 3 LUTs, the kelp shape, in v0.6.2 too): `3 x p18_e{y,u,v}` (a
+  sign-extended 2e + e) in the stage-19 white-line weight. Rewritten bit-exactly as 3 (e + 1024) - 3072 on the
+  unsigned biased e; exhaustive check `.heirloom_work/uniformity/rollout/shield_work/selfadd_check.py` (0 of 2048
+  differ). Now 0 LUT / 0 `CARRY I0==I1`.
+- **Cost** (standalone synthesis vs v0.6.2): LUT 3,775 -> 3,899 (+124), DFF 2,762 -> 2,802 (+40), CARRY
+  1,442 -> 1,466 (+24), RAM 12 -> 14; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+  The packed LC count fell (HD Analog 6,667; the rollout queue lists 6,973 for v0.6.2): the four dropped pad stages
+  were 120 FF-only LCs.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh shield`, every config on its first attempt in
+  55-65 s, seed 1; the HD HDMI re-route on seed 1 reproduced its Fmax): HD Analog 83.30 / HD HDMI 83.49 / HD Dual
+  84.38 / HD Standalone 87.37 MHz; SD Analog 86.16 / SD HDMI 84.63 / SD Dual 79.37 / SD Standalone 86.84 MHz;
+  6,667-6,916 / 7,680 LC (87-90 %); 14 EBR on HD Analog (18 on SD Dual). iceunpack OK x8; a fresh converter run is
+  identical to the packed `program_config.bin`.
+- **HD HDMI line-risk reading** (seed 1, same placement as shipped; a record only): `router1 hd_hdmi s1 Fmax 83.49 MHz
+  | HDMI hs-clk +0.25 data -2.28..-0.79 | analog hs-clk -0.66 data -1.28..+0.16`.
+- Output: `out/rev_b/ron/heirloom/shield.vmprog`; v0.6.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/shield_v0.6.2.vmprog`.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/shield.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.2 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

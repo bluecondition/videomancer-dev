@@ -1,5 +1,68 @@
 # Marble — cream and warm marble arcs rolling up the frame, cyan rhombi, blue-lined figures
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| S10 Guns RGB / GBR (default RGB) | **K5 Palette**, 10 steps: **Photo (= RGB, default)** / GBR / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Rings (rings per rhombus x0.30 .. x3.3; HW default 338) | **S9 Rings Wide / Fine (default Wide)**: Wide = the old K5 at 338 (x0.66, Ron's HW value, so **the default picture is unchanged**); Fine = K5 896 (x2.48: 3.7x denser rings, a fine op-art mesh in every rhombus). No pair fits (`pairs.txt` has no marble entry: K3 zoom and Rings are different laws) |
+| S9 Lattice Positive / Negative (default Negative) | **S10 Lattice** (the same switch moved to the Invert slot; default Negative) |
+| K6 Figures (figure size **and** camera / Osc gain; HW default 613) | **K6 Camera**, default 1023: the camera / Osc gain only (same law, 1.25 k6 / 128 = 0 .. 9; 613 gave 5). The figure threshold is **frozen at the value Ron's 613 gave on the hardware** (below) |
+| S11 Source default Video | **S11 default Osc** |
+| K4 Speed | unchanged (already Speed; no Ron note makes it a hand-played control) |
+
+K1, K2, K3, K4, S7, S8 and P12 are unchanged. Marble has no `s_ot` counter (the Osc lattice phases `c_fox` / `c_foy`
+wrap over whole 16-bit periods), so the Osc drift fix doesn't apply.
+
+- **K6 (my call; look at it on hardware).** v0.1's K6 had two jobs, figure size and camera gain, so the set's rule
+  (K6 = Camera, no other job, default 100 %) and Ron's HW-dialled 613 clash: a plain rename at 1023 would also move
+  the figures. Worse, GHDL synthesis builds v0.1's `512 - signed(k6)` REVERSED (the `integer - signed` trap; audit in
+  `.heirloom_work/ghdl_sub_check/audit/`), so on the hardware raising K6 SHRANK the figures (q0 = 248 + 0.223 (k6 - 512))
+  while the camera bend grew, and at 1023 they would all but vanish. So the figure size is folded: q0 is the constant
+  **270**, what the hardware computed at Ron's 613 (the sim's value would have been 225). The no-camera picture is
+  the HW-approved one at every K6. The camera / Osc term still swells and shrinks the figures through the melt
+  term, which is how K6 moves them now; the direct "none .. flooding" sweep with a black input is gone. If Ron
+  misses it, it could take over one of the switches.
+- The blue-line `96 - signed(...)` reversal (the audit's "major" marble item: on the hardware the warm bands flood
+  with the line colour instead of thin contours) is part of the approved look and is left exactly as it was.
+- **Palette steps 2..9** recolour the finished picture (the yolk block, luma band + warm side), stages 23-26 between
+  the compose (`s_y22`) and the output box; black off the generated avid (Y 64, U / V 512, the box's snap-back
+  value), so the chroma box still resyncs in every blanking; the snap-back history `s_bah` moved to the palette
+  gate (`s_gav_sr(23)`). Same 512 x 16 `C_KPAL` (snippet pasted unchanged into `marble.py`, `post13 = True`: the
+  13/16 luma scale comes after it; table identical to yolk's), 2 EBR. GBR is the old switch's job (`s_gun`, the
+  gun permutation at stage 16).
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The flags (`s_gun`, `s_kpon`) follow the step every clock, so they change in the field it latches. The default is
+  index 0 (Photo), so no label-index start-up decode is needed. The glide lost its K5 channel (five: K1, K2, K3, K6,
+  P12; same 1/8 ease); the Rings exponent is now a constant per S9 (instant flip).
+- **Presets** (K5 and S9 set explicitly on all eight): Ultraviolet (old S10 GBR) -> **K5 154** (GBR); the rest K5 0.
+  Old K5 -> S9 by the nearest Rings exponent: Negative (K5 640, e +112) -> **Fine** (e +336; Wide -152), rings 0.88
+  octave denser than before; the other seven didn't set K5 (338) -> **Wide** (exact). Old S9 -> S10: Negative keeps
+  Lattice Negative (now also the default). Osc Melt keeps K6 820 (camera / Osc gain 8; its figures, smaller on the
+  hardware before (q0 317), are now the default size). Only Osc Melt sets S11, so the other seven now load on Osc
+  (none is a twin of an Osc preset or camera-themed, so none pins Video), and all but Osc Melt load K6 at 100 %.
+- **router1 duplicate-input shapes** (dupin on v0.1.2: 4 LUTs, the kelp shape, sign-extended self-adds), rewritten
+  bit-exactly on offset-binary operands (sign bit flipped, logical shifts, one constant): `f_xsm` x1.5 (720p lattice
+  steps) = u + u/2 + 2^14; the lattice drift `c_rs/32 + c_rs/128` = (u>>5) + (u>>7) - 10240; the figure melt
+  `mtt/8 + mtt/64` = (u>>3) + (u>>6) + 112 (low 8 bits, the HW truncation); the K3 exponent = (k>>1) + (k>>2) - 384.
+  Exhaustive check `.heirloom_work/uniformity/rollout/marble_work/selfadd_check.py` (0 mismatches over every operand
+  value). Now 0 LUT / 0 `CARRY I0==I1`.
+- **Latency 36 -> 40** in every mode (`processing_delay_clks = 40`, `C_LAT` 40: sync ring tap 34 -> 38, output gate
+  and avid `s_gav_sr(29)` / `(30)` -> `(33)` / `(34)`); 40 is even, so the hsync parity holds.
+- **Cost** (standalone synthesis vs v0.1.2): LUT 4,185 -> 4,217 (+32), DFF 2,570 -> 2,692 (+122), CARRY
+  1,583 -> 1,585, RAM 15 -> 17; `emulate_transparency` 0 -> 0.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh marble`): HD Analog 93.76 / HD HDMI 89.34 /
+  HD Dual 92.34 / HD Standalone 87.83 MHz; SD Analog 90.24 / SD HDMI 92.23 / SD Dual 91.99 / SD Standalone 84.88 MHz;
+  6,740-6,993 / 7,680 LC (88-91 %); 17 EBR on HD Analog (21 on SD Dual). Seven configs on seed 1, first attempt
+  (52-60 s each). **SD Standalone passed on the stock fallback seed 3** (641 s: seeds 1 and 2 hit the 300-s kill,
+  the core's own Standalone `sync_out_gen` self-add; the program netlist has no dupin hits). No `[firmware] seed`
+  line. iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+- **HD HDMI line-risk reading** (seed 1, same placement as shipped; a record only): `router1 hd_hdmi s1 Fmax 89.34 MHz
+  | HDMI hs-clk +1.72 data -1.93..-0.60 | analog hs-clk +0.63 data -0.94..+0.69`.
+- Output: `out/rev_b/ron/heirloom/marble.vmprog`; v0.1.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/marble_v0.1.2.vmprog`.
+
+
 **v0.1.0 (2026-11-09): built, NOT flashed.** Heirloom (video phase), rebuilt from the clip
 `WIN_20230914_01_59_34` at 4.0 s (`photos/vid/WIN_20230914_01_59_34_t4p0.png`). The still shows curved bands that
 alternate cream (with cyan nested-rhombus chevrons) and yellow / orange / red. Every cream band has a green fringe

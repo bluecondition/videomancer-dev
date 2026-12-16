@@ -1,13 +1,13 @@
-# Marble - Heirloom (phase 3, from the clip WIN_20230914_01_59_34 at 4.0 s), v0.1.0, 2026-11-09.
+# Marble - Heirloom (phase 3, from the clip WIN_20230914_01_59_34 at 4.0 s), v0.1.0, 2026-11-09; v0.2.0 (2026-12-15): uniform Heirloom controls.
 # Cream / cyan and orange / red marble arcs: an RGB patch. B = the cream key of a hard-synced, FM'd horizontal
 # oscillator (the arcs roll up); G = a wider window of it over a darkening warm floor with blue-lined figures;
 # R = a nested-rhombus lattice in a kaleidoscope fold.  See marble.vhd, marble.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.marble"
 program_name = "Marble"
-program_version = "0.1.2"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,21 +59,17 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Rings"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 338
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "GBR", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Figures"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 613
 display_float_digits = 0
 suffix_label = "%"
 
@@ -91,21 +87,21 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
+name_label = "Rings"
+value_labels = ["Wide", "Fine"]
+initial_value_label = "Wide"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
 name_label = "Lattice"
 value_labels = ["Positive", "Negative"]
 initial_value_label = "Negative"
 
 [[parameter]]
-parameter_id = "toggle_switch_10"
-name_label = "Guns"
-value_labels = ["RGB", "GBR"]
-initial_value_label = "RGB"
-
-[[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,40 +115,54 @@ suffix_label = "%"
 
 [[preset]]
 name = "Clip"
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 0
 
 [[preset]]
 name = "Straight"
-linear_potentiometer_12 = 0
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 0
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Deep Swirl"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 0
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Twin Arcs"
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
+toggle_switch_9 = 0
 linear_potentiometer_12 = 450
 
 [[preset]]
 name = "Negative"
+rotary_potentiometer_5 = 0
 toggle_switch_9 = 1
-rotary_potentiometer_5 = 640
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Ultraviolet"
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
 toggle_switch_8 = 1
+toggle_switch_9 = 0
 
 [[preset]]
 name = "Waves"
-rotary_potentiometer_2 = 900
 rotary_potentiometer_1 = 400
+rotary_potentiometer_2 = 900
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 0
 linear_potentiometer_12 = 420
 
 [[preset]]
 name = "Osc Melt"
-toggle_switch_11 = 1
-rotary_potentiometer_6 = 820
 rotary_potentiometer_3 = 380
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 820
+toggle_switch_9 = 0
+toggle_switch_11 = 1
