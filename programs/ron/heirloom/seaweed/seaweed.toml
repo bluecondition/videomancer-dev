@@ -2,12 +2,14 @@
 # Wavy green / mint / lavender curtain bands swinging harder to the right, brown cores and violet lines between
 # them, hard black pebble blobs along the top: one hsync-reset VCO FM'd by a travelling LFO, a sub-octave
 # colouriser and a half-rate key oscillator.  See seaweed.vhd, seaweed.py and SUMMARY.md.
+# v0.2.0 (2026-12-16): uniform Heirloom controls: K3 Blobs / K4 Speed swapped, K5 Palette (Photo / Coral / eight
+# shared steps; was S10 Colours), S10 Cores Fat / Thin (was the K5 knob), K6 Camera (was Bend), S11 default Osc.
 
 [program]
 processing_delay_clks = 32
 program_id = "com.czartroniks.seaweed"
 program_name = "Seaweed"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -39,16 +41,6 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
-name_label = "Speed"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 777
-display_float_digits = 0
-suffix_label = ""
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_4"
 name_label = "Blobs"
 control_mode = "linear"
 display_min_value = 0
@@ -58,22 +50,28 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
-parameter_id = "rotary_potentiometer_5"
-name_label = "Cores"
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
 control_mode = "linear"
-display_min_value = 0
+display_min_value = -100
 display_max_value = 100
-initial_value = 779
+initial_value = 777
 display_float_digits = 0
-suffix_label = "%"
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Coral", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 988
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -97,15 +95,15 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colours"
-value_labels = ["Kelp", "Coral"]
-initial_value_label = "Kelp"
+name_label = "Cores"
+value_labels = ["Fat", "Thin"]
+initial_value_label = "Fat"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,39 +117,47 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Still Curtain"
+rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 0
-rotary_potentiometer_3 = 600
 
 [[preset]]
 name = "Storm"
+rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 1023
-rotary_potentiometer_3 = 900
 
 [[preset]]
 name = "Black Pools"
-rotary_potentiometer_4 = 900
-rotary_potentiometer_5 = 300
+rotary_potentiometer_3 = 900
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Kelp Mirror"
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
 linear_potentiometer_12 = 620
 
 [[preset]]
 name = "Coral Glow"
+rotary_potentiometer_5 = 154
 toggle_switch_8 = 1
-toggle_switch_10 = 1
+toggle_switch_10 = 0
 
 [[preset]]
 name = "Hanging"
+rotary_potentiometer_5 = 0
 toggle_switch_9 = 1
-rotary_potentiometer_5 = 760
+toggle_switch_10 = 0
 
 [[preset]]
 name = "Fine Ripple"
 rotary_potentiometer_1 = 760
 rotary_potentiometer_2 = 760
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 300

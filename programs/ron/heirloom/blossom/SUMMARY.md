@@ -1,5 +1,68 @@
 # Blossom — Heirloom #22
 
+**v0.7.0 (2026-12-16): uniform Heirloom controls (bulk run), not flashed.** EBR-tight tier, no per-program review:
+the BRIEF's bulk-run rules decided each call.
+
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S8 Palette Photo / Indigo (Indigo exchanges U and V: blue hearts on teal) | **K5 Palette**, 10 steps: **Photo** (default) / **Indigo** / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Breathe (heartbeat depth, default 256) | **S8 Breathe Gentle / Deep** (default Gentle): Gentle = 256 (the old default, depth 0.11), Deep = 700 (depth 0.30) |
+| K4 Sway | **K4 Speed** (name only: same law, default 512) |
+| K6 Melt (default already 1023) | **K6 Camera** (name only) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Rows, K2 Bands, K3 Garden, S7 Mirror, S9 Edge, S10 Wave and P12 Bloom are unchanged. There is no Invert (no free
+slot). No `s_ot` drift counter (the Osc phases are 16-bit, whole periods): rule 4 n/a. The sections below predate
+this pass (their K4 / K5 / K6 / S8 names are the old ones).
+- **K4 default is still.** Speed's centre (512, ±8) is the photo's still rows; the heartbeat on S8 keeps the default
+  picture moving. Default left at 512, as asked.
+- **Displaced control.** No `pairs.txt` line, so K5 Breathe became a two-way switch on the freed S8 (bulk rule 2).
+  Gentle is the old default, so the default picture doesn't change. Deep = 700: the deepest value a preset used
+  ("Full Bloom"), close to Tower's 600 and Ribbon's 500, and nearly three times Gentle's depth: each row swells to
+  x1.25 on its beat (Gentle x1.08) and the beat bloom is +1.6 / −0.8 palette units (Gentle +0.6 / −0.3). It is not
+  1023 (full depth, x1.41, +2.3 / −1.2): that would have snapped Tower and Ribbon to Gentle and lost their beat. The
+  switch feeds the old Breathe glide channel (constant 700 / 256 instead of the knob), so the depth eases in over
+  about half a second, as the knob did, and settles on the same depths both ways (28 / 77 in the 7-bit law).
+- **Palette: the shared steps are keyed on blossom's own palette index, not the yolk block.** blossom draws one
+  field through a 256-entry palette ROM (two palettes, heart rows A / lobe rows B, blended per line by the fold
+  position + Garden), so the shared steps live in that path. `C_BL_KPAL` (256 x 32, 2 EBR) is read beside
+  `C_BL_PAL` with the same registered address: (step mod 8) & palette index / 8. Its word holds both ramps of the
+  shared palette: **warm → A (heart rows), cool → B (lobe rows)**, so the existing A/B blend and Garden still mix
+  them. At stage 16 (the palette's fabric copy) the shared word replaces the photo palette when a shared step is on.
+  The index runs dark → light: low Bloom / deep buds = ground, the garden = the middle colours, the flood (index ~209)
+  = the accent, so Bloom, Bands, Garden, Edge (16 poster bands = the odd ramp bands) and the camera all stay live.
+  `kpal_snippet` pasted unchanged into `blossom.py` (post13 = True: the shell scales luma 13/16 after); a small
+  `kpal_pairs()` packs its two ramps per slot into the 32-bit words (its `C_KPAL` is not emitted). **No latency
+  change**, no new FF pipeline (yolk's block would have been +4 clocks, ~150 FF at 95 % LC). Indigo (step 1) drives
+  the old U/V exchange at stage 21. The Indigo and shared-step flags follow the NEW step in the field it latches. K5's
+  default is index 0 (Photo), so no load-time index decode is needed.
+- **Router1 self-add (bulk rule 6).** `dupin.py` reported four LUTs with one net on two inputs, all pre-existing
+  sign-extended `2v + v` / `4v + v` terms in the per-field knob maths: K2 Bands (`f_gain`), K3 Garden (`f_goff`) and
+  P12 Bloom (`b_3v`, `b_3d`). (v0.6.3's HD HDMI stalled the router on seeds 1-3.) Rewritten on the knob in offset
+  binary (`3 k − 1536`, `80 + (3 k + 31) / 32`, ...; the two Bloom constants folded into one `− 768` in `f_bloom`),
+  bit-exact over k 0..1023 (exhaustive check, 0 mismatches). dupin now 0.
+- **Presets.** Indigo Garden: S8 Indigo → **K5 154** (step 1's centre), its S8 = 0 (Gentle: it used the default
+  Breathe). Full Bloom K5 Breathe 700 → **S8 Deep** (exact). Tower 600 → S8 Deep and Ribbon 500 → S8 Deep (deeper
+  beats; both in presets_to_redial.txt). The rest set neither and load Photo / Gentle. No preset sets S11 or K6, none is
+  named for the camera and no two become identical, so all follow the new Osc default (rule 3); "Blossom" is the plain
+  photo preset.
+- **Latency 28 → 28** (`processing_delay_clks` 28, unchanged).
+- **Cost** (standalone synthesis, v0.6.3 → v0.7.0): LUT 4,537 → 4,591 (+54: ~28 palette select and K5 decode, ~26 the
+  self-add rewrites), DFF 2,515 → 2,525, CARRY 1,369 → 1,379, RAM 24 → 26; `emulate_transparency` 0 → 0.
+- **Build** (stock flow, router1, 8 configs, every config routed first time in 62-70 s, so seed 1, no fallback):
+  HD Analog 79.28 / HD HDMI 84.83 / HD Dual 82.05 / HD Standalone 82.91 MHz; SD Analog 77.05 / SD HDMI 81.73 / SD Dual
+  80.06 / SD Standalone 84.58. 7,044-7,260 / 7,680 LC (91.7-94.5 %; the stock core is smaller than the old one, which
+  put v0.6.3 at 95 %). RAMs (nextpnr): HD Analog 26, SD Analog 27, HD HDMI 26, SD HDMI 29, HD Dual 27, **SD Dual 30**,
+  HD Standalone 26, SD Standalone 29 (before: 24 by synthesis = HD Analog, so ~28 on SD Dual; v0.6.3 was never built
+  on the stock core). iceunpack OK x 8, config binary identical to a fresh converter run. The v0.6.0 hand-installed
+  HD seeds (below) are gone.
+  - **HD HDMI line-risk record** (router1 s1, the shipped route): 84.83 MHz | HDMI hs-clk +0.38, data −2.79..−1.45 |
+    analog hs-clk +0.64, data −0.96..+0.81 (record only).
+  - vmprog `out/rev_b/ron/heirloom/blossom.vmprog` (672,361 B); v0.6.3 archived as
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/blossom_v0.6.3.vmprog`. Not simulated, not flashed.
+- **Look at on hardware:** the shared steps (keyed on the index, unlike yolk's luma-keyed ones: a smooth ramp over
+  the field, the flood in the accent colour); S8 Deep; the default now opens on Osc.
+
 **v0.6.0 (2026-10-30): phase 2 round 1 from Ron's notes on v0.5.0, built, NOT flashed.** See
 [Phase 2](#phase-2-v060). Source photo: `photos/WIN_20230406_23_49_00_Pro.jpg` (1920×1080 capture,
 2023-04-06). v0.5.0 rebuilt it from the photo; it replaced v0.1.0 (V-shaped ring field with a boundary

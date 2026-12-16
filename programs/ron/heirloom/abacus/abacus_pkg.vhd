@@ -494,6 +494,40 @@ package abacus_pkg is
         x"2923", x"2823", x"2724", x"2724", x"2625", x"2626", x"2525", x"2424", x"2424", x"2323", x"2323", x"2222", x"2121", x"2121", x"2020", x"2020",
         x"1F1F", x"1F1F", x"1E1E", x"1D1D", x"1D1D", x"1C1C", x"1C1C", x"1B1B", x"1A1A", x"1A1A", x"1919", x"1919", x"1818", x"1818", x"1717", x"1616",
         x"1616", x"1515", x"1515", x"1414", x"1313", x"1313", x"1212", x"1212", x"1111", x"1010", x"1010", x"0F0F", x"0F0F", x"0E0E", x"0E0E", x"0D0D");
+    type t_ab_ksh is array (0 to 511) of std_logic_vector(15 downto 0);
+    constant C_AB_KSH : t_ab_ksh := (
+        x"AD93", x"A193", x"A193", x"A193", x"A193", x"9593", x"9593", x"9593", x"9593", x"9593", x"9593", x"9593", x"89B3", x"89B3", x"89B3", x"89B3",
+        x"89B3", x"9593", x"AD93", x"C192", x"C592", x"C192", x"B992", x"AD93", x"9593", x"89B3", x"71B4", x"65D4", x"59D4", x"4DD4", x"4DD4", x"41D4",
+        x"41D4", x"41D4", x"35B5", x"35B5", x"35B5", x"35B5", x"3D95", x"4195", x"4975", x"4D75", x"5935", x"6135", x"6515", x"6515", x"6515", x"6515",
+        x"6135", x"7D15", x"9553", x"9553", x"7515", x"6D15", x"6D15", x"6D15", x"6D15", x"6515", x"6515", x"6135", x"6135", x"6515", x"6D15", x"7515",
+        x"5A4B", x"524B", x"524B", x"524B", x"524B", x"4E4C", x"4E4C", x"4E4C", x"4E4C", x"4E4C", x"4E4C", x"4E4C", x"4A4C", x"4A4C", x"4A4C", x"4A4C",
+        x"4A4C", x"4E4C", x"5A4B", x"626A", x"6A6A", x"666A", x"5E4B", x"5A4B", x"4E4C", x"4A4C", x"3E2D", x"3A2E", x"362E", x"2E2E", x"2E2E", x"2A2F",
+        x"2A2F", x"2A2F", x"2E2E", x"2E2E", x"2E2E", x"2E2E", x"362E", x"3A2E", x"3E2D", x"422D", x"4E4C", x"524B", x"5A4B", x"5A4B", x"5A4B", x"5A4B",
+        x"524B", x"6E4B", x"864B", x"864B", x"664A", x"5E4B", x"5E4B", x"5E4B", x"5E4B", x"5A4B", x"5A4B", x"524B", x"524B", x"5A4B", x"5E4B", x"664A",
+        x"5F13", x"5AF3", x"5AF3", x"5AF3", x"5AF3", x"56D3", x"56D3", x"56D3", x"56D3", x"56D3", x"56D3", x"56D3", x"52D3", x"52D3", x"52D3", x"52D3",
+        x"52D3", x"56D3", x"5F13", x"6B32", x"7710", x"7331", x"6733", x"5F13", x"56D3", x"52D3", x"4A93", x"4673", x"4253", x"3E53", x"3E53", x"3A33",
+        x"3A33", x"3A33", x"4994", x"4994", x"4994", x"4994", x"4D94", x"5575", x"5D75", x"6555", x"7135", x"7915", x"8115", x"8115", x"8115", x"8115",
+        x"7915", x"9114", x"9D70", x"9D70", x"8D15", x"84F6", x"84F6", x"84F6", x"84F6", x"8115", x"8115", x"7915", x"7915", x"8115", x"84F6", x"8D15",
+        x"5276", x"4E76", x"4E76", x"4E76", x"4E76", x"4A55", x"4A55", x"4A55", x"4A55", x"4A55", x"4A55", x"4A55", x"4655", x"4655", x"4655", x"4655",
+        x"4655", x"4A55", x"5276", x"5E76", x"6A35", x"6256", x"5A76", x"5276", x"4A55", x"4655", x"3A54", x"3654", x"3233", x"2E33", x"2E33", x"2633",
+        x"2633", x"2633", x"45B1", x"45B1", x"45B1", x"45B1", x"51B1", x"5991", x"6571", x"7151", x"8531", x"9111", x"9D11", x"9D11", x"9D11", x"9D11",
+        x"9111", x"AD11", x"B152", x"B152", x"ACF1", x"A8F1", x"A8F1", x"A8F1", x"A8F1", x"9D11", x"9D11", x"9111", x"9111", x"9D11", x"A8F1", x"ACF1",
+        x"8EC7", x"86A8", x"86A8", x"86A8", x"86A8", x"7EA9", x"7EA9", x"7EA9", x"7EA9", x"7EA9", x"7EA9", x"7EA9", x"768A", x"768A", x"768A", x"768A",
+        x"768A", x"7EA9", x"8EC7", x"9AC7", x"A2A7", x"9EC7", x"96C7", x"8EC7", x"7EA9", x"768A", x"666B", x"5E4C", x"564C", x"4E2D", x"4E2D", x"460E",
+        x"460E", x"460E", x"4DCF", x"4DCF", x"4DCF", x"4DCF", x"55CF", x"59CF", x"61CE", x"69CE", x"79CE", x"81CE", x"89CD", x"89CD", x"89CD", x"89CD",
+        x"81CE", x"95EC", x"962B", x"962B", x"95CD", x"91CD", x"91CD", x"91CD", x"91CD", x"89CD", x"89CD", x"81CE", x"81CE", x"89CD", x"91CD", x"95CD",
+        x"8AEE", x"82CE", x"82CE", x"82CE", x"82CE", x"7ECF", x"7ECF", x"7ECF", x"7ECF", x"7ECF", x"7ECF", x"7ECF", x"76AF", x"76AF", x"76AF", x"76AF",
+        x"76AF", x"7ECF", x"8AEE", x"970D", x"A2EE", x"9EED", x"930D", x"8AEE", x"7ECF", x"76AF", x"6A70", x"6270", x"5E50", x"5631", x"5631", x"5231",
+        x"5231", x"5231", x"5592", x"5592", x"5592", x"5592", x"5D92", x"6172", x"6972", x"6D72", x"7D52", x"8132", x"8932", x"8932", x"8932", x"8932",
+        x"8132", x"9932", x"AD71", x"AD71", x"9512", x"8D12", x"8D12", x"8D12", x"8D12", x"8932", x"8932", x"8132", x"8132", x"8932", x"8D12", x"9512",
+        x"6ECD", x"6ACD", x"6ACD", x"6ACD", x"6ACD", x"62AD", x"62AD", x"62AD", x"62AD", x"62AD", x"62AD", x"62AD", x"5EAD", x"5EAD", x"5EAD", x"5EAD",
+        x"5EAD", x"62AD", x"6ECD", x"76CD", x"76AD", x"76AD", x"72CD", x"6ECD", x"62AD", x"5EAD", x"528E", x"4E6E", x"466E", x"426E", x"426E", x"3E4F",
+        x"3E4F", x"3E4F", x"4210", x"4210", x"4210", x"4210", x"4A10", x"4DF0", x"55F0", x"59F0", x"65D1", x"6DD1", x"71D1", x"71D1", x"71D1", x"71D1",
+        x"6DD1", x"85D1", x"95F0", x"95F0", x"7DB1", x"79B1", x"79B1", x"79B1", x"79B1", x"71D1", x"71D1", x"6DD1", x"6DD1", x"71D1", x"79B1", x"7DB1",
+        x"42CE", x"3EAE", x"3EAE", x"3EAE", x"3EAE", x"3AAE", x"3AAE", x"3AAE", x"3AAE", x"3AAE", x"3AAE", x"3AAE", x"3A8E", x"3A8E", x"3A8E", x"3A8E",
+        x"3A8E", x"3AAE", x"42CE", x"46CD", x"4EED", x"4AED", x"46CD", x"42CE", x"3AAE", x"3A8E", x"328E", x"2E6E", x"2E6F", x"2A6F", x"2A6F", x"264F",
+        x"264F", x"264F", x"2A6F", x"2A6F", x"2A6F", x"2A6F", x"2E6F", x"2E6E", x"328E", x"368E", x"3AAE", x"3EAE", x"42CE", x"42CE", x"42CE", x"42CE",
+        x"3EAE", x"52CD", x"6ACC", x"6ACC", x"4ACD", x"46CD", x"46CD", x"46CD", x"46CD", x"42CE", x"42CE", x"3EAE", x"3EAE", x"42CE", x"46CD", x"4ACD");
     function f_ab_gc(c : unsigned(3 downto 0)) return std_logic_vector;
 end package abacus_pkg;
 

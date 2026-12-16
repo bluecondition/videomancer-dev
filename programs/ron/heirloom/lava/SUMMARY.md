@@ -1,5 +1,60 @@
 # Lava — Heirloom #43
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+Ron approved v0.6.0 as it is, so the default picture is v0.6.2's (identical by construction, not simulated), four
+clocks later, and on the Osc source by default, as in every Heirloom program now.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Lava / Ice | **K5 Palette**, 10 steps: Photo (= the old Lava) / Ice (= the old Ice: U and V exchanged on the lava, blue lava on green; the Camera ground stays violet, as before) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Drip (bipolar knob, default 512, glided) | **S10 Drip Off / Tongues**: Off = the knob's default 512 (the photo: no tongues, 2.5 px edge serration); Tongues = the knob at 900, the Dripping preset's value (every drop hangs its own tongue, up to ~290 lines, each its own length, breathing on the ~5.7 s cycle; serration 8.6 px). An instant flip: the two settings load the knob curve's exact values at 512 / 900 (`f_dd` 0 / -291, comb amplitude `f_ramp` 40 / 137), and the old glide slot 3 is a no-op. pairs.txt rules out a K1/K3 pair and no other control sweeps the tongues, so the BRIEF's two-way switch. Tongues rather than Arches (the knob's left side): the hanging tongues are what Drip is named for and what two presets used. **The arches are gone** |
+| K6 Melt | **K6 Camera** (name only; default already 1023) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+
+K1 Columns, K2 Bend, K3 Rows, K4 Speed, S7 Mirror, S8 Ground, S9 Flip and P12 Flow are unchanged. No Invert (no free
+slot).
+
+- **Palette steps 2..9:** yolk's stage unchanged. `C_KPAL` (512 x 16) from the `kpal_snippet` pasted unchanged into
+  `lava.py`, emitted with `post13 = True` (lava's output box scales luma 13/16 after this point). Lava has no palette
+  index to key on (its colours are bilinear tile knots), so the yolk block recolours the finished picture (step &
+  warm (U >= 512) & 1.25 (Y - 64) / 32 tone band). Stages 29..32 (address, table, fabric copy, select; black off the
+  generated avid `s_gav_sr(30)`) between the compose (28) and the output box, which now reads `kp_yo / kp_uo / kp_vo`
+  (box input gate and snap-back history `s_bxh` from `s_gav_sr(31)`, was 27). Ice (step 1) swaps U / V in the
+  compose exactly as S10 did.
+- **K5 decode** as yolk: `s_k5p` = knob x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. Default index 0 (Photo), so no load-time rule. The Ice and shared-step flags
+  follow the step one clock after it latches (still in the vblank zone), so the same field uses the new step.
+- **Block RAM (EBR-tight tier).** The yolk block needs 2 EBR; one was freed bit-exactly. The 256 x 3 sync ring
+  (`rs_ram`, written with the raw input, read 29 back) now rides in the camera ring's spare width (`rv_ram` 256 x 8 ->
+  256 x 11, still one 256 x 16 block; written one clock late, read 28 back), so the syncs leave it 30 clocks after the
+  input exactly as before, with the same "111" start; 4 FF stages (`rv_sd`) take them to latency 36. ~15 FF, where a
+  FF chain of the full depth would have been 108. Not done: a second EBR (the chroma box ring's low 4 bits as an
+  8-deep FF chain, ~36 LC): LC was the tighter budget. nextpnr RAMs (build log) before / after: HD Analog 26 / **27**,
+  SD Dual ~30 / **31** (v0.6.2 was never built on the stock core; SD Dual = HD Analog + 4 here).
+- **Router1 self-add (rule 6):** dupin found one: P12 Flow's `13 (P12 - 512)` built as 8k + 4k + k on a sign-extended
+  k (the sign net on both inputs of the top carries). Now 13 x P12 on the unsigned knob, then - 6656: the same value
+  at all 1024 positions (checked exhaustively at the RTL widths). dupin 1 -> 0. Rule 4: no `s_ot` (the Osc drift is
+  the 16-bit `f_ta` / `f_tb` phases), nothing to do.
+- **Presets:** Dripping K5 900 -> **S10 Tongues** (exact). Over Camera K5 820 -> **S10 Tongues** (the knob at 900:
+  tongues to ~290 lines instead of ~230, a little deeper) and **S11 Video** set explicitly (named for the camera; its
+  Camera ground shows the camera's luma). Valley K5 200 (arches) -> **S10 Off** (nearer 512 than 900: the arches are
+  gone, the valley from Bend 80 stays). Ice Rising S10 Ice -> **K5 154** (step 1's centre), S10 -> Off (its Drip was
+  the default). Photo, Receding, Twin Curtain and Giant Worms set none of these. Only Over Camera sets S11; the rest
+  (the plain Photo preset too) follow the new Osc default. No two presets are identical.
+- **Latency 32 -> 36** in every mode (`C_LAT` 36 for the generated avid; output gate `s_gav_sr(31)` -> `(35)`;
+  syncs as above; `processing_delay_clks` 36). An even change, so the generated avid's U/V parity is unchanged.
+- **Cost** (standalone synthesis against HEAD): LUT 4,365 -> 4,341 (-24: the Drip knob curve went), DFF 2,733 ->
+  2,850 (+117), CARRY 1,498 -> 1,504 (+6), RAM 26 -> 27; `emulate_transparency` 0; dupin 0.
+- **Build** (stock flow, router1, 8 configs, 2026-12-16): HD Analog 81.38 / HD HDMI 82.46 / HD Dual 92.47 /
+  HD Standalone 87.37 MHz, SD Analog 86.61 / SD HDMI 88.98 / SD Dual 88.35 / SD Standalone 82.29; 7,020-7,281 LC
+  (91.4-94.8 %); RAMs 27 on HD Analog, 31 on SD Dual. Seed 1 except **SD Standalone: seeds 1 and 2 stalled (killed at
+  300 s, the core's Standalone self-add), passed on the stock fallback seed 3**.
+- **HD HDMI line-risk reading** (record only, seed 1): Fmax 82.46 MHz | HDMI hs-clk +1.44, data -1.68..-0.29 |
+  analog hs-clk +1.40, data -0.06..+1.34 | same as the shipped bitstream.
+- vmprog: `out/rev_b/ron/heirloom/lava.vmprog`; v0.6.2 archived in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/lava_v0.6.2.vmprog`. Synth logs: `.heirloom_work/uniformity/apply/logs/lava_b0.log`
+  (HEAD), `lava_b2.log` (v0.7.0).
+
 **v0.6.0 FINAL (phase 2, approved by Ron 2026-11-03: "I like it the way it is"), merged.** The diag preview
 (`Lava Diag`, `out/rev_b/ron/_diag/lava_diag_v0.6.0.vmprog`) went into production unchanged;
 `out/rev_b/ron/heirloom/lava.vmprog` holds its six bitstreams. See [Phase 2](#phase-2-v060) and [Status](#status).

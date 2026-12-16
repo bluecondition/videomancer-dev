@@ -2,6 +2,10 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.7.0 (2026-12-15, uniform Heirloom controls): K5 Palette (10 steps: Photo / Ice / the eight shared steps from
+-- C_KPAL, a 4-clock stage before the output box; latency 32 -> 36), S10 Drip Off / Tongues (the old K5 at 512 /
+-- 900, an instant flip), K6 Melt -> Camera (name only), S11 defaults to Osc (TOML); the sync delay rides the
+-- camera ring (one block RAM less, bit-exact).
 -- Lava v0.6.0 (phase 2) -- Heirloom #43, rebuilt from the photo WIN_20230605_01_14_56.
 --
 -- The photo: a red, glossy lava sheet hangs over violet / magenta vertical stripes.  Across the right half
@@ -23,20 +27,21 @@
 --                to the edge, right = the reverse; the sheet's outline stays (a per-field remap RAM of t)
 --   K4  Speed    bipolar (centre +-8 still): the drops slide sideways, twice v0.5's rate per step (the photo's
 --                drift at the new default 560, one drop per second at the ends)
---   K5  Drip     bipolar: each drop hangs its own tongue (right, down) or pulls up into an arch (left), every
---                drop a different length, breathing slowly; the edge serration deepens with it
---   K6  Melt     how far the video (or Osc) bends the rows: K6 / 16, twice v0.5's gain per step (the photo's at
---                the new default 100, about +-500 lines at the top)
+--   K5  Palette  10 steps: Photo / Ice (U and V exchanged) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean /
+--                Gold (the shared steps recolour the finished picture by tone band and warm / cool side)
+--   K6  Camera   how far the video (or Osc) bends the rows: K6 / 16 x 1.25 (default 100 %)
 --   S7  Mirror   the left half reflected: twin curtains
 --   S8  Ground   Stripes / Camera (the camera's luma in violet, or the Osc waves as clouds, under the lava)
 --   S9  Flip     the sheet rises from the bottom
---   S10 Palette  Lava / Ice (U and V exchanged)
---   S11 Source   Video / Osc
+--   S10 Drip     Off (the photo) / Tongues: each drop hangs its own tongue down from the sheet (the old K5 Drip
+--                knob at 900: up to ~290 lines), every drop a different length, breathing slowly; the edge
+--                serration deepens with it
+--   S11 Source   Video / Osc (default Osc)
 --   P12 FLOW     0 % = the lava drawn back into the top-right corner, 50 % = the photo, 100 % = it floods down
 --
 -- Virtual 1080-line geometry (the same picture at SD, 720p and 1080; 4:3 SD shows the central 1440 virtual px).
 -- Generated avid; output conditioning (luma [1 2 1], chroma box pair [1 2 .. 2 1], luma to ~777) before the
--- blanking gate.  Latency 32 clocks in every mode (v0.5: 36).  Generated colours in the hardware convention (U = Cr).
+-- blanking gate.  Latency 36 clocks in every mode (v0.6: 32, v0.5: 36).  Generated colours in the hardware convention (U = Cr).
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -50,7 +55,7 @@ use work.lava_pkg.all;
 use work.all;
 
 architecture lava of program_top is
-    constant C_LAT : integer := 32;          -- matches processing_delay_clks (v0.5: 36; four output copies dropped)
+    constant C_LAT : integer := 36;          -- matches processing_delay_clks (v0.6: 32; + the K5 palette stage)
     constant C_K0  : integer := 100523;      -- 2^24 / 166.9: the photo's oscillator, phase per virtual px
     constant C_PHC : integer := 1156009;     -- frac((960 - 114) / 166.9) * 2^24
     constant C_KVG : integer := 100424;      -- C_K0 * 1023 / 1024: the photo's oscillator at the default Columns
@@ -130,7 +135,7 @@ architecture lava of program_top is
     signal s_avq : std_logic := '0';
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
 
-    -- glides: K1, K2, K3, K5, K6, P12 (Q.3), power up at the defaults
+    -- glides: K1, K2, K3, (slot 3 unused since v0.7.0: Drip is the S10 switch), K6, P12 (Q.3), power up at the defaults
     type t_g is array(0 to 5) of unsigned(12 downto 0);
     signal s_g : t_g := (to_unsigned(512 * 8, 13), to_unsigned(512 * 8, 13), to_unsigned(512 * 8, 13),
                          to_unsigned(512 * 8, 13), to_unsigned(100 * 8, 13), to_unsigned(512 * 8, 13));
@@ -201,7 +206,16 @@ architecture lava of program_top is
     signal f_br    : signed(6 downto 0) := (others => '0');
     signal f_comb0 : unsigned(15 downto 0) := (others => '0');
     signal f_ta, f_tb : unsigned(15 downto 0) := (others => '0');
-    signal f_mir, f_cam, f_flip, f_ice, f_osc : std_logic := '0';
+    signal f_mir, f_cam, f_flip, f_ice, f_osc, f_drip : std_logic := '0';
+    -- K5 Palette (10 steps, v0.7.0): 0 Photo, 1 Ice (f_ice), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- generated avid
     signal g_hsq, g_hsr, g_avq, g_avr : std_logic := '0';
@@ -286,11 +300,17 @@ architecture lava of program_top is
     type t_u8v is array (natural range <>) of unsigned(7 downto 0);
     signal s_vy : t_u8v(1 to 2) := (others => to_unsigned(128, 8));
     signal s_vs : signed(9 downto 0) := (others => '0');
-    -- camera ring (block RAM): the camera luma (8 bits), read back at the compose stage for Ground = Camera
-    type t_vring is array (0 to 255) of std_logic_vector(7 downto 0);
-    signal rv_ram : t_vring := (others => x"10");
+    -- camera ring (block RAM): the camera luma (8 bits), read back at the compose stage for Ground = Camera;
+    -- since v0.7.0 its top 3 bits carry the syncs (hsync, vsync, field), which leave it 30 clocks after the input,
+    -- as the old sync ring's did at latency 32, then ride 4 more FFs (rv_sd) to the output
+    type t_vring is array (0 to 255) of std_logic_vector(10 downto 0);
+    signal rv_ram : t_vring := (others => "111" & x"10");
     attribute no_rw_check of rv_ram : signal is true;
-    signal rv_wd, rv_q, rv_q2 : std_logic_vector(7 downto 0) := x"10";
+    signal rv_q, rv_q2 : std_logic_vector(10 downto 0) := "111" & x"10";
+    signal rv_wd : std_logic_vector(7 downto 0) := x"10";
+    signal rv_sy : std_logic_vector(2 downto 0) := "111";
+    type t_sy3 is array (natural range <>) of std_logic_vector(2 downto 0);
+    signal rv_sd : t_sy3(1 to 4) := (others => "111");
     signal rv_ra : unsigned(7 downto 0) := (others => '0');
 
     -- pixel path (stage N = N registers after the beam)
@@ -352,14 +372,10 @@ architecture lava of program_top is
     -- chroma box ring and sync ring
     type t_ring is array (0 to 255) of std_logic_vector(19 downto 0);
     signal rb_ram : t_ring := (others => "1000000000" & "1000000000");
-    type t_sring is array (0 to 255) of std_logic_vector(2 downto 0);
-    signal rs_ram : t_sring := (others => "111");
     attribute no_rw_check of rb_ram : signal is true;
-    attribute no_rw_check of rs_ram : signal is true;
-    signal s_wp, rb_ra, rs_ra : unsigned(7 downto 0) := (others => '0');
+    signal s_wp, rb_ra : unsigned(7 downto 0) := (others => '0');
     signal rb_wd : std_logic_vector(19 downto 0) := "1000000000" & "1000000000";
     signal rb_q, rb_q2 : std_logic_vector(19 downto 0) := "1000000000" & "1000000000";
-    signal rs_q, rs_q2 : std_logic_vector(2 downto 0) := "111";
     signal s_usum, s_vsum, s_ud, s_vd : unsigned(13 downto 0) := (others => '0');
     signal s_bxh : std_logic_vector(7 downto 0) := (others => '0');   -- ring-input gate of the last 8 box inputs
     type t_u10a is array (natural range <>) of unsigned(9 downto 0);
@@ -419,12 +435,14 @@ begin
         end if;
     end process p_kt;
 
-    p_vring : process(clk)                                  -- camera ring (Ground = Camera)
+    p_vring : process(clk)                                  -- camera ring (Ground = Camera) and the syncs
     begin
         if rising_edge(clk) then
-            rv_ram(to_integer(s_wp)) <= rv_wd;
+            rv_ram(to_integer(s_wp)) <= rv_sy & rv_wd;
             rv_q <= rv_ram(to_integer(rv_ra));
             rv_q2 <= rv_q;
+            rv_sd(1) <= rv_q2(10 downto 8);                 -- the syncs at latency 32; 4 more clocks to 36
+            for k in 2 to 4 loop rv_sd(k) <= rv_sd(k - 1); end loop;
         end if;
     end process p_vring;
 
@@ -447,11 +465,10 @@ begin
         variable v_s  : unsigned(20 downto 0);
         variable v_pr : unsigned(37 downto 0);
         variable v_g  : unsigned(9 downto 0);
-        variable v_k  : signed(10 downto 0);
+        variable v_u13 : unsigned(13 downto 0);
         variable v_13 : signed(14 downto 0);
         variable v_t  : signed(9 downto 0);
         variable v_b  : signed(14 downto 0);
-        variable v_w  : unsigned(9 downto 0);
         variable v_c  : signed(11 downto 0);
         variable v_h  : unsigned(7 downto 0);
         variable v_p0 : unsigned(28 downto 0);
@@ -487,6 +504,12 @@ begin
             end if;
             g_wm1 <= s_w - 1;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block; the Ice and
+            -- shared-step flags follow the step one clock after it latches (still in the zone: the same field)
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            if s_pali = 1 then f_ice <= '1'; else f_ice <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
+
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 -- K4 Speed: bipolar, deadband 8, twice v0.5's rate per step (one drop per second at the ends);
@@ -505,8 +528,16 @@ begin
                 f_mir  <= registers_in(6)(0);
                 f_cam  <= registers_in(6)(1);
                 f_flip <= registers_in(6)(2);
-                f_ice  <= registers_in(6)(3);
+                f_drip <= registers_in(6)(3);
                 f_osc  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 -- the drops drift (+ = right), the breath LFO, the comb crawls, the Osc drift
                 if f_sneg = '1' then f_drift <= f_drift - resize(f_dstep, 29);
                 else f_drift <= f_drift + resize(f_dstep, 29); end if;
@@ -526,7 +557,6 @@ begin
                             when 0 => gl_k <= unsigned(registers_in(0)) & "000"; gl_o <= s_g(0);
                             when 1 => gl_k <= unsigned(registers_in(1)) & "000"; gl_o <= s_g(1);
                             when 2 => gl_k <= unsigned(registers_in(2)) & "000"; gl_o <= s_g(2);
-                            when 3 => gl_k <= unsigned(registers_in(4)) & "000"; gl_o <= s_g(3);
                             when 4 => gl_k <= unsigned(registers_in(5)) & "000"; gl_o <= s_g(4);
                             when others => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(5);
                         end case;
@@ -542,7 +572,7 @@ begin
                                 when 0 => s_g(0) <= gl_n;
                                 when 1 => s_g(1) <= gl_n;
                                 when 2 => s_g(2) <= gl_n;
-                                when 3 => s_g(3) <= gl_n;
+                                when 3 => null;                     -- slot 3 (the old K5 Drip) unused
                                 when 4 => s_g(4) <= gl_n;
                                 when others => s_g(5) <= gl_n;
                             end case;
@@ -556,16 +586,22 @@ begin
             -- K2 Bend (Q7): K2 / 2 - 128: -1 at 0 .. 1 (the photo) at 512 .. 3 at 1023
             v_g := s_g(1)(12 downto 3);
             f_bend <= signed(resize(shift_right(v_g, 1), 10)) - 128;
-            -- K5 Drip: depth -3/4 line per knob step from the centre (+ = tongues hang down = t pulled up);
-            -- the comb serration grows with |Drip| (2.5 px at the centre .. 10 px at the ends)
-            v_c := signed(resize(s_g(3)(12 downto 3), 12)) - 512;
-            f_dd <= resize(shift_right(v_c, 2) - v_c, 10);
-            if v_c(11) = '1' then v_w := unsigned(not v_c(9 downto 0)); else v_w := unsigned(v_c(9 downto 0)); end if;
-            f_ramp <= to_unsigned(40, 8) + resize(shift_right(v_w, 2), 8);
+            -- S10 Drip (v0.7.0; was the K5 knob, depth -3/4 line per knob step from 512, + = tongues hang down =
+            -- t pulled up; comb serration 2.5 px + |K5 - 512| / 64): Off = the old knob at 512 (the photo: no
+            -- tongues, 2.5 px), Tongues = the old knob at 900 (depth -291, serration 8.6 px), an instant flip
+            if f_drip = '1' then
+                f_dd <= to_signed(-291, 10); f_ramp <= to_unsigned(137, 8);
+            else
+                f_dd <= (others => '0'); f_ramp <= to_unsigned(40, 8);
+            end if;
             -- K6 Melt: K6 / 16 x1.25 (0 .. 78; 2026-11-15 top +25 %, was 0 .. 63)
             f_melt <= resize(s_g(4)(12 downto 7), 7) + s_g(4)(12 downto 9);
-            v_k := signed(resize(s_g(5)(12 downto 3), 11)) - 512;                  -- P12 Flow: +-416 lines
-            v_13 := shift_left(resize(v_k, 15), 3) + shift_left(resize(v_k, 15), 2) + resize(v_k, 15);
+            -- P12 Flow: +-416 lines = 13 (P12 - 512) / 16.  v0.7.0: the x13 is taken on the unsigned knob, then
+            -- - 6656 (the same value for every knob position; the sign-extended 8k + 4k fed one net to both
+            -- inputs of a carry, the router1 self-add hang)
+            v_u13 := shift_left(resize(s_g(5)(12 downto 3), 14), 3) + shift_left(resize(s_g(5)(12 downto 3), 14), 2)
+                     + resize(s_g(5)(12 downto 3), 14);
+            v_13 := signed('0' & v_u13) - 6656;
             f_fk <= resize(shift_right(v_13, 4), 11);
             v_t := f_tri(f_lph);                                                    -- breath: +-20 lines
             v_b := shift_left(resize(v_t, 15), 4) + shift_left(resize(v_t, 15), 2);
@@ -879,7 +915,8 @@ begin
     end process p_beam;
 
     ---------------------------------------------------------------------------
-    -- Rings (block RAM): the chroma box window {U, V} and the sync delay
+    -- Ring (block RAM): the chroma box window {U, V} (the syncs ride the
+    -- camera ring since v0.7.0)
     ---------------------------------------------------------------------------
     p_ring : process(clk)
     begin
@@ -889,15 +926,6 @@ begin
             rb_q2 <= rb_q;
         end if;
     end process p_ring;
-
-    p_sring : process(clk)
-    begin
-        if rising_edge(clk) then
-            rs_ram(to_integer(s_wp)) <= data_in.hsync_n & data_in.vsync_n & data_in.field_n;
-            rs_q <= rs_ram(to_integer(rs_ra));
-            rs_q2 <= rs_q;
-        end if;
-    end process p_sring;
 
     ---------------------------------------------------------------------------
     -- Pixel path
@@ -933,6 +961,7 @@ begin
             else
                 rv_wd <= data_in.y(9 downto 2);
             end if;
+            rv_sy <= data_in.hsync_n & data_in.vsync_n & data_in.field_n;
             rv_ra <= s_wp - 28;
 
             -- 1: warp cell, fraction, line-table addresses (knot i in bank i & 1)
@@ -1071,7 +1100,7 @@ begin
             v_os := to_signed(512, 11) + v_o;
             v_iv := unsigned(v_os(9 downto 0));
             if f_cam = '1' and p_bg(27) = '1' then           -- Ground = Camera: the picture's luma in violet
-                q28_y <= unsigned(rv_q2) & "00";
+                q28_y <= unsigned(rv_q2(7 downto 0)) & "00";
                 q28_u <= to_unsigned(624, 10); q28_v <= to_unsigned(668, 10);
             else
                 if q27_y < 0 then q28_y <= to_unsigned(64, 10);
@@ -1087,19 +1116,19 @@ begin
             for k in 19 to 25 loop p_fvy(k) <= p_fvy(k - 1); end loop;
             for k in 19 to 21 loop p_py(k) <= p_py(k - 1); p_pc(k) <= p_pc(k - 1); end loop;
 
-            -- 29..: chroma box sums over the ring window: 8 taps at 1080, 4 at 720p / SD (box pair =
-            -- [1 2 2 2 2 2 2 2 1] / 16).  The ring's input is forced neutral in the vblank zone and outside
+            -- 33..: chroma box sums over the ring window (input: the K5 palette stage, 29..32): 8 taps at 1080,
+            -- 4 at 720p / SD (box pair = [1 2 2 2 2 2 2 2 1] / 16).  The ring's input is forced neutral in the
+            -- vblank zone and outside
             -- the generated avid; luma rides a register chain aligned with the chroma window's centre.
             s_wp <= s_wp + 1;
             if t_short = '1' then rb_ra <= s_wp - 1; else rb_ra <= s_wp - 5; end if;
-            rs_ra <= s_wp - (C_LAT - 3);
-            if s_zone = '1' or s_gav_sr(27) = '0' then
+            if s_zone = '1' or s_gav_sr(31) = '0' then
                 v_iu := to_unsigned(512, 10); v_iv := to_unsigned(512, 10); v_iy := to_unsigned(64, 10);
             else
-                v_iu := q28_u; v_iv := q28_v; v_iy := q28_y;
+                v_iu := kp_uo; v_iv := kp_vo; v_iy := kp_yo;
             end if;
             rb_wd <= std_logic_vector(v_iu) & std_logic_vector(v_iv);
-            s_bxh <= s_bxh(6 downto 0) & (s_gav_sr(27) and not s_zone);   -- the same gate as rb_wd
+            s_bxh <= s_bxh(6 downto 0) & (s_gav_sr(31) and not s_zone);   -- the same gate as rb_wd
             s_ly(0) <= v_iy;
             for k in 1 to 6 loop s_ly(k) <= s_ly(k - 1); end loop;
             -- the sums snap back to neutral once 8 blank samples are in (every blanking interval, and the
@@ -1111,7 +1140,7 @@ begin
                 s_usum <= s_usum + unsigned(rb_wd(19 downto 10)) - unsigned(rb_q2(19 downto 10));
                 s_vsum <= s_vsum + unsigned(rb_wd(9 downto 0)) - unsigned(rb_q2(9 downto 0));
             end if;
-            -- 31: chroma box pair; luma [1 2 1] centred on the same pixel
+            -- 35: chroma box pair; luma [1 2 1] centred on the same pixel
             s_ud <= s_usum; s_vd <= s_vsum;
             v_sc := resize(s_usum, 15) + s_ud;
             if t_short = '1' then q31_u <= v_sc(12 downto 3); else q31_u <= v_sc(13 downto 4); end if;
@@ -1123,9 +1152,9 @@ begin
                 v_sy := resize(s_ly(4), 12) + shift_left(resize(s_ly(5), 12), 1) + resize(s_ly(6), 12);
             end if;
             q31_y <= v_sy(11 downto 2);
-            -- 32: luma toward black (white 940 -> 777); blanking gate
+            -- 36: luma toward black (white 940 -> 777); blanking gate
             if q31_y > 64 then v_dl := q31_y - 64; else v_dl := (others => '0'); end if;
-            if s_gav_sr(31) = '1' then
+            if s_gav_sr(35) = '1' then
                 q32_y <= q31_y - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 q32_u <= q31_u; q32_v <= q31_v;
             else
@@ -1134,12 +1163,53 @@ begin
         end if;
     end process p_pix;
 
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.7.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Ice
+    -- pass it through.  Four clocks (29..32) in every mode; black off the
+    -- generated avid.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 29: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if q28_y > 64 then v_d := q28_y - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & q28_u(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & q28_u(9) & v_e(9 downto 5); end if;
+            kp_y1 <= q28_y; kp_u1 <= q28_u; kp_v1 <= q28_v;
+            -- 30: table read (p_kprom); 31: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 32: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(30) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+        end if;
+    end process p_kpal;
+
     data_out.y       <= std_logic_vector(q32_y);
     data_out.u       <= std_logic_vector(q32_u);
     data_out.v       <= std_logic_vector(q32_v);
-    data_out.hsync_n <= rs_q2(2);
-    data_out.vsync_n <= rs_q2(1);
-    data_out.field_n <= rs_q2(0);
+    data_out.hsync_n <= rv_sd(4)(2);
+    data_out.vsync_n <= rv_sd(4)(1);
+    data_out.field_n <= rv_sd(4)(0);
     data_out.avid    <= s_gav_sr(C_LAT - 1);
 
 end architecture lava;

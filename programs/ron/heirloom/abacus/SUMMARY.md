@@ -1,5 +1,65 @@
 # Abacus — rows of glossy beads on their rods
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review),
+plus Ron 12-13/14 "bring the odd ones into line": the Source switch is back on S11. Built 2026-12-16 (EBR-tight
+tier). This is abacus's first build on the stock LZX core (v0.6.6's vmprog was the old core's 6 configs).
+| Was (v0.6.6) | Now (v0.7.0) |
+|---|---|
+| K1 Width, K2 Height | **K1 Size sets both** (pairs.txt REAL: bead size in its slot). Each keeps its own law, and Height reads K1's glided value, which is what the old K2 glide gave on the same knob. The centre is still the photo. No ratio flip: no switch was free |
+| K5 Roll | **K2 Roll** (same law, default 512) |
+| K4 Slide | **K4 Speed** (name only; law and default 640 unchanged) |
+| S11 Theme Photo / Gold | **K5 Palette** (10 steps): Photo / **Gilt** / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo. Gilt is the old Gold theme, renamed because Gold is a shared step; C_AB_PAL2 and the {theme, class} glint colours are unchanged |
+| S8 Palette Photo / Swap | **S8 Swap** Off / On. Same job: U and V are exchanged after the gloss blend, so it works on every K5 step. Not "Photo / Swap", which would repeat K5's Photo |
+| K6 Etch | **K6 Camera** (name only; the default was already 1023) |
+| (no source switch since v0.6.2) | **S11 Source** Video / Osc, default Osc. **v0.6.1's Osc is restored** from `git show 5ea2043^`: slow diagonal triangles, 46 + (tri(x + t) + tri(y - t)) / 2, centred on 110 like the camera term. Its gains are v0.6.1's (k6 / 4 on the Osc, 1.5 k6 / 4 on Video), both then x 1.25 as in v0.6.6. It is cheaper than trellis's yolk-style lattice (no divider, no lattice starts). The line's term (+ 92) is now registered ahead: bit-exact to v0.6.1, with one adder less per pixel |
+| S7 Mirror, S9 V Mirror, S10 Flip, K3 Rims, P12 Swell | unchanged. No Invert (no free slot) |
+
+- **K5 decode** as in yolk: `s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends
+  excepted. The step flags (Gilt, shared-on) are set from the new step in the same field. The default Photo is
+  index 0, so there is no load-time special case.
+- **The shared steps are keyed on the palette index (EBR-tight option 1), not the yolk block.** Abacus colours its
+  field through one 512-entry palette ROM (index s'/2).
+  - `C_AB_KSH` (512 x 16, 2 EBR) is read at the same stage as the photo and Gilt palettes. Its address is step
+    mod 8 & index bits 8..3 (64 groups of 8 entries), and it is picked in the palette's existing fabric copy:
+    **no latency change** (28).
+  - Each group holds the snippet's word for the cell the yolk block would give the photo palette's colour there:
+    warm = U >= 512, band = 1.25 (Y - 64) / 32 of the group's mean. The `kpal_snippet` is pasted unchanged into
+    `abacus.py` (`post13 = True`; its `C_KPAL` is not emitted). So the beads take the warm ramp and the bands the
+    cool one, as a yolk recolour of the photo would.
+  - The photo palette reaches only bands 3..18, so the shared palettes' lightest accent shows little.
+  - The glints keep the photo's colours (cream, pink, orange, yellow, grey, navy, green, amber) over the shared
+    colours. Recolouring them would cost a 64-entry logic case.
+  - Flip, Rims, Swell and the camera act on the index, so they work on every step.
+- **Block RAM.** The palette ROMs have no spare depth (photo 512 x 32, Gilt 512 x 24, both full).
+  - The camera line buffer (2048 x 8, 4 EBR) is now a 256-entry ring (pixel number mod 256, 1 EBR). The beam reads
+    pixel n 6 or 7 clocks after the source wrote it, so every drawn pixel reads the same sample as before.
+  - The one exception is a line that ends a pixel short of the field's widest (analog jitter). Its last column
+    reads that line's pixel n - 256 instead of an older line's pixel n.
+  - The read never meets the write address while it writes: the offset is fixed after the line start, and before
+    it is the line period mod 256, never 0. So the ring carries `no_rw_check`, and yosys's emulation logic is gone.
+- **Rule 4 (s_ot):** the restored `s_ot` is 8 bits, but it only feeds the 8-bit triangle phases (x + t, y - t),
+  whose period is 256. Its wrap is a whole period, so there is no lurch and nothing to widen.
+- **Presets.**
+  - Roll moved from K5 to K2 in every preset, and every preset sets K5 (0, or 154 for Gilt).
+  - Pips: K1 300 -> Size 300 (Height now 300 too). Pillars: K1 820 / K2 900 -> Size 860.
+  - "Gold" (S11 = 1) is renamed **"Gilt"**: K5 = 154, and S11 is dropped, so it follows the default.
+  - Blue Beads keeps S8 = 1 (Swap On). Photo keeps K6 = 0, so its Source doesn't matter.
+  - No two presets are identical. The other presets follow the default Source (Osc), as in the set.
+- **Resolution (for Ron):** the restored Osc counts source pixels and lines, as v0.6.1 did. So at SD and 720p its
+  triangles are larger relative to the screen: about 5.6 across at 1080, 3.8 at 720p, 2.1 at SD. The field itself
+  is unchanged.
+- **Cost** (standalone synthesis, vs v0.6.6): LUT 4,182 -> 4,222 (+40), carry 1,347 -> 1,387, FF 2,843 -> 2,841,
+  RAM 27 -> 26, emulate_transparency 1 -> 0, dupin 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallback):
+  - HD Analog 86.23 / HD HDMI 89.85 / HD Dual 87.40 / HD Standalone 86.69 MHz; SD 88.95 / 88.07 / 85.31 / 89.34.
+  - 7,029-7,264 LC (91.5-94.6 %, SD Dual the highest).
+  - nextpnr RAMs: **HD Analog 26/32, SD Dual 30/32**. Unchanged v0.6.6 would be 27 / 31 by the synth count + 4; it
+    was never built on this core.
+  - HD HDMI line-risk reading (record only): router1 s1 89.85 MHz | HDMI hs-clk -0.03, data -3.01..-1.53 | analog
+    hs-clk +0.26, data -1.12..+0.83.
+  - Vmprog `out/rev_b/ron/heirloom/abacus.vmprog`; v0.6.6 archived in
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/abacus_v0.6.6.vmprog`.
+
 **v0.6.3 (2026-10-28, phase 2 round 4): built, NOT flashed.** (v0.6.1 flashed 2026-10-28, Ron: "looks OK".) Presets
 are still placeholders. S9 is a vertical mirror instead of Stack. Phase 2 removes the X/Y zooms and resizes every bead inside its own slot instead
 (Width, Height). Slide and Roll make each bead and each row swell and shrink on its own, in X and Y alike.

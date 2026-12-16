@@ -1,8 +1,11 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Abacus v0.6.3 -- Heirloom #42, rebuilt from the photo WIN_20230605_01_03_50.
+-- Abacus v0.7.0 -- Heirloom #42, rebuilt from the photo WIN_20230605_01_03_50.
 -- 2026-11-15: K6 camera top +25 % (Ron): Etch gain s_e x 1.25 (state 229), 1.5 k6 / 4 -> 1.875 k6 / 4, max 477.
+-- 2026-12-16 (v0.7.0): uniform Heirloom controls -- K1 Size (Width + Height on one knob), K2 Roll (was K5),
+-- K4 Speed (was Slide), K5 Palette (10 steps: Photo, Gilt = the old S11 Gold theme, 8 shared steps keyed on
+-- the palette index), K6 Camera (was Etch), S8 Swap, S11 Source Video / Osc (v0.6.1's Osc restored).
 --
 -- The photo: rows of glossy red beads between wavy blue/green bands, one bead
 -- every 188 px (10.2 across), the rows mirrored about the bead-row centres
@@ -44,23 +47,27 @@
 --   the sum to 0 at the gap centres; the depth is full from 64 knob steps
 --   off the still zone and the phase advances with the speed.
 --
---   K1  Width    every bead narrower .. wider in its slot (centre = the photo)
---   K2  Height   every bead row shorter .. taller, the bands taking up the rest
+--   K1  Size     every bead narrower .. wider in its slot AND every bead row shorter .. taller, the
+--                bands taking up the rest (v0.7.0: the old K1 Width and K2 Height on one knob, each
+--                with its own law and glide; centre = the photo)
+--   K2  Roll     bipolar: the rows roll up / down and each row swells / shrinks (v0.7.0: was K5)
 --   K3  Rims     field gain 0.31 .. 5x: faded fat rims .. posterized thin rims
---   K4  Slide    bipolar: the beads slide along the rows (centre +-8 still) and
---                each bead swells / shrinks on its own (a pulse travelling along the row)
---   K5  Roll     bipolar: the rows roll up / down and each row swells / shrinks
---   K6  Etch     the picture's luma pushed into the field (1.5x on Video)
+--   K4  Speed    bipolar: the beads slide along the rows (centre +-8 still) and
+--                each bead swells / shrinks on its own (a pulse travelling along the row) (was Slide)
+--   K5  Palette  10 steps: Photo / Gilt (every colour's hue turned +40 degrees: gold beads, violet and
+--                teal bands; the glints too; v0.6.2's S11 Gold theme) / Vega / Ultra / Moss / Mint /
+--                Terra / Ember / Ocean / Gold (the Heirloom shared steps, C_AB_KSH, keyed on the palette
+--                index; the glints keep the photo's colours)
+--   K6  Camera   the source's luma pushed into the field (1.5x on Video; was Etch)
 --   S7  Mirror   left/right mirror about the centre
---   S8  Palette  Photo / Swap (U and V exchanged: blue beads, red bands)
+--   S8  Swap     Off / On (U and V exchanged on the finished colour, every K5 step: blue beads, red bands)
 --   S9  V Mirror top/bottom mirror about the screen's centre line: the vertical phase runs
 --                back after the middle line, the rows moved so the axis falls halfway between a
 --                bead row and a band (v0.6.3; was Stack Mirror / Saw, now always Mirror)
 --   S10 Flip     beads and bands exchange places (s -> 1 - s), gliding in
 --                ~0.7 s outward from the bead cores through the contours
---   S11 Theme    Photo / Gold (every colour's hue turned +40 degrees: gold beads, violet and teal
---                bands; the glints too); S8 Swap applies to both (v0.6.2: was Source Video / Osc,
---                the camera's Etch is always on now and K6 = 0 turns it off)
+--   S11 Source   Video / Osc (v0.7.0: restored from v0.6.1; slow diagonal triangles through the
+--                same path; v0.6.2 .. v0.6.6 had S11 Theme here, now K5 step 1)
 --   P12 SWELL    bead size: 0 = dark pips in a blue sea, 100 % = beads merge into red bars
 --
 -- Engine: a vblank-zone sequencer (one serial multiplier, fixed slots, a
@@ -110,6 +117,10 @@ architecture abacus of program_top is
             when others         => return to_unsigned(273, 10);
         end case;
     end function;
+    function f_tri8(v : unsigned(7 downto 0)) return unsigned is
+    begin
+        if v(7) = '1' then return not v(6 downto 0); else return v(6 downto 0); end if;
+    end function;
     -- 8-bit pulse phase -> triangle -32 .. 31, and its magnitude
     function f_tri6(p : unsigned(7 downto 0)) return signed is
         variable v_t : unsigned(6 downto 0);
@@ -122,14 +133,17 @@ architecture abacus of program_top is
         if w(5) = '1' then return unsigned(-w); else return unsigned(w); end if;   -- -32 -> 32
     end function;
 
-    -- video line buffer: (luma >> 2) - 16, clipped at 0, of the line being drawn
-    type t_lb is array (0 to 2047) of std_logic_vector(7 downto 0);
+    -- video line buffer: (luma >> 2) - 16, clipped at 0 (or the Osc), of the line being drawn.  v0.7.0: a
+    -- 256-entry ring (pixel number mod 256, 1 EBR; was 2048 entries, 4 EBR): the beam reads pixel n 6 or 7
+    -- clocks after the source wrote it, so the ring returns the same sample on every drawn pixel; the read
+    -- and write addresses never meet while it writes (no_rw_check, below)
+    type t_lb is array (0 to 255) of std_logic_vector(7 downto 0);
     signal lb : t_lb := (others => x"00");
-    signal s_lb_wa, s_lb_ra : unsigned(10 downto 0) := (others => '0');
+    signal s_lb_wa, s_lb_ra : unsigned(7 downto 0) := (others => '0');
     signal s_lb_wd : std_logic_vector(7 downto 0) := x"00";
     signal s_lb_we : std_logic := '0';
     signal s_lb_q  : std_logic_vector(7 downto 0) := x"00";
-    signal s_wcol  : unsigned(10 downto 0) := (others => '0');
+    signal s_wcol  : unsigned(7 downto 0) := (others => '0');
 
     -- row RAM: 2 banks x 128 entries {R[j] (25..16), R[j+1] (9..0)}
     type t_row is array (0 to 255) of std_logic_vector(31 downto 0);
@@ -137,8 +151,13 @@ architecture abacus of program_top is
     signal r_q   : std_logic_vector(31 downto 0) := (others => '0');
     attribute no_rw_check : boolean;
     attribute no_rw_check of r_ram : signal is true;
+    attribute no_rw_check of lb : signal is true;
 
-    -- oscillator source (Source = Osc)
+    -- oscillator source (Source = Osc; v0.6.1's, restored in v0.7.0): s_otv = the line's term + 92
+    signal s_ox : unsigned(9 downto 0) := (others => '0');
+    signal s_oy : unsigned(9 downto 0) := (others => '0');
+    signal s_ot : unsigned(7 downto 0) := (others => '0');
+    signal s_otv : unsigned(7 downto 0) := to_unsigned(92, 8);
 
     -- timing / zone / width
     signal s_tid  : std_logic_vector(3 downto 0) := (others => '0');
@@ -154,17 +173,20 @@ architecture abacus of program_top is
     signal s_hm1  : unsigned(10 downto 0) := to_unsigned(959, 11);
 
     -- knobs: glided (Q3), raw speeds, switches
-    signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
+    signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);       -- K1 Size: Width and Height
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(160 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');                 -- shared glide: selected knob
     signal s_gd : signed(14 downto 0) := (others => '0');                   -- and its step
-    signal s_k4, s_k5 : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_k4, s_k5 : unsigned(9 downto 0) := to_unsigned(512, 10);       -- K4 Speed, K2 Roll
     signal s_m4, s_m5 : unsigned(9 downto 0) := (others => '0');            -- |speed| - 8
     signal s_n4, s_n5, s_st4, s_st5 : std_logic := '1';
-    signal s_mirror, s_swap, s_vmir, s_flip, s_theme : std_logic := '0';
+    signal s_mirror, s_swap, s_vmir, s_flip, s_theme, s_src : std_logic := '0';
+    -- K5 Palette (10 steps): 0 Photo, 1 Gilt (s_theme), 2..9 the shared steps (s_kpon) through C_AB_KSH
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');               -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
     -- V Mirror: active lines per field (counted on line starts, latched in the vblank zone), half of it,
     -- one period minus a line's step (the backward step, kept positive)
     signal s_lcnt, s_hgt : unsigned(10 downto 0) := to_unsigned(1080, 11);
@@ -301,7 +323,8 @@ architecture abacus of program_top is
     signal p8_a   : signed(13 downto 0) := (others => '0');
     signal p9_ix, p10_ad : unsigned(8 downto 0) := (others => '0');
     signal p11_q, p12_q : std_logic_vector(31 downto 0) := (others => '0');
-    signal p11_g  : std_logic_vector(23 downto 0) := (others => '0');       -- the Gold theme
+    signal p11_g  : std_logic_vector(23 downto 0) := (others => '0');       -- K5 Gilt
+    signal p11_k  : std_logic_vector(15 downto 0) := (others => '0');       -- K5 shared steps
     signal p9_gg, p10_gg, p11_gg : std_logic := '0';                     -- gloss gate: glint classes
     signal p9_gf, p10_gf, p11_gf : std_logic := '0';                     -- gloss gate: fill classes
     signal b13_y, b14_y : unsigned(9 downto 0) := to_unsigned(64, 10);
@@ -404,6 +427,7 @@ begin
             e_kq  <= C_AB_KNOT(to_integer(e_ka));
             p11_q <= C_AB_PAL(to_integer(p10_ad));
             p11_g <= C_AB_PAL2(to_integer(p10_ad));
+            p11_k <= C_AB_KSH(to_integer(s_pali(2 downto 0) & p10_ad(8 downto 3)));
             g2_q  <= C_AB_GL(to_integer(p1_ga));
             w3_wt <= C_AB_WT(to_integer(w2_wa));
         end if;
@@ -418,6 +442,7 @@ begin
         variable v_m  : unsigned(9 downto 0);
         variable v_k  : integer range 0 to 63;
         variable v_r  : signed(18 downto 0);
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -457,7 +482,9 @@ begin
 
             -- speeds: |v| - 8 and the still zone, registered free-running
             s_k4 <= unsigned(registers_in(3));
-            s_k5 <= unsigned(registers_in(4));
+            s_k5 <= unsigned(registers_in(1));                     -- K2 Roll (v0.7.0: was K5)
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             v_s := signed(resize(s_k4, 11)) - 512;
             if v_s > -9 and v_s < 9 then s_st4 <= '1'; else s_st4 <= '0'; end if;
             s_n4 <= v_s(10);
@@ -482,29 +509,41 @@ begin
                 s_swap   <= registers_in(6)(1);
                 s_vmir   <= registers_in(6)(2);
                 s_flip   <= registers_in(6)(3);
-                s_theme  <= registers_in(6)(4);
+                s_src    <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo, the default) reads as step 0.  The step flags follow the new step in the same field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_theme <= '1'; else s_theme <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
             end if;
             s_half <= s_w(11 downto 1);
             s_hm1  <= s_half - 1;
             g_wm1  <= s_w - 1;
 
             -- shared glide (1/8 of the gap per field, +-2 deadband): knob k on
-            -- zone clocks 3k+1 (select, distance), 3k+2 (step), 3k+3 (update)
+            -- zone clocks 3k+1 (select, distance), 3k+2 (step), 3k+3 (update).  v0.7.0: slot 1 (the old
+            -- K2 Height) is empty: Width and Height both read s_g1 (K1 Size), with the same glide
             if s_zone = '1' and s_zc >= 1 and s_zc <= 15 then
                 case to_integer(s_zc) is
                     when 1  => s_gm <= s_g1; s_gd <= signed(resize(unsigned(registers_in(0)) & "000", 15)) - signed(resize(s_g1, 15));
-                    when 4  => s_gm <= s_g2; s_gd <= signed(resize(unsigned(registers_in(1)) & "000", 15)) - signed(resize(s_g2, 15));
                     when 7  => s_gm <= s_g3; s_gd <= signed(resize(unsigned(registers_in(2)) & "000", 15)) - signed(resize(s_g3, 15));
                     when 10 => s_gm <= s_g6; s_gd <= signed(resize(unsigned(registers_in(5)) & "000", 15)) - signed(resize(s_g6, 15));
                     when 13 => s_gm <= s_gp; s_gd <= signed(resize(unsigned(registers_in(7)) & "000", 15)) - signed(resize(s_gp, 15));
-                    when 2 | 5 | 8 | 11 | 14 =>
+                    when 4 | 5 | 6 => null;
+                    when 2 | 8 | 11 | 14 =>
                         if s_gd > 16 or s_gd < -16 then
                             s_gd <= shift_right(s_gd, 3);
                         else
                             s_gd <= (others => '0');
                         end if;
                     when 3  => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                    when 6  => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when 9  => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when 12 => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
@@ -587,11 +626,14 @@ begin
                     if s_sv > 0 then s_sw <= s_sv - shift_right(s_sv, 2);
                     else s_sw <= shift_right(s_sv, 1); end if;
                 when 227 => s_c0 <= unsigned(to_signed(512, 11) + s_sw);
-                -- Etch: 1.5 k6 / 4 (Q6), then x 1.25 (K6 top +25 %): max 382 + 95 = 477
-                when 228 => s_e0 <= resize(s_g6(12 downto 5), 9) + resize(s_g6(12 downto 6), 9);
+                -- Etch: 1.5 k6 / 4 (Q6) on Video, k6 / 4 on the Osc (v0.6.1's gains), then x 1.25 (K6 top
+                -- +25 %): max 382 + 95 = 477
+                when 228 =>
+                    if s_src = '0' then s_e0 <= resize(s_g6(12 downto 5), 9) + resize(s_g6(12 downto 6), 9);
+                    else s_e0 <= resize(s_g6(12 downto 5), 9); end if;
                 when 229 => s_e <= s_e0 + shift_right(s_e0, 2);
                 -- bead pulses: depth 4 |speed| up to 255 s' levels (full from 64 knob steps off the
-                -- still zone); Height b0 = 2 (k2 - 512)
+                -- still zone); Height b0 = 2 (k1 - 512) (v0.7.0: K1 Size, was K2 Height)
                 when 230 =>
                     if s_st4 = '1' then s_ds <= (others => '0');
                     elsif s_m4 >= 64 then s_ds <= (others => '1');
@@ -600,7 +642,7 @@ begin
                     if s_st5 = '1' then s_dr <= (others => '0');
                     elsif s_m5 >= 64 then s_dr <= (others => '1');
                     else s_dr <= s_m5(5 downto 0) & "00"; end if;
-                when 232 => s_b0 <= signed((not s_g2(12)) & s_g2(11 downto 2));
+                when 232 => s_b0 <= signed((not s_g1(12)) & s_g1(11 downto 2));
                 -- Flip glide: the flip level sweeps 0 .. 1024 in 43 fields
                 -- pulse phases: + 4 |speed| per field (a cycle in ~2.3 s at the default Slide)
                 when 234 =>
@@ -674,16 +716,28 @@ begin
     g_start <= '1' when (g_sel = '0' and g_rsr(1) = '1') or (g_sel = '1' and g_rsr(2) = '1') else '0';
 
     ---------------------------------------------------------------------------
-    -- Source side: line-buffer write of the camera's (luma >> 2) - 16
+    -- Source side: oscillator, line-buffer write of the camera's (luma >> 2) - 16
+    -- or the Osc (v0.6.1's, restored in v0.7.0): 46 + (tri(x + t) + tri(y - t)) / 2, centred on 110 like the
+    -- camera term; the line's term (+ 92 = 2 x 46) is registered ahead, the same value on every pixel
     ---------------------------------------------------------------------------
     p_src : process(clk)
         variable v_l : unsigned(7 downto 0);
+        variable v_t : unsigned(8 downto 0);
     begin
         if rising_edge(clk) then
+            if data_in.avid = '1' then s_ox <= s_ox + 3; elsif s_avq = '1' then s_ox <= (others => '0'); s_oy <= s_oy + 5; end if;
+            if s_zone = '1' then s_oy <= (others => '0'); end if;
+            if s_zgo = '1' then s_ot <= s_ot + 3; end if;
+            s_otv <= resize(f_tri8(s_oy(9 downto 2) - s_ot), 8) + 92;
             s_lb_we <= data_in.avid;
             s_lb_wa <= s_wcol;
-            v_l := unsigned(data_in.y(9 downto 2));
-            if v_l > 16 then s_lb_wd <= std_logic_vector(v_l - 16); else s_lb_wd <= (others => '0'); end if;
+            if s_src = '1' then
+                v_t := resize(f_tri8(s_ox(9 downto 2) + s_ot), 9) + resize(s_otv, 9);
+                s_lb_wd <= std_logic_vector(v_t(8 downto 1));
+            else
+                v_l := unsigned(data_in.y(9 downto 2));
+                if v_l > 16 then s_lb_wd <= std_logic_vector(v_l - 16); else s_lb_wd <= (others => '0'); end if;
+            end if;
             if data_in.avid = '1' then s_wcol <= s_wcol + 1; else s_wcol <= (others => '0'); end if;
         end if;
     end process p_src;
@@ -963,7 +1017,7 @@ begin
                 if s_mirror = '1' and b_px = s_hm1 then b_dir <= '1'; end if;
             end if;
             if g_start = '0' then b_px <= b_px + 1; end if;    -- counts on past the line end
-            s_lb_ra <= b_px - 5;                               -- the pixel now at warp stage w6
+            s_lb_ra <= b_px(7 downto 0) - 5;                   -- the pixel now at warp stage w6 (mod 256)
         end if;
     end process p_beam;
 
@@ -1068,10 +1122,13 @@ begin
             if resize(v_y, 11) < s_tau then v_y := not v_y; end if;   -- Flip, gliding up the contours
             p9_ix <= v_y(9 downto 1);
 
-            -- 10: palette address; 11: ROM (p_rom); 12: fabric copy
+            -- 10: palette address; 11: ROMs (p_rom); 12: fabric copy of K5's palette: Photo, Gilt or a
+            -- shared step (Y / 16, U / 32, V / 32 expanded by shift)
             p10_ad <= p9_ix;
             if s_theme = '1' then
                 p12_q <= p11_g(23 downto 16) & "00" & p11_g(15 downto 8) & "00" & p11_g(7 downto 0) & "0000";
+            elsif s_kpon = '1' then
+                p12_q <= p11_k(15 downto 10) & "0000" & p11_k(9 downto 5) & "00000" & p11_k(4 downto 0) & "0000000";
             else
                 p12_q <= p11_q;
             end if;
@@ -1083,7 +1140,7 @@ begin
             b13_y <= unsigned(p12_q(31 downto 22)); b13_u <= unsigned(p12_q(21 downto 12)); b13_v <= unsigned(p12_q(11 downto 2));
             b14_y <= b13_y; b14_u <= b13_u; b14_v <= b13_v;
 
-            -- 15: blend the gloss colour in; Palette Swap exchanges U and V
+            -- 15: blend the gloss colour in; S8 Swap exchanges U and V (every K5 step)
             v_bl := signed(resize(b14_y, 12)) + resize(p14_py, 12);
             s_yq <= unsigned(v_bl(9 downto 0));
             v_bl := signed(resize(b14_u, 12)) + resize(p14_pu, 12);

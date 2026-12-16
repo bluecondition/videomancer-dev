@@ -1,5 +1,69 @@
 # Seaweed — wavy green curtain bands swaying in a travelling wave, with brown cores, violet lines and black pebble blobs
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Built 2026-12-16 (EBR-tight tier). No
+per-program review: the BRIEF's bulk-run rules decided each call. First build on the stock LZX core.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| K3 Speed, K4 Blobs | **K3 Blobs, K4 Speed** (laws, glides and defaults kept: Blobs 591, Speed 777) |
+| S10 Colours Kelp / Coral | **K5 Palette**, 10 steps: Photo (Kelp) / Coral / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Cores (glided knob, default 779) | **S10 Cores Fat / Thin** (default Fat), an instant flip latched per field |
+| K6 Bend (default 988) | **K6 Camera** (same law), default 1023 |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Bands, K2 Wave, S7 Mirror (default On), S8 Pools, S9 Flip and P12 Sway are unchanged. No Invert was added (no free
+slot). The Controls table further down predates this pass.
+- **Displaced control.** No `pairs.txt` line, so K5 Cores became a two-way switch on S10 (rule 2). **Fat** = the
+  knob at Ron's 779 (width scale 139 = 0.54 cycle, key offset 1037: dark cores in nearly every odd band), so the
+  default picture doesn't change. **Thin** = the knob at 300 (63 = 0.25 cycle, offset 462: narrower cores that come
+  and go down each band with round teardrop ends, much more green), Black Pools' own value. Chosen over 0 (0.06-cycle
+  threads that nearly vanish) and 1023 (only ~30 % wider than Fat). c_wo / c_zoff load per field straight from the
+  switch, so the K5 glide channel and serial-multiplier slots 13 and 14 are idle. (The old glide settled the knob at
+  777-781 on hardware, key offset 1034-1038; the switch uses 779's 1037.)
+- **K6 default.** The standard 1023; **Ron dialled 988** on hardware (v0.1.4). The bend gain is k6 squared, so 1023 is
+  ~7 % more bend than his setting.
+- **Palette.** Step 0 Photo = Kelp, step 1 Coral (the old S10 page bit, now from K5; the ROM pages are unchanged).
+  Steps 2..9: the shared C_KPAL (kpal_snippet pasted unchanged into `seaweed.py`), **keyed on the palette ROMs
+  (rule 3) instead of the yolk block**. The table address is the step's slot, the stage-25 palette word's Cr sign
+  (U >= 512) and its luma in 32-code bins (Y(9..5), a plain slice). So the 512 x 16 read sits beside the stage-26
+  feature / ground select, the stage-27 gate takes the shared colour instead of the picture, and **the latency is
+  unchanged (32, `processing_delay_clks = 32`)**. Each bin takes the snippet's word for the band at the bin's centre,
+  floor(1.25 (32 L + 16 - 64) / 32): the same ramps, but in luma steps of 32 codes instead of yolk's 25.6 (about 22
+  steps up to the lightest colour instead of 27), **slightly coarser**. post13 (the 13/16 luma scale follows). The
+  page and shared flags follow the NEW step in the field it latches. Default index 0, so no load-time decode.
+  Why not the yolk block: +4 clocks and ~90 delay FFs on a 94 %-LC design.
+- **Block RAM.** v0.1.4 synthesises to 29 EBR, so on the stock core SD Dual would have needed 33 and failed to place.
+  4 EBR were freed bit-exactly. The 2048 x 8 camera line buffer only ever bridged the 3-4 clocks between the source
+  column (write) and the beam column (read). It is now a 4-deep register chain, tapped 4 or 5 clocks back by the
+  generated avid's start parity (g_sel).
+  - RTL check: old and new in one GHDL bench, random luma, random hsync -> avid offsets, 199 lines of each parity.
+    59,251 reads, 0 differ (`.heirloom_work/uniformity/rollout/seaweed_work/lbchk/tb.vhd`).
+  - The only difference is past the end of a source line shorter than the field's widest (analog jitter, right
+    edge): the old buffer gave the previous line's luma there, the chain gives blanking.
+  - The 2048 x 12 smoothed store (Ron's streak fix) is untouched.
+- **Rule 4:** `s_ot` widened to 11 bits (its only other use is its +1).
+- **Rule 6:** dupin found 1 LUT with duplicate inputs: the sign-extended m in es = m/8 + m/32 (line engine). It is
+  now computed on offset-binary m (+2^16), less 10240 one clock later; es's users move from lc 44 / 45 to 45 / 46
+  (next-line values, read hundreds of clocks later). Exhaustive GHDL check: 131,072 cases, 0 differ
+  (`seaweed_work/selfadd/tb.vhd`). dupin now 0.
+- **Presets.** Every preset sets K5 (Coral Glow 154 = Coral, the rest 0). Speed / Blobs values moved with their
+  knobs (Still Curtain and Storm on K4, Black Pools on K3). Cores: Black Pools 300 -> **Thin** (exact), Hanging
+  760 -> **Fat** (779: cores ~2 % wider, logged in presets_to_redial.txt), Coral Glow S10 = Fat (its old default
+  Cores), the rest follow the Fat default. S11: no preset is named for the camera; Photo follows the Osc default; no
+  two presets coincide. No preset sets K6 (all open at 1023).
+- **Cost** (standalone synthesis, v0.1.4 -> v0.2.0): LUT 3,947 -> 3,925, CARRY 1,548 -> 1,542, DFF 2,863 -> 2,890,
+  RAM 29 -> 27; `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs): HD Analog 83.47 / HD HDMI 83.40 / HD Dual 88.51 / HD Standalone 85.44
+  MHz, SD Analog 88.01 / SD HDMI 83.24 / SD Dual 82.44 / SD Standalone 89.33. Seed 1 everywhere except **HD
+  Standalone: seed 1 stalled (the core's Standalone self-add), passed on the stock fallback seed 2** (366 s).
+  6,880-7,111 LC (89.6-92.6 %). RAMs (nextpnr): HD Analog 27, SD Analog 28, HD HDMI 27, SD HDMI 30, HD Dual 28,
+  SD Dual 31, HD Standalone 27, SD Standalone 30. iceunpack OK x8; the config binary is identical to a fresh
+  converter run. HD HDMI line-risk record (router1 seed 1, same as shipped):
+  83.4 MHz | HDMI hs-clk -0.96, data -3.32..-1.83 | analog hs-clk -0.61, data -1.73..+0.02 ns.
+  Vmprog: `out/rev_b/ron/heirloom/seaweed.vmprog`; v0.1.4 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/seaweed_v0.1.4.vmprog`.
+- **Watch on hardware:** the shared steps over the bands (the bright greens sit near the top of each ramp), Thin
+  cores, and the camera at Camera 1023 (Ron ran 988).
+
 **v0.1.3 built 2026-11-19 (camera streak fix, Ron's v0.1.x flash note), awaiting HW.** v0.1.0 built 2026-11-10. Heirloom phase 3 (video clips), from the still
 `photos/vid/WIN_20230402_23_03_06_t0p5.png`: clip WIN_20230402_23_03_06 at 0.5 s (the clip is 9.1 s long). The
 alternative look is the same patch in WIN_20230402_23_06_55 (16.5 s). Presets are hand-written placeholders.

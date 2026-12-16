@@ -1,5 +1,56 @@
 # Waterfall — a curtain of chirped lines falling through four bands
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier).
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S9 Dusk Off / On | **K5 Palette**, 10 steps: Photo / Dusk (= the old S9 Dusk: Cr <-> Cb on the finished colour at stage 17, so reds turn blue and cyans orange; a pure colour change) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Seam (the torn chevron band's height: 0 clean edge .. 512 the photo's 72 rows .. 1023 4x, ~288 rows) | **S9 Seam Photo / Tall**: Photo = the knob at 512 (the default, bit-exact); Tall = the knob at 1023 (4x: chevrons across the block area and "<" smears through most of bands C and D, the end phase 2's extreme frame checked). No pairs.txt line, so the BRIEF's two-way switch. Not 0 (a clean edge only removes the feature); 1023 rather than 900 as the knob's designed end and Zigzag Storm's exact value |
+| K6 Melt | **K6 Camera** (label; default already 1023) |
+| S11 Source default Video | **S11 default Osc** |
+
+K1 Strings, K2 Bands, K3 Curtain, K4 Speed, S7 Beads, S8 Wind, S10 Sweep and P12 Fall are unchanged. No Mirror or
+Invert: no free slot.
+
+- **Palette: the yolk C_KPAL block** (512 x 16, 2 EBR; `kpal_snippet` pasted unchanged into `waterfall.py`, `post13 =
+  True`: the output's 13/16 luma comes after it) at stages 18..21 (address from the stage-17 colour, after the fade,
+  the line-core dips, the clamp and the Dusk swap; table; fabric copy; select), black off the generated avid
+  (`s_gav_sr(19)`). Waterfall has no small indexed palette to key on: its colour is YUV565 row-knot words lerped per
+  pixel, and the colour ROMs fill their depth (C_COLA 2048, C_COLB 512).
+- **Block RAM (EBR-tight tier).** HEAD packs 27 EBR on HD Analog and 31 on SD Dual (nextpnr), so the block's +2 gave
+  33. Option 1 doesn't exist (above; the dip ROMs' spare entries are 23-word holes and their values need 20 bits).
+  Option 2 did it: the 256 x 3 sync ring (1 EBR) is gone; the syncs now ride in the chroma box ring (256 x 23, still
+  2 EBR) behind 20 FF stages: 20 + the ring's 8 = 28 clocks, initialised high like the old ring. nextpnr RAMs before
+  / after: HD Analog 27 / 28, SD Dual 31 / 32.
+- **K5 decode** as yolk (`s_k5p` = knob x 10, step = bits 13..10, a new step taken an eighth of a step inside it,
+  both ends excepted). Dusk and the shared-step flag follow the NEW step in the same field (no one-field flash).
+  Default index 0 (Photo): no load-time rule needed.
+- **Seam switch**: the field sequencer loads h36 and the divisor as constants (36 / 512 or 143 / 2045); the divider
+  still gives inv (255 / 64). Same numbers as the old arithmetic at 512 and 1023 (`checks.py` in
+  `.heirloom_work/uniformity/rollout/waterfall_work/`).
+- **Rule 6 (router1 self-adds)**: dupin found one LUT with a duplicated input, `p12_ru` = 6 (qu - 16) as 4x + 2x on a
+  sign-extended operand. Rewritten as 4 qu + 2 qu - 96 on the zero-extended qu, exact for every qu (0..31, checked).
+  dupin 1 -> 0.
+- **Rule 4**: not applicable. `s_ot` (8 bits) only feeds the 8-bit Osc time offset `n_oy` (mod 256 either way).
+- **Presets:** Dusk Sweep: S9 Dusk -> **K5 154** (step 1's centre); its Seam was the default, so S9 Photo (same
+  look). Zigzag Storm: Seam 1023 -> **S9 Tall** (exact). Dense Rain: Seam 900 (3.3x, ~234 rows) -> **S9 Tall** (4x,
+  ~286 rows; nearer than Photo): the seam band ~22 % taller (logged in presets_to_redial.txt). No preset sets S11,
+  so every preset now loads on Osc; none becomes identical to another.
+- **Latency** 24 -> 28 in every mode (`processing_delay_clks` 28; output gate `s_gav_sr(26)`).
+- **Cost** (standalone synthesis against HEAD): LUT 4,109 -> 4,122 (+13), DFF 2,561 -> 2,759 (+198), CARRY 1,598 ->
+  1,580 (-18), RAM 27 -> 28; `emulate_transparency` 0. Packed LC (HEAD -> v0.7.0): HD Analog 6,985 -> 7,164, SD Dual
+  7,233 -> 7,409.
+- **Build** (stock flow, router1, 8 configs, each on its first attempt in 69-80 s, seed 1, no fallback): HD Analog
+  80.63 / HD HDMI 85.24 / HD Dual 75.61 / HD Standalone 81.42 MHz; SD Analog 72.98 / SD HDMI 81.28 / SD Dual 73.32 /
+  SD Standalone 83.69 MHz; 7,151-7,409 / 7,680 LC (93-96 %), 28 EBR on HD Analog (32 on SD Dual). HD Dual has the
+  thinnest margin (+1.4 MHz): if HD Dual glitches, suspect timing first. iceunpack OK x8; `program_config.bin`
+  identical to a fresh converter run.
+  HD HDMI line-risk reading (record only, builder's seed 1): router1 s1 85.24 MHz | HDMI HSYNC-clk -0.79 ns, data
+  -2.22..-0.78 ns (analog side HSYNC +1.31, data -0.57..+1.36 ns); same placement as the shipped bitstream.
+  vmprog `out/rev_b/ron/heirloom/waterfall.vmprog` (675,263 bytes); v0.6.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/waterfall_v0.6.2.vmprog`. First build on the stock core (v0.6.2 was an
+  old-core 6-config pack). Not simulated, not flashed.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/waterfall.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-09, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

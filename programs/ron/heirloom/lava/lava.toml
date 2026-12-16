@@ -2,12 +2,14 @@
 # A glossy red lava sheet - worms, a zigzag rim, olive diamonds, a white web, rimmed blobs - hangs over violet
 # stripes and bends up into stepped drapes on the left.  One fitted oscillator period through a fitted warp.
 # See lava.vhd, lava.py (fitted data) and SUMMARY.md.
+# v0.7.0 (2026-12-15): uniform Heirloom controls: K5 Palette (Photo / Ice / 8 shared steps; was S10), S10 Drip
+# Off / Tongues (was the K5 knob: Off = 512, Tongues = 900), K6 Melt -> Camera, S11 defaults to Osc.
 
 [program]
-processing_delay_clks = 32
+processing_delay_clks = 36
 program_id = "com.czartroniks.lava"
 program_name = "Lava"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,21 +61,17 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Drip"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "Ice", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Melt"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -97,15 +95,15 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Lava", "Ice"]
-initial_value_label = "Lava"
+name_label = "Drip"
+value_labels = ["Off", "Tongues"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -126,33 +124,35 @@ linear_potentiometer_12 = 120
 
 [[preset]]
 name = "Dripping"
-rotary_potentiometer_5 = 900
+toggle_switch_10 = 1
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Twin Curtain"
-toggle_switch_7 = 1
 rotary_potentiometer_2 = 630
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Giant Worms"
-rotary_potentiometer_3 = 60
 rotary_potentiometer_1 = 300
+rotary_potentiometer_3 = 60
 
 [[preset]]
 name = "Valley"
 rotary_potentiometer_2 = 80
-rotary_potentiometer_5 = 200
+toggle_switch_10 = 0
 
 [[preset]]
 name = "Over Camera"
 toggle_switch_8 = 1
-rotary_potentiometer_5 = 820
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 380
 
 [[preset]]
 name = "Ice Rising"
-toggle_switch_10 = 1
-toggle_switch_9 = 1
-rotary_potentiometer_4 = 466
 rotary_potentiometer_1 = 760
+rotary_potentiometer_4 = 466
+rotary_potentiometer_5 = 154
+toggle_switch_9 = 1
+toggle_switch_10 = 0

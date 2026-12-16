@@ -22,7 +22,8 @@ Package contents (also read by imodel.py):
   C_SW_ZC    1024 x 16  the key oscillator Q: parabolic cosine of (q + 1/4), {z Q10 (11 bits), dz (5 bits)},
                         interpolated over the 6 phase bits below the index
   C_SW_SQRT  512 x 8    round(255 sqrt(r (2 - r))), r = i / 511 (the round ends of cores and blobs)
-  C_SW_GND   512 x 32   {Y, U, V, 00} ground palette: page (Colours) | parity | fu (128 per band)
+  C_SW_GND   512 x 32   {Y, U, V, 00} ground palette: page (K5 step 1 Coral) | parity | fu (128 per band)
+  C_KPAL     512 x 16   K5 Palette shared steps (v0.2.0): the kpal_snippet ramps, read by slot & warm & Y(9..5)
   C_SW_FEAT  256 x 32   feature colours: page | 0..63 core by distance from its right edge, 64..95 edge
                         (blue line, lavender, pink), 96..103 core lead-in, 104..111 magenta levels,
                         112 cyan tip, 113 blob, 114 blob rim, 115 glow blob, 116 glow rim,
@@ -58,7 +59,7 @@ SPECIAL = [(60, 230, 240), (5, 7, 5), (230, 70, 90), (255, 248, 120), (255, 120,
 EVEN_EDGE = [(60, 40, 245), (60, 40, 245), (60, 40, 245), (60, 40, 245), (110, 50, 228), (166, 58, 210),
              (166, 58, 210), (166, 58, 210), (166, 58, 210)]
 
-CORAL_DEG = 160.0   # Colours = Coral: chroma rotated (green -> coral pink, orange -> teal, blue -> amber)
+CORAL_DEG = 160.0   # K5 step 1 Coral (v0.1.x: S10 Colours): chroma rotated (green -> coral pink, orange -> teal, blue -> amber)
 
 
 def lerp_keys(keys, x, wrap):
@@ -136,6 +137,110 @@ def tables():
     return gnd, feat
 
 
+# --- K5 Palette (Heirloom uniform controls, 2026-12) -------------------------------------------------------------
+# Master copy: .heirloom_work/uniformity/palette/kpal_snippet.py.  Paste it into a program's build hook unchanged
+# (the program folder stays self-contained) and emit kpal_vhdl(post13) into its package.
+#
+# K5 has 10 steps (2026-12-14: Ocean and Gold added as steps 9 and 10): 0 Photo, 1 the program's own second
+# palette, 2..9 recolour the finished picture from eight of the Kinetic set's shared palettes
+# (.kinetic_work/tools/kpalette.py).  Each palette gives two ramps sorted by luma: ground -> A -> accent and
+# ground -> B -> accent; the ramp whose middle colour is the warmer (higher Cr) serves pixels whose U register
+# (= Cr on the hardware) is >= 512, the other the rest, so areas that differ only in hue stay apart.
+# Address = slot (3 bits) & warm (1) & band (5); slot = step mod 8 (steps 2..7 in slots 2..7, steps 8 and 9 in
+# the slots 0 and 1 that Photo and the own palette never read); band = 1.25 (Y - 64) / 32, the lightest colour
+# from band 27.  Word = Y / 16 (6 bits) & U / 32 (5) & V / 32 (5): neutral chroma 512 = 16 x 32 exactly.
+# post13: the program scales luma 13/16 toward black after this point (store the palette's luma as is); else
+# store it pre-scaled so the colours come out the same.
+KPAL = [  # label, ground, A, B, accent (sRGB) -- in knob order, steps 2..9
+    ("Vega",   "#0B1E5B", "#1BB5E8", "#D81E8C", "#F5D90A"),
+    ("Ultra",  "#0D0221", "#7B2CBF", "#E0AAFF", "#3CF2C0"),
+    ("Moss",   "#0F2A1D", "#7FB069", "#E6F0A3", "#F18F01"),
+    ("Mint",   "#F7F3E9", "#2EC4B6", "#FF6B6B", "#1D3557"),
+    ("Terra",  "#2B1A12", "#C8553D", "#F2D0A4", "#588B8B"),
+    ("Ember",  "#1A0A00", "#FF4500", "#FFB347", "#8C1C13"),
+    ("Ocean",  "#03045E", "#0096C7", "#90E0EF", "#F4F1DE"),
+    ("Gold",   "#0A0A0A", "#D4A017", "#F6E7B0", "#7A5C00"),
+]
+KPAL_TOP = 27
+
+
+def kpal_hw10(h):
+    """sRGB hex -> (y, u = Cr, v = Cb) 10-bit, BT.601, Y = 64 + 876 y (the hardware convention)."""
+    h = h.lstrip("#")
+    r, g, b = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    y = 0.299 * r + 0.587 * g + 0.114 * b
+    return (64 + y * 876, 512 + (r - y) / 1.402 * 896, 512 + (b - y) / 1.772 * 896)
+
+
+def kpal_ramp(i, post13):
+    """64 words of palette i: warm (1 bit) & band (5 bits)."""
+    words = [0] * 64
+    g, a, b, acc = [kpal_hw10(x) for x in KPAL[i][1:]]
+    if a[1] < b[1]:
+        a, b = b, a
+    for warm, mid in ((1, a), (0, b)):
+        st = sorted([g, mid, acc], key=lambda c: c[0])
+        for band in range(32):
+            t = 2.0 * min(1.0, band / float(KPAL_TOP))
+            k = 0 if t < 1.0 else 1
+            f = t - k
+            y, cu, cv = [st[k][j] + (st[k + 1][j] - st[k][j]) * f for j in range(3)]
+            if not post13:
+                y = 64 + (y - 64) * 13.0 / 16.0
+            qy = max(0, min(63, int(round(y / 16.0))))
+            qu = max(0, min(31, int(round(cu / 32.0))))
+            qv = max(0, min(31, int(round(cv / 32.0))))
+            words[(warm << 5) | band] = (qy << 10) | (qu << 5) | qv
+    return words
+
+
+def kpal_words(post13):
+    """512 words: palette i (step i + 2) in slot (i + 2) mod 8."""
+    words = [0] * 512
+    for i in range(len(KPAL)):
+        s = (i + 2) % 8
+        words[s << 6:(s + 1) << 6] = kpal_ramp(i, post13)
+    return words
+
+
+def kpal_vhdl(post13):
+    """VHDL lines for the package: type t_kpal and constant C_KPAL (512 x 16)."""
+    w = kpal_words(post13)
+    lines = ['    -- K5 Palette steps 3..10 (%s): slot (step mod 8) & warm & band -> Y/16, U/32, V/32'
+             % ', '.join(p[0] for p in KPAL),
+             '    type t_kpal is array (0 to 511) of std_logic_vector(15 downto 0);',
+             '    constant C_KPAL : t_kpal := (']
+    for r in range(0, 512, 12):
+        row = ', '.join('x"%04X"' % v for v in w[r:r + 12])
+        lines.append('        ' + row + (',' if r + 12 < 512 else ''))
+    lines.append('    );')
+    return lines
+# --- end K5 Palette ------------------------------------------------------------------------------------------------
+
+def kpal_y32_vhdl():
+    """Seaweed (v0.2.0): C_KPAL read with the palette word's luma in 32-code bins instead of yolk's band
+    1.25 (Y - 64) / 32, so the address is a plain slice of the stage-25 palette word (Y(9..5)) and the table read
+    fits beside the feature / ground select (no added latency).  Entry slot & warm & L holds the snippet's word for
+    the band at the bin's centre, floor(1.25 (32 L + 16 - 64) / 32) = floor((10 L - 15) / 8), clamped 0..31: the
+    same 32-band ramps (post13: the shell scales luma 13/16 afterwards), luma steps of 32 codes (yolk: 25.6)."""
+    w = kpal_words(True)
+    out = [0] * 512
+    for s in range(8):
+        for warm in range(2):
+            for lv in range(32):
+                b = max(0, min(31, (10 * lv - 15) // 8))
+                out[(s << 6) | (warm << 5) | lv] = w[(s << 6) | (warm << 5) | b]
+    lines = ['    -- K5 Palette steps 3..10 (%s): slot (step mod 8) & warm & Y(9..5) -> Y/16, U/32, V/32'
+             % ', '.join(q[0] for q in KPAL),
+             '    type t_kpal is array (0 to 511) of std_logic_vector(15 downto 0);',
+             '    constant C_KPAL : t_kpal := (']
+    for r in range(0, 512, 12):
+        row = ', '.join('x"%04X"' % v for v in out[r:r + 12])
+        lines.append('        ' + row + (',' if r + 12 < 512 else ''))
+    lines.append('    );')
+    return "\n".join(lines)
+
+
 def sin_rom():
     return [int(round(2047 * math.sin(2 * math.pi * i / 1024.0))) for i in range(1024)]
 
@@ -195,6 +300,7 @@ def main():
              vhd_table("C_SW_SQRT", "unsigned", 512, 8, sqrt_rom()),
              vhd_table("C_SW_GND", "std_logic_vector", 512, 32, gnd),
              vhd_table("C_SW_FEAT", "std_logic_vector", 256, 32, feat),
+             kpal_y32_vhdl(),
              "end package seaweed_pkg;", ""]
     with open(os.path.join(HERE, "seaweed_pkg.vhd"), "w") as f:
         f.write("\n".join(parts))

@@ -1,4 +1,4 @@
-# Blossom - Heirloom #22, v0.6.0 (2026-10-30, phase 2): rebuilt from the photo WIN_20230406_23_49_00.
+# Blossom - Heirloom #22, v0.7.0 (2026-12-16, uniform Heirloom controls; v0.6.0 2026-10-30, phase 2): rebuilt from the photo WIN_20230406_23_49_00.
 # Magenta hearts and lobes in rows mirrored top/bottom, wrapped in red, pink, green and violet bands,
 # running into a flat magenta flood: one fitted field through a two-palette colourizer.
 # See blossom.vhd, blossom.py (fitted data) and SUMMARY.md.
@@ -7,7 +7,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.blossom"
 program_name = "Blossom"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,7 +49,7 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Sway"
+name_label = "Speed"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
@@ -59,17 +59,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Breathe"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 256
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Indigo", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Melt"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -85,9 +81,9 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Palette"
-value_labels = ["Photo", "Indigo"]
-initial_value_label = "Photo"
+name_label = "Breathe"
+value_labels = ["Gentle", "Deep"]
+initial_value_label = "Gentle"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -105,7 +101,7 @@ initial_value_label = "Fold"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -128,7 +124,7 @@ rotary_potentiometer_3 = 300
 [[preset]]
 name = "Full Bloom"
 linear_potentiometer_12 = 1023
-rotary_potentiometer_5 = 700
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Twin Hearts"
@@ -137,7 +133,8 @@ rotary_potentiometer_1 = 260
 
 [[preset]]
 name = "Indigo Garden"
-toggle_switch_8 = 1
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 0
 rotary_potentiometer_2 = 820
 rotary_potentiometer_3 = 760
 
@@ -145,10 +142,10 @@ rotary_potentiometer_3 = 760
 name = "Tower"
 toggle_switch_7 = 1
 rotary_potentiometer_1 = 1023
-rotary_potentiometer_5 = 600
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Ribbon"
 toggle_switch_10 = 1
 rotary_potentiometer_4 = 760
-rotary_potentiometer_5 = 500
+toggle_switch_8 = 1

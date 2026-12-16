@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Seaweed v0.1.0 -- Heirloom (phase 3, video clips), from the still WIN_20230402_23_03_06 at 0.5 s.
+-- Seaweed v0.2.0 -- Heirloom (phase 3, video clips), from the still WIN_20230402_23_03_06 at 0.5 s.
 --
 -- The still: about nine wavy vertical curtain bands of green, mint and lavender, nearly straight at the left
 -- edge and swinging harder to the right; dark brown cores with blue edges in the lower two thirds, violet lines
@@ -22,14 +22,15 @@
 --
 --   K1  Bands     VCO P frequency: the band count, x1/3 .. x3 (512 = the still's 9.4 across)
 --   K2  Wave      LFO wavelength: 0.5 .. 7.7 swings per frame height (512 = the still's 1.9)
---   K3  Speed     bipolar: the swings travel down (right) or up (left); 768 = the clip's speed
---   K4  Blobs     the blob key's threshold: no blobs (0) .. the still (512) .. black pools everywhere (1023)
---   K5  Cores     the brown cores: thin threads (0) .. the still (512) .. fat dark cores in every odd band
---   K6  Bend      how far the camera (or the Osc, at four times the level) bends VCO P's phase
+--   K3  Blobs     the blob key's threshold: no blobs (0) .. the still (512) .. black pools everywhere (1023)
+--   K4  Speed     bipolar: the swings travel down (right) or up (left); 768 = the clip's speed
+--   K5  Palette   10 steps: Photo (Kelp, the still) / Coral (chroma rotated 160 degrees) / the eight shared
+--                 Heirloom steps (C_KPAL, read with the palette ROMs' own luma and Cr sign)
+--   K6  Camera    how far the camera (or the Osc, at four times the level) bends VCO P's phase
 --   S7  Mirror    VCO P reset at the screen centre: a symmetric curtain, straight in the middle
 --   S8  Pools     Ink (black blobs) / Glow (lit yellow pools with an orange rim)
 --   S9  Flip      the vertical ramps inverted: blobs along the bottom, cores reaching up from the top
---   S10 Colours   Kelp (the still) / Coral (chroma rotated 160 degrees: coral pink, teal, amber)
+--   S10 Cores     Fat (the old K5 Cores at 779) / Thin (the old knob at 300)
 --   S11 Source    Video / Osc
 --   P12 SWAY      FM depth D = 0.02 + 0.38 p^2: straight curtain (0) .. the still (458) .. whipped braids
 --
@@ -41,6 +42,9 @@
 -- through two [1 2 2 2 2 2 2 2 1]/16 boxes, Y through one, with the running-sum resync, luma 13/16) before the
 -- blanking gate.  Colours in the hardware convention (u = Cr, v = Cb).
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.2.0 (2026-12-16): uniform Heirloom controls (K3 / K4 swapped, K5 Palette, S10 Cores, K6 Camera); the camera
+-- line buffer is a 4-deep register chain (it only ever bridged the 3-4 clocks between the source column and the
+-- beam column), freeing 4 block RAMs for the palette table.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -103,13 +107,11 @@ architecture seaweed of program_top is
         if v(7) = '1' then return not v(6 downto 0); else return v(6 downto 0); end if;
     end function;
 
-    -- line buffer: (luma >> 2) - 16, clipped at 0
-    type t_lb is array (0 to 2047) of std_logic_vector(7 downto 0);
-    signal lb : t_lb := (others => x"00");
-    -- written at the source column, read at the beam column, which trails it by 3-4 pixels: never the
-    -- address being written
+    -- camera luma: (luma >> 2) - 16, clipped at 0.  v0.2.0: the 2048 x 8 line buffer (written at the source
+    -- column, read at the beam column 3 or 4 clocks later) is a 4-deep register chain, read from stage 3 or 4 by the
+    -- generated avid's start parity (g_sel): the same value in every column the source line delivers.
+    signal s_lx1, s_lx2, s_lx3, s_lx4 : std_logic_vector(7 downto 0) := x"00";
     attribute no_rw_check : boolean;
-    attribute no_rw_check of lb : signal is true;
     -- v0.1.3: vertically smoothed camera luma, 8.4 fixed point, one entry per column (the previous line's
     -- value).  Read-modify-write at the beam column: read at stage 1, s = s + (luma - s) >> 3 (>> 2 at SD)
     -- formed at stage 3 -> 4, written back at the end of stage 4 (the read is then 3 columns ahead: never
@@ -127,11 +129,9 @@ architecture seaweed of program_top is
     signal p3_lm  : unsigned(7 downto 0) := (others => '0');
     signal p3_sp  : unsigned(11 downto 0) := (others => '0');
     signal s_vf1, s_vf1p, s_vsh2 : std_logic := '0';
-    signal s_lb_wa, s_lb_ra : unsigned(10 downto 0) := (others => '0');
+    signal s_lb_ra : unsigned(10 downto 0) := (others => '0');
     signal s_lb_wd : std_logic_vector(7 downto 0) := x"00";
-    signal s_lb_we : std_logic := '0';
     signal s_lb_q  : std_logic_vector(7 downto 0) := x"00";
-    signal s_wcol  : unsigned(10 downto 0) := (others => '0');
 
     -- ROMs (one read port each, registered address and data)
     signal r_ex_a : unsigned(7 downto 0) := (others => '0');
@@ -150,7 +150,7 @@ architecture seaweed of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 160 x 135 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- v0.2.0: 11 bits (2048 x 128 / 96 = whole lattice periods)
     signal s_oxs : unsigned(9 downto 0) := to_unsigned(408, 10);
     signal s_oys : unsigned(11 downto 0) := to_unsigned(484, 12);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -171,17 +171,23 @@ architecture seaweed of program_top is
     -- knobs: glided (Q3), raw speed, switches
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g4 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
+    signal s_g4 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);   -- K3 Blobs (v0.2.0; was K4)
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(150 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(458 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
-    signal s_k3 : unsigned(9 downto 0) := to_unsigned(768, 10);
+    signal s_k4 : unsigned(9 downto 0) := to_unsigned(768, 10);       -- K4 Speed (v0.2.0; was K3)
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
-    signal s_mir, s_glow, s_flip, s_cor, s_src : std_logic := '0';
+    signal s_mir, s_glow, s_flip, s_thin, s_src : std_logic := '0';
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): 0 Photo (Kelp), 1 Coral (s_pal = the palette ROMs' page),
+    -- 2..9 the shared steps (s_kpon) from C_KPAL, slot = step mod 8
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_pal, s_kpon : std_logic := '0';
+    signal kp_a   : std_logic_vector(8 downto 0);
+    signal kp_q   : std_logic_vector(15 downto 0) := (others => '0');
 
     -- per-field constants
     signal z_e    : signed(11 downto 0) := (others => '0');
@@ -240,6 +246,7 @@ architecture seaweed of program_top is
     signal e_m    : signed(16 downto 0) := (others => '0');            -- m = D sin, Q16
     signal e_mg   : unsigned(15 downto 0) := (others => '0');
     signal e_es   : signed(16 downto 0) := (others => '0');            -- Q's rate offset, Q16
+    signal e_eso  : unsigned(14 downto 0) := (others => '0');          -- e_es + 10240 (offset binary, v0.2.0)
     signal e_qa   : signed(17 downto 0) := (others => '0');
     signal e_f, e_fo : unsigned(18 downto 0) := (others => '0');       -- F of the next line / of the last one
     signal e_df   : signed(19 downto 0) := (others => '0');
@@ -347,13 +354,16 @@ architecture seaweed of program_top is
 begin
 
     ---------------------------------------------------------------------------
-    -- Line buffer (collisions possible: read-before-write kept) and ROMs
+    -- Camera-luma delay (v0.2.0: a register chain), the smoothed line store and the ROMs
     ---------------------------------------------------------------------------
+    -- v0.2.0: the camera-luma delay (was a 2048 x 8 line buffer written at edge T + 1 + c for source column c and
+    -- read at edge S + 1 + c, S = the g_start edge = T + 3 (g_sel 0) or T + 4 (g_sel 1)): s_lb_q = s_lb_wd 4 or 5
+    -- clocks old
     p_lb : process(clk)
     begin
         if rising_edge(clk) then
-            s_lb_q <= lb(to_integer(s_lb_ra));
-            if s_lb_we = '1' then lb(to_integer(s_lb_wa)) <= s_lb_wd; end if;
+            s_lx1 <= s_lb_wd; s_lx2 <= s_lx1; s_lx3 <= s_lx2; s_lx4 <= s_lx3;
+            if g_sel = '0' then s_lb_q <= s_lx3; else s_lb_q <= s_lx4; end if;
         end if;
     end process p_lb;
 
@@ -383,6 +393,18 @@ begin
         end if;
     end process p_rom;
 
+    -- K5 Palette shared steps (v0.2.0): C_KPAL (512 x 16, 2 EBR) addressed by the step's slot, the stage-25
+    -- palette word's Cr sign (U >= 512: the warm ramp) and its luma in 32-code bins (Y(9..5)); the word is read
+    -- in parallel with the stage-26 feature / ground select, so the latency is unchanged
+    kp_a <= std_logic_vector(s_pali(2 downto 0)) & p25_ft(21) & p25_ft(31 downto 27) when p25_use = '1' else
+            std_logic_vector(s_pali(2 downto 0)) & p25_gd(21) & p25_gd(31 downto 27);
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(unsigned(kp_a)));
+        end if;
+    end process p_kprom;
+
     ---------------------------------------------------------------------------
     -- Controls, vblank zone, per-field sequencer (one small operation per zone
     -- clock; the zone is quasi-static but timed at the pixel clock)
@@ -391,6 +413,7 @@ begin
         variable v_s  : signed(10 downto 0);
         variable v_m  : unsigned(9 downto 0);
         variable v_e  : signed(11 downto 0);
+        variable v_np : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -420,9 +443,9 @@ begin
                 if s_hcnt > s_wmax then s_wmax <= s_hcnt; end if;
                 s_hcnt <= (others => '0');
             end if;
-            -- speed: |k3 - 512| - 8 (deadband +-8), sign
-            s_k3 <= unsigned(registers_in(2));
-            v_s := signed(resize(s_k3, 11)) - 512;
+            -- speed (K4, v0.2.0; was K3): |k4 - 512| - 8 (deadband +-8), sign
+            s_k4 <= unsigned(registers_in(3));
+            v_s := signed(resize(s_k4, 11)) - 512;
             s_vneg <= v_s(10);
             if v_s > -9 and v_s < 9 then
                 v_m := (others => '0');
@@ -433,13 +456,27 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_mir  <= registers_in(6)(0);
                 s_glow <= registers_in(6)(1);
                 s_flip <= registers_in(6)(2);
-                s_cor  <= registers_in(6)(3);
+                s_thin <= registers_in(6)(3);          -- S10 Cores: Fat / Thin (v0.2.0; was S10 Colours)
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The page / shared flags follow the NEW step in the same field.
+                v_np := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_np := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_np;
+                if v_np = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if v_np >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(816, 10);
@@ -451,7 +488,8 @@ begin
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 6), 12);
 
             -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel, run
-            -- from the zone start by its own phase / channel counters (no zc decode on these enables)
+            -- from the zone start by its own phase / channel counters (no zc decode on these enables).
+            -- v0.2.0: Blobs reads K3; the K5 Cores channel is gone (S10 Cores loads its widths directly).
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -460,9 +498,8 @@ begin
                         case to_integer(z_gc) is
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
-                            when 2      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 2      => s_gm <= s_g4; s_gr <= unsigned(registers_in(2));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -481,12 +518,11 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -510,8 +546,7 @@ begin
                     when 270 => z_sel <= to_unsigned(10, 5); z_pre <= '1';
                     when 294 => z_sel <= to_unsigned(11, 5); z_pre <= '1';
                     when 318 => z_sel <= to_unsigned(12, 5); z_pre <= '1';
-                    when 342 => z_sel <= to_unsigned(13, 5); z_pre <= '1';
-                    when 366 => z_sel <= to_unsigned(14, 5); z_pre <= '1';
+                    -- slots 13 and 14 (core width / offset) idle since v0.2.0: S10 Cores sets c_wo / c_zoff
                     when 390 => z_sel <= to_unsigned(15, 5); z_pre <= '1';
                     when others => null;
                 end case;
@@ -532,8 +567,6 @@ begin
                     when 10 => z_fa <= to_unsigned(K_PS1, 24);        z_fb <= resize(s_ys, 16);           -- psi step
                     when 11 => z_fa <= to_unsigned(K_PR1, 24);        z_fb <= resize(s_ys, 16);           -- psiR step
                     when 12 => z_fa <= to_unsigned(K_VR1, 24);        z_fb <= resize(s_ys, 16);           -- ramp step
-                    when 13 => z_fa <= resize(s_g5(12 downto 3), 24); z_fb <= to_unsigned(164, 16);       -- core width
-                    when 14 => z_fa <= resize(s_g5(12 downto 3), 24); z_fb <= to_unsigned(614, 16);       -- core offset
                     when others => z_fa <= resize(s_g4(12 downto 3), 24); z_fb <= to_unsigned(2457, 16);  -- blob threshold
                 end case;
             end if;
@@ -598,8 +631,12 @@ begin
                     when 290 => c_dps <= f_acc(25 downto 8);
                     when 314 => c_dpr <= f_acc(25 downto 8);
                     when 338 => c_dvr <= f_acc(25 downto 8);
-                    when 362 => c_wo <= f_acc(17 downto 10) + 15;
-                    when 386 => c_zoff <= f_acc(19 downto 9) + 103;
+                    -- S10 Cores (v0.2.0; was the glided K5 Cores knob, c_wo = (k x 164 >> 10) + 15,
+                    -- c_zoff = (k x 614 >> 9) + 103): Fat = the knob at 779 (Ron's default), Thin = at 300
+                    when 362 =>
+                        if s_thin = '1' then c_wo <= to_unsigned(63, 8); else c_wo <= to_unsigned(139, 8); end if;
+                    when 386 =>
+                        if s_thin = '1' then c_zoff <= to_unsigned(462, 11); else c_zoff <= to_unsigned(1037, 11); end if;
                     when 410 => c_t2 <= resize(to_signed(1863, 13) - signed('0' & f_acc(21 downto 10)), 12);
                     when others => null;
                 end case;
@@ -678,14 +715,11 @@ begin
             if s_zgo = '1' then s_ot <= s_ot + 1; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
-            s_lb_we <= data_in.avid;
-            s_lb_wa <= s_wcol;
             if s_src = '1' then v_l := s_osum; s_lb_wd <= std_logic_vector(v_l);
             else
                 v_l := unsigned(data_in.y(9 downto 2));
                 if v_l > 16 then s_lb_wd <= std_logic_vector(v_l - 16); else s_lb_wd <= (others => '0'); end if;
             end if;
-            if data_in.avid = '1' then s_wcol <= s_wcol + 1; else s_wcol <= (others => '0'); end if;
         end if;
     end process p_src;
 
@@ -711,6 +745,7 @@ begin
         variable v_ph  : unsigned(23 downto 0);
         variable v_r   : signed(11 downto 0);
         variable v_r4  : signed(11 downto 0);
+        variable v_mo  : unsigned(16 downto 0);
     begin
         if rising_edge(clk) then
             -- two kicks in the zone: a pre-run for line -1 (its F seeds line 0's vertical step), then line 0
@@ -767,11 +802,16 @@ begin
                     else e_m <= signed(resize(m_acc(26 downto 11), 17)); end if;
                 when 43  =>                                  -- F0 |m| >> 16
                     m_a <= resize(c_f0, 36); m_b <= e_mg; m_acc <= (others => '0');
-                    e_es <= shift_right(e_m, 3) + shift_right(e_m, 5);
+                    -- es = m/8 + m/32 on the offset-binary m (+2^16: no sign-extended operand, so no router1
+                    -- self-add; v0.2.0), less the offset's share 8192 + 2048 at lc 44
+                    v_mo := unsigned(not e_m(16) & e_m(15 downto 0));
+                    e_eso <= resize(shift_right(v_mo, 3), 15) + resize(shift_right(v_mo, 5), 15);
                 when 44  =>
+                    e_es <= signed(resize(e_eso, 17)) - 10240;
+                when 45  =>
                     n_es5 <= resize(shift_right(e_es, 5), 9);
                     e_qa <= resize(shift_right(e_es, 2), 18) + resize(shift_right(e_es, 4), 18) + resize(shift_right(e_es, 6), 18);
-                when 45  =>
+                when 46  =>
                     n_q0 <= to_unsigned(K_Q0, 16) + e_ps(23 downto 8) + unsigned(e_qa(15 downto 0));
                 when 60  =>                                  -- F = F0 -+ t (F = F0 (1 - D sin))
                     v_t := m_acc(32 downto 16);
@@ -1032,8 +1072,8 @@ begin
             end if;
             p22_idx <= v_idx; p22_use <= v_use;
             -- 23: ROM addresses
-            r_ft_a <= s_cor & p22_idx;
-            r_gd_a <= s_cor & c_par(22) & c_fu22(9 downto 3);
+            r_ft_a <= s_pal & p22_idx;                       -- page: K5 step 1 = Coral (v0.2.0; was S10)
+            r_gd_a <= s_pal & c_par(22) & c_fu22(9 downto 3);
             p23_use <= p22_use;
             -- 24: EBR data; 25: fabric copies
             p24_use <= p23_use;
@@ -1044,9 +1084,14 @@ begin
             else
                 p26_y <= unsigned(p25_gd(31 downto 22)); p26_u <= unsigned(p25_gd(21 downto 12)); p26_v <= unsigned(p25_gd(11 downto 2));
             end if;
-            -- 27: black outside the generated avid
+            -- 27: black outside the generated avid; K5 shared steps: the C_KPAL word (kp_q, read at 26 from the
+            -- stage-25 palette word) instead of the picture
             if s_gav_sr(24) = '0' then
                 s_y27 <= to_unsigned(64, 10); s_u27 <= to_unsigned(512, 10); s_v27 <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                s_y27 <= unsigned(kp_q(15 downto 10)) & "0000";
+                s_u27 <= unsigned(kp_q(9 downto 5)) & "00000";
+                s_v27 <= unsigned(kp_q(4 downto 0)) & "00000";
             else
                 s_y27 <= p26_y; s_u27 <= p26_u; s_v27 <= p26_v;
             end if;
