@@ -2,12 +2,13 @@
 # Columns of rainbow bubble lenses ringed by soft dark halos on a mint-to-cyan ground, swelling and shrinking as a
 # slow swell rolls up through them, with the clip's wavy rainbow curtain entering from the right.
 # See bubbles.vhd, bubbles.py and SUMMARY.md.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K4 Speed, K5 Palette, S7 Mirror, S9 Lens, S10 Rainbow, S11 Osc).
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.bubbles"
 program_name = "Bubbles"
-program_version = "0.1.3"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,23 +50,19 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Rise"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 1008
 display_min_value = -100
 display_max_value = 100
-initial_value = 1008
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Rainbow"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Night", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -79,9 +76,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Lens"
-value_labels = ["Normal", "Flip"]
-initial_value_label = "Normal"
+name_label = "Mirror"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -91,21 +88,21 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Mirror"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Lens"
+value_labels = ["Normal", "Flip"]
+initial_value_label = "Normal"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Ground"
-value_labels = ["Mint", "Night"]
-initial_value_label = "Mint"
+name_label = "Rainbow"
+value_labels = ["Photo", "Candy"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,6 +116,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Still"
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Curtain"
@@ -126,27 +124,27 @@ linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Night Lenses"
-toggle_switch_10 = 1
-toggle_switch_7 = 1
+rotary_potentiometer_5 = 154
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Contours"
-toggle_switch_8 = 1
 rotary_potentiometer_2 = 300
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Honeycomb"
-toggle_switch_9 = 1
-rotary_potentiometer_3 = 900
 rotary_potentiometer_1 = 640
+rotary_potentiometer_3 = 900
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Candy Rise"
-rotary_potentiometer_5 = 900
 rotary_potentiometer_4 = 950
+toggle_switch_10 = 1
 linear_potentiometer_12 = 500
 
 [[preset]]
 name = "Osc Wobble"
-toggle_switch_11 = 1
 rotary_potentiometer_6 = 800
+toggle_switch_11 = 1

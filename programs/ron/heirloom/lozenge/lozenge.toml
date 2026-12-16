@@ -2,12 +2,14 @@
 # Nested diamonds: black bands with navy/grey rings, pink/olive bands swapped by squeezing stripes,
 # road-marking lines on the black bands' leading edges.  See lozenge.vhd, lozenge.py and SUMMARY.md.
 # v0.6.0 (phase 2 final, 2026-11-03): K3 Aspect -> Bulge (stars .. diamonds .. rounds), wider Stripes / Chirp / Black.
+# v0.7.0 (2026-12-15): uniform Heirloom controls: K5 Palette (Photo, Cyan Rust + 8 shared), K6 Camera, S7 Twin,
+# S9 Stripes, S10 Black Photo / Thin (was the K5 knob), S11 Source defaults to Osc.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.lozenge"
 program_name = "Lozenge"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,29 +61,25 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Black"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Cyan Rust", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Stripes"
-value_labels = ["On", "Off"]
-initial_value_label = "On"
+name_label = "Twin"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -91,21 +89,21 @@ initial_value_label = "Road"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Twin"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Stripes"
+value_labels = ["On", "Off"]
+initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colours"
-value_labels = ["Pink Olive", "Cyan Rust"]
-initial_value_label = "Pink Olive"
+name_label = "Black"
+value_labels = ["Photo", "Thin"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,34 +117,39 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Tunnel"
 rotary_potentiometer_3 = 300
-rotary_potentiometer_5 = 600
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Twin Glow"
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
 toggle_switch_8 = 1
-toggle_switch_9 = 1
 linear_potentiometer_12 = 520
 
 [[preset]]
 name = "Cyan Rush"
 rotary_potentiometer_4 = 900
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Quatrefoil"
 rotary_potentiometer_3 = 0
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 450
 
 [[preset]]
 name = "Rounds"
 rotary_potentiometer_3 = 1023
 rotary_potentiometer_4 = 800
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 700
 
 [[preset]]
@@ -154,10 +157,11 @@ name = "No Black"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_5 = 0
 toggle_switch_8 = 1
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Star Twins"
 rotary_potentiometer_3 = 180
-rotary_potentiometer_5 = 420
-toggle_switch_9 = 1
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
+toggle_switch_7 = 1
+toggle_switch_10 = 0

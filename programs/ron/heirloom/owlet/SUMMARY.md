@@ -1,5 +1,70 @@
 # Owlet — two contour eyes rolling up through a red band of chevrons and tongues
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Fire Off / On (default On) | **K5 Palette**, 10 steps: Photo (= Fire Off) / **Fire** (= Fire On, the default) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default **Fire** |
+| K5 Ember (knob, default 483) | **S10 Red Band Photo / Blaze** (named "Red Band", not "Ember", so it doesn't share a name with palette step Ember): Photo = the knob's TOML default 483 (about 792 of the 2048-line roll red, Ron's HW capture), Blaze = 850 (about 1607 lines: red most of the roll with a short blue gap; the "Bonfire" preset's value). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip grows or shrinks the band over about half a second; default Photo |
+| K4 Roll (bipolar) | **K4 Speed** (name only; same law, default 820; no Ron note makes it hand-played) |
+| K6 Etch, default 1023 | **K6 Camera** (name only; it was already the camera / Osc gain and nothing else) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+K1 Eyes, K2 Rings, K3 Fins, S7 Twin, S8 Shape, S9 Melt and P12 Gaze are unchanged.
+
+**Fire checked against the code: it is a colour change.** Where the field F is below the pupil threshold, the pixel's
+colour comes from the red ROM at 255 - R / 2 instead of the palette entry; F, the geometry and every other stage are
+untouched. So Fire is the palette with its low end replaced by fire red, the program's own second palette, and S10 is
+honestly freed. **S7 Twin is not a mirror** (it doubles the eye rows: the vertical oscillator at twice the rate, the
+screen residuals off), so it stays as it is; owlet has no Mirror switch (the eyes are already symmetric about their axes).
+
+**Displaced control.** Owlet has no pair in `pairs.txt`, so K5 Ember became a two-way switch on the freed S10: first
+setting = the knob's TOML default (the default picture is unchanged: the same glide target as before), second = 850,
+the program's own bonfire setting. Not a fold (no other control sets the band height) and not a pure colour turn (it
+sets how much of the roll burns red, with edges that follow the field's contours), so nothing was frozen or cut. The
+knob's left end (0, no red at all) is now out of reach.
+
+**K5 decode** as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted),
+with the Fire (`s_fire`) and shared-step flags set from the NEW step in the field it latches. The default is label
+index 1 (Fire), so the load-time rule (ironwork pattern) applies: for the first 16 fields a register value < 10
+selects that step directly; after that 1..9 hold the step and 0 decodes as zone 0 (`s_pali` and `s_fire` power up on
+Fire). The shared steps recolour the finished Photo (Fire off) picture.
+
+**Presets.** Every preset ran Fire On (Bonfire and Molten set S10 = 1, the other six inherited the v0.1.3 default On),
+so all eight get **K5 = 154** (Fire, step 1's centre): same look. Bonfire: K5 850 -> **S10 Blaze** (exact). Still
+Eyes: K5 0 -> **S10 Photo** (0 is nearer 483 than 850), so its red band comes back (listed in
+`presets_to_redial.txt`). The other six don't set K5 (483 = Photo, as before). **Clip** now sets **S11 = Video**
+explicitly (a camera / clip-themed preset, as on nesting and placard), so it keeps opening on the clip look; the other
+seven don't set S11, so they now open on Osc. None sets K6 (100 %).
+
+**The shared palette steps (2..9)** are yolk v0.4.0's block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+pasted unchanged into `owlet.py` and emitted with `post13` (the box scales luma 13/16 after it; the table is identical
+to yolk's), read between the stage-15 compose and the output box as stages 16..19 (address, table, fabric copy,
+select), black off the generated avid (`s_gav_sr(16)`); the box's resync history `s_bah` now follows the palette
+stage. **Latency 20 -> 24** in every mode (`C_LAT` 24 for the sync delays and the generated avid, the gate
+`C_LAT - 2`, `processing_delay_clks` 24).
+
+**Router1 self-adds rewritten (bulk rule 6).** dupin flagged 5 duplicate-input LUTs, the kelp shape, there since
+v0.1.0: the line engine's quarter-step interpolation `3 d = d + 2 d` on the sign-extended table differences (`e_dv`,
+`e_dg`, `e_dw`, `e_dp`, `e_dgf`). Now `f_x3`: the low n bits as an unsigned add, bit n = its carry out, the bits above
+= the sign (no extra adder). `e_dv` and `e_dgf` are passed at the width yosys proves and merges (a difference of two
+13-bit fields fits 14 bits; the Gf ROM column 11 is always 0, max 1701). Exhaustive GHDL check of every operand value,
+including the narrowed domains (66,046 values;
+`.heirloom_work/uniformity/rollout/owlet_work/x3chk/x3_tb.vhd`): 0 mismatches. dupin on the new netlist: 0 LUT / 0 `CARRY I0==I1`.
+
+Cost (standalone synthesis against HEAD): LUT 4092 -> 4155 (+63), DFF 2757 -> 2944 (+187), CARRY 1501 -> 1537 (+36),
+EBR 19 -> 21; `emulate_transparency` 0.
+Build (stock flow, router1, 8 configs, every config on seed 1 at the first attempt, 63-86 s each): HD Analog 91.48 /
+HD HDMI 98.55 / HD Dual 83.17 / HD Standalone 93.70 MHz; SD Analog 95.05 / SD HDMI 97.08 / SD Dual 88.81 / SD
+Standalone 88.26 MHz; 6,989-7,221 LC (91.0-94.0 %, SD Dual the highest), 21 EBR on HD Analog (25 on SD Dual).
+iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/owlet.vmprog`
+(666,700 bytes); v0.1.3 archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/owlet_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same placement as shipped: 98.55 MHz; record only): HDMI
+HSYNC-clk +0.30 ns, data -2.59..-0.69 ns (analog HSYNC +1.15, data -0.54..+1.53). Not swept (Ron's rule).
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3b), made from the still
 `photos/vid/WIN_20230818_01_17_40_t3p0.png` (clip WIN_20230818_01_17_40, 12.5 s, frame at 3.0 s; the same patch at
 0.5 s and 5.5 s, and melted in clip 01_24_01). Two eyes of nested blue / cyan / pink rings with black outlines and violet

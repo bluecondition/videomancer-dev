@@ -1,5 +1,74 @@
 # Vine — blue vines with magenta blossoms swaying down a banded green ground
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Palette Vine / Ember | **K5 Palette**, 10 steps: Photo (= the old Vine) / **Blaze** (= the old Ember: orange-red vines, yellow blossoms, deep blue ground, cyan leaves; renamed so it doesn't clash with the shared Ember at step 7) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Girth (knob, default 596) | **S10 Girth Photo / Wall**: Photo = the old knob at 596 (its HW-captured default, half-width 0.167 cycle), Wall = the old knob at 960 (half-width 0.366 cycle: a blue wall with green slits, the "Blue Wall" preset's value); read per field as before, so the flip is instant; default Photo |
+| K6 Etch, default 1023 | **K6 Camera** (name only). Etch had one job, the source's strength (it bends the vine phase and swells the girth by camera luma, or by the Osc lattice in Osc), so rule 4's second-job case doesn't apply |
+| K4 Speed | unchanged (no Ron note makes it hand-played) |
+| S9 Mirror | **S7 Mirror** (moved) |
+| S7 Zigzag | **S9 Zigzag** (moved) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+**Displaced control.** Vine has no pair in `pairs.txt`, so K5 Girth became a two-way switch on the slot the draft
+names (S10, freed by the palette): first setting = the knob's TOML default 596 (the default picture is unchanged),
+second = 960, the program's own "blue wall with green slits" (the Blue Wall preset's value): the vines widen x2.2
+and the green shrinks to slits, a clearly different picture. Not a fold (nothing else sets the width; the camera
+only modulates it) and not a colour turn, so nothing was frozen or cut. The knob's thin end (hairline stems,
+0..300) is now out of reach.
+
+**Presets.** Chevrons: S7 Zigzag -> **S9**. Mirror: S9 Mirror -> **S7**. Ember Night: S10 Ember -> **K5 154** (Blaze,
+step 1's centre; the preset keeps its name, as herringbone's "Ember Fan" did). Blue Wall: K5 960 -> **S10 Wall**
+(exact). Thicket: K5 300 -> **S10 Photo** (596, the nearer setting): its vines are about twice as wide (half-width
+0.079 -> 0.167 cycle), listed in `presets_to_redial.txt`. Photo, Calm and Burning set none of the moved controls.
+No preset sets S11 and none is an Osc twin of another, so every preset now opens on the Osc (the new default) and
+none was given an explicit Video.
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `vine.py`, emitted with `post13` (the shell scales luma 13/16 after it), read
+after the compose (stage 17) and before the output box as stages 18..21 (address, table, fabric copy, select),
+black off the generated avid; the chroma ring, the box's resync history, the luma [1 2 1] and the vertical [1 1]
+line now take the palette stage's output, and their avid taps moved +4. K5 is decoded as in yolk (`s_k5p` = knob
+x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label is index 0, so no
+load-time index rule is needed), except that the Blaze and shared-step flags follow the NEW step in the field it
+latches. Blaze still selects the program's own second palette set in `C_VN_PAL` (`s_pal`), now from step 1.
+Vine's own palette ROM is keyed by region (ground / vine / tongue + leaf / rim) but holds only two sets, so the
+shared steps recolour the finished picture by tone like the rest of the family: the blue vines and the dark
+stretches of the banded ground both sit low on the cool ramp, so on those steps the vines part from the ground
+mainly by tone. **Latency 20 -> 24** in every mode (`C_LAT` 24 for the syncs and the generated avid,
+`processing_delay_clks` 24).
+
+**Router1 self-add fix** (BRIEF rule 6). dupin on the new netlist found five LUTs with a duplicated input and one
+CARRY with I0 == I1, all in v0.1.3's code (the kelp shape: a sign-extended `x + kx`, so the sign net sat on both
+inputs of the top bits; likely why v0.1.2 stalled router1 on seed 1 for HD Analog and SD Dual):
+- N1 = 6.25 (n1 - 128) (stage 6);
+- the key slope 3.125 d / 4.5 d (stage 7);
+- the extension slope 2.5 dt (stage 10);
+- the 720p phase step 3 F (line engine);
+- the Vines exponent 3 (g - 512) (sequencer).
+
+Each is now split as x = xl - 2^(n-1) s: the shifted copies of the unsigned low bits xl are added, and the sign
+term's constant multiple (mod 2^width) sits on bits clear of one shifted operand, so it rides in that operand as
+plain wiring (same adder count, no extra stage). GHDL check of old vs new over every value of each operand's full
+width (256 / 2 x 8192 / 16384 / 524288 / 8192): 0 mismatches
+(`.heirloom_work/uniformity/rollout/vine_work/selfadd/tb.vhd`). dupin on the v0.2.0 HD HDMI netlist: 0
+duplicate-input cells.
+
+**Cost** (standalone synthesis against HEAD): LUT 4259 -> 4250 (-9), DFF 2842 -> 3008 (+166), CARRY 1430 -> 1472
+(+42), EBR 21 -> 23. `emulate_transparency` stays 1 (the camera line buffer's, read-before-write kept on purpose
+as before; `C_KPAL` is a ROM).
+**Build** (stock flow, router1, 8 configs, all on seed 1, no fallback): HD Analog 84.11 / HD HDMI 88.02 / HD Dual
+88.20 / HD Standalone 85.80 MHz, SD Analog 91.20 / SD HDMI 82.67 / SD Dual 85.24 / SD Standalone 85.74 MHz;
+6,917-7,123 LC (90.1-92.7 %), 23 EBR on HD Analog (27 on SD Dual). iceunpack OK x8; `program_config.bin`
+identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/vine.vmprog` (642,100 bytes); v0.1.3 archived
+as `out/rev_b/ron/_archive/heirloom_2026-12-15/vine_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, the shipped placement, bit-identical bin: 88.02 MHz; record
+only): HDMI HSYNC-clk +1.27 ns, data -2.79..-1.36 ns (analog HSYNC -0.25, data -1.41..+0.56). Not swept (Ron's rule).
+
 **v0.1.0 built 2026-11-10, not flashed.** Heirloom (video phase), from the clip `WIN_20231026_23_13_39` at 0.5 s
 (`photos/vid/WIN_20231026_23_13_39_t0p5.png`).
 

@@ -2,12 +2,13 @@
 # Four blue vines with violet / magenta blossoms swaying down a green ground banded by a vertical sine; dark flame
 # spikes, pale tongues and small leaves at their edges.  The sway is an FM'd horizontal oscillator whose wave rolls
 # down once every 8.45 s.  See vine.vhd, vine.py and SUMMARY.md.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K5 Palette, K6 Camera, S7 Mirror, S9 Zigzag, S10 Girth, S11 Osc).
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.vine"
 program_name = "Vine"
-program_version = "0.1.3"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,27 +60,23 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Girth"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 596
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Blaze", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Zigzag"
+name_label = "Mirror"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -91,21 +88,21 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Mirror"
+name_label = "Zigzag"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Vine", "Ember"]
-initial_value_label = "Vine"
+name_label = "Girth"
+value_labels = ["Photo", "Wall"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -122,40 +119,39 @@ name = "Photo"
 
 [[preset]]
 name = "Calm"
-linear_potentiometer_12 = 0
 rotary_potentiometer_4 = 620
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Burning"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_2 = 640
 rotary_potentiometer_4 = 820
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Chevrons"
-toggle_switch_7 = 1
 rotary_potentiometer_3 = 380
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Mirror"
-toggle_switch_9 = 1
 rotary_potentiometer_2 = 700
 rotary_potentiometer_3 = 420
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Ember Night"
+rotary_potentiometer_5 = 154
 toggle_switch_8 = 1
-toggle_switch_10 = 1
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Thicket"
 rotary_potentiometer_1 = 900
 rotary_potentiometer_2 = 760
-rotary_potentiometer_5 = 300
 
 [[preset]]
 name = "Blue Wall"
-rotary_potentiometer_5 = 960
 rotary_potentiometer_1 = 300
+toggle_switch_10 = 1
 linear_potentiometer_12 = 700

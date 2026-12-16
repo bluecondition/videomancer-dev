@@ -3,12 +3,13 @@
 # stepped red / cyan stripes and rounded cyan / red blocks, rolling up through screen-locked 65-line cuts.
 # See hornet.vhd, hornet.py and SUMMARY.md.
 # v0.1.1: fat yellow lemons (folded key fill), flat grey pupils, darker reds, a gentler smoothed camera bend.
+# v0.2.0: uniform Heirloom controls (K4 Speed, K5 Palette, K6 Camera, S8 Blocks Photo / Deep, S11 default Osc).
 
 [program]
 processing_delay_clks = 24
 program_id = "com.czartroniks.hornet"
 program_name = "Hornet"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -50,31 +51,27 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Roll"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 173
 display_min_value = -100
 display_max_value = 100
-initial_value = 173
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Blocks"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 200
-initial_value = 663
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Wasp", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -86,9 +83,9 @@ initial_value_label = "Fine"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Colours"
-value_labels = ["Fire", "Wasp"]
-initial_value_label = "Fire"
+name_label = "Blocks"
+value_labels = ["Photo", "Deep"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -106,7 +103,7 @@ initial_value_label = "On"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,30 +117,36 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Angry Face"
-linear_potentiometer_12 = 0
 rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Swept"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_2 = 700
+rotary_potentiometer_5 = 0
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Wasp Nest"
-toggle_switch_8 = 1
-toggle_switch_9 = 1
 rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 154
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Shredded"
-toggle_switch_7 = 1
-rotary_potentiometer_5 = 900
 rotary_potentiometer_4 = 880
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Hollow"
-toggle_switch_10 = 1
 rotary_potentiometer_1 = 800
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1

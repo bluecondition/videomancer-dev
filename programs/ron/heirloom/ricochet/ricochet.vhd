@@ -2,8 +2,11 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- 2026-12-15: v0.7.0 uniform Heirloom controls: K5 Speed -> K4, S10 Palette -> K5 Palette (10 steps: Photo,
+--             Azure, 8 shared), K4 Seams -> S10 Seams Photo / Wide, S7 Point <-> S8 Twin, K6 Etch renamed
+--             Camera, S11 defaults to Osc; latency 28 unchanged (the shared steps ride the palette ROM stage).
 --
--- Ricochet v0.6.0 (phase 2 diag) -- Heirloom #30, rebuilt from the photo WIN_20230515_23_08_59.
+-- Ricochet v0.7.0 -- Heirloom #30, rebuilt from the photo WIN_20230515_23_08_59.
 --
 -- The photo: two systems of nested chevrons pointing right (cores on lines
 -- 256 / 779 of 1080), red teardrop cores at the left, bands running orange ->
@@ -15,7 +18,7 @@
 -- The patch, as fitted (ricochet.py has every constant):
 --   phiA = knee(F0 + F1 x - F2 x^2) + Y (gA0 - gA1 x)   horizontal ramp + vertical triangle
 --   phiB = gB0 - gB1 x + c (AMP - Y)                    the triangle inverted, 4x steeper: the seams
---   phi  = min(phiA, phiB) + Etch * luma
+--   phi  = min(phiA, phiB) + Camera * luma
 --   colour = palette(clip(max(min(band, wall, cut), floor)))  with
 --     band  = base(phi) - a0 cos 2pi(Nb phi / Ddef + chirp - t)   (8.3 bands, flowing)
 --     wall  = the red core (bands emerge from under it), floor = its red -> orange shoulder,
@@ -24,18 +27,21 @@
 --   K1  Chevrons  chevron systems per frame height (0.47 .. 7.95, 2.07 = the photo)
 --   K2  Core      size of the red teardrop cores (P0 0 .. 498 u, 103 = the photo, two slopes)
 --   K3  Bands     bands per chevron (2 .. 24, 8.3 = the photo)
---   K4  Seams     seam stripe bands: thin and dense .. wide
---   K5  Speed     bipolar band flow (centre +-8 still; right = rings stream out of the cores);
+--   K4  Speed     bipolar band flow (centre +-8 still; right = rings stream out of the cores);
 --                 beyond the photo's speed (|v| > 136) each chevron system also ricochets
 --                 sideways on a triangle LFO (odd / even systems at rates 1 : 1.375, each a
---                 quarter cycle on from the last; depth to +-3008 hw)
---   K6  Etch      how far the picture pushes the bands
---   S7  Point     Right / Alternate (every second system points left)
---   S8  Twin      chevrons fired from both sides, meeting in a bowtie of ground
---                 (with Alternate: bowtie and burst systems alternate)
+--                 quarter cycle on from the last; depth to +-3008 hw)   (K5 until v0.6)
+--   K5  Palette   10 steps: Photo, Azure (chroma mirrored), then Vega, Ultra, Moss, Mint, Terra,
+--                 Ember, Ocean, Gold (the shared Heirloom table C_KPAL, read with the photo
+--                 palette's own index: band = index >> 3, warm / cool = the photo colour's side)
+--   K6  Camera    how far the picture pushes the bands (v0.6 "Etch")
+--   S7  Twin      chevrons fired from both sides, meeting in a bowtie of ground
+--                 (with Alternate: bowtie and burst systems alternate)   (S8 until v0.6)
+--   S8  Point     Right / Alternate (every second system points left)    (S7 until v0.6)
 --   S9  Ground    Flat / Echo (the chevron block repeats past the reach)
---   S10 Palette   Photo / Azure (chroma mirrored)
---   S11 Source    Video / Osc
+--   S10 Seams     Photo (seam slope 3.98, the old K4 at 512) / Wide (0.75, the old K4 at 1023:
+--                 the seam stripes take over the ground)
+--   S11 Source    Video / Osc (default Osc)
 --   P12 REACH     where the chevrons stop and the flat ground begins (0 = cores alone,
 --                 100 % = no ground, chevrons and seams over the whole frame)
 --
@@ -144,15 +150,20 @@ architecture ricochet of program_top is
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(473 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(353 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(549 * 8, 13);
-    signal s_g4 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(200 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(490 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');                 -- shared glide: selected knob
     signal s_gd : signed(14 downto 0) := (others => '0');                   -- and its step
-    signal s_k5 : unsigned(9 downto 0) := to_unsigned(640, 10);
+    signal s_k4 : unsigned(9 downto 0) := to_unsigned(640, 10);           -- K4 Speed (K5 until v0.6)
     signal s_vm : unsigned(9 downto 0) := (others => '0');                  -- |speed| - 8
     signal s_vneg, s_vstill : std_logic := '1';
     signal s_alt, s_twin, s_echo, s_azure, s_src : std_logic := '0';
+    signal s_seamw : std_logic := '0';                                      -- S10 Seams Wide (v0.7.0; was the K4 knob)
+    -- K5 Palette (10 steps, v0.7.0): 0 Photo, 1 Azure (s_azure), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');               -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
     -- ricochet: depth, the two LFO rates and phases; Core: |K2 - 353| and its side
     signal s_bdep  : unsigned(11 downto 0) := (others => '0');
     signal s_brt, s_brt2 : unsigned(10 downto 0) := (others => '0');
@@ -352,6 +363,7 @@ begin
         variable v_m  : unsigned(9 downto 0);
         variable v_st : signed(12 downto 0);
         variable v_k  : integer range 0 to 63;
+        variable v_pn : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid  <= registers_in(8)(3 downto 0);
@@ -382,21 +394,35 @@ begin
                 if s_hcnt > s_wmax then s_wmax <= s_hcnt; end if;
                 s_hcnt <= (others => '0');
             end if;
-            s_k5 <= unsigned(registers_in(4));
-            -- speed: |v| - 8 and the still zone, registered free-running
-            v_s := signed(resize(s_k5, 11)) - 512;
+            s_k4 <= unsigned(registers_in(3));
+            -- speed (K4): |v| - 8 and the still zone, registered free-running
+            v_s := signed(resize(s_k4, 11)) - 512;
             if v_s > -9 and v_s < 9 then s_vstill <= '1'; else s_vstill <= '0'; end if;
             s_vneg <= v_s(10);
             if v_s(10) = '1' then v_m := unsigned(not v_s(9 downto 0)) - 7; else v_m := unsigned(v_s(9 downto 0)) - 8; end if;
             s_vm <= v_m;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_alt   <= registers_in(6)(0);
-                s_twin  <= registers_in(6)(1);
+                s_twin  <= registers_in(6)(0);     -- S7 Twin  (S8 until v0.6)
+                s_alt   <= registers_in(6)(1);     -- S8 Point (S7 until v0.6)
                 s_echo  <= registers_in(6)(2);
-                s_azure <= registers_in(6)(3);
+                s_seamw <= registers_in(6)(3);     -- S10 Seams (v0.7.0)
                 s_src   <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The step flags follow the NEW step in the same field.
+                v_pn := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_pn := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_pn;
+                if v_pn = 1 then s_azure <= '1'; else s_azure <= '0'; end if;
+                if v_pn >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_cls   <= s_clsr;
                 s_t <= unsigned(signed(s_t) + resize(s_spd, 16));
                 s_tau  <= s_tau + s_brt;
@@ -409,16 +435,17 @@ begin
             g_wm1 <= s_w - 1;
 
             -- shared glide (1/8 of the gap per field, +-2 deadband): knob k on
-            -- zone clocks 3k+1 (select, distance), 3k+2 (step), 3k+3 (update)
+            -- zone clocks 3k+1 (select, distance), 3k+2 (step), 3k+3 (update); K4's
+            -- slots (10 .. 12) are idle since v0.7.0 (K4 Speed is read raw, Seams is S10)
             if s_zone = '1' and s_zc >= 1 and s_zc <= 18 then
                 case to_integer(s_zc) is
                     when 1  => s_gm <= s_g1; s_gd <= signed(resize(unsigned(registers_in(0)) & "000", 15)) - signed(resize(s_g1, 15));
                     when 4  => s_gm <= s_g2; s_gd <= signed(resize(unsigned(registers_in(1)) & "000", 15)) - signed(resize(s_g2, 15));
                     when 7  => s_gm <= s_g3; s_gd <= signed(resize(unsigned(registers_in(2)) & "000", 15)) - signed(resize(s_g3, 15));
-                    when 10 => s_gm <= s_g4; s_gd <= signed(resize(unsigned(registers_in(3)) & "000", 15)) - signed(resize(s_g4, 15));
                     when 13 => s_gm <= s_g6; s_gd <= signed(resize(unsigned(registers_in(5)) & "000", 15)) - signed(resize(s_g6, 15));
                     when 16 => s_gm <= s_gp; s_gd <= signed(resize(unsigned(registers_in(7)) & "000", 15)) - signed(resize(s_gp, 15));
-                    when 2 | 5 | 8 | 11 | 14 | 17 =>
+                    when 10 | 11 | 12 => null;
+                    when 2 | 5 | 8 | 14 | 17 =>
                         if s_gd > 16 or s_gd < -16 then
                             s_gd <= shift_right(s_gd, 3);
                         else
@@ -427,7 +454,6 @@ begin
                     when 3  => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when 6  => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when 9  => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                    when 12 => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when 15 => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                 end case;
@@ -456,10 +482,11 @@ begin
 
             -- serial products: one slot every 24 zone clocks (k = 1, 4, 7 ..
             -- 34): load at 8k, 16 iterations, result stable from 8k + 17.  The
-            -- scale slots take the square left in f_acc (or s_tmp).
+            -- scale slots take the square left in f_acc (or s_tmp).  Slots 22 / 25
+            -- (the seam slope from K4) are idle since v0.7.0: S10 Seams picks it.
             v_k := to_integer(s_zc(8 downto 3));
             if s_zc(2 downto 0) = "000" and (v_k = 1 or v_k = 4 or v_k = 7 or v_k = 10 or v_k = 13 or v_k = 16 or
-               v_k = 19 or v_k = 22 or v_k = 25 or v_k = 28 or v_k = 31 or v_k = 34) then
+               v_k = 19 or v_k = 28 or v_k = 31 or v_k = 34) then
                 f_acc <= (others => '0');
                 case v_k is
                     when 1  => f_a <= resize(s_g1(12 downto 3), 36); f_b <= resize(s_g1(12 downto 3), 16);
@@ -469,12 +496,10 @@ begin
                         f_b <= resize(s_k2d, 16);
                     when 10 => f_a <= resize(s_gp(12 downto 3), 36); f_b <= resize(s_gp(12 downto 3), 16);
                     when 16 => f_a <= resize(s_g3(12 downto 3), 36); f_b <= resize(s_g3(12 downto 3), 16);
-                    when 22 => f_a <= resize(1023 - s_g4(12 downto 3), 36); f_b <= resize(1023 - s_g4(12 downto 3), 16);
                     when 28 => f_a <= resize(s_g6(12 downto 3), 36); f_b <= resize(s_g6(12 downto 3), 16);
                     when 34 => f_a <= resize(s_vm, 36);              f_b <= resize(s_vm, 16);
                     when 13 => f_a <= resize(f_acc(19 downto 0), 36); f_b <= to_unsigned(20363, 16);
                     when 19 => f_a <= resize(f_acc(19 downto 0), 36); f_b <= to_unsigned(3707, 16);
-                    when 25 => f_a <= resize(f_acc(19 downto 0), 36); f_b <= to_unsigned(3311, 16);
                     when others => f_a <= resize(f_acc(19 downto 0), 36); f_b <= to_unsigned(859, 16);   -- etch: 859 = 687 x 1.25 (K6 top +25 %), s_eq <= 857
                 end case;
             else
@@ -510,7 +535,10 @@ begin
                 when 148 => s_tmp <= resize(to_unsigned(32, 9) + s_tmp(23 downto 15), 27);
                 when 149 => s_nbi <= s_tmp(8 downto 4);
                 when 170 => s_wq <= to_unsigned(337, 12) + resize(f_acc(31 downto 20), 12);
-                when 218 => s_cq8 <= to_unsigned(192, 12) + resize(f_acc(31 downto 20), 12);
+                -- seam slope c (Q8) = 192 + (1023 - K4)^2 x 3311 >> 20 until v0.6; S10 Seams now picks
+                -- the old K4 at 512 (Photo: 1016 = 3.98) or at 1023 (Wide: 192 = 0.75), bit-exact
+                when 218 =>
+                    if s_seamw = '1' then s_cq8 <= to_unsigned(192, 12); else s_cq8 <= to_unsigned(1016, 12); end if;
                 when 266 => s_eq <= resize(f_acc(29 downto 20), 10);
                 -- speed = sign (|v| - 8)^2 >> 7, or still
                 when 290 =>
@@ -949,14 +977,23 @@ begin
             if signed(resize(p17_f, 12)) > v_s then v_s := signed(resize(p17_f, 12)); end if;
             if v_s < 61 then v_s := to_signed(61, 12); elsif v_s > 1023 then v_s := to_signed(1023, 12); end if;
             p18_idx <= unsigned(v_s(9 downto 2));
-            -- 19: palette ROM; 20: fabric copy; 21: Azure chroma mirror
+            -- 19: palette ROM (and the K5 shared-step table, p_kprom); 20: fabric copies;
+            -- 21: K5 step: Photo, Azure (chroma mirror) or a shared step's colour
             p19_q <= C_RIC_PAL(to_integer(p18_idx));
             p20_q <= p19_q;
+            kp_f  <= kp_q;
             -- (chroma neutral off the generated avid, so the 8-sums in p_out resync in every blanking interval)
-            s_y21 <= unsigned(p20_q(31 downto 22));
+            if s_kpon = '1' then
+                s_y21 <= unsigned(kp_f(15 downto 10)) & "0000";
+            else
+                s_y21 <= unsigned(p20_q(31 downto 22));
+            end if;
             if s_gav_sr(19) = '0' then
                 s_u21 <= to_unsigned(512, 10);
                 s_v21 <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                s_u21 <= unsigned(kp_f(9 downto 5)) & "00000";
+                s_v21 <= unsigned(kp_f(4 downto 0)) & "00000";
             elsif s_azure = '1' then
                 s_u21 <= 1024 - unsigned(p20_q(21 downto 12));
                 s_v21 <= 1024 - unsigned(p20_q(11 downto 2));
@@ -967,6 +1004,27 @@ begin
             s_bxh <= s_bxh(6 downto 0) & s_gav_sr(19);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette steps 2..9 (v0.7.0, uniform Heirloom controls): the shared table
+    -- C_KPAL, read in step with the photo palette ROM (stage 19) with its own
+    -- index, not the finished picture's luma (the photo's path is flat in luma
+    -- from salmon to cyan, Y 703 .. 757, so a luma key would merge the bands):
+    -- address = slot (step mod 8) & warm & band, band = index >> 3, warm = band
+    -- <= 22 (the photo colour's U is >= 512 below index 181).  No added latency.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+        variable v_a : unsigned(8 downto 0);
+    begin
+        if rising_edge(clk) then
+            if p18_idx(7 downto 3) < 23 then
+                v_a := s_pali(2 downto 0) & '1' & p18_idx(7 downto 3);
+            else
+                v_a := s_pali(2 downto 0) & '0' & p18_idx(7 downto 3);
+            end if;
+            kp_q <= C_KPAL(to_integer(v_a));
+        end if;
+    end process p_kprom;
 
     -- side-value ring (one write, one registered read; the read address is 1
     -- behind the write address, so they never collide)

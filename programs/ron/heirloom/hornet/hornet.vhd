@@ -1,7 +1,13 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Hornet v0.1.1 -- Heirloom (phase 3, video clips), from clip WIN_20240207_23_34_28 at 0.5 s.
+-- Hornet v0.2.0 -- Heirloom (phase 3, video clips), from clip WIN_20240207_23_34_28 at 0.5 s.
+--
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K4 named Speed, K5 Palette (10 steps: Photo = the old Fire,
+--   Wasp = the old Wasp, then eight shared palettes from C_KPAL recolouring the Photo picture by tone and warm /
+--   cool, keyed on the palette index: no added latency), K6 named Camera, S8 Blocks Photo / Deep (was the K5
+--   knob: 663, Ron's HW default, and 1023), S11 defaults to Osc (TOML), the Osc drift counter s_ot 11 bits (no
+--   lurch every 256 fields).  S7 Cuts and S9 Twin stay where they were (Twin doubles the faces, not a mirror).
 --
 -- v0.1.1: the key fill folds (orange edge, fat yellow body, orange core), the key path delay is 28 virtual px,
 -- the pupils are flat grey discs, the reds are darker; the camera luma is boxed (8 px), decimated by 2 and
@@ -27,14 +33,17 @@
 --   K1  Eyes      eye oscillator depth (eyes, brows, the V under the eyes)   0 .. 2x (512 = the still)
 --   K2  Lemons    lemon / ridge harmonic depth                                 0 .. 2x
 --   K3  Stripes   vertical sweep: stripe density and band spacing              0.3x .. 3x
---   K4  Roll      bipolar vertical roll (742 = the clip's 90 lines/s up)
---   K5  Blocks    the 574-px square wave: steps on the stripes, rounded blocks 0 .. 2x
---   K6  Etch      camera (or Osc) luma into the field
+--   K4  Speed     bipolar vertical roll (742 = the clip's 90 lines/s up)
+--   K5  Palette   Photo (Fire, the still) / Wasp (yellow, black, white, cyan: clip 23_33_13) / Vega / Ultra /
+--                 Moss / Mint / Terra / Ember / Ocean / Gold (C_KPAL: the Photo colours recoloured by tone and
+--                 warm / cool)
+--   K6  Camera    camera (or Osc) luma into the field
 --   S7  Cuts      Fine (the 65-line screen-locked cuts) / Shred (16-line cuts across the whole picture)
---   S8  Colours   Fire (the still) / Wasp (yellow, black, white, cyan: clip 23_33_13)
+--   S8  Blocks    the 574-px square wave (steps on the stripes, rounded blocks): Photo (1.29x, the old K5 knob at
+--                 663) / Deep (2x, the old knob at 1023)
 --   S9  Twin      2 faces / 4 faces across
 --   S10 Key       On (keyed yellow lemons) / Off (the raw field: dark-cored rings)
---   S11 Source    Video / Osc
+--   S11 Source    Video / Osc (default Osc)
 --   P12 LEAN      the lemons' lean (Ron's knob in the clip): mirrored "angry face" .. the still .. swept W's
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide), a per-line engine kicked at each line
@@ -58,6 +67,8 @@ use work.all;
 
 architecture hornet of program_top is
     constant C_LAT  : integer := 24;      -- = processing_delay_clks
+    constant C_BLK0 : integer := 663;     -- S8 Blocks Photo: the old K5 knob's default (Ron's HW capture), Q9
+    constant C_BLK1 : integer := 1023;    -- S8 Blocks Deep: the old knob's top (2x)
     constant C_PC8  : integer := 294400;  -- content period, Q8 lines (1150)
     constant C_TIX  : integer := 14589;   -- 2^24 * 256 / (1150 * 256): content Q8 line -> table position Q24
 
@@ -119,7 +130,7 @@ architecture hornet of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 2048 x 128 / x 96 = whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -140,7 +151,6 @@ architecture hornet of program_top is
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(300 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(C_P12DEF * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
@@ -149,7 +159,15 @@ architecture hornet of program_top is
     signal s_k4 : unsigned(9 downto 0) := to_unsigned(742, 10);
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
-    signal s_shred, s_wasp, s_twin, s_keyoff, s_src : std_logic := '0';
+    signal s_shred, s_wasp, s_twin, s_keyoff, s_src, s_blocks : std_logic := '0';
+    -- K5 Palette (10 steps): 0 Photo (Fire), 1 Wasp (s_wasp), 2..9 the shared steps (s_kpon) through C_KPAL,
+    -- addressed by the Fire entry's warm bit and tone band (C_HN_BW, by palette index) during the padding stages
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal r_bw_q, r_bw_f : unsigned(5 downto 0) := (others => '0');
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q : std_logic_vector(15 downto 0) := (others => '0');
 
     -- per-field constants
     signal c_th0, c_thi : unsigned(23 downto 0) := (others => '0');   -- eye oscillator phase at the first pixel, step
@@ -319,8 +337,16 @@ begin
             r_ta_q <= C_HN_TA(to_integer(t_a));
             r_tb_q <= C_HN_TB(to_integer(t_a));
             r_tc_q <= C_HN_TC(to_integer(t_a));
+            r_bw_q <= C_HN_BW(to_integer(p13_f));
         end if;
     end process p_rom;
+
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
 
     ---------------------------------------------------------------------------
     -- Controls, vblank zone, per-field sequencer
@@ -331,6 +357,7 @@ begin
         variable v_k  : std_logic_vector(31 downto 0);
         variable v_r  : unsigned(19 downto 0);
         variable v_eo : unsigned(17 downto 0);
+        variable v_p  : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -374,13 +401,28 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_shred  <= registers_in(6)(0);
-                s_wasp   <= registers_in(6)(1);
+                s_blocks <= registers_in(6)(1);      -- v0.2.0: S8 Blocks (was the K5 knob; S8 was Colours)
                 s_twin   <= registers_in(6)(2);
                 s_keyoff <= registers_in(6)(3);
                 s_src    <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Wasp and shared-step flags follow the NEW step in the
+                -- field it is taken (no one-field flash of the previous step's colours).
+                v_p := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_p := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_p;
+                if v_p = 1 then s_wasp <= '1'; else s_wasp <= '0'; end if;
+                if v_p >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs     <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_oxs <= to_unsigned(204, 9); c_tap <= "10";
@@ -391,7 +433,8 @@ begin
             g_wm1 <= s_w - 1;
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
 
-            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel
+            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel.
+            -- v0.2.0: five channels (K1, K2, K3, K6, P12); the blocks are a switch now (S8), an instant flip
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -401,8 +444,7 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -421,12 +463,11 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -496,7 +537,9 @@ begin
                         if s_wasp = '1' then v_k := C_HN_PAL(256 + C_PBLK); else v_k := C_HN_PAL(C_PBLK); end if;
                         c_ky <= unsigned(v_k(31 downto 22)); c_ku <= unsigned(v_k(21 downto 12)); c_kv <= unsigned(v_k(11 downto 2));
                         -- knob scales (Q9: 512 = the still)
-                        c_ks1 <= s_g1(12 downto 3); c_ks2 <= s_g2(12 downto 3); c_ks5 <= s_g5(12 downto 3);
+                        c_ks1 <= s_g1(12 downto 3); c_ks2 <= s_g2(12 downto 3);
+                        -- Blocks from S8: Photo = the old K5 knob at 663 (Ron's HW default), Deep = at 1023 (2x)
+                        if s_blocks = '1' then c_ks5 <= to_unsigned(C_BLK1, 10); else c_ks5 <= to_unsigned(C_BLK0, 10); end if;
                     when 23 =>
                         -- stripes: 0.3x .. 1x below the centre (k * 358 >> 9 + 154), 1x .. 3x above (2 per step)
                         if s_g3(12 downto 3) >= 512 then
@@ -860,9 +903,19 @@ begin
             else p12_f <= p11_g; end if;
             -- 13 .. 15: pipeline padding (one latency in every mode)
             p13_f <= p12_f(15 downto 8); p14_f <= p13_f; p15_f <= p14_f;
-            -- 16: palette address; 17: palette (EBR); 18: fabric copy; 19: compose
+            -- K5 shared steps (v0.2.0), keyed on the palette index: 14 the Fire entry's warm bit and tone band
+            -- (C_HN_BW, EBR, p_rom), 15 fabric copy, 16 the C_KPAL address (slot & warm & band), 17 C_KPAL (EBR,
+            -- p_kprom).  The same colours the yolk block gives on the finished Photo picture (which is Fire[f]
+            -- everywhere on the active line), without its 4 clocks.
+            r_bw_f <= r_bw_q;
+            kp_a <= s_pali(2 downto 0) & r_bw_f;
+            -- 16: palette address; 17: palette (EBR); 18: fabric copy (or the shared step's colour); 19: compose
             r_pl_a <= s_wasp & p15_f;
-            p18_q <= r_pl_q;
+            if s_kpon = '1' then
+                p18_q <= kp_q(15 downto 10) & "0000" & kp_q(9 downto 5) & "00000" & kp_q(4 downto 0) & "00000" & "00";
+            else
+                p18_q <= r_pl_q;
+            end if;
             if s_gav_sr(16) = '0' then
                 s_y19 <= c_ky; s_u19 <= c_ku; s_v19 <= c_kv;
             else

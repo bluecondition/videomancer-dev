@@ -1,5 +1,51 @@
 # Tiger — orange and blue tiger bands fanning across the screen, folding into pink saddles
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Colours Tiger / Jungle (default Tiger) | **K5 Palette**, 10 steps: Photo (= the old Tiger) / Jungle (= the old Jungle: green floor, yellow glows) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Lean (bipolar knob, default 512, glided) | **S10 Lean Photo / Steep** (default Photo): Photo = the old knob at 512 (the clip's lean, +0.11 cycles over the frame; the default picture is unchanged), Steep = the old knob at 1023 (the bands upright and leaning right, -1.88 cycles over the frame, pivoting on the fold row; the Steep Lean preset's look). An instant flip: K5 left the shared glide (five channels now) |
+| K4 Roll | **K4 Speed** (name only; the roll / drift rate, no Ron note makes it hand-played) |
+| K6 Etch, default 1023 | **K6 Camera** (name only; it was already the camera / Osc bend gain only, no second job) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift: `s_ot` 8 bits (the lattice lurched every 256 fields) | `s_ot` 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods); drift speed unchanged, `s_ot` has no other use |
+
+K1 Bands, K2 Fan, K3 Folds, S7 Mirror, S8 Wave, S9 Cross and P12 Split are unchanged.
+
+- **Displaced control.** No `pairs.txt` line, so K5 Lean became a two-way switch on S10 (freed by the palette).
+  Nothing else sweeps the lean (S8 Wave adds a wriggle, not a ramp), so it is not folded or frozen. Second setting
+  Steep (the knob's top) rather than its other end (0, bands leaning hard left): it is the look the program's own
+  Steep Lean preset showcases.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block): stages 12..15 (address, table, fabric
+  copy, select) between the compose / clamp (stage 11) and the two output boxes; address = slot & warm (U >= 512) &
+  tone band 1.25 (Y - 64) / 32; `C_KPAL` 512 x 16 in 2 EBR from the shared snippet pasted unchanged into `tiger.py`
+  (`post13 = True`: the shell's 13/16 comes after; the table is identical to yolk's). Black off the generated avid
+  (`s_gav_sr(12)`), so both boxes still snap back. Photo and Jungle pass the picture through; Jungle still switches
+  the term ROMs and the base (`s_pal`), as S10 did.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. The Jungle and shared-step flags follow the NEW
+  step in the field it is taken (no one-field flash).
+- **Presets** (K5 set explicitly on all eight). Jungle: S10 Colours Jungle -> **K5 154** (Jungle; K3 800 kept).
+  Steep Lean: K5 Lean 1000 -> **S10 Steep** (= 1023, nearer than 512; the lean is ~0.09 cycles over the frame
+  steeper, near-identical, so not on the redial list). The other six get K5 0 / S10 Photo, as before. No preset sets
+  S11 and none is a Video / Osc twin, so all eight now load on Osc.
+- **Latency 16 -> 20** in every mode (`C_LAT` 20 for the syncs and the generated avid, `processing_delay_clks` 20;
+  the box resyncs and the box B gate read `s_gav_sr(12)` / `(14)`, 4 later).
+- **Router1 self-add check** (BRIEF rule 6): `dupin.py` on the new HD HDMI netlist finds none.
+- **Cost** (standalone synthesis vs v0.1.3): LUT 3,696 -> 3,679, DFF 3,077 -> 3,232, CARRY 1,385 -> 1,390, RAM
+  15 -> 17; `emulate_transparency` 0 -> 0.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh tiger`, every config on its first attempt, seed 1,
+  52-64 s each, no fallback). HD Analog 86.72 / HD HDMI 88.40 / HD Dual 91.55 / HD Standalone 89.04 MHz; SD Analog
+  85.62 / SD HDMI 92.14 / SD Dual 89.60 / SD Standalone 89.54 MHz. 6,845-7,085 / 7,680 LC (89.1-92.3 %); 17 EBR on
+  HD Analog (21 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+  `out/rev_b/ron/heirloom/tiger.vmprog` (608,351 bytes); v0.1.3 (old core, router2 build) archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/tiger_v0.1.3.vmprog`.
+- **HD HDMI line-risk reading** (builder seed 1, router1, same Fmax as shipped): Fmax 88.40 MHz | HDMI HSYNC-clk
+  +0.39 ns, data -2.37..-1.04 | analog HSYNC-clk +0.84, data -0.85..+0.46. A record only (stock core: negative
+  readings were clean on hardware).
+
 **v0.1.1 built 2026-11-10, not flashed.** Heirloom (video phase), rebuilt from the clip
 `photos/vid/WIN_20231208_23_03_08` at 0.5 s. Presets are hand-written placeholders.
 v0.1.1: the camera bend is smoothed (16 px box + vertical IIR on the luma), the default Etch is a quarter of

@@ -1,5 +1,52 @@
 # Horizon — a dusk horizon whose dark masses dissolve into yellow-rimmed ribs
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| S10 Palette Dusk / Mono (default Dusk) | **K5 Palette**, 10 steps: Photo (= Dusk) / Mono (= the old Mono: U = V = 512 at stage 22) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Lobes (knob, HW-captured default 748) | **S10 Lobes Photo / Off**: Photo = the old knob at 748 (lobe ends at line 451; the default picture is unchanged), Off = the old knob at 0 (no lobes: a plain gradient sky under the sun, the clip's own look at 10.5-11.5 s). The switch sets the target of the knob's own glide channel (slot 4, `s_g5`), so the lobe-end maths is untouched and a flip retracts / lowers the lobes over ~0.3-0.7 s |
+| K6 Etch, default 1023 | **K6 Camera** (name only: one job, the camera / Osc bend gain; default already 1023) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (`s_ot` has no other use) |
+
+K1 Ribs, K2 Bowl, K3 Tide, K4 Speed (already Speed; no Ron note makes it hand-played), S7 Fan, S8 Beads, S9 Dawn and
+P12 Ribcage are unchanged.
+
+- **Displaced control.** No `pairs.txt` line, so K5 Lobes became a two-way switch on the draft's slot (S10, freed by
+  the palette). Second setting Off (the knob's bottom) rather than its top (lobes to line ~644, down through the
+  mountains and the water): Off is a look the clip itself shows and a clean flip, while the top only lengthened what
+  the default already draws to line 451. Not a fold (no other control sets the lobes) and not a colour turn, so
+  nothing was frozen or cut. The knob's in-between lengths (e.g. the still's 286) are now out of reach.
+- **The shared palette steps (2..9)** are the yolk v0.4.0 block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+  pasted unchanged into `horizon.py`, emitted with `post13` (the shell scales luma 13/16 after it; the generated
+  table is identical to yolk's). Stages 24-27 (address from stage 23's Y band and U >= 512, ROM, fabric copy,
+  select), black off the generated avid, then the two output boxes as before. The program draws an RGB colouriser
+  (no small index to key on), so the finished picture is recoloured.
+- **K5 decode** as yolk: `s_k5p` = K5 x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. Default index 0 (Photo), so no load-time special case. Mono (`s_mono`) and
+  the shared-step flag follow the NEW step in the field it latches (no one-field flash).
+- **Presets** (K5 set explicitly on all eight): Grey Comb: S10 Mono -> **K5 154** (Mono, same look). Flood: Lobes 760
+  -> **S10 Photo** (nearer 748 than 0; lobe ends 9 lines higher, not worth a redial). The rest: K5 = 0. No preset sets
+  S11 and none pairs Video with Osc, so all eight now open on the Osc. Nothing went to `presets_to_redial.txt`.
+- **Latency** 28 -> 32 (`processing_delay_clks` 32): the palette stage's 4 clocks; the generated-avid taps of box B
+  (22 -> 26), both box histories, the gate and avid out (C_LAT) and the sync ring (read 25 -> 29 back) all moved, so
+  every mode presents one latency.
+- **Router1 self-add check** (BRIEF rule 6): dupin on the HD HDMI netlist reported no `CARRY I0==I1` but two
+  program LUTs with a duplicated sign net, both the sign-extended `x + 2x` / `x + x/4` shape: stage 9's
+  `3 dy / 4` (`p8_dy[12]`) and stage 13's `fz = gap + gap/4` (`p12_gap[8]`). Rewritten bit-exactly (3 dy from
+  zero-extended operands with the sign bits wired on; fz as an unsigned sum with a negative gap giving 0), checked
+  in GHDL over all 8,192 dy and 512 gap values (0 mismatches). dupin then reports none.
+- **Cost** (standalone synthesis vs v0.1.2): LUT 3,976 -> 4,005, DFF 2,702 -> 2,866, CARRY 1,609 -> 1,635, RAM
+  18 -> 20 (C_KPAL); `emulate_transparency` 1 -> 1 (the line buffer, as before; C_KPAL adds none).
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallbacks): HD Analog 97.98 / HD HDMI 96.43 / HD Dual
+  87.31 / HD Standalone 89.25 MHz, SD Analog 98.32 / SD HDMI 90.51 / SD Dual 93.07 / SD Standalone 86.14 MHz;
+  6,901-7,152 LC (90-93 %; v0.1.2 on the old core: 7,065 max), 20 EBR on HD Analog (24 on SD Dual). iceunpack OK
+  x8; `program_config.bin` matches a fresh converter run. Output `out/rev_b/ron/heirloom/horizon.vmprog`; previous
+  v0.1.2 in `out/rev_b/ron/_archive/heirloom_2026-12-15/horizon_v0.1.2.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 96.43 MHz | HDMI hs-clk
+  -1.23, data -2.59..-0.78 | analog hs-clk +1.52, data -0.38..+1.18 (re-route identical to the shipped bitstream).
+
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20230703_01_29_07_t10p0.png` (clip WIN_20230703_01_29_07 at 10.0 s, 12 s long). An RGB-colouriser
 patch, mirrored about the centre: a cyan sky with pale lavender lobes hanging from the top, a magenta sun (a diamond

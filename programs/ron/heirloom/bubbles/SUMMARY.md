@@ -1,5 +1,52 @@
 # Bubbles — rainbow bubble lenses ringed by dark halos, swelling as a slow swell rolls up through them
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Ground Mint / Night | **K5 Palette**, 10 steps: Photo (= the old Mint) / Night (= the old Night: the navy ground with glowing halos, still drawn inside the engine) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Rainbow (knob, default 512) | **S10 Rainbow Photo / Candy**: Photo = the old knob at 512 (the still's 512 px colour cycle), Candy = the old knob at 900 (179 px candy stripes, the value the "Candy Rise" preset used); the curtain's bands follow as before. The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases in well under a second; default Photo |
+| K4 Rise (bipolar) | **K4 Speed** (name only; same bipolar swell roll, default 1008 from Ron's HW capture; no Ron note makes it hand-played) |
+| S9 Mirror | **S7 Mirror** (moved) |
+| S7 Lens Normal / Flip | **S9 Lens** (moved) |
+| K6 Camera, default 1023 | unchanged |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+**Displaced control.** Bubbles has no pair in `pairs.txt`, so K5 Rainbow became a two-way switch on the slot the
+draft names (S10, freed by the palette): first setting = the knob's TOML default 512 (the default picture is
+unchanged), second = 900, the program's own candy-stripe setting (×2.86 the cycle frequency): a clearly different
+look inside every lens and across the curtain. Not a fold (no other control sets the stripe width) and not a pure
+colour turn, so nothing was frozen or cut. The knob's other end (0, one or two colours per lens) is now out of reach.
+
+**Presets.** Night Lenses: S10 Night -> **K5 154** (Night, step 1's centre), S7 Flip -> **S9**. Honeycomb: S9 Mirror
+-> **S7**. Candy Rise: K5 900 -> **S10 Candy** (exactly the old value, look unchanged). Still: gets **S11 = Video**
+explicitly so it stays distinct from Osc Wobble (Osc + Camera 800), which would otherwise be a milder copy of it.
+Curtain, Contours and Osc Wobble set none of the moved controls; Curtain, Night Lenses, Contours, Honeycomb and Candy
+Rise now open on the Osc (the new default). No preset lost its look, so nothing went to `presets_to_redial.txt`.
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `bubbles.py`, emitted with `post13` (the shell scales luma 13/16 after it),
+read after the compose (stage 17) and before the chroma box as stages 18..21 (address, table, fabric copy, select),
+black off the generated avid; the box's resync history now follows the palette stage's avid tap. K5 is decoded as in
+yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label
+is index 0, so no load-time index rule is needed), except that the Night and shared-step flags follow the NEW step in
+the field it latches (no one-field flash of the old step's colours). Night still switches the engine's ground colour
+and halo ROM bank (`s_night`), now from step 1. **Latency 20 -> 24** in every mode (`C_LAT` 24 for the syncs and the
+generated avid, the palette/box avid taps +4, `processing_delay_clks` 24).
+`dupin.py` on the new netlist: 0 `CARRY I0==I1`, 0 duplicate LUT inputs (nothing to rewrite).
+Cost (standalone synthesis against HEAD): LUT 4119 -> 4192 (+73), DFF 2725 -> 2902 (+177), CARRY 1542 -> 1572
+(+30), EBR 17 -> 19. `emulate_transparency` stays 1 (the line buffer's, read-before-write kept on purpose as before;
+`C_KPAL` is a ROM).
+Build (stock flow, router1, 8 configs, each 54-77 s on seed 1, no fallback): HD Analog 101.54 / HD HDMI 99.86 /
+HD Dual 96.14 / HD Standalone 86.79 MHz, SD Analog 101.82 / SD HDMI 100.60 / SD Dual 90.70 / SD Standalone
+97.14 MHz; 6,885-7,103 LC (89.6-92.5 %), 19 EBR on HD Analog (23 on SD Dual). iceunpack OK x8; `program_config.bin`
+identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/bubbles.vmprog` (633,308 bytes); v0.1.3
+archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/bubbles_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same placement as shipped: 99.86 MHz; record only): HDMI
+HSYNC-clk -0.61 ns, data -2.59..-1.20 ns (analog HSYNC +1.02, data -0.13..+2.41). Not swept (Ron's rule).
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20240105_20_46_57_t0p5.png` (clip `WIN_20240105_20_46_57` at 0.5 s). The still shows three columns
 of glassy bubble lenses on a mint-to-cyan ground. Each lens is filled with a red / yellow / pink / magenta rainbow and

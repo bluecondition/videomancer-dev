@@ -1,5 +1,47 @@
 # Velvet — magenta and red velvet drapes fanning into red chevrons, with a rippled reflection rolling up
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run: no per-program review, the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| K3 Tide (bipolar, default 646) | **K4 Speed** (same law: the band rolls up / down; Tide is the program's only rate, and no Ron note says it is hand-played) |
+| K4 Swell (default 342) | **K3 Swell** (moved, unchanged) |
+| S10 Light Day / Night | **K5 Palette**, 10 steps: Photo (Day) / Night / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Hem (knob, default 749) | **S10 Hem Low / High**: Low = 749 (the HW-dialled default, unchanged: the fan starts at mid-frame, chevrons below the frame), High = 340 (the clip's own hem: the drapes fan from the top and the two chevrons open on row 655). Still through the shared glide, so a flip moves the hem in ~2/3 s |
+| K6 Etch | **K6 Camera** (name only; camera / Osc push, default 1023) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Sway, K2 Pleats, S7 Mirror, S8 Hang, S9 Reflect and P12 Ripple are unchanged.
+
+- **Hem** became a two-way switch on the freed S10 (rule 2; no pair in `pairs.txt`, and nothing else moves the hem
+  or the chevrons, so not folded). High is the clip's value rather than the knob's top or bottom: it brings back the
+  still's chevrons, which the dialled default pushes off screen, so the flip is a clearly different picture.
+- **K6** does one job (the camera's or the Osc's push), so it is only renamed.
+- **Palette.** Step 0 = Day, step 1 = the program's own Night remap (`s_ngt`, as before). Steps 2..9 recolour the
+  finished picture (the yolk block, between stage 18 and the off-avid fill before the output box): `C_KPAL` 512 x 16
+  in 2 EBR, snippet pasted unchanged into `velvet.py` (`post13 = True`). K5 decode as yolk (`s_k5p` = K5 x 10,
+  eighth-of-a-step hysteresis, ends excepted); default index 0, so no load-time special case; Night and the
+  shared-step flag follow the NEW step in the field it latches. The palette stage itself does not gate: the next
+  stage (the old stage 19) still fills the off-avid pixels with the dark green, as before.
+- **Osc drift counter:** `s_ot` widened 8 -> 11 bits (no other uses), so the lattice no longer lurches every 256 fields.
+- **dupin** (rule 6): no duplicate-input cells before the build.
+- **Presets** (K5 set on all eight): Night Water S10 Night -> **K5 154**; Parted Hem 150 -> **S10 High** (340 is
+  nearer than 749; the chevrons now open on row ~655, not ~415: in `presets_to_redial.txt`); Calm Tide 560 ->
+  **K4 560**; Fine Pleats Swell 800 -> **K3 800**; Photo gets **S11 = Video** (with no input, Video is the still).
+  The rest have K5 = 0 and now load on Osc.
+- **Latency** 24 -> 28 (`processing_delay_clks` 28, `C_LAT` 28): the sync ring is written at rc + 26, the avid
+  shift register is 4 longer, the off-avid fill / box resync read `s_gav_sr(20)` (was 16), the gate `C_LAT - 2`.
+- **Cost** (standalone synthesis vs v0.1.4): LUT 4,111 -> 4,161, DFF 2,532 -> 2,688, CARRY 1,578 -> 1,605, RAM 20 ->
+  22; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write kept on purpose; the new table is a ROM).
+- **Build** (stock flow, router1, 8 configs, all seed 1). HD Analog 78.24 / HD HDMI 86.01 / HD Dual 87.48 / HD
+  Standalone 86.42 MHz; SD Analog 83.91 / SD HDMI 82.67 / SD Dual 87.80 / SD Standalone 90.88 MHz.
+  - 7,075-7,262 LC (92.1-94.6 %); 22 EBR on HD Analog (26 on SD Dual).
+  - iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  - Output `out/rev_b/ron/heirloom/velvet.vmprog`. The previous v0.1.4 is in
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/velvet_v0.1.4.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 86.01 MHz | HDMI hs-clk
+  -0.30, data -2.73..-0.83 | analog hs-clk +0.25, data -1.56..+0.47.
+
 **v0.1.1 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20240216_23_50_17` at 0.5 s
 (`photos/vid/WIN_20240216_23_50_17_t0p5.png`). Soft vertical drapes in magenta, red-orange, yellow, pink-white and
 violet, with dark-green shadow lines. The strands hang straight in the top half and fan apart lower down, opening into

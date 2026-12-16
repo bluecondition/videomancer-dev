@@ -1,5 +1,58 @@
 # Ticker — camera video through a sample-and-hold mosaic (Heirloom #20)
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K1 Cells (H clock, x0.25 .. x4 exponential), K2 Rows (8 .. 263 rows, square law, default 437) | **K1 Cells sets both** (pairs.txt REAL): the rows' rate follows K1 by the same octave law, C_RQ (256 + frac) 2^oct, so rows go x0.25 .. x4 with the cells (13.7 .. 218 clock-1 rows per frame at 1080p; 54.6 at 50 % = exactly the old K2 437, same default picture) |
+| K5 Gaps | **K2 Gaps** (same law, same default 512) |
+| S7 Picks Cyan / Magenta | **K5 Palette**, 10 steps: Photo (cyan picks) / Magenta (the old S7 Magenta) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| S10 Mirror | **S7 Mirror** (same) |
+| (new) | **S10 Rows Photo / Tall**: Tall = the rows' clocks one octave down (half the rows for the same cells across), the ratio the shared knob gave up |
+| K6 Camera: the Osc wedge exempt | **K6 Camera** also fades the **Osc wedge**: the camera law up to 1x (K6 50 %), held at its v0.6 look above |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K3 Cyan, K4 Speed (already Speed; no Ron notes make it hand-played), S8 Grid, S9 Shadow and P12 Hold are unchanged.
+The Controls table further down predates this pass.
+- **Displaced control.** pairs.txt REAL, so nothing is frozen: K1 drives the rows, K2 is free for Gaps (still a
+  knob), and S10 takes the ratio flip (yolk's S8 Shape pattern). The rows product is the zone multiplier slot that
+  computed K2^2: C_RQ (13983) x (256 + K1 frac), shifted by K1's octave (+1 octave for Tall).
+- **K6 on Osc (the extra job).** Correction to the draft: the Osc greys and highlights already went through K6's
+  contrast law (320 + (v - 320) K6 / 512 before the cell RAM); only the dark wedge (its stripes, lite cells and
+  dashes) was exempt, so Osc at K6 0 still showed the wedge. Now the wedge takes the same law below K6 50 % and
+  holds its 1x look above (one condition: `p_wk12 and s_cg(8)`). K6 0 = flat grey cells in Osc as in Video (the
+  no-source picture, unchanged); K6 50 % = the v0.6 Osc exactly; K6 100 % (default) = today's Osc exactly. The
+  full law above 50 % would have turned the default wedge solid black with brighter dashes, so it was not used.
+- **Palette.** pal_case none; step 1 = the colour switch the program had (S7 Picks Magenta). Steps 2..9 recolour
+  the finished picture (yolk block) after the key-colour mix (stage 27), before the output box: address = slot &
+  warm (U >= 512) & tone band 1.25 (Y - 64) / 32, `C_KPAL` 512 x 16 in 2 EBR, pasted into `ticker.vhd` as
+  `kpal_vhdl(post13 = True)` generates it (identical to spearhead's; ticker has no build hook). Black off the
+  generated avid (`s_gav_sr(31)`). Magenta and the shared-step flag follow the NEW step in the field it latches.
+  The cyan picks (U 139) land on the cool ramp, the warm greys on the warm ramp.
+- **K5 decode** as yolk; default index 0 (Photo), so no load-time special case.
+- **Osc drift counter: not applicable** (no `s_ot`).
+- **dupin: 4 duplicate-input LUTs, all pre-existing, rewritten bit-exactly** (exhaustive checks in Python):
+  `s_abd` (36 (k5 - 512) -> 16564 + 36 k5 unsigned), `s_ph0` (floor(3 sp / 8) from sp + 2048, a registered
+  `s_ph3`), `s_tba` / `s_tbb` (the highlight offset 6t + t/2 + t/4 = 13u + u/2 - 13824 from the unsigned triangle
+  `f_triu`, the constant moved into `s_pa`'s start value). New netlist: 0.
+- **Presets** (K5 set on all eight). Slits: S7 Magenta -> **K5 154**, Gaps 90 -> **K2 90**. Kaleido: S10 Mirror ->
+  **S7**. **Photo** gets **S11 = Video** (beside Readout = the same in Osc). The others follow the new Osc default.
+  Mixed Rows (K1 620) and Slits (K1 700) now also get finer rows from K1 (~1.4x / ~1.7x): in
+  `presets_to_redial.txt`.
+- **Latency 36 -> 40** in every mode (`processing_delay_clks` 40, `C_LAT` 40): the palette is stages 28..31, the
+  output box moved 28..34 -> 32..38 (box history `s_gav_sr(31)`, gate `s_gav_sr(38)`), the chroma ring writes the
+  palette output.
+- **Cost** (standalone synthesis vs v0.6.2): LUT 3,968 -> 3,996, CARRY 1,911 -> 1,911, DFF 2,993 -> 3,155,
+  RAM 7 -> 9; `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh ticker`), all on seed 1, no fallback (each config
+  ~60 s): HD Analog 87.77 / HD HDMI 94.14 / HD Dual 83.20 / HD Standalone 86.29 MHz; SD Analog 90.44 / SD HDMI
+  93.58 / SD Dual 90.90 / SD Standalone 93.58 MHz. 6,995-7,242 / 7,680 LC (91.1-94.3 %); 9 EBR on HD Analog (13 on
+  SD Dual). iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  Output `out/rev_b/ron/heirloom/ticker.vmprog`; the previous v0.6.2 is in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/ticker_v0.6.2.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 94.14 MHz | HDMI hs-clk
+  -0.14, data -3.09..-1.36 | analog hs-clk -0.61, data -1.31..-0.04.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/ticker.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.1 (2026-11-15): K6 camera pass on the diag copy, built, NOT flashed** (see [K6 camera pass](#k6-camera-pass-2026-11-15-v061-diag)).

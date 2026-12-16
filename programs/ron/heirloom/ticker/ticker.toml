@@ -3,12 +3,15 @@
 # free-running clocks with tall held bands, a cyan/white luma window key, soft edges.
 # See ticker.vhd and SUMMARY.md.
 # v0.6.0 diag (phase 2): exponential Cells, mixed row sizes, ticker scroll, mirror, duty, cyan flood.
+# v0.7.0 (2026-12-15, uniform Heirloom controls): K1 Cells sets the rows too, K2 Gaps (was K5), K5 Palette (Photo /
+# Magenta = the old S7 Picks / eight shared palettes), S7 Mirror (was S10), S10 Rows Photo / Tall (new), S11 default
+# Osc, K6 Camera fades the Osc wedge too.  Latency 40.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.ticker"
 program_name = "Ticker"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -30,11 +33,11 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Rows"
+name_label = "Gaps"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 437
+initial_value = 512
 display_float_digits = 0
 suffix_label = "%"
 
@@ -60,13 +63,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Gaps"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Magenta", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -80,9 +79,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Picks"
-value_labels = ["Cyan", "Magenta"]
-initial_value_label = "Cyan"
+name_label = "Mirror"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -98,15 +97,15 @@ initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Mirror"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Rows"
+value_labels = ["Photo", "Tall"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,42 +119,50 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Readout"
+rotary_potentiometer_5 = 0
 toggle_switch_11 = 1
 
 [[preset]]
 name = "Ticker Tape"
-toggle_switch_11 = 1
 rotary_potentiometer_4 = 960
+rotary_potentiometer_5 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Mixed Rows"
-toggle_switch_8 = 1
 rotary_potentiometer_1 = 620
 rotary_potentiometer_4 = 720
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Kaleido"
-toggle_switch_10 = 1
-toggle_switch_11 = 1
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
 toggle_switch_9 = 1
+toggle_switch_11 = 1
 
 [[preset]]
 name = "Meltdown"
+rotary_potentiometer_4 = 820
+rotary_potentiometer_5 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 1000
-rotary_potentiometer_4 = 820
 
 [[preset]]
 name = "Slits"
-toggle_switch_7 = 1
-rotary_potentiometer_5 = 90
 rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 90
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Cyan Flood"
 rotary_potentiometer_3 = 60
+rotary_potentiometer_5 = 0
 toggle_switch_8 = 1

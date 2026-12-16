@@ -1,5 +1,59 @@
 # Ricochet — Heirloom #30
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (no per-program review; the rollout
+brief's rules decided the per-program calls).
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K5 Speed (bipolar band flow + the ricochet past the photo's speed) | **K4 Speed** (same law, still read raw) |
+| S10 Palette Photo / Azure | **K5 Palette**, 10 steps: Photo / Azure / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K4 Seams (seam slope c 13.7 .. 0.75, glided; 3.98 = the photo at 512) | **S10 Seams**: Photo (c 3.98 = the old K4 at its default 512) / Wide (c 0.75 = the old K4 at 1023: the seam stripes take over the ground); an instant flip, bit-exact to those knob positions |
+| S8 Twin | **S7 Twin** (the mirror-type switch: fired from both sides, a bowtie about the centre) |
+| S7 Point Right / Alternate | **S8 Point** |
+| K6 Etch | **K6 Camera** (label only: its one job is the picture / Osc luma pushed into the band field; default already 1023) |
+| S11 Source default Video | **S11 default Osc** |
+
+- **Seams' second setting = Wide**, the knob's top end. The other end (c 13.7) only makes the already fine seams
+  finer, a small change; Wide is a clearly different picture (wide, steeper seam stripes spreading over the flat
+  ground), never blank. Rule 2 two-way switch (no pairs.txt line for ricochet).
+- **K5 shared steps (2..9) are keyed on the photo palette's own index, not on the finished picture's luma** (the
+  coral / staircase exception). Every pixel is coloured through one 256-entry ROM addressed by the scalar s along
+  the photo's colour path, and that path is flat in luma from salmon to cyan (pre-scaled Y 703-757 over index
+  96-255), so a luma-keyed recolour would merge most bands into two or three tones. `C_KPAL` (512 x 16, 2 EBR,
+  from the K5 snippet pasted unchanged into `ricochet.py`, `post13 = True`; the generated table is identical to
+  yolk's) is read at stage 19 beside the photo ROM: address = slot (step mod 8) & warm & band, band = index >> 3
+  (the clip floor gives band 1 in the cores, the flat ground sits at band 6, the cyan outer bands reach the
+  accent from band 27), warm = band <= 22 (the photo colour's U crosses 512 at index 181: red .. lavender warm,
+  periwinkle and cyan cool). Fabric copy at 20; the step's colour is selected at stage 21, where the Azure mirror
+  already sat. **No added latency.**
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, a new step taken an eighth of a step inside it,
+  both ends excepted), with the Azure and shared-on flags following the NEW step in the same field. Default index 0
+  (Photo), so no load-time special case.
+- **Osc drift counter not changed**: `s_ot` here is an 8-bit phase added to 8-bit lattice coordinates mod 256 into
+  an 8-bit triangle (`f_tri8`), so it wraps seamlessly; there is no `shift_left(resize(s_ot, 16), 7)` lattice start.
+- K4 left the shared glide (zone clocks 10-12 idle); the per-field multiplier's slots 22 / 25 (the seam slope from
+  K4) are gone, and `s_cq8` is 1016 or 192 from S10.
+
+**Presets.** K5 Speed -> K4 (Ricochet 960, Red Giants 1023). Old S10 Azure -> K5 154 (step 1's centre): Bow and
+Burst; every other preset sets K5 = 0 (Photo) explicitly. S7 Point -> S8 (Ricochet, Bow and Burst, Herringbone);
+S8 Twin -> S7 (Bow and Burst). No preset set K4 Seams, so no look changed in the remap; all load S10 Photo. Only
+Osc Weave sets S11, so the other seven now open on Osc (no Photo / Photo-Osc pair, so none got an explicit Video).
+
+**Latency** 28 -> 28 (unchanged; `processing_delay_clks` 28).
+
+**Cost** (standalone synthesis vs v0.6.2): LUT 4,383 -> 4,336, DFF 2,606 -> 2,611, CARRY 1,805 -> 1,804, RAM 13 ->
+15. `emulate_transparency` 1 before and after (the luma line buffer, which keeps read-before-write by design; the
+new table is a ROM). dupin: 0 duplicate-input cells.
+
+**Build** (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 81.81 / HD HDMI 87.82 / HD Dual 85.08 /
+HD Standalone 82.37 MHz, SD Analog 83.10 / SD HDMI 86.37 / SD Dual 84.03 / SD Standalone 87.75 MHz; 6,840-7,066 LC
+(89-92 %, down from 7,181-7,221), 15 EBR on HD Analog (19 on SD Dual). iceunpack OK x8; `program_config.bin` matches a
+fresh converter run.
+**HD HDMI line-risk reading** (record only): router1 s1 87.82 MHz | HDMI hs-clk +1.50, data -2.73..-1.02 | analog
+hs-clk -0.38, data -0.92..+0.35 (same placement as shipped).
+
+Output `out/rev_b/ron/heirloom/ricochet.vmprog`; v0.6.2 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/ricochet_v0.6.2.vmprog`. Not simulated, not flashed.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/ricochet.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (`Ricochet Diag`,

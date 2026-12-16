@@ -1,5 +1,54 @@
 # Mummer — green mask faces fluted by stripes, rolling down through red and violet lightning
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| S8 Colours Mask / Gold (default Mask) | **K5 Palette**, 10 steps: Photo (= the old Mask) / Gilt (= the old Gold: gold masks with pale cores on a teal, blue and navy ground; renamed because Gold is a shared step) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Bands (knob, default 198, glided) | **S8 Bands Broad / Dense** (default Broad): Broad = the old knob at 198 (Ron's HW default, fold density x0.60; the default picture is unchanged), Dense = the old knob at 768 (x1.52, 2.5x the default's density: narrower colour bands and more contour rings round the green). An instant flip: K5 left the shared glide (five channels now) |
+| K4 Roll | **K4 Speed** (name only; the bipolar roll rate, no Ron note makes it hand-played) |
+| K6 Etch, default 1023 | **K6 Camera** (name only; it was already the camera / Osc bend gain only, no second job) |
+| S7 Twin, S9 Mirror | **S7 Mirror, S9 Twin** (swapped: Mirror is the plain mirror, the lower half the upper half mirrored) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift: `s_ot` 8 bits (the lattice lurched every 256 fields) | `s_ot` 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods); drift speed unchanged, `s_ot` has no other use |
+
+K1 Faces, K2 Stripes, K3 Lightning, S10 Tear and P12 Mask are unchanged.
+
+- **Displaced control.** No `pairs.txt` line, so K5 Bands became a two-way switch on S8 (freed by the palette).
+  Nothing else sweeps the fold density (P12 moves the level and depth, not the band spacing), so it is not folded
+  or frozen. Second setting 768 rather than the knob's top: the v0.1.1 run check found single-row runs at K5 1023
+  (4 at 1080p, 13 at 720p), and 768 is still a clearly denser look (1.34 octaves above Broad); it is also nearest
+  the Gold Mask preset's 640.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block): stages 18..21 (address, table, fabric
+  copy, select) between the compose (stage 17) and the output box; address = slot & warm (U >= 512) & tone band
+  1.25 (Y - 64) / 32; `C_KPAL` 512 x 16 in 2 EBR from the shared snippet pasted unchanged into `mummer.py`
+  (`post13 = True`: the box's 13/16 comes after; the table is identical to yolk's / tiger's). Black off the
+  generated avid (`s_gav_sr(18)`), so the box still snaps back. Photo and Gilt pass the picture through; Gilt still
+  switches the palette ROM's top half (`s_gold`), as S8 did.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. The Gilt and shared-step flags follow the NEW
+  step in the field it is taken (no one-field flash).
+- **Presets** (K5 set explicitly on all eight). Gold Mask: S8 Colours Gold -> **K5 154** (Gilt); K5 Bands 640 ->
+  **S8 Dense** (768, nearer than 198): fold density x1.23 -> x1.52, 0.30 octave denser. Crowd: K5 Bands 380 ->
+  **S8 Broad** (198): x0.81 -> x0.60, 0.42 octave broader. Totem keeps both Mirror and Twin on (the swap moves
+  both). The other five get K5 0 and keep the default Broad. No preset sets S11 and none is a Video / Osc twin,
+  so all eight now load on Osc.
+- **Latency 20 -> 24** in every mode (`C_LAT` 24 for the syncs and the generated avid, `processing_delay_clks` 24;
+  the box resync reads `s_gav_sr(18)`, the blanking gate `s_gav_sr(C_LAT - 2)`, both 4 later).
+- **Router1 self-add check** (BRIEF rule 6): `dupin.py` on the new program netlist finds none.
+- **Cost** (standalone synthesis vs v0.1.4): LUT 4,388 -> 4,394, DFF 2,515 -> 2,663, CARRY 1,513 -> 1,529, RAM
+  18 -> 20; `emulate_transparency` 0 -> 0.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh mummer`, every config on its first attempt, seed 1,
+  66-83 s each, no fallback). HD Analog 87.01 / HD HDMI 95.49 / HD Dual 80.59 / HD Standalone 89.17 MHz; SD Analog
+  89.12 / SD HDMI 93.30 / SD Dual 81.31 / SD Standalone 87.59 MHz. 6,939-7,183 / 7,680 LC (90.4-93.5 %); 20 EBR on
+  HD Analog (24 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+  `out/rev_b/ron/heirloom/mummer.vmprog` (643,957 bytes); v0.1.4 (old core, six-config build) archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/mummer_v0.1.4.vmprog`.
+- **HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 95.49 MHz | HDMI
+  HSYNC-clk +0.44 ns, data -1.99..-0.97 | analog HSYNC-clk +0.34, data -1.10..+0.77. A record only (stock core:
+  negative readings were clean on hardware).
+
 **v0.1.1 built 2026-11-10, NOT flashed.** v0.1.1 removes the single-row lines: the run check finds 0 at the defaults and
 at P12 0 / 100 % over 30 roll phases at 720p and 1080p. Heirloom from the video clips (phase 3b), made from the still
 `photos/vid/WIN_20230804_22_27_52_t6p0.png` (clip WIN_20230804_22_27_52, 12 s, frame at 6.0 s; the same patch at 0.5 s and

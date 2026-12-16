@@ -1,6 +1,65 @@
 # Temple — an orange sunset temple: cyan flames, maroon shapes, orange spindles in a pink band
 
-**Current: v0.3.0 (2026-11-21), Ron's second notes: taller / wider flames, a growing sun with a glow, detail all over (see the last section); v0.2.0 was flashed by Ron ("We are on the right track").** v0.1.0 built 2026-11-04. Heirloom from the video clips (phase 3), made from the still
+**v0.4.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run: no per-program review, the BRIEF's
+bulk-run rules decided each call. Temple had no motion control (its drift ran at a fixed rate since v0.2.0), so it
+also gets K4 Speed (Ron 12-13: "add motion to the other 4"). pairs.txt: REAL pair K2 Flame Width + K3 Flame Height.
+| Was (v0.3.1) | Now (v0.4.0) |
+|---|---|
+| K2 Flame Width, K3 Flame Height (both default 512) | **K2 Flame Size drives both** (yolk pattern): each keeps its own curve, width x0.125 .. x1 .. x6 and height x0.15 .. x1 .. x5, so 512 is still x1 / x1 and the default picture is unchanged |
+| K4 Pink Height | **K3 Pink Height** (same law) |
+| (drift fixed at the clip's rate) | **K4 Speed** (new, bipolar -100..100, default 640): the rate and direction of the clip's drift (below) |
+| K5 Waves (knob, default 512) | **S8 Waves Photo / Deep**: Photo = the old knob at 512 (the default); Deep = 1000 (sky / floor flame columns x2.43, stack pinch x3.86: blazing blue flame columns, deep floor columns, the stack torn into lenses; the Neon Lenses preset's value). Instant flip |
+| S8 Palette Sunset / Ice | **K5 Palette**, 10 steps: **Photo (Sunset, default)** / Ice / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods: no lurch every 256 fields; same drift speed; no other use) |
+
+K1 Columns, K6 Camera (already 100 %), S7 Flip, S9 Shadows, S10 Edges and P12 Sun are unchanged.
+
+- **K4 Speed: the clip's own motion, now with a rate knob.** The clip's motion is one sweep through the colouriser
+  (SUMMARY "Motion in the clip"), which v0.2.0 made a fixed-rate triangle LFO (+-32 palette units around the Sun
+  position, 8 s): the sky / floor palette sways, the arrow wings stretch toward needles and back, the top ring sinks
+  and rises, the stack bands roll up and down. Speed now sets that LFO's per-field phase step (`c_lfo += c_si`,
+  `c_si` = +-9/8 (|k4 - 512| - 8), +-8 deadband, linear, through the shared glide) and the flame echoes' ripple
+  (`c_rpa`, Q7 px, same step). 640 = 135 per field (the old fixed 136) and 1.05 px per field (the old 1), so the
+  default picture moves as v0.3.1 did; 100 % = x4.2 (a 1.9 s triangle, echoes 4.4 px per field); the centre
+  freezes both where they are; left of centre runs the sweep backwards and the echoes close in on the flames. In
+  palette units and virtual px, so the same at SD / 720p / 1080p (50 Hz is 17 % slower, as before). No switch
+  halts it. The Osc lattice's own drift and the per-line rim jitter are not part of it.
+- **Why linear, not pupil's square law:** 640 must land on the clip's rate (the motion Ron has seen); a square law
+  through that point gives x17.6 at the top (a 0.46 s triangle: the +-32-unit palette swing strobes).
+- **Waves** became a two-way switch on the draft's slot (S8, freed by the palette); not folded (nothing else sets the
+  waveform depth). The two curves are now constants (622 / 988 against 256 / 256). The pair's ratio flip (yolk's
+  S8 Shape) is skipped: S8 was the only freed switch and Waves needed it.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block): `C_KPAL` 512 x 16 in 2 EBR, snippet
+  pasted unchanged into `temple.py`, `post13 = False` (no 13/16 stage after it; temple's own palette caps luma at
+  763). Ice is still the stage-15 Cr / Cb swap, now on step 1 (`s_ice`). K5 decode as yolk (`s_k5p` = K5 x 10,
+  eighth-of-a-step hysteresis, ends excepted); the default is index 0, so no load-time case; the Ice and shared-step
+  flags follow the NEW step in the field it latches.
+- **Latency stays 20** (`C_LAT` 20, no IO-align pad, `processing_delay_clks = 20`). The palette stage's 4 clocks
+  (stages 16-19, between the Ice stage and the output box; black off the generated avid) took the place of the
+  stage-14 pad and the 3 IO-align pad stages v0.3.1 had added. The box, its rings and `s_bah` read the palette
+  output; every avid tap moved with it (stage 15 gate 12 -> 11, palette 15, box 14 -> 17, gate / out `C_LAT` - 2 / - 1,
+  sync ring `C_LAT` - 3). One latency in every mode.
+- **Presets:** Pink Hall K4 1000 -> **K3**, Flame Height 360 -> **K2 360** (flames now also x0.73 narrow). Wide
+  Columns K2 760 (now also x2.9 tall). Ice Flip S8 Ice -> **K5 154**. Neon Lenses Waves 1000 -> **S8 Deep** (exact).
+  Rising Fire Flame Height 1000 -> **K2 1000** (also x5.8 wide), Waves 900 -> **S8 Deep** (nearer 1000). None set
+  S11 and there is no Photo / Photo-Osc pair, so none was given S11 = Video. All now open on the default Speed (the
+  old drift). Three logged in `presets_to_redial.txt`.
+- **Cost** (standalone synthesis vs v0.3.1): LUT 4,126 -> 4,188 (+62), CARRY 1,610 -> 1,669 (+59), DFF
+  2,686 -> 2,700 (+14), RAM 22 -> 24. `emulate_transparency` 0. dupin: nothing (the speed step is a magnitude
+  then a sign, so no sign-extended self-add).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh temple`): all eight on seed 1, first attempt.
+  - HD: Analog 88.39, HDMI 95.62, Dual 86.09, Standalone 85.47 MHz.
+  - SD: Analog 79.30, HDMI 78.31, Dual 76.80, Standalone 81.18 MHz (13.5 MHz clock).
+  - 7,000-7,242 / 7,680 LC (HD 7,000-7,116; SD Dual 94.3 %; v0.3.1 max 7,145). EBR 24 on HD Analog, 28 on SD Dual.
+  - iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+  - HD HDMI line-risk reading (record only): router1 s1 Fmax 95.62 | HDMI hs-clk +0.89, data -2.41..-1.61 |
+    analog hs-clk +0.62, data +0.11..+1.24. The v0.3.0 router2 / s7 re-seeds are not carried over (stock build only).
+- Output: `out/rev_b/ron/heirloom/temple.vmprog`; previous (v0.3.1) in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/temple_v0.3.1.vmprog`. Log
+  `.heirloom_work/uniformity/rollout/builds/temple.log`.
+
+**v0.3.0 (2026-11-21), Ron's second notes: taller / wider flames, a growing sun with a glow, detail all over (see the last section); v0.2.0 was flashed by Ron ("We are on the right track").** v0.1.0 built 2026-11-04. Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20230816_00_32_31_t5p0.png` (clip WIN_20230816_00_32_31 at 5.0 s; 12.0 s clip). A mirror-symmetric
 orange/yellow/blue "temple": an orange and yellow sky with four soft cyan flame columns, maroon shapes with black
 rims (a ring at the top, a crooked centre block, two small blobs, two lens ellipses and a band), a salmon-pink band

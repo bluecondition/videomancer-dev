@@ -1,5 +1,55 @@
 # Spearhead — Heirloom #5 (rebuild v0.5.0)
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S9 Palette Photo / Alt (default Photo) | **K5 Palette**, 10 steps: Photo / Alt (the old S9 Alt, channel-rotated) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Mosaic (knob, 12..160 lines log, default 488 = 41 lines) | **S9 Mosaic Photo / Big** (default Photo): Photo = the old knob at 488 (41.15-line rows, 41-px shadow blocks: the photo, so the default picture is unchanged), Big = the old knob at 900 (120 lines: about nine rows down the frame, 120-px blocks; the Big Blocks preset's value). Latched per field like the other switches |
+| K6 Bend (default 1023) | **K6 Camera** (renamed only: same law, same default 1023) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Spears, K2 Taper, K3 Bands, K4 Speed (already Speed; Ron left no notes on spearhead, so it is not a hand-played
+control), S7 Shadow, S8 Rows, S10 Point and P12 Thrust are unchanged. The Controls table further down predates this
+pass.
+- **Displaced control.** No `pairs.txt` line, so K5 Mosaic became a two-way switch on the draft's slot (S9, freed by
+  the palette). Nothing else sweeps the row height / block size (K1 sets the spacing, K3 the band width), so it is
+  not folded. Second setting Big (the knob at 900) rather than the fine end (12 lines): the coarse end is the
+  bolder contrast and was already a designed look (the Big Blocks preset). Nothing frozen or cut.
+- **K6 (flag: look at it on hardware).** Checked in the code: K6 scales the line-buffer luma about mid-grey
+  (1.25 x K6 / 4) into the spear and chevron fields; in Osc the internal triangle oscillator is written into the
+  same line buffer, so K6 is the only control that bends the picture in Osc, the new default. One law, two
+  sources; making it camera-only would leave it dead in Osc, so per the rule-4 exception (terrace) it keeps the
+  whole job and is only renamed Camera.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block, after the compose at stage 8, before the
+  output box): address = slot & warm (U >= 512) & tone band 1.25 (Y − 64) / 32, `C_KPAL` 512 x 16 in 2 EBR.
+  Spearhead has no build hook, so the table is pasted into `spearhead.vhd` as `kpal_vhdl(post13 = True)` generates
+  it (the shell's 13/16 comes after; identical to yolk's and radiant's). Four clocks; black off the generated avid
+  (`s_gav_sr(10)`). Photo and Alt pass the picture through; Alt still selects the second halves of `C_PF`, `C_RC`
+  and `C_DL`, as S9 Alt did.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. Alt and the shared-step flag follow the NEW
+  step in the field it latches (no one-field flash).
+- **Osc drift counter: not applicable.** `s_ot` is 8 bits but only feeds the 8-bit triangle phases
+  `f_tri8(x + s_ot)` / `f_tri8(y - s_ot)`, which wrap seamlessly; there is no lattice start.
+- **dupin**: no duplicate-input cells in the new netlist.
+- **Presets** (K5 = 0 set explicitly on all eight; no preset set the old S9). Twin Shadow: Mosaic 620 -> **S9 Photo**
+  (nearer 488 than 900: its bigger 57-line blocks are back to 41; in `presets_to_redial.txt`). Big Blocks: Mosaic
+  900 -> **S9 Big** (exact). No preset relied on the Video default, so all eight now load on Osc.
+- **Latency** 16 -> 20 (`processing_delay_clks` 20, `C_LAT` 20): the sync / avid shift registers are 4 longer, the
+  chroma box history takes `s_gav_sr(10)`, the blanking gate `s_gav_sr(17)`.
+- **Cost** (standalone synthesis vs v0.6.2): LUT 4,004 -> 3,895 (−109: the K5 knob hold and the 64-entry row-height
+  table went), CARRY 1,516 -> 1,498, DFF 2,242 -> 2,384, RAM 4 -> 6. `emulate_transparency` 1 -> 1 (the Bend line
+  buffer's, pre-existing and untouched).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh spearhead`), all on seed 1, no fallback:
+  HD Analog 83.89 / HD HDMI 88.68 / HD Dual 83.10 / HD Standalone 77.98 MHz; SD Analog 85.85 / SD HDMI 83.84 /
+  SD Dual 88.24 / SD Standalone 85.03 MHz. 6,580-6,794 / 7,680 LC (85.7-88.5 %); 6 EBR on HD Analog (10 on SD Dual).
+  iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  Output `out/rev_b/ron/heirloom/spearhead.vmprog`; the previous v0.6.2 is in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/spearhead_v0.6.2.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 88.68 MHz | HDMI hs-clk
+  −0.16, data −1.99..−0.69 | analog hs-clk +1.30, data +0.18..+2.47.
+
 **v0.6.2 (2026-11-18): phase 2 FINAL — Ron approved the diag and it is merged into production** (`out/rev_b/ron/heirloom/spearhead.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; NOT flashed at v0.6.2). v0.6.0 = the phase-2 round (see [Phase 2](#phase-2-v060)), v0.6.1/v0.6.2 = the K6 camera pass (K6 = the camera strength, default 100 %, top end +25 %). The replaced production v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **Source photo**: `photos/WIN_20230103_01_29_30_Pro.jpg`. Rebuilt 2026-10-21 by the REBUILD.md method. Work files:

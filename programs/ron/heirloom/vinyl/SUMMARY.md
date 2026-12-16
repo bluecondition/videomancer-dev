@@ -1,5 +1,61 @@
 # Vinyl — L-shaped bands with sawtooth red fringes and record-groove moire
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| S9 Palette Primaries / Sepia (default Primaries) | **K5 Palette**, 10 steps: Photo (the old Primaries, default) / Sepia (the old S9 Sepia, same palette ROM half, envelope off as before) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Teeth (knob: hatch depth 0 .. 0.30 cycle, default 380, glided) | **S9 Teeth Photo / Deep**: Photo = the old knob at 380 (0.11 cycle; the default picture is unchanged, bit-exact sequencer input), Deep = the old knob at 1023 (0.30: deep saw teeth, the "Deep Teeth" preset's value). An instant flip (field-latched; the K5 glide channel is gone) |
+| S7 Wave Tri / Saw, S8 Mirror Off / On | **S7 Mirror**, **S8 Wave** (swapped; same jobs, same defaults) |
+| K6 Etch, default 1023 | **K6 Camera** (label only; it was already the camera / Osc bend gain and nothing else) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | **11 bits**: the lattice starts (`s_ot` x 128, x 96, mod 2^16) are whole periods at the wrap, so the Osc lattice no longer lurches every 256 fields; drift speed unchanged (no other use of `s_ot`) |
+
+K1 Rings, K2 Corner, K3 Fall, K4 Speed (already Speed; no Ron note makes it a hand-played control), S10 Grooves
+and P12 Moire are unchanged.
+
+**Displaced control.** Vinyl has no pair in `pairs.txt`, so K5 Teeth became a two-way switch on the slot the draft
+names (S9, freed by the palette): first setting = the knob's TOML default (380, the photo), second = 1023 (deep saw
+teeth). Of the two ends, 1023 is the bold contrasting look the program was built around (the sawtooth fringes); 0
+would just remove the texture (and P12 at 0 already gives clean bands for the grooves). Nothing was frozen or cut.
+At sequencer step zc 386 the knob deviation now reads 380 or 1023 from the switch instead of the glided knob, so
+both settings give exactly the old knob's hatch amplitude (112 / 306 of 1024).
+
+**Presets** (every preset now sets K5 explicitly). Sepia Saw: S9 Sepia -> **K5 154** (Sepia, step 1's centre);
+S7 Wave Saw -> **S8**; Teeth 700 -> **S9 Photo** (380 is nearer than 1023 by 3 counts; the hatch amplitude is an
+exact tie, 0.20 vs 0.11 / 0.30), so its teeth are shallower. Clean Rings: Teeth 0 -> **S9 Photo**, so **its
+sawtooth teeth come back** (only the grooves stay off). Deep Teeth: Teeth 1023 -> **S9 Deep** (exact). Two Corners:
+S8 Mirror -> **S7** (exact). The other four get K5 0 (Photo). Clean Rings and Sepia Saw are listed in
+`presets_to_redial.txt`. No preset set S11 and none is a Video / Osc twin of another, so seven of the eight now load on
+**Osc**, except **Etched**, which now sets **S11 = Video** explicitly: it is the camera-etch preset (named after the old K6 Etch), so it keeps opening on the camera rather than bending the Osc lattice.
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `vinyl.py`, emitted with `post13` (the output stage scales luma 13/16 after it),
+read between the stage-19 pad and the output conditioning as stages 20..23 (address, table, fabric copy, select).
+Off the generated avid the stage gives black (Y 64, U/V 512); the chroma 8-sums' snap-back history `s_bah` moved to
+the palette gate (`s_gav_sr(20)`), and the chroma ring now stores the palette stage's output. K5 is decoded as in
+yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label
+is index 0, so no load-time index rule is needed), except that the Sepia (`s_pal`) and shared-step (`s_kpon`) flags
+follow the NEW step in the field it latches. The shared steps recolour the Photo picture: the red fringes and the
+red strip (Cr > 0) take the warm ramp, the green and blue bands (Cr < 0) the cool one, each by tone band.
+**Latency 24 -> 28** in every mode (`C_LAT` 28: the generated-avid shift and the sync ring follow it; the output gate
+is `s_gav_sr(C_LAT - 2)` = 26); `processing_delay_clks` = 28.
+
+**Cost** (standalone synth vs v0.1.2): LUT 4323 -> 4343 (+20), DFF 2436 -> 2572 (+136), CARRY 1350 -> 1378 (+28),
+RAM 18 -> 20 (+2). `emulate_transparency` 1 before and after: the camera line buffer `lb` (non-transparent by design,
+"read-before-write kept"); `C_KPAL` adds none. dupin on the HD HDMI netlist: no duplicate-input cells.
+
+**Build** (stock flow, router1, `./build_heirloom.sh vinyl`, 2026-12-15): 8/8. HD Analog 92.25, HD HDMI 94.30,
+HD Dual 84.58, HD Standalone 81.84 MHz; SD Analog 94.76, SD HDMI 86.71, SD Dual 91.25, SD Standalone 94.45 MHz.
+Seed 1 everywhere except **SD Standalone: seed 1 hit the 300-s kill (the core's Standalone self-add) and passed on
+the stock fallback seed 2** (369 s; inferred from the time, the builder doesn't print the seed). 6,949-7,170 / 7,680
+LC (HD 6,949-7,074), 20 EBR on HD Analog (SD Dual 24). Config = fresh converter output (cmp), iceunpack 8/8.
+`out/rev_b/ron/heirloom/vinyl.vmprog`; the v0.1.2 one is
+`out/rev_b/ron/_archive/heirloom_2026-12-15/vinyl_v0.1.2.vmprog`. HD HDMI line-risk reading (record only):
+router1 hd_hdmi s1 Fmax 94.30 MHz | HDMI hs-clk -0.49 data -2.59..-0.78 | analog hs-clk +1.19 data -1.15..+0.65 |
+same as shipped.
+
 **v0.1.0 built 2026-11-04, not flashed.** Heirloom phase 3 (video clips), from the clip
 `WIN_20230428_23_30_39` at 0.5 s (`photos/vid/WIN_20230428_23_30_39_t0p5.png`). The still shows nested
 L-shaped bands, near-vertical at the top-left and running out nearly flat to the right. Green and blue

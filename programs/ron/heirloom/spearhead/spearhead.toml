@@ -1,12 +1,13 @@
-# Spearhead - Heirloom #5, phase 2 diag v0.6.0 (2026-11-09); rebuild 2026-10-21 from WIN_20230103_01_29_30.
+# Spearhead - Heirloom #5, v0.7.0 uniform Heirloom controls (2026-12-15); phase 2 v0.6.0 (2026-11-09);
+# rebuild 2026-10-21 from WIN_20230103_01_29_30.
 # Two spearheads of XOR-coloured outline bands, re-coloured row by row, a mosaic shadow
 # thrown to the right, over pastel rows with V chevrons.  See spearhead.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 16
+processing_delay_clks = 20
 program_id = "com.czartroniks.spearhead"
 program_name = "Spearhead"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -58,21 +59,17 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Mosaic"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 488
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Alt", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -90,8 +87,8 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Photo", "Alt"]
+name_label = "Mosaic"
+value_labels = ["Photo", "Big"]
 initial_value_label = "Photo"
 
 [[parameter]]
@@ -104,7 +101,7 @@ initial_value_label = "Down"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,42 +115,50 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Needles"
 rotary_potentiometer_1 = 640
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 180
 
 [[preset]]
 name = "Interlock"
 rotary_potentiometer_3 = 600
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 1000
 
 [[preset]]
 name = "Plunge"
 rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 520
 
 [[preset]]
 name = "Zipper"
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 0
 toggle_switch_10 = 1
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Twin Shadow"
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
-rotary_potentiometer_5 = 620
+toggle_switch_9 = 0
 
 [[preset]]
 name = "Big Blocks"
-rotary_potentiometer_5 = 900
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Spear Rain"
 rotary_potentiometer_1 = 1000
 rotary_potentiometer_2 = 700
 rotary_potentiometer_4 = 80
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
+toggle_switch_10 = 1

@@ -3,7 +3,11 @@
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
 --
--- Bubbles v0.1.0 -- Heirloom (video phase), from the clip WIN_20240105_20_46_57 at 0.5 s.
+-- Bubbles v0.2.0 -- Heirloom (video phase), from the clip WIN_20240105_20_46_57 at 0.5 s.
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K4 named Speed, K5 Palette (10 steps: Photo = the old S10 Mint,
+--   Night = the old S10 Night, then eight shared palettes through C_KPAL), S7 Mirror (was S9), S9 Lens (was S7),
+--   S10 Rainbow Photo / Candy (was the K5 knob: Photo = the old 512, Candy = the old 900; through the same glide),
+--   S11 Source defaults to Osc (TOML), the Osc drift counter 11 bits (no lurch every 256 fields).  Latency 20 -> 24.
 --
 -- The still: three columns of rainbow bubble lenses (937 px apart) stacked over a mint-to-cyan ground, each
 -- ringed by a soft dark halo, with the clip's wavy rainbow curtain just entering the right-hand corners.  It is
@@ -18,14 +22,16 @@
 --   K1  Bubbles   bubble level: none (0) .. the still (512) .. huge merged lenses (1023)
 --   K2  Halo      halo ring distance: hugging the rim (0) .. the still (512) .. far out (1023)
 --   K3  Columns   column spacing x2.5 (one column) .. 937 px (512) .. x0.4 (five columns)
---   K4  Rise      bipolar swell roll (+-8 deadband, square law): 756 = the clip's 2.2 lines / field up
---   K5  Rainbow   colour-cycle width x4 .. 512 px (512) .. x1/4 (candy stripes); the curtain's bands follow
---   K6  Camera    how far the source (camera luma or the Osc) swells the bubbles and bends the rainbow (256)
---   S7  Lens      Normal / Flip: the inversion key flipped (cyan/blue lenses, red crescents)
+--   K4  Speed     bipolar swell roll (+-8 deadband, square law): 756 = the clip's 2.2 lines / field up
+--   K5  Palette   Photo (the still's mint ground) / Night (a dark ground with glowing halos) / Vega / Ultra / Moss /
+--                 Mint / Terra / Ember / Ocean / Gold (C_KPAL: the finished picture recoloured by tone and warm / cool)
+--   K6  Camera    how far the source (camera luma or the Osc) swells the bubbles and bends the rainbow
+--   S7  Mirror    Off / On: the whole field read upside down (the lenses hang, the swell sinks)
 --   S8  Rings     Off / On: the halo repeats into nested contour rings over the ground
---   S9  Mirror    Off / On: the whole field read upside down (the lenses hang, the swell sinks)
---   S10 Ground    Mint / Night (a dark ground with glowing halos)
---   S11 Source    Video / Osc
+--   S9  Lens      Normal / Flip: the inversion key flipped (cyan/blue lenses, red crescents)
+--   S10 Rainbow   the colour-cycle width: Photo (512 px, the still) / Candy (179 px stripes, the old K5 at 900);
+--                 the curtain's bands follow
+--   S11 Source    Video / Osc (default Osc)
 --   P12 WAVE      the rainbow curtain: none (0) .. the still's corners (196) .. a full wavy curtain (1023)
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide), a per-line engine kicked at each line
@@ -48,7 +54,7 @@ use work.bubbles_pkg.all;
 use work.all;
 
 architecture bubbles of program_top is
-    constant C_LAT : integer := 20;   -- = processing_delay_clks
+    constant C_LAT : integer := 24;   -- = processing_delay_clks
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -106,7 +112,7 @@ architecture bubbles of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 214 x 180 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 2048 x 128 / x 96 are whole lattice periods
     signal s_oxs : unsigned(9 downto 0) := to_unsigned(306, 10);
     signal s_oys : unsigned(10 downto 0) := to_unsigned(363, 11);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -137,6 +143,16 @@ architecture bubbles of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_flip, s_rings, s_mirror, s_night, s_src : std_logic := '0';
+    signal s_rbw : std_logic := '0';                              -- S10 Rainbow: Photo (512) / Candy (900) into the K5 glide
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo (Mint), 1 Night (s_night), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- per-field constants
     signal c_lb   : signed(15 downto 0) := to_signed(4096, 16);      -- bubble level (Q12)
@@ -318,6 +334,7 @@ begin
         variable v_t  : signed(15 downto 0);
         variable v_p  : unsigned(31 downto 0);
         variable v_x  : signed(25 downto 0);
+        variable v_pn : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -360,13 +377,28 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_flip  <= registers_in(6)(0);
+                s_mirror <= registers_in(6)(0);
                 s_rings <= registers_in(6)(1);
-                s_mirror <= registers_in(6)(2);
-                s_night <= registers_in(6)(3);
+                s_flip  <= registers_in(6)(2);
+                s_rbw   <= registers_in(6)(3);
                 s_src   <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Night and shared-step flags follow the new step in the same
+                -- field (no one-field flash of the old step's colours).
+                v_pn := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_pn := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_pn;
+                if v_pn = 1 then s_night <= '1'; else s_night <= '0'; end if;
+                if v_pn >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs    <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(612, 10);
@@ -391,7 +423,9 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 3      =>                                                     -- S10 Rainbow: Photo 512 / Candy 900
+                                s_gm <= s_g5;
+                                if s_rbw = '1' then s_gr <= to_unsigned(900, 10); else s_gr <= to_unsigned(512, 10); end if;
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -986,9 +1020,51 @@ begin
             else
                 s_y17 <= s_y16; s_u17 <= s_u16; s_v17 <= s_v16;
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(14);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Night
+    -- pass it through.  Four clocks in every mode (stages 18..21); black off
+    -- the generated avid, so the output box still snaps back to neutral in
+    -- every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 18: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y17 > 64 then v_d := s_y17 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u17(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u17(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y17; kp_u1 <= s_u17; kp_v1 <= s_v17;
+            -- 19: table read (p_kprom); 20: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 21: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(18) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(18);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: U and V through a [1 2 2 2 2 2 2 2 1]/16 box (two
@@ -1001,29 +1077,29 @@ begin
         variable v_dl : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            -- 18: chroma 8-sums (they snap back to neutral once 8 blank samples are in, so a glitched
-            -- sample can't offset the colours for good); luma taps
-            s_cau(0) <= s_u17; s_cav(0) <= s_v17;
+            -- 22: chroma 8-sums (they snap back to neutral once 8 blank samples are in, so a glitched
+            -- sample can't offset the colours for good); luma taps (input: the K5 palette stage)
+            s_cau(0) <= kp_uo; s_cav(0) <= kp_vo;
             for i in 1 to 7 loop s_cau(i) <= s_cau(i - 1); s_cav(i) <= s_cav(i - 1); end loop;
             if s_bah = "00000000" then
                 s_bau <= to_unsigned(4096, 13); s_bav <= to_unsigned(4096, 13);
             else
-                s_bau <= s_bau + s_u17 - s_cau(7);
-                s_bav <= s_bav + s_v17 - s_cav(7);
+                s_bau <= s_bau + kp_uo - s_cau(7);
+                s_bav <= s_bav + kp_vo - s_cav(7);
             end if;
             s_baud <= s_bau; s_bavd <= s_bav;
-            s_ly(0) <= s_y17;
+            s_ly(0) <= kp_yo;
             for i in 1 to 5 loop s_ly(i) <= s_ly(i - 1); end loop;
-            -- 19: filter outputs
+            -- 23: filter outputs
             v_sc := resize(s_bau, 14) + s_baud; s_u19 <= v_sc(13 downto 4);
             v_sc := resize(s_bav, 14) + s_bavd; s_v19 <= v_sc(13 downto 4);
             v_ls := resize(s_ly(3), 12) + shift_left(resize(s_ly(4), 12), 1) + resize(s_ly(5), 12);
             s_y19 <= v_ls(11 downto 2);
-            -- 20: luma 13/16
+            -- 24: luma 13/16
             if s_y19 > 64 then v_dl := s_y19 - 64; else v_dl := (others => '0'); end if;
             s_y20 <= s_y19 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
             s_u20 <= s_u19; s_v20 <= s_v19;
-            -- 21: blanking gate
+            -- 25: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y21 <= s_y20; s_u21 <= s_u20; s_v21 <= s_v20;
             else

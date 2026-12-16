@@ -1,5 +1,58 @@
 # Hornet — a band of hornet faces rolling up through screen-locked cuts
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+
+| Was (v0.1.4) | Now (v0.2.0) |
+|---|---|
+| S8 Colours Fire / Wasp (default Fire) | **K5 Palette**, 10 steps: Photo (= the old Fire, the still) / Wasp / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Blocks (knob 0 .. 200 %, default 663, glided) | **S8 Blocks Photo / Deep** (default Photo): Photo = the old knob at 663 (Ron's HW default, 1.29x the still's square wave: the default picture is unchanged), Deep = the knob's top, 1023 (2x, the "deep steps" end). An instant flip: K5 left the shared glide (five channels now) |
+| K4 Roll (bipolar) | **K4 Speed** (name only; same law, default 173; no Ron note makes it hand-played: his knob in the clip is the lean, P12) |
+| K6 Etch, default 1023 | **K6 Camera** (name only; it was already the camera / Osc bend gain and nothing else) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+K1 Eyes, K2 Lemons, K3 Stripes, S7 Cuts, S9 Twin, S10 Key and P12 Lean are unchanged.
+
+- **S9 Twin is not a mirror** (it doubles the eye oscillator: 4 faces across instead of 2, as owlet's Twin doubles its
+  rows), so Twin and Cuts stay on S9 / S7 and Blocks takes the S8 freed by the palette.
+- **Displaced control.** No `pairs.txt` line, so K5 Blocks became a two-way switch. Not folded (nothing else sets the
+  square wave's depth) and not a pure colour turn (it sets the steps on the stripes and the rounded blocks), so nothing
+  was frozen. Second setting 1023: the knob's documented "deep steps" end, it passed v0.1.1's thin-line check (0 runs
+  at K5 max), and it is nearest the Shredded preset's 900. The knob's lower half (0 = plain bands) is now out of reach.
+- **Palette, keyed on the palette index** (bulk rule 3). Every active pixel of the Photo picture is the Fire palette
+  entry at the field's index f, so yolk's recolour (address = slot & warm (U >= 512) & tone band 1.25 (Y - 64) / 32,
+  read from the finished picture) is a function of f alone. The hook tabulates it per Fire entry (`C_HN_BW`, 256 x 6,
+  1 EBR, the same arithmetic as yolk's stage), and the lookup rides the three existing padding stages: 14 `C_HN_BW`,
+  15 fabric copy, 16 the `C_KPAL` address, 17 `C_KPAL` (512 x 16, 2 EBR, the snippet pasted unchanged into
+  `hornet.py` with `post13`: the box's 13/16 follows; the table is identical to yolk's), 18 the step's colour replaces
+  the palette word. Same colours as the yolk block, **no added latency** (24, `processing_delay_clks` 24 unchanged)
+  and about 145 fewer FFs (the yolk block as first drafted: LUT 4,232, DFF 2,776, +4 clocks). Off the generated avid
+  the compose still writes the palette black that the box resyncs to. Photo and Wasp pass the palette ROM through
+  (Wasp still switches its top half, `s_wasp`, as S8 did); the shared steps recolour the Photo (Fire) colours.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. The Wasp and shared-step flags follow the NEW
+  step in the field it is taken (no one-field flash).
+- **Presets** (K5 set explicitly on all six). Wasp Nest: S8 Colours Wasp -> **K5 154** (Wasp, exact). Shredded: K5
+  Blocks 900 -> **S8 Deep** (1023, nearer than 663): blocks 2x instead of 1.76x. The other four get K5 0 and keep
+  the default Photo (663, as they inherited before). **Photo** now sets **S11 = Video** (a photo-themed preset: with no
+  input Video mode is the still, as arcade's Photo), the other five don't set S11, so they now open on Osc. None sets K6.
+- **Router1 self-add check** (bulk rule 6): `dupin.py` finds none, before or after.
+- **Cost** (standalone synthesis vs v0.1.4): LUT 4,216 -> 4,222, DFF 2,621 -> 2,630, CARRY 1,319 -> 1,333, RAM 18 ->
+  21; `emulate_transparency` 1 -> 1 (the camera line memory `lb`, read-before-write kept on purpose since v0.1.1;
+  the new tables are ROMs).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh hornet`, 57-69 s each on seed 1; **HD Standalone
+  took 355 s: seed 1 was killed at 300 s and the stock fallback routed seed 2**, the core's own Standalone self-adds,
+  CLAUDE.md). HD Analog 87.70 / HD HDMI 90.65 / HD Dual 87.59 / HD Standalone 87.70 MHz; SD Analog 82.39 / SD HDMI
+  84.08 / SD Dual 81.91 / SD Standalone 85.29 MHz. 6,858-7,099 / 7,680 LC (89.3-92.4 %, SD Dual the highest); 21 EBR
+  on HD Analog (25 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+  `out/rev_b/ron/heirloom/hornet.vmprog` (633,394 bytes); v0.1.4 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/hornet_v0.1.4.vmprog`.
+- **HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 90.65 MHz | HDMI
+  HSYNC-clk +0.88 ns, data -2.33..-0.43 | analog HSYNC-clk +0.96, data -0.60..+1.44. A record only (stock core:
+  negative readings were clean on hardware). Not swept.
+
 **v0.1.1 built 2026-11-10, not flashed** (see [v0.1.1](#v011-review-fixes)). Heirloom phase 3 (video clips), from clip `WIN_20240207_23_34_28` at 0.5 s
 (`photos/vid/WIN_20240207_23_34_28_t0p5.png`). Across the middle of the frame runs a band of "hornet faces": two red
 eyes with grey pupils, four leaning yellow lemons set in dark crescents, yellow Y-ridges and cyan brows. Above it, fine

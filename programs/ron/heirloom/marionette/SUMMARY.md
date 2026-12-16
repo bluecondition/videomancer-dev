@@ -1,5 +1,53 @@
 # Marionette — a rolling curtain of hanging magenta figures with green gaps and pink heads
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S9 Light Day / Night (default Day) | **K5 Palette**, 10 steps: Photo (= the old Day, default) / Night (= the old S9 Night, same palette half of `C_MN_PAL`) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Glow (knob, default 518, glided) | **S9 Glow Hem / Flames**: Hem = the old knob at 518 (Ron's HW-dialled default: the clip's red / white hems; the default picture is unchanged), Flames = the old knob at 1023 (glow onset moves from nu 63/128 to above the bodies' tops, so red / white flames run up the whole body). The chosen value goes through the knob's own glide (slot 3, `s_g5`), as herringbone's Bunch |
+| K4 Roll | **K4 Speed** (name only; the SUMMARY has no Ron note making it hand-played) |
+| K6 Etch, default 538 | **K6 Camera**, default 1023 (100 %). It was already the camera / Osc bend gain and nothing else, so no second job to move |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+K1 Figures, K2 Waist, K3 Heads, S7 Twin, S8 Tear, S10 Sway and P12 Curtain are unchanged.
+
+**Displaced control.** Marionette has no line in `pairs.txt`, so K5 Glow became a two-way switch on the freed S9:
+first setting = the knob's TOML default (518), second = 1023, the knob's designed top ("red / white flames up the
+whole body"). The other direction (0: no glow, plain magenta bodies) is the quieter look; Flames is the bolder,
+clearly different one and is where the old "Curtain" preset (820) pointed. Nothing frozen or cut.
+
+**Presets** (every preset now sets K5 explicitly; the config binary is identical either way). Night Show: S9 Night
+-> **K5 154** (Night, step 1's centre; same look). Curtain: K5 Glow 820 -> **S9 Flames** (1023 is nearer than 518);
+its glow now starts at the bodies' tops instead of ~5 % down (listed in `presets_to_redial.txt`). The other six get
+K5 0 (Photo) and keep their looks. No preset sets S11 and none is a Video / Osc twin of another, so all eight now load
+on **Osc** at Camera 100 %.
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `marionette.py`, emitted with `post13` (the shell scales luma 13/16 after it;
+the table is identical to yolk's), read between the compose (stage 11) and the output conditioning as stages 12..15
+(address, table, fabric copy, select). Off the generated avid the stage gives black; the chroma 8-sums' snap-back
+history `s_bah` moved to the palette gate (`s_gav_sr(13)`), and the chroma ring and the luma taps now take the
+palette stage's output. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis
+with both ends excepted; the default label is index 0, so no load-time index rule is needed), except that the Night
+(`s_night`) and shared-step (`s_kpon`) flags follow the NEW step in the field it latches. The shared steps recolour
+the Photo (Day) picture: magenta bodies, red fringes and pink heads (Cr > 0) take the warm ramp, the green gaps and
+cyan fringes the cool one. **Latency 16 -> 20** in every mode (`C_LAT` 20: the generated-avid shift, the sync ring
+and the output gate follow it); `processing_delay_clks` = 20.
+
+**Cost** (standalone synthesis against HEAD): LUT 4136 -> 4163 (+27), DFF 2645 -> 2810 (+165), CARRY 1575 -> 1582
+(+7), EBR 21 -> 23. `emulate_transparency` stays 1 (the line buffer's, as before). dupin: 0 duplicate inputs.
+
+**Build** (stock flow, router1, 8 configs, all seed 1: every config 65-75 s, no fallback): HD Analog 78.11 /
+HD HDMI 80.17 / HD Dual 79.99 / HD Standalone 82.57 MHz; SD Analog 83.20 / SD HDMI 72.85 / SD Dual 84.33 /
+SD Standalone 80.44 MHz; 7,044-7,278 LC (92-95 %), 23 EBR on HD Analog (27 on SD Dual). iceunpack OK x8;
+`program_config.bin` identical to a fresh converter run. HD HDMI line-risk reading (record only, builder's seed 1):
+`router1 hd_hdmi s1 Fmax 80.17 MHz | HDMI hs-clk -1.45 data -3.36..-1.46 | analog hs-clk +0.49 data -1.94..+0.24 |
+same-as-shipped=yes`. vmprog `out/rev_b/ron/heirloom/marionette.vmprog` (646,750 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/marionette_v0.1.3.vmprog`.
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20231003_00_48_14` at 1.5 s
 (`photos/vid/WIN_20231003_00_48_14_t1p5.png`). A curtain of 4.7 hanging figures across: tall tapered magenta bodies,
 each with a red line down its left edge and a cyan / white line down its right, a violet rim, a black band and a

@@ -1,5 +1,55 @@
 # Seismic — a chirp across five ribbons, torn into staircase strips
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S9 Palette Photo / Swap (R <-> B, default Photo) | **K5 Palette**, 10 steps: Photo (default) / Swap (the old S9 Swap, same R <-> B exchange) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Width (knob, ribbon width 0.25x .. 2.25x, default 512, glided) | **S9 Width Photo / Threads**: Photo = the old knob at 512 (1x; the default picture is unchanged, bit-exact engine input), Threads = the old knob at 0 (0.25x: thin ~25-line threads, more of the gap layer; the "Threads" preset's value). An instant flip (field-latched; the K5 glide channel is gone) |
+| K6 Melt, default 1023 | **K6 Camera** (label only; it was already the camera / Osc bend gain and nothing else) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+
+K1 Heights, K2 Sweep, K3 Lobes, K4 Speed (already Speed), S7 Blocks, S8 Sweep Shape, S10 Steps and P12 Quake are
+unchanged. No Mirror or Invert switch exists and none was added. No `s_ot` Osc counter (the Osc phases are 16-bit
+wraps: `f_ox0` + 262 and the engine's OY0, whole periods), so no drift fix was needed.
+
+**Displaced control.** Seismic has no pair in `pairs.txt`, so K5 Width became a two-way switch on the slot the
+draft names (S9, freed by the palette): first setting = the knob's TOML default (512), second = 0, the existing
+"Threads" preset's value. Of the two directions, thin threads open up the gap layer (K3 Lobes, S7 Blocks stay
+visible); the wide end (1023) swallows the gaps into a pale wash and makes K3 / S7 nearly dead. Nothing was frozen
+or cut. The engine's X5 port now reads 512 or 0 from the switch; the field program squares it exactly as before.
+
+**Presets** (every preset now sets K5 explicitly). Blue Ribbons: S9 Swap -> **K5 154** (Swap, step 1's centre;
+same look). Threads: K5 Width 0 -> **S9 Threads** (exact). Perspective: K5 Width 680 (~1.36x) -> **S9 Photo**
+(512 is nearer than 0), so **Perspective loses its wider ribbons** (keeps the K1 cascade); Ron may want to re-dial
+it (listed in `presets_to_redial.txt`). The other five get K5 0 (Photo). No preset sets S11 and none is a Video /
+Osc twin of another, so all eight now load on **Osc**.
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `seismic.py`, emitted with `post13` (the shell scales luma 13/16 after it),
+read between the YUV stage (16) and the output conditioning as stages 17..20 (address, table, fabric copy,
+select). Off the generated avid the stage gives black (Y 64, U/V 512); the chroma 8-sums' snap-back history
+`s_bxh` moved to the palette gate (`s_gav_sr(18)`), and the chroma ring now stores the palette stage's output.
+K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends
+excepted; the default label is index 0, so no load-time index rule is needed), except that the Swap (`f_swap`) and
+shared-step (`s_kpon`) flags follow the NEW step in the field it latches. Swap still acts at stage 13 (R <-> B
+before the YUV matrix), so the shared steps always recolour the Photo picture: cyan / mint ribbons and the navy
+blocks (Cr < 0) take the cool ramp, the yellow gap colours and the magenta cusps (Cr > 0) the warm one.
+**Latency 24 -> 28** in every mode (`C_LAT` 28: the generated-avid shift and the sync ring follow it; the output
+gate moved from `s_gav_sr(21)` to `s_gav_sr(25)`); `processing_delay_clks` = 28.
+
+**Cost** (standalone synth vs v0.6.2): LUT 4043 -> 4088 (+45), DFF 2631 -> 2764 (+133), CARRY 1444 -> 1465,
+RAM 11 -> 13 (+2); `emulate_transparency` 0. dupin on the HD Analog netlist: no duplicate-input cells.
+
+**Build** (stock flow, router1, `./build_heirloom.sh seismic`, 2026-12-15): 8/8, all seed 1 (no fallback).
+HD Analog 88.62, HD HDMI 88.77, HD Dual 89.79, HD Standalone 91.40 MHz; SD Analog 90.65, SD HDMI 89.45,
+SD Dual 90.53, SD Standalone 93.91 MHz. 6,938-7,160 / 7,680 LC (HD 6,938-7,059), 13 EBR on HD Analog (SD Dual 17).
+Config = fresh converter output (cmp), iceunpack 8/8. `out/rev_b/ron/heirloom/seismic.vmprog`; the v0.6.2 one is
+`out/rev_b/ron/_archive/heirloom_2026-12-15/seismic_v0.6.2.vmprog`. HD HDMI line-risk reading (record only):
+router1 hd_hdmi s1 Fmax 88.77 MHz | HDMI hs-clk -0.42 data -3.15..-1.44 | analog hs-clk -0.69
+data -0.96..+0.66 | same as shipped.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/seismic.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

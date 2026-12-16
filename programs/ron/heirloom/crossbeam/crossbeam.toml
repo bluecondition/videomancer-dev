@@ -2,12 +2,14 @@
 # A glowing cyan cross beam luma-keyed over torn colour bars, with mirrored red/black zebra contours
 # in the corners and along the bottom.  Phase 2: rows and columns scale one by one (Scatter / Lens),
 # the zebra lookup warps, the beam swings and pushes the contours, rows slip.  See SUMMARY.md.
+# v0.7.0 (2026-12-15): uniform Heirloom controls (K2 sets rows and columns, S10 Columns Same / Flip,
+# K3 Swing, K4 Speed, K5 Palette 10 steps, S11 default Osc); latency 28.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.crossbeam"
 program_name = "Crossbeam"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -39,33 +41,29 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
-name_label = "Columns"
+name_label = "Swing"
 control_mode = "linear"
+initial_value = 512
 display_min_value = -100
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Flow"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 680
 display_min_value = -100
 display_max_value = 100
-initial_value = 680
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Swing"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "Swap", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -97,15 +95,15 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Photo", "Swap"]
-initial_value_label = "Photo"
+name_label = "Columns"
+value_labels = ["Same", "Flip"]
+initial_value_label = "Same"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,39 +117,45 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Lens"
 rotary_potentiometer_2 = 1000
-rotary_potentiometer_3 = 1000
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Mosaic"
 rotary_potentiometer_2 = 40
-rotary_potentiometer_3 = 40
+rotary_potentiometer_5 = 0
 toggle_switch_8 = 1
 
 [[preset]]
 name = "Liquid"
-rotary_potentiometer_6 = 900
 rotary_potentiometer_4 = 860
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 900
 toggle_switch_7 = 0
 
 [[preset]]
 name = "Scissors"
-rotary_potentiometer_5 = 900
-rotary_potentiometer_3 = 800
+rotary_potentiometer_2 = 800
+rotary_potentiometer_3 = 900
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Ghost"
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Rising"
-rotary_potentiometer_5 = 150
 rotary_potentiometer_2 = 960
+rotary_potentiometer_3 = 150
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Blaze"
-linear_potentiometer_12 = 1000
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 0
+linear_potentiometer_12 = 1000

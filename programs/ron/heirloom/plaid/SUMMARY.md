@@ -1,5 +1,62 @@
 # Plaid — yellow-to-red colour cells woven between black weft bars over bands of hot-pink stripes
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.1.2) | Now (v0.2.0) |
+|---|---|
+| K1 Warp, K2 Weft (HW defaults 651 / 512) | **K1 Warp sets both** (the `pairs.txt` REAL pair, yolk pattern): the weft bars read K1's glide with the old Weft law (bias 0.117 lines per count), centred by S9. Label kept, as yolk / tilework / frogspawn kept theirs |
+| K5 Stripes (default 804) | **K2 Stripes** (same law, glide and default). The pair freed K2, so Stripes stays a knob (the draft had demoted it to an S9 switch) |
+| K3 Shuttle (default 703) | **K4 Speed** (same law and default; no Ron note makes it hand-played) |
+| K4 Bands (default 84) | **K3 Bands** (same law, glide and default) |
+| S9 Colours Ember / Orchid (default Ember) | **K5 Palette**, 10 steps: **Photo (= Ember, default)** / Orchid / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Dye | **K6 Camera** (label only; default already 1023; its one job is the camera / Osc gain into the colour index) |
+| S10 Twill, S7 Layer | **S7 Twill**, **S10 Layer** (the draft's swap, checked against the code: no Mirror; Layer inverts the weave) |
+| (S9 freed) | **S9 Weft Even / Slim (default Slim)**: Slim centres the weft on K1 651 (Ron's HW-dialled Warp 651 / Weft 512), so **the default picture is unchanged**; Even centres it on K1 512, the still's own pairing (K1 512 = the photo's gaps and bars). Even's bars are 139 counts = about 16 lines a side thicker at any K1 |
+| S11 Source default Video | **S11 default Osc** (TOML). Camera Dye now sets S11 = Video (its point is the camera); the other presets follow the default |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+S8 Arcs and P12 Weave are unchanged. Weft bias over K1 (0 / 512 / 651 / 1023): Even -60 / 0 / +16 / +60 lines, Slim
+-76 / -16 / 0 / +44 (Slim's bottom runs 16 lines past the old K2 minimum, the same no-bars end; the bar sum is 9
+bits, so nothing wraps). The glide lost its Weft channel (five channels: K1, K2 Stripes, K3 Bands, K6, P12); K5 is
+read raw.
+
+- **Palette steps 2..9** recolour the finished picture (the yolk block, luma band + warm side), stages 16-19 between
+  the compose and output box A; black off the generated avid (Y 64, U / V 512, the boxes' snap-back value), so the
+  running sums still resync every blanking. Same 512 x 16 `C_KPAL` (snippet pasted unchanged into `plaid.py`,
+  `post13 = True`; table identical to yolk's). Orchid is the old switch's 90-degree chroma turn (`s_col`), driven by
+  step 1.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis an eighth of a step, both ends excepted).
+  The flags (`s_col`, `s_kpon`) follow the step every clock, so they change in the field it latches. The default is
+  index 0 (Photo), so no label-index start-up decode is needed.
+- **Presets** (K5 and S9 set explicitly on all eight): Orchid Bands (old S9 Orchid) -> **K5 154**; the rest K5 0.
+  Moves: Shuttle -> K4 (Loose Weave 700, Camera Dye 512), Bands -> K3 (Fine Tartan 700), Stripes -> K2 (Open Cells
+  300, Cage 900), Twill -> S7 (Twill Arcs), Layer -> S10 (Orchid Bands). Old K2 Weft dropped; S9 = the setting
+  nearest each preset's old bar bias: Photo, Loose Weave, Fine Tartan, Twill Arcs, Camera Dye **Slim** (exact, the
+  default); Cage (K1 820 / Weft 820) **Even** (exact, +36 lines); Orchid Bands (K1 700, old Weft 512) **Slim**, bars
+  +6 lines a side (Even would be +22); Open Cells (K1 200, old Weft 300 = -25) **Even**, -36 lines (Slim -53): bars
+  11 lines a side thinner. The last two are in `presets_to_redial.txt`.
+- **Latency 20 -> 24** in every mode (`processing_delay_clks = 24`, `C_LAT` 24: the sync / avid FF chains; box A's
+  snap-back history and the palette gate `s_gav_sr(16)`, box A's output gate and box B's history `s_gav_sr(18)`,
+  final gate `C_LAT` - 2). Ring A now stores the palette output; the output signals keep their names (`s_y21` is
+  now stage 25).
+- **Timing restructure** (the one allowed): the first build (log kept as
+  `.heirloom_work/uniformity/rollout/plaid_work/plaid_b1_timingfail.log`) missed on HD: HD Analog 71.97, HD
+  Standalone 70.44, HD Dual 75.69, HD HDMI 75.90 MHz. All profiled HD paths (Analog, HDMI, Dual) were the same: the high-fanout `s_sd` flag -> the concurrent `c_gxs` mode decode -> the 22-bit `b_gx` beam carry chain
+  (about 4 ns of routing before the chain). The field-static DDA steps `c_dds`, `c_gxs`, `c_dw`, `c_dpc` and `c_dpd`
+  are now registered (`p_mode`), so the beam and line adders start from flip-flops; the values are the same, one
+  clock later in the vblank zone.
+- **Cost** (standalone synthesis vs v0.1.2): LUT 4,008 -> 4,064 (+56), DFF 3,048 -> 3,245 (+197), CARRY
+  1,468 -> 1,506 (+38), RAM 22 -> 24; `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+  dupin: 0 duplicate-input LUTs, 0 `CARRY I0==I1` (before and after).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh plaid`, every config on its first attempt with
+  seed 1, 68-98 s each): HD Analog 98.49 / HD HDMI 98.39 / HD Dual 93.34 / HD Standalone 94.01 MHz; SD Analog 84.30 /
+  SD HDMI 91.18 / SD Dual 91.79 / SD Standalone 93.99 MHz; 6,942-7,156 / 7,680 LC (90-93 %); 24 EBR on HD Analog
+  (28 on SD Dual). iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+- **HD HDMI line-risk reading** (seed 1, same placement as shipped; a record only): `router1 hd_hdmi s1 Fmax 98.39 MHz
+  | HDMI hs-clk -0.10 data -2.91..-1.01 | analog hs-clk +0.84 data -0.15..+1.00`.
+- Output: `out/rev_b/ron/heirloom/plaid.vmprog`; v0.1.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/plaid_v0.1.2.vmprog`.
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom phase 3 (video clips), from the clip `WIN_20231204_23_13_02`
 at 5.5 s (`photos/vid/WIN_20231204_23_13_02_t5p5.png`). The still is a woven plaid. A smooth colour field
 (yellow and white on the left through orange to red on the right; warm at the top, a cool white / cyan / teal zone

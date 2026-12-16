@@ -2,12 +2,14 @@
 # A woven plaid: yellow-to-red colour cells between black weft bars and warp gaps, over bands of crimson and
 # hot-pink sawtooth stripes.  The weft slides down, the colour scrolls, the bands drift and breathe.
 # See plaid.vhd, plaid.py and SUMMARY.md.
+# v0.2.0 (2026-12-15): uniform Heirloom controls (K1 Warp sets the weft too, K2 Stripes, K3 Bands, K4 Speed,
+# K5 Palette, K6 Camera, S7 Twill, S9 Weft, S10 Layer, S11 default Osc).
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.plaid"
 program_name = "Plaid"
-program_version = "0.1.2"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -29,36 +31,6 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Weft"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = ""
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_3"
-name_label = "Shuttle"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 703
-display_float_digits = 0
-suffix_label = ""
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_4"
-name_label = "Bands"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 84
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
 name_label = "Stripes"
 control_mode = "linear"
 display_min_value = 0
@@ -68,8 +40,34 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Bands"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 84
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 703
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Orchid", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Dye"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -79,9 +77,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Layer"
-value_labels = ["Cells", "Bands"]
-initial_value_label = "Cells"
+name_label = "Twill"
+value_labels = ["Plain", "Twill"]
+initial_value_label = "Plain"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -91,21 +89,21 @@ initial_value_label = "Waves"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Colours"
-value_labels = ["Ember", "Orchid"]
-initial_value_label = "Ember"
+name_label = "Weft"
+value_labels = ["Even", "Slim"]
+initial_value_label = "Slim"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Twill"
-value_labels = ["Plain", "Twill"]
-initial_value_label = "Plain"
+name_label = "Layer"
+value_labels = ["Cells", "Bands"]
+initial_value_label = "Cells"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,41 +117,55 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Loose Weave"
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 1
 linear_potentiometer_12 = 60
-rotary_potentiometer_3 = 700
 
 [[preset]]
 name = "Fine Tartan"
+rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 1
 linear_potentiometer_12 = 900
-rotary_potentiometer_4 = 700
 
 [[preset]]
 name = "Twill Arcs"
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
 toggle_switch_8 = 1
-toggle_switch_10 = 1
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Orchid Bands"
-toggle_switch_7 = 1
-toggle_switch_9 = 1
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 154
+toggle_switch_9 = 1
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Open Cells"
 rotary_potentiometer_1 = 200
 rotary_potentiometer_2 = 300
-rotary_potentiometer_5 = 300
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 0
 
 [[preset]]
 name = "Cage"
 rotary_potentiometer_1 = 820
-rotary_potentiometer_2 = 820
-rotary_potentiometer_5 = 900
+rotary_potentiometer_2 = 900
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 0
 
 [[preset]]
 name = "Camera Dye"
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 860
-rotary_potentiometer_3 = 512
+toggle_switch_9 = 1
+toggle_switch_11 = 0

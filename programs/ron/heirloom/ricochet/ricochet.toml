@@ -1,12 +1,13 @@
 # Ricochet - Heirloom #30, rebuilt 2026-10-21 (v0.5.0) from WIN_20230515_23_08_59; v0.6.0 phase-2 diag 2026-11-03.
 # Nested chevrons pointing right from red cores, orange to cyan bands, seam stripes, flat orange ground.
+# v0.7.0 (2026-12-15): uniform Heirloom controls (K4 Speed, K5 Palette, K6 Camera, S7 Twin, S10 Seams, S11 Osc).
 # See ricochet.vhd, ricochet.py (fitted constants) and SUMMARY.md.
 
 [program]
 processing_delay_clks = 28
 program_id = "com.czartroniks.ricochet"
 program_name = "Ricochet"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,45 +49,41 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Seams"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
 name_label = "Speed"
 control_mode = "linear"
+initial_value = 640
 display_min_value = -100
 display_max_value = 100
-initial_value = 640
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Azure", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Point"
-value_labels = ["Right", "Alternate"]
-initial_value_label = "Right"
-
-[[parameter]]
-parameter_id = "toggle_switch_8"
 name_label = "Twin"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Point"
+value_labels = ["Right", "Alternate"]
+initial_value_label = "Right"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -96,15 +93,15 @@ initial_value_label = "Flat"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Photo", "Azure"]
+name_label = "Seams"
+value_labels = ["Photo", "Wide"]
 initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,42 +115,49 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Full Reach"
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Ricochet"
-toggle_switch_7 = 1
-rotary_potentiometer_5 = 960
+rotary_potentiometer_4 = 960
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Bow and Burst"
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
 toggle_switch_8 = 1
-toggle_switch_10 = 1
 linear_potentiometer_12 = 620
 
 [[preset]]
 name = "Herringbone"
-toggle_switch_7 = 1
 rotary_potentiometer_1 = 1023
 rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Echoes"
+rotary_potentiometer_5 = 0
 toggle_switch_9 = 1
 linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Red Giants"
 rotary_potentiometer_2 = 900
-rotary_potentiometer_5 = 1023
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 800
 
 [[preset]]
 name = "Osc Weave"
-toggle_switch_11 = 1
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 520
+toggle_switch_11 = 1
 linear_potentiometer_12 = 820

@@ -3,10 +3,10 @@
 # reflection band rolling up through them.  See velvet.vhd, velvet.py, SUMMARY.md.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.velvet"
 program_name = "Velvet"
-program_version = "0.1.4"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -38,41 +38,37 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
-name_label = "Tide"
+name_label = "Swell"
 control_mode = "linear"
+initial_value = 342
+display_min_value = 0
+display_max_value = 100
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+initial_value = 646
 display_min_value = -100
 display_max_value = 100
-initial_value = 646
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
-parameter_id = "rotary_potentiometer_4"
-name_label = "Swell"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 342
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Hem"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 749
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Night", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -96,15 +92,15 @@ initial_value_label = "Band"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Light"
-value_labels = ["Day", "Night"]
-initial_value_label = "Day"
+name_label = "Hem"
+value_labels = ["Low", "High"]
+initial_value_label = "Low"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,39 +114,47 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Torrent"
-linear_potentiometer_12 = 1023
+rotary_potentiometer_5 = 0
 toggle_switch_9 = 1
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "From Floor"
-toggle_switch_8 = 1
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Night Water"
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154
 toggle_switch_9 = 1
 linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Parted"
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
-rotary_potentiometer_5 = 150
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Big Folds"
 rotary_potentiometer_1 = 1023
 rotary_potentiometer_2 = 300
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Calm"
+rotary_potentiometer_4 = 560
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 0
-rotary_potentiometer_3 = 560
 
 [[preset]]
 name = "Fine Pleats"
 rotary_potentiometer_2 = 900
-rotary_potentiometer_4 = 800
+rotary_potentiometer_3 = 800
+rotary_potentiometer_5 = 0

@@ -1,5 +1,65 @@
 # Lozenge — nested black diamonds with road-marking edges, cut by squeezing stripes
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S10 Colours Pink Olive / Cyan Rust (default Pink Olive) | **K5 Palette**, 10 steps: **Photo (= Pink Olive, default)** / Cyan Rust / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Black (black half-width, glided; 512 = the photo) | **S10 Black Photo / Thin**: Photo = the old knob at its default 512 (half-width 6305, bit-exact); Thin = the old knob at 128 (1576 = x0.25): black bands a quarter as wide (~44 virtual px at the default Rings), still carrying the full road marks and the Glow tubes. Default Photo. Instant (no glide) |
+| K6 Etch | **K6 Camera** (label only; one job, default already 1023) |
+| S9 Twin Off / On | **S7 Twin** (moved, same labels and default Off) |
+| S7 Stripes On / Off | **S9 Stripes** (moved, same labels and default On) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (no other use of `s_ot`) |
+
+K1-K4 (K4 was already Speed), S8 Marks and P12 Rings are unchanged.
+
+- **Twin is the mirror-type switch:** it runs the H triangle at double rate with folds at 480 / 1440 px and the peak
+  at the screen centre, so the two halves are mirror images. So it took S7 and Stripes took S9.
+- **Why a switch for Black, and why Thin.** There's no `pairs.txt` line for lozenge, and Black is structure, not a
+  colour turn, so it isn't frozen. Thin was picked over the knob's two ends. At 0 (no black) the road marks
+  vanish, because they only fire on black, so S8 Marks would do nothing on half of the new switch. That breaks the
+  always-on rule. At 1023 (x3) black swallows all but thin pink / olive lines, which is darker but adds no new
+  element. Thin keeps every control live and reads as a different picture: colour diamonds with a thin black lane
+  and its edge lines. The black-width product (field multiplier slot 12) is gone; `c_hk` is 6305 or 1576
+  straight from the switch, the same values the old slot gave at 512 and 128. The old K5 glide channel idles
+  (same timing for the others).
+- **Palette steps 2..9** recolour the finished picture (the yolk block: luma band + warm side U >= 512), stages
+  16-19 between the compose stage (15) and output box A. Shared steps take the Photo palette as their base. Off
+  the generated avid the block passes the stage-15 value through. That value is already the palette black, which
+  both boxes take as their off-avid input and snap back to. Box A's snap-back history `s_bah` now comes from
+  `s_gav_sr(16)`, and box B's gate and history from `s_gav_sr(18)`. `C_KPAL` is the snippet pasted unchanged into
+  `lozenge.py` with `post13 = True` (the 13/16 luma comes after the boxes). Cyan Rust still switches the band
+  colours, the line-profile ROM half and the palette black (`s_pal`), as the old switch did.
+- **K5 decode** as in yolk: `s_k5p` = K5 x 10, step = bits 13..10, hysteresis of an eighth of a step, both ends
+  excepted. The step flags (`s_pal`, `s_kpon`) are set from the NEW step in the same field it latches. The default
+  is index 0 (Photo), so no start-up window is needed.
+- **Presets:** every preset sets K5 explicitly. Cyan Rush: S10 Cyan Rust -> **K5 154**. Star Twins: S10 Cyan Rust
+  -> **K5 154**, K5 Black 420 -> **S10 Photo** (nearer 512), Twin S9 -> **S7**. Tunnel: K5 Black 600 -> **S10
+  Photo**. No Black: K5 Black 0 -> **S10 Thin** (nearer 128), so a thin black lane with its Glow marks comes back.
+  Twin Glow: Twin S9 -> **S7**. Photo, Quatrefoil and Rounds set none of these and load Photo / Black Photo. No
+  preset sets S11 and there's no Photo / Photo-Osc pair, so all eight now open on Osc. Tunnel, No Black and Star
+  Twins are in `presets_to_redial.txt`.
+- **Router1 self-add removed:** dupin found 1 duplicate-input LUT. It was the sign bit of the K1 stripes exponent
+  `v + (v >> 1)` on a sign-extended `v = k - 512`, there since v0.6.0. The new form is `k + (k >> 1) - 768` on the
+  unsigned knob, the same value for all 1024 k (exhaustive check: 0 mismatches). dupin afterwards: 0
+  duplicate-input LUTs, 0 `CARRY I0==I1`.
+- **Latency 20 -> 24** in every mode (`C_LAT` 24, `processing_delay_clks = 24`). The sync / avid taps and the final
+  gate (`C_LAT` - 2 / - 1) move with it.
+- **Cost** (standalone synthesis vs v0.6.2): LUT 3,849 -> 3,782 (-67), DFF 2,974 -> 3,124 (+150), CARRY
+  1,500 -> 1,497, RAM 19 -> 21. `emulate_transparency` stays at 1 (the line buffer's, by design, as before).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh lozenge`): seven configs on seed 1. HD
+  Standalone stalled on seed 1 (killed at 300 s: the core's own Standalone self-add) and passed on the stock
+  fallback seed 2.
+  - HD: Analog 81.63, HDMI 82.01, Dual 80.03, Standalone 84.57 MHz.
+  - SD: Analog 88.35, HDMI 75.30, Dual 70.19, Standalone 75.45 MHz. SD runs on the 13.5 MHz clock.
+  - 6,916-7,153 / 7,680 LC (90-93 %; v0.6 was 7,149-7,177). EBR: 21 on HD Analog, 25 on SD Dual.
+  - iceunpack OK x8, and a fresh converter run is identical to the packed `program_config.bin`.
+  - Output: `out/rev_b/ron/heirloom/lozenge.vmprog`. v0.6.2 is archived as
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/lozenge_v0.6.2.vmprog`.
+- **HD HDMI line-risk reading** (router1 seed 1, same bitstream as shipped; record only): `Fmax 82.01 MHz | HDMI
+  hs-clk -1.08 data -3.60..-1.38 | analog hs-clk +0.48 data -0.22..+1.39`.
+
 **v0.6.0 FINAL (phase 2, approved by Ron 2026-11-03), merged.** The diag preview
 (`Lozenge Diag`, `out/rev_b/ron/_diag/lozenge_diag_v0.6.0.vmprog`) went into production unchanged;
 `out/rev_b/ron/heirloom/lozenge.vmprog` holds its six bitstreams. See [Phase 2](#phase-2-v060) and [Status](#status).

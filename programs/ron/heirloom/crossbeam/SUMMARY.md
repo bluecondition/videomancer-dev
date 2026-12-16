@@ -1,5 +1,43 @@
 # Crossbeam — a glowing cross beam keyed over torn colour bars
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 12-15: rebuild each program with
+the agreed changes; he will adjust settings later). K2 Rows and K3 Columns were a real pair (both bipolar per-row
+Scatter / Lens, the photo at the centre), so K2 now drives both (yolk pattern) and the freed K3 takes Swing, which
+stays a knob.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K2 Rows, K3 Columns (each bipolar: left Scatter, right Lens) | **K2 Rows sets both**: the row heights and the block sizes take one magnitude from the glided K2 (default 512 = the photo for both, so the default picture is unchanged) |
+| (new) | **S10 Columns Same / Flip**: Flip puts the columns on K2's other side (left = rows Scatter + blocks Lens, right = rows Lens + blocks Scatter), the relationship the shared knob gave up |
+| K5 Swing | **K3 Swing** (same law; read per field, unglided, as before) |
+| K4 Flow | **K4 Speed** (name only; no Ron note makes it hand-played) |
+| S10 Palette Photo / Swap | **K5 Palette**: Photo / Swap / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (default Photo, index 0) |
+| S11 Source (default Video) | default **Osc** |
+| K6 Camera | unchanged (already Camera, default 100 %) |
+
+- The glides went from five channels to four (K1, K2, K6, P12: the K3 Columns channel had nothing left to glide);
+  each still eases 1/8 of the gap per field. No Osc drift counter (`s_ot`) and no Mirror switch here.
+- **The shared steps (2..9)** recolour the finished picture (after the outline and the Swap, 8-bit chroma) in a
+  4-clock stage between stage 17 and the output conditioning, black off the generated avid. `C_KPAL` comes from
+  the kpal_snippet pasted into `crossbeam.py` (post13). Step decode as yolk; the Swap / shared-on flags follow the
+  latched step one clock later, in the same field. The palette's luma then passes the program's own knee (above
+  724) before the 13/16, so the lightest shared colours (Mint's ground, Ocean's accent, Gold's B; table Y ~850-900)
+  land ~10 % dimmer than in a program without a knee (Mint ground: output Y ~673 against ~740).
+- **Presets**: every preset sets K5 = 0 (Photo) explicitly. None set S10 or S11, so all open in Osc (there is no
+  Video / Osc twin to keep apart). Lens (K2 = K3 = 1000) and Mosaic (40 / 40) keep their look exactly on K2 alone.
+  Scissors: Swing 900 -> K3, and its Columns 800 (rows at the photo) -> K2 800, so the column barrel stays and the
+  rows now swell at the beam too. Rising: Swing 150 -> K3; K2 960 kept, so the blocks now take the Lens barrel too.
+  Both are in `presets_to_redial.txt`.
+- **Latency 24 -> 28** in every mode (`C_LAT`; the sync ring and the generated-avid shift follow it;
+  `processing_delay_clks = 28`).
+- Cost (standalone synthesis against HEAD): LUT 4,215 -> 4,240 (+25), CARRY +7, DFF 2,627 -> 2,759 (+132),
+  RAM 23 -> 25; 0 emulated transparency; dupin 0.
+- Build (stock flow, router1, 8 configs, all seed 1): HD Analog 97.26 / HD HDMI 93.03 / HD Dual 93.86 /
+  HD Standalone 86.10 MHz, SD Analog 87.80 / SD HDMI 94.61 / SD Dual 77.80 / SD Standalone 94.98; 6,952-7,190 LC
+  (91-94 %), 25 EBR on HD Analog (29 on SD Dual). HD HDMI reading (seed 1, record only): Fmax 93.03 MHz | HDMI
+  hs-clk -0.42, data -3.15..-1.66 | analog hs-clk -0.07, data -0.37..+1.29.
+  `out/rev_b/ron/heirloom/crossbeam.vmprog` (658,136 bytes); v0.6.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/crossbeam_v0.6.2.vmprog`.
+
 **v0.6.0 (2026-11-01, phase 2): built. Ron's verdict 2026-11-01: "meh", parked** (see [Phase 2](#phase-2-v060)). v0.5.0 (2026-10-27) rebuilt it from the photo.
 Photo: `photos/WIN_20230527_01_43_26_Pro.jpg`. The v0.1 version, "soft cyan X over hashed Mondrian blocks", was judged too abstract.
 The picture is three layers:

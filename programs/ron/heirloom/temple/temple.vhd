@@ -9,8 +9,13 @@
 --             glow up from it (additive bloom); detail: flame echoes rippling outward, stack-field contour lines
 --             in the pink, colouriser contour lines in the sky / floor, rings in the dark shapes, contour lines
 --             inside the flames; output: one chroma box + luma [1 2 1] (sharper), C_LAT 20 -> 17.
+-- 2026-12-15: v0.4.0 uniform Heirloom controls: K2 Flame Size drives the flames' width AND height (the old K2 / K3
+--             pair), K3 Pink Height (was K4), K4 Speed (new: the rate and direction of the clip's sweep and the
+--             echo ripple), K5 Palette (10 steps: Photo / Ice / 8 shared), S8 Waves Photo / Deep (was K5), S11
+--             defaults to Osc (TOML), Osc drift counter 11 bits.  The palette stage (4 clocks) replaces the stage-14
+--             pad and the 3 IO-align pad stages, so the latency stays 20.
 --
--- Temple v0.3.0 -- Heirloom from the video clips, built from the still WIN_20230816_00_32_31 t5.0
+-- Temple v0.4.0 -- Heirloom from the video clips, built from the still WIN_20230816_00_32_31 t5.0
 -- (a 12 s clip: one knob-like sweep moves the colouriser through the palette -- the sky corners go orange ->
 -- yellow -> white -> cyan, the bottom cycles white -> cyan -> blue -> black -> red, the spindles' arrow wings
 -- grow into needles and the dark ring at the top sinks -- while the pink band and the dark shapes hold).
@@ -36,26 +41,31 @@
 --                 645 + (v - v645) kf (Flame Height, anchored where the flames meet the stack)
 --
 --   K1  Columns       column spacing (flames, spindles, stack pinches, small shapes): x0.375 .. x3 (512 = x1)
---   K2  Flame Width   the orange flames' width x0.125 .. x1 .. x6
---   K3  Flame Height  the orange flames' height x0.15 .. x1 .. x5 (tall flames rise through the band into the sky)
---   K4  Pink Height   the pink band's height 0.2x .. 3.7x (the sky and the lower part share the rest)
---   K5  Waves         the column waveform depth: sky / floor flames (0 .. x2.5) and the stack pinch (0 .. x4)
+--   K2  Flame Size    the orange flames' width x0.125 .. x1 .. x6 AND height x0.15 .. x1 .. x5 (one knob, the two
+--                     old curves; tall flames rise through the band into the sky)
+--   K3  Pink Height   the pink band's height 0.2x .. 3.7x (the sky and the lower part share the rest)
+--   K4  Speed         bipolar: the clip's drift (the sweep's triangle LFO) and the flame echoes' ripple; centre
+--                     (+-8) = still, 640 = the clip's rate (8 s triangle, echoes 1 px per field), right = faster
+--                     (x4.2), left = the same run backwards (the echoes close in on the flames)
+--   K5  Palette       ten steps: Photo (Sunset) / Ice (Cr and Cb swapped) / eight shared palettes recolouring the
+--                     finished picture
 --   K6  Camera        how far the camera's light (or the Osc lattice) bends the fields, lights the pink band
 --                     and heats the flames
 --   S7  Flip          upright / upside down
---   S8  Palette       Sunset / Ice (Cr and Cb swapped)
+--   S8  Waves         the column waveform depth: Photo (the old K5 Waves at 512) / Deep (1000: sky / floor flames
+--                     x2.43, the stack pinch x3.86)
 --   S9  Shadows       On (the still) / Off: the band and the dark shapes gone, the pink band reaching the sky
 --   S10 Edges         Off (the still) / On: white edges on the dark shapes, the band, the flames, the stack rims,
 --                     white flame echoes
 --   S11 Source        Video / Osc
---   P12 Sun           the sweep position: dusk (0) .. the still (512) .. blaze (1023), plus the clip's drift;
+--   P12 Sun           the sweep position: dusk (0) .. the still (512) .. blaze (1023), plus the drift (K4);
 --                     the yellow sun's radius (12 .. 124 .. 604) and its glow rising into the pink and the sky
 --
 -- Engine: vblank-zone sequencer (shared glide, knob curves, the LFO, a serial divider for the remap slopes),
 -- a per-line engine kicked at each line start computing the NEXT line (the two row remaps, table reads, serial
 -- products: the VCA gain, the stack ramp, the spindle size, the beam's DDA start, the sun's half-width^2, then
 -- a serial square root), a 14-stage pixel path ending in a 1024-entry palette and the sun's bloom, then the
--- output conditioning (U, V through one [1 2 2 2 2 2 2 2 1]/16 box whose 8-back taps sit in block-RAM rings, Y
+-- K5 palette stage (4 clocks), the output conditioning (U, V through one [1 2 2 2 2 2 2 2 1]/16 box whose 8-back taps sit in block-RAM rings, Y
 -- through [1 2 1]/4 at the same centre, blanking gate; the palette caps luma at 763).
 -- Virtual 1080-line coordinates (SD shows the centre 4:3).  Hardware colours.
 
@@ -71,14 +81,11 @@ use work.temple_pkg.all;
 use work.all;
 
 architecture temple of program_top is
-    -- IO-align pad: 3 register stages after the program's own output so the
-    -- data_in -> data_out latency (17 + 3 = 20 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    -- v0.4.0: the K5 palette stage's 4 clocks replace the stage-14 pad and the 3 IO-align pad stages (v0.3.1
+    -- added those so the latency is a multiple of 4), so the data_in -> data_out latency stays 20; must match
+    -- processing_delay_clks in the TOML.
     constant C_PROCESSING_DELAY_CLKS : natural := 20;
-    signal s_io_align_in : t_video_stream_yuv444_30b;
-    type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
-    signal s_io_align_pad : t_io_align_pad;
-    constant C_LAT : integer := 17;   -- = processing_delay_clks (v0.3.0: one output box, no 13/16 stage; was 20)
+    constant C_LAT : integer := 20;   -- = processing_delay_clks (v0.3.0: 17 + 3 pad; v0.4.0: 17 - 1 + 4, no pad)
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -164,7 +171,7 @@ architecture temple of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- v0.4.0: 11 bits (2048 x 128 / x 96 are whole lattice periods)
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -185,15 +192,23 @@ architecture temple of program_top is
     -- knobs: glided (Q3), switches
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g4 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
+    signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);   -- K3 Pink Height (v0.4.0; was K4)
+    signal s_g4 : unsigned(12 downto 0) := to_unsigned(640 * 8, 13);   -- K4 Speed (v0.4.0, default 640)
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(200 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
-    signal s_flip, s_ice, s_shad, s_edge, s_src : std_logic := '0';
+    signal s_flip, s_ice, s_shad, s_edge, s_src, s_wav : std_logic := '0';
+    -- K5 Palette (10 steps, v0.4.0): 0 Photo (Sunset), 1 Ice (s_ice), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal z_gp_c : std_logic_vector(1 downto 0) := "00";
     signal z_gc_c : unsigned(2 downto 0) := (others => '0');
     signal z_grun_c : std_logic := '0';
@@ -201,8 +216,11 @@ architecture temple of program_top is
     -- per-field constants
     signal c_k1   : unsigned(8 downto 0) := to_unsigned(128, 9);     -- columns, Q7
     signal c_k2   : unsigned(9 downto 0) := to_unsigned(128, 10);    -- flame width, Q7 (x0.125 .. x6)
-    signal c_k3   : unsigned(9 downto 0) := to_unsigned(256, 10);    -- sky / floor flame depth, Q8 (Waves)
-    signal c_k5   : unsigned(9 downto 0) := to_unsigned(256, 10);    -- stack pinch, Q8
+    signal c_k3   : unsigned(9 downto 0) := to_unsigned(256, 10);    -- sky / floor flame depth, Q8 (S8 Waves)
+    signal c_k5   : unsigned(9 downto 0) := to_unsigned(256, 10);    -- stack pinch, Q8 (S8 Waves)
+    signal c_sm   : unsigned(8 downto 0) := (others => '0');         -- K4 Speed: |k4 - 512| - 8 (deadband)
+    signal c_sn   : std_logic := '0';                                -- k4 < 504: run backwards
+    signal c_si   : signed(11 downto 0) := to_signed(135, 12);       -- signed LFO step per field (Q16 cycles) = echo step (Q7 px)
     signal c_k6   : unsigned(7 downto 0) := to_unsigned(25, 8);      -- camera gain, Q8
     signal c_dcp  : signed(7 downto 0) := (others => '0');           -- sun position (+-48)
     signal c_dc   : signed(7 downto 0) := (others => '0');           -- sun + LFO
@@ -232,7 +250,7 @@ architecture temple of program_top is
     signal c_sRa  : unsigned(9 downto 0) := to_unsigned(124, 10);
     signal c_sR   : unsigned(9 downto 0) := to_unsigned(124, 10);
     signal c_sG   : unsigned(9 downto 0) := to_unsigned(31, 10);
-    signal c_rph  : unsigned(3 downto 0) := (others => '0');
+    signal c_rpa  : unsigned(10 downto 0) := (others => '0');   -- the echo ripple phase, Q7 px (v0.4.0: K4 Speed; was c_rph)
     -- serial square root (the sun's half-width per line)
     signal q_go   : std_logic := '0';
     signal q_in, q_x : unsigned(19 downto 0) := (others => '0');
@@ -404,7 +422,6 @@ architecture temple of program_top is
     signal p11_y, p11_u, p11_v : unsigned(7 downto 0) := (others => '0');
     signal p12_u  : unsigned(7 downto 0) := (others => '0');
     signal p13_y, p13_u, p13_v : unsigned(7 downto 0) := (others => '0');
-    signal p14_y, p14_u, p14_v : unsigned(7 downto 0) := (others => '0');
     signal s_y15, s_u15, s_v15 : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- output conditioning
@@ -456,11 +473,11 @@ begin
     begin
         if rising_edge(clk) then
             ba1_q <= ba1(to_integer(rg_ra));
-            ba1(to_integer(rg_wa)) <= std_logic_vector(s_y15) & std_logic_vector(s_u15(9 downto 4));
+            ba1(to_integer(rg_wa)) <= std_logic_vector(kp_yo) & std_logic_vector(kp_uo(9 downto 4));
             ba2_q <= ba2(to_integer(rg_ra));
-            ba2(to_integer(rg_wa)) <= std_logic_vector(s_u15(3 downto 0)) & std_logic_vector(s_v15) & "00";
+            ba2(to_integer(rg_wa)) <= std_logic_vector(kp_uo(3 downto 0)) & std_logic_vector(kp_vo) & "00";
             bb1_q <= bb1(to_integer(rl_ra));                  -- luma delay ring (4 back, see p_out)
-            bb1(to_integer(rg_wa)) <= std_logic_vector(s_y15) & "000000";
+            bb1(to_integer(rg_wa)) <= std_logic_vector(kp_yo) & "000000";
             syr_q <= syr(to_integer(sy_ra));
             syr(to_integer(rg_wa)) <= '0' & data_in.field_n & data_in.vsync_n & data_in.hsync_n;
         end if;
@@ -479,9 +496,13 @@ begin
         variable v_u9 : unsigned(8 downto 0);
         variable v_u8 : unsigned(7 downto 0);
         variable v_w  : unsigned(20 downto 0);
+        variable v_st : unsigned(3 downto 0);
+        variable v_si : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
 
@@ -512,10 +533,23 @@ begin
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_flip <= registers_in(6)(0);
-                s_ice  <= registers_in(6)(1);
+                s_wav  <= registers_in(6)(1);                 -- S8 Waves Photo / Deep (v0.4.0; was the K5 knob)
                 s_shad <= registers_in(6)(2);
                 s_edge <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Ice and shared-step flags follow the NEW step in the field
+                -- it latches.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_ice <= '1'; else s_ice <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -535,7 +569,8 @@ begin
             end case;
             c_xb0 <= resize(s_x0, 12) + shift_left(resize(s_xs, 12), 3);
 
-            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel, seven channels
+            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel, six channels
+            -- (v0.4.0: K5 is the Palette step, not glided)
             if s_zgo = '1' then
                 z_gp_c <= "00"; z_gc_c <= "000"; z_grun_c <= '1';
             elsif z_grun_c = '1' then
@@ -546,8 +581,7 @@ begin
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
                             when 3      => s_gm <= s_g4; s_gr <= unsigned(registers_in(3));
-                            when 4      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 5      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp_c <= "11";
@@ -567,12 +601,11 @@ begin
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 3      => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 5      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp_c <= "00";
-                        if z_gc_c = 6 then z_grun_c <= '0'; end if;
+                        if z_gc_c = 5 then z_grun_c <= '0'; end if;
                         z_gc_c <= z_gc_c + 1;
                 end case;
             end if;
@@ -581,6 +614,15 @@ begin
             d_go <= '0';
             if s_zone = '1' then
                 case to_integer(s_zc) is
+                    when 36 =>                                        -- K4 Speed: |k - 512| - 8 outside a +-8 deadband
+                        v_k := s_g4(12 downto 3);
+                        if v_k >= 520 then c_sm <= resize(v_k - 520, 9); c_sn <= '0';
+                        elsif v_k <= 504 then c_sm <= resize(504 - v_k, 9); c_sn <= '1';
+                        else c_sm <= (others => '0'); c_sn <= '0'; end if;
+                    when 37 =>                                        -- step = +-9/8 (|k - 512| - 8): 640 -> 135 (the clip's 136)
+                        -- (magnitude then sign: no sign-extended self-add, the router1 hang shape)
+                        v_si := resize(c_sm, 10) + resize(shift_right(c_sm, 3), 10);
+                        if c_sn = '1' then c_si <= -signed(resize(v_si, 12)); else c_si <= signed(resize(v_si, 12)); end if;
                     when 40 =>                                        -- Columns: 48 + 5k/32 | 128 + (k - 512)/2
                         v_k := s_g1(12 downto 3);
                         if v_k(9) = '0' then
@@ -595,24 +637,15 @@ begin
                         else
                             c_k2t <= resize(112 + resize(v_u9, 10) + resize(shift_right(v_u9, 2), 10), 13);
                         end if;
-                    when 42 =>                                        -- Waves, sky / floor: k/2 | 256 + 3 (k - 512)/4
-                        v_k := s_g5(12 downto 3);
-                        if v_k(9) = '0' then c_k3 <= resize(shift_right(v_k, 1), 10);
-                        else
-                            v_u9 := resize(v_k - 512, 9);
-                            c_k3 <= 256 + resize(shift_right(v_u9, 1), 10) + resize(shift_right(v_u9, 2), 10);
-                        end if;
-                    when 43 =>                                        -- Waves, stack: k / 2 | 256 + 3 (k - 512) / 2
-                        v_k := s_g5(12 downto 3);
-                        if v_k(9) = '0' then c_k5 <= resize(shift_right(v_k, 1), 10);
-                        else
-                            v_t := resize(v_k - 512, 13);
-                            c_k5 <= resize(256 + v_t + shift_right(v_t, 1), 10);
-                        end if;
+                    when 42 =>                                        -- S8 Waves, sky / floor: the old K5 curve
+                        -- (256 + 3 (k - 512)/4) at Photo 512 = 256, Deep 1000 = 622
+                        if s_wav = '1' then c_k3 <= to_unsigned(622, 10); else c_k3 <= to_unsigned(256, 10); end if;
+                    when 43 =>                                        -- S8 Waves, stack: (256 + 3 (k - 512)/2) 256 / 988
+                        if s_wav = '1' then c_k5 <= to_unsigned(988, 10); else c_k5 <= to_unsigned(256, 10); end if;
                     when 44 =>                                        -- camera: (k + k/4) / 8, Q8 (K6 top +25 %)
                         c_k6 <= resize(shift_right(resize(s_g6(12 downto 3), 11) + resize(s_g6(12 downto 5), 11), 3), 8);
                     when 45 =>                                        -- Flame Height (Q8): 38 + 0.426 k | 256 + 2 (k - 512)  (x0.15 .. x1 .. x5)
-                        v_k := s_g3(12 downto 3);
+                        v_k := s_g2(12 downto 3);                     -- v0.4.0: K2 Flame Size drives the height too
                         if v_k(9) = '0' then
                             c_fht <= resize(shift_right(v_k, 2) + shift_right(v_k, 3) + shift_right(v_k, 5), 11);
                             c_fha <= resize(38 + shift_right(v_k, 6) + shift_right(v_k, 8), 11);
@@ -625,8 +658,8 @@ begin
                         v_t := shift_left(resize(s_gp(12 downto 3), 13), 1) + resize(s_gp(12 downto 3), 13);
                         v_s := signed(v_t) - 1536;
                         c_dcp <= resize(shift_right(v_s, 5), 8);
-                    when 47 =>                                        -- the drift: the clip's 8 s triangle
-                        c_lfo <= c_lfo + 136;
+                    when 47 =>                                        -- the drift: K4 Speed (640 = the clip's 8 s triangle)
+                        c_lfo <= c_lfo + unsigned(resize(c_si, 16));
                     when 48 =>
                         v_tr := c_lfo(14 downto 9);
                         if c_lfo(15) = '0' then c_tri <= signed(resize(v_tr, 7)) - 32;
@@ -644,7 +677,7 @@ begin
                         end case;
                     when 52 =>                                        -- Pink Height (screen rows): 32 + k/4 | 160 + 0.84 (k - 512)
                         c_k2 <= resize(16 + c_k2t, 10);
-                        v_k := s_g4(12 downto 3);
+                        v_k := s_g3(12 downto 3);                     -- v0.4.0: K3 (was K4)
                         if v_k(9) = '0' then
                             c_pht <= shift_right(v_k, 2);
                             c_pha <= to_unsigned(32, 10);
@@ -696,8 +729,9 @@ begin
                             v_u9 := resize(v_k - 512, 9);
                             c_sG <= shift_right(c_sR, 2) + resize(shift_right(v_u9, 2), 10) + resize(shift_right(v_u9, 3), 10);
                         end if;
-                    when 69 =>                                        -- the flame echoes ripple outward, 1 px per field
-                        c_rph <= c_rph + 1;
+                    when 69 =>                                        -- the flame echoes ripple with K4 Speed: outward
+                        -- (right of centre; 640 = 1.05 px per field, the old fixed 1) / inward (left), Q7 px
+                        c_rpa <= c_rpa + unsigned(resize(c_si, 11));
                     when 62 =>                                        -- wing terms from u = dc + 128 (offset binary)
                         v_u8 := unsigned(c_dc); v_u8(7) := not v_u8(7);
                         c_w2t <= shift_left(resize(v_u8, 12), 1) + resize(v_u8, 12);              -- 3u
@@ -1185,7 +1219,7 @@ begin
             if v_d >= 0 and v_d < 8 and l_hwe > 4 then p7_rimz <= '1'; else p7_rimz <= '0'; end if;
             p7_rd <= unsigned(v_d(2 downto 0));
             -- flame echoes: nested outlines 8 .. 71 px outside the flames, every 16 px, rippling outward
-            v_e4 := unsigned(v_d(3 downto 0)) - c_rph;
+            v_e4 := unsigned(v_d(3 downto 0)) - c_rpa(10 downto 7);
             if v_d >= 8 and v_d < 72 and l_hwe > 4 and v_e4(3 downto 1) = "000" then p7_echo <= '1'; else p7_echo <= '0'; end if;
             p7_elv <= unsigned(v_d(6 downto 4));
             if l_v + 3 < p6_rim then p7_lowst <= '1'; else p7_lowst <= '0'; end if;
@@ -1296,25 +1330,67 @@ begin
             p10_g <= p9_g;
             p11_y <= unsigned(r_py_q); p11_u <= unsigned(r_pu_q); p11_v <= unsigned(r_pv_q);
             p11_g <= p10_g;
-            -- 12, 13: the sun's bloom (additive yellow: luma + 4g, Cb - 4g), clamped; 14: pad
+            -- 12, 13: the sun's bloom (additive yellow: luma + 4g, Cb - 4g), clamped (v0.4.0: the stage-14 pad is
+            --         gone; the K5 palette stage's clocks take its place)
             p12_y9 <= resize(p11_y, 9) + shift_left(resize(p11_g, 9), 2);
             p12_vs <= signed(resize(p11_v, 10)) - signed(shift_left(resize(p11_g, 10), 2));
             p12_u <= p11_u;
             if p12_y9 > 190 then p13_y <= to_unsigned(190, 8); else p13_y <= p12_y9(7 downto 0); end if;   -- 763 / 4
             if p12_vs < 20 then p13_v <= to_unsigned(20, 8); else p13_v <= unsigned(p12_vs(7 downto 0)); end if;   -- palette min 23
             p13_u <= p12_u;
-            p14_y <= p13_y; p14_u <= p13_u; p14_v <= p13_v;
-            -- 15: Ice (Cr <-> Cb), black outside the generated avid (the box input)
-            if s_gav_sr(12) = '0' then
+            -- 15: Ice (K5 step 1: Cr <-> Cb), black outside the generated avid (the palette stage's input)
+            if s_gav_sr(11) = '0' then
                 s_y15 <= to_unsigned(64, 10); s_u15 <= to_unsigned(512, 10); s_v15 <= to_unsigned(512, 10);
             else
-                s_y15 <= p14_y & "00";
-                if s_ice = '1' then s_u15 <= p14_v & "00"; s_v15 <= p14_u & "00";
-                else s_u15 <= p14_u & "00"; s_v15 <= p14_v & "00"; end if;
+                s_y15 <= p13_y & "00";
+                if s_ice = '1' then s_u15 <= p13_v & "00"; s_v15 <= p13_u & "00";
+                else s_u15 <= p13_u & "00"; s_v15 <= p13_v & "00"; end if;
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(12);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.4.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (slot & warm & tone band); Photo and Ice
+    -- pass it through (Ice swapped at stage 15).  Four clocks in every mode;
+    -- black off the generated avid, so the output box still snaps back in
+    -- every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 16: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y15 > 64 then v_d := s_y15 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u15(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u15(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y15; kp_u1 <= s_u15; kp_v1 <= s_v15;
+            -- 17: table read (p_kprom); 18: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 19: the step's colour or the picture; black off the generated avid (the box input)
+            if s_gav_sr(15) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(15);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning (v0.3.0): U and V through one [1 2 2 2 2 2 2 2 1]/16
@@ -1330,30 +1406,31 @@ begin
     begin
         if rising_edge(clk) then
             rg_wa <= rg_wa + 1;
-            rg_ra <= rg_wa - 5;                               -- s_cau / s_cav = the stage-15 value 8 back
-            rl_ra <= rg_wa - 1;                               -- s_cl1 = the stage-15 luma 4 back
+            rg_ra <= rg_wa - 5;                               -- s_cau / s_cav = the box input (kp_*o) 8 back
+            rl_ra <= rg_wa - 1;                               -- s_cl1 = the box input's luma 4 back
             sy_ra <= rg_wa - (C_LAT - 3);
             s_cau <= unsigned(ba1_q(5 downto 0)) & unsigned(ba2_q(15 downto 12)); s_cav <= unsigned(ba2_q(11 downto 2));
             s_cl1 <= unsigned(bb1_q(15 downto 6)); s_cl2 <= s_cl1; s_cl3 <= s_cl2;
             syr_c <= syr_q;
-            -- box A (U, V): stage 16 sums, stage 17 output (the running sums snap to neutral after 8 blank inputs)
+            -- box A (U, V): stage 20 sums, stage 21 output (the running sums snap to neutral after 8 blank inputs;
+            -- v0.4.0: the box reads the K5 palette stage)
             if s_bah = "00000000" then
                 s_bau <= to_unsigned(4096, 13); s_bav <= to_unsigned(4096, 13);
             else
-                s_bau <= s_bau + s_u15 - s_cau;
-                s_bav <= s_bav + s_v15 - s_cav;
+                s_bau <= s_bau + kp_uo - s_cau;
+                s_bav <= s_bav + kp_vo - s_cav;
             end if;
             s_baud <= s_bau; s_bavd <= s_bav;
-            if s_gav_sr(14) = '1' then
+            if s_gav_sr(17) = '1' then
                 v_sc := resize(s_bau, 14) + s_baud; s_u17 <= v_sc(13 downto 4);
                 v_sc := resize(s_bav, 14) + s_bavd; s_v17 <= v_sc(13 downto 4);
-                -- luma [1 2 1]/4 centred on the box's centre (the stage-15 pixel 6 back)
+                -- luma [1 2 1]/4 centred on the box's centre (the box input 6 back)
                 v_ls := resize(s_cl1, 12) + shift_left(resize(s_cl2, 12), 1) + resize(s_cl3, 12);
                 s_y17 <= v_ls(11 downto 2);
             else
                 s_y17 <= to_unsigned(64, 10); s_u17 <= to_unsigned(512, 10); s_v17 <= to_unsigned(512, 10);
             end if;
-            -- 18: blanking gate (the palette's luma is capped at 763 = the old 940 x 13/16: the bar fix's dim white)
+            -- 22: blanking gate (the palette's luma is capped at 763 = the old 940 x 13/16: the bar fix's dim white)
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y18 <= s_y17; s_u18 <= s_u17; s_v18 <= s_v17;
             else
@@ -1362,26 +1439,13 @@ begin
         end if;
     end process p_out;
 
-    s_io_align_in.y       <= std_logic_vector(s_y18);
-    s_io_align_in.u       <= std_logic_vector(s_u18);
-    s_io_align_in.v       <= std_logic_vector(s_v18);
-    s_io_align_in.hsync_n <= syr_c(0);
-    s_io_align_in.vsync_n <= syr_c(1);
-    s_io_align_in.field_n <= syr_c(2);
-    s_io_align_in.avid    <= s_gav_sr(C_LAT - 1);
-
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (17 -> 20).
-    p_io_align_pad : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_io_align_pad(0) <= s_io_align_in;
-            for i in 1 to 2 loop
-                s_io_align_pad(i) <= s_io_align_pad(i - 1);
-            end loop;
-        end if;
-    end process p_io_align_pad;
-
-    data_out <= s_io_align_pad(2);
+    -- v0.4.0: no IO-align pad (the K5 palette stage's clocks took its place; C_LAT = 20 = processing_delay_clks)
+    data_out.y       <= std_logic_vector(s_y18);
+    data_out.u       <= std_logic_vector(s_u18);
+    data_out.v       <= std_logic_vector(s_v18);
+    data_out.hsync_n <= syr_c(0);
+    data_out.vsync_n <= syr_c(1);
+    data_out.field_n <= syr_c(2);
+    data_out.avid    <= s_gav_sr(C_LAT - 1);
 
 end architecture temple;

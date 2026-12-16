@@ -1,5 +1,62 @@
 # Serpent — a coiled ribbon cut into fins and lens holes, a red halo glowing through
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Palette Still / Ice | **K5 Palette**, 10 steps: Photo (= the old Still) / Ice (= the old Ice: red and blue guns swapped, a blue halo, still done at the gun ROMs) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Holes (knob, default 452) | **S9 Holes Photo / Large**: Photo = the old knob at 452 (Ron's HW-dialled default, so the default picture is unchanged), Large = the old knob at 900 (the value the "Lattice" preset used: lens holes 2.5x the still's, 2.85x the default's). The chosen value goes through the knob's own glide (channel 3, `s_g5`), so a flip eases in well under a second; default Photo |
+| S9 Key Fins / Lattice | **S10 Key** (moved, same behaviour) |
+| K6 Etch, default 1023 | **K6 Camera** (name only: it was already only the camera / Osc bend gain, no second job), default 1023 |
+| K4 Speed, S7 Mirror | unchanged (already standard; no Ron note makes K4 hand-played) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+**Displaced control.** Serpent has no pair in `pairs.txt`, so K5 Holes became a two-way switch on the slot the draft
+names (S9, freed when Key moved to S10): first setting = the knob's TOML default 452, second = 900, a clearly bigger
+set of lens slots (the knob's own range ran none .. the still .. 3x). Not a fold (no other control sizes the holes)
+and not a colour turn, so nothing was frozen or cut. Out of reach now: no holes at all (0) and 3x (1023).
+
+**Presets** (K5 set explicitly on all eight). Ice Bands: S10 Ice -> **K5 154** (Ice, step 1's centre). Lattice: S9
+Key -> **S10**, K5 Holes 900 -> **S9 Large** (exact). Straight: K5 Holes 800 -> **S9 Large** (nearer 900 than 452:
+its holes are ~18 % larger; logged in `presets_to_redial.txt`). **Camera Coil gets S11 = Video** (its name is the
+camera bending the coil). Still, Wild Coil, Double Tail and Spring set none of the moved controls and now open on
+the Osc (there is no Still / Still-Osc pair, so Still follows the new default).
+
+**The shared palette steps (2..9)** are the same block as yolk v0.4.0: `C_KPAL` (512 x 16, 2 EBR) from the
+`kpal_snippet` pasted unchanged into `serpent.py`, emitted with `post13` (the shell scales luma 13/16 after it),
+read after the compose (stage 17) and before the output box as stages 18..21 (address, table, fabric copy, select),
+black off the generated avid. The box's chroma ring, luma taps and resync history now follow the palette stage
+(`kp_yo/uo/vo`, avid tap `s_gav_sr(19)`); chroma stays 8 bits (U/4, V/4) through it as before. K5 is decoded as in
+yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted; the default label
+is index 0, so no load-time index rule is needed), except that the Ice and shared-step flags follow the NEW step in
+the field it latches (no one-field flash of the old step's colours). **Latency 20 -> 24** in every mode (`C_LAT` 24
+for the syncs and the generated avid, `processing_delay_clks` 24).
+`dupin.py` on the new netlist: 0 `CARRY I0==I1`, 0 duplicate LUT inputs (nothing to rewrite).
+Cost (standalone synthesis against HEAD, final, with the timing restructure below): LUT 4360 -> 4423 (+63), DFF
+2494 -> 2655 (+161), CARRY 1720 -> 1748 (+28), EBR 18 -> 20. `emulate_transparency` stays 1 (the line buffer's, read-before-write kept on purpose as before;
+`C_KPAL` is a ROM).
+**Timing restructure (one, bit-exact).** The first build (seed 1) missed two HD configs: HD HDMI 74.23 and HD Dual
+70.08 MHz. Seeds 2/3 didn't close all four HD configs either (HD Dual 65.53 / 78.38, HD Standalone 69.90 on seed 3):
+a 65-84 MHz spread on one routing-bound path (3.9 ns logic, 9-11 ns routing). In every config that path ran from the
+line engine's counter `e_lc` through its ~11-level case decode into the serial multiplier's `m_acc` enable (the
+15 arms that restart a product cleared `m_acc`). The restart is now decoded a clock early into a register, `e_mld`
+(set when `e_lc` will be 2, 19, .. 243 on the next clock: `e_lc` in 1, 18, .. 242 with no `g_start` / `e_zk`), and
+`m_acc` clears from it. The arms still load `m_a` / `m_b`. Equivalence checked on a cycle model with random
+`g_start` / `e_zk` (`e_mld` = "e_lc in the restart set" on every cycle). The next path is the same decode into `m_a`'s
+operand mux (HD Analog 76.43 MHz). Cost +15 LUT, +1 FF.
+Build (stock flow, router1, 8 configs, seed 1 except the two Standalone configs: their seed 1 stalled on the core's
+own Standalone self-add, 300-s kill, and **both passed on the stock fallback seed 2**): HD Analog 76.43 / HD HDMI
+84.32 / HD Dual 82.95 / HD Standalone 77.41 MHz, SD Analog 76.10 / SD HDMI 80.21 / SD Dual 70.64 / SD Standalone
+83.59 MHz; 6,959-7,222 LC (90.6-94.0 %), 20 EBR on HD Analog (24 on SD Dual). iceunpack OK x8; `program_config.bin`
+identical to a fresh converter run. HD Analog has the least margin (2.2 MHz, the `e_lc` -> `m_a` path above).
+vmprog `out/rev_b/ron/heirloom/serpent.vmprog` (654,125 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/serpent_v0.1.3.vmprog`. The first (seed-1, pre-restructure) build log
+is `.heirloom_work/uniformity/rollout/serpent_work/build_try1.log`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same placement as shipped: 84.32 MHz; record only): HDMI
+HSYNC-clk -0.80 ns, data -3.33..-0.97 ns (analog HSYNC -0.75, data -1.68..+0.32). Not swept (Ron's rule).
+
 **v0.1.0 (2026-11-04): built, NOT flashed.** Heirloom phase 3, from the clip `WIN_20230529_01_27_21` at 0.5 s
 (still `photos/vid/WIN_20230529_01_27_21_t0p5.png`). The still shows a coiled ribbon on black, an S that reads cyan,
 green and yellow, with hard-edged purple and magenta tongues. Its edges are cut into fins and teeth, and rows of

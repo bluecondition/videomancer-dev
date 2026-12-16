@@ -1,8 +1,11 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Crossbeam v0.6.0 -- Heirloom #37, rebuilt 2026-10-27 from WIN_20230527_01_43_26; phase 2 2026-11-01.
+-- Crossbeam v0.7.0 -- Heirloom #37, rebuilt 2026-10-27 from WIN_20230527_01_43_26; phase 2 2026-11-01.
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.7.0 (2026-12-15, uniform Heirloom controls): K2 Rows drives the columns too (S10 Columns Same / Flip),
+-- K5 Swing moved to K3, K5 Palette (10 steps: Photo, Swap, then eight shared palettes from C_KPAL
+-- recolouring the finished picture), K4 Flow renamed Speed, S11 defaults to Osc.  Latency 24 -> 28.
 --
 -- The photo: a glowing cyan cross beam (two arms crossing at the centre, slope ~0.23, a bright core
 -- fading to dark teal at the frame edges) luma-keyed over a grid of colour bars (rows of 39 lines,
@@ -15,14 +18,15 @@
 -- zebra and the beam meet in a non-additive mix (salmon lines on teal).
 --
 --   K1  Angle     the beam's arm slope 0.02 .. 0.77 (0.23 = the photo)
---   K2  Rows      bipolar, each bar row its own height: left Scatter (per-row heights x0.26 .. x3.5),
---                 right Lens (rows swell where the beam crosses, thin away from it); centre = the photo
---   K3  Columns   bipolar, each bar row its own block size: left Scatter (per-row x0.26 .. x3.5), right
---                 Lens (blocks swell around the beam line, the grid bulges); centre = the photo
---   K4  Flow      bipolar: the zebra contours stream, the bars roll (a quarter as fast) and the warp
+--   K2  Rows      bipolar, each bar row its own height AND block size: left Scatter (per-row heights and
+--                 block sizes x0.26 .. x3.5), right Lens (rows swell where the beam crosses, thin away
+--                 from it; blocks swell around the beam line, the grid bulges); centre = the photo
+--   K3  Swing     bipolar beam motion: right = the arms scissor (to +-86 % of the slope), left = the
+--                 cross travels up through its period; centre = still (the photo)  (was K5)
+--   K4  Speed     bipolar: the zebra contours stream, the bars roll (a quarter as fast) and the warp
 --                 waves travel (centre still)
---   K5  Swing     bipolar beam motion: right = the arms scissor (to +-86 % of the slope), left = the
---                 cross travels up through its period; centre = still (the photo)
+--   K5  Palette   10 steps: Photo, Swap (Cr and Cb exchanged: amber beam, blue zebra, cyan bars), then
+--                 Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold recolouring the finished picture
 --   K6  Camera    the camera's strength: one gain on the source luma (camera or Osc) before the slew,
 --                 0 = none (the photo) .. 25 % = v0.6.0's fixed gain (one stripe of bend) .. 50 % x2
 --                 .. 100 % x4; it bends the zebra contours and blooms the beam
@@ -30,8 +34,9 @@
 --   S8  Slip      Tear (the photo's torn rows) / Slip (every bar row slides at its own speed, the zebra
 --                 row tears swing)
 --   S9  Stack     the cross repeats at half the vertical period
---   S10 Palette   Photo / Swap (Cr and Cb exchanged: amber beam, blue zebra, cyan bars)
---   S11 Source    Video / Osc (Video: the camera's slewed luma bends the zebra contours and blooms the beam;
+--   S10 Columns   Same (the columns follow K2's side) / Flip (the columns take the other side: K2 left =
+--                 rows Scatter + blocks Lens, right = rows Lens + blocks Scatter)
+--   S11 Source    Video / Osc (default; Video: the camera's slewed luma bends the zebra contours and blooms the beam;
 --                 Osc: a drifting diagonal triangle oscillator, mirrored about the cross, does the same)
 --   P12 BEAM      the cross beam's brightness 0 .. 2 x, and its push on the zebra contours (the beam's
 --                 level offsets the stripe phase, +-8 stripes, signed about the middle): 0 = no glow,
@@ -45,9 +50,9 @@
 -- line RAMs.  Pixel path: beam DDAs, the cross field t = d1 d2 / c^2 (d = dy -+ s dx); the beam
 -- level in the log domain (log profile + log falloff + log gain + ridge + camera bloom, then an exp
 -- ROM), the cell ROM, zebra lerp / mantissa-exponent gain / fold, key compare, colour per source in
--- YUV (beam colour ROM, shift-add red / green parts, YUV palette), outline, luma curve, output
--- conditioning.  Latency 24 clocks in every mode.  Colours in the hardware convention (u = Cr,
--- v = Cb).
+-- YUV (beam colour ROM, shift-add red / green parts, YUV palette), outline, the K5 palette stage,
+-- luma curve, output conditioning.  Latency 28 clocks in every mode (v0.7.0: + 4 for the K5 palette
+-- stage).  Colours in the hardware convention (u = Cr, v = Cb).
 
 -- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K3 = Columns (was K6); K3 Warp fixed at 0 (C_KFIX_3).
 -- The K3 glide channel now glides K6; the warp amplitudes are constant 0.  Osc gained a source (it had
@@ -65,7 +70,7 @@ use work.all;
 
 architecture crossbeam of program_top is
     constant C_KFIX_3 : std_logic_vector(9 downto 0) := std_logic_vector(to_unsigned(0, 10));   -- K6 camera pass: fixed knob
-    constant C_LAT   : integer := 24;   -- matches processing_delay_clks
+    constant C_LAT   : integer := 28;   -- matches processing_delay_clks (v0.7.0: + 4 for the K5 palette stage)
     constant C_XC    : integer := 252032;   -- mirror / beam centre 984.5 px, Q.8
     -- colour-bar block coordinate: 2^17 units = 3 periods (1836 virtual px), so it wraps for free
     constant C_ANCH  : integer := 61931;    -- block coordinate at the centre (984.5 px)
@@ -145,10 +150,10 @@ architecture crossbeam of program_top is
     signal s_avq : std_logic := '0';
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
 
-    -- controls (glided Q.3: K1, K2, K6 camera, K3 columns, P12)
-    type t_g is array(0 to 4) of unsigned(12 downto 0);
+    -- controls (glided Q.3: K1, K2 rows + columns, K6 camera, P12)
+    type t_g is array(0 to 3) of unsigned(12 downto 0);
     signal s_g : t_g := (to_unsigned(289 * 8, 13), to_unsigned(512 * 8, 13), to_unsigned(512 * 8, 13),
-                         to_unsigned(512 * 8, 13), to_unsigned(512 * 8, 13));
+                         to_unsigned(512 * 8, 13));
     signal gl_k, gl_o, gl_n : unsigned(12 downto 0) := (others => '0');
     signal gl_d : signed(13 downto 0) := (others => '0');
     signal gl_w : std_logic := '0';
@@ -157,10 +162,20 @@ architecture crossbeam of program_top is
     signal q_gph : unsigned(1 downto 0) := (others => '0');
     signal s_s4, s_r5, s_l5 : std_logic := '0';
     signal s_m4, s_m5 : unsigned(8 downto 0) := (others => '0');
-    signal f_bars, f_slip, f_stack, f_alt, f_osc : std_logic := '0';
-    -- K2 / K6 bipolar decode (left = Scatter), K3 warp amplitudes, P12 push gain
+    signal f_bars, f_slip, f_stack, f_cfl, f_osc : std_logic := '0';
+    -- K2 bipolar decode (left = Scatter) for the rows (f_k2s) and the columns (f_k6s: the same side, or the
+    -- other under S10 Flip; one magnitude f_k2m), K3 warp amplitudes, P12 push gain
     signal f_k2s, f_k6s : std_logic := '0';
-    signal f_k2m, f_k6m : unsigned(4 downto 0) := (others => '0');
+    signal f_k2m : unsigned(4 downto 0) := (others => '0');
+    -- K5 Palette (v0.7.0, 10 steps): 0 Photo, 1 Swap (s_pal), 2..9 the shared steps (s_kpon) via C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_pal, s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(10 downto 0) := to_unsigned(64, 11);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(7 downto 0) := to_unsigned(128, 8);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(7 downto 0) := to_unsigned(128, 8);
     signal f_ax  : unsigned(7 downto 0) := (others => '0');
     signal f_ay  : unsigned(12 downto 0) := (others => '0');
     signal f_kp  : signed(6 downto 0) := (others => '0');
@@ -487,20 +502,28 @@ begin
 
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                -- K4 Flow bipolar, deadband 8; K5 Swing: right = scissor, left = travel
+                -- K4 Speed bipolar, deadband 8; K3 Swing (was K5): right = scissor, left = travel
                 v_x := signed(resize(unsigned(registers_in(3)), 11)) - 512;
                 if v_x > 7 then s_s4 <= '0'; v_u := unsigned(v_x) - 8; s_m4 <= v_u(8 downto 0);
                 elsif v_x < -7 then s_s4 <= '1'; v_u := unsigned(-v_x) - 8; s_m4 <= v_u(8 downto 0);
                 else s_s4 <= '0'; s_m4 <= (others => '0'); end if;
-                v_x := signed(resize(unsigned(registers_in(4)), 11)) - 512;
+                v_x := signed(resize(unsigned(registers_in(2)), 11)) - 512;
                 if v_x > 7 then s_r5 <= '1'; s_l5 <= '0'; v_u := unsigned(v_x) - 8; s_m5 <= v_u(8 downto 0);
                 elsif v_x < -7 then s_r5 <= '0'; s_l5 <= '1'; v_u := unsigned(-v_x) - 8; s_m5 <= v_u(8 downto 0);
                 else s_r5 <= '0'; s_l5 <= '0'; s_m5 <= (others => '0'); end if;
                 f_bars  <= registers_in(6)(0);
                 f_slip  <= registers_in(6)(1);
                 f_stack <= registers_in(6)(2);
-                f_alt   <= registers_in(6)(3);
+                f_cfl   <= registers_in(6)(3);
                 f_osc   <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 -- zebra flow (Q.16 stripes) and row roll (a quarter of it, Q.16 rows mod 28) follow K4's
                 -- sign; the warp wave travels a quarter as fast, one way
                 if s_s4 = '1' then
@@ -520,9 +543,15 @@ begin
                 if s_lf(0) = '1' then s_lf <= ('0' & s_lf(15 downto 1)) xor x"B400"; else s_lf <= '0' & s_lf(15 downto 1); end if;
             end if;
 
-            -- glides: K1, K2, K6, K3, P12 ease 1/8 of the gap per field (deadband 4); one channel per
-            -- four zone clocks (4..23): select, difference, ease, write
-            if s_zone = '1' and s_zc >= 4 and s_zc < 24 then q_gon <= '1'; else q_gon <= '0'; end if;
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block; the step's
+            -- flags follow the latched step one clock later (in the same field)
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            if s_pali = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
+
+            -- glides: K1, K2, K6, P12 ease 1/8 of the gap per field (deadband 4); one channel per
+            -- four zone clocks (4..19): select, difference, ease, write
+            if s_zone = '1' and s_zc >= 4 and s_zc < 20 then q_gon <= '1'; else q_gon <= '0'; end if;
             q_gi <= s_zc(4 downto 2) - 1; q_gph <= s_zc(1 downto 0);
             if q_gon = '1' then
                 case to_integer(q_gph) is
@@ -531,8 +560,7 @@ begin
                             when 0 => gl_k <= unsigned(registers_in(0)) & "000"; gl_o <= s_g(0);
                             when 1 => gl_k <= unsigned(registers_in(1)) & "000"; gl_o <= s_g(1);
                             when 2 => gl_k <= unsigned(registers_in(5)) & "000"; gl_o <= s_g(2);
-                            when 3 => gl_k <= unsigned(registers_in(2)) & "000"; gl_o <= s_g(3);
-                            when others => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(4);
+                            when others => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(3);
                         end case;
                     when 1 =>
                         gl_d <= signed(resize(gl_k, 14)) - signed(resize(gl_o, 14));
@@ -550,8 +578,7 @@ begin
                                 when 0 => s_g(0) <= gl_n;
                                 when 1 => s_g(1) <= gl_n;
                                 when 2 => s_g(2) <= gl_n;
-                                when 3 => s_g(3) <= gl_n;
-                                when others => s_g(4) <= gl_n;
+                                when others => s_g(3) <= gl_n;
                             end case;
                         end if;
                 end case;
@@ -559,7 +586,7 @@ begin
 
             -- P12 beam gain in the log domain (128 = x 2), less 8 octaves: 2 (p - 512) below the middle
             -- (0 = off), (p - 512) / 4 above; push gain (p - 512) / 8 (signed, +-8 stripes over the beam)
-            v_k := s_g(4)(12 downto 3);
+            v_k := s_g(3)(12 downto 3);
             v_d := signed(resize(v_k, 11)) - 512;
             if v_k(9) = '0' then f_lbm <= resize(shift_left(v_d, 1), 13) - 1024;
             else f_lbm <= resize(shift_right(v_d, 2), 13) - 1024; end if;
@@ -572,15 +599,12 @@ begin
             elsif v_ke > 1023 then f_k1e <= (others => '1');
             else f_k1e <= unsigned(v_ke(9 downto 0)); end if;
             f_s <= to_unsigned(82, 12) + resize(f_k1e & '0', 12) + resize(f_k1e, 12);
-            -- K2 / K6 bipolar: magnitude (|k - 512| - 8) / 16 (0..31), left = Scatter
+            -- K2 bipolar: magnitude (|k - 512| - 8) / 16 (0..31), left = Scatter.  The columns (v0.7.0: no
+            -- knob of their own) take the same magnitude, on the same side (S10 Same) or the other (Flip)
             v_d := signed(resize(s_g(1)(12 downto 3), 11)) - 512;
-            if v_d > 8 then f_k2s <= '0'; v_u := unsigned(v_d) - 8; f_k2m <= v_u(8 downto 4);
-            elsif v_d < -8 then f_k2s <= '1'; v_u := unsigned(-v_d) - 8; f_k2m <= v_u(8 downto 4);
-            else f_k2s <= '0'; f_k2m <= (others => '0'); end if;
-            v_d := signed(resize(s_g(3)(12 downto 3), 11)) - 512;
-            if v_d > 8 then f_k6s <= '0'; v_u := unsigned(v_d) - 8; f_k6m <= v_u(8 downto 4);
-            elsif v_d < -8 then f_k6s <= '1'; v_u := unsigned(-v_d) - 8; f_k6m <= v_u(8 downto 4);
-            else f_k6s <= '0'; f_k6m <= (others => '0'); end if;
+            if v_d > 8 then f_k2s <= '0'; f_k6s <= f_cfl; v_u := unsigned(v_d) - 8; f_k2m <= v_u(8 downto 4);
+            elsif v_d < -8 then f_k2s <= '1'; f_k6s <= not f_cfl; v_u := unsigned(-v_d) - 8; f_k2m <= v_u(8 downto 4);
+            else f_k2s <= '0'; f_k6s <= '0'; f_k2m <= (others => '0'); end if;
             -- K3 warp fixed at 0 (the photo): no warp across or down
             f_ax <= (others => '0');
             f_ay <= (others => '0');
@@ -755,7 +779,7 @@ begin
                     when 4 => su_a <= signed(resize(t_dq, 18));       su_b <= resize(unsigned(lr_d), 17);  -- row step
                     when 5 =>                                                                         -- block scale exponent
                         if f_k6s = '1' then su_a <= resize(signed(lr_d(4 downto 0)), 18); else su_a <= resize(n_lens, 18); end if;
-                        su_b <= resize(f_k6m, 17);
+                        su_b <= resize(f_k2m, 17);
                     when 6 => su_a <= signed(resize(t_incb, 18));     su_b <= resize(unsigned(lr_d), 17);  -- block step
                     when 7 => su_a <= to_signed(C_C0U, 18);           su_b <= resize(unsigned(lr_d), 17);  -- centre offset
                     when 8 => su_a <= resize(signed(lr_d(2 downto 0)), 18);                           -- slip: speed x phase
@@ -1182,7 +1206,7 @@ begin
             p16_ed <= v_ed and not p_isz(15);
             p16_y <= unsigned(resize(p15_y, 11)); p16_u <= p15_u; p16_v <= p15_v;
 
-            -- 17: outline halfway toward black / neutral; palette swap exchanges Cr and Cb; 8-bit chroma
+            -- 17: outline halfway toward black / neutral; K5 step 1 (Swap) exchanges Cr and Cb; 8-bit chroma
             if p16_ed = '1' then
                 p17_y <= shift_right(p16_y + 64, 1);
                 v_cu := shift_right(p16_u + 512, 1);
@@ -1190,7 +1214,7 @@ begin
             else
                 p17_y <= p16_y; v_cu := p16_u; v_cv := p16_v;
             end if;
-            if f_alt = '1' then v_y := v_cv; v_cv := v_cu; v_cu := v_y; end if;
+            if s_pal = '1' then v_y := v_cv; v_cv := v_cu; v_cu := v_y; end if;
             if v_cu < 0 then p17_u8 <= (others => '0'); elsif v_cu > 1023 then p17_u8 <= (others => '1'); else p17_u8 <= unsigned(v_cu(9 downto 2)); end if;
             if v_cv < 0 then p17_v8 <= (others => '0'); elsif v_cv > 1023 then p17_v8 <= (others => '1'); else p17_v8 <= unsigned(v_cv(9 downto 2)); end if;
             for i in 13 to 17 loop p_win(i) <= p_win(i - 1); p_isz(i) <= p_isz(i - 1); p_isr(i) <= p_isr(i - 1); end loop;
@@ -1198,9 +1222,11 @@ begin
             for i in 9 to 11 loop p_ag(i) <= p_ag(i - 1); end loop;
             for i in 8 to 13 loop p_cell(i) <= p_cell(i - 1); p_rrc(i) <= p_rrc(i - 1); p_grc(i) <= p_grc(i - 1); end loop;
 
-            -- 18..23: output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 from 8-bit chroma and a delay-8
-            -- ring; luma [1 2 1]); centres 5 clocks after stage 17.  In the vblank zone the ring is
-            -- refilled with neutral and the box sums reset, so a stray value can never persist.
+            -- 18..21: the K5 palette stage (p_kpal below; kp_yo / kp_uo / kp_vo at 21).
+            -- 22..27 (v0.7.0: the signal names keep their old stage numbers, 4 less): output conditioning
+            -- (chroma [1 2 2 2 2 2 2 2 1]/16 from 8-bit chroma and a delay-8 ring; luma [1 2 1]); centres 5
+            -- clocks after stage 21.  In the vblank zone the ring is refilled with neutral and the box sums
+            -- reset, so a stray value can never persist.
             cr_p <= cr_p + 1;
             cr_wa <= cr_p; cr_ra <= cr_p - 6;
             if s_zone = '1' then
@@ -1208,16 +1234,16 @@ begin
                 s_boxu <= to_unsigned(1024, 11); s_boxv <= to_unsigned(1024, 11);
                 s_boxud <= to_unsigned(1024, 11); s_boxvd <= to_unsigned(1024, 11);
             else
-                cr_wd <= std_logic_vector(p17_u8) & std_logic_vector(p17_v8);
-                s_boxu <= s_boxu + resize(p17_u8, 11) - resize(unsigned(cr_q(15 downto 8)), 11);
-                s_boxv <= s_boxv + resize(p17_v8, 11) - resize(unsigned(cr_q(7 downto 0)), 11);
+                cr_wd <= std_logic_vector(kp_uo) & std_logic_vector(kp_vo);
+                s_boxu <= s_boxu + resize(kp_uo, 11) - resize(unsigned(cr_q(15 downto 8)), 11);
+                s_boxv <= s_boxv + resize(kp_vo, 11) - resize(unsigned(cr_q(7 downto 0)), 11);
                 s_boxud <= s_boxu; s_boxvd <= s_boxv;
             end if;
             v_sc := resize(s_boxu, 12) + s_boxud; s_u23 <= v_sc(11 downto 2);
             v_sc := resize(s_boxv, 12) + s_boxvd; s_v23 <= v_sc(11 downto 2);
             -- luma knee over two of the delay stages (sources carry the 16/13 pre-boost for the output's
             -- 13/16; compressed above 724 so drawn white lands near 777)
-            s_y18 <= p17_y; s_h18 <= signed(resize(p17_y, 12)) - 724;
+            s_y18 <= kp_yo; s_h18 <= signed(resize(kp_yo, 12)) - 724;
             if s_h18 > 0 then
                 v_yc := to_unsigned(724, 11) + resize(unsigned(s_h18(10 downto 1)), 11) + resize(unsigned(s_h18(10 downto 6)), 11);
             else
@@ -1227,9 +1253,9 @@ begin
             s_y20 <= s_y19; s_y21 <= s_y20; s_y22 <= s_y21; s_y22x <= s_y22;
             v_sy := resize(s_y21, 12) + shift_left(resize(s_y22, 12), 1) + resize(s_y22x, 12);
             s_yf23 <= v_sy(11 downto 2);
-            -- 24: luma toward black (white 940 -> 777); blanking gate on the latency-aligned generated avid
+            -- 28: luma toward black (white 940 -> 777); blanking gate on the latency-aligned generated avid
             if s_yf23 > 64 then v_dl := s_yf23 - 64; else v_dl := (others => '0'); end if;
-            if s_gav_sr(22) = '1' then
+            if s_gav_sr(26) = '1' then
                 s_y24 <= s_yf23 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 s_u24 <= s_u23; s_v24 <= s_v23;
             else
@@ -1237,6 +1263,48 @@ begin
             end if;
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.7.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture (after the outline and the Swap) from C_KPAL (step & warm &
+    -- tone band); Photo and Swap pass it through.  Four clocks in every mode;
+    -- black off the generated avid.  The output conditioning (knee, box, 13/16)
+    -- follows.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(10 downto 0);
+        variable v_e : unsigned(11 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 18: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512 (8-bit chroma >= 128)
+            if p17_y > 64 then v_d := p17_y - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 12) + resize(v_d(10 downto 2), 12);
+            if v_e(11 downto 10) /= "00" then kp_a <= s_pali(2 downto 0) & p17_u8(7) & "11111";
+            else kp_a <= s_pali(2 downto 0) & p17_u8(7) & v_e(9 downto 5); end if;
+            kp_y1 <= p17_y; kp_u1 <= p17_u8; kp_v1 <= p17_v8;
+            -- 19: table read (p_kprom); 20: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 21: the step's colour or the picture; black off the generated avid (stage-20 pixel)
+            if s_gav_sr(19) = '0' then
+                kp_yo <= to_unsigned(64, 11); kp_uo <= to_unsigned(128, 8); kp_vo <= to_unsigned(128, 8);
+            elsif s_kpon = '1' then
+                kp_yo <= '0' & unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+        end if;
+    end process p_kpal;
 
     data_out.y       <= std_logic_vector(s_y24);
     data_out.u       <= std_logic_vector(s_u24);
