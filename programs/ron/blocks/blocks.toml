@@ -1,0 +1,162 @@
+# Blocks - concept round 13, 2026-12-16 (v0.1.0).  A mosaic with every block raised by its brightness: square
+# columns seen from the front and a little above, nearer ones covering those behind.  See blocks.vhd.
+
+[program]
+processing_delay_clks = 12
+program_id = "com.czartroniks.blocks"
+program_name = "Blocks"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Mosaic", "Material", "Scene"]
+program_type = "processing"
+description = "A mosaic with every block raised by its brightness: square columns with shaded fronts, the near ones in front."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# the block's size, 8 steps: 16, 20, 24, 28, 32, 40, 48, 64 pixels at 1080p
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Size"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+# how dark the fronts are: nearly black .. nearly as light as the tops
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Shade"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 326
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# brightness below which blocks stay flat on the ground
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Floor"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# a travelling wave added to the heights, up to one and a half cells
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Wave"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 natural, 2 vivid, 3 mono, 4 heat, 5 neon, 6 gold, 7 ice, 8 night
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Paint"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+# camera strength: at 0 every block is the same grey and the same height
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Raise"
+value_labels = ["Bright", "Dark"]
+initial_value_label = "Bright"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Hold"
+value_labels = ["Live", "Frozen"]
+initial_value_label = "Live"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Edges"
+value_labels = ["On", "Off"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Fronts"
+value_labels = ["Plain", "Windows"]
+initial_value_label = "Plain"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the height of a white block: 0.3 cells at 0, 3 cells at 52 %, 5.4 cells at 100 %
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Height"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 531
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Low Relief"
+linear_potentiometer_12 = 90
+
+[[preset]]
+name = "Towers"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Night City"
+rotary_potentiometer_5 = 960
+rotary_potentiometer_2 = 150
+linear_potentiometer_12 = 820
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Heat Map"
+rotary_potentiometer_5 = 448
+linear_potentiometer_12 = 620
+
+[[preset]]
+name = "Swell"
+rotary_potentiometer_4 = 820
+rotary_potentiometer_5 = 832
+linear_potentiometer_12 = 300
+
+[[preset]]
+name = "Big Blocks"
+rotary_potentiometer_1 = 640
+linear_potentiometer_12 = 520

@@ -37,7 +37,8 @@ Sim (GHDL 720p, Tears of Steel frames, .combo12_work/sim/onebit_a0 / a1 / a2): f
   as-built program: first line unlit, the first row on lines 2 .. 9, two-pixel column gaps. On a dark scene
   Crisp leaves mostly outlines; Light brings the rest back.
 
-Block RAM 13 (HD Analog): column sums 4, errors 4, the row above's tone 2, the row's bits 1, core 2.
+Block RAM 13 (HD Analog): column sums 4, errors 4, the row above's tone 2, the row's bits 1, the size tables 2
+  (the core uses none in HD Analog; SD Dual 17).
 
 Build (stock LZX, router1, builder seed 1, no [firmware] seed)
   HD Analog 90.82 MHz 3664 LC 13 | HD HDMI 94.61 3669 13 | HD Dual 88.78 3777 14 | HD Standalone 86.27 3677 13
