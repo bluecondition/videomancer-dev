@@ -1,5 +1,88 @@
 # Plumage — a fan of curved violet/magenta feathers over a warm ground with a cool wipe
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S7 Mirror, S11 default Osc.
+
+| Was (v0.2.1) | Now (v0.3.0) |
+|---|---|
+| S7 Colours Plumage / Rainbow (default Plumage) | **K5 Palette**, 10 steps: Photo (= Plumage, the still) / Rainbow / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo (index 0) |
+| S8 Mirror One Fan / Two Fans | **S7 Mirror** (same law) |
+| K5 Teeth (knob, default 512, glided) | **S8 Teeth Spikes / Rows** (default Spikes): Spikes = the old default 512 exactly (0.5 rows, the still's spikes), Rows = 5.7 rows of hooked teeth over the lower frame (the old K5 900's designed value, below). An instant flip: K5 left the shared glide (five channels now) |
+| K6 Bend, default 1023 | **K6 Camera** (name only; it was already the camera / Osc bend gain and nothing else) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+K1 Feathers, K2 Sweep, K3 Width, K4 Speed, S9 Sky, S10 Root and P12 Tear are unchanged. K4 was already Speed (no Ron
+note makes it hand-played).
+
+- **K6** has one job: it scales whatever feeds the line buffer (camera luma in Video, the drifting triangle lattice in
+  Osc) into the feather field and the sky key. It stays live in Osc, the new default, so rule 4 has nothing to move.
+- **Displaced control.** No `pairs.txt` line, so K5 Teeth became a two-way switch on the freed S8. It was not folded
+  (nothing else sets the rows of teeth) and is not a colour turn. **Finding:** the old knob never reached its
+  documented range. Its exponent `37 (k - 512) / 16` was summed in a 13-bit signed variable, which wraps once
+  |k - 512| > 110, so on hardware (and in sims) K5 swept a sawtooth between 0.26 and 0.99 rows: 900 gave 0.35 rows,
+  1023 gave 0.76. "Rows over the frame" never appeared. Rows therefore loads the designed exponent directly (897 =
+  (900 - 512) x 37 / 16, 5.7 rows: five full rows plus the narrowed partial sixth, inside the rows logic's range).
+  The wrapped values top out near one row, too close to Spikes to be a look-flip. Spikes loads exponent 0, as the
+  old 512 did.
+- **Palette, keyed on plumage's own indices** (bulk rule 3). This is the tightest tier, so there is no yolk block.
+  Every Photo pixel is a palette ROM entry (feathers and teeth, index t) or a ground ROM entry (warm / cool by x,
+  root strip). Stage 25 already forms both addresses, so it also forms a 6-bit key:
+  - feather / tooth t / 4 (18 keys, 1/16 of a blade);
+  - the root gradient (8 keys, plus one for its black end);
+  - ground warm / cool x 128-px steps (32 keys).
+
+  `C_PL_KPX` (512 x 16, 2 EBR) holds, for each slot (step mod 8) and key, the `C_KPAL` word that yolk's stage would
+  pick for that key's mean Photo colour (warm = U >= 512, band = 1.25 (Y - 64) / 32). `plumage.py` builds it from the
+  K5 snippet pasted unchanged (`kpal_words(post13 = True)`: the shell's 13/16 luma follows), so the colours match
+  yolk's block at 1/16-blade and 128-px granularity. Stage 26 reads it beside the two ROMs, and stage 27 takes it
+  when a shared step is on (black off the generated avid, as before). **No added latency and no delay registers.**
+  Rainbow (step 1) is the old S7 bank: feathers and teeth only, the ground as Photo.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. The Rainbow and shared-step flags follow the NEW
+  step in the field it is taken (no one-field flash).
+- **Presets.**
+  - Rainbow Arcs: S7 Rainbow -> **K5 154** (Rainbow).
+  - Twin Plumes: S8 Mirror -> **S7 Two Fans**.
+  - Shark Teeth: K5 900 -> **S8 Rows** (the same knob value). Its look changes: the wrapped 0.35 rows become 5.7 rows,
+    the look its name describes.
+  - Flat Sweep: K5 700 -> **S8 Spikes**, nearer 512 than 900 (written explicitly). On hardware 700 gave 0.40 rows,
+    Spikes gives 0.5.
+  - None sets S11, K5 or K6 otherwise, so all eight open on Osc with Camera 100 %. Still is the plain still preset and
+    follows the default. No two presets become identical.
+- **Router1 self-add check** (bulk rule 6). `dupin.py` found 4 LUTs with two equal inputs: the router1 hang shape
+  that froze SD Analog in v0.1.x. All four are sign-extended shift-add multiples (x + 2x, 8x + 4x (+ x)), rewritten bit-exactly and checked
+  exhaustively over each operand's full range (`.heirloom_work/uniformity/rollout/plumage_work/exact.py`):
+  - the tear draws `e_sm = 3 (s3 - 22) / 2` and `e_bg = 12 (s2 - 15)`, now formed on the unsigned nibble sums;
+  - the teeth line term `n_uby = 3 z1 / 8`, done in offset binary (z1 + 2^18 by flipping bit 18), with the -3 x 2^18
+    on bits 18..20 only;
+  - K1's exponent `13 (k1 - 512) mod 2^13` on the unsigned k1, +3 on bits 9..12 (the 13-bit wrap is kept).
+
+  dupin now reports 0.
+- **Left as is (flag for Ron).** Two more knob exponents wrap in 13 bits, the same trap as the teeth:
+  - K1 Feathers wraps for k1 <= 196 or >= 828. Its top end gives fewer feathers than the default (1023: x0.77 instead
+    of x3) and its bottom end more.
+  - K3 Width's thin side, 15 (512 - k3), wraps for k3 >= 786.
+
+  These are pre-existing and bit-exact per the brief ("no other improvements"). Rainbow Arcs (K1 860) and Quills
+  (K3 944) sit in the wrapped zones.
+- **Latency** 32 -> 32 (unchanged; `processing_delay_clks` 32).
+- **Cost** (standalone synthesis vs v0.2.1): LUT 3,959 -> 3,981, DFF 2,964 -> 2,975, CARRY 1,429 -> 1,435, RAM 23 ->
+  25. `emulate_transparency` 1 -> 1: the camera line buffer `lb`, read-before-write kept on purpose; the new table is
+  a ROM.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh plumage`, 65-79 s each, all seed 1, no fallback).
+  - HD: Analog 90.61, HDMI 94.54, Dual 86.11, Standalone 94.96 MHz.
+  - SD: Analog 91.21, HDMI 87.38, Dual 93.04, Standalone 89.34 MHz.
+  - 6,879-7,105 / 7,680 LC (89.6-92.5 %, SD Dual the highest). 25 EBR on HD Analog (29 on SD Dual).
+  - iceunpack OK x8. `program_config.bin` is identical to a fresh converter run.
+  - vmprog `out/rev_b/ron/heirloom/plumage.vmprog` (632,731 bytes). v0.2.1 is archived as
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/plumage_v0.2.1.vmprog`.
+- **HD HDMI line-risk reading** (builder seed 1, router1, the same bitstream as shipped): Fmax 94.54 MHz | HDMI
+  HSYNC-clk +0.16 ns, data -2.64..-0.89 | analog HSYNC-clk +1.33, data -0.65..+1.08. This is a record only (on the stock
+  core, negative readings were clean on hardware). Not swept. The v0.2.x router2 re-seeds and spares below belong to
+  the old core and router and are superseded.
+
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom phase 3 (video clips), from the clip
 `WIN_20230710_00_15_14` at 1.5 s (`photos/vid/WIN_20230710_00_15_14_t1p5.png`). A fan of curved feathers sweeps
 up and right from a root at the lower left: near-vertical at the left, about 30° at the right, each feather with a

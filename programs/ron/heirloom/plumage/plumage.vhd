@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Plumage v0.2.0 -- Heirloom phase 3 (video clips), from the clip WIN_20230710_00_15_14 at 1.5 s.
+-- Plumage v0.3.0 -- Heirloom phase 3 (video clips), from the clip WIN_20230710_00_15_14 at 1.5 s.
 --
 -- The still: a fan of curved feathers sweeping up and right from a root at the lower left (near-vertical at
 -- the left, ~30 deg at the right), each with a crisp dark leading edge and banded violet / purple / olive /
@@ -25,9 +25,9 @@
 --
 --   K1  Feathers  number of feathers (G, x0.33 .. x3)            K2  Sweep  curvature (s x2.8 .. x0.35)
 --   K3  Width     feather width (quills .. overlapping plumes)   K4  Speed  bipolar stream / wipe rate
---   K5  Teeth     rows of teeth (none .. the still .. the frame) K6  Bend   camera (or Osc) bend / key
---   S7  Colours   Plumage / Rainbow    S8 Mirror  One / Two fans    S9 Sky  Day / Night (warm and cool swap)
---   S10 Root      Below / Above (the fan hangs from the top left)     S11 Source  Video / Osc
+--   K5  Palette   Photo / Rainbow / 8 shared steps (C_PL_KPX)    K6  Camera camera (or Osc) bend / key
+--   S7  Mirror    One / Two fans       S8 Teeth   Spikes / Rows     S9 Sky  Day / Night (warm and cool swap)
+--   S10 Root      Below / Above (the fan hangs from the top left)     S11 Source  Video / Osc (default Osc)
 --   P12 TEAR      pristine fan .. the still (380) .. the whole picture shredded into streaks
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared with the line engine; shared glide), a per-line
@@ -39,6 +39,9 @@
 -- coordinates (SD shows the centre 4:3); colours in the hardware convention (u = Cr, v = Cb).
 -- 2026-11-15: K6 camera top +25 % (Ron)
 -- 2026-11-21: v0.2.0, the tear no longer applies to the feathers (Ron)
+-- 2026-12-15: v0.3.0, uniform Heirloom controls: S7 Colours -> K5 Palette (10 steps; the shared steps keyed on the
+--             palette / ground indices at stage 25, no added latency), S8 Mirror -> S7, K5 Teeth -> S8 Spikes / Rows
+--             (the old 512 / 900), K6 Bend -> Camera, S11 default Osc, Osc drift counter 11 bits
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -127,6 +130,13 @@ architecture plumage of program_top is
     signal r_pal_q, r_bg_q : std_logic_vector(31 downto 0) := (others => '0');
     signal r_fs_a  : unsigned(8 downto 0) := (others => '0');
     signal r_fs_q  : unsigned(15 downto 0) := (others => '0');
+    -- K5 Palette (10 steps, v0.3.0): 0 Photo, 1 Rainbow (s_bank), 2..9 the shared steps (s_kpon) from C_PL_KPX,
+    -- keyed on the palette / ground indices (slot = step mod 8)
+    signal r_kx_a  : unsigned(8 downto 0) := (others => '0');
+    signal r_kx_q  : std_logic_vector(15 downto 0) := (others => '0');
+    signal s_pali  : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p   : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon, s_teeth : std_logic := '0';
 
     -- per-field tables (block RAM, written by the fill engine in the vblank zone only, read by the pixel
     -- path during active video only): G ln(1 + m/256), G p ln 2 (mod 16 lanes), the feather taper / width
@@ -171,7 +181,7 @@ architecture plumage of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 2048 x 128 / x 96 = whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -193,7 +203,6 @@ architecture plumage of program_top is
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(400 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(380 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
@@ -391,6 +400,7 @@ begin
             r_pal_q <= C_PL_PAL(to_integer(r_pal_a));
             r_bg_q  <= C_PL_BG(to_integer(r_bg_a));
             r_fs_q  <= C_PL_FSRC(to_integer(r_fs_a));
+            r_kx_q  <= C_PL_KPX(to_integer(r_kx_a));
         end if;
     end process p_rom;
 
@@ -465,6 +475,8 @@ begin
         variable v_e  : signed(12 downto 0);
         variable v_d  : signed(11 downto 0);
         variable v_og : unsigned(8 downto 0);
+        variable v_pn : unsigned(3 downto 0);
+        variable v_ku : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -507,11 +519,25 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_bank  <= registers_in(6)(0);
-                s_mir   <= registers_in(6)(1);
+                s_mir   <= registers_in(6)(0);
+                s_teeth <= registers_in(6)(1);
                 s_night <= registers_in(6)(2);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The default is index 0 (Photo), which reads as
+                -- step 0.  The Rainbow / shared flags follow the NEW step in the field it latches.
+                v_pn := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_pn := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_pn;
+                if v_pn = 1 then s_bank <= '1'; else s_bank <= '0'; end if;
+                if v_pn >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_flip  <= registers_in(6)(3);
                 s_src   <= registers_in(6)(4);
                 s_xs    <= s_xsr;
@@ -524,7 +550,7 @@ begin
             g_wm1 <= s_w - 1;
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
 
-            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel
+            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel (K1, K2, K3, K6, P12)
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -534,8 +560,7 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -554,12 +579,11 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -617,8 +641,12 @@ begin
                         c_xb0 <= resize(s_x0, 12);
                     -- exponents (Q8 octaves) and their mantissas
                     when 21 =>                         -- G: +-1.625 octaves (13/16)
-                        v_d := signed(resize(s_g1(12 downto 3), 12)) - 512;
-                        v_e := shift_left(resize(v_d, 13), 3) + shift_left(resize(v_d, 13), 2) + resize(v_d, 13);
+                        -- 13 (k1 - 512) mod 2^13 formed on the unsigned k1 (v0.3.0, bit-exact: no sign-extended
+                        -- self-add; the 13-bit wrap of the original is kept)
+                        v_ku := resize(s_g1(12 downto 3), 13);
+                        v_ku := shift_left(v_ku, 3) + shift_left(v_ku, 2) + v_ku;
+                        v_ku(12 downto 9) := v_ku(12 downto 9) + 3;          -- - 6656 mod 2^13: bits 9..12 only
+                        v_e := signed(v_ku);
                         z_e <= shift_right(v_e, 4);
                     when 22 => r_ex_a <= unsigned(z_e(7 downto 0)); z_shg <= z_e(10 downto 8);
                     when 24 => z_mg <= r_ex_q;
@@ -632,11 +660,9 @@ begin
                         end if;
                     when 26 => r_ex_a <= unsigned(z_e(7 downto 0)); z_shw <= z_e(10 downto 8);
                     when 28 => z_mw <= r_ex_q;
-                    when 29 =>                         -- rows: +-4.6 octaves around 0.5 rows (37/16)
-                        v_d := signed(resize(s_g5(12 downto 3), 12)) - 512;
-                        v_e := shift_left(resize(v_d, 13), 5) + shift_left(resize(v_d, 13), 2) + resize(v_d, 13);
-                        z_e <= shift_right(v_e, 4);
-                        if s_g5(12 downto 3) < 8 then c_teeth <= '0'; else c_teeth <= '1'; end if;
+                    when 29 =>                         -- rows (Q8 octaves around 0.5 rows): S8 Teeth = the old K5's
+                        -- 512 (Spikes: 0.5 rows, the still) or 900 (Rows: (900 - 512) x 37 / 16 = 897, 5.7 rows)
+                        if s_teeth = '1' then z_e <= to_signed(897, 13); else z_e <= (others => '0'); end if;
                     when 30 => r_ex_a <= unsigned(z_e(7 downto 0)); z_shr <= z_e(11 downto 8);
                     when 32 => z_mr <= r_ex_q;
                     when 33 =>                         -- sweep: y scale 2^(-0.75 (k2 - 512) / 256)
@@ -860,8 +886,10 @@ begin
         variable v_y  : signed(19 downto 0);
         variable v_s3 : unsigned(5 downto 0);
         variable v_s2 : unsigned(4 downto 0);
-        variable v_a  : signed(7 downto 0);
-        variable v_b  : signed(9 downto 0);
+        variable v_t  : unsigned(7 downto 0);
+        variable v_bu : unsigned(9 downto 0);
+        variable v_zu : unsigned(20 downto 0);
+        variable v_zt : unsigned(2 downto 0);
         variable v_bl : unsigned(18 downto 0);
     begin
         if rising_edge(clk) then
@@ -910,11 +938,14 @@ begin
                     else e_eyv <= resize(unsigned(v_y(8 downto 5)), 5); end if;
                     -- draws: small ~ N(0, 12 h), big ~ N(0, 80 h) on a fraction of the line pairs
                     v_s3 := resize(e_r1(3 downto 0), 6) + resize(e_r1(7 downto 4), 6) + resize(e_r1(11 downto 8), 6);
-                    v_a := signed(resize(v_s3, 8)) - 22;
-                    e_sm <= resize(shift_right(v_a + shift_left(v_a, 1), 1), 8);
+                    -- 3 (s3 - 22) / 2 formed on the unsigned s3 (v0.3.0: the sign-extended x + 2x made a LUT with two
+                    -- equal inputs, the router1 hang shape; bit-exact)
+                    v_t := resize(v_s3, 8) + shift_left(resize(v_s3, 8), 1);
+                    e_sm <= resize(shift_right(signed(resize(v_t, 9)) - 66, 1), 8);
                     v_s2 := resize(e_r1(27 downto 24), 5) + resize(e_r1(31 downto 28), 5);
-                    v_b := signed(resize(v_s2, 10)) - 15;
-                    e_bg <= shift_left(v_b, 3) + shift_left(v_b, 2);
+                    -- 12 (s2 - 15) formed on the unsigned s2 (bit-exact, no equal-input LUT)
+                    v_bu := resize(v_s2, 10);
+                    e_bg <= signed(shift_left(v_bu, 3) + shift_left(v_bu, 2) - 180);
                     if e_r1(23 downto 16) < c_bigth then e_fl <= '1'; else e_fl <= '0'; end if;
                     v_s3 := resize(e_r2(3 downto 0), 6) + resize(e_r2(7 downto 4), 6) + resize(e_r2(11 downto 8), 6);
                     e_jr <= signed(resize(v_s3, 9)) - 22;
@@ -930,7 +961,13 @@ begin
                     n_zy <= c_pik - resize(e_ysc, 20);
                     e_z1 <= signed(resize(e_ysc, 19)) - signed(resize(c_b0, 19));
                 when 22 =>
-                    n_uby <= resize(shift_right(resize(e_z1, 21) + shift_left(resize(e_z1, 21), 1), 3), 18);
+                    -- 3 z1 in offset binary (z1 + 2^18 is unsigned; 3 (z1 + 2^18) + 2^21 - 3 x 2^18 = 3 z1 mod 2^21):
+                    -- bit-exact, no sign-extended self-add
+                    v_zu := resize(unsigned(e_z1(17 downto 0)), 21);
+                    v_zu(18) := not e_z1(18);
+                    v_zu := v_zu + shift_left(v_zu, 1);
+                    v_zt := v_zu(20 downto 18) + 5;                          -- - 3 x 2^18: bits 18..20 only
+                    n_uby <= signed(unsigned'(v_zt & v_zu(17 downto 3)));
                 when 38 =>
                     e_g <= f_acc(11 downto 0);
                 when 39 =>
@@ -998,7 +1035,8 @@ begin
         variable v_tb  : unsigned(10 downto 0);
         variable v_ta  : unsigned(10 downto 0);
         variable v_ix  : unsigned(6 downto 0);
-        variable v_root, v_warm : std_logic;
+        variable v_root, v_warm, v_fp : std_logic;
+        variable v_key : unsigned(5 downto 0);
         variable v_dth : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
@@ -1166,20 +1204,32 @@ begin
             -- soft trailing fringe alternates palette / ground by column (the luma [1 2 1] and the chroma boxes
             -- average it to the half blend).
             v_tb := q_tb(24); v_ta := q24_ta;
-            q25_p <= '1';
+            v_fp := '1';
             if q24_gm(7 downto 6) = "10" then
-                q25_p <= '0'; v_ix := (others => '0');
+                v_fp := '0'; v_ix := (others => '0');
             elsif v_tb < 1024 then v_ix := v_tb(10 downto 4);
             elsif v_ta < 1024 then v_ix := v_ta(10 downto 4);
-            elsif v_ta < 1106 then v_ix := v_ta(10 downto 4); q25_p <= s_tog;
-            elsif v_tb < 1106 then v_ix := v_tb(10 downto 4); q25_p <= s_tog;
-            else q25_p <= '0'; v_ix := (others => '0'); end if;
+            elsif v_ta < 1106 then v_ix := v_ta(10 downto 4); v_fp := s_tog;
+            elsif v_tb < 1106 then v_ix := v_tb(10 downto 4); v_fp := s_tog;
+            else v_fp := '0'; v_ix := (others => '0'); end if;
+            q25_p <= v_fp;
             r_pal_a <= s_bank & v_ix;
             r_bg_a  <= q24_gm;
-            -- 26: ROMs; 27: colour (palette or ground); black outside the generated avid
+            -- K5 shared steps: the key of what this pixel draws (plumage.py kpx_rom): feather / tooth t (v_ix / 4),
+            -- the root gradient, or the ground's warm / cool and x
+            if v_fp = '1' then v_key := '0' & v_ix(6 downto 2);
+            elsif q24_gm(7 downto 6) = "10" then
+                if q24_gm(5 downto 4) /= "00" then v_key := "010111"; else v_key := "011" & q24_gm(3 downto 1); end if;
+            else v_key := '1' & q24_gm(6 downto 2); end if;
+            r_kx_a <= s_pali(2 downto 0) & v_key;
+            -- 26: ROMs; 27: colour (a shared K5 step, the palette or the ground); black outside the generated avid
             q26_p <= q25_p;
             if s_gav_sr(24) = '0' then
                 s_y27 <= to_unsigned(64, 10); s_u27 <= to_unsigned(512, 10); s_v27 <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                s_y27 <= unsigned(r_kx_q(15 downto 10)) & "0000";
+                s_u27 <= unsigned(r_kx_q(9 downto 5)) & "00000";
+                s_v27 <= unsigned(r_kx_q(4 downto 0)) & "00000";
             elsif q26_p = '1' then
                 s_y27 <= unsigned(r_pal_q(31 downto 22)); s_u27 <= unsigned(r_pal_q(21 downto 12)); s_v27 <= unsigned(r_pal_q(11 downto 2));
             else

@@ -1,5 +1,67 @@
 # Cusp — Heirloom #17, rebuilt from the photo
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** No per-program review: the BRIEF's bulk-run rules
+decided each call.
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Photo / Swap (default Photo) | **K5 Palette**, 10 steps: Photo / Swap (the old S10 Swap: red and blue exchanged) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Stripes (knob, glided, x0.4 .. x1 (512) .. x2.5) | **S10 Stripes Fine / Broad** (default Fine): Fine = the knob's default 512 (x1, the photo: the default picture is unchanged); Broad = the knob at 0 (x0.4: one or two broad green bands round the cores, and a navy band along the orange rows' edges). Instant, latched per field like the other switches |
+| K6 Bend (default 1023): the source bend **and**, above 30 %, the stripe curl | **K6 Camera** (same bend law, same default 1023). The stripe curl is **fixed at what the old default gave on the hardware** (kb 254) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Cusps, K2 Split, K3 Fish, K4 Speed (already Speed; Ron left no notes making it a hand-played control), S7 Flip
+(a direction flip, not a mirror: no Mirror switch added), S8 Rows, S9 Core and P12 Point are unchanged. The Controls
+table further down predates this pass.
+- **Displaced control.** No `pairs.txt` line, so K5 Stripes became a two-way switch on the draft's slot (S10, freed
+  by the palette). Nothing else sweeps the stripe density, so it is not folded or frozen. Second setting Broad (the
+  knob at 0) rather than the dense end (2.5x): dense stripes fold every ~2.6 field lines at 480i (aliased, a
+  different picture at SD), while Broad looks the same at every resolution. f_m5 is now 256 / 102 set at the field
+  start; the knob curve (slot 3) and the K5 glide channel are gone (the glide runs five channels).
+- **K6 (my call; look at it on hardware).** K6 Bend had two jobs: the bend factor `f_m6` on the source (camera luma
+  in Video, the two Osc triangles in Osc: one law, two sources, kept whole as in spearhead / cateye / plume) and,
+  above 30 %, the stripe curl `kb` (not camera-driven). Freezing the curl leaves K6 live in Osc (it still bends the
+  Osc picture), so the rule-4 exception doesn't apply: K6 is the bend alone and the curl is the constant 254, what
+  the old default ran at on the hardware (the glide settles at 1019 from the load value 1023: (1019 - 300) x 362 /
+  1024 = 254; no `N - signed` term involved). `p13_sb` = u x 254 = (u << 8) - (u << 1), bit-exact; slot 11 is gone.
+  Below 30 % the stripes now still curl (before, K6 under 30 % had none, and K6 0 was the uncurled photo fit). If Ron
+  wants the curl back on a control, no slot is free.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block): stages 24..27 between the clamp (p23) and
+  the output box; address = slot & warm (U = Cr >= 512) & tone band 1.25 (Y - 64) / 32, `C_KPAL` 512 x 16 in 2 EBR,
+  emitted by `cusp.py` from the pasted master snippet (`kpal_vhdl(post13 = True)`: the output's 13/16 luma comes
+  after; identical to yolk's table). Black off the generated avid (`s_gav_sr(25)`); p24 (now stage 28) takes `kp_*`
+  directly (its old chroma gate is the palette stage's). Photo and Swap pass through; Swap still exchanges red and
+  blue at stage 19, as S10 did.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. Swap and the shared-step flag follow the NEW
+  step in the field it latches (no one-field flash).
+- **Osc drift counter: not applicable** (no `s_ot`; the Osc phases `f_ot` / `f_ot2` are 16-bit triangle phases that
+  wrap seamlessly).
+- **dupin**: 12 duplicate-input LUTs, all in the six soft keys' step `f_st` = (d >>> a) + (d >>> b) (the sign net on
+  both adder inputs). Rewritten bit-exactly: the fast/slow choice moves onto the operand's low 13 bits, and the two
+  sign extensions become one wired operand (every bit from 13 - b' up = the sign, bit 13 - a' = 0). Checked
+  exhaustively in GHDL against the old function (all 16,384 d, both rates, all three (a, b): 0 mismatches). dupin
+  now 0.
+- **Presets** (K5 set explicitly on all seven). Amber Swarm: S10 Swap -> **K5 154** (Swap); the rest K5 0.
+  Chevrons: Stripes 700 -> **S10 Fine** (nearer 512 than 0: x1.55 -> x1). With Camera 100 % and Osc now the
+  defaults, Chevrons equals the default load and so would the plain Photo preset: **Photo sets S11 = Video** (the
+  rule-3 identical-preset case). Chevrons keeps its S11 Osc, Sunset Cores its K6 650 (bend as before; its curl was
+  half, kb 123, now the fixed 254). The other four now load on Osc. Chevrons and Sunset Cores are in
+  `presets_to_redial.txt`.
+- **Latency** 32 -> 36 (`processing_delay_clks` 36, `C_LAT` 36): the sync ring reads `C_LAT - 2` back, the avid
+  shift register is 4 longer, the box history takes `s_gav_sr(26)`, the blanking gate `s_gav_sr(C_LAT - 3)`.
+- **Cost** (standalone synthesis vs v0.6.3): LUT 4,615 -> 4,488, CARRY 1,804 -> 1,718, DFF 2,699 -> 2,830, RAM
+  11 -> 13. `emulate_transparency` 0 -> 0. (The `f_st` rewrite alone saved ~35 LUT and ~108 CARRY; the curl and
+  Stripes multiplies ~90 LUT.)
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh cusp`), all on seed 1, no fallback:
+  HD Analog 83.20 / HD HDMI 84.13 / HD Dual 84.88 / HD Standalone 81.73 MHz; SD Analog 83.54 / SD HDMI 84.58 /
+  SD Dual 82.20 / SD Standalone 78.45 MHz. 7,088-7,328 / 7,680 LC (92.3-95.4 %, was 7,418-7,441); 13 EBR on HD
+  Analog (17 on SD Dual). iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  Output `out/rev_b/ron/heirloom/cusp.vmprog`; the previous v0.6.3 is in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/cusp_v0.6.3.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed; the routed bitstream is byte-identical to the shipped
+  one): router1 HD HDMI seed 1: Fmax 84.13 MHz | HDMI hs-clk -1.28, data -3.01..-1.58 | analog hs-clk +1.70, data
+  +0.04..+1.62. (The v0.6.0 notes below about hand-installed router2 HD seeds are history.)
+
 **v0.6.0 (2026-11-01, phase 2): the black-core and orange rows became separate modules (own cusp
 rate, height, drift, pointing); K4 also scrolls the stripes and swings the rainbow; K6 Bend reaches
 ~1 cycle and curls the stripes; S9 Rainbow cores. Built, NOT flashed.** See

@@ -7,7 +7,7 @@
 processing_delay_clks = 16
 program_id = "com.czartroniks.ribboncandy"
 program_name = "Ribboncandy"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -29,9 +29,13 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Patch"
-value_labels = ["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"]
-initial_value_label = "RGB"
+name_label = "Cells"
+control_mode = "linear"
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+display_float_digits = 0
+suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
@@ -55,13 +59,9 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Cells"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "RBG", "GRB", "GBR", "BRG", "BGR"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -75,9 +75,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Faces"
-value_labels = ["Twist", "Cells"]
-initial_value_label = "Twist"
+name_label = "Mirror"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -93,15 +93,15 @@ initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Mirror"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Faces"
+value_labels = ["Twist", "Cells"]
+initial_value_label = "Twist"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,7 +118,7 @@ name = "Photo"
 
 [[preset]]
 name = "Wrapper"
-toggle_switch_10 = 1
+toggle_switch_7 = 1
 linear_potentiometer_12 = 720
 
 [[preset]]
@@ -129,7 +129,7 @@ toggle_switch_11 = 1
 [[preset]]
 name = "Scatter"
 rotary_potentiometer_1 = 900
-rotary_potentiometer_5 = 820
+rotary_potentiometer_2 = 820
 
 [[preset]]
 name = "Zigzag"
@@ -138,17 +138,17 @@ linear_potentiometer_12 = 800
 
 [[preset]]
 name = "Mosaic Faces"
-toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Straight"
-linear_potentiometer_12 = 0
 rotary_potentiometer_1 = 200
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Whiplash"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_4 = 1000
+toggle_switch_7 = 1
 toggle_switch_9 = 1
-toggle_switch_10 = 1
+linear_potentiometer_12 = 1023

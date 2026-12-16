@@ -1,7 +1,8 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Archway v0.6.0 -- Heirloom #36, rebuilt from the photo WIN_20230523_01_26_43 (phase 2: v0.6).
+-- Archway v0.7.0 -- Heirloom #36, rebuilt from the photo WIN_20230523_01_26_43 (phase 2: v0.6;
+-- v0.7.0: uniform Heirloom controls).
 --
 -- The photo: a pointed arch (one parabola family, centre x 1013) drawn three ways at once.  Its flanks
 -- are a staircase mosaic of 52 px cells, one colour per cell from a stepped colouriser (yellow, olive,
@@ -22,20 +23,20 @@
 --
 --   K1  Steps     mosaic cell size (5.5 .. 194 px; 52 = the photo)
 --   K2  Lines     the cyan line fan's density
---   K3  Etch      how far the picture (or the Osc) bends every contour and the mosaic (cube law, to ~750 px)
+--   K3  Chevron   0 = gone (below the screen at any Arch), up through the photo (381) to a pink band on
+--                 the outermost arc with nested lines filling the arch (1023)
 --   K4  Speed     bipolar, still at the centre: left = the lines stream into the arch fast (square law) while
 --                 the S&H grid creeps (linear); right = the grid races (cube law) while the lines drift out
 --                 slowly (linear); both sides meet the v0.5 motion at 640
---   K5  Chevron   0 = gone (below the screen at any Arch), up through the photo (381) to a pink band on
---                 the outermost arc with nested lines filling the arch (1023)
---   K6  Palette   a continuous morph through Archway (the photo) / Lagoon / Orchard / Jade / Ultra / Citrus /
+--   K5  Palette   a continuous morph through Archway (the photo) / Lagoon / Orchard / Jade / Ultra / Citrus /
 --                 Ember / Frost in 1/32 steps (each pixel shows A, B or their midpoint in an 8-pixel pattern,
 --                 alternated on line pairs; the output box's 8-sums turn that into an exact flat mix)
+--   K6  Camera    how far the picture (or the Osc) bends every contour and the mosaic (cube law, to ~1000 px)
 --   S7  Split     On (the photo: the two halves differ) / Off (both halves like the left)
 --   S8  Arcs      the black arcs On / Off
 --   S9  Flip      Off / On: the arch upside down (the generated field only; the camera's etch stays upright)
 --   S10 Mosaic    Stepped (the photo) / Smooth (S&H bypassed: smooth arch bands)
---   S11 Source    Video / Osc
+--   S11 Source    Video / Osc (default Osc)
 --   P12 ARCH      curvature: straight pillars (0) .. the photo (575) .. a squat flared dome (1023)
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide, the S&H grid origin), a per-line
@@ -49,6 +50,8 @@
 
 -- K6 camera pass 2026-11-15: K6 = Etch (camera strength, was K3), K3 = Palette (was K6); default K6 50 %.
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.7.0 2026-12-15 uniform Heirloom controls: K5 Palette (was K3, own morph kept), K3 Chevron (was K5),
+-- K6 renamed Camera, S11 default Osc (TOML), Osc drift counter s_ot widened to 11 bits (no lurch every 256 fields).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -95,6 +98,12 @@ architecture archway of program_top is
         if u(15) = '1' then d := u - 32768; else d := 32768 - u; end if;
         return to_signed(16384, 17) - signed(resize(d, 17));
     end function;
+    -- the same triangle offset by +16384 (0 .. 32768, unsigned): the tear's x3 then needs no sign extension
+    -- (a signed x + 2x put the sign net on both inputs of one LUT: the router1 self-add hang, v0.7.0)
+    function f_tri14u(u : unsigned(15 downto 0)) return unsigned is
+    begin
+        if u(15) = '1' then return (not u) + 1; else return u; end if;
+    end function;
 
     -- line buffer: (luma >> 2) - 16, clipped at 0
     type t_lb is array (0 to 2047) of std_logic_vector(7 downto 0);
@@ -120,7 +129,7 @@ architecture archway of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 2048 x 128 / x 96 = whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -219,7 +228,7 @@ architecture archway of program_top is
     signal e_sq, e_sqb : signed(17 downto 0) := (others => '0');
     signal e_s16  : signed(17 downto 0) := (others => '0');
     signal e_ja : unsigned(15 downto 0) := (others => '0');
-    signal e_ta : signed(16 downto 0) := (others => '0');
+    signal e_tu : unsigned(15 downto 0) := to_unsigned(16384, 16);   -- tear triangle + 16384
     signal m_a    : unsigned(35 downto 0) := (others => '0');
     signal m_b    : unsigned(17 downto 0) := (others => '0');
     signal m_acc  : unsigned(35 downto 0) := (others => '0');
@@ -426,8 +435,8 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(5));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(2));
+                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(2));   -- K3 Chevron
+                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(4));   -- K5 Palette
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -749,7 +758,7 @@ begin
         variable v_q  : unsigned(18 downto 0);
         variable v_s  : signed(17 downto 0);
         variable v_v  : signed(17 downto 0);
-        variable v_j  : signed(23 downto 0);
+        variable v_t  : unsigned(17 downto 0);
         variable v_hold : std_logic;
     begin
         if rising_edge(clk) then
@@ -796,14 +805,15 @@ begin
                     v_v := e_s16 - e_sqb;
                     if v_v < 0 then n_vbh <= (others => '0'); else n_vbh <= unsigned(v_v(13 downto 4)); end if;
                     n_sh <= resize(shift_right(e_s16, 4), 14);
-                    e_ta <= f_tri14(e_ja);
+                    e_tu <= f_tri14u(e_ja);
                 when 44 =>
                     m_a <= resize(n_vh, 36); m_b <= resize(c_rk, 18); m_acc <= (others => '0');
                     n_shd <= n_sh + resize(c_d, 14);
 
-                    -- tear: (ta * 24) >> 17 (+-3 h), minus the line phase offset 73
-                    v_j := shift_left(resize(e_ta, 24), 4) + shift_left(resize(e_ta, 24), 3);
-                    n_jm <= resize(shift_right(v_j, 17), 14) - 73;
+                    -- tear: (ta * 24) >> 17 (+-3 h), minus the line phase offset 73; with tu = ta + 16384:
+                    -- floor(3 tu / 16384) - 3 - 73 (bit-exact over all e_ja, rollout/archway_work/dupcheck.py)
+                    v_t := resize(e_tu, 18) + shift_left(resize(e_tu, 18), 1);
+                    n_jm <= signed(resize(v_t(17 downto 14), 14)) - 76;
                 when 45 =>
                     if n_shd >= 190 then n_glam <= '1'; else n_glam <= '0'; end if;
                     if n_shd >= 634 and n_shd < 842 then n_gpale <= '1'; else n_gpale <= '0'; end if;

@@ -1,5 +1,47 @@
 # Ovals — chains of rainbow-roped vesica ovals on a striped pink ground
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (no per-program review; calls made by the
+rollout brief's rules).
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Candy / Ice (Ice = U and V exchanged at the stage-19 compose) | **K5 Palette**, 10 steps: Photo / Ice / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (default Photo) |
+| K5 Ropes: rope / ring index gain 2^((512 − k) / 512), x2 .. x0.5, glided | **S10 Ropes Fine / Fat**: Fine = the old default 512 (gain 254 / 256, the photo's widths), Fat = the old K5 at 1023 (gain 128 / 256: ropes, rings, diamond contours and the star bands twice as wide); instant, default Fine |
+| K6 Etch (camera / Osc luma added to the palette index) | **K6 Camera** (name only; the default was already 1023) |
+| S11 Source default Video | **default Osc** (TOML) |
+
+- **K5 Palette** is yolk's: `s_k5p` = knob x 10 (shift-add, registered every clock), step = bits 13..10, taken an
+  eighth of a step inside the zone, ends excepted; the Ice flag (`s_pal`, the old S10 swap at stage 19) and the
+  shared-on flag are set from the NEW step in the same field it latches. The default is index 0 (Photo), so no
+  start-up override is needed. Steps 2..9 recolour the finished picture from `C_KPAL` (512 x 16, 2 EBR;
+  `kpal_snippet` pasted unchanged into `ovals.py`, post13 = True: the output still scales luma 13/16 after it) in a
+  4-clock stage (20..23, `p_kpal`) between the stage-19 compose and the output conditioning, black off the generated
+  avid; the chroma box, its block-RAM ring and the resync history now read the palette stage. Ovals' own palette is
+  a 2-D {bank, Q} ROM read for both rope sides and then blended with the star blue and glow white, so there is no
+  single scalar index to key on: it uses the shared table.
+- **Displaced control (K5 Ropes):** no pair in `pairs.txt`, so a two-way switch on the freed S10. First setting = the
+  TOML default 512 (bit-identical gain 254). Second = the knob's fat end (gain 128), not the thin end: at SD the beam
+  steps 4 h-units a pixel, so gain x2 puts ~4 palette entries in each pixel and aliases the thin dark lines and rings
+  at 480i, while Fat halves the density everywhere and stays a clearly different, fully live look. The rope gain is
+  now a per-field constant (no table lookup); the old K5 glide slot is kept, unused (the other glides keep their timing).
+- **Rule 4:** `s_ot` widened 8 -> 11 bits (its only other use is the per-field increment): 2048 x 128 and 2048 x 96
+  are whole periods of the Osc lattice (s_ox / s_oy wrap at 65536), so the Osc etch no longer jumps half a lattice
+  period every 256 fields; drift speed unchanged. **Rule 6:** dupin on the HD HDMI netlist: 0 duplicate-input cells.
+- **Presets:** Ice Cusps S10 Ice -> K5 154 (Ice). Dense Lattice K5 Ropes 300 (gain x1.33, thinner) -> S10 Fine (nearer
+  than Fat): its ropes and rings are back at the photo width (in presets_to_redial). Photo, Braid, Rock, Cusp Chain,
+  Glow Beads and Tall Rock set none of the moved controls. None sets S11, so all follow the new Osc default; none is
+  named for the camera and no two become identical.
+- **Latency 28 -> 32** in every mode (palette gate s_gav_sr(24), box resync s_gav_sr(25..32), output gate (30), avid and
+  sync taps (31)); `processing_delay_clks = 32`.
+- **Cost** (standalone synthesis, v0.6.3 -> v0.7.0): LUT 4,615 -> 4,562 (−53: the K5 glide and table lookup gone),
+  CARRY 1,513 -> 1,543, DFF 2,729 -> 2,886 (+157), RAM 17 -> 19. `emulate_transparency` 0 -> 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1): HD Analog 89.65 / HD HDMI 90.84 / HD Dual 90.59 /
+  HD Standalone 88.75 MHz, SD Analog 87.88 / SD HDMI 83.27 / SD Dual 84.05 / SD Standalone 87.56; 7,203-7,444 LC
+  (93.8-96.9 %), 19 EBR on HD Analog (23 on SD Dual). iceunpack OK x8; config binary matches a fresh converter run.
+  vmprog `out/rev_b/ron/heirloom/ovals.vmprog`; v0.6.3 archived in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/ovals_v0.6.3.vmprog`.
+- **HD HDMI reading** (router1 s1, the builder's seed; record only): Fmax 90.84 MHz | HDMI hs-clk −0.61, data
+  −2.59..−0.83 | analog hs-clk +0.81, data −0.62..+0.58 (same bitstream as shipped).
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/ovals.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.4 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

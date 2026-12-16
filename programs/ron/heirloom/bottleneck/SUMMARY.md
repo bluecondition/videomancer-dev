@@ -1,5 +1,61 @@
 # Bottleneck — two glass bottles on glowing stripes
 
+**v0.6.0 (2026-12-15): uniform Heirloom controls, not flashed.** No per-program review: the BRIEF's bulk-run rules
+decided each call.
+| Was (v0.5.4) | Now (v0.6.0) |
+|---|---|
+| S10 Colours Photo / Negative (default Photo) | **K5 Palette**, 10 steps: Photo / Negative (the old S10 Negative: chroma inverted, lilac necks, green bodies) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Stripes (knob, glided, rolls the stripe field +-256 lines, 512 = the photo) | **S10 Stripes Photo / Rolled** (default Photo): Photo = the old knob at 512 (no roll: the default picture is unchanged); Rolled = the old knob at 0 (the stripe field rolled down 256 lines, wrapping: the bright pink / violet / lime-line rows from the bottom quarter come round to the top behind the lime necks, and the dark blue / green upper rows slide down behind the pink bodies). The switch sets the target of the knob's own glide channel (slot 4, `s_g6`), so a flip scrolls the stripes into place over about half a second; the Speed wobble still rides on both |
+| K6 Melt (camera / Osc luma bend, default 1023) | **K6 Camera** (label only: same law, same default) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Width, K2 Spread, K3 Level, K4 Speed (already Speed; no Ron notes make it a hand-played control), S7 Bottles
+(Two / One: not a mirror, so no Mirror switch), S8 Hold, S9 Rims and P12 Shatter are unchanged. No Invert was
+added (the program had none). The Controls table further down predates this pass.
+- **Displaced control.** No `pairs.txt` line, so K5 Stripes became a two-way switch on the draft's slot (S10, freed
+  by the palette). Nothing else rolls the stripes, so it is not folded or frozen. Rolled = the knob's 0 end rather
+  than its 1023 end (+255 lines): +255 puts the pink lower rows behind the pink bodies (pink on pink: less
+  contrast), while -256 puts them behind the lime necks, the clearest change. Virtual lines, so the
+  same at SD / 720p / 1080p.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block): stages 18..21 between the avid gate
+  (`s_y17`) and the output box; address = slot & warm (U = Cr >= 512) & tone band 1.25 (Y - 64) / 32, `C_KPAL`
+  512 x 16 in 2 EBR, emitted by `bottleneck.py` from the pasted master snippet (`kpal_vhdl(post13 = True)`: the
+  13/16 luma comes after). Black off the generated avid (`s_gav_sr(18)`); the box history `s_bxh`, the chroma
+  rings and the luma [1 2 1] now take `kp_*`. Photo and Negative pass through; Negative still inverts chroma at
+  stage 15 as S10 did (`s_neg`, now from the step).
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. Negative and the shared-step flag follow the
+  NEW step in the field it latches (no one-field flash).
+- **Osc drift counter** (rule 4, same bug in a different shape): `s_ot` was 8 bits; the x start t << 8 already
+  wrapped seamlessly, but the y start 1.5 t (t << 8 + t << 7, 16 bits) jumped half a period (the Osc's vertical
+  triangle flipped) every 256 fields. Now 11 bits (2048 x 384 = 12 whole periods); drift speed unchanged, no other
+  use of `s_ot`.
+- **dupin**: 4 duplicate-input LUTs (sign-extended self-adds), all rewritten bit-exactly and checked exhaustively
+  over every reachable operand (`.heirloom_work/uniformity/rollout/bottleneck_work/selfadd_check.py`, 0
+  mismatches): the sway `c_sw` (13-bit (x << 5) + (x << 3): bit 12 = the carry out of the low 12 bits), the wobble
+  `c_wob` (12 x = 16 x - 4 x), the PWM noise `e_p2` (70 nz = 62 nz + 8 nz instead of 68 nz + 2 nz) and pixel stage
+  5's `p5_rr` (rr + rr / 2 mod 2^13 from the low 12 bits). dupin now 0.
+- **Pre-existing, kept bit-exact (look at it on hardware):** the sway's 13-bit sum 40 x overflows for |x| >= 103 of
+  the LFO's +-128, so for the outer fifth of each swing `c_sw` wraps to the other sign (x = 110 gives -30 instead of
+  +34): with Speed off centre the bottles' sway should snap to the opposite side at each end of the swing. A
+  14-bit sum would fix it; not done (no improvements in this pass).
+- **Presets.** Bare Lilac: S10 Negative -> **K5 154** (Negative); no preset set K5 Stripes, so every preset keeps
+  the Photo stripes (S10 left unset). None set S11, none is named for the camera and none becomes identical to
+  another, so all five now load on Osc (the default). Nothing for `presets_to_redial.txt`.
+- **Latency** 20 -> 24 (`processing_delay_clks` 24, `C_LAT` 24): the sync ring reads `C_LAT - 2` back, the avid
+  shift register is 4 longer, the blanking gate reads `s_gav_sr(C_LAT - 2)`, `data_out.avid` `s_gav_sr(C_LAT - 1)`.
+- **Cost** (standalone synthesis vs v0.5.4): LUT 4,332 -> 4,371, CARRY 1,882 -> 1,896, DFF 2,724 -> 2,861, RAM
+  17 -> 19. `emulate_transparency` 0 -> 0. (The dupin rewrites alone: +18 LUT, +8 CARRY.)
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh bottleneck`), all on seed 1, no fallback:
+  HD Analog 88.32 / HD HDMI 83.11 / HD Dual 88.75 / HD Standalone 84.93 MHz; SD Analog 91.19 / SD HDMI 79.42 /
+  SD Dual 85.01 / SD Standalone 84.93 MHz. 7,289-7,518 / 7,680 LC (94.9-97.9 %); 19 EBR on HD Analog (23 on SD
+  Dual). iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+- **HD HDMI reading** (record only, builder seed): router1 s1 83.11 MHz | HDMI hs-clk -0.38, data -2.45..-0.96 |
+  analog hs-clk +1.81, data -0.83..+1.36 (same bitstream as shipped). The v0.5.4 vmprog carried a hand-installed
+  HD HDMI seed (s88, from a skew screen); this one ships the builder's seed 1, per the 12-05 rule.
+- Output `out/rev_b/ron/heirloom/bottleneck.vmprog`; the previous v0.5.4 is in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/bottleneck_v0.5.4.vmprog`.
+
 **v0.5.0 (2026-10-27): rebuilt from the photo, built, NOT flashed.** Rebuilt from the capture
 `photos/WIN_20230429_22_57_43_Pro.jpg`: two lathe-shaped bottles with lime necks, pink bodies and
 glass rims stand on horizontal stripes that glow brighter around them. Sliding frame-buffer glitch

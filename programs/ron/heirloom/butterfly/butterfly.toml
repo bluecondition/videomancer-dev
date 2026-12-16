@@ -3,12 +3,14 @@
 # nested blue diamonds, blue arcs and a bow-tie glow.  See butterfly.vhd, butterfly.py and SUMMARY.md.
 # v0.3.0 (2026-11-21): K4 Flap is a performance control (wing position, 512 = the still), no LFO.
 # v0.4.0 (2026-11-21): Flap range doubled each way (lenses x0.5 .. x2, hearts +-1.6 units).
+# v0.5.0 (2026-12-15): uniform Heirloom controls: K1 sets columns and rows, K2 Rings (was K5), K5 Palette (10 steps,
+# was S9), K6 Camera, S9 Shape Even / Tall, S11 default Osc.
 
 [program]
 processing_delay_clks = 24
 program_id = "com.czartroniks.butterfly"
 program_name = "Butterfly"
-program_version = "0.4.0"
+program_version = "0.5.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -30,13 +32,13 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Rows"
+name_label = "Rings"
 control_mode = "linear"
-display_min_value = 0
+display_min_value = -100
 display_max_value = 100
 initial_value = 512
 display_float_digits = 0
-suffix_label = "%"
+suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
@@ -60,17 +62,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Rings"
-control_mode = "linear"
-display_min_value = -100
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "Amber", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -92,9 +90,9 @@ initial_value_label = "Darker"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Magenta", "Ember"]
-initial_value_label = "Magenta"
+name_label = "Shape"
+value_labels = ["Even", "Tall"]
+initial_value_label = "Even"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -106,7 +104,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,6 +118,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Wings Folded"
@@ -131,20 +130,21 @@ linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Echo Ember"
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
-toggle_switch_9 = 1
 
 [[preset]]
 name = "Interfere"
+rotary_potentiometer_2 = 700
 toggle_switch_8 = 1
-rotary_potentiometer_5 = 700
 
 [[preset]]
 name = "Twin Swarm"
 rotary_potentiometer_1 = 664
+toggle_switch_9 = 1
 toggle_switch_10 = 1
 
 [[preset]]
 name = "Small Hearts"
+rotary_potentiometer_2 = 800
 rotary_potentiometer_3 = 150
-rotary_potentiometer_5 = 800

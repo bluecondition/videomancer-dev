@@ -1,5 +1,45 @@
 # Vase — a glossy lathe vase striped by a rolling colour cycle
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (no per-program review; calls made by the
+rollout brief's rules).
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Photo / Rotate (RGB channel rotation: green bars on violet) | **K5 Palette**, 10 steps: Photo / Rotate / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (default Photo) |
+| K5 Key: red-key centre (K5 − 614) × 1.125 + 67 virtual px (−624 .. +527), glided | **S8 Key Photo / Gaps**: the same law at 614 (+67 px, the photo's no-red channel) / at 110 (−500 px: the key sits past the vase, so the bar rows go base colour and red falls in the gaps on the whole vase, the "Key Slide" look); instant, default Photo |
+| S8 Twin (a mirrored second vase: the beam folds at the screen centre) | **S7 Twin** (the mirror-type switch) |
+| S7 Swap (the key swaps bars and gaps) | **S10 Swap** |
+| K4 Spin (bipolar spin rate) | **K4 Speed** (name only; no Ron note makes it hand-played. K3 Roll, the colour-cycle roll rate, stays on K3) |
+| S11 Source default Video | **default Osc** (TOML) |
+
+- **K5 Palette** is yolk's: `s_k5p` = knob x 10 (shift-add, registered every clock), step = bits 13..10, taken an
+  eighth of a step inside the zone, ends excepted; the Rotate flag (`f_pal`, the old S10 rotation at stage 22) and the
+  shared-on flag are set from the NEW step in the same field it latches. Steps 2..9 recolour the finished picture
+  from `C_KPAL` (512 x 16, 2 EBR; `kpal_snippet` pasted unchanged into `vase.py`, post13 = True) in a 4-clock stage
+  (25..28) between the stage-24 YUV and the output conditioning, black off the generated avid; the chroma box and
+  its resync history now read the palette stage. Vase's colouriser is RGB arithmetic with no indexed palette to key
+  on, so it uses the shared table.
+- **Displaced control (K5 Key):** no pair in `pairs.txt`, so a two-way switch on the freed S8: first setting = the
+  TOML default 614, second = 110, the value the "Key Slide" preset already showcased (the clearest contrasting look;
+  the law's other end, +527 px, gives nearly the same inverted key). The per-field key is now a constant pair
+  (268 / −2000 in Q.2 x 4, bit-identical to the old law at 614 / 110); the old K5 glide slot is kept, unused (the
+  other glides keep their timing).
+- No `s_ot` Osc drift counter in vase (rule 4 n/a). dupin on the HD HDMI netlist: 0 duplicate-input cells.
+- **Presets:** Swap Glaze S7 Swap -> S10, S10 Rotate -> K5 154 (Rotate). Twin Vases and Snake Pair S8 Twin -> S7.
+  Key Slide K5 110 -> S8 Gaps (exactly its old key, same look). Photo, Dancer, Column and Barber Pole set none of
+  the moved controls. All follow the new Osc default (none sets S11; no two become identical). Nothing to redial.
+- **Latency 32 -> 36** in every mode (sync ring read 33 back, palette gate s_gav_sr(26), output gate (33), avid
+  tap (35)); `processing_delay_clks = 36`.
+- **Cost** (standalone synthesis, v0.6.3 -> v0.7.0): LUT 4,306 -> 4,334 (+28), CARRY 1,719 -> 1,715, DFF 2,621 ->
+  2,723 (+102), RAM 24 -> 26. `emulate_transparency` 0 -> 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1): HD Analog 88.23 / HD HDMI 82.79 / HD Dual 86.27 /
+  HD Standalone 86.91 MHz, SD Analog 78.28 / SD HDMI 86.16 / SD Dual 84.53 / SD Standalone 83.40; 7,208-7,434 LC
+  (93.9-96.8 %), 26 EBR on HD Analog (30 on SD Dual). iceunpack OK x8; config binary matches a fresh converter run.
+  vmprog `out/rev_b/ron/heirloom/vase.vmprog`; v0.6.3 archived in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/vase_v0.6.3.vmprog`.
+- **HD HDMI reading** (router1 s1, the builder's seed; record only): Fmax 82.79 MHz | HDMI hs-clk −0.30, data
+  −2.41..−0.88 | analog hs-clk −1.01, data −1.55..+0.92 (same bitstream as shipped).
+- The v0.6.3 hand-installed seeds (HD HDMI router2 s25, HD Analog router1 s16) are gone: this is a plain stock build.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/vase.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.1 (2026-11-15): K6 camera pass on the diag, built** (K6 Camera, Gloss dropped; see

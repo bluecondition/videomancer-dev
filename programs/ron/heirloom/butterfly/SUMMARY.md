@@ -1,5 +1,66 @@
 # Butterfly — a magenta kaleidoscope of pinched lenses, hearts and nested blue diamonds
 
+**v0.5.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run, no per-program review: the bulk-run
+rules decided each call.
+| Was (v0.4.0) | Now (v0.5.0) |
+|---|---|
+| K1 Columns (H rate), K2 Rows (V rate), both x0.25 .. x8, default 512 | **K1 Columns sets both** (the `pairs.txt` REAL pair, yolk pattern): the rows' exponent reads K1's glide with the same law, so the cell keeps the still's shape at every K1; 512 is still the still. Label kept, as yolk / tatter kept theirs. K2's glide channel is gone (the rows use `s_g1`) |
+| K5 Rings (default 512) | **K2 Rings** (same law, same glide, same default) |
+| S9 Palette Magenta / Ember | **K5 Palette**, 10 steps: Photo (= Magenta) / **Amber** (= the old Ember, renamed so it doesn't clash with the shared Ember at step 7) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| (S9 freed) | **S9 Shape Even / Tall** (default Even): Tall = the rows' rate one octave down (the kyl constant 31987 -> 15994), so the butterflies are twice as tall; the ratio the shared knob gave up stays one flip away |
+| K4 Flap | **kept, not renamed Speed**: Ron made it a hand-played wing position in v0.3.0 ("make it a performance control rather than animation"; no LFO since then) |
+| K6 Bend | **K6 Camera** (label only; same law, default 1023) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields; same drift speed (`s_ot` has no other use) |
+
+K3 Hearts, S7 Echo, S8 Mix, S10 Twin (not a plain mirror: the heart field at twice the H rate, so S7 / S10 stay put) and
+P12 Wings are unchanged. The Controls table further down predates this pass.
+- **K6 (flag: look at it on hardware).** K6 sets the per-field bend gain on the line-buffer value: the smoothed camera
+  luma in Video, the drifting Osc lattice in Osc (16x the camera gain, saturating at 255 from K6 ~362). One law, two
+  sources, and the only control that bends the picture in Osc, the new default; camera-only would leave it dead in
+  Osc, so per the rule-4 exception it keeps the whole job and is only renamed. In Osc it acts on its bottom ~35 % only
+  (as before); at the new defaults (Osc, Camera 100 %) the program opens on the strongest Osc ripple.
+- **Shared palette steps (2..9), keyed on the index, not on luma.** Butterfly's own palettes span only luma bands
+  2..17 of the yolk law (the still's lens interiors would sit between A and the accent, the darks never reach the
+  ground), and the design is at 95 % LC, so a 4-clock recolour block (~+150 FF, +4 latency) was the wrong fit. The
+  palette index |g| (0..63; the ROM's 64..127 saturate, read as 63) that addresses the Photo / Amber ROM also
+  addresses `C_BF_KPAL` (512 x 16, 2 EBR: step slot & |g|), read at the same stages (16 address, 17 EBR, 18 fabric
+  copy) and selected in the compose (19). The table comes from the K5 snippet pasted unchanged into `butterfly.py`
+  (`KPAL`, `kpal_hw10`: the same luma-sorted ramps, word format and `post13` law as `C_KPAL`; `C_KPAL` itself is not
+  emitted): |g| 20 (the Photo palette's darkest entry) = the darkest colour of both ramps; the blue line |g| 0 = the
+  cool ramp 3/4 of the way to its middle colour (darker than the lenses, as in the photo; at the full middle Ultra
+  and Terra paint bands and lenses one colour); saturated magenta = the top of the warm ramp; t continuous (64
+  colours per palette). Off-avid colour (the boxes' snap-back): the palette's black on Photo / Amber as before,
+  black on the shared steps.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted).
+  The step flags (`s_pal`, `s_kpon`) are set from the new step in the same field it latches. Default is label index 0
+  (Photo), so no load-time index rule.
+- **Presets.** Photo: **S11 = Video** (a photo-themed preset; it stays the camera-bent still). Echo Ember: S9 Ember ->
+  **K5 154** (Amber, step 1's centre; the preset keeps its name, as herringbone's Ember Fan did). Interfere / Small
+  Hearts: K5 Rings 700 / 800 -> **K2**. Twin Swarm (K1 664 = x1.85 across): K1 now also sets the rows, so it gets
+  **S9 Tall** (rows x0.93, nearest its old x1.0; Even would be x1.85); logged in `presets_to_redial.txt`. The rest
+  load on Osc.
+- **Latency unchanged: 24** in every mode (`processing_delay_clks = 24`).
+- **Hearts offset `c_off` rewritten (bit-exact).** dupin found one duplicate-input LUT (pre-existing in v0.4.0): the
+  sign-extended `5 d3` / `3 (p - 512)` terms. Now `(lfb + 4096) - 5 u - 3 p` on zero-extended operands (u = d3 + 512
+  by flipping bit 9, lfb + 4096 = offset binary), checked exhaustively (8.46 G cases, 0 mismatches:
+  `.heirloom_work/uniformity/rollout/butterfly_work/offcheck.py`). The first build then missed HD Standalone (68.14 MHz;
+  HD HDMI 76.58): the critical path was this cone, three adds and the clamp in one zone clock. The one restructure:
+  one add per zone clock (339: 5u and 3p; 343, 344: the subtractions; 345: the clamp; all before the line engine
+  reads it at zc 600). dupin on the final netlist: 0.
+- **Cost** (standalone synthesis against HEAD v0.4.0): LUT 4,052 -> 4,085 (+33), CARRY 1,293 -> 1,318 (+25), DFF
+  2,786 -> 2,868 (+82), RAM 20 -> 22. `emulate_transparency` 1 -> 1 (the line buffer, pre-existing; `C_BF_KPAL` is a
+  ROM).
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh butterfly`): HD Analog 92.36 / HD HDMI 94.63 /
+  HD Dual 94.11 / HD Standalone 93.68 MHz; SD Analog 91.05 / SD HDMI 89.87 / SD Dual 79.90 / SD Standalone 87.61 MHz.
+  6,978-7,210 / 7,680 LC (91-94 %); 22 EBR on HD Analog (26 on SD Dual). Seed 1 except **HD Standalone: seed 1
+  stalled (the core's Standalone self-add), passed on the stock fallback seed 2**. iceunpack OK x8; a fresh converter
+  run is identical to the packed `program_config.bin`. vmprog `out/rev_b/ron/heirloom/butterfly.vmprog` (615,374
+  bytes); v0.4.0 archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/butterfly_v0.4.0.vmprog`. The v0.4.0 HD HDMI
+  / HD Dual skew re-seeds below are superseded: this build ships the builder's seeds.
+- **HD HDMI reading** (builder's router1 s1, record only): 94.63 MHz | HDMI hs-clk +0.53, data -1.90..-0.89 | analog
+  hs-clk +1.29, data -0.60..+1.06; same as shipped.
+
 **v0.1.1 built 2026-11-10, NOT flashed.** v0.1.1 makes the camera bend the rings smoothly. The default Bend is a
 quarter of v0.1.0's, and a vertical + horizontal IIR filter smooths the camera luma. The Osc flip is unchanged.
 

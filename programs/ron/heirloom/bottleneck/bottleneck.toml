@@ -3,10 +3,10 @@
 # glitch blocks and a staircase.  See bottleneck.vhd, bottleneck.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.bottleneck"
 program_name = "Bottleneck"
-program_version = "0.5.4"
+program_version = "0.6.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -58,17 +58,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Stripes"
-control_mode = "linear"
-display_min_value = -256
-display_max_value = 256
-initial_value = 512
-display_float_digits = 0
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "Negative", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Melt"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -96,15 +92,15 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Colours"
-value_labels = ["Photo", "Negative"]
+name_label = "Stripes"
+value_labels = ["Photo", "Rolled"]
 initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -137,4 +133,4 @@ rotary_potentiometer_1 = 700
 [[preset]]
 name = "Bare Lilac"
 toggle_switch_9 = 1
-toggle_switch_10 = 1
+rotary_potentiometer_5 = 154

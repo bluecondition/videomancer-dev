@@ -1,5 +1,60 @@
 # Cocoon — a woven cocoon in a diamond glow, torn video banded across it (Heirloom #2)
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc. Ron named cocoon as one of the "odd ones": its controls sat in the wrong slots.
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| K5 Speed (bipolar, default 680) | **K4 Speed** (same law, default and preset values) |
+| S8 Palette Fire / Ice | **K5 Palette**, 10 steps: Photo (= the old Fire) / Ice / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K4 Glow (knob, default 682) | **S10 Glow Photo / Video**: Photo = the old knob at 682 (the photo: the red box glows, the arcs ripple the weave a little), Video = the old knob at 0 (the box behind the cocoon shows the source through the flank palette at full gain, the window seam and the cocoon's edge fade vanish, no arc ripple). The value goes through K4's old glide channel: Video snaps in, Photo glides back through the glow dissolve in about 0.6 s; default Photo |
+| S11 Tear Photo / Shred | **S8 Tear** (same) |
+| S10 Source Video / Osc, default Video | **S11 Source**, default **Osc** (TOML) |
+| K1-K3, K6 Camera (1023), S7 Mirror, S9 Band, P12 | unchanged |
+
+**Displaced control.** No pairs.txt line, so K4 Glow became a two-way switch on the freed S10. First setting = its
+TOML default (682), so the default picture is unchanged. Second = 0 rather than the other end (1023, red floods):
+the box fade is what Ron asked K4 for in phase 2 ("the red box shouldn't always be on"), it's the bigger look-flip
+(the whole glow replaced by the posterized source), and it keeps the "Video Box" preset's meaning, which 1023 would
+have erased. Nothing was frozen or cut.
+
+**Ice** keeps its old meaning (U and V exchanged on the generated colours only, at S14: the camera layer keeps its
+own hues); the shared steps 2..9 recolour the finished picture (the yolk v0.4.0 block).
+
+**Presets.** Ice Mirror: S8 Ice -> **K5 154** (Ice, step 1's centre). Hatch and Bent Video: S11 Shred -> **S8**.
+Osc Weave: S10 Osc -> **S11 Osc**. Slats: K5 Speed 760 -> **K4 760**. Glow, to the nearer switch setting: Video
+Box 0 -> **S10 Video** (exact); Seed 400 -> Photo (its dim partial glow is now the full glow); Slats 1023 -> Photo
+(its red flood and strong ripple are gone). Video Box and Bent Video are named for the camera ("Video" is this
+program's camera source), so they get an explicit **S11 Video** (rule 3); Photo and the others follow the new Osc
+default. Seed and Slats are in `presets_to_redial.txt`.
+
+**The shared palette steps (2..9)**: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet` pasted unchanged into
+`cocoon.py`, emitted with `post13` (the output scales luma 13/16 after it). It's read between the band-rule stage
+(S16) and the output box as S17..S20 (address, table, fabric copy, select), with black off the generated avid; the
+box's resync history now follows that stage's avid bit. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits
+13..10, an eighth-step hysteresis with both ends excepted; the default label is index 0, so no load-time index
+rule is needed), except that Ice and the shared-step flag follow the NEW step in the field it latches.
+**Latency 24 -> 28** in every mode (`C_LAT` 28 for the syncs and the generated avid, `processing_delay_clks` 28).
+
+**Rule 4** (s_ot): not applicable. Cocoon has no `s_ot`; its oscillator time `c_t` is 16 bits and feeds 16-bit
+triangle phases, which wrap on the triangle's own period (no lurch).
+**Rule 6** (dupin): HEAD had 4 LUTs with duplicate inputs (sign-extended `x + 2x` / shifted-sum shapes). All were
+rewritten unsigned, bit-exact over all 1024 inputs (`.heirloom_work/uniformity/rollout/cocoon_work/dupcheck.py`):
+- the source luma (Y - 64)/4 + (Y - 64)/32 became Y/4 + Y/32 - 18;
+- the band-rule 3/8 dim of Y became 3Y/8 + 40;
+- the dims of U and V became 3w/8 + 320.
+
+The new netlist has no duplicate-input cells.
+Cost (standalone synthesis against HEAD): LUT 4288 -> 4311 (+23), DFF 2825 -> 2999 (+174), CARRY 1593 -> 1611
+(+18), EBR 21 -> 23; `emulate_transparency` 0.
+Build (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 84.84 / HD HDMI 93.55 / HD Dual 83.31 /
+HD Standalone 85.72 MHz, SD Analog 86.27 / SD HDMI 77.15 / SD Dual 74.81 / SD Standalone 89.81 MHz; 7,256-7,578 LC
+(94.5-98.7 %, SD Dual the highest), 23 EBR on HD Analog (27 on SD Dual). iceunpack OK x8; `program_config.bin`
+identical to a fresh converter run. HD HDMI record reading (seed 1, router1): 93.55 MHz | HDMI hs-clk +0.21, data
+-2.59..-1.11 | analog hs-clk +0.75, data -0.99..+1.01 (same bitstream as shipped). vmprog
+`out/rev_b/ron/heirloom/cocoon.vmprog` (647,804 bytes); v0.6.3 archived in
+`out/rev_b/ron/_archive/heirloom_2026-12-15/cocoon_v0.6.3.vmprog`.
+
 **v0.6.0 (2026-10-31, phase 2): the arcs modulate the weave, K4 fades the red box, P12 grows the
 band from nothing, S9 Slats. Built, NOT flashed.** (v0.5.0, 2026-10-21: rebuilt from the photo.)
 Source photo: `photos/WIN_20220829_23_30_37_Pro.jpg`, a 1920×1080 capture from 2022-08-29.

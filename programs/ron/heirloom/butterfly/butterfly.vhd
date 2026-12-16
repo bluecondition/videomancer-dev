@@ -21,8 +21,8 @@
 --   |g|    = min(|F1 + cam|, |F2 + cam|)               whichever field is nearer its blue line wins
 --   colour = palette(|g|): 0 blue, 1 black, 2.45+ magenta
 --
---   K1  Columns   H oscillator rate: butterflies across (x0.25 .. x8; 2.04 in the still)
---   K2  Rows      V oscillator rate: butterfly rows (x0.25 .. x8)
+--   K1  Columns   H and V oscillator rates together (v0.5.0): butterflies across and rows down (x0.25 .. x8 both;
+--                 2.04 across in the still); S9 Shape Tall puts the rows one octave down
 -- 2026-11-20 v0.2.0 (Ron's preview notes): K1 / K2 ranges doubled both ways (-2 / +3 octaves, were -1 / +1.585)
 --   K3  Hearts    heart size: small lobes in rings (0) .. the still (512) .. hearts swallowing the diamonds (1023)
 --   K4  Flap      wing position (performance): folded (0: lenses x0.5, hearts +1.6) .. the still (512, +-8 deadband)
@@ -32,14 +32,20 @@
 --   wings ease into both ends with no corner; K4 runs through the shared glide twice (an S-shaped glide).
 -- 2026-11-21 v0.4.0 (Ron, after flashing v0.3.0): Flap range doubled each way: L0 +-178 Q8 (lenses x0.50 .. x2.00,
 --   was +-89 = x0.71 .. x1.41) and the hearts offset +-1638 (+-1.6 palette units, was +-819).
---   K5  Rings     band weight of every ring: wide soft bands (0) .. the still .. hairlines (1023)
---   K6  Bend      how far the camera (or the Osc, 16x and centred) bends the rings
+--   K2  Rings     (v0.5.0, was K5) band weight of every ring: wide soft bands (0) .. the still .. hairlines (1023)
+--   K5  Palette   (v0.5.0, was S9) 10 steps: Photo (magenta, the still) / Amber (the old Ember: amber, teal bands) /
+--                 Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (C_BF_KPAL, keyed on the index |g|)
+--   K6  Camera    (v0.5.0, was Bend) how far the camera (or the Osc, 16x and centred) bends the rings
 --   S7  Echo      Off (the still) / On: every magenta field repeats the ring sequence
 --   S8  Mix       Darker (the still: nearer blue wins) / Interfere (the difference of the two fields)
---   S9  Palette   Magenta (the still) / Ember (amber, teal bands)
+--   S9  Shape     (v0.5.0) Even (the still's ratio) / Tall (the rows one octave down: butterflies twice as tall)
 --   S10 Twin      Off / On: hearts and diamonds also on the lens columns
---   S11 Source    Video / Osc
+--   S11 Source    Video / Osc (default Osc from v0.5.0)
 --   P12 WINGS     lens width with heart size: closed slivers (0) .. the still (512) .. open wings and flooding hearts
+--
+-- 2026-12-15 v0.5.0 (uniform Heirloom controls): K1 drives both oscillator rates (the rows read K1's glide), K5 Rings
+--   moved to K2, S9 Palette became K5 Palette (10 steps; steps 2..9 from C_BF_KPAL, read beside the palette ROM at
+--   the same stages, so the latency stays 24), S9 Shape Even / Tall, K6 renamed Camera, Osc drift counter 11 bits.
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide), a per-line engine kicked at each line start
 -- (computes the NEXT line: ln v, and the F2 row interpolated across the 33 table columns into a ping-pong block RAM),
@@ -138,7 +144,7 @@ architecture butterfly of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');     -- 11 bits: 2048 x 128 / x 96 = whole periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -157,10 +163,9 @@ architecture butterfly of program_top is
     signal s_w    : unsigned(11 downto 0) := to_unsigned(1920, 12);
 
     -- knobs: glided (Q3), switches
-    signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
+    signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);   -- K1: columns and rows (v0.5.0)
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
+    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);   -- Rings (K2 from v0.5.0)
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(224 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
@@ -168,7 +173,13 @@ architecture butterfly of program_top is
     signal s_gr : unsigned(12 downto 0) := (others => '0');
     signal s_g4a : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);   -- K4 glide, first stage
     signal s_g4  : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);   -- K4 glide, second stage (S-shaped)
-    signal s_echo, s_mix, s_pal, s_twin, s_src : std_logic := '0';
+    signal s_echo, s_mix, s_pal, s_twin, s_src, s_tall : std_logic := '0';
+    -- K5 Palette (v0.5.0, 10 steps): 0 Photo, 1 Amber (s_pal), 2..9 the shared steps (s_kpon) through C_BF_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a   : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
 
     -- per-field constants
     signal z_e    : signed(11 downto 0) := (others => '0');
@@ -182,6 +193,9 @@ architecture butterfly of program_top is
     signal z_lfa  : signed(10 downto 0) := (others => '0');
     signal z_lfb  : signed(12 downto 0) := (others => '0');
     signal z_d3   : signed(10 downto 0) := (others => '0');
+    signal z_t5   : unsigned(12 downto 0) := (others => '0');       -- v0.5.0 hearts offset terms (zone clocks 339..345)
+    signal z_t3   : unsigned(11 downto 0) := (others => '0');
+    signal z_os, z_vs : signed(14 downto 0) := (others => '0');
     signal s_flap : signed(9 downto 0) := (others => '0');          -- wing position -256 .. 256 (0 = the still)
     signal s_fneg : std_logic := '0';
     signal c_fa   : unsigned(8 downto 0) := (others => '0');        -- a' = |k4 - 512| - 8, scaled to 0 .. 511
@@ -355,6 +369,7 @@ begin
             r_tb_q <= C_BF_TAB(to_integer(r_tb_a));
             r_pl_q <= C_BF_PAL(to_integer(r_pl_a));
             r_ex_q <= C_BF_EXP2(to_integer(r_ex_a));
+            kp_q   <= C_BF_KPAL(to_integer(kp_a));
         end if;
     end process p_rom;
 
@@ -365,10 +380,12 @@ begin
         variable v_d  : signed(10 downto 0);
         variable v_e  : signed(11 downto 0);
         variable v_t  : unsigned(35 downto 0);
-        variable v_s  : signed(14 downto 0);
         variable v_k  : std_logic_vector(31 downto 0);
         variable v_l  : signed(9 downto 0);
         variable v_f  : unsigned(10 downto 0);   -- flap curve
+        variable v_st : unsigned(3 downto 0);    -- K5 step
+        variable v_u10, v_p10 : unsigned(9 downto 0);
+        variable v_ob : unsigned(12 downto 0);   -- z_lfb + 4096 (offset binary)
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -399,13 +416,27 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_echo <= registers_in(6)(0);
                 s_mix  <= registers_in(6)(1);
-                s_pal  <= registers_in(6)(2);
+                s_tall <= registers_in(6)(2);
                 s_twin <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The step flags follow the new step in the same field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -417,7 +448,8 @@ begin
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
 
             -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel; K4 runs twice
-            -- (channel 6 follows the knob, channel 7 follows channel 6), so the wings start and stop gently
+            -- (channel 5 follows the knob, channel 6 follows channel 5), so the wings start and stop gently.
+            -- v0.5.0: K1 drives the columns and the rows (one channel), K2 is Rings
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -425,12 +457,11 @@ begin
                     when "00" =>
                         case to_integer(z_gc) is
                             when 0      => s_gm <= s_g1;  s_gr <= unsigned(registers_in(0)) & "000";
-                            when 1      => s_gm <= s_g2;  s_gr <= unsigned(registers_in(1)) & "000";
+                            when 1      => s_gm <= s_g5;  s_gr <= unsigned(registers_in(1)) & "000";
                             when 2      => s_gm <= s_g3;  s_gr <= unsigned(registers_in(2)) & "000";
-                            when 3      => s_gm <= s_g5;  s_gr <= unsigned(registers_in(4)) & "000";
-                            when 4      => s_gm <= s_g6;  s_gr <= unsigned(registers_in(5)) & "000";
-                            when 5      => s_gm <= s_gp;  s_gr <= unsigned(registers_in(7)) & "000";
-                            when 6      => s_gm <= s_g4a; s_gr <= unsigned(registers_in(3)) & "000";
+                            when 3      => s_gm <= s_g6;  s_gr <= unsigned(registers_in(5)) & "000";
+                            when 4      => s_gm <= s_gp;  s_gr <= unsigned(registers_in(7)) & "000";
+                            when 5      => s_gm <= s_g4a; s_gr <= unsigned(registers_in(3)) & "000";
                             when others => s_gm <= s_g4;  s_gr <= s_g4a;
                         end case;
                         z_gp <= "11";
@@ -447,16 +478,15 @@ begin
                     when others =>
                         case to_integer(z_gc) is
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 1      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 5      => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 6      => s_g4a <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 4      => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 5      => s_g4a <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_g4 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 7 then z_grun <= '0'; end if;
+                        if z_gc = 6 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -492,7 +522,9 @@ begin
                     when 0  => z_fa <= resize(z_a, 36);                 z_fb <= to_unsigned(385, 16);     -- K1 exponent
                     when 1  => z_fa <= to_unsigned(8924, 36);           z_fb <= z_mt;                      -- kxh
                     when 2  => z_fa <= resize(z_a, 36);                 z_fb <= to_unsigned(385, 16);     -- K2 exponent
-                    when 3  => z_fa <= to_unsigned(31987, 36);          z_fb <= z_mt;                      -- kyl
+                    when 3  =>                                -- kyl (S9 Tall: half the rows, 31987 / 2)
+                        if s_tall = '1' then z_fa <= to_unsigned(15994, 36); else z_fa <= to_unsigned(31987, 36); end if;
+                        z_fb <= z_mt;
                     when 4  => z_fa <= resize(z_kyl, 36);               z_fb <= resize(s_ys, 16);          -- kys
                     when 5  => z_fa <= resize(z_kyl, 36);               z_fb <= to_unsigned(540, 16);      -- 540 kyl
                     when 6  =>                                -- (1920 - x0 - 8 xs) kxh: 8 px ahead, the output boxes' delay
@@ -533,9 +565,13 @@ begin
                         z_neg <= v_d(10);
                         if v_d(10) = '1' then z_a <= (others => '0'); z_e <= resize(v_d, 12);
                         else z_a <= resize(unsigned(v_d(9 downto 0)), 16); end if;
-                    when 13 =>
+                    when 13 =>                                -- the off-avid colour: the palette's black (shared steps: black)
                         if s_pal = '1' then v_k := C_BF_PAL(128 + 26); else v_k := C_BF_PAL(26); end if;
-                        c_ky <= unsigned(v_k(31 downto 22)); c_ku <= unsigned(v_k(21 downto 12)); c_kv <= unsigned(v_k(11 downto 2));
+                        if s_kpon = '1' then
+                            c_ky <= to_unsigned(64, 10); c_ku <= to_unsigned(512, 10); c_kv <= to_unsigned(512, 10);
+                        else
+                            c_ky <= unsigned(v_k(31 downto 22)); c_ku <= unsigned(v_k(21 downto 12)); c_kv <= unsigned(v_k(11 downto 2));
+                        end if;
                     -- K1 exponent -> kxh = 8924 * 2^e
                     when 50 =>
                         if z_neg = '0' then z_e <= signed(resize(f_acc(17 downto 8), 12)); end if;
@@ -550,7 +586,7 @@ begin
                             when 2      => z_kxh <= f_acc(30 downto 13);
                             when others => z_kxh <= f_acc(29 downto 12);
                         end case;
-                        v_d := signed(resize(s_g2(12 downto 3), 11)) - 512;
+                        v_d := signed(resize(s_g1(12 downto 3), 11)) - 512;      -- the rows follow K1 (v0.5.0)
                         z_neg <= v_d(10);
                         if v_d(10) = '1' then z_a <= (others => '0'); z_e <= resize(v_d, 12);
                         else z_a <= resize(unsigned(v_d(9 downto 0)), 16); end if;
@@ -566,7 +602,7 @@ begin
                     when 99  => r_ex_a <= unsigned(z_e(7 downto 0)); z_sh <= z_e(10 downto 8);
                     when 101 => z_mt <= r_ex_q;
                     when 122 =>
-                        case to_integer(z_sh) is                 -- kyl = 31987 mt >> (15 - sh), sh = -2 .. 3 (<= 255896)
+                        case to_integer(z_sh) is                 -- kyl = 31987 (Tall 15994) mt >> (15 - sh), sh = -2 .. 3 (<= 255896)
                             when -2     => z_kyl <= f_acc(34 downto 17);
                             when -1     => z_kyl <= f_acc(33 downto 16);
                             when 0      => z_kyl <= f_acc(32 downto 15);
@@ -626,13 +662,15 @@ begin
                         else z_d3 <= v_d + 8; end if;
                     when 339 =>
                         c_l0 <= to_signed(C_LN174, 13) + z_l0p + resize(z_lfa, 13);
-                        -- off = -d3 * 5 - (p - 512) * 3 + flap * 1638 / 256 (v_s <= +-5694, clamped to +-4095)
-                        v_d := signed(resize(s_gp(12 downto 3), 11)) - 512;
-                        v_s := z_lfb - resize(shift_left(resize(z_d3, 15), 2) + resize(z_d3, 15), 15)
-                               - resize(shift_left(resize(v_d, 15), 1) + resize(v_d, 15), 15);
-                        if v_s > 4095 then c_off <= to_signed(4095, 13);
-                        elsif v_s < -4095 then c_off <= to_signed(-4095, 13);
-                        else c_off <= v_s(12 downto 0); end if;
+                        -- off = -d3 * 5 - (p - 512) * 3 + flap * 1638 / 256 (<= +-5694, clamped to +-4095), v0.5.0:
+                        -- (lfb + 4096) - 5 u - 3 p, with u = d3 + 512 (d3 with bit 9 flipped, d3 in -504 .. 503) and
+                        -- lfb + 4096 = lfb in offset binary.  Zero-extended operands (no adder sees one sign net on
+                        -- both inputs: the router1 self-add hang) and one add per zone clock (339, 343, 344, clamp
+                        -- at 345: the one-clock form was HD Standalone's critical path); bit-exact with v0.4.0.
+                        v_u10 := unsigned((not z_d3(9)) & z_d3(8 downto 0));
+                        v_p10 := s_gp(12 downto 3);
+                        z_t5 <= shift_left(resize(v_u10, 13), 2) + resize(v_u10, 13);     -- 5 u (<= 5115)
+                        z_t3 <= shift_left(resize(v_p10, 12), 1) + resize(v_p10, 12);     -- 3 p (<= 3069)
                     -- K4 Flap: d = k - 512, +-8 deadband, a = |d| - 8 (0 .. 504), a' = a + a / 64 (0 .. 511)
                     when 340 =>
                         v_d := signed(resize(s_g4(12 downto 3), 11)) - 512;
@@ -644,6 +682,15 @@ begin
                         c_fa <= c_fa + shift_right(c_fa, 6);
                     when 342 =>                               -- 3 a' (<= 1533)
                         c_f3 <= shift_left(resize(c_fa, 11), 1) + resize(c_fa, 11);
+                    when 343 =>                               -- (lfb + 4096) - 5 u
+                        v_ob(12) := not z_lfb(12); v_ob(11 downto 0) := unsigned(z_lfb(11 downto 0));
+                        z_os <= signed(resize(v_ob, 15)) - signed(resize(z_t5, 15));
+                    when 344 =>                               -- - 3 p
+                        z_vs <= z_os - signed(resize(z_t3, 15));
+                    when 345 =>                               -- clamp +-4095
+                        if z_vs > 4095 then c_off <= to_signed(4095, 13);
+                        elsif z_vs < -4095 then c_off <= to_signed(-4095, 13);
+                        else c_off <= z_vs(12 downto 0); end if;
                     when 362 =>                               -- bend gain = k6^2 >> 13 (Osc: x16, centred)
                         if s_src = '1' then
                             if f_acc(20 downto 17) /= "0000" then c_gq <= (others => '1'); else c_gq <= f_acc(16 downto 9); end if;
@@ -1007,11 +1054,21 @@ begin
                 if q15_ag > 127 then v_e := (others => '1'); else v_e := q15_ag(6 downto 0); end if;
             end if;
             r_pl_a <= s_pal & v_e;
-            -- 17: palette ROM (EBR); 18: fabric copy
+            -- K5 shared steps (v0.5.0): the same index into C_BF_KPAL, step slot & |g| (63 = saturated, as the
+            -- palette ROM's 64..127)
+            if v_e(6) = '1' then kp_a <= s_pali(2 downto 0) & "111111";
+            else kp_a <= s_pali(2 downto 0) & v_e(5 downto 0); end if;
+            -- 17: palette ROMs (EBR); 18: fabric copies
             q18_c <= r_pl_q;
-            -- 19: compose; the palette black outside the generated avid
+            kp_f  <= kp_q;
+            -- 19: compose (Photo / Amber from the palette ROM, steps 2..9 from C_BF_KPAL); the palette black
+            -- outside the generated avid
             if s_gav_sr(16) = '0' then
                 s_y19 <= c_ky; s_u19 <= c_ku; s_v19 <= c_kv;
+            elsif s_kpon = '1' then
+                s_y19 <= unsigned(kp_f(15 downto 10)) & "0000";
+                s_u19 <= unsigned(kp_f(9 downto 5)) & "00000";
+                s_v19 <= unsigned(kp_f(4 downto 0)) & "00000";
             else
                 s_y19 <= unsigned(q18_c(31 downto 22)); s_u19 <= unsigned(q18_c(21 downto 12)); s_v19 <= unsigned(q18_c(11 downto 2));
             end if;

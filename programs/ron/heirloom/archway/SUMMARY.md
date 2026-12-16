@@ -1,5 +1,61 @@
 # Archway — a pointed arch of stepped mosaic, black arcs and cyan lines
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc. Archway already had a multi-step palette knob (the continuous eight-palette morph), so it keeps its
+own palettes on K5 (kiln pattern, as crenel v0.7.0): no shared table, no palette stage, no EBR added.
+
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| K3 Palette: continuous morph Archway / Lagoon / Orchard / Jade / Ultra / Citrus / Ember / Frost (display 1.0-8.0, default 0 = Archway) | **K5 Palette**, the same morph, law, glide and default (a plain linear knob, not a labelled one, so no load-time index trap) |
+| K5 Chevron (default 381, glided) | **K3 Chevron** (same glide channel, same law and default) |
+| K6 Etch (camera / Osc bend, default 1023) | **K6 Camera** (name only: Etch has one job, the bend of the field by the source luma, in Video and Osc alike) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+
+K1 Steps, K2 Lines, K4 Speed (already the name; Ron's phase-2 note describes the two-sided law, which stays: not a
+hand-played control), S7 Split, S8 Arcs, S9 Flip, S10 Mosaic and P12 Arch are unchanged. There is no Mirror switch
+(S9 Flip is the arch upside down, not a mirror) and none was added. The Controls table further down predates this
+pass (K3 / K5 / K6 there are the old slots).
+- **Nothing displaced** (draft `lost` = none): a pure re-slot, so no switch, pair or fold-in decision.
+- **Osc drift fix (BRIEF rule 4): applied.** `s_ot` was 8 bits feeding `shift_left(resize(s_ot, 16), 7)` (x start)
+  and `... 6) + ... 5)` (y start, x96) of the 16-bit lattice phases, whose triangle period is 65536: at the 8-bit wrap
+  the x start jumped back half a period and the y start 24,576 of 65,536, so the Osc lattice lurched every
+  256 fields. Now 11 bits (2048 x 128 = 4 periods, 2048 x 96 = 3), same drift speed; no other use of `s_ot`.
+- **No switch label repeats a palette name.**
+- **Router1 self-add rewrite (BRIEF bulk rule 6).** dupin found one LUT with a duplicated input (`e_ta[16]` twice; no
+  CARRY I0 == I1): the kelp shape, the tear's `(ta << 4) + (ta << 3)` on a sign-extended 17-bit `ta`. Now the
+  triangle is kept offset by +16384 (`e_tu`, 0..32768, unsigned: `f_tri14u`), and `n_jm = floor(3 tu / 16384) - 76`
+  (one 18-bit `tu + 2 tu`, no sign extension). Bit-exact over all 65,536 `e_ja`
+  (`.heirloom_work/uniformity/rollout/archway_work/dupcheck.py`); dupin on the new netlist reports none.
+- **VHDL**: two glide-channel register reads swapped (Chevron `registers_in(4)` -> `(2)`, Palette `(2)` -> `(4)`),
+  `s_ot` widened, the tear rewrite, and the header comments. Hook unchanged (the pkg regenerates identical).
+
+**Presets** (values moved with their controls): Dome K5 450 -> **K3 450**; Smooth Ember K3 877 -> **K5 877**; Upside
+Down K5 1023 -> **K3 1023**, K3 220 -> **K5 220**. No preset set S11, so all six now load on **Osc**, including the
+plain "Photo" (it follows the default, like the pilots): none is camera-themed and none becomes identical to another,
+so none gets an explicit Video. No look lost in the remap (nothing to redial).
+
+**Latency 24, unchanged** (no palette stage). `processing_delay_clks = 24`.
+
+**Cost** (standalone synthesis, v0.6.3 -> v0.7.0): LUT 4,171 -> 4,167 (-4), CARRY 1,742 -> 1,728 (-14), DFF 2,690 ->
+2,690, RAM 20 -> 20. `emulate_transparency` 1 in both: the line buffer `lb` (pre-existing, untouched; no new RAM).
+
+**Build** (stock flow, router1, 8 configs, `./build_heirloom.sh archway`, **`[firmware] seed = 3`**): HD Analog 81.84 /
+HD HDMI 91.07 / HD Dual 79.78 / HD Standalone 81.42 MHz, SD Analog 78.55 / SD HDMI 84.30 / SD Dual 79.74 / SD
+Standalone 81.70 MHz; 6,981-7,211 / 7,680 LC (91-94 %); 20 EBR on HD Analog (24 on SD Dual). All eight on seed 3, no
+fallback. iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+- **Why seed 3.** Seed 1 built 8/8 but HD Analog came out at 74.10 MHz (0.15 short; the critical path is the line
+  engine's row stepping, `e_sq` -> compare -> hold -> `e_lc` enable, 8.6 ns routing vs 4.3 ns logic: placement, not
+  the v0.7 edits). Seed 2 fixed HD Analog (78.99) but put HD Dual at 68.53. Judged the stock way over all 8 configs
+  (`.sdk_switch_work/tools/seedhunt.sh` + `stock_eval.sh`, seeds 3-5): seed 3 builds with worst HD 79.78, seed 4 worst
+  HD 75.60, seed 5 fails (HD Analog 73.88, one Standalone route killed at 300 s). The seed spread on this netlist is
+  ~68-91 MHz: a rebuild after any logic change should re-judge the seed.
+- HD HDMI line-risk reading (record only): router1 hd_hdmi seed 3, Fmax 91.07 MHz | HDMI hs-clk +0.16, data
+  -1.94..-0.83 ns | analog hs-clk +0.60, data -1.04..+1.03 ns (same bitstream as shipped).
+
+Output: `out/rev_b/ron/heirloom/archway.vmprog`; v0.6.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/archway_v0.6.3.vmprog`.
+
 **v0.6.0 (2026-10-28, phase 2 round 1): built, NOT flashed.** v0.5.0 flashed by Ron 10-28; his notes are under
 [Phase 2](#phase-2). Heirloom #36, rebuilt from the photo
 `photos/WIN_20230523_01_26_43_Pro.jpg`. The photo shows a tall pointed arch drawn three ways at once:

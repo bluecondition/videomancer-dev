@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Ribboncandy v0.6.0 (phase-2 diag) -- Heirloom #39 (2026-10-27 rebuild), from WIN_20230530_22_27_05.
+-- Ribboncandy v0.7.0 (uniform Heirloom controls) -- Heirloom #39 (2026-10-27 rebuild), from WIN_20230530_22_27_05.
 --
 -- The photo is two hsync-reset horizontal oscillators, both restarting 91 px before active
 -- video, each frequency-modulated line by line by its own vertical waveform:
@@ -20,22 +20,22 @@
 --
 --   K1  Ribbons  ribbon oscillator frequency x0.4 .. x2.6 (3.7 across = the photo); away from the centre
 --                each ribbon also takes its own width (8-ribbon pattern, up to +-0.31 period)
---   K2  Patch    RGB cable patch: RGB / RBG / GRB / GBR / BRG / BGR (was K6, K6 camera pass)
---       (Bends, the slow wave's frequency, is fixed at the photo's 1.46 S-bends per frame)
+--   K2  Cells    cells per face period 2 .. 24 (8 = the photo), rows scale with them; away from the
+--                centre each cell row detunes its own cell size (to +-75 %)  (K5 until v0.7.0)
+--       (Bends, the slow wave's frequency and K2 until the K6 camera pass, stays fixed at the photo's 1.46 S-bends per frame)
 --   K3  Twist    face oscillator frequency x0.45 .. x2.5 (faces and cells together)
 --   K4  Speed    bipolar, still in the centre: the bends and twists roll down the frame; past the
 --                default speed the thin ribbons weave across the thick ones (to +-0.375 period at 87 %)
---   K5  Cells    cells per face period 2 .. 24 (8 = the photo), rows scale with them; away from the
---                centre each cell row detunes its own cell size (to +-75 %)
+--   K5  Palette  the RGB cable patch: Photo (= RGB) / RBG / GRB / GBR / BRG / BGR (K2 Patch until v0.7.0)
 --   K6  Camera   camera strength (K6 camera pass): Video = a gain on the camera ahead of the
 --                cell thresholds (0 = no camera: black cells, as with a black input; 50 % =
 --                the shipped look; 100 % = x1.6); Osc = the photo's cells drop out to black
 --                below 50 % and light up the black cells above it
---   S7  Faces    Twist (photo) / Cells (the faces keyed by the ground mosaic: blue where a cell is lit)
+--   S7  Mirror   Off / On (the right half mirrored into the left: a candy-wrapper symmetry)  (S10 until v0.7.0)
 --   S8  Ground   Cells (photo) / Black
 --   S9  Kinks    Photo / All (the top zigzags repeated every 256 lines down the frame)
---   S10 Mirror   Off / On (the right half mirrored into the left: a candy-wrapper symmetry)
---   S11 Source   Video / Osc
+--   S10 Faces    Twist (photo) / Cells (the faces keyed by the ground mosaic: blue where a cell is lit)  (S7 until v0.7.0)
+--   S11 Source   Video / Osc (default Osc from v0.7.0)
 --   P12 WAVE     FM depth: 0 = straight ribbons and upright faces, 50 % = the photo,
 --                100 % = deep sway, sharp kinks and dense twists
 --
@@ -44,6 +44,7 @@
 -- and blanking gate.  Latency 16 clocks in every mode.  Colours: u = Cr, v = Cb.
 
 -- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K2 = Patch (was K6); K2 Bends fixed at 512 (C_KFIX_2).
+-- Uniform controls 2026-12-15 (v0.7.0): K2 Patch <-> K5 Cells (K5 = Palette), S7 Faces <-> S10 Mirror; register reads only.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -377,13 +378,13 @@ begin
             elsif s_asp > 128 then c_dw <= shift_left(resize(s_asp - 128, 11), 2) + shift_left(resize(s_asp - 128, 11), 1);
             else c_dw <= (others => '0'); end if;
 
-            -- glides on K1, K2, K3, K5, P12 (1/8 of the gap per field, +-4 deadband, snap on the first field)
+            -- glides on K1, K6 (g2), K3, K2 Cells (g5), P12 (1/8 of the gap per field, +-4 deadband, snap on the first field)
             s_zgo2 <= s_zgo; s_zgo3 <= s_zgo2;
             if s_zgo = '1' then
                 s_gd(0) <= signed(resize(unsigned(registers_in(0)) & "000", 15)) - signed(resize(g1, 15));
                 s_gd(1) <= signed(resize(unsigned(registers_in(5)) & "000", 15)) - signed(resize(g2, 15));   -- K6 Camera
                 s_gd(2) <= signed(resize(unsigned(registers_in(2)) & "000", 15)) - signed(resize(g3, 15));
-                s_gd(3) <= signed(resize(unsigned(registers_in(4)) & "000", 15)) - signed(resize(g5, 15));
+                s_gd(3) <= signed(resize(unsigned(registers_in(1)) & "000", 15)) - signed(resize(g5, 15));   -- K2 Cells (v0.7.0)
                 s_gd(4) <= signed(resize(unsigned(registers_in(7)) & "000", 15)) - signed(resize(g12, 15));
             end if;
             if s_zgo2 = '1' then
@@ -400,7 +401,7 @@ begin
                 s_warm <= '1';
                 if s_warm = '0' then
                     g1 <= unsigned(registers_in(0)) & "000"; g2 <= unsigned(registers_in(5)) & "000";
-                    g3 <= unsigned(registers_in(2)) & "000"; g5 <= unsigned(registers_in(4)) & "000";
+                    g3 <= unsigned(registers_in(2)) & "000"; g5 <= unsigned(registers_in(1)) & "000";
                     g12 <= unsigned(registers_in(7)) & "000";
                 else
                     if s_gb(0) = '1' then g1 <= s_gn(0); end if;
@@ -419,17 +420,17 @@ begin
                 s_sp <= v_s;
                 v_a := -v_s;
                 if v_s < 0 then s_asp <= unsigned(v_a(9 downto 0)); else s_asp <= unsigned(v_s(9 downto 0)); end if;
-                -- K6 patch: (k6 * 3) >> 9 -> 0..5; a labelled default arrives as its index
-                v_t := resize(unsigned(registers_in(1)), 13) + resize(unsigned(registers_in(1)) & '0', 13);
-                if unsigned(registers_in(1)) < 6 then
-                    s_patch <= unsigned(registers_in(1)(2 downto 0));
+                -- K5 Palette (the RGB patch, K2 until v0.7.0): (k * 3) >> 9 -> 0..5; a labelled default arrives as its index
+                v_t := resize(unsigned(registers_in(4)), 13) + resize(unsigned(registers_in(4)) & '0', 13);
+                if unsigned(registers_in(4)) < 6 then
+                    s_patch <= unsigned(registers_in(4)(2 downto 0));
                 else
                     s_patch <= v_t(11 downto 9);
                 end if;
-                s_key    <= registers_in(6)(0);
+                s_key    <= registers_in(6)(3);   -- S10 Faces (S7 until v0.7.0)
                 s_black  <= registers_in(6)(1);
                 s_kall   <= registers_in(6)(2);
-                s_mir    <= registers_in(6)(3);
+                s_mir    <= registers_in(6)(0);   -- S7 Mirror (S10 until v0.7.0)
                 s_osc    <= registers_in(6)(4);
                 if s_wmax /= 0 then s_w <= s_wmax; end if;
                 s_wmax <= (others => '0');
@@ -443,7 +444,7 @@ begin
                 f_mc <= f_mc - 1;
             else
                 case to_integer(f_st) is
-                    -- knob curves (f_ci = 0 K1, 1 K2, 2 K3, 3 K5): lo + .. mid .. + hi, square-law halves
+                    -- knob curves (f_ci = 0 K1, 1 Bends (fixed), 2 K3, 3 Cells = g5, the K2 knob): lo + .. mid .. + hi, square-law halves
                     when 1 =>
                         case to_integer(f_ci) is
                             when 0      => v_d := g1(12 downto 3);

@@ -1,5 +1,46 @@
 # Ribboncandy — twisted ribbons over a sample-and-hold mosaic, Heirloom #39
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Draft class B: ribboncandy already had
+a multi-step palette knob (the six-way RGB cable patch, on K2), so it keeps its own six steps, now on K5 (kiln pattern:
+no shared table, no palette stage, no EBR, no latency change). The VHDL change is only the register reads swapped
+(K2 / K5, S7 / S10) and the header; the maths is unchanged.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K2 Patch: RGB / RBG / GRB / GBR / BRG / BGR, default RGB | **K5 Palette**, the same six patches and the same decode; step 0 relabelled **Photo** (was RGB, the photo's patch), default Photo |
+| K5 Cells (default 50 %) | **K2 Cells** (moved; same law, same glide) |
+| S10 Mirror Off / On | **S7 Mirror** (moved; Ron's standard slot) |
+| S7 Faces Twist / Cells | **S10 Faces** (moved) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| K1 Ribbons, K3 Twist, K4 Speed, K6 Camera (default 100 %), S8 Ground, S9 Kinks, P12 Wave | unchanged |
+
+- **No displaced control**: the moves are pure swaps, so nothing was folded, frozen or paired.
+- **S10 Mirror checked before the move**: it is a plain left / right mirror. The left pixel at x shows the previous
+  line's right-half pixel at W - 1 - x (one-line buffer, `m_dn = hw - 1 - x`), the whole picture mirrored about the
+  centre line. So it took Ron's S7 slot, and Faces took S10. There is no Invert, and none was added.
+- **K5 default** is index 0 (Photo), so the 16-field index-decode rule doesn't apply. The old decode stays as it was:
+  a register value < 6 is read as the label index, otherwise (k x 3) >> 9 (zones 6-170 Photo, 171-341 RBG, 342-511
+  GRB, 512-682 GBR, 683-852 BRG, 853-1023 BGR). No label clashes with a shared palette name.
+- **K4 Speed / K6 Camera**: already standard (K6 default 1023 since 2026-11); left alone.
+- **Osc drift fix**: not applicable (no `s_ot`; the oscillators are 28-bit phase accumulators reset per line).
+- **dupin**: no duplicate-input cells (no self-add rewrites needed).
+- **Presets**: Scatter's K5 820 (Cells) -> K2 820; Wrapper and Whiplash S10 Mirror On -> S7 = 1; Mosaic Faces S7
+  Faces Cells -> S10 = 1. None set the old K2 Patch, so all eight open at Palette Photo. Weave already set S11 = Osc
+  (kept); the other seven, Photo included, now follow the Osc default (was Video). None is a camera preset and no
+  two become identical. Nothing lost its look, so no presets_to_redial lines.
+- **Latency** 16 -> 16 (unchanged; `processing_delay_clks` 16).
+- **Cost** (standalone synthesis vs v0.6.2): LUT 4,235 -> 4,228, DFF 2,843 -> 2,843, CARRY 1,684 -> 1,683, RAM 11 ->
+  11; `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, no stalls): HD Analog 82.03 / HD HDMI 75.57 / HD Dual 81.63 /
+  HD Standalone 88.38 MHz, SD Analog 83.22 / SD HDMI 76.49 / SD Dual 92.34 / SD Standalone 84.50 MHz; 6,898-7,364 LC
+  (90-96 %), 11 EBR on HD Analog (15 on SD Dual). Config = fresh converter run (cmp), iceunpack 8/8. HD HDMI is the
+  thin one (+1.3 MHz). HD HDMI line-risk reading (record only): router1 s1 75.57 MHz | HDMI hs-clk +0.17, data
+  -2.46..-0.56 | analog hs-clk +1.92, data +0.30..+1.29.
+  `out/rev_b/ron/heirloom/ribboncandy.vmprog`; previous v0.6.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/ribboncandy_v0.6.2.vmprog`.
+- **Hardware note (pre-existing, not changed):** because register values 0..5 are always read as label indices, the
+  bottom 5 counts of the K5 travel select RBG..BGR directly instead of Photo. A knob resting at full CCW with ADC
+  noise above 0 could flicker between patches.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/ribboncandy.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);
