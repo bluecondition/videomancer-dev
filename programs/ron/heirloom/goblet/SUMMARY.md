@@ -1,5 +1,41 @@
 # Goblet — a glass goblet over RGB stripe oscillators, Heirloom #49
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Draft class A: goblet already had
+a multi-step palette knob on K5 (the six-way RGB cable patch), so it keeps its own six steps there (kiln pattern: no
+shared table, no palette stage, no EBR, no latency change). Labels and TOML only; the VHDL logic is unchanged.
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| K5 Patch: RGB / RBG / GRB / GBR / BRG / BGR, default RGB | **K5 Palette**, the same six patches and the same decode; step 0 relabelled **Photo** (was RGB, the photo's patch), default Photo |
+| K6 Melt (default 100 %) | **K6 Camera** (renamed only; same law) |
+| S8 Stripes On / Off | **S8 Backdrop Stripes / Grey** (renamed only: it shared its name with K1 Stripes, which sets the stripe frequency; this switch swaps the stripe oscillators for flat grey under the glass. Same values 0 / 1) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| K4 Speed, S7 Mirror | unchanged (already standard names; no Ron note makes K4 hand-played) |
+| K1 Stripes, K2 Width, K3 Hue, S9 Block, S10 Flip, P12 Glass | unchanged |
+
+- **No displaced control**: nothing had to give way, so no fold, pair or new switch.
+- **K6** does one job: c_m5 (the Melt curve) only scales the source deviation, into the glass magnitude (c_km), the
+  glass hue (c_ka) and the stripe bend (c_kv). So BRIEF rule 4's second-job split doesn't apply: a rename only.
+- **K5 default** is index 0 (Photo), so the 16-field index-decode rule doesn't apply. The old decode stays as it
+  was: a register value < 6 is read as the label index, otherwise (k x 3) >> 9.
+- **Osc drift fix**: not applicable. There is no 8-bit `s_ot`; the Osc triangles run on 16-bit phase accumulators
+  (`b_ox`, the y phase) whose top 8 bits feed `f_tri8`, so the wrap is a whole period.
+- **Presets**: no remaps (none set K5, K6 or S8). None sets S11, so all four (Default, Ghost Glass, Rainbow Melt,
+  Hourglass) now load on Osc at Camera 100 %. None is a Photo / Camera preset and no two become identical.
+- **Latency** 32 -> 32 (unchanged; `processing_delay_clks` 32).
+- **Cost** (standalone synthesis vs v0.6.3): LUT 4,319 -> 4,319, DFF 2,728 -> 2,728, CARRY 1,605 -> 1,605, RAM 25 -> 25
+  (identical); `emulate_transparency` 0; dupin: no duplicate-input cells.
+- **Build** (stock flow, router1, 8 configs): HD Analog 96.66 / HD HDMI 99.86 / HD Dual 88.46 / HD Standalone
+  82.91 MHz, SD Analog 97.78 / SD HDMI 95.62 / SD Dual 89.73 / SD Standalone 91.89 MHz; 7,033-7,256 LC (92-94 %),
+  25 EBR on HD Analog (29 on SD Dual). Seed 1 except **SD Standalone: 382 s, i.e. seed 1 killed at 300 s (the core's
+  Standalone self-add) and the stock fallback seed 2 passed**. Config = fresh converter run (cmp), iceunpack 8/8.
+  HD HDMI line-risk reading (record only): router1 s1 99.86 MHz | HDMI hs-clk +0.80, data -2.59..-0.94 | analog
+  hs-clk +0.75, data -0.87..+1.06.
+  `out/rev_b/ron/heirloom/goblet.vmprog`; previous v0.6.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/goblet_v0.6.3.vmprog`.
+- **Hardware note (pre-existing, not changed):** because register values 0..5 are always read as label indices, the
+  bottom 5 counts of the K5 travel select RBG..BGR directly instead of Photo. A knob resting at full CCW with ADC
+  noise above 0 could flicker between patches.
+
 **v0.6.0 (2026-11-02, phase 2): wider knob ranges (K1, K2, K5). Ron approved the diag preview. Built, NOT
 flashed.** Ron likes v0.5 a lot and asked only for wider knob ranges where they make sense. The control map is
 unchanged, and the default frame is bit-exact with v0.5 (RTL-exact model). See

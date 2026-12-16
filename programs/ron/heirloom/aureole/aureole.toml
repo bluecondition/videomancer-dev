@@ -3,12 +3,14 @@
 # scrolling down through it.  See aureole.vhd, aureole.py and SUMMARY.md.
 # v0.1.1: S9 Gold = a full-frame gold halo (bold at any scroll phase); the default frame is unchanged.
 # v0.2.0: K3 Skew is continuous through the centre (no flip at 50 %); the captured default is unchanged.
+# v0.3.0: uniform Heirloom controls: K5 Palette (Photo, Amber = the old S7 Gold, 8 shared steps), S7 Twin (was S8),
+# S8 Teeth Fine / Broad (was the K5 knob), K6 named Camera, S9 Glow Blue / Halo, S11 defaults to Osc.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.aureole"
 program_name = "Aureole"
-program_version = "0.2.0"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,17 +62,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Teeth"
-control_mode = "linear"
-display_min_value = 2
-display_max_value = 12
-initial_value = 1023
-display_float_digits = 1
-suffix_label = ""
+name_label = "Palette"
+value_labels = ["Photo", "Amber", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Amber"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -80,20 +78,20 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Palette"
-value_labels = ["Cyan", "Gold"]
-initial_value_label = "Gold"
-
-[[parameter]]
-parameter_id = "toggle_switch_8"
 name_label = "Twin"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
 [[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Teeth"
+value_labels = ["Fine", "Broad"]
+initial_value_label = "Fine"
+
+[[parameter]]
 parameter_id = "toggle_switch_9"
 name_label = "Glow"
-value_labels = ["Blue", "Gold"]
+value_labels = ["Blue", "Halo"]
 initial_value_label = "Blue"
 
 [[parameter]]
@@ -106,7 +104,7 @@ initial_value_label = "Well"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,22 +118,25 @@ suffix_label = "%"
 
 [[preset]]
 name = "Clip"
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Deep Horns"
 rotary_potentiometer_2 = 700
-rotary_potentiometer_5 = 300
+rotary_potentiometer_5 = 154
+toggle_switch_8 = 1
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "White Bloom"
 rotary_potentiometer_2 = 400
+rotary_potentiometer_5 = 154
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Gold Twins"
+rotary_potentiometer_5 = 154
 toggle_switch_7 = 1
-toggle_switch_8 = 1
 toggle_switch_9 = 1
 linear_potentiometer_12 = 560
 
@@ -143,10 +144,12 @@ linear_potentiometer_12 = 560
 name = "Well"
 rotary_potentiometer_1 = 650
 rotary_potentiometer_2 = 300
+rotary_potentiometer_5 = 154
 toggle_switch_10 = 1
 
 [[preset]]
 name = "Slow Cathedral"
 rotary_potentiometer_2 = 60
 rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 154
 linear_potentiometer_12 = 120

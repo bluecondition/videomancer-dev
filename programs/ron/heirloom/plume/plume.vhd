@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Plume v0.6.0 (phase 2 diag) -- Heirloom #19, rebuilt from the photo WIN_20230315_00_58_54.
+-- Plume v0.7.0 -- Heirloom #19, rebuilt from the photo WIN_20230315_00_58_54.
 --
 -- The photo: a red plume pointing right (a key rising at xL ~ 410-520 and falling at a
 -- chevron-shaped edge xF), folded top/bottom about the screen centre.  Outside it, horizontal
@@ -25,27 +25,31 @@
 --   K1  Seams    seam count across the plume (x0.25 .. x4 exponential; centre = the photo)
 --   K2  Reach    plume length: how far the red chevron reaches right (x0.125 .. x1 .. x2.5)
 --   K3  Stripes  green stripe density (x0.25 .. x4 exponential)
---   K4  Flow     bipolar, still at the centre +-8: the seams stream along the plume (default slow,
+--   K4  Speed    bipolar, still at the centre +-8: the seams stream along the plume (default slow,
 --                top speed x2.3 of v0.5)
---   K5  Bend     how far the video (or Osc) bends the seams and the stripes; in Video mode the camera
---                also pushes the plume's outline (up to ~+-250 px)
---   K6  Wobble   the stripes' x wiggle x0 .. x1 (default) .. x4, crawling sideways above the default;
---                the line tear x0 .. x1 .. x8, spreading from the top / bottom bands to the whole frame
+--   K5  Palette  10 steps: Photo / Swap (red and blue exchanged) / the eight shared Heirloom palettes
+--                (Vega .. Gold, C_KPAL: the finished picture recoloured by tone band and warmth)
+--   K6  Camera   how far the video (or Osc) bends the seams and the stripes; in Video mode the camera
+--                also pushes the plume's outline (up to ~+-310 px)
 --   S7  Twin     a second plume mirrored from the right edge
 --   S8  Hooks    Plume (the photo) / All: the seam saw also shears the ground stripes (hooks everywhere)
 --   S9  Ground   Stripes (the photo) / Camera: the camera luma replaces the ground's green level, the
 --                stripes and ribbons cut into it
---   S10 Palette  Photo / Swap (red and blue exchanged)
---   S11 Source   Video / Osc
+--   S10 Wobble   Photo (the photo's stripe wiggle and line tear) / Torn (wiggle x2.9, tear x8.6 with its
+--                zone floor raised over nearly the whole frame: the old K5 Wobble knob at 1000)
+--   S11 Source   Video / Osc (default Osc)
 --   P12 WAKE     chevron depth: 0 = the stripes run straight and the plume is blunt, 50 % = the photo,
 --                100 % = 4x deep hooks and the knee swept back until the plume splits in two
 --
 -- Virtual 1080-line geometry (SD shows the central 1440 virtual px).  Generated avid; output
 -- conditioning (luma box-4 + [1 2 1], chroma 8-box pair, luma to ~777) before the blanking gate.
--- Latency 24 clocks in every mode.  Generated colours in the hardware convention (U = Cr, V = Cb).
+-- Latency 28 clocks in every mode (24 before v0.7.0's palette stage).  Generated colours in the hardware convention (U = Cr, V = Cb).
 
 -- K6 camera pass 2026-11-15: K6 = Bend (camera strength, was K5), K5 = Wobble (was K6); default K6 50 %.
 -- 2026-11-15: K6 camera top +25 % (Ron): bend gain f_b5 = 1.25 x K6 / 256 (6 bits, 0 .. 39; was 0 .. 31).
+-- v0.7.0 (2026-12-15, uniform Heirloom controls): K5 Wobble -> S10 Wobble (Photo / Torn), S10 Palette -> K5
+-- Palette (10 steps; steps 2..9 = a 4-clock C_KPAL stage before the output box, latency 24 -> 28), K4 Flow ->
+-- Speed and K6 Bend -> Camera (labels only), S11 default Osc (TOML).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -58,7 +62,7 @@ use work.plume_pkg.all;
 use work.all;
 
 architecture plume of program_top is
-    constant C_LAT : integer := 24;   -- matches processing_delay_clks
+    constant C_LAT : integer := 28;   -- matches processing_delay_clks
 
     -- virtual lines per line (Q8), by timing ID
     function f_ys(t : std_logic_vector(3 downto 0)) return unsigned is
@@ -174,6 +178,15 @@ architecture plume of program_top is
     signal f_spd  : unsigned(14 downto 0) := (others => '0');             -- Q16 cycles per field
     signal f_flow, f_gflow : unsigned(15 downto 0) := (others => '0');
     signal f_twin, f_hall, f_cam, f_swap, f_osc : std_logic := '0';
+    -- K5 Palette (10 steps, v0.7.0): 0 Photo, 1 Swap (f_swap), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal f_ta, f_tb : unsigned(15 downto 0) := (others => '0');
 
     -- generated avid
@@ -377,6 +390,7 @@ begin
         variable v_b8 : unsigned(7 downto 0);
         variable v_x4 : unsigned(9 downto 0);
         variable v_t  : unsigned(17 downto 0);
+        variable v_st : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             t_ys  <= f_ys(registers_in(8)(3 downto 0));
@@ -414,6 +428,9 @@ begin
             end if;
             g_wm1 <= s_w - 1;
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 -- K4 Flow: bipolar, deadband 8
@@ -424,19 +441,29 @@ begin
                 f_twin   <= registers_in(6)(0);
                 f_hall   <= registers_in(6)(1);
                 f_cam    <= registers_in(6)(2);
-                f_swap   <= registers_in(6)(3);
                 f_osc    <= registers_in(6)(4);
-                -- K6 Wobble (unglided): below the default the tear and the wiggle fade to 0; above it the tear
-                -- grows to x8 and its zone floor rises to the whole frame, the wiggle grows to x4 and crawls
-                v_g := unsigned(registers_in(4));
-                if v_g(9) = '0' then
-                    f_tg <= resize(v_g(8 downto 4), 9); f_tzf <= (others => '0');
-                    f_kw <= resize(v_g(8 downto 5), 7);
+                -- S10 Wobble (v0.7.0; was the K5 knob, whose law was: below 512 the tear and the wiggle fade to 0,
+                -- above it tear gain 32 + (k - 512) / 2, zone floor (k - 512) / 2, wiggle 16 + (k - 512) / 16).
+                -- Photo = the knob's default 512 (the photo); Torn = the knob at 1000
+                if registers_in(6)(3) = '1' then
+                    f_tg <= to_unsigned(276, 9); f_tzf <= to_unsigned(244, 8); f_kw <= to_unsigned(46, 7);
                 else
-                    f_tg <= to_unsigned(32, 9) + resize(v_g(8 downto 1), 9);                       -- 32 + (k - 512) / 2
-                    f_tzf <= v_g(8 downto 1);
-                    f_kw <= to_unsigned(16, 7) + resize(v_g(8 downto 4), 7);
+                    f_tg <= to_unsigned(32, 9); f_tzf <= (others => '0'); f_kw <= to_unsigned(16, 7);
                 end if;
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  Swap and the shared-step flag follow the NEW step in the field it
+                -- latches (no one-field flash of the previous step's colours).
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                else
+                    v_st := s_pali;
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then f_swap <= '1'; else f_swap <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 -- phases: + flow streams the seams right (phase down); the stripes drift at 1/4
                 if f_fneg = '1' then
                     f_flow <= f_flow + resize(f_spd, 16); f_gflow <= f_gflow + resize(f_spd(14 downto 2), 16);
@@ -808,13 +835,13 @@ begin
         variable v_c9  : signed(8 downto 0);
         variable v_r20 : signed(19 downto 0);
         variable v_u16 : unsigned(15 downto 0);
+        variable v_fr  : unsigned(14 downto 0);
         variable v_y   : unsigned(16 downto 0);
         variable v_cs  : signed(17 downto 0);
         variable v_sy  : unsigned(11 downto 0);
         variable v_sc  : unsigned(14 downto 0);
         variable v_dl  : unsigned(9 downto 0);
         variable v_r, v_gg, v_b : unsigned(15 downto 0);
-        variable v_iy, v_iu, v_iv : unsigned(9 downto 0);
         variable v_ve  : signed(9 downto 0);
     begin
         if rising_edge(clk) then
@@ -888,7 +915,11 @@ begin
             q7_fd <= q6_fd + resize(q6_tth, 14);
             q7_et4 <= q6_et4;
             -- 8: fall ramp (x41/32 for a 200-px fall, x27/16 for 150 px); ground cos copy
-            q8_frp <= resize(q7_fd, 20) + shift_right(resize(q7_fd, 20), 1);
+            --    x + x/2 as an unsigned sum of the magnitude bits with the sign carried apart (v0.7.0: the signed form
+            --    put the sign net on both adder inputs, a router1 self-add; q9_fr = f_c8 of it is bit-exact, checked
+            --    over all 16384 values: a negative x stays negative, so it still clamps to 0)
+            v_fr := resize(unsigned(q7_fd(12 downto 0)), 15) + resize(unsigned(q7_fd(12 downto 1)), 15);
+            q8_frp(19) <= q7_fd(13); q8_frp(18 downto 15) <= "0000"; q8_frp(14 downto 0) <= signed(v_fr);
             if f_hall = '1' then q8_cgg <= signed(cs2_q); else q8_cgg <= signed(cs1_q); end if;   -- S8 Hooks All: sheared stripes
             q8_bp <= q7_bp;
             -- 9: fall clamp; plume cos copy; ground products
@@ -953,7 +984,8 @@ begin
             if v_cs < 0 then q17_v <= (others => '0'); elsif v_cs > 1023 then q17_v <= (others => '1');
             else q17_v <= unsigned(v_cs(9 downto 0)); end if;
 
-            -- 18: box sums: chroma over an 8-tap ring window (box pair = [1 2 2 2 2 2 2 2 1]/16, the HD HDMI
+            -- (18..21: the K5 Palette stage, p_kpal; it reads q17 and writes kp_yo / kp_uo / kp_vo)
+            -- 22: box sums: chroma over an 8-tap ring window (box pair = [1 2 2 2 2 2 2 2 1]/16, the HD HDMI
             --     bar fix), luma over 4 taps from a short delay line (then [1 2 1]).
             --     The ring's input is forced to black/neutral off the generated avid, so the sums resync to
             --     4 / 8 x neutral in every blanking interval (once 8 blank samples are in), not just once a field.
@@ -962,13 +994,9 @@ begin
             s_yd(0) <= rb_wd(29 downto 20); s_yd(1) <= s_yd(0); s_yd(2) <= s_yd(1); s_yd(3) <= s_yd(2);
             rs_ra <= s_wp - (C_LAT - 3);
             dr_a <= s_wp - 1;
-            if s_gav_sr(17) = '0' then
-                v_iy := to_unsigned(64, 10); v_iu := to_unsigned(512, 10); v_iv := to_unsigned(512, 10);
-            else
-                v_iy := q17_y; v_iu := q17_u; v_iv := q17_v;
-            end if;
-            rb_wd <= std_logic_vector(v_iy) & std_logic_vector(v_iu) & std_logic_vector(v_iv);
-            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(17);
+            --     (kp_* is already black off the generated avid: p_kpal gates it)
+            rb_wd <= std_logic_vector(kp_yo) & std_logic_vector(kp_uo) & std_logic_vector(kp_vo);
+            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(21);
             if s_bxh = "00000000" then
                 s_ysum <= to_unsigned(256, 14); s_usum <= to_unsigned(4096, 14); s_vsum <= to_unsigned(4096, 14);
             else
@@ -976,20 +1004,20 @@ begin
                 s_usum <= s_usum + unsigned(rb_wd(19 downto 10)) - unsigned(rbr_q2(19 downto 10));
                 s_vsum <= s_vsum + unsigned(rb_wd(9 downto 0)) - unsigned(rbr_q2(9 downto 0));
             end if;
-            -- 19..20: luma box out; chroma box pair
+            -- 23..24: luma box out; chroma box pair
             q19_y <= s_ysum(11 downto 2);
             s_ud <= s_usum; s_vd <= s_vsum;
             v_sc := resize(s_usum, 15) + s_ud;
             q20_u <= v_sc(13 downto 4);
             v_sc := resize(s_vsum, 15) + s_vd;
             q20_v <= v_sc(13 downto 4);
-            -- 20..21: luma [1 2 1]
+            -- 24..25: luma [1 2 1]
             q20_y <= q19_y; q21_y <= q20_y;
             v_sy := resize(q19_y, 12) + shift_left(resize(q20_y, 12), 1) + resize(q21_y, 12);
             q21_yf <= v_sy(11 downto 2);
             q21_u <= q20_u; q21_v <= q20_v;
             q22_u <= q21_u; q22_v <= q21_v;
-            -- 23: luma toward black (white 940 -> 777); blanking gate
+            -- 27: luma toward black (white 940 -> 777); blanking gate
             if q21_yf > 64 then v_dl := q21_yf - 64; else v_dl := (others => '0'); end if;
             if s_gav_sr(C_LAT - 2) = '1' then
                 q23_y <= q21_yf - shift_right(v_dl, 3) - shift_right(v_dl, 4);
@@ -997,10 +1025,52 @@ begin
             else
                 q23_y <= to_unsigned(64, 10); q23_u <= to_unsigned(512, 10); q23_v <= to_unsigned(512, 10);
             end if;
-            -- 24
+            -- 28
             q24_y <= q23_y; q24_u <= q23_u; q24_v <= q23_v;
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.7.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Swap
+    -- pass it through.  Four clocks in every mode (stages 18..21, between the
+    -- RGB -> YUV and the output box); black off the generated avid, so the
+    -- output box still snaps back in every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 18: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U (= Cr) >= 512
+            if q17_y > 64 then v_d := q17_y - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & q17_u(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & q17_u(9) & v_e(9 downto 5); end if;
+            kp_y1 <= q17_y; kp_u1 <= q17_u; kp_v1 <= q17_v;
+            -- 19: table read (p_kprom); 20: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 21: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(20) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+        end if;
+    end process p_kpal;
 
     data_out.y       <= std_logic_vector(q24_y);
     data_out.u       <= std_logic_vector(q24_u);

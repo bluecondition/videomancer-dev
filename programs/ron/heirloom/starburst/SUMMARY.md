@@ -1,5 +1,45 @@
 # Starburst — Heirloom #3, a mirror kaleidoscope of bowties and CMYK chevrons
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Draft class A: starburst already had
+its palette on K5 (eight colour ROM palettes), so it keeps its own eight steps there (kiln pattern: no shared table,
+no palette stage, no latency change).
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K5 Palette CMYK / Ember / Ice / Acid / Rose / Mono / Neon / Gold | **K5 Palette** Photo / Ember / Ice / Acid / Rose / Mono / Neon / Gold: the same eight palettes and decode, step 0 (CMYK, the photo's) labelled **Photo** as in kiln / sinew / zigzag; default Photo = index 0 |
+| K6 Etch (default 1014) | **K6 Camera**, default **1023** (renamed only; same law: the camera, or the Osc, bends the bands and past 50 % the mirrors) |
+| S7 Teeth Saw / Square | **S9 Tooth Wave** Saw / Square (same law; renamed because K3 Teeth is the tooth COUNT, the switch the teeth / feather waveform) |
+| S9 Mirror Fold / Tile | **S7 Mirror** (same law) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| K1 Cells, K2 Bands, K3 Teeth, S8 Greys, S10 Drift, P12 Burst | unchanged |
+
+- **No displaced control**: nothing had to give way, so no fold, pair or new switch.
+- **K6** does one job: the strength of the source (camera, or the Osc) on the picture; the band bend and, past 50 %,
+  the mirror warp are both that same luma. BRIEF rule 4's second-job split doesn't apply: a rename only.
+- **K5 decode**: unchanged (`K5(9..7)` zones with ±6 hysteresis, and the existing index-at-load path); the default is
+  index 0, so the 16-field index rule isn't needed.
+- **Osc drift fix**: not applicable. `s_ot` is 8 bits but only feeds the Osc's 8-bit triangles (`f_tri8(... + s_ot)`),
+  where a 256 wrap is a whole period; there is no `shift_left(resize(s_ot, 16), 7)` lattice start.
+- **VHDL**: two register reads swapped (`s_tile` <- `registers_in(6)(0)`, `s_sq` <- `registers_in(6)(2)`), the header,
+  and one dupin fix (below). The hook and pkg are unchanged.
+- **dupin fix (BRIEF bulk rule 6)**: pixel stage 5's `r1 = 10·d1` was `8d + 2d` on a sign-extended `d1`, whose sign net
+  landed on two pins of one LUT (the router1 self-add hang shape). Now computed on the unsigned magnitude with the
+  sign tested separately; bit-exact over all 2^17 `d1` (GHDL check, 0 mismatches). dupin after: none.
+- **Presets**: Castle S7 Square -> **S9 = 1** (exact). **Carved Face now sets S11 = Video**: it is the camera preset
+  (Camera 86 % carving a face into the bands and mirrors). **Drifting Glass K5 384 -> 448**: 384 sat exactly on the
+  Ice / Acid zone edge, inside the hysteresis, so after the first 15 fields it kept the previous palette instead of the
+  Acid its notes describe; 448 is Acid's centre. Photo follows the new default (Osc). Calm Bands, Full Burst, Drifting
+  Glass, Giant X, Kaleido Swing and Castle don't set S11, so they now load on Osc. Presets that don't set K6 open at
+  1023 instead of 1014 (band-bend depth 157 vs 155, mirror-warp gain 318 vs 313: invisible).
+- **Latency** 36 -> 36 (unchanged; `processing_delay_clks` 36).
+- **Cost** (standalone synthesis vs v0.6.2): LUT 4474 -> 4453 (−21, the dupin fix), DFF 2574 -> 2574, CARRY 1502 ->
+  1502, RAM 15 -> 15; `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallbacks): HD Analog 84.03 / HD HDMI 83.93 / HD Dual
+  82.62 / HD Standalone 87.97 MHz, SD 82.37 / 85.11 / 86.27 / 80.35; 6,992-7,262 LC (91-95 %), 15 EBR on HD Analog
+  (19 on SD Dual). iceunpack OK ×8; the packed config matches a fresh converter run.
+- **HD HDMI line-risk reading** (record only): router1 hd_hdmi s1 Fmax 83.93 MHz | HDMI hs-clk −0.03, data −3.01..−1.53 ns | analog hs-clk +0.79, data −1.18..+0.79 ns | same bitstream as shipped.
+- `out/rev_b/ron/heirloom/starburst.vmprog`; the v0.6.2 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-12-15/`.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/starburst.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`. Ron's hardware-captured defaults from the heirloom v0.5.3 (2026-11-18) are carried over, converted to the diag's knob curves so the picture is the same: Cells 477→570, Bands 667→791, Teeth 290→483 (Speed 188, Etch 1014, Burst 438, Drift On unchanged; at Speed 188 the phase-2 mirror swing is active, since it starts past the photo's speed).
 
 **v0.6.0 (2026-11-09, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

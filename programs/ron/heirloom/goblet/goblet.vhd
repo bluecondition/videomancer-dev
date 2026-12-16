@@ -1,6 +1,8 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
+-- 2026-12-15 v0.7.0: uniform Heirloom controls (K5 Palette, K6 Camera, S8 Backdrop, S11 default Osc;
+--                   labels and TOML only, the logic is unchanged)
 -- 2026-11-15: K6 camera top +25 % (Ron)
 -- Goblet v0.6.0 -- Heirloom #49 (2026-10-27 rebuild; phase 2: wider knob ranges), from WIN_20230916_01_08_00.
 --
@@ -21,14 +23,14 @@
 --   K2  Width    the goblet's width (field x-scale about its axis), x0.4 .. x3
 --   K3  Hue      the glass colours turned round the wheel (a full turn)
 --   K4  Speed    bipolar, still in the centre: the glass colours flow, the stripes drift
---   K5  Melt     how far the source (video / oscillator) bends the glass colours and the stripes:
---                square law (cubic on Osc, whose oscillator is 4x stronger), x2.9 v0.5's top
---   K6  Patch    RGB cable patch: RGB / RBG / GRB / GBR / BRG / BGR
+--   K5  Palette  RGB cable patch: Photo (RGB) / RBG / GRB / GBR / BRG / BGR
+--   K6  Camera   how far the source (video / oscillator) bends the glass colours and the stripes:
+--                square law (cubic on Osc, whose oscillator is 4x stronger), x2.9 v0.5's top (+25 %)
 --   S7  Mirror   the left half folded onto the right: a symmetric goblet
---   S8  Stripes  On (photo) / Off: the glass on grey
+--   S8  Backdrop Stripes (photo) / Grey: the glass on grey
 --   S9  Block    On (photo) / Off: the line-start block and stubs
 --   S10 Flip     the field upside down (bowl at the bottom)
---   S11 Source   Video / Osc
+--   S11 Source   Video / Osc (default Osc)
 --   P12 GLASS    0 = a faint ghost of the glass over the stripes, 50 % = the photo,
 --                100 % = the glass swells and its hue rings multiply (magnitude -> hue)
 --

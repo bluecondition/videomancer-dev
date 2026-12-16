@@ -1,5 +1,59 @@
 # Crenel — hot-pink crenels and camera domes, tiled by a bent oscillator
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc. Crenel already had a palette knob, so it keeps its own four palettes on K5 (kiln pattern): no
+shared table, no palette stage, no EBR added (23 EBR on HD Analog, 27 on SD Dual, as before).
+
+| Was (v0.6.4) | Now (v0.7.0) |
+|---|---|
+| K3 Palette: Photo / Ember / Jade / Rust | **K5 Palette**, the same 4 steps and decode (0..3 = the firmware's label index, else the knob's top 2 bits), default Photo (index 0, so no load-time index trap) |
+| K5 Ripples (default 512, glided) | **K3 Ripples** (same glide channel, same law) |
+| K4 Drift (bipolar per-band drift, default 576) | **K4 Speed** (name only; same law and default. Ron's phase-2 note asked for "more granular" drift, which v0.6.0 delivered as per-band rates; nothing makes it a hand-played control) |
+| S7 Swap | **S9 Swap** |
+| S9 Mirror | **S7 Mirror** (the mirror-type switch goes to S7) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+
+K1 Crenels, K2 Dome, K6 Camera (already the camera gain only, default 1023), S8 Outline, S10 Roll and P12 Bend are
+unchanged. The Controls table further down predates this pass (slots as listed there are the old ones).
+- **Nothing displaced** (draft `lost` = none): a pure re-slot, so no switch, pair or fold-in decision.
+- **Osc drift fix: not applicable.** There is no 8-bit `s_ot`; the Osc phase `f_ot` is 16 bits and feeds a
+  triangle, not a `shift_left(resize(s_ot, 16), 7)` lattice start.
+- **No switch label repeats a palette name** (Ember is crenel's own K5 step).
+- **Router1 self-add rewrites (BRIEF bulk rule 6).** dupin found two LUTs with a duplicated input (no CARRY
+  I0 == I1), both the kelp shape, a signed value added to its own arithmetic shift, where the sign-extended top bits
+  put one net on both adder inputs. Both were rewritten bit-exactly and checked exhaustively
+  (`.heirloom_work/uniformity/rollout/crenel_work/dupcheck.py`);
+  dupin on the new netlist reports none.
+  - Osc phase offset `s_aoff = h + (h >> 2)`, `h = 16383 - ta`: now `u + (u >> 2) - 20480` with `u = not ta`
+    (unsigned), the constant as a 4-bit add on the top nibble. Checked over all 32,768 ta.
+  - Arch ring radius `dr = (d2m >> 9) + (d2m >> 10)`, clamped to -65 .. 64: now the same sum on offset-binary d2m
+    (`S = dr + 768`, unsigned 11 bits), the clamps as compares on `S(10..6)` and the in-range value as `S(6..0)`.
+    Checked over all 2^19 d2m.
+- **VHDL**: four register reads moved (Palette `registers_in(2)` -> `(4)`, Ripples glide `(4)` -> `(2)`, Mirror bit 2
+  -> 0, Swap bit 0 -> 2), the two rewrites above and the header comments. Hook unchanged (pkg regenerates identical).
+
+**Presets** (values moved with their controls): Ember Roll K3 1 (Ember) -> **K5 1**; Jade Mirror K3 2 (Jade) -> **K5
+2**, S9 1 -> **S7 1**; Swap Shear S7 1 -> **S9 1**. Photo and Battlements already chose Osc. The other six (Torn
+Slashes, Outline Echo, Ember Roll, Jade Mirror, Swap Shear, Ball) now load on **Osc**: none is camera-themed and none
+becomes identical to another, so none gets an explicit Video. No look lost in the remap (nothing to redial).
+
+**Latency 24, unchanged** (no palette stage). `processing_delay_clks = 24`.
+
+**Cost** (standalone synthesis, v0.6.4 -> v0.7.0): LUT 4,020 -> 4,010 (-10), CARRY 1,624 -> 1,630 (+6), DFF 2,390 ->
+2,388 (-2), RAM 23 -> 23. `emulate_transparency` 0 in both.
+
+**Build** (stock flow, router1, 8 configs, `./build_heirloom.sh crenel`; first stock-flow build of crenel): HD Analog
+87.00 / HD HDMI 90.38 / HD Dual 85.80 / HD Standalone 93.25 MHz, SD Analog 90.52 / SD HDMI 90.59 / SD Dual 83.74 /
+SD Standalone 85.79 MHz; 6,916-7,130 / 7,680 LC (90-93 %); 23 EBR on HD Analog (27 on SD Dual). Seed 1 except SD
+Standalone, which took 378 s: seed 1 hit the 300-s kill (the core's own Standalone self-add) and the stock fallback
+seed 2 passed. iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+The v0.6.4 hand-installed HD seeds (HD HDMI router1 s29, HD Analog s4, HD Dual s12) are gone: the stock builder ships
+its own seed-1 routes, per Ron's 12-05 rule.
+HD HDMI line-risk reading (record only): router1 hd_hdmi seed 1, Fmax 90.38 MHz | HDMI hs-clk -0.11, data -3.43..-1.45 ns | analog hs-clk +0.15, data -1.02..+0.68 ns (same bitstream as shipped).
+Output: `out/rev_b/ron/heirloom/crenel.vmprog`; v0.6.4 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/crenel_v0.6.4.vmprog`.
+
 **v0.6.0 (2026-10-31, phase 2): built, NOT flashed.** Heirloom #10, rebuilt from the photo
 `photos/WIN_20230223_01_46_41_Pro.jpg` (the v0.1.0 comb-and-emboss sketch was judged too abstract).
 Work files, measurements and the full history: `.heirloom_work/rb_crenel/` (`notes.md`).

@@ -2,12 +2,16 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- 2026-12-15 v0.4.0 (uniform Heirloom controls): K5 Palette (10 steps: Photo, Dark = the old S10 Ink negative, then
+--   eight shared palettes keyed on the colour ROM's luma index, no added latency); K5 Eye becomes the S10 Eye switch
+--   (Open = the still, Closed = the corners met in the middle with wide fans, the old K5 = 0); K6 Etch renamed
+--   Camera; S11 defaults to Osc; the Osc drift counter s_ot widened to 11 bits (no lattice lurch every 256 fields)
 -- 2026-11-20 v0.3.0 (Ron): K3 Weave also turns the ray fans: x0 (the rays meet on the centre line) .. x1 (512, the
 --   still) .. x6 (the rays recede away, steep)
 -- 2026-11-19 v0.2.0 (Ron's preview notes): K5 Eye runs from the corners meeting in the middle (0) to both corners
 --   and their fans off screen (1023)
 --
--- Tunnel v0.2.0 -- Heirloom (video phase), from the clip WIN_20230723_00_52_24 at 0.5 s.
+-- Tunnel v0.4.0 -- Heirloom (video phase), from the clip WIN_20230723_00_52_24 at 0.5 s.
 --
 -- The still: a black and white relief.  Concentric diamond glow rings around an "eye" (centre x 1000, y 512 of
 -- 1920 x 1080) stream out of the middle; a static weave of horizontal stripes (17 per frame) and dark vertical
@@ -26,13 +30,13 @@
 --   K2  Skew      the rings bunch toward the top or the bottom (bipolar); the clip's sway LFO rides on it
 --   K3  Weave     stripe and bar density, x1/3 .. x3; and the ray fans' angle, x0 (rays meet) .. x1 .. x6 (recede)
 --   K4  Speed     bipolar: rings stream out of (+) or into (-) the eye
---   K5  Eye       the eye corners' spread (0, met in the middle .. 255 .. 1213 px, off screen) and the fan
---   K6  Etch      how far the camera (or the Osc, 4x) bends the rings
+--   K5  Palette   Photo (the still) / Dark (the negative) / Vega .. Gold (shared palettes, C_KPAL)
+--   K6  Camera    how far the camera (or the Osc, 4x) bends the rings
 --   S7  Twin      one eye / two eyes side by side
 --   S8  Rings     Glow (the still) / Line (thin outlines)
 --   S9  Weave     On (the still) / Off (rings and rays on black)
---   S10 Ink       Light (the still) / Dark (negative)
---   S11 Source    Video / Osc
+--   S10 Eye       Open (the still: corners 255 px from the centre) / Closed (corners met in the middle, wide fans)
+--   S11 Source    Video / Osc (default Osc)
 --   P12 DEPTH     ring density: one giant ring (0) .. the still (400) .. a deep tunnel of fine rings (1023)
 --
 -- Engine: vblank-zone sequencer (one serial multiplier, shared glide, the table fill), a per-line engine kicked at
@@ -120,7 +124,7 @@ architecture tunnel of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 2048 x 128 / x 96 = whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -142,7 +146,6 @@ architecture tunnel of program_top is
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(160 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(400 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
@@ -151,7 +154,13 @@ architecture tunnel of program_top is
     signal s_k4 : unsigned(9 downto 0) := to_unsigned(640, 10);
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
-    signal s_twin, s_line, s_woff, s_ink, s_src : std_logic := '0';
+    signal s_twin, s_line, s_woff, s_ink, s_src, s_eye : std_logic := '0';
+    -- K5 Palette (10 steps): 0 Photo, 1 Dark (s_ink), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon, kp_sel : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q : std_logic_vector(15 downto 0) := (others => '0');
 
     -- per-field constants
     signal z_e    : signed(11 downto 0) := (others => '0');
@@ -176,8 +185,8 @@ architecture tunnel of program_top is
     signal c_vx   : unsigned(23 downto 0) := (others => '0');          -- 26 px of V phase
     signal c_hk8  : unsigned(19 downto 0) := to_unsigned(264090, 20);  -- H stripes, Q8 phase per virtual line
     signal c_hst  : unsigned(23 downto 0) := to_unsigned(264090, 24);  -- per output line
-    signal c_xe   : unsigned(10 downto 0) := to_unsigned(255, 11);     -- eye corner |dx| (px), 0 .. 1213
-    signal c_rs   : unsigned(6 downto 0) := to_unsigned(37, 7);        -- ray slope step from K5, Q8
+    signal c_xe   : unsigned(10 downto 0) := to_unsigned(255, 11);     -- eye corner |dx| (px): 255 Open, 0 Closed
+    signal c_rs   : unsigned(6 downto 0) := to_unsigned(37, 7);        -- ray slope step (S10 Eye: 37 Open, 77 Closed), Q8
     signal c_wf   : unsigned(8 downto 0) := to_unsigned(64, 9);        -- K3's ray factor, Q6 (0 .. 383)
     signal c_rse  : unsigned(9 downto 0) := to_unsigned(37, 10);       -- ray slope step x the factor, Q8 (<= 460)
     signal c_rs3  : unsigned(11 downto 0) := to_unsigned(111, 12);     -- 3 c_rse (the outer ray / fan)
@@ -324,6 +333,14 @@ begin
         end if;
     end process p_rom;
 
+    -- K5 Palette steps 2..9 (shared): slot (step mod 8) & warm (0: the grey's U is always < 512) & tone band
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
     p_tb : process(clk)
     begin
         if rising_edge(clk) then
@@ -343,6 +360,7 @@ begin
         variable v_sk : signed(10 downto 0);
         variable v_k  : std_logic_vector(31 downto 0);
         variable v_l  : unsigned(21 downto 0);
+        variable v_p  : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -385,13 +403,28 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_twin <= registers_in(6)(0);
                 s_line <= registers_in(6)(1);
                 s_woff <= registers_in(6)(2);
-                s_ink  <= registers_in(6)(3);
+                s_eye  <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The step flags follow the new step in the same field.
+                v_p := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_p := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_p;
+                if v_p = 1 then s_ink <= '1'; else s_ink <= '0'; end if;
+                if v_p >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -413,8 +446,7 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -433,12 +465,11 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -461,8 +492,6 @@ begin
                     when 246 => z_sel <= to_unsigned(9, 4);  z_pre <= '1';
                     when 270 => z_sel <= to_unsigned(10, 4); z_pre <= '1';
                     when 294 => z_sel <= to_unsigned(11, 4); z_pre <= '1';
-                    when 318 => z_sel <= to_unsigned(12, 4); z_pre <= '1';
-                    when 342 => z_sel <= to_unsigned(13, 4); z_pre <= '1';
                     when 366 => z_sel <= to_unsigned(14, 4); z_pre <= '1';
                     when 390 => z_sel <= to_unsigned(15, 4); z_pre <= '1';
                     when others => null;
@@ -486,10 +515,6 @@ begin
                     when 9  => z_fa <= to_unsigned(174763, 36);           z_fb <= z_mt;                 -- V bars
                     when 10 => z_fa <= to_unsigned(264090, 36);           z_fb <= z_mt;                 -- H stripes
                     when 11 => z_fa <= resize(c_hk8, 36);                 z_fb <= resize(s_ys, 16);     -- per line
-                    when 12 => z_fa <= resize(z_a, 36);                                                 -- eye corner
-                               if z_neg = '1' then z_fb <= to_unsigned(255, 16); else z_fb <= to_unsigned(960, 16); end if;
-                    when 13 => z_fa <= resize(z_a, 36);                                                 -- ray slope
-                               if z_neg = '1' then z_fb <= to_unsigned(40, 16); else z_fb <= to_unsigned(19, 16); end if;
                     when 14 => z_fa <= resize(s_g6(12 downto 3), 36); z_fb <= resize(s_g6(12 downto 3), 16); -- etch^2
                     when others => z_fa <= resize(c_rs, 36);               z_fb <= resize(c_wf, 16);     -- ray slope x K3
                 end case;
@@ -600,17 +625,12 @@ begin
                             when others => c_hk8 <= v_t(33 downto 14);
                         end case;
                     when 314 => c_hst <= resize(f_acc(31 downto 8), 24);
-                        -- eye corner / ray slope operand: k5 below or above 512
-                        if s_g5(12 downto 3) < 512 then z_a <= s_g5(12 downto 3); z_neg <= '1';
-                        else z_a <= s_g5(12 downto 3) - 512; z_neg <= '0'; end if;
                     when 338 =>
-                        -- Xe = 255 k / 512 below the still (0 = the corners meet in the middle), 255 + 960 (k - 512) / 512
-                        -- above it (1213 at full: both corners past both screen edges, at every resolution)
-                        if z_neg = '1' then c_xe <= resize(f_acc(18 downto 9), 11);
-                        else c_xe <= to_unsigned(255, 11) + resize(f_acc(18 downto 9), 11); end if;
+                        -- S10 Eye: Open = the still (the old K5 at 512: corners 255 px from the centre, ray step 0.145);
+                        -- Closed = the old K5 at 0 (the corners meet in the middle, ray step 0.30: wide fans)
+                        if s_eye = '1' then c_xe <= (others => '0'); else c_xe <= to_unsigned(255, 11); end if;
                     when 362 =>
-                        if z_neg = '1' then c_rs <= to_unsigned(77, 7) - f_acc(15 downto 9);
-                        else c_rs <= to_unsigned(37, 7) - f_acc(15 downto 9); end if;
+                        if s_eye = '1' then c_rs <= to_unsigned(77, 7); else c_rs <= to_unsigned(37, 7); end if;
                     when 386 =>
                         v_l := resize(f_acc(21 downto 6), 22) + resize(f_acc(21 downto 8), 22);     -- etch^2 x1.25
                         if s_src = '1' then c_eg <= v_l(14 downto 0) & "00";
@@ -837,13 +857,14 @@ begin
         variable v_sa  : signed(12 downto 0);
         variable v_st  : signed(11 downto 0);
         variable v_e   : unsigned(11 downto 0);
-        variable v_vb  : signed(19 downto 0);
+        variable v_vb  : unsigned(19 downto 0);
         variable v_h   : signed(13 downto 0);
         variable v_f   : unsigned(9 downto 0);
         variable v_m   : unsigned(4 downto 0);
         variable v_w   : unsigned(7 downto 0);
         variable v_lm  : unsigned(9 downto 0);
         variable v_rg  : unsigned(11 downto 0);
+        variable v_bd  : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
             -- 2: distance from the eye centre (h)
@@ -924,10 +945,12 @@ begin
             if v_f > 255 then q12_ah <= (others => '1'); else q12_ah <= v_f(7 downto 0); end if;
             q12_eneg <= q11_eneg;
             q12_ring <= r_pf_q;
-            v_vb := shift_left(resize(q11_vd, 20), 2) + resize(q11_vd, 20);
-            if v_vb < 0 then q12_vb <= (others => '0');
+            -- (5 vd from the zero-extended magnitude, the negative half to 0 first: the sign-extended 4 vd + vd put
+            -- q11_vd's sign net on two inputs of one LUT, the router1 self-add trap; bit-exact with v0.3.0)
+            v_vb := shift_left(resize(unsigned(q11_vd(15 downto 0)), 20), 2) + resize(unsigned(q11_vd(15 downto 0)), 20);
+            if q11_vd(16) = '1' then q12_vb <= (others => '0');
             elsif v_vb(19 downto 8) > 255 then q12_vb <= (others => '1');
-            else q12_vb <= unsigned(v_vb(15 downto 8)); end if;
+            else q12_vb <= v_vb(15 downto 8); end if;
             -- 13: ray level, eye-dimmed stripe key, fan weights
             q13_ray <= shift_left(resize(q12_vm, 8), 2) + resize(q12_vm, 8) + resize(q12_vm(4 downto 2), 8);
             if q12_eneg = '1' then v_w := ('0' & q12_ah(7 downto 1)) - ("000" & q12_ah(7 downto 3)); else v_w := q12_ah; end if;
@@ -968,15 +991,26 @@ begin
             -- 18: lum = base + lit - base lit
             v_lm := resize(q17_s, 10) - resize(q17_bl(15 downto 8), 10);
             if v_lm > 255 then q18_lum <= (others => '1'); else q18_lum <= v_lm(7 downto 0); end if;
-            -- 19: Ink (negative) and the colour ROM address
-            if s_ink = '1' then
+            -- 19: Ink (K5 step 1 Dark: the negative) and the colour ROM address; entry 0 (black, = c_ky / c_ku / c_kv)
+            --     outside the generated avid.  K5 steps 2..9: the shared palette address, tone band = 19 lum / 128
+            --     (the band of the colour ROM's Y, 1.25 (Y - 64) / 32, within one band), lightest from band 31
+            if s_gav_sr(16) = '0' then
+                r_cl_a <= (others => '0');
+            elsif s_ink = '1' then
                 r_cl_a <= to_unsigned(230, 8) - q18_lum + ("000" & q18_lum(7 downto 3)) + ("00000" & q18_lum(7 downto 5));
             else
                 r_cl_a <= q18_lum;
             end if;
-            -- 20: colour ROM (EBR); 21: compose, black outside the generated avid
-            if s_gav_sr(18) = '0' then
-                s_y21 <= c_ky; s_u21 <= c_ku; s_v21 <= c_kv;
+            v_bd := shift_left(resize(q18_lum, 13), 4) + shift_left(resize(q18_lum, 13), 1) + resize(q18_lum, 13);
+            if v_bd(12) = '1' then kp_a <= s_pali(2 downto 0) & '0' & "11111";
+            else kp_a <= s_pali(2 downto 0) & '0' & v_bd(11 downto 7); end if;
+            -- 20: colour ROM and palette ROM (EBR); the shared step's select (inside the generated avid only)
+            kp_sel <= s_kpon and s_gav_sr(17);
+            -- 21: compose (black outside the generated avid comes from colour ROM entry 0)
+            if kp_sel = '1' then
+                s_y21 <= unsigned(kp_q(15 downto 10)) & "0000";
+                s_u21 <= unsigned(kp_q(9 downto 5)) & "00000";
+                s_v21 <= unsigned(kp_q(4 downto 0)) & "00000";
             else
                 s_y21 <= unsigned(r_cl_q(31 downto 22)); s_u21 <= unsigned(r_cl_q(21 downto 12)); s_v21 <= unsigned(r_cl_q(11 downto 2));
             end if;

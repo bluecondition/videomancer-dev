@@ -1,4 +1,44 @@
-# Argus — Heirloom #21 (v0.6.1)
+# Argus — Heirloom #21 (v0.7.0)
+
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 12-15: rebuild each program with
+the agreed changes; he will adjust settings later). No pairs.txt entry, so the displaced K5 Spread became a two-way
+switch on the freed S9 (its first setting = the old K5 default, so the default picture is unchanged).
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S9 Swap Off / On (R <-> B laws) | **K5 Palette**: Photo / Swap / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (default Photo, index 0). Swap = the old S9 On, unchanged |
+| K5 Spread 0..100 % (G-fold slope 2.8x .. 0.36x, glided) | **S9 Spread Photo / Narrow**: Photo = the old default 512 (EXP entry 128, slope 1x); Narrow = the old knob's 0 % end (entry 0, slope 2.8x): the cyan centre squeezes to ~136 px each side at the fold rows and the G fold doubles back, so magenta chevrons ("<" ">", 136 .. 346 px out, following the vertical triangle) frame the centre and the outer field goes bright green / white under the ribs. Instant (no glide) |
+| S11 Source (default Video) | default **Osc** |
+| K3 Tint, K4 Speed, K6 Camera, S7 Mirror | unchanged (already the standard names; K6 default 100 %) |
+
+- Why Narrow rather than the wide end: the wide end (0.36x) never reaches the fold inside the frame and saturates
+  G across the middle rows, so the left / right structure mostly disappears; the narrow end adds structure (the
+  chevrons echo the photo's ">" bands). It is the steep end of the old knob, not a new value.
+- The glides went from five channels to four (K1, K2, P12, K6; Spread has nothing left to glide); each still eases
+  1/8 of the gap per field. No Osc drift counter (`s_ot`) here.
+- **The shared steps (2..9)** recolour the finished picture (after the colourizer, the Swap, the olive fill and the
+  RGB -> YUV, 8-bit chroma) in a 4-clock stage between stage 21 and the output conditioning, black off the
+  generated avid. `C_KPAL` comes from the kpal_snippet pasted unchanged into `argus.py` (post13: the conditioning
+  scales luma 13/16 afterwards). Step decode as yolk; the Swap / shared-on flags follow the latched step one clock
+  later, in the same field (no one-field flash).
+- **Presets**: every preset sets K5 = 0 (Photo) explicitly (none set the old S9). Broad Bands' K5 Spread 300 is
+  nearer the Photo setting (512) than Narrow (0), so it got S9 = Photo: its centre field is back to the photo width
+  (was 1.53x narrower; in `presets_to_redial.txt`). Camera Echo is named for the camera and relied on the old Video
+  default, so it now sets S11 = Video explicitly. Photo, Zip, Broad Bands and Kaleido already set S11 = Osc.
+- **Latency 28 -> 32** in every mode (`C_LAT`: the hsync / vsync / field / generated-avid shifts follow it; the
+  box taps moved 20 / 27 -> 24 / 31; `processing_delay_clks = 32`).
+- **dupin** (before building) found two LUTs with a duplicated input, both from sign-extended adds (router1 self-add
+  hang): the K3 Tint offset `v + v/4` and the olive fill's `9 d`. Rewritten bit-exactly (checked over all 1024 knob
+  values and all 512 d): the tint as `k + k/4` on the unsigned knob, which is the G-fold constant itself
+  (640 + offset), and `9 d` on the offset `d + 256` less 2304 with the same 12-bit wrap. dupin now 0.
+- Cost (standalone synthesis against HEAD): LUT 4,355 -> 4,408 (+53), CARRY 1,432 -> 1,436 (+4), DFF 2,541 ->
+  2,686 (+145), RAM 22 -> 24; 0 emulated transparency; dupin 0.
+- Build (stock flow, router1, 8 configs, seed 1: every config finished in 64-98 s, no stall or retry; HD HDMI
+  re-routed on seed 1 is bit-identical): HD Analog 81.20 / HD HDMI 77.60 / HD Dual 84.82 /
+  HD Standalone 83.00 MHz, SD Analog 84.73 / SD HDMI 83.89 / SD Dual 79.63 / SD Standalone 76.76; 7,226-7,468 LC
+  (94-97 %; HD 7,226-7,322), 24 EBR on HD Analog (28 on SD Dual). HD HDMI reading (seed 1, record only, same bits as
+  shipped): Fmax 77.60 MHz | HDMI hs-clk +0.44, data -1.67..-0.25 | analog hs-clk +0.63, data -0.73..+1.37.
+  `out/rev_b/ron/heirloom/argus.vmprog` (656,669 bytes); v0.6.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/argus_v0.6.2.vmprog`.
 
 **v0.6.1 (2026-11-15), K6 camera pass:** K6 is now Camera (silhouette strength, 50 % = the shipped look);
 the old K6 Grain is fixed at its default. See [K6 camera pass](#k6-camera-pass-2026-11-15).

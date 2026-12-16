@@ -1,5 +1,55 @@
 # Aureole — a cyan bloom in nested bands, a warm horned cap scrolling through it
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run: no per-program review, the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.2.0) | Now (v0.3.0) |
+|---|---|
+| S7 Palette Cyan / Gold (default Gold, HW-captured) | **K5 Palette**, 10 steps: Photo (Cyan) / **Amber** (the old Gold, renamed: Gold is a shared step) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default **Amber** (= today's default picture) |
+| S8 Twin Off / On | **S7 Twin** (moved: the program's mirror-type switch; keeps its name, as Twin says what the symmetry is) |
+| K5 Teeth (knob 2..12, default 1023) | **S8 Teeth Fine / Broad**: Fine = 12 horns per width (the old default: the glide settled at 1021, inc_px 408, bit-identical), Broad = 5.5 per width (357: the clip's 350-px period and the v0.1.0 default, inc_px 186). No glide: the flip is instant |
+| K6 Etch | **K6 Camera** (name only). It scales the camera, or in Osc the lattice, into the floor push and the band bend: one job, nothing moved or frozen |
+| S9 Glow Blue / Gold | **S9 Glow Blue / Halo** (label only: Gold is a K5 step name) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Width, K2 Horns, K3 Skew, K4 Speed (already Speed; not hand-played), S10 Shape and P12 Bloom are unchanged.
+
+- **Teeth** (the displaced knob): not a pair (pairs.txt has no aureole line), and nothing else sweeps the tooth count,
+  so a two-way switch on the slot Twin freed (rule 2). Broad is the clip's own period: half as many teeth, each twice
+  as wide, a clearly different floor. The multiplier slot 2 (zc 78) and the glide's K5 channel are idle now (the
+  glide keeps channel 3 as an empty slot so the other channels keep their zone clocks).
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block, stages 18-21, between the compose and the
+  output box): `C_KPAL` 512 x 16 in 2 EBR, snippet pasted unchanged into `aureole.py`, `post13 = True` (the box
+  scales luma 13/16 afterwards). Luma in is the composed Y (pre-scaled 16/13, capped 940); chroma stays 8 bits, so
+  the table's U / V go out as `u5 & "000"`. Amber still switches the cool palette ROM's top half (`s_pal`); the warm
+  cap and the glow are not recoloured by Amber, as before. K5 decode as yolk (`s_k5p` = K5 x 10, eighth-of-a-step
+  hysteresis, ends excepted); the Amber / shared flags follow the NEW step in the field it latches. **Default index
+  1**: for the first 16 fields a register value < 10 selects that step (the firmware writes the label index), after
+  that 1..9 hold and 0 is Photo (the ironwork pattern).
+- **Osc drift counter:** `s_ot` widened 8 -> 11 bits (no other uses), so the lattice no longer lurches every 256 fields.
+- **Presets** (K5 set on all six): every preset ran on Gold (the v0.1.4 captured default, or Gold Twins' own S7 On),
+  so all get **K5 = 154** (Amber). Deep Horns: Teeth 300 (4.9 per width) -> **S8 Broad** (5.5), slightly narrower
+  teeth. Gold Twins: S8 Twin -> **S7**. None sets S11, so all six now open on Osc (Clip is a plain default preset and
+  follows the Osc default; no two presets became identical).
+- **Latency** 24 -> 28 (`processing_delay_clks` 28, `C_LAT` 28: the sync and avid shift registers follow); the palette
+  stage reads `s_gav_sr(19)` for its black and the box's resync history, the gate stays at `C_LAT - 2`.
+- **Timing restructure (one, bit-exact).** The first build missed HD HDMI on seed 1 (69.93 MHz; the other HD configs
+  76.6-81.5). Critical path: pixel stage 2's horn clip, `c_a` -> two cascaded 24-bit compares of w against +-256 A
+  with muxes -> `p2_dw` (14.3 ns, 6.5 logic / 7.8 routing): code unchanged since v0.2.0, now unlucky in placement.
+  Rewritten as the clip of q = w >> 8 against +-A, both tests in parallel, -A precomputed (`c_an`, follows `c_a`,
+  which changes only at zc 21). Same output for every 24-bit w and every A 0..511 (exhaustive numpy check,
+  `.heirloom_work/uniformity/rollout/aureole_work/clipcheck.py`: 0 mismatches). HD HDMI seed 1 re-route: 85.37 MHz.
+- **Cost** (standalone synthesis vs v0.2.0): LUT 4,475 -> 4,477, DFF 2,376 -> 2,536, CARRY 1,574 -> 1,614, RAM 21 -> 23;
+  `emulate_transparency` 1 -> 1 (unchanged: the camera line buffer keeps read-before-write on purpose; the new table
+  is a ROM). dupin on the new netlists: no duplicate-input cells.
+- **Build** (stock flow, router1, 8 configs, all on seed 1, no fallbacks): HD Analog 85.93 / HD HDMI 85.37 / HD Dual
+  80.78 / HD Standalone 79.79 MHz; SD Analog 87.62 / SD HDMI 89.65 / SD Dual 83.04 / SD Standalone 76.91 MHz.
+  - 7,159-7,401 LC (93.2-96.4 %; SD Dual the highest); 23 EBR on HD Analog (27 on SD Dual).
+  - iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  - Output `out/rev_b/ron/heirloom/aureole.vmprog`. The previous v0.2.0 (with the 11-21 hand-installed HD HDMI router2
+    s11 and HD Analog router1 s10 placements, now gone) is in `out/rev_b/ron/_archive/heirloom_2026-12-15/aureole_v0.2.0.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 85.37 MHz | HDMI hs-clk
+  +0.64, data -2.68..-0.71 | analog hs-clk +0.10, data -0.36..+0.90.
+
 **v0.1.1 built 2026-11-04, NOT flashed.** Heirloom from the video clips: clip `WIN_20230314_23_42_54` at 7.5 s
 (`photos/vid/WIN_20230314_23_42_54_t7p5.png`). A soft cyan bloom sits in nested vertical bands: blue, dark, a
 thin teal line, olive, brown, yellow-green, then the cyan plateau. A dark-red floor with a horned wave runs along

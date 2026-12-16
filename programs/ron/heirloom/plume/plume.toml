@@ -3,10 +3,10 @@
 # stripes and a blue gradient, folded top to bottom.  See plume.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.plume"
 program_name = "Plume"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,31 +48,27 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Flow"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 640
 display_min_value = -100
 display_max_value = 100
-initial_value = 640
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Wobble"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Swap", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -96,15 +92,15 @@ initial_value_label = "Stripes"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Photo", "Swap"]
+name_label = "Wobble"
+value_labels = ["Photo", "Torn"]
 initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,43 +114,51 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Calm Water"
-linear_potentiometer_12 = 0
 rotary_potentiometer_4 = 560
+rotary_potentiometer_5 = 0
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Split Wake"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_4 = 800
-rotary_potentiometer_5 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 0
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Twin Plumes"
-toggle_switch_7 = 1
 rotary_potentiometer_2 = 380
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Hook Field"
-toggle_switch_8 = 1
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Blinds"
-toggle_switch_9 = 1
 rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 500
+toggle_switch_9 = 1
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Blue Storm"
-toggle_switch_10 = 1
-rotary_potentiometer_5 = 1000
 rotary_potentiometer_4 = 950
+rotary_potentiometer_5 = 154
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Sliver"
-rotary_potentiometer_2 = 0
 rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 300
+rotary_potentiometer_5 = 0

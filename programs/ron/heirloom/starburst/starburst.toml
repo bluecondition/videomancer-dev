@@ -4,12 +4,14 @@
 # See starburst.vhd and SUMMARY.md.
 # v0.6.0 (phase-2 diag): exponential Cells / Bands / Teeth, K4 swings the mirrors past the
 # photo speed, K5 bends the mirrors past 50 %, S7 Teeth Saw / Square, Source moved to S11.
+# v0.7.0 (2026-12-15, uniform Heirloom controls): K6 Etch named Camera (default 100 %), S7 Mirror,
+# S9 Tooth Wave Saw / Square (was S7 Teeth), S11 Source default Osc, K5 step 0 labelled Photo.
 
 [program]
 processing_delay_clks = 36
 program_id = "com.czartroniks.starburst"
 program_name = "Starburst"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -62,24 +64,24 @@ suffix_label = ""
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Palette"
-value_labels = ["CMYK", "Ember", "Ice", "Acid", "Rose", "Mono", "Neon", "Gold"]
-initial_value_label = "CMYK"
+value_labels = ["Photo", "Ember", "Ice", "Acid", "Rose", "Mono", "Neon", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1014
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Teeth"
-value_labels = ["Saw", "Square"]
-initial_value_label = "Saw"
+name_label = "Mirror"
+value_labels = ["Fold", "Tile"]
+initial_value_label = "Fold"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -89,9 +91,9 @@ initial_value_label = "Grey"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Mirror"
-value_labels = ["Fold", "Tile"]
-initial_value_label = "Fold"
+name_label = "Tooth Wave"
+value_labels = ["Saw", "Square"]
+initial_value_label = "Saw"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -103,7 +105,7 @@ initial_value_label = "On"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -120,24 +122,25 @@ name = "Photo"
 
 [[preset]]
 name = "Calm Bands"
-linear_potentiometer_12 = 0
 rotary_potentiometer_4 = 560
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Full Burst"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_4 = 760
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Drifting Glass"
-toggle_switch_10 = 1
 rotary_potentiometer_1 = 417
-rotary_potentiometer_5 = 384
+rotary_potentiometer_5 = 448
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Carved Face"
-rotary_potentiometer_6 = 880
 rotary_potentiometer_2 = 610
+rotary_potentiometer_6 = 880
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Giant X"
@@ -147,13 +150,13 @@ linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Kaleido Swing"
+rotary_potentiometer_1 = 600
 rotary_potentiometer_4 = 990
 toggle_switch_10 = 1
-rotary_potentiometer_1 = 600
 
 [[preset]]
 name = "Castle"
-toggle_switch_7 = 1
-rotary_potentiometer_3 = 160
-linear_potentiometer_12 = 820
 rotary_potentiometer_1 = 380
+rotary_potentiometer_3 = 160
+toggle_switch_9 = 1
+linear_potentiometer_12 = 820

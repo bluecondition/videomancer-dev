@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-ARGUS v0.5.0 - build hook.  Emits argus_pkg.vhd (pure Python, no dependencies).
+ARGUS v0.7.0 - build hook.  Emits argus_pkg.vhd (pure Python, no dependencies).
 
 The tables were fitted to the source photo (WIN_20230325_11_04_55) in .heirloom_work/rb_argus
 (keystripe2.py / ccfilter.py / gridfit_hw.py / darkfit5.py / imodel.py) and are carried here as data:
@@ -18,7 +18,10 @@ The tables were fitted to the source photo (WIN_20230325_11_04_55) in .heirloom_
          TG[s] = 12 + 160 s/64 - 101 s^2/4096 (bits 15..9), TB[s] = 524 + 998 s/64 - 571 s^2/4096 (bits 8..0
          hold TB / 2); s = 6-bit saw.
   EXP    512 x 16: 0..255 the stripe rate 65536*4/P per virtual px for P12 (P = 640 .. 160 .. 40 px,
-         exponential); 256..511 the G-fold slope 4*0.64*250*256/(380*2.8^(2i/255-1)) for K5 Spread.
+         exponential); 256..511 the G-fold slope 4*0.64*250*256/(380*2.8^(2i/255-1)), the old K5 Spread
+         (v0.7.0: S9 Spread reads entry 384 = Photo, 1x, or 256 = Narrow, 2.8x).
+  KPAL   512 x 16 (v0.7.0, uniform Heirloom controls): the K5 Palette's shared steps 2..9 (the pasted
+         kpal snippet below; post13, the output conditioning scales luma 13/16 afterwards).
 """
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -92,6 +95,88 @@ IP = [410, 414, 419, 423, 428, 433, 437, 442, 447, 452, 457, 462, 467, 472, 477,
 KH = [1206, 1196, 1187, 1177, 1168, 1158, 1149, 1140, 1130, 1121, 1112, 1103, 1095, 1086, 1077, 1068, 1060, 1051, 1043, 1034, 1026, 1018, 1010, 1001, 993, 985, 978, 970, 962, 954, 946, 939, 931, 924, 916, 909, 902, 894, 887, 880, 873, 866, 859, 852, 845, 838, 832, 825, 818, 812, 805, 799, 792, 786, 780, 773, 767, 761, 755, 749, 743, 737, 731, 725, 719, 713, 708, 702, 696, 691, 685, 680, 674, 669, 663, 658, 653, 648, 642, 637, 632, 627, 622, 617, 612, 607, 602, 597, 592, 588, 583, 578, 574, 569, 564, 560, 555, 551, 547, 542, 538, 533, 529, 525, 521, 516, 512, 508, 504, 500, 496, 492, 488, 484, 480, 476, 473, 469, 465, 461, 458, 454, 450, 447, 443, 439, 436, 432, 429, 425, 422, 419, 415, 412, 409, 405, 402, 399, 396, 392, 389, 386, 383, 380, 377, 374, 371, 368, 365, 362, 359, 356, 353, 351, 348, 345, 342, 339, 337, 334, 331, 329, 326, 323, 321, 318, 316, 313, 311, 308, 306, 303, 301, 298, 296, 293, 291, 289, 286, 284, 282, 280, 277, 275, 273, 271, 269, 266, 264, 262, 260, 258, 256, 254, 252, 250, 248, 246, 244, 242, 240, 238, 236, 234, 232, 230, 228, 227, 225, 223, 221, 219, 218, 216, 214, 212, 211, 209, 207, 206, 204, 202, 201, 199, 198, 196, 194, 193, 191, 190, 188, 187, 185, 184, 182, 181, 179, 178, 176, 175, 174, 172, 171, 169, 168, 167, 165, 164, 163, 161, 160, 159, 158, 156, 155, 154]
 
 
+
+# --- K5 Palette (Heirloom uniform controls, 2026-12) -------------------------------------------------------------
+# Master copy: .heirloom_work/uniformity/palette/kpal_snippet.py.  Paste it into a program's build hook unchanged
+# (the program folder stays self-contained) and emit kpal_vhdl(post13) into its package.
+#
+# K5 has 10 steps (2026-12-14: Ocean and Gold added as steps 9 and 10): 0 Photo, 1 the program's own second
+# palette, 2..9 recolour the finished picture from eight of the Kinetic set's shared palettes
+# (.kinetic_work/tools/kpalette.py).  Each palette gives two ramps sorted by luma: ground -> A -> accent and
+# ground -> B -> accent; the ramp whose middle colour is the warmer (higher Cr) serves pixels whose U register
+# (= Cr on the hardware) is >= 512, the other the rest, so areas that differ only in hue stay apart.
+# Address = slot (3 bits) & warm (1) & band (5); slot = step mod 8 (steps 2..7 in slots 2..7, steps 8 and 9 in
+# the slots 0 and 1 that Photo and the own palette never read); band = 1.25 (Y - 64) / 32, the lightest colour
+# from band 27.  Word = Y / 16 (6 bits) & U / 32 (5) & V / 32 (5): neutral chroma 512 = 16 x 32 exactly.
+# post13: the program scales luma 13/16 toward black after this point (store the palette's luma as is); else
+# store it pre-scaled so the colours come out the same.
+KPAL = [  # label, ground, A, B, accent (sRGB) -- in knob order, steps 2..9
+    ("Vega",   "#0B1E5B", "#1BB5E8", "#D81E8C", "#F5D90A"),
+    ("Ultra",  "#0D0221", "#7B2CBF", "#E0AAFF", "#3CF2C0"),
+    ("Moss",   "#0F2A1D", "#7FB069", "#E6F0A3", "#F18F01"),
+    ("Mint",   "#F7F3E9", "#2EC4B6", "#FF6B6B", "#1D3557"),
+    ("Terra",  "#2B1A12", "#C8553D", "#F2D0A4", "#588B8B"),
+    ("Ember",  "#1A0A00", "#FF4500", "#FFB347", "#8C1C13"),
+    ("Ocean",  "#03045E", "#0096C7", "#90E0EF", "#F4F1DE"),
+    ("Gold",   "#0A0A0A", "#D4A017", "#F6E7B0", "#7A5C00"),
+]
+KPAL_TOP = 27
+
+
+def kpal_hw10(h):
+    """sRGB hex -> (y, u = Cr, v = Cb) 10-bit, BT.601, Y = 64 + 876 y (the hardware convention)."""
+    h = h.lstrip("#")
+    r, g, b = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    y = 0.299 * r + 0.587 * g + 0.114 * b
+    return (64 + y * 876, 512 + (r - y) / 1.402 * 896, 512 + (b - y) / 1.772 * 896)
+
+
+def kpal_ramp(i, post13):
+    """64 words of palette i: warm (1 bit) & band (5 bits)."""
+    words = [0] * 64
+    g, a, b, acc = [kpal_hw10(x) for x in KPAL[i][1:]]
+    if a[1] < b[1]:
+        a, b = b, a
+    for warm, mid in ((1, a), (0, b)):
+        st = sorted([g, mid, acc], key=lambda c: c[0])
+        for band in range(32):
+            t = 2.0 * min(1.0, band / float(KPAL_TOP))
+            k = 0 if t < 1.0 else 1
+            f = t - k
+            y, cu, cv = [st[k][j] + (st[k + 1][j] - st[k][j]) * f for j in range(3)]
+            if not post13:
+                y = 64 + (y - 64) * 13.0 / 16.0
+            qy = max(0, min(63, int(round(y / 16.0))))
+            qu = max(0, min(31, int(round(cu / 32.0))))
+            qv = max(0, min(31, int(round(cv / 32.0))))
+            words[(warm << 5) | band] = (qy << 10) | (qu << 5) | qv
+    return words
+
+
+def kpal_words(post13):
+    """512 words: palette i (step i + 2) in slot (i + 2) mod 8."""
+    words = [0] * 512
+    for i in range(len(KPAL)):
+        s = (i + 2) % 8
+        words[s << 6:(s + 1) << 6] = kpal_ramp(i, post13)
+    return words
+
+
+def kpal_vhdl(post13):
+    """VHDL lines for the package: type t_kpal and constant C_KPAL (512 x 16)."""
+    w = kpal_words(post13)
+    lines = ['    -- K5 Palette steps 3..10 (%s): slot (step mod 8) & warm & band -> Y/16, U/32, V/32'
+             % ', '.join(p[0] for p in KPAL),
+             '    type t_kpal is array (0 to 511) of std_logic_vector(15 downto 0);',
+             '    constant C_KPAL : t_kpal := (']
+    for r in range(0, 512, 12):
+        row = ', '.join('x"%04X"' % v for v in w[r:r + 12])
+        lines.append('        ' + row + (',' if r + 12 < 512 else ''))
+    lines.append('    );')
+    return lines
+# --- end K5 Palette ------------------------------------------------------------------------------------------------
+
+
 def emit():
     st = [[int(r[2*i:2*i + 2], 16) for i in range(61)] for r in STORE]
     out = ['-- Generated by argus.py -- do not edit.', 'library ieee;', 'use ieee.std_logic_1164.all;', '',
@@ -118,6 +203,7 @@ def emit():
     for k in range(0, 512, 12):
         lines.append('        ' + ', '.join('x"%04x"' % v for v in ex[k:k + 12]))
     out.append('    constant C_EXP : t_rom16 := (\n%s);' % ',\n'.join(lines))
+    out.extend(kpal_vhdl(True))
     out.append('end package argus_pkg;')
     with open(os.path.join(HERE, 'argus_pkg.vhd'), 'w') as fh:
         fh.write('\n'.join(out) + '\n')

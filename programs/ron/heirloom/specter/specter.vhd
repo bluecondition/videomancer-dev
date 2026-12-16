@@ -3,7 +3,11 @@
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
 --
--- Specter v0.1.0 -- Heirloom (video clips), from the clip WIN_20230904_01_56_58 at 0.5 s.
+-- Specter v0.2.0 -- Heirloom (video clips), from the clip WIN_20230904_01_56_58 at 0.5 s.
+-- v0.2.0 (2026-12-15, uniform Heirloom controls): K5 Palette (10 steps: Photo, Amber = the old S10 Ember, then
+--   the eight shared palettes through C_KPAL), K4 named Speed, K6 named Camera, S9 Drip Full / Float (was the
+--   K5 knob: 1023 / 0), S10 Invert Glow / Shadow (was S9 Ghost), S11 Source defaults to Osc (TOML); the Osc
+--   lattice's field counter widened to 11 bits (no lurch every 256 fields).  Latency 16 -> 20.
 --
 -- The still: a green ghost figure (a striped head, outstretched arms, legs streaming down to the floor) in a green
 -- haze of hanging curtains, a dark band under the haze, and a blue floor at the bottom corners.  A camera (Ron, in
@@ -21,20 +25,23 @@
 --   K1  Ghost     the figure's size, 0.55x .. 1x (512, the still) .. 1.9x
 --   K2  Comb      the ghost's vertical stripes: wide deep bars (0) .. the still's faint 39 px comb (512) .. fine deep bars
 --   K3  Haze      the curtains' level: none (0) .. the still (512) .. 2.2x, hanging lower
---   K4  Drift     bipolar motion speed (bob, roll, drift, flames); 768 = the clip, centre +-8 = still
---   K5  Drip      the legs: gone (0) .. the still (512) .. full length while the curtains drip far down (1023)
---   K6  Etch      how far the camera (or the Osc) bends the haze and the ghost and glows through them
+--   K4  Speed     bipolar motion speed (bob, roll, drift, flames); 768 = the clip, centre +-8 = still
+--   K5  Palette   Photo (green / blue, the still) / Amber (amber / violet) / Vega / Ultra / Moss / Mint / Terra /
+--                 Ember / Ocean / Gold (C_KPAL: the finished picture recoloured by tone and warm / cool)
+--   K6  Camera    how far the camera (or the Osc) bends the haze and the ghost and glows through them
 --   S7  Twin      one ghost / a mirrored pair
 --   S8  Tear      Calm (torn bands at the neck, the still) / Torn (bands slip across the whole frame)
---   S9  Ghost     Glow (the still) / Shadow (the haze floods in, the ghost a black cut-out)
---   S10 Palette   Spectre (green / blue, the still) / Ember (amber / violet)
---   S11 Source    Video / Osc
+--   S9  Drip      Full (the old K5 Drip at 1023: full legs, the curtains drip far down) / Float (the old 0: no
+--                 legs, a floating head and arms over the still's curtains); through the glide, so a flip morphs
+--   S10 Invert    Glow (the still) / Shadow (the haze floods in, the ghost a black cut-out)
+--   S11 Source    Video / Osc (default Osc)
 --   P12 TIDE      the haze's bottom and the blue floor together: haze to the bottom (0) .. the still (512) .. a
 --                 blue sea up to the middle with tall flames, the ghost's legs cutting through it (100 %)
 --
 -- Engine: vblank-zone sequencer (16 slots on a 32-clock grid, a shared serial multiplier, shared glide, a sine ROM), a per-line engine kicked at each line start that computes the NEXT line (row weights, the figure's phase,
 -- the comb, key and floor terms) on the same multiplier and builds both maps' interpolated rows into ping-pong
--- profile RAMs, a 17-stage pixel path.  Virtual 1080-line coordinates (SD shows the centre 4:3).  Generated avid;
+-- profile RAMs, a 17-stage pixel path plus the 4-stage K5 palette stage.  Virtual 1080-line coordinates (SD shows
+-- the centre 4:3).  Generated avid;
 -- output conditioning (U and V through a [1 2 2 2 2 2 2 2 1]/16 box, Y through [1 2 1]) before the blanking gate;
 -- the luma 13/16 bar fix is folded into the palette (drawn whites stay below ~600).  Hardware colours (U = Cr).
 
@@ -50,7 +57,9 @@ use work.specter_pkg.all;
 use work.all;
 
 architecture specter of program_top is
-    constant C_LAT : integer := 16;   -- = processing_delay_clks
+    constant C_LAT : integer := 20;   -- = processing_delay_clks (v0.2.0: + 4 for the K5 palette stage)
+    constant C_KY  : unsigned(9 downto 0) := to_unsigned(64, 10);    -- black off the generated avid (palette stage)
+    constant C_KC  : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -150,7 +159,7 @@ architecture specter of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- v0.2.0: 11 bits (whole lattice periods, no lurch)
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -180,6 +189,15 @@ architecture specter of program_top is
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
     signal s_twin, s_torn, s_shadow, s_pal, s_src : std_logic := '0';
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo (Spectre), 1 Amber (s_pal), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- shared serial multiplier (the vblank sequencer, then the line engine)
     signal f_a   : unsigned(31 downto 0) := (others => '0');
@@ -428,6 +446,7 @@ begin
         variable v_st : boolean;
         variable v_k  : unsigned(5 downto 0);
         variable v_e  : unsigned(10 downto 0);
+        variable v_pn : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -463,12 +482,26 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_twin   <= registers_in(6)(0);
                 s_torn   <= registers_in(6)(1);
-                s_shadow <= registers_in(6)(2);
-                s_pal    <= registers_in(6)(3);
+                s_shadow <= registers_in(6)(3);          -- S10 Invert (was S9 Ghost)
                 s_src    <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Amber and shared-step flags follow the NEW step in the
+                -- field it latches.
+                v_pn := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_pn := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_pn;
+                if v_pn = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if v_pn >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs     <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -494,7 +527,9 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 3      =>                   -- S9 Drip: Full = the old K5 Drip at 1023 (the default) / Float = 0
+                                s_gm <= s_g5;
+                                if registers_in(6)(2) = '1' then s_gr <= (others => '0'); else s_gr <= to_unsigned(1023, 10); end if;
                             when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
@@ -1134,9 +1169,51 @@ begin
                 v_c := signed(resize(unsigned(p13_g(11 downto 2)), 12)) + signed(resize(unsigned(p13_b(11 downto 2)), 12)) - 512;
                 if v_c < 0 then s_v14 <= (others => '0'); elsif v_c > 1023 then s_v14 <= (others => '1'); else s_v14 <= unsigned(v_c(9 downto 0)); end if;
             end if;
-            s_bah <= s_bah(6 downto 0) & s_gav_sr(11);
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.2.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (slot & warm & tone band); Photo and Amber
+    -- pass it through (Amber through the program's own palette ROMs).  Four
+    -- clocks in every mode; black off the generated avid, so the output box
+    -- still snaps back in every blanking interval.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 15: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y14 > 64 then v_d := s_y14 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u14(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u14(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y14; kp_u1 <= s_u14; kp_v1 <= s_v14;
+            -- 16: table read (p_kprom); 17: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 18: the step's colour or the picture; black off the generated avid
+            if s_gav_sr(15) = '0' then
+                kp_yo <= C_KY; kp_uo <= C_KC; kp_vo <= C_KC;
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bah <= s_bah(6 downto 0) & s_gav_sr(15);
+        end if;
+    end process p_kpal;
 
     ---------------------------------------------------------------------------
     -- Output conditioning: U and V through a [1 2 2 2 2 2 2 2 1]/16 box (8 bits,
@@ -1150,33 +1227,33 @@ begin
         variable v_r  : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
-            -- 15: running 8-sums of the 8-bit chroma (rounded); they snap back to the palette black once 8 blank
-            --     samples are in, so a glitched sample can't offset the colours for good
-            v_r := resize(s_u14, 11) + 2; if v_r(10) = '1' then v_u8 := x"FF"; else v_u8 := v_r(9 downto 2); end if;
-            v_r := resize(s_v14, 11) + 2; if v_r(10) = '1' then v_v8 := x"FF"; else v_v8 := v_r(9 downto 2); end if;
+            -- 19 (v0.1.x: 15; the box now reads the K5 palette stage's output): running 8-sums of the 8-bit
+            --     chroma (rounded); they snap back to the neutral black (the palette stage's off-avid output) once
+            --     8 blank samples are in, so a glitched sample can't offset the colours for good
+            v_r := resize(kp_uo, 11) + 2; if v_r(10) = '1' then v_u8 := x"FF"; else v_u8 := v_r(9 downto 2); end if;
+            v_r := resize(kp_vo, 11) + 2; if v_r(10) = '1' then v_v8 := x"FF"; else v_v8 := v_r(9 downto 2); end if;
             cr_wd <= std_logic_vector(v_u8) & std_logic_vector(v_v8);
             cr_wp <= cr_wp + 1; cr_rp <= cr_rp + 1; cr_we <= '1';
             cr_qq <= cr_q;                -- fabric copy of the ring's EBR output (read 6 behind the write)
             if s_bah = "00000000" then
-                v_r := resize(w_ku, 11) + 2; s_bau <= v_r(9 downto 2) & "000";
-                v_r := resize(w_kv, 11) + 2; s_bav <= v_r(9 downto 2) & "000";
+                s_bau <= to_unsigned(1024, 11); s_bav <= to_unsigned(1024, 11);    -- 8 x 128 (U / V 512)
             else
                 s_bau <= s_bau + v_u8 - unsigned(cr_qq(15 downto 8));
                 s_bav <= s_bav + v_v8 - unsigned(cr_qq(7 downto 0));
             end if;
             s_baud <= s_bau; s_bavd <= s_bav;
-            -- 16: [1 2 2 2 2 2 2 2 1]/16 (back to 10 bits); luma [1 2 1]/4 centred the same (6 clocks behind 14)
-            if s_gav_sr(13) = '1' then
+            -- 20: [1 2 2 2 2 2 2 2 1]/16 (back to 10 bits); luma [1 2 1]/4 centred the same (6 clocks behind 18)
+            if s_gav_sr(17) = '1' then
                 v_sc := resize(s_bau, 12) + s_baud; s_u16 <= v_sc(11 downto 2);
                 v_sc := resize(s_bav, 12) + s_bavd; s_v16 <= v_sc(11 downto 2);
             else
-                s_u16 <= w_ku; s_v16 <= w_kv;
+                s_u16 <= C_KC; s_v16 <= C_KC;
             end if;
-            s_yd(0) <= s_y14;
+            s_yd(0) <= kp_yo;
             for i in 1 to 5 loop s_yd(i) <= s_yd(i - 1); end loop;
             v_yy := resize(s_yd(3), 12) + shift_left(resize(s_yd(4), 12), 1) + resize(s_yd(5), 12);
             s_y16 <= v_yy(11 downto 2);
-            -- 17: blanking gate
+            -- 21: blanking gate
             if s_gav_sr(C_LAT - 2) = '1' then
                 s_y17 <= s_y16; s_u17 <= s_u16; s_v17 <= s_v16;
             else

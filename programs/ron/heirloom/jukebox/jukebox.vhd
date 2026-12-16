@@ -3,7 +3,10 @@
 --
 -- 2026-11-15: K6 camera top +25 % (Ron)
 --
--- Jukebox v0.6.1 -- Heirloom #16, rebuilt from the photo WIN_20230315_00_28_42.
+-- Jukebox v0.7.0 -- Heirloom #16, rebuilt from the photo WIN_20230315_00_28_42.
+-- v0.7.0 (2026-12-15, uniform Heirloom controls): K1 Widths drives the row heights too (S9 Heights Same /
+-- Flip); K5 Detune -> K2; S9 Palette -> K5 Palette (10 steps: Photo, Swap, eight shared palettes from
+-- C_KPAL); K6 Etch -> K6 Camera; S11 defaults to Osc.  Latency 28 -> 32 (the palette stage).
 -- v0.6.0 (phase 2): the grid is fixed at the photo's 9.15 x 2.08 and K1 / K2 size the capsules one
 -- by one instead of zooming the screen; K5 detunes the two column kinds; S8 swaps the band waveform.
 -- v0.6.1 (phase 2 final, from Ron's first-flash notes; approved 2026-11-03): the thin rainbow lines before
@@ -30,21 +33,24 @@
 --   B  = 184 + bo - 79 bg (V - tint) - 0.086 G                   blue fills the cores
 --   then BT.601 to 10-bit YUV (luma pre-scaled 16/13).
 --
---   K1  Widths    per-column widths, bipolar (centre = the photo's equal columns): right = Lens (the
---                 centre columns swell, the edge columns squeeze, like a curved jukebox front), left =
---                 Fan (columns widen toward the left and narrow toward the right: a wall in perspective);
---                 the last third of each side folds the wall (the step reverses: mirrored columns)
---   K2  Heights   per-row heights, bipolar (centre = the photo's 2.08 equal rows): right = Cascade (rows
---                 small at the top growing down the screen, up to ~10 rows), left = Alternate (tall
---                 capsule rows between thin strips, x1.5 / x20)
+--   K1  Widths    per-column widths AND per-row heights, bipolar (centre = the photo's equal columns and
+--                 2.08 equal rows), one magnitude for both.  Widths: right = Lens (the centre columns swell,
+--                 the edge columns squeeze, like a curved jukebox front), left = Fan (columns widen toward
+--                 the left and narrow toward the right: a wall in perspective); the last third of each side
+--                 folds the wall (the step reverses: mirrored columns).  Heights (v0.7.0, was K2): right =
+--                 Cascade (rows small at the top growing down the screen, up to ~10 rows), left = Alternate
+--                 (tall capsule rows between thin strips, x1.5 / x20); S9 Flip swaps the two sides
+--   K2  Detune    band count of the two column kinds against each other, bipolar (centre = the photo):
+--                 right = red-topped columns up to 2.8x the bands, yellow-topped down to 0.35x; left = reverse
 --   K3  Nose      how far the rounded noses reach into each column (0.31x .. 21x; 512 = the photo)
 --   K4  Speed     bipolar band flow (centre +-8 still; right = bands stream out of the cores)
---   K5  Detune    band count of the two column kinds against each other, bipolar (centre = the photo):
---                 right = red-topped columns up to 2.8x the bands, yellow-topped down to 0.35x; left = reverse
---   K6  Etch      the picture's luma pushed into the contours (0 .. 6 folds, twice v0.5's top)
+--   K5  Palette   10 steps: Photo / Swap (red and blue exchanged: red cores, blue seams) / Vega / Ultra /
+--                 Moss / Mint / Terra / Ember / Ocean / Gold (the shared steps recolour the finished picture)
+--   K6  Camera    the picture's luma pushed into the contours (0 .. 6 folds, twice v0.5's top)
 --   S7  Mirror    every other column reversed: closed capsules
 --   S8  Fold      Tri (the photo's soft triangle-folded bands) / Saw (hard-edged sawtooth bands)
---   S9  Palette   Photo / Swap (red and blue exchanged: red cores, blue seams)
+--   S9  Heights   Same (K1 right = Lens + Cascade, left = Fan + Alternate) / Flip (right = Lens + Alternate,
+--                 left = Fan + Cascade)
 --   S10 Stack     Mirror (the photo) / Saw (rows repeat, cut flat at every seam)
 --   S11 Source    Video / Osc
 --   P12 BANDS     contour bands per capsule: 0 = one soft gradient, 100 % = fine filigree
@@ -55,7 +61,7 @@
 -- vertical field values; the beam runs the 2-column phase.  Column tables and
 -- the colour matrix live in block RAM.  Generated avid (parity-locked);
 -- output conditioning (chroma 9-tap, luma [1 2 1], luma 13/16) before the
--- blanking gate.  Latency 28 clocks in every mode.  Colours in the hardware
+-- blanking gate.  Latency 32 clocks in every mode (v0.7.0: +4 for the K5 palette stage).  Colours in the hardware
 -- convention (u = Cr, v = Cb).
 
 library ieee;
@@ -70,7 +76,7 @@ use work.jukebox_pkg.all;
 use work.all;
 
 architecture jukebox of program_top is
-    constant C_LAT  : integer := 28;          -- = processing_delay_clks
+    constant C_LAT  : integer := 32;          -- = processing_delay_clks (v0.7.0: 28 + the palette stage)
     constant C_HC   : integer := 1175078;     -- 2-column phase at the screen centre (Q24)
     -- v0.6: the grid is fixed at the photo's (v0.5 K1 583 -> 9.15 columns, K2 475 -> 2.08 rows)
     constant C_HD   : integer := 39955;       -- 8738 + (96308 (583^2 >> 4)) >> 16: 2-column step at 1920
@@ -179,10 +185,9 @@ architecture jukebox of program_top is
     signal s_half : unsigned(10 downto 0) := to_unsigned(960, 11);
 
     -- knobs: glided (Q3), raw speed, switches
-    signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
+    signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);       -- K1 (widths and, v0.7.0, heights)
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
+    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);       -- Detune (K2 since v0.7.0)
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(326 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(406 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');                 -- shared glide: selected knob
@@ -191,6 +196,16 @@ architecture jukebox of program_top is
     signal s_vm : unsigned(9 downto 0) := (others => '0');                  -- |speed| - 8
     signal s_vneg, s_vstill : std_logic := '1';
     signal s_mirror, s_fsaw, s_swap, s_saw, s_src : std_logic := '0';
+    signal s_hflip : std_logic := '0';                                      -- S9 Heights Flip (v0.7.0)
+    -- K5 Palette (v0.7.0, 10 steps): 0 Photo, 1 Swap (s_swap), 2..9 the shared steps (s_kpon) via C_KPAL
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_cls  : unsigned(1 downto 0) := (others => '0');
     -- v0.6 knob decodes (free-running, from the glided knobs)
     signal s_lq    : unsigned(9 downto 0) := (others => '0');               -- K1 |widths| (0 .. 511, Q9 of L)
@@ -339,7 +354,7 @@ architecture jukebox of program_top is
 
     -- v0.6.1 delay rings in block RAM, written every clock at r_wp (FF-to-FF copies cost an LC per bit):
     -- r and bo from stage 7 to 15 (read 6 back, two registers = 8), bb from 8 to 15 (read 5 back), and the
-    -- syncs (read 26 back, two registers = 28 = C_LAT).  The read address never equals the write address.
+    -- syncs (read 30 back, two registers = 32 = C_LAT).  The read address never equals the write address.
     attribute no_rw_check : boolean;
     type t_ring16 is array (0 to 255) of std_logic_vector(15 downto 0);
     signal r_drg : t_ring16 := (others => (others => '0'));
@@ -382,7 +397,7 @@ begin
             r_bq <= r_brg(to_integer(r_wp - 5));
             r_bq2 <= r_bq;
             r_srg(to_integer(r_wp)) <= '1' & data_in.field_n & data_in.vsync_n & data_in.hsync_n;
-            r_sq <= r_srg(to_integer(r_wp - 26));
+            r_sq <= r_srg(to_integer(r_wp - 30));
             r_sq2 <= r_sq;
         end if;
     end process p_ring;
@@ -434,12 +449,25 @@ begin
             v_fh := to_unsigned(256, 10) + resize(s_v5, 10) - resize(s_v5(8 downto 4), 10);
             v_fl := to_unsigned(256, 10) - resize(s_v5(8 downto 2), 10) - resize(s_v5(8 downto 4), 10) - resize(s_v5(8 downto 6), 10);
             if s_dneg = '1' then s_fa <= v_fh; s_fb <= v_fl; else s_fa <= v_fl; s_fb <= v_fh; end if;
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block; the step's
+            -- flags follow the latched step one clock later (in the same field)
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            if s_pali = 1 then s_swap <= '1'; else s_swap <= '0'; end if;
+            if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
 
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_mirror   <= registers_in(6)(0);
                 s_fsaw     <= registers_in(6)(1);
-                s_swap     <= registers_in(6)(2);
+                s_hflip    <= registers_in(6)(2);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_saw      <= registers_in(6)(3);
                 s_src      <= registers_in(6)(4);
                 s_cls      <= s_clsr;
@@ -449,12 +477,12 @@ begin
 
             -- shared glide (1/8 of the gap per field, +-2 deadband): knob k on
             -- zone clocks 3k+1 (select, distance), 3k+2 (step), 3k+3 (update)
-            -- one bipolar decoder for K1 / K2 / K5 (glided, just after each glide update) and K4 (raw),
-            -- three zone clocks per knob: the input (zone clock 4 / 7 / 13 / 20), |v| - 8, its sign and the
-            -- +-8 centre zone (+1), the knob's own values (+2), latched for the field
+            -- one bipolar decoder for widths / heights / Detune (glided, just after each glide update) and K4
+            -- (raw), three zone clocks per knob: the input (zone clock 4 / 7 / 13 / 20), |v| - 8, its sign and
+            -- the +-8 centre zone (+1), the knob's own values (+2), latched for the field.  v0.7.0: the heights
+            -- read K1's glide (zone clock 7) and Detune is K2's
             case to_integer(s_zc) is
-                when 4      => s_dkn <= s_g1(12 downto 3);
-                when 7      => s_dkn <= s_g2(12 downto 3);
+                when 4 | 7  => s_dkn <= s_g1(12 downto 3);
                 when 13     => s_dkn <= s_g5(12 downto 3);
                 when others => s_dkn <= s_k4;
             end case;
@@ -468,15 +496,15 @@ begin
                         s_wside <= s_dsg;
                         if s_dst = '1' then s_lq <= (others => '0');
                         else s_lq <= s_dvm + resize(s_dvm(9 downto 1), 10) + resize(s_dvm(9 downto 5), 10); end if;
-                    when 9 =>       -- K2 Heights: Cascade (right, c = cc / 256) / Alternate (left)
+                    when 9 =>       -- K1 heights: Cascade (right, c = cc / 256) / Alternate (left); S9 Flip swaps
                         if s_dst = '1' then
                             s_hcas <= '0'; s_v2 <= (others => '0'); s_cc <= (others => '0');
-                        elsif s_dsg = '1' then
+                        elsif (s_dsg xor s_hflip) = '1' then
                             s_hcas <= '0'; s_v2 <= s_dvm(8 downto 0); s_cc <= (others => '0');
                         else
                             s_hcas <= '1'; s_v2 <= (others => '0'); s_cc <= s_dvm(8 downto 1);
                         end if;
-                    when 15 =>      -- K5 Detune
+                    when 15 =>      -- K2 Detune
                         s_dneg <= s_dsg;
                         if s_dst = '1' then s_v5 <= (others => '0'); else s_v5 <= s_dvm(8 downto 0); end if;
                     when 22 =>      -- K4 Speed
@@ -488,19 +516,18 @@ begin
             if s_zone = '1' and s_zc >= 1 and s_zc <= 18 then
                 case to_integer(s_zc) is
                     when 1  => s_gm <= s_g1; s_gd <= signed(resize(unsigned(registers_in(0)) & "000", 15)) - signed(resize(s_g1, 15));
-                    when 4  => s_gm <= s_g2; s_gd <= signed(resize(unsigned(registers_in(1)) & "000", 15)) - signed(resize(s_g2, 15));
+                    when 4 | 5 | 6 => null;     -- (v0.7.0: the heights read K1's glide; this channel is free)
                     when 7  => s_gm <= s_g3; s_gd <= signed(resize(unsigned(registers_in(2)) & "000", 15)) - signed(resize(s_g3, 15));
-                    when 10 => s_gm <= s_g5; s_gd <= signed(resize(unsigned(registers_in(4)) & "000", 15)) - signed(resize(s_g5, 15));
+                    when 10 => s_gm <= s_g5; s_gd <= signed(resize(unsigned(registers_in(1)) & "000", 15)) - signed(resize(s_g5, 15));
                     when 13 => s_gm <= s_g6; s_gd <= signed(resize(unsigned(registers_in(5)) & "000", 15)) - signed(resize(s_g6, 15));
                     when 16 => s_gm <= s_gp; s_gd <= signed(resize(unsigned(registers_in(7)) & "000", 15)) - signed(resize(s_gp, 15));
-                    when 2 | 5 | 8 | 11 | 14 | 17 =>
+                    when 2 | 8 | 11 | 14 | 17 =>
                         if s_gd > 16 or s_gd < -16 then
                             s_gd <= shift_right(s_gd, 3);
                         else
                             s_gd <= (others => '0');
                         end if;
                     when 3  => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                    when 6  => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when 9  => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when 12 => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                     when 15 => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
@@ -991,14 +1018,57 @@ begin
             v_u := p20_va + p20_vb;
             if s_gav_sr(19) = '0' then s_v21 <= to_unsigned(512, 10);
             elsif v_u < 0 then s_v21 <= (others => '0'); elsif v_u > 1023 then s_v21 <= (others => '1'); else s_v21 <= unsigned(v_u(9 downto 0)); end if;
-            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(19);
         end if;
     end process p_pix;
 
     ---------------------------------------------------------------------------
+    -- K5 Palette (v0.7.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Swap
+    -- pass it through.  Four clocks (stages 22..25) in every mode; black off the
+    -- generated avid, so the output box still snaps back in every blanking
+    -- interval.  The output conditioning (box, [1 2 1], 13/16) follows.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 22: address; band = 1.25 (Y - 64) / 32 (0 .. 31), warm = U >= 512
+            if s_y21 > 64 then v_d := s_y21 - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & s_u21(9) & "11111";
+            else kp_a <= s_pali(2 downto 0) & s_u21(9) & v_e(9 downto 5); end if;
+            kp_y1 <= s_y21; kp_u1 <= s_u21; kp_v1 <= s_v21;
+            -- 23: table read (p_kprom); 24: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 25: the step's colour or the picture; black off the generated avid (stage-24 pixel)
+            if s_gav_sr(23) = '0' then
+                kp_yo <= to_unsigned(64, 10); kp_uo <= to_unsigned(512, 10); kp_vo <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "0000";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "00000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "00000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+            s_bxh <= s_bxh(6 downto 0) & s_gav_sr(23);
+        end if;
+    end process p_kpal;
+
+    ---------------------------------------------------------------------------
     -- Output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent
     -- 8-sums, luma [1 2 1]; centre at stage 26 -> 27), luma 13/16 and the
-    -- blanking gate at stage 28
+    -- blanking gate at stage 28.  v0.7.0: it takes the palette stage's output,
+    -- so every stage here is 4 later than its name (the gate at stage 32)
     ---------------------------------------------------------------------------
     p_out : process(clk)
         variable v_sy : unsigned(11 downto 0);
@@ -1008,23 +1078,23 @@ begin
         if rising_edge(clk) then
             -- the running 8-sums snap back to neutral once 8 blank samples are in, so a glitched sample can't
             -- offset the chroma for good
-            s_csu(0) <= s_u21; s_csv(0) <= s_v21;
+            s_csu(0) <= kp_uo; s_csv(0) <= kp_vo;
             for i in 1 to 8 loop s_csu(i) <= s_csu(i - 1); s_csv(i) <= s_csv(i - 1); end loop;
             if s_bxh = "00000000" then
                 s_boxu <= to_unsigned(4096, 14); s_boxv <= to_unsigned(4096, 14);
             else
-                s_boxu <= s_boxu + s_u21 - s_csu(7);
-                s_boxv <= s_boxv + s_v21 - s_csv(7);
+                s_boxu <= s_boxu + kp_uo - s_csu(7);
+                s_boxv <= s_boxv + kp_vo - s_csv(7);
             end if;
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
             v_sc := resize(s_boxu, 15) + s_boxud; s_u27 <= v_sc(13 downto 4);
             v_sc := resize(s_boxv, 15) + s_boxvd; s_v27 <= v_sc(13 downto 4);
-            s_y22 <= s_y21; s_y23 <= s_y22; s_y24 <= s_y23; s_y25 <= s_y24;
+            s_y22 <= kp_yo; s_y23 <= s_y22; s_y24 <= s_y23; s_y25 <= s_y24;
             s_y26 <= s_y25; s_y27x <= s_y26;
             v_sy := resize(s_y25, 12) + shift_left(resize(s_y26, 12), 1) + resize(s_y27x, 12);
             s_yf27 <= v_sy(11 downto 2);
             if s_yf27 > 64 then v_dl := s_yf27 - 64; else v_dl := (others => '0'); end if;
-            if s_gav_sr(26) = '1' then
+            if s_gav_sr(30) = '1' then
                 s_y28 <= s_yf27 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
                 s_u28 <= s_u27; s_v28 <= s_v27;
             else

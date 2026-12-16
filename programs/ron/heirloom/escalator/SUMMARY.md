@@ -1,5 +1,63 @@
 # Escalator — Heirloom #1, rebuilt from the photo
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| K4 Flood (knob: slab thickness x0.12..x2.55, square law, default 615) | **S9 Flood Photo / Deep** (default Photo): Photo = the old knob at 615 (thickness factor 250: the photo, so the default picture is unchanged), Deep = the old knob at 900 (factor 501, x2.0: slabs 204..448 lines of the 485-line chain period, a green flood with pastel windows). Latched per field, no glide |
+| K5 Speed (default 623) | **K4 Speed** (moved: same law, same default) |
+| S10 Vivid Off / On (default Off) | **K5 Palette**, 10 steps: Photo / Vivid (the old S10 On) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K6 Bend (default 1023) | **K6 Camera** (renamed only: same cubic law, same default 1023) |
+| S9 Invert | **S10 Invert** (moved) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Tiles, K2 Bands, K3 Blob, S7 Mirror, S8 Ramp and P12 Rise are unchanged. K4 is Speed: Ron left no notes on
+escalator, so nothing there is a hand-played control. The Controls table further down predates this pass.
+- **Displaced control.** escalator has no `pairs.txt` line, so K4 Flood became a two-way switch on the draft's slot
+  (S9, freed when Invert moved to S10). Nothing else sweeps the slab thickness (P12 sets the step, K4 the ride), so
+  it is not folded. The second setting is Deep (the knob at 900, x2.0) rather than the thin end: it is the bolder
+  contrast and the knob's own "green flood" direction. It stops short of 1023, where the right-hand columns go solid
+  green (thickness 571 > the 485-line period). Both constants are what the sequencer computed from the settled knob,
+  31 + (K^2 x 609 >> 20): 615 -> 250, 900 -> 501. Sequencer slots 9-10 (the K4 square law) and the K4 glide channel
+  are gone; the glides are now K1, K2, K3 and P12 over zone clocks 4..19.
+- **K6 (flag: look at it on hardware).** Checked in the code: K6 is the cubic gain `f_bend` on `p3_src`, which is
+  the camera luma in Video and the two drifting Osc triangles in Osc (the photo's organic blob-edge wander). Either
+  way it bends the blob edges and, an eighth as much, the slab edges. It is one law with two sources and the only
+  control that bends the edges in Osc (the new default). Making it camera-only would leave it dead in Osc, so per
+  the rule-4 exception (terrace) it keeps the whole job and is only renamed Camera.
+- **Palette.** Vivid is a pure colour change: it only flips the colourizer ROM's band bit for the pastel bank's
+  blobs (violet -> the band's yellow / orange / magenta). Geometry and region constants are untouched, so it is
+  step 1. Steps 2..9 recolour the finished picture (the yolk block) after stage 16, before the output box.
+  Address = slot & warm (U >= 512) & tone band 1.25 (Y - 64) / 32; `C_KPAL` 512 x 16 in 2 EBR. escalator.py
+  carries the master snippet unchanged and emits `kpal_vhdl(post13 = True)` into the pkg: the box's 13/16 luma comes
+  after, and the table is identical to yolk's. Four clocks; black off the generated avid (`s_gav_sr(18)`).
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. Vivid and the shared-step flag follow the NEW
+  step in the field it latches (no one-field flash).
+- **Osc drift counter: not applicable** (no `s_ot`; the Osc phases are the 16-bit `f_ta` / `f_tb` into `f_tri8`).
+- **dupin.** The old netlist had 4 duplicate-input LUTs (the router1 self-add trap), all `x + 2x` triples on
+  sign-extended operands: `p2_ta3` (3 x the Osc triangle) and the `p11_p` fr = 3 arm (3 x the level difference, one
+  per channel). `p10_d` is a difference of two bytes, so its bits 9 and 8 are always equal and yosys merges them.
+  Both are rewritten as low bits + carry with the sign on top. A GHDL exhaustive check found them bit-exact (all 512
+  `ta` values; all 65,536 byte pairs for `p10_d`). dupin is now 0 on the standalone and the full HD HDMI netlists.
+- **Presets.** K5 is set explicitly on all seven: Vivid Cascade 154 (Vivid), the rest 0. Bobbing Rush: Speed 900
+  -> K4. Green Flood: Invert -> S10; Flood 760 -> **S9 Deep** (nearer 900 than 615: x1.46 -> x2.0, a heavier flood).
+  Level Bars: Flood 420 -> **S9 Photo** (x0.53 -> x1: its thinner bars are gone). Both are in
+  `presets_to_redial.txt`. Photo already set Osc (it now equals the defaults). No preset relied on the old Video
+  default, so all seven load on Osc.
+- **Latency** 24 -> 28 (`processing_delay_clks` 28, `C_LAT` 28): the sync / avid shift registers are 4 longer, the
+  chroma box history takes `s_gav_sr(18)`, the blanking gate `s_gav_sr(25)`.
+- **Cost** (standalone synthesis vs v0.6.3): LUT 3,930 -> 3,945, CARRY 1,775 -> 1,789, DFF 3,062 -> 3,189,
+  RAM 8 -> 10. `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh escalator`), all on seed 1, no fallback:
+  HD Analog 87.37 / HD HDMI 82.43 / HD Dual 86.06 / HD Standalone 86.78 MHz; SD Analog 94.69 / SD HDMI 89.71 /
+  SD Dual 87.60 / SD Standalone 91.93 MHz. 7,032-7,268 / 7,680 LC (91.6-94.6 %; SD Dual the highest); 10 EBR on
+  HD Analog (14 on SD Dual). iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  Output `out/rev_b/ron/heirloom/escalator.vmprog`; the previous v0.6.3 is in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/escalator_v0.6.3.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed; same bitstream as shipped): router1 HD HDMI seed 1:
+  Fmax 82.43 MHz | HDMI hs-clk −0.63, data −3.20..−1.82 | analog hs-clk +0.06, data −0.74..+0.80.
+
 **v0.6.0 (2026-11-01, phase 2 round 1): built, NOT flashed** (see [Phase 2](#phase-2)).
 **v0.5.0 (2026-10-21): built, NOT flashed.** Rebuilt from `photos/WIN_20220629_23_49_20_Pro.jpg`
 after Ron judged v0.2.0 too abstract. It now redraws the photo itself: a pastel tile grid of

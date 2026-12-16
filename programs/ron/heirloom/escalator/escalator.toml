@@ -1,12 +1,13 @@
 # Escalator - Heirloom #1, v0.6.0 (2026-11-01, phase 2): rebuilt from the photo WIN_20220629_23_49_20.
 # A pastel tile grid (lavender halves, violet blobs fading pale, pink bands with yellow/orange blobs)
 # under green stair-stepped slabs that ride down the columns.  See escalator.vhd and SUMMARY.md.
+# v0.7.0 (2026-12-15): uniform Heirloom controls (K4 Speed, K5 Palette, K6 Camera, S9 Flood, S10 Invert, S11 default Osc).
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.escalator"
 program_name = "Escalator"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,31 +49,27 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Flood"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 615
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
 name_label = "Speed"
 control_mode = "linear"
+initial_value = 623
 display_min_value = -100
 display_max_value = 100
-initial_value = 623
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Vivid", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -90,13 +87,13 @@ initial_value_label = "Stairs"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Invert"
-value_labels = ["Off", "On"]
-initial_value_label = "Off"
+name_label = "Flood"
+value_labels = ["Photo", "Deep"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Vivid"
+name_label = "Invert"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -104,7 +101,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,37 +115,43 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 toggle_switch_11 = 1
 
 [[preset]]
 name = "Level Bars"
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 0
 linear_potentiometer_12 = 0
-rotary_potentiometer_4 = 420
 
 [[preset]]
 name = "Chevron Stairs"
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Green Flood"
+rotary_potentiometer_5 = 0
 toggle_switch_9 = 1
-rotary_potentiometer_4 = 760
+toggle_switch_10 = 1
 
 [[preset]]
 name = "Vivid Cascade"
-toggle_switch_10 = 1
-linear_potentiometer_12 = 1023
 rotary_potentiometer_1 = 620
+rotary_potentiometer_5 = 154
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Chevron Ramps"
+rotary_potentiometer_2 = 820
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
 toggle_switch_8 = 1
-rotary_potentiometer_2 = 820
 
 [[preset]]
 name = "Bobbing Rush"
-rotary_potentiometer_5 = 900
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 160
+rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 0

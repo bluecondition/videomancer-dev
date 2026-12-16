@@ -1,5 +1,57 @@
 # Cateye — a ringed bullet eye in a cream valley between dashed magenta chevron walls
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The Controls table further down predates this pass.
+| Was (v0.1.5) | Now (v0.2.0) |
+|---|---|
+| S10 Walls Magenta / Black | **K5 Palette**, 10 steps: Photo / **Black Walls** (= the old S10 Black: the red, maroon and magenta wall bands keyed to black, the dashed lines kept) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Stripes (knob: stripe period, default 454) | **S10 Stripe Size Photo / Fine**: Photo = the old knob at 454 (~108-line stripes, Ron's HW-captured default, so the default picture is unchanged), Fine = the old knob at 760 (~40 lines, x2.7 finer: the Bar Code preset's value). The chosen value goes through the knob's own glide (slot 3, `s_g5`), so a flip eases in well under a second; default Photo |
+| K6 Bend (default 1023) | **K6 Camera** (renamed only: same law, same default 1023) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+
+K1 Chevron, K2 Eye, K3 Rings, K4 Speed (already Speed; no Ron note makes it hand-played), S7 Facing (a direction
+flip, not a Mirror: none added), S8 Stripes Dashes / Bars, S9 Pupil Pink / Black and P12 Heat are unchanged.
+- **Step 1 = S10 Walls, not S9 Pupil.** Both are colour switches. Walls Black recolours the whole outer walls (the
+  red, maroon and magenta bands, a large part of the frame), so it is the honest second palette; Pupil Black only
+  darkens the small kite pupil, so it stays a switch on S9. Black Walls is decoded from the K5 step (`s_blk`), with
+  the same compose as before; the shared steps 2..9 recolour the magenta-wall picture.
+- **Displaced control.** No `pairs.txt` line, so K5 Stripes became a two-way switch on the slot the palette freed
+  (S10). It sets the stripe period, a different thing from S8 Stripes (Dashes / Bars, the stripes' mode), so the new
+  switch is named **Stripe Size** to keep every label distinct. Not a fold (nothing else sets the period) and not a
+  pure colour turn, so nothing was frozen or cut. The knob's coarse end (397-line stripes) and its 4x fine end
+  (25 lines) are out of reach now.
+- **K6 (flag: look at it on hardware).** Checked in the code: K6 sets the per-field bend gain `c_b8` on the
+  line-buffer value, which is the camera's luma in Video and the drifting triangle lattice in Osc (at 3x the
+  camera's gain, capped at 255 from K6 ~84 %). One law, two sources, and K6 is the only control that bends the
+  picture in Osc, the new default; making it camera-only would leave it dead in Osc, so per the rule-4 exception
+  (terrace, spearhead) it keeps the whole job and is only renamed Camera. At the new defaults (Osc, Camera 100 %)
+  the program opens on the strongest Osc fold (the walls zigzag, diamond eye copies).
+- **Palette.** The yolk v0.4.0 block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet` pasted unchanged into
+  `cateye.py`, emitted with `post13` (the shell scales luma 13/16 after it; the table is identical to yolk's), read
+  after the bars / off-avid stage (21) and before the output box as stages 22..25 (address, table, fabric copy,
+  select), black off the generated avid (`s_gav_sr(23)`); the box's resync history follows that tap. K5 decoded as in
+  yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted; default label
+  index 0, so no load-time index rule), except that the Black Walls and shared-step flags follow the NEW step in
+  the field it latches (no one-field flash).
+- **Presets** (K5 set explicitly on all eight). Night Eye: S10 Black -> **K5 154** (Black Walls, step 1's centre;
+  S9 Black kept). Bar Code: K5 760 -> **S10 Fine** (exactly the old value, look unchanged). Photo: gets **S11 =
+  Video** explicitly (a photo-themed preset; it stays the camera-bent still). Osc Ripple already set S11 = Osc and
+  keeps K6 560. The other five now open on the Osc. No preset lost its look, so nothing went to
+  `presets_to_redial.txt`.
+- **Latency 24 -> 28** in every mode (`C_LAT` 28 for the syncs and the generated avid, `processing_delay_clks` 28;
+  the box and gate taps moved +4).
+- **dupin.py** on the new netlist: 0 `CARRY I0==I1`, 0 duplicate LUT inputs (nothing to rewrite).
+- **Cost** (standalone synthesis against HEAD): LUT 3918 -> 3953 (+35), CARRY 1529 -> 1552 (+23), DFF 2871 -> 3032
+  (+161), EBR 21 -> 23. `emulate_transparency` stays 1 (the line buffer's, pre-existing; `C_KPAL` is a ROM).
+- **Build** (stock flow, router1, 8 configs, each 77-112 s on seed 1, no fallback): HD Analog 88.07 / HD HDMI 82.60 /
+  HD Dual 79.71 / HD Standalone 85.12 MHz, SD Analog 87.36 / SD HDMI 88.72 / SD Dual 76.23 / SD Standalone
+  89.23 MHz; 7,069-7,299 / 7,680 LC (92.0-95.0 %), 23 EBR on HD Analog (27 on SD Dual). iceunpack OK x8;
+  `program_config.bin` identical to a fresh converter run. vmprog `out/rev_b/ron/heirloom/cateye.vmprog`
+  (648,089 bytes); v0.1.5 archived as `out/rev_b/ron/_archive/heirloom_2026-12-15/cateye_v0.1.5.vmprog`.
+- **HD HDMI line-risk reading** (builder seed 1, router1, same placement as shipped: 82.60 MHz; record only): HDMI
+  HSYNC-clk -0.23 ns, data -2.91..-1.47 ns (analog HSYNC +1.75, data -0.22..+1.99). Not swept (Ron's rule).
+
 **v0.1.1 built 2026-11-09, NOT flashed.** Heirloom phase 3 (video clips), from the still at 1.0 s of the clip
 `WIN_20240102_00_30_49` (`photos/vid/WIN_20240102_00_30_49_t1p0.png`, 10.5 s clip). The still shows a pink and yellow
 chevron eye: magenta walls with dashed blue/orange lines bend into a ">" toward the middle of the frame, a pale yellow

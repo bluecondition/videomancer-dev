@@ -2,13 +2,16 @@
 # A glossy lime surface mirrored about a horizontal axis: a soft sphere, nested crescents,
 # zig-zag fins, white outline lines.  Fold on the slider.  v0.6.0 (phase 2): crescent spacing,
 # arm swing and the sphere dome as separate controls; breathing pulses the crescents; S8 Mirror.
+# v0.7.0 (2026-12-15, uniform Heirloom controls): K5 Palette (10 steps: Photo, Amber = the old Ember,
+# eight shared), K6 Camera, S7 Mirror / S8 Twin swapped, S10 Lines Photo / Bold (was the K5 knob),
+# S11 default Osc; latency 24 -> 28.
 # See chartreuse.vhd, chartreuse.py and SUMMARY.md.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.chartreuse"
 program_name = "Chartreuse"
-program_version = "0.6.4"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,33 +63,29 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Lines"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Amber", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Picture"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Twin"
+name_label = "Mirror"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Mirror"
+name_label = "Twin"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -98,15 +97,15 @@ initial_value_label = "Gloss"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Chartreuse", "Ember"]
-initial_value_label = "Chartreuse"
+name_label = "Lines"
+value_labels = ["Photo", "Bold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -121,34 +120,40 @@ suffix_label = "%"
 [[preset]]
 name = "Photo"
 rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Chrome Storm"
-linear_potentiometer_12 = 900
 rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 0
+linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Twin Spheres"
-toggle_switch_7 = 1
 rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Neon Ember"
+rotary_potentiometer_5 = 154
 toggle_switch_9 = 1
 toggle_switch_10 = 1
-rotary_potentiometer_5 = 800
 
 [[preset]]
 name = "Mirror Pair"
-toggle_switch_8 = 1
 rotary_potentiometer_1 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Chevrons"
-rotary_potentiometer_2 = 1023
 rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Target"
 rotary_potentiometer_3 = 1023
-toggle_switch_8 = 1
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1

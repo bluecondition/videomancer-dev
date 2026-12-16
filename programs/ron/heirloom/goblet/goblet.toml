@@ -7,7 +7,7 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.goblet"
 program_name = "Goblet"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -59,13 +59,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Patch"
-value_labels = ["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"]
-initial_value_label = "RGB"
+name_label = "Palette"
+value_labels = ["Photo", "RBG", "GRB", "GBR", "BRG", "BGR"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Melt"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -81,9 +81,9 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
-name_label = "Stripes"
-value_labels = ["On", "Off"]
-initial_value_label = "On"
+name_label = "Backdrop"
+value_labels = ["Stripes", "Grey"]
+initial_value_label = "Stripes"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -101,7 +101,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"

@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Starburst v0.6.0 (phase-2 diag) -- Heirloom #3, rebuilt from WIN_20221122_23_37_36.
+-- Starburst v0.7.0 -- Heirloom #3, rebuilt from WIN_20221122_23_37_36.
 --
 -- The photo: a four-fold mirror kaleidoscope (cells 473 x 264 px, about
 -- 4.1 per screen height).  Inside each mirror cell a source pattern is
@@ -32,14 +32,14 @@
 --   K4  Speed    bipolar: teeth crawl / feathers roll / bands breathe; centre still;
 --                past the photo's speed the mirrors swing across the source and the
 --                bands breathe through the palette
---   K5  Etch     0 .. the photo (50 %) .. x8 band bend by the picture (Video) or the
+--   K5  Palette  Photo (CMYK) / Ember / Ice / Acid / Rose / Mono / Neon / Gold
+--   K6  Camera   0 .. the photo (50 %) .. x8 band bend by the picture (Video) or the
 --                oscillator (Osc); past 50 % the same signal bends the mirrors
---   K6  Palette  CMYK / Ember / Ice / Acid / Rose / Mono / Neon / Gold
---   S7  Teeth    Saw / Square (teeth and feathers)
+--   S7  Mirror   Fold (kaleidoscope) / Tile (ramps, no mirror)
 --   S8  Greys    the bowties Grey / Colour
---   S9  Mirror   Fold (kaleidoscope) / Tile (ramps, no mirror)
+--   S9  Tooth Wave  Saw / Square (teeth and feathers)
 --   S10 Drift    the pattern drifts under the mirrors
---   S11 Source   Video / Osc
+--   S11 Source   Video / Osc (default Osc)
 --   P12 Burst    teeth depth, feathers and fur: 0 = calm bands .. 100 % shredded
 --
 -- Geometry in virtual 1080-line units (round cells at SD, 720p, 1080p).
@@ -52,6 +52,8 @@
 -- K6 camera pass 2026-11-15: K6 = Etch (camera strength, was K5), K5 = Palette (was K6); default K6 50 %.
 -- 2026-11-15: K6 camera top +25 % (Ron): band etch depth and mirror warp gain both x1.25 (g + g/4 at zone
 --             clock 26; depth 0 .. 157, 8 bits; warp 0 .. 318, 9 bits).
+-- v0.7.0 2026-12-15 uniform Heirloom controls: K6 Etch named Camera (default 100 %), S7 Mirror (was S9),
+--             S9 Tooth Wave (was S7 Teeth), S11 Source default Osc, K5 step 0 labelled Photo (TOML only).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -466,7 +468,7 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
-            -- K6 Palette (8 labels; the firmware loads the default as the index)
+            -- K5 Palette (8 labels; the firmware loads the default as the index)
             v_k := unsigned(registers_in(4));
             if v_k >= 8 then s_live6 <= '1'; end if;
             if s_live6 = '0' and v_k < 8 then
@@ -480,9 +482,9 @@ begin
             if s_zone = '1' and s_zc = 1 then
                 if s_warm /= 15 then s_warm <= s_warm + 1; end if;
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                s_sq    <= registers_in(6)(0);
+                s_sq    <= registers_in(6)(2);                -- S9 Tooth Wave
                 s_grey  <= registers_in(6)(1);
-                s_tile  <= registers_in(6)(2);
+                s_tile  <= registers_in(6)(0);                -- S7 Mirror
                 s_drift <= registers_in(6)(3);
                 s_src   <= registers_in(6)(4);
                 s_pal <= registers_in(6)(1) & s_j6;
@@ -850,7 +852,7 @@ begin
                     if v_s(16 downto 8) > 127 then v_s(16 downto 8) := to_signed(127, 9); end if;
                     e_sgn <= v_s(16);
                     e_ma <= resize(s_vamp, 29);
-                    if s_sq = '1' then e_mb <= to_unsigned(127, 13);                      -- S7 Square
+                    if s_sq = '1' then e_mb <= to_unsigned(127, 13);                      -- S9 Square
                     elsif v_s(16) = '1' then e_mb <= unsigned(resize(-v_s(16 downto 8), 13));
                     else e_mb <= unsigned(resize(v_s(16 downto 8), 13)); end if;
                     e_macc <= (others => '0'); e_mi <= (others => '0');
@@ -896,7 +898,7 @@ begin
             if c_run = '1' then
                 c1_a <= c_a;
                 v_s := 32768 - signed(resize(c_phi, 17));
-                if s_sq = '1' then                                                       -- S7 Square
+                if s_sq = '1' then                                                       -- S9 Square
                     if v_s(16) = '1' then c1_s8 <= to_signed(-127, 9); else c1_s8 <= to_signed(127, 9); end if;
                 elsif v_s(16 downto 8) > 127 then c1_s8 <= to_signed(127, 9);
                 else c1_s8 <= v_s(16 downto 8); end if;
@@ -971,7 +973,7 @@ begin
     ---------------------------------------------------------------------------
     p_pix : process(clk)
         variable v_s : signed(17 downto 0);
-        variable v_r : signed(20 downto 0);
+        variable v_ru : unsigned(19 downto 0);
         variable v_u80 : unsigned(22 downto 0);
         variable v_iu1 : unsigned(7 downto 0);
         variable v_g : signed(24 downto 0);
@@ -1007,10 +1009,13 @@ begin
             p4_d2 <= signed(resize(p_ua(3), 17)) - 29491;
             p4_d3 <= signed(resize(p_ua(3), 17)) - 49807;
             -- 5: ramps (Q8): r1 = (u - vu0) * 10 / 256, r2 = (u - 0.45) / 32, |u - 0.76| / 32
-            v_r := shift_left(resize(p4_d1, 21), 3) + shift_left(resize(p4_d1, 21), 1);
-            if v_r < 0 then p5_r1 <= (others => '0');
-            elsif v_r(20 downto 8) >= 256 then p5_r1 <= to_unsigned(256, 9);
-            else p5_r1 <= unsigned(v_r(16 downto 8)); end if;
+            --    (r1 on the unsigned magnitude: the sign-extended 8d + 2d put d's sign net on two pins of one
+            --    LUT, the router1 self-add hang; bit-exact over all 2^17 d, checked 2026-12-15)
+            v_ru := shift_left(resize(unsigned(p4_d1(15 downto 0)), 20), 3)
+                  + shift_left(resize(unsigned(p4_d1(15 downto 0)), 20), 1);
+            if p4_d1(16) = '1' then p5_r1 <= (others => '0');
+            elsif v_ru(19 downto 16) /= 0 then p5_r1 <= to_unsigned(256, 9);
+            else p5_r1 <= v_ru(16 downto 8); end if;
             if p4_d2 < 0 then p5_r2 <= (others => '0');
             elsif p4_d2(16 downto 5) >= 256 then p5_r2 <= to_unsigned(256, 9);
             else p5_r2 <= unsigned(p4_d2(13 downto 5)); end if;

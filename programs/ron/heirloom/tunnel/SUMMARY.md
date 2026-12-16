@@ -1,5 +1,46 @@
 # Tunnel — diamond glow rings streaming out of an eye, over a weave of stripes and chevron bars
 
+**v0.4.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (no per-program review); the calls
+below follow the rollout brief's rules.
+| Was (v0.3.0) | Now (v0.4.0) |
+|---|---|
+| S10 Ink Light / Dark (the negative: the colour ROM read at 230 - 7/8 lum) | **K5 Palette**: Photo (= Light, the still) / Dark (= Ink Dark, unchanged maths) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold. Default Photo |
+| K5 Eye knob (corner spread 0 .. 255 .. 1213 px and the ray slope step, glided) | **S10 Eye Open / Closed** (rule 2, a two-way switch): Open = the old default K5 512 (corners 255 px from the centre, ray step 0.145: the still); Closed = the old K5 0, Ron's "pieces meet in the middle" end (one point at the eye centre, rays and wide fans leaving it as an X, ray step 0.30). Picked over the off-screen end because it keeps the rays and fans visible rather than removing them |
+| K6 Etch | **K6 Camera** (name only; it is the camera / Osc bend gain, one job, default 1023) |
+| S11 Source default Video | **default Osc** |
+| K4 Speed, K1-K3, P12, S7 Twin, S8 Rings, S9 Weave | unchanged. S7 Twin is a two-eye fold, not the plain mirror, and is S7 already. S9 Weave keeps its name: it shows / hides the same weave (stripes and bars) whose density K3 Weave sets |
+
+- **Shared steps keyed on the colour ROM index** (brief rule 3 allows it for a palette ROM addressed by a scalar):
+  the picture is a grey ramp read from `C_TN_COL` by the 8-bit luma `lum`, so the `C_KPAL` address (slot & warm &
+  band) is formed beside the colour ROM address at stage 19 and read in parallel at stage 20; stage 21 picks it.
+  band = 19 lum / 128, saturated at 31 (within one band of yolk's 1.25 (Y - 64) / 32 of the ROM's Y; off by one at
+  38 of 256 levels). warm = 0: the grey's U is at most 511 everywhere, so the yolk block would take the same ramp.
+  Black off the generated avid now comes from colour ROM entry 0 (the address is forced to 0 there; entry 0 =
+  c_ky / c_ku / c_kv = Y 64, U 511, V 510), so the compose after the two block RAMs stays one LUT deep.
+  **Latency unchanged: 24** (no 4-clock stage). `C_KPAL` comes from the kpal snippet pasted into `tunnel.py`
+  (`post13`: luma 13/16 follows at stage 24).
+- K5 decode as yolk (`s_k5p` = knob x 10, hysteresis on bits 9..7 with both ends excepted); the Ink / shared flags
+  follow the new step in the same field. Default Photo = label index 0, so no start-up handling is needed.
+- The K5 glide channel and serial-multiplier slots 12 / 13 (Xe, ray step) are gone; P12's glide value now reaches
+  G one field sooner (the glide runs 5 channels instead of 6).
+- Osc drift counter `s_ot` widened 8 -> 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods: no lurch every
+  256 fields; same drift speed).
+- dupin: one duplicate-input LUT (stage 12, the V-bar key `4 vd + vd` on the sign-extended `q11_vd`) rewritten from
+  the zero-extended magnitude with the negative half to 0 first; exhaustively bit-exact over all 2^17 operands.
+  dupin now reports none.
+- Presets: Negative S10 Ink Dark -> K5 154 (Dark). Wide Eye K5 740 -> S10 Open (nearer 512 than 0): its ~680 px eye
+  corners are gone (now the still's eye with K1 330). Still gets an explicit S11 Video (the replica preset; with no
+  input Video is the still). Osc Melt keeps S11 Osc / K6 420. The others now open on Osc at Camera 100 %.
+- Cost (standalone synthesis vs v0.3.0): LUT 4325 -> 4289 (-36), DFF 2604 -> 2627 (+23), CARRY 1422 -> 1418, RAM
+  13 -> 15 (+2, C_KPAL). `emulate_transparency` 1 before and after (the line buffer's deliberate read-before-write).
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 80.37 / HD HDMI 81.80 / HD Dual
+  78.05 / HD Standalone 83.77 MHz; SD Analog 80.37 / SD HDMI 82.32 / SD Dual 81.80 / SD Standalone 82.77 MHz.
+  6,878-7,121 LC (90-93 %), 15 EBR on HD Analog (19 on SD Dual). iceunpack OK x8, program_config.bin = a fresh
+  converter run.
+- HD HDMI line-risk reading (record only): router1 s1 81.80 MHz | HDMI hs-clk +0.53, data -2.79..-1.08 | analog
+  hs-clk +0.88, data -0.28..+1.30 | same as shipped.
+- `out/rev_b/ron/heirloom/tunnel.vmprog`; v0.3.0's is in `out/rev_b/ron/_archive/heirloom_2026-12-15/tunnel_v0.3.0.vmprog`.
+
 **v0.1.0 built 2026-11-09, not flashed.** Heirloom (video phase), from the clip `WIN_20230723_00_52_24` at 0.5 s
 (`photos/vid/WIN_20230723_00_52_24_t0p5.png`). A black-and-white relief: soft white diamond rings around an "eye"
 just right of centre, a static weave of horizontal stripes and dark vertical bars (bent into "<" chevrons near the

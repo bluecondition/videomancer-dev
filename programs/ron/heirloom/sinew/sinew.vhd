@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Sinew v0.6.0 (phase-2 diag) -- Heirloom #18, rebuilt from the photo WIN_20230315_00_53_56.
+-- Sinew v0.7.0 -- Heirloom #18, rebuilt from the photo WIN_20230315_00_53_56.
 --
 -- The photo: three horizontal bands.  Top: yellow/orange/green vertical bars.  Bottom: pink/navy/teal
 -- bars with U-shaped teal contours.  Middle: seven orange "ropes" S-curving down the frame, crossed by
@@ -25,13 +25,13 @@
 --   K3  Twist    the ropes' S-curve -3x .. 0 .. 1x (centre = the photo) .. 4x
 --   K4  Speed    bipolar (centre +-8 = still): the pinch rolls down, the sinews stream, the ropes drift;
 --                the v0.5 law up to the default, x4 steeper beyond (ends ~3.2x faster)
---   K5  Melt     how far the video (or Osc) bends the sinews (to +-2 cycles) and ropes (to +-0.5 cycle)
---   K6  Palette  8 channel routings (0 = the photo)
---   S7  Tear     Photo (torn strips at the pinch vertices + slips) / Storm (every line, x4, frequent slips)
---   S8  Mirror   Off / On: the right half mirrors the left
+--   K5  Palette  8 channel routings: Photo / RBG / GRB / GBR / BRG / BGR / Invert G / Neg RBG
+--   K6  Camera   how far the video (or Osc) bends the sinews (to +-2.5 cycles) and ropes (to +-0.6 cycle)
+--   S7  Mirror   Off / On: the right half mirrors the left
+--   S8  Tear     Photo (torn strips at the pinch vertices + slips) / Storm (every line, x4, frequent slips)
 --   S9  Wave     Triangle (the photo) / Saw vertical modulator
 --   S10 Bands    the top and bottom bands (default On)
---   S11 Source   Video / Osc
+--   S11 Source   Video / Osc (default Osc)
 --   P12 PINCH    the sinews' modulation: vertical depth (0 = straight evenly spaced sinews, 50 % = the
 --                photo, 100 % = dense chevrons and knots) and the rope-to-sinew hooks (0 .. 1x .. 3x)
 --
@@ -41,6 +41,7 @@
 
 -- K6 camera pass 2026-11-15: K6 = Melt (camera strength, was K5), K5 = Palette (was K6); default K6 50 %.
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.7.0 2026-12-15: uniform Heirloom controls: K6 Melt named Camera, S7 Mirror / S8 Tear swapped, K5 labelled.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -188,8 +189,8 @@ architecture sinew of program_top is
     signal f_ta, f_tb : unsigned(15 downto 0) := (others => '0');
     signal f_pal   : unsigned(2 downto 0) := (others => '0');
     signal f_storm, f_mir, f_saw, f_bands, f_osc : std_logic := '0';
-    constant f_tear  : std_logic := '1';   -- v0.6: the tear is always on (S7 = Photo / Storm)
-    constant f_grain : std_logic := '1';   -- v0.6: the grain is always on (S8 = Mirror)
+    constant f_tear  : std_logic := '1';   -- v0.6: the tear is always on (S8 Tear = Photo / Storm)
+    constant f_grain : std_logic := '1';   -- v0.6: the grain is always on (no switch)
     signal f_ve    : signed(11 downto 0) := (others => '0');          -- speed, x4 steeper past |128|
     signal f_s1    : unsigned(13 downto 0) := to_unsigned(4096, 14);
     signal f_rsc   : unsigned(15 downto 0) := to_unsigned(4096, 16);   -- Q12
@@ -476,8 +477,8 @@ begin
                 elsif v_x < -8 then f_v <= resize(v_x + 8, 10);
                 else f_v <= (others => '0'); end if;
                 f_pal   <= unsigned(registers_in(4)(9 downto 7));
-                f_storm <= registers_in(6)(0);
-                f_mir   <= registers_in(6)(1);
+                f_mir   <= registers_in(6)(0);   -- S7 Mirror
+                f_storm <= registers_in(6)(1);   -- S8 Tear
                 f_saw   <= registers_in(6)(2);
                 f_bands <= registers_in(6)(3);
                 f_osc   <= registers_in(6)(4);
@@ -917,7 +918,7 @@ begin
                 b_pa <= f_ta;
                 b_back <= '0';
             elsif g_avid = '1' then
-                -- S8 Mirror: from the half width the DDAs run backwards (one's-complement steps: the 1-LSB
+                -- S7 Mirror: from the half width the DDAs run backwards (one's-complement steps: the 1-LSB
                 -- per-pixel error is 2^-20 cycle, invisible), so the right half mirrors the left
                 if f_mir = '1' and g_cnt = g_hm2 then b_back <= '1'; end if;
                 if b_th(19) = '1' then v_i := resize(c_ilp, 24); else v_i := resize(c_ihp, 24); end if;

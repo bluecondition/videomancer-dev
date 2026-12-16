@@ -1,5 +1,44 @@
 # Sinew — ropes and sinews, Heirloom #18
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Draft class A: sinew already had
+its palette on K5 (eight channel routings), so it keeps its own eight steps there (kiln pattern: no shared table, no
+palette stage, no latency change).
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K5 Palette: a numeric knob shown 1..8 (eight channel routings, decode `K5(9..7)`) | **K5 Palette**, the same eight routings and the same decode, now **labelled** Photo / RBG / GRB / GBR / BRG / BGR / Invert G / Neg RBG (as kiln / zigzag), default Photo |
+| K6 Melt (default 100 %) | **K6 Camera** (renamed only; same law: the camera, or the Osc, bends the sinews and ropes) |
+| S7 Tear Photo / Storm | **S8 Tear** (same law) |
+| S8 Mirror Off / On | **S7 Mirror** (same law) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+| K4 Speed | unchanged (already Speed; no Ron note makes it hand-played) |
+| K1 Ropes, K2 Sinews, K3 Twist, S9 Wave, S10 Bands, P12 Pinch | unchanged |
+
+- **No displaced control**: nothing had to give way, so no fold, pair or new switch.
+- **K6** does one job (the melt depth for whichever source drives it; the per-field "rope melt x2 above the default"
+  flag is part of the same law), so BRIEF rule 4's second-job split doesn't apply: a rename only.
+- **K5 labels**: the eight 128-count zones the labels mark are exactly the VHDL's `K5(9..7)` zones (the old numeric
+  1..8 display rounded differently). Default index 0 = position 0 = Photo, so no load-time special case.
+- **Osc drift fix**: not applicable. The Osc triangles drift through 16-bit phase accumulators (`f_ta`, `f_tb`) whose
+  full phase feeds `f_tri`, so the wrap is a whole period; there is no 8-bit `s_ot`.
+- **VHDL**: two register reads swapped (`f_mir` <- `registers_in(6)(0)`, `f_storm` <- `registers_in(6)(1)`) plus the
+  header comment. The hook and pkg are unchanged.
+- **Presets**: Totem S8 Mirror On -> **S7 = 1**; Storm S7 Storm -> **S8 = 1** (both exact). **Photo now sets S11 =
+  Video** explicitly: it is the photo / camera preset, and at the new defaults (Osc, Camera 100 %) it would otherwise
+  be identical to Molten (Osc, K6 1023). Molten keeps Osc. Combed, Hooked, Totem, Storm, Reverse S and Fine Weave
+  don't set S11, so they now load on Osc, where Camera 100 % folds the ropes into Molten's chevrons under their own
+  settings. No preset sets K5 (all Photo, as before).
+- **Latency** 24 -> 24 (unchanged; `processing_delay_clks` 24).
+- **Cost** (standalone synthesis vs v0.6.2): LUT 4,010 -> 4,010, DFF 2,851 -> 2,851, CARRY 1,351 -> 1,351, RAM 23 -> 23
+  (identical); `emulate_transparency` 0; dupin: no duplicate-input cells.
+- **Build** (stock flow, router1, 8 configs): HD Analog 87.14 / HD HDMI 83.99 / HD Dual 83.08 / HD Standalone
+  87.26 MHz, SD Analog 90.21 / SD HDMI 89.15 / SD Dual 81.33 / SD Standalone 85.03 MHz; 6,882-7,089 LC (90-92 %),
+  23 EBR on HD Analog (27 on SD Dual). Seed 1 except **HD Standalone: 380 s, i.e. seed 1 killed at 300 s (the core's
+  Standalone self-add) and the stock fallback seed 2 passed**. Config = fresh converter run (cmp), iceunpack 8/8.
+  HD HDMI line-risk reading (record only): router1 s1 83.99 MHz | HDMI hs-clk -0.16, data -2.68..-1.25 | analog
+  hs-clk +1.18, data -0.63..+0.49.
+  `out/rev_b/ron/heirloom/sinew.vmprog`; previous v0.6.2 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/sinew_v0.6.2.vmprog`.
+
 **v0.6.2 (2026-11-18): phase 2 FINAL — Ron approved the diag and it is merged into production** (`out/rev_b/ron/heirloom/sinew.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; NOT flashed at v0.6.2). v0.6.0 = the phase-2 round (see [Phase 2](#phase-2-v060)), v0.6.1/v0.6.2 = the K6 camera pass (K6 = the camera strength, default 100 %, top end +25 %). The replaced production v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 v0.5.0 (2026-10-27): rebuilt from the photo, built, NOT flashed. Source photo:
 `photos/WIN_20230315_00_53_56_Pro.jpg` (1920×1080 capture, 2023-03-15). Replaces v0.1.0 (the picture wrung

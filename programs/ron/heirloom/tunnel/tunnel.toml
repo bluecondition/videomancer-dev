@@ -1,4 +1,4 @@
-# Tunnel - Heirloom (video phase) v0.2.0, from the clip WIN_20230723_00_52_24 at 0.5 s.
+# Tunnel - Heirloom (video phase) v0.4.0 (uniform Heirloom controls), from the clip WIN_20230723_00_52_24 at 0.5 s.
 # Black and white diamond glow rings streaming out of an eye, over a weave of stripes and chevron bars, with fans of
 # rays at the eye corners.  See tunnel.vhd, tunnel.py and SUMMARY.md.
 
@@ -6,7 +6,7 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.tunnel"
 program_name = "Tunnel"
-program_version = "0.3.0"
+program_version = "0.4.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -58,21 +58,17 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Eye"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Dark", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -96,15 +92,15 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Ink"
-value_labels = ["Light", "Dark"]
-initial_value_label = "Light"
+name_label = "Eye"
+value_labels = ["Open", "Closed"]
+initial_value_label = "Open"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -118,6 +114,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Still"
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Deep Tunnel"
@@ -136,20 +133,19 @@ linear_potentiometer_12 = 640
 
 [[preset]]
 name = "Negative"
-toggle_switch_10 = 1
 rotary_potentiometer_2 = 300
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Bare Rings"
-toggle_switch_9 = 1
 rotary_potentiometer_4 = 760
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Wide Eye"
 rotary_potentiometer_1 = 330
-rotary_potentiometer_5 = 740
 
 [[preset]]
 name = "Osc Melt"
-toggle_switch_11 = 1
 rotary_potentiometer_6 = 420
+toggle_switch_11 = 1

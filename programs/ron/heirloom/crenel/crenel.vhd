@@ -1,7 +1,8 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Crenel v0.6.0 -- Heirloom #10, rebuilt from the photo WIN_20230223_01_46_41 (phase 2).
+-- Crenel v0.7.0 -- Heirloom #10, rebuilt from the photo WIN_20230223_01_46_41 (phase 2; v0.7.0 2026-12-15:
+-- uniform Heirloom controls, Palette K3 -> K5, Ripples K5 -> K3, Mirror S9 -> S7, Swap S7 -> S9, Drift named Speed).
 --
 -- The photo: one source picture tiled ~2x across the line by a horizontal oscillator whose
 -- phase resets at every line start and whose period is bent down the frame (1064 px at the top,
@@ -17,19 +18,19 @@
 --   K1  Crenels  crosses per tile 1 .. 6 (3 = the photo); every crenel-locked row follows
 --   K2  Dome     the blue camera dome's radius: a small ball .. the photo's cap (R 458) .. a flat
 --                band filling the row (R 24 .. 2068 px, quadratic)
---   K3  Palette  Photo / Ember / Jade / Rust
---   K4  Drift    bipolar (still in the centre): every band slides along the line at its own rate
+--   K3  Ripples  soft-key width of the camera blobs: hard flat blobs .. wide rippled flanks
+--   K4  Speed    bipolar (still in the centre): every band slides along the line at its own rate
 --                and direction (crenels x1, dome x-1, V's x2, blocks x-1.5, arcs x3, dashes
 --                x-2.5, lower teeth x1.5, arch x-0.5, pink blocks x0.5, floor x-3)
---   K5  Ripples  soft-key width of the camera blobs: hard flat blobs .. wide rippled flanks
+--   K5  Palette  Photo / Ember / Jade / Rust
 --   K6  Camera   the camera's strength: one gain on the source (camera luma or Osc) before the
 --                line buffer, 0 = a black input (the camera areas go to the navy ground) .. 50 %
 --                = the photo .. 100 % x1.44 (brighter, wider blobs)
---   S7  Swap     the pink shapes print the camera, the camera areas turn pink
+--   S7  Mirror   every other tile mirrored
 --   S8  Outline  pink shapes reduced to their ridges and rims
---   S9  Mirror   every other tile mirrored
+--   S9  Swap     the pink shapes print the camera, the camera areas turn pink
 --   S10 Roll     the band structure rolls up the screen (V-hold lost)
---   S11 Source   Video / Osc
+--   S11 Source   Video / Osc (default Osc)
 --   P12 BEND     oscillator FM depth: 0 = upright battlements, the photo at 40 %,
 --                100 % = crenels leaning into long slashes, slipped rows torn apart; the
 --                camera rows' sideways tears (always on) follow
@@ -40,7 +41,7 @@
 -- before the blanking gate.  Latency 24 clocks in every mode.  Colours in the hardware
 -- convention (u = Cr, v = Cb), see crenel.py.
 
--- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K3 = Palette (was K6); K3 Echo fixed at 460 (C_KFIX_3).
+-- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K3 = Palette (was K6; on K5 since v0.7.0); K3 Echo fixed at 460 (C_KFIX_3).
 -- The K3 glide channel now glides K6; the echo gain is the constant C_EGL(460 / 32).
 library ieee;
 use ieee.std_logic_1164.all;
@@ -147,7 +148,7 @@ architecture crenel of program_top is
     signal s_avq : std_logic := '0';
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
 
-    -- controls (glided K1 K2 K6 K5 P12, Q.3)
+    -- controls (glided K1 K2 K6 K3 P12, Q.3)
     type t_g is array(0 to 4) of unsigned(12 downto 0);
     signal s_g : t_g := (to_unsigned(410 * 8, 13), to_unsigned(341 * 8, 13), to_unsigned(512 * 8, 13),
                          to_unsigned(512 * 8, 13), to_unsigned(410 * 8, 13));
@@ -496,16 +497,16 @@ begin
 
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                -- K4 Drift (bipolar, deadband 8), K6 Palette (labelled: index 0..3 or a knob value)
+                -- K4 Speed (bipolar, deadband 8), K5 Palette (labelled: index 0..3 or a knob value)
                 v_x := signed(resize(unsigned(registers_in(3)), 11)) - 512;
                 if v_x > 7 then f_drift <= resize(v_x - 8, 10);
                 elsif v_x < -7 then f_drift <= resize(v_x + 8, 10);
                 else f_drift <= (others => '0'); end if;
-                v_k6 := unsigned(registers_in(2));
+                v_k6 := unsigned(registers_in(4));
                 if v_k6 < 4 then f_pal <= v_k6(1 downto 0); else f_pal <= v_k6(9 downto 8); end if;
-                f_swap   <= registers_in(6)(0);
+                f_swap   <= registers_in(6)(2);   -- S9 Swap
                 f_outl   <= registers_in(6)(1);
-                f_mir    <= registers_in(6)(2);
+                f_mir    <= registers_in(6)(0);   -- S7 Mirror
                 f_rollon <= registers_in(6)(3);
                 f_osc    <= registers_in(6)(4);
                 -- per-field phases
@@ -519,7 +520,7 @@ begin
                 f_odd <= not f_odd;
             end if;
 
-            -- glides: K1, K2, K6, K5, P12 ease 1/8 of the gap per field (deadband 4); one channel per
+            -- glides: K1, K2, K6, K3 (Ripples), P12 ease 1/8 of the gap per field (deadband 4); one channel per
             -- four zone clocks (4..23): select, difference, ease, write
             if s_zone = '1' and s_zc >= 4 and s_zc < 24 then q_gon <= '1'; else q_gon <= '0'; end if;
             q_gi <= s_zc(4 downto 2) - 1; q_gph <= s_zc(1 downto 0);
@@ -530,7 +531,7 @@ begin
                             when 0 => gl_k <= unsigned(registers_in(0)) & "000"; gl_o <= s_g(0);
                             when 1 => gl_k <= unsigned(registers_in(1)) & "000"; gl_o <= s_g(1);
                             when 2 => gl_k <= unsigned(registers_in(5)) & "000"; gl_o <= s_g(2);
-                            when 3 => gl_k <= unsigned(registers_in(4)) & "000"; gl_o <= s_g(3);
+                            when 3 => gl_k <= unsigned(registers_in(2)) & "000"; gl_o <= s_g(3);   -- K3 Ripples
                             when others => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(4);
                         end case;
                     when 1 =>
@@ -1040,7 +1041,8 @@ begin
         variable v_da, v_db : unsigned(14 downto 0);
         variable v_o : unsigned(8 downto 0);
         variable v_ta : unsigned(14 downto 0);
-        variable v_h : signed(16 downto 0);
+        variable v_u : unsigned(14 downto 0);
+        variable v_uq : unsigned(15 downto 0);
     begin
         if rising_edge(clk) then
             -- per source line: Osc phases (advanced at each source avid fall)
@@ -1052,8 +1054,13 @@ begin
             end if;
             -- aoff = 0.625 x the signed triangle of ya (one line late: harmless)
             if s_ya(15) = '0' then v_ta := s_ya(14 downto 0); else v_ta := not s_ya(14 downto 0); end if;
-            v_h := to_signed(16383, 17) - signed(resize(v_ta, 17));
-            s_aoff <= unsigned(resize(v_h + shift_right(v_h, 2), 16));
+            -- (v0.7.0: was h = 16383 - ta; aoff = h + (h >> 2), signed: the sign-extended shift put one net on
+            -- both inputs of the top adder bits (router1 hang trap).  Same value with u = h + 16384 = not ta:
+            -- aoff = u + (u >> 2) - 20480 (mod 2^16; -20480 = +0xB000, a 4-bit add on the top nibble), checked
+            -- exhaustively over ta 0 .. 32767.)
+            v_u := not v_ta;
+            v_uq := resize(v_u, 16) + resize(shift_right(v_u, 2), 16);
+            s_aoff <= (v_uq(15 downto 12) + to_unsigned(11, 4)) & v_uq(11 downto 0);
             -- write address DDA
             if data_in.avid = '1' then s_wacc <= s_wacc + t_ws; else s_wacc <= (others => '0'); end if;
             -- 1: luma and the address
@@ -1106,7 +1113,7 @@ begin
         variable v_a10 : unsigned(9 downto 0);
         variable v_lv : signed(8 downto 0);
         variable v_e : unsigned(12 downto 0);
-        variable v_dr : signed(18 downto 0);
+        variable v_dr : unsigned(10 downto 0);
         variable v_g : signed(8 downto 0);
         variable v_c : unsigned(5 downto 0);
         variable v_cl : unsigned(2 downto 0);
@@ -1271,10 +1278,15 @@ begin
             else
                 p10_lec <= resize(shift_right(resize(v_c, 10) * 13, 6), 6);
             end if;
-            v_dr := shift_right(p9_d2m, 9) + shift_right(p9_d2m, 10);
-            if v_dr < -64 then p10_dr <= to_signed(-65, 10);
-            elsif v_dr > 63 then p10_dr <= to_signed(64, 10);
-            else p10_dr <= resize(v_dr, 10); end if;
+            -- (v0.7.0: was dr = (d2m >> 9) + (d2m >> 10), signed, whose sign-extended top bits put one net on both
+            -- adder inputs (router1 hang trap).  Same result on the offset-binary d2m + 2^18: S = dr + 768, so
+            -- dr < -64 <=> S < 704 <=> S(10..6) < 11, dr > 63 <=> S > 831 <=> S(10..6) > 12, and in between
+            -- dr = signed(S(6..0)); checked exhaustively over all 2^19 values of d2m.)
+            v_dr := resize(unsigned((not p9_d2m(18)) & p9_d2m(17 downto 9)), 11)
+                  + resize(unsigned((not p9_d2m(18)) & p9_d2m(17 downto 10)), 11);
+            if v_dr(10 downto 6) < 11 then p10_dr <= to_signed(-65, 10);
+            elsif v_dr(10 downto 6) > 12 then p10_dr <= to_signed(64, 10);
+            else p10_dr <= resize(signed(v_dr(6 downto 0)), 10); end if;
             p10_cut <= p9_cut;
             p_sr(10) <= p_sr(9);
             -- 11: priority -> class / level (Swap: the pink shapes print the camera through the

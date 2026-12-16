@@ -1,5 +1,53 @@
 # Chartreuse — a glossy lime surface folded into a sphere and crescents
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (no per-program review; the calls below
+follow the BRIEF's bulk-run rules). The set's standard: K5 Palette, K4 Speed, K6 Camera at 100 %, S7 Mirror,
+S11 default Osc.
+
+| Was (v0.6.4) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Chartreuse / Ember | **K5 Palette**, 10 steps: Photo (= Chartreuse) / **Amber** (= the old Ember ramp, renamed so it doesn't clash with the shared Ember at step 7) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Lines (knob, line half-width 0 .. 19 px, default 512 = 9.5 px) | **S10 Lines** Photo / Bold: the old default (9.5 px, the photo) / the old knob top (19 px: heavy outlines). No pair fits (pairs.txt has no chartreuse line), so bulk rule 2's two-way switch: first = the TOML default, second = the bold end (the thin end, 0, is "no lines", a dead look) |
+| K6 Picture | **K6 Camera** (default 100 %, already; it is the source gain only, camera and Osc alike: one job) |
+| S7 Twin, S8 Mirror | **S7 Mirror**, **S8 Twin** (swapped: S8 Mirror was the plain left/right mirror about the screen centre) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| K1 Crescents, K2 Arms, K3 Sphere, K4 Speed, S9 Shade, P12 Fold | unchanged |
+
+**K5 decode** as yolk (knob x 10, step = bits 13..10, an eighth-step hold with both ends excepted); the Amber flag
+and the shared-step flag are set from the NEW step in the same field (no one-field flash). Default label index 0
+(Photo), so no load-time index logic is needed. Steps 0 / 1 select the program's own C_P* palettes 0 / 1 and its
+own line white, exactly as S10 did. Steps 2..9 recolour the picture from C_KPAL (512 x 16, 2 EBR, the uniform
+snippet pasted unchanged into `chartreuse.py`, post13 = True). The palette stage (address, ROM, fabric copy,
+select; black off the generated avid) sits between stage 15 (the blended colour) and the notch, so the notch,
+the [1 2 1] / 8-box output conditioning and the box resync all run unchanged 4 clocks later (the resync history
+now follows the palette stage's avid). The lime surface (U < 512) takes each shared palette's cool ramp, the white
+line centres (U = 512) the warm one; the top bands of both are the lightest colour.
+The old K5 slot (6) on the field multiplier is idle; S10 loads the line width directly per field.
+
+**Presets** (K5 set explicitly on all seven): Neon Ember: S10 Ember -> **K5 154** (Amber), K5 Lines 800 -> **S10
+Bold** (nearest: 19 px instead of 14.8, re-dial logged). The rest: K5 = 0. Twin Spheres S7 -> S8; Mirror Pair and
+Target S8 -> S7. None set S11 or K6, so all now open on Osc at Camera 100 % ("Photo" is the still photo, not a
+camera preset, so it follows the set's default; note the Osc plaid drifts at a fixed rate even with K4 at the
+centre, so Photo on Osc is not frozen).
+
+**Latency 24 -> 28** in every mode (+4 palette stages; C_LAT, the sync ring tap, the generated-avid shift and the
+output gate all follow); `processing_delay_clks = 28`.
+**dupin** (bulk rule 6): the v0.6.4 netlist had 2 duplicate-input LUTs in the stage-14 chroma blend,
+`(v_cd >> 1) + (v_cd >> 2)` with the sign on both adder inputs (v_cd = w - c is -255 .. 255, so bits 8 and 9 are
+both the sign). Rewritten as the unsigned sum of the low 8 bits' halves plus the sign's -192 (+64 at bits 6-7,
+bits 8-9 = sign); bit-exact for every w, c in 0 .. 255 (65,536 cases). dupin now 0.
+**Cost** (standalone synthesis vs v0.6.4): LUT 4,589 -> 4,642 (+53), FF 2,245 -> 2,382 (+137), carry 1,534 -> 1,556,
+RAM 23 -> 25 (+2 C_KPAL); emulate_transparency 0.
+**Build** (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 80.39 / HD HDMI 80.39 / HD Dual
+77.89 / HD Standalone 81.87 MHz; SD Analog 81.96 / SD HDMI 77.72 / SD Dual 79.01 / SD Standalone 79.04 MHz;
+7,025-7,257 LC (91-94 %), 25 EBR on HD Analog (29 on SD Dual). Config binary = fresh converter run (cmp), iceunpack
+OK on all 8. HD HDMI line-risk reading (record only): router1 s1 80.4 MHz | HDMI hs-clk -1.86, data -2.59..-0.78 | analog hs-clk +2.53,
+data -0.06..+1.99 (same bitstream as shipped). The v0.6.4 hand-installed HD HDMI
+placement (router1 s87) is gone: this is the builder's seed 1.
+Vmprog `out/rev_b/ron/heirloom/chartreuse.vmprog` (v0.6.4 archived in
+`out/rev_b/ron/_archive/heirloom_2026-12-15/chartreuse_v0.6.4.vmprog`).
+
+
 **v0.6.1 (2026-11-02, phase 2): built, NOT flashed.** Heirloom #51, rebuilt from the photo
 `photos/WIN_20231211_00_38_58_Pro.jpg`. A monochrome lime surface (dark green -> lime -> white),
 mirrored about a horizontal axis 460 lines down. A big soft sphere sits on the left, then nested ")"

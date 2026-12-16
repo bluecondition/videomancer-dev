@@ -1,5 +1,55 @@
 # Specter — a green ghost dripping through a haze of hanging curtains onto a blue floor
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run: no per-program review, the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S10 Palette Spectre / Ember | **K5 Palette**, 10 steps: Photo (Spectre) / **Amber** (the old Ember, renamed: Ember is a shared step) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Drip (knob, default 1023) | **S9 Drip Full / Float**: Full = 1023 (the default picture is unchanged: full legs to the floor, the curtains drip far down, key slope 3/16), Float = 0 (no legs, a floating head and arms over the still's curtains, key slope 13/16). Still through the shared glide, so a flip grows / dissolves the legs in ~0.7 s |
+| S9 Ghost Glow / Shadow | **S10 Invert Glow / Shadow** (moved; renamed because K1 is also Ghost; same job, the key inverted) |
+| K4 Drift | **K4 Speed** (name only; bipolar, default 819; no Ron note makes it hand-played) |
+| K6 Etch | **K6 Camera** (name only). Its bend and glow are both the camera / Osc gain (the glow is the bend beyond luma 140), so one job: nothing moved or frozen |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Ghost, K2 Comb, K3 Haze, S8 Tear and P12 Tide are unchanged. **S7 Twin is not the plain mirror** (it mirrors
+the ghost's map phase into a pair at 430 px either side, each with its own floor aura; the haze is not mirrored), so
+it keeps its name and slot.
+
+- **Drip**: not a pair (pairs.txt has no specter line) and nothing else sweeps the legs, so a two-way switch on the
+  draft's slot (rule 2). Float rather than 512 (the still) because it is the clearly different look: the figure
+  loses its legs and the curtains lose the long drip.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block between the YUV sum and the output box):
+  `C_KPAL` 512 x 16 in 2 EBR, snippet pasted unchanged into `specter.py`, `post13 = False` (Specter has no 13/16
+  output stage; the luma scale lives in its own palettes). Amber still switches the program's own two palette ROMs
+  (`s_pal`). K5 decode as yolk (`s_k5p` = K5 x 10, eighth-of-a-step hysteresis, ends excepted); default index 0, so
+  no load-time special case; the Amber and shared-step flags follow the NEW step in the field it latches. Note: the
+  green haze / ghost and the blue floor both have U < 512 (Cr < 0), so in the shared steps both take the cool ramp
+  and differ only by tone (the floor is dim, low in the ramp).
+- **Output box**: it now reads the palette stage, which outputs neutral black (Y 64, U / V 512) off the generated
+  avid, so the chroma box's blank snap is the neutral 8 x 128 (was the palette black, ~U / V 502). Visible only as
+  the first / last pixel's blend at the line ends.
+- **Osc drift counter:** `s_ot` widened 8 -> 11 bits (no other uses), so the lattice no longer lurches every 256 fields.
+- **Presets** (K5 set on all eight): Ember Drip -> **Amber Drip** (renamed with the step), S10 Ember -> **K5 154**,
+  Drip 980 -> **S9 Full** (1023: same key slope, the legs' fade 11/256 -> 0, not visible); Twin Shades S9 Shadow ->
+  **S10 Shadow**; Photo gets an explicit **S11 Video** (the photo, and so it doesn't merge with Lattice); Lattice
+  keeps S11 Osc and K6 500. All others: K5 = 0, and they now open on Osc. No preset lost its look.
+- **Latency** 16 -> 20 (`processing_delay_clks` 20, `C_LAT` 20: the sync ring and the avid shift register follow);
+  the palette stage is stages 15-18, the box 19-20 (`s_gav_sr(17)`), the gate 21; the box's resync history reads
+  `s_gav_sr(15)`.
+- **Cost** (standalone synthesis vs v0.1.3): LUT 4,435 -> 4,516, DFF 2,365 -> 2,521, CARRY 1,556 -> 1,574, RAM 19 -> 21;
+  `emulate_transparency` 1 -> 1 (unchanged: the camera line buffer; the new table is a ROM). dupin on the new
+  netlist: no duplicate-input cells.
+- **Build** (stock flow, router1, 8 configs): HD Analog 86.69 / HD HDMI 86.37 / HD Dual 85.29 / HD Standalone
+  81.49 MHz; SD Analog 89.17 / SD HDMI 83.64 / SD Dual 82.39 / SD Standalone 81.03 MHz.
+  - 7,020-7,301 LC (91.4-95.1 %; SD Dual the highest); 21 EBR on HD Analog (25 on SD Dual).
+  - Seed 1 everywhere except HD Standalone: it passed on the stock fallback seed 2 (357 s = one 300-s kill: the
+    core's own Standalone self-add).
+  - iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  - Output `out/rev_b/ron/heirloom/specter.vmprog`. The previous v0.1.3 is in
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/specter_v0.1.3.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 86.37 MHz | HDMI hs-clk
+  +0.04, data −2.59..−0.59 | analog hs-clk +1.27, data −0.74..+1.55.
+
 **v0.1.0 built 2026-11-10, NOT flashed.** Heirloom from the video clips (phase 3), made from the still
 `photos/vid/WIN_20230904_01_56_58_t0p5.png` (clip WIN_20230904_01_56_58, 1.0 s, frame at 0.5 s; the same patch in
 clip WIN_20230904_01_55_47 at 0.5 s and 4.5 s). A green ghost figure stands in the middle of the frame: a striped

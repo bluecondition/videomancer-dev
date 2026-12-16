@@ -1,5 +1,40 @@
 # Jukebox — a wall of rainbow capsules
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the bulk-run
+rules decided each call.
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| K1 Widths, K2 Heights (each bipolar, per column / per row; the photo at 512) | **K1 Widths sets both** (the `pairs.txt` REAL pair, yolk pattern): the heights decode reads K1's glide (zone clock 7) with the old Heights law, so one magnitude \|K1 − 512\| drives both. Default 512 = the photo's equal columns and rows, so **the default picture is unchanged**. Label kept, as yolk / crossbeam / batwing kept theirs |
+| (S9 freed) | **S9 Heights Same / Flip** (default Same): Same = right Lens + Cascade, left Fan + Alternate; Flip puts the heights on K1's other side (right Lens + Alternate, left Fan + Cascade), the two pairings the shared knob gave up (crossbeam's S10 Columns pattern). At K1 512 both are the photo |
+| K5 Detune | **K2 Detune** (same law, glide and default 512). The pair freed K2, so Detune stays a knob (the draft had demoted it to an S9 switch) |
+| S9 Palette Photo / Swap (default Photo) | **K5 Palette**, 10 steps: **Photo (default)** / Swap (the old R ↔ B exchange before the colour matrix) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K6 Etch | **K6 Camera** (label only; its one job is the camera / Osc luma gain into the contour field; default already 1023) |
+| S11 Source default Video | **S11 default Osc** (TOML; no preset sets S11, so all eight load on Osc; no Video / Osc twin and no camera-named preset) |
+
+K3 Nose, K4 Speed, S7 Mirror, S8 Fold, S10 Stack and P12 Bands are unchanged. The K2 Heights glide channel is gone
+(it had the same rate and start as K1's). **No Osc drift fix:** `s_ot` here feeds 8-bit triangles
+(`f_tri8(phase + s_ot)`), whose period is exactly 256, so its 8-bit wrap never lurched (no lattice-start pattern).
+- **The shared steps (2..9)** recolour the finished picture (stage-21 Y/U/V) from `C_KPAL` (the `kpal_snippet` pasted
+  into `jukebox.py`, post13) just before the output box: address (step, U ≥ 512, 1.25 (Y − 64) / 32), ROM, fabric
+  copy, select; black off the generated avid, so the box still snaps back. The step decode is yolk's; the Swap /
+  shared-on flags follow the latched step one clock later, in the same field. Default index 0 = Photo, so no
+  label-index start-up hold is needed.
+- **Presets:** Ember Wall S9 Swap → K5 154, Detune 760 → K2 (same look). Photo, Capsules, Filigree unchanged.
+  Soft Lens (K1 820) and Cylinder (K1 791) now also cascade the rows (c 0.59 / 0.53). Perspective (K1 170 Fan +
+  K2 689 Cascade) → K1 170 + S9 Flip: the same Fan, Cascade now c 0.65 (was 0.33). Sawtooth (K2 150 Alternate) →
+  K1 150: the same Alternate, the widths now Fan L 1.06 (just short of the fold at 1.11); Detune 200 → K2. These four
+  are in `presets_to_redial.txt`.
+- **Latency 28 → 32** in every mode (`C_LAT`; the sync ring reads 30 back, the generated-avid shift follows;
+  `processing_delay_clks = 32`).
+- Cost (standalone synthesis against HEAD): LUT 4,295 → 4,313 (+18), CARRY 1,496 → 1,509 (+13), DFF 2,601 → 2,750
+  (+149), RAM 21 → 23; emulated transparency 1 → 1 (the line buffer's intended read-before-write); dupin 0.
+- Build (stock flow, router1, 8 configs, all seed 1, no fallbacks): HD Analog 95.81 / HD HDMI 93.54 / HD Dual 95.08 /
+  HD Standalone 88.27 MHz, SD Analog 97.88 / SD HDMI 95.05 / SD Dual 88.98 / SD Standalone 94.91; 7,119-7,385 LC
+  (93-96 %), 23 EBR on HD Analog (27 on SD Dual). iceunpack OK x8; config binary identical to a fresh converter run.
+  HD HDMI reading (seed 1, record only): Fmax 93.54 MHz | HDMI hs-clk -0.22, data -2.59..-0.78 | analog hs-clk
+  +0.80, data -1.10..+0.67. `out/rev_b/ron/heirloom/jukebox.vmprog` (651,248 bytes); v0.6.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/jukebox_v0.6.3.vmprog`.
+
 **v0.6.1 (2026-11-03): phase 2 final. Ron approved the diag after flashing it, and it is merged into
 production** (`out/rev_b/ron/heirloom/jukebox.vmprog`; see [Production build](#production-build-v061)). The
 diag went through two rounds:

@@ -1,5 +1,59 @@
 # Plume — Heirloom #19
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S10 Palette Photo / Swap (default Photo) | **K5 Palette**, 10 steps: Photo / Swap (the old S10 Swap: red and blue exchanged) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Wobble (knob, unglided, default 512 = the photo) | **S10 Wobble Photo / Torn** (default Photo): Photo = the old knob at 512 (tear gain 32, the photo's tear zones, wiggle gain 16: the default picture is unchanged); Torn = the old knob at 1000 (tear x8.6 with its zone floor 244/255, so nearly every line tears; the stripes' wiggle x2.9: the Blue Storm preset's value). Latched per field like the other switches |
+| K4 Flow | **K4 Speed** (label only; same bipolar law and default 640) |
+| K6 Bend (default 1023) | **K6 Camera** (label only; same law, same default 1023) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Seams, K2 Reach, K3 Stripes, S7 Twin (on S7 already; a fold of the plume window, not the plain mirror, so it
+stays as it is), S8 Hooks, S9 Ground and P12 Wake are unchanged. The Controls table further down predates this pass.
+- **Displaced control.** No `pairs.txt` line, so K5 Wobble became a two-way switch on the draft's slot (S10, freed
+  by the palette). Nothing else sweeps the tear or the wiggle, so it is not folded or frozen. Second setting Torn
+  (the knob at 1000) rather than the clean end (0): the torn end is the bolder contrast and was already a designed
+  look (Blue Storm); clean only straightens the stripes and drops a band-limited tear.
+- **K4**: Ron left no notes on plume (phase 2 was a free hand), so it is not a hand-played control: renamed Speed.
+- **K6 (flag: look at it on hardware).** Checked in the code: K6 (the glided `f_b5`) scales the source into the
+  seam and stripe phases, and in Video mode also pushes the plume outline. In Osc the source is the internal
+  x/y triangle pair, so K6 is the control that bends the picture in Osc, the new default. One law, two sources;
+  camera-only would leave it dead in Osc, so per the rule-4 exception it keeps the whole job and is only renamed.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block): stages 18..21 between the RGB -> YUV
+  (q17) and the output box; address = slot & warm (U = Cr >= 512) & tone band 1.25 (Y - 64) / 32, `C_KPAL`
+  512 x 16 in 2 EBR, emitted by `plume.py` from the pasted master snippet (`kpal_vhdl(post13 = True)`: the
+  output's 13/16 luma comes after; identical to yolk's table). Black off the generated avid (`s_gav_sr(20)`);
+  the box input now takes `kp_*` directly (its old gate is the palette stage's). Photo and Swap pass through;
+  Swap still exchanges red and blue at stage 14, as S10 did.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. Swap and the shared-step flag follow the NEW
+  step in the field it latches (no one-field flash).
+- **Osc drift counter: not applicable** (no `s_ot`; the Osc phases `f_ta` / `f_tb` are 16-bit triangle phases
+  that wrap seamlessly).
+- **dupin**: one duplicate-input LUT, `q8_frp <= resize(q7_fd, 20) + shift_right(resize(q7_fd, 20), 1)` (the
+  sign net on both adder inputs). Rewritten as an unsigned sum of the magnitude bits with the sign bit carried
+  apart; its only reader `q9_fr = f_c8(q8_frp)` is bit-exact over all 16,384 values of `q7_fd`. dupin now 0.
+- **Presets** (K5 set explicitly on all eight). Blue Storm: S10 Swap -> **K5 154** (Swap), Wobble 1000 -> **S10
+  Torn** (exact). Split Wake: Wobble 700 -> **S10 Photo** (nearer 512 than 1000: tear x3.9 -> x1, its zone floor
+  gone, wiggle x1.7 -> x1; in `presets_to_redial.txt`). **Blinds** sets **S11 = Video** explicitly: its look is
+  S9 Ground Camera, the camera seen through the stripes, which relied on the old Video default. The other six
+  now load on Osc.
+- **Latency** 24 -> 28 (`processing_delay_clks` 28, `C_LAT` 28): the sync ring reads `C_LAT - 3` back, the
+  avid shift register is 4 longer, the box history takes `s_gav_sr(21)`, the blanking gate `s_gav_sr(C_LAT - 2)`.
+- **Cost** (standalone synthesis vs v0.6.3): LUT 4,325 -> 4,341, CARRY 1,518 -> 1,535, DFF 2,488 -> 2,629, RAM
+  24 -> 26. `emulate_transparency` 0 -> 0.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh plume`), all on seed 1, no fallback:
+  HD Analog 81.82 / HD HDMI 84.78 / HD Dual 83.01 / HD Standalone 80.53 MHz; SD Analog 81.35 / SD HDMI 83.49 /
+  SD Dual 81.10 / SD Standalone 79.81 MHz. 7,038-7,275 / 7,680 LC (91.6-94.7 %); 26 EBR on HD Analog (30 on SD
+  Dual). iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  Output `out/rev_b/ron/heirloom/plume.vmprog`; the previous v0.6.3 is in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/plume_v0.6.3.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 84.78 MHz | HDMI hs-clk
+  -1.40, data -2.31..-0.50 | analog hs-clk +1.68, data -1.04..+1.14. (The v0.6.3 note below about an installed
+  s44 HD HDMI bitstream is history: the stock builder rebuilt every config.)
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/plume.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);
