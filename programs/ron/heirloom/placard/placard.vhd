@@ -4,8 +4,12 @@
 -- 2026-11-21 v0.2.0: the roads (the big arcs of fine coloured lines) follow K1 / K2 / K5 (Ron): K1 scales
 --   the road hyperbolae's constants (the sweep), K2 the narrow road's thickness, K5 the hyperbolae's x-offset
 --   a = 200 s^2 (the knee: hooked .. flat).  All at their old values at 512.
+-- 2026-12-15 v0.3.0: uniform Heirloom controls.  K5 Palette (10 steps: Print / Neon / the eight shared
+--   palettes, keyed on the class through the palette ROM, now 512 x 32); the old K5 Zones knob is the S10
+--   Zones switch (Photo = the knob at 512, Narrow = the knob at 128); K6 Camera (label); S11 defaults to Osc
+--   (TOML); the Osc drift counter s_ot is 11 bits (no lurch every 256 fields).
 --
--- Placard v0.2.0 -- Heirloom from the clip WIN_20230221_00_58_22 (0.5 s).
+-- Placard v0.3.0 -- Heirloom from the clip WIN_20230221_00_58_22 (0.5 s).
 --
 -- The picture: a magenta ground with thin black arcs, cut by diagonal CMYK zones (white / cyan / flat
 -- magenta / yellow / black, the fold of a diagonal ramp), vertical bars and horizontal stripes keyed inside
@@ -34,12 +38,14 @@
 --                 narrow road's thickness 33 .. 65 (the clip) .. 161 lines
 --   K3  Bars      bar and mosaic-column pitch x0.5 .. x2
 --   K4  Speed     bipolar roll (+-8 deadband, square law); 672 = the clip's 172 px/s down
---   K5  Zones     diagonal zone scale x0.41 .. x2.46; the roads' knee a = 200 s^2 = 32 (hooked) .. 1214 (flat)
---   K6  Etch      the camera (or the Osc) bends the arcs and the zone edges
+--   K5  Palette   10 steps: Photo (Print, the clip) / Neon / Vega / Ultra / Moss / Mint / Terra / Ember /
+--                 Ocean / Gold (the shared palettes as a tone ramp per class, from the palette ROM)
+--   K6  Camera    the camera (or the Osc) bends the arcs and the zone edges
 --   S7  Fold      Fold (the clip) / Ramp (the zone sequence runs one way, black zone visible)
 --   S8  Stripes   Stripes (the clip) / Bars in the first region
 --   S9  Frame     On (the clip's letterbox) / Off (full screen)
---   S10 Colours   Print (CMYK, the clip) / Neon (navy ground, white / green / red / blue zones)
+--   S10 Zones     Photo (the clip's zone scale; the roads' knee a = 200) / Narrow (zones x0.51, twice the
+--                 bands, the black zone in view; the roads hooked tight at the left, a = 51)
 --   S11 Source    Video / Osc
 --   P12 FLOOD     the zone gate's duty: 0 % = arcs and roads only .. 40 % = the clip .. 100 % = zones
 --                 and bars everywhere between the roads
@@ -155,13 +161,13 @@ architecture placard of program_top is
     signal r_cs_a  : unsigned(9 downto 0) := (others => '0');
     signal r_cs_q  : signed(7 downto 0) := (others => '0');
     signal r_st_q  : unsigned(3 downto 0) := (others => '0');
-    signal r_pl_a  : unsigned(5 downto 0) := (others => '0');
+    signal r_pl_a  : unsigned(8 downto 0) := (others => '0');   -- K5 step & class
     signal r_pl_q  : std_logic_vector(31 downto 0) := (others => '0');
 
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 2048 x 128 / x 96 = whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -183,7 +189,6 @@ architecture placard of program_top is
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g2 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
-    signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(320 * 8, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(410 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
@@ -192,7 +197,10 @@ architecture placard of program_top is
     signal s_k4 : unsigned(9 downto 0) := to_unsigned(672, 10);
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
-    signal s_ramp, s_bars, s_noframe, s_pal, s_src : std_logic := '0';
+    signal s_ramp, s_bars, s_noframe, s_znar, s_src : std_logic := '0';
+    -- K5 Palette (10 steps): 0 Print, 1 Neon, 2..9 the shared palettes; the palette ROM's step
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
 
     -- per-field constants
     signal z_e1, z_e3n, z_e5 : signed(10 downto 0) := (others => '0');
@@ -462,13 +470,23 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_ramp    <= registers_in(6)(0);
                 s_bars    <= registers_in(6)(1);
                 s_noframe <= registers_in(6)(2);
-                s_pal     <= registers_in(6)(3);
+                s_znar    <= registers_in(6)(3);
                 s_src     <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The ROM address and the black below use the new step at once.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 s_xs      <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -480,7 +498,8 @@ begin
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
 
             -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel, run
-            -- from the zone start by its own phase / channel counters (no zc decode on these enables)
+            -- from the zone start by its own phase / channel counters (no zc decode on these enables);
+            -- five channels K1, K2, K3, K6, P12 (K5 is the palette since v0.3.0)
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -490,8 +509,7 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
-                            when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
+                            when 3      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
                         z_gp <= "11";
@@ -510,12 +528,11 @@ begin
                             when 0      => s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 1      => s_g2 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when 2      => s_g3 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 3      => s_g5 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
-                            when 4      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
+                            when 3      => s_g6 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                             when others => s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         end case;
                         z_gp <= "00";
-                        if z_gc = 5 then z_grun <= '0'; end if;
+                        if z_gc = 4 then z_grun <= '0'; end if;
                         z_gc <= z_gc + 1;
                 end case;
             end if;
@@ -603,7 +620,9 @@ begin
                 case to_integer(s_zc) is
                     -- exponents (Q8 octaves) from the glided knobs; three exp2 ROM reads
                     when 25 =>
-                        z_k1 <= s_g1(12 downto 3); z_k3 <= s_g3(12 downto 3); z_k5 <= s_g5(12 downto 3);
+                        z_k1 <= s_g1(12 downto 3); z_k3 <= s_g3(12 downto 3);
+                        -- S10 Zones: Photo = the old K5 knob at 512 (the clip), Narrow = at 128 (an instant flip)
+                        if s_znar = '1' then z_k5 <= to_unsigned(128, 10); else z_k5 <= to_unsigned(512, 10); end if;
                     when 26 =>
                         z_e1w <= resize(z_k1, 12) + shift_left(resize(z_k1, 12), 1);             -- 3 k
                         z_e3n <= to_signed(256, 11) - signed(resize(shift_right(z_k3, 1), 11));                 -- -(k - 512)/2 (-+1 oct)
@@ -645,7 +664,7 @@ begin
                         else
                             z_zt <= signed(resize(c_zuf, 23)) + signed(resize(c_zm, 23));
                         end if;
-                        if s_pal = '1' then v_k := C_PL_PAL(39); else v_k := C_PL_PAL(7); end if;
+                        if s_pali = 1 then v_k := C_PL_PAL(39); else v_k := C_PL_PAL(7); end if;
                         c_ky <= unsigned(v_k(31 downto 22)); c_ku <= unsigned(v_k(21 downto 12)); c_kv <= unsigned(v_k(11 downto 2));
                     when 41 =>
                         if z_zs < 0 then c_phi0 <= unsigned(resize(z_zs + 15040, 14));
@@ -1050,8 +1069,9 @@ begin
             p9_cls <= v_cls;
             -- 10 .. 12: delay
             p10_cls <= p9_cls; p11_cls <= p10_cls; p12_cls <= p11_cls;
-            -- 13: palette ROM address; 14: ROM data (EBR); 15: fabric copy, black outside the generated avid
-            r_pl_a <= s_pal & p12_cls;
+            -- 13: palette ROM address (K5 step & class); 14: ROM data (EBR); 15: fabric copy, black outside the
+            -- generated avid
+            r_pl_a <= s_pali & p12_cls;
             p13_q <= r_pl_q;
             if s_gav_sr(12) = '0' then
                 s_y15 <= c_ky; s_u15 <= c_ku; s_v15 <= c_kv;

@@ -1,13 +1,13 @@
-# Radiant - Heirloom #52, v0.6.0 phase-2 diag (2026-11-03; v0.5.0 2026-10-27): rebuilt from duci.jpg (one of Ron's portrait paper collages).
+# Radiant - Heirloom #52, v0.7.0 uniform controls (2026-12-15; phase 2 2026-11-03; v0.5.0 2026-10-27): rebuilt from duci.jpg (one of Ron's portrait paper collages).
 # Pink and white paper rays burst from a dark halo behind a bust with a flag lens and a cup of coffee on his
 # head; a woman in a cream gown, a soldier in camouflage, hands holding coal with a DUCI label, on a maroon
 # ground of paint and torn tissue.  The camera is printed through the cut-outs.  See radiant.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 16
+processing_delay_clks = 20
 program_id = "com.czartroniks.radiant"
 program_name = "Radiant"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -29,11 +29,11 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Pulse"
+name_label = "Rise"
 control_mode = "linear"
+initial_value = 512
 display_min_value = 0
 display_max_value = 100
-initial_value = 256
 display_float_digits = 0
 suffix_label = "%"
 
@@ -49,23 +49,19 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Rise"
+name_label = "Pulse"
 control_mode = "linear"
+initial_value = 256
 display_min_value = 0
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Flank"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Gilt", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -91,8 +87,8 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Photo", "Gold"]
+name_label = "Flank"
+value_labels = ["Photo", "Wide"]
 initial_value_label = "Photo"
 
 [[parameter]]
@@ -105,7 +101,7 @@ initial_value_label = "Paper"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,45 +115,53 @@ suffix_label = "%"
 
 [[preset]]
 name = "Photo"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Bundle"
 rotary_potentiometer_3 = 0
-linear_potentiometer_12 = 900
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
+linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Wide Fan"
-rotary_potentiometer_3 = 900
 rotary_potentiometer_1 = 300
+rotary_potentiometer_3 = 900
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Ascension"
-rotary_potentiometer_4 = 1000
 rotary_potentiometer_1 = 820
+rotary_potentiometer_2 = 1000
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Low Tide"
-rotary_potentiometer_4 = 60
-rotary_potentiometer_5 = 120
+rotary_potentiometer_2 = 60
 rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 0
 
 [[preset]]
 name = "Gold Icon"
-toggle_switch_9 = 1
 rotary_potentiometer_1 = 760
 rotary_potentiometer_3 = 380
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Camera Ground"
+rotary_potentiometer_5 = 0
+toggle_switch_9 = 1
 toggle_switch_10 = 1
-rotary_potentiometer_5 = 1023
+toggle_switch_11 = 0
 linear_potentiometer_12 = 640
 
 [[preset]]
 name = "Blaze"
-linear_potentiometer_12 = 1023
-rotary_potentiometer_2 = 700
 rotary_potentiometer_3 = 760
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
+linear_potentiometer_12 = 1023

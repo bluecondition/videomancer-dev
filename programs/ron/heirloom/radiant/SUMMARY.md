@@ -1,5 +1,60 @@
 # Radiant — pink paper rays burst from a dark halo behind a bust with a flag lens and a cup of coffee on his head (Heirloom #52)
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| S9 Palette Photo / Gold (default Photo) | **K5 Palette**, 10 steps: Photo / **Gilt** (= the old Gold: gold halo disc, pink strips with a wide dark line; renamed because shared step 9 is also Gold) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Flank (bipolar knob, default 512) | **S9 Flank Photo / Wide** (default Photo): Photo = the old knob at 512 (the default picture is unchanged), Wide = the old knob at 1023 (the woman and the soldier slid out to the frame edges, ±0.49 H at 16:9, ±0.27 H at 4:3; the Camera Ground preset's value). Read per field into the machine's K5 slot, as the knob was: an instant flip |
+| K2 Pulse (default 256) | **K4 Pulse** (moved: same law and default). Name kept, not "Speed": it sets the depth AND the rate of the rays' breathing (0 = still), and the draft keeps it |
+| K4 Rise (default 512) | **K2 Rise** (moved: same law and default) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Halo, K3 Fan, K6 Camera (already Camera, default 1023, camera gain only), S7 Rays, S8 Cup, S10 Ground and P12
+Radiant are unchanged. No Ron note makes K4 hand-played.
+
+- **Displaced control.** No `pairs.txt` line, so K5 Flank became a two-way switch on the draft's slot (S9, freed by
+  the palette). Nothing else sweeps the side figures, so it is not folded. Second setting Wide (the knob's top)
+  rather than its crossed end (0): Wide spreads the collage over the whole 16:9 frame and leaves every element in
+  view. Crossed parks the woman and the soldier over the bust, the flag lens and the cup. Nothing frozen or cut.
+- **Palette.** Steps 2..9 recolour the finished picture (the yolk block, after the compose, before the output
+  box): address = slot & warm (U >= 512) & tone band 1.25 (Y − 64) / 32, `C_KPAL` 512 x 16 in 2 EBR from the
+  shared snippet pasted unchanged into `radiant.py` (`post13 = True`: the shell's 13/16 comes after; the table is
+  identical to yolk's). Four clocks; black off the generated avid (`s_gsr(10)`). Photo and Gilt pass the picture
+  through; Gilt still drives the machine's stripe mix and the halo colour (`s_gold`), as S9 Gold did.
+- **K5 decode** as yolk (`s_k5p` = K5 x 10, step = bits 13..10, an eighth-of-a-step hysteresis with both ends
+  excepted). Default index 0 (Photo), so no load-time special case. Gilt (`s_gold`) and the shared-step flag follow
+  the NEW step in the field it latches; the machine reads `s_gold` later in that same vblank, so no one-field flash.
+- **Osc drift counter:** radiant has no `s_ot`. The Osc blobs drift on the 8-bit field counter `s_fc` through a
+  triangle wave of period 128, which 256 divides, so there is no lurch and nothing to fix.
+- **Router1 self-add fix** (BRIEF rule 6). dupin on the new netlist found two LUTs with a duplicate input (the kelp
+  shape: a sum of shifted copies of a sign-extended operand). Both were already in v0.6.2:
+  - the coffee shading `l_cy`: 18 a on the sign-extended a = dy' >> 8. Now 18 b on the offset-binary
+    b = a + 2048, with the −36 offset folded into the clamp limits and a 6-bit + 28;
+  - the coal grain `p_gr5`: 9 g on the sign-extended g = p_gx4 − 128. Now 9 x on the unsigned p_gx4, then + 184
+    (mod 256).
+
+  A GHDL check over the full operand range (2^20 / 256 values) gave 0 mismatches for both. dupin after: none.
+- **Presets** (K5 set explicitly on all eight). Gold Icon: S9 Gold -> **K5 154** (Gilt). Ascension: Rise 1000 ->
+  **K2**. Blaze: Pulse 700 -> **K4**. Camera Ground: Flank 1023 -> **S9 Wide** (exact), and an explicit
+  **S11 = Video** (its look is the camera in the ground). Low Tide: Rise 60 -> **K2**, Flank 120 -> **S9 Photo**
+  (nearer 512 than 1023: it loses its crossed flanks; in `presets_to_redial.txt`). Photo, Bundle and Wide Fan:
+  K5 = 0. The rest now load on Osc.
+- **Latency** 16 -> 20 (`processing_delay_clks` 20, `C_LAT` 20). The sync ring reads 16 back (was 12), and the
+  generated-avid shift register is 4 longer (the chroma gate and the box resync use `s_gsr(11)`).
+- **Cost** (standalone synthesis vs v0.6.2): LUT 3,212 -> 3,268, DFF 2,610 -> 2,756, CARRY 1,858 -> 1,893, RAM
+  17 -> 19; `emulate_transparency` 0 -> 0.
+- **Build** (stock flow, router1, 8 configs). HD Analog 87.97 / HD HDMI 82.56 / HD Dual 83.69 / HD Standalone
+  96.50 MHz; SD Analog 77.79 / SD HDMI 86.63 / SD Dual 88.63 / SD Standalone 87.65 MHz.
+  - 6,874-7,099 LC (89.5-92.4 %); 19 EBR on HD Analog (23 on SD Dual).
+  - Seed 1 everywhere except SD Standalone. It passed on the stock fallback seed 3 (642 s = two 300-s kills: the
+    core's own Standalone self-add).
+  - iceunpack OK x8; `program_config.bin` matches a fresh converter run.
+  - Output `out/rev_b/ron/heirloom/radiant.vmprog`. The previous v0.6.2 is in
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/radiant_v0.6.2.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 82.56 MHz | HDMI hs-clk
+  −0.16, data −2.33..−0.67 | analog hs-clk +1.87, data −0.31..+1.81.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/radiant.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.1 (2026-11-15): K6 camera pass on the diag (K6 = Camera, Pulse on K2, Lift fixed), built; see that section.** **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (`Radiant Diag`,

@@ -1,5 +1,49 @@
 # Lantern — a hot-pink lantern in crossing petal contours, sinking
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). Production sources only; the stretch experiment
+(`_diag/lantern_diag_v0.2.0.vmprog`, zoned knobs) is untouched and its design not adopted.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S8 Ink Neon / Night (default Night, Ron's HW capture) | **K5 Palette**, 10 steps: Photo (= Neon, the still) / **Night (default)** / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Lantern (knob, the first drawn level, default 528) | **S8 Lantern Solid / Open**: Solid = the old knob at 528 (Ron's dialled default: floor 2.04 periods, the still's pink lantern), Open = the old knob at 0 (floor 0.59: the inner rings are drawn into the lantern, only a small pink core is left). The value goes through the knob's own glide (`s_g5`), so a flip eases over ~0.7 s; default Solid, so the default picture is unchanged |
+| K4 Drift | **K4 Speed** (label only; same bipolar law, default 328; no Ron note makes it a played control) |
+| K6 Bend | **K6 Camera** (label only; default already 1023, single job) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the Osc lattice no longer lurches every 256 fields (same drift speed; `s_ot` has no other use) |
+| K1 Rings, K2 Point, K3 Height, S7 Twin, S9 Gel, S10 Mirror, P12 Lattice | unchanged |
+
+**Calls made.** pairs.txt has no lantern line, so K5 Lantern became a two-way switch on the freed S8. Its second
+setting is **Open** (the knob's low end), not the high end: the high end's big lantern (floor 3.19 periods) turns the
+centre into a tall pink column, which K3 Height 0 already gives, while no other control opens the lantern into rings.
+Gel still acts on the shared steps through the warm / cool split (Cyan lands on the B ramp).
+
+**Presets.** Every preset was on Night (two set S8 Ink 1, the rest took the v0.1.3 default) -> **K5 154** on all
+eight. Onion Dome: K5 Lantern 700 -> **S8 Solid** (nearest; its lantern is back to 2.04 periods from 2.44).
+Photo now sets **S11 = Video** explicitly (the still's replica, beside Osc Ripple); the others that don't set S11
+now load Osc at Camera 100 %.
+
+**The shared palette steps (2..9)** are the yolk v0.4.0 block: `C_KPAL` (512 x 16, 2 EBR) from the `kpal_snippet`
+pasted unchanged into `lantern.py`, emitted with `post13` (the shell scales luma 13/16 after it), read between the
+compose (stage 17) and the output box as stages 18..21 (address, table, fabric copy, select), black off the generated
+avid. K5 is decoded as in yolk (`s_k5p` = knob x 10, step = bits 13..10, an eighth-step hysteresis with both ends
+excepted); the Night and shared-step flags follow the new step in the same field. **Default index 1 (Night)**: for
+the first 16 fields a register value < 10 selects that step directly; after that 1..9 hold the step and 0 decodes as
+Photo (coral / ironwork pattern). Night is the old ink half of the palette ROM (`s_ink` now = step 1); the shared
+steps recolour the Neon picture. **Latency 20 -> 24** in every mode (`C_LAT` 24 for the syncs and the generated
+avid, `processing_delay_clks` 24).
+Cost (standalone synthesis against HEAD): LUT 2561 -> 2619 (+58), DFF 2108 -> 2272 (+164), CARRY 1028 -> 1064
+(+36), EBR 18 -> 20. `emulate_transparency` stays 1 (the line buffer's, read-before-write by design; `C_KPAL` is a
+ROM). `dupin.py`: 0 duplicate-input LUTs, 0 `CARRY I0==I1`, so nothing to rewrite.
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh lantern`, every config on its first attempt, seed 1,
+39-50 s): HD Analog 108.10 / HD HDMI 104.54 / HD Dual 97.67 / HD Standalone 95.94 MHz; SD Analog 93.95 / SD HDMI
+101.20 / SD Dual 113.47 / SD Standalone 105.69 MHz; 5,023-5,265 / 7,680 LC (65-69 %); 20 EBR on HD Analog (24 on SD
+Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/lantern.vmprog` (487,051 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/lantern_v0.1.3.vmprog`.
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 104.54 MHz | HDMI HSYNC-clk
+-0.49 ns, data -3.01..-1.90 ns (analog HSYNC -0.38, data -0.92..+0.75). Record only (Ron's rule: not swept).
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom phase 3 (video clips), from the still at 0.5 s of the clip
 `WIN_20231002_01_20_50` (`photos/vid/WIN_20231002_01_20_50_t0p5.png`, 9.1 s clip). The still shows a solid hot-pink
 lantern with a pointed apex, wrapped in nested petal contours: thin yellow lines with dark brown cores, purple and

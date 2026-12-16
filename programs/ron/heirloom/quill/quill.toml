@@ -7,7 +7,7 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.quill"
 program_name = "Quill"
-program_version = "0.1.3"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -49,31 +49,27 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Sweep"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 700
 display_min_value = -100
 display_max_value = 100
-initial_value = 700
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Barbs"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Flame", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Warp"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -91,9 +87,9 @@ initial_value_label = "One"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Palette"
-value_labels = ["Ice", "Ember"]
-initial_value_label = "Ice"
+name_label = "Barbs"
+value_labels = ["Photo", "Fat"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -105,7 +101,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -119,36 +115,42 @@ suffix_label = "%"
 
 [[preset]]
 name = "Still"
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Held Still"
 rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Flood"
+rotary_potentiometer_5 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Seam"
-toggle_switch_7 = 1
 rotary_potentiometer_3 = 700
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Three Rows"
-toggle_switch_8 = 1
 rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 0
+toggle_switch_8 = 1
 
 [[preset]]
 name = "Ember Fan"
-toggle_switch_9 = 1
 rotary_potentiometer_2 = 820
+rotary_potentiometer_5 = 154
 
 [[preset]]
 name = "Splayed"
-rotary_potentiometer_2 = 60
 rotary_potentiometer_1 = 380
+rotary_potentiometer_2 = 60
+rotary_potentiometer_5 = 0
 
 [[preset]]
 name = "Fast Sweep"
 rotary_potentiometer_4 = 960
-rotary_potentiometer_5 = 760
+rotary_potentiometer_5 = 0

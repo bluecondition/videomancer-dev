@@ -1,5 +1,59 @@
 # Cumulus — mirrored mint clouds in a blue sky over scalloped yellow and pink bands with spikes
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S8 Palette Cumulus / Orchid (default Cumulus) | **K5 Palette**, 10 steps: Photo (= Cumulus) / Orchid / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Spikes (knob, HW-captured default 471) | **S9 Spikes Photo / Tall**: Photo = the old knob at 471 (the default picture is unchanged), Tall = the old knob at 900 (x2.2 the spikes, x0.92 at Photo; tips 233 zone-tape lines higher, so they fill the band from its top edge). The switch loads its value straight into the glide channel's target: an instant flip |
+| K6 Etch, default 1023 | **K6 Camera** (name only: same single job, the camera / Osc bend gain; default already 1023) |
+| S9 Invert (default On) | **S10 Invert** (default On) |
+| S10 Slip (default On) | **S8 Slip** (default On) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (`s_ot` has no other use) |
+
+K1-K3, K4 Speed (already Speed; no Ron note makes it hand-played), S7 Twin and P12 Billow are unchanged.
+
+- **Displaced control.** No `pairs.txt` line, so K5 Spikes became a two-way switch on the draft's slot (S9; Slip
+  moved S10 -> S8 and Invert S9 -> S10 for the standard's S10 Invert). Second setting Tall (900) rather than the
+  knob's bottom: the right half is where the knob also did its second job (the spikes reaching up into the band), so
+  Tall keeps both of its effects one flip away, while the left half only thinned the spikes. Nothing frozen or cut.
+- **Palette steps 2..9 are keyed on the palette index**, not the yolk block. The still's bright elements (mint 891,
+  pink 870, white 940, the band gradient's yellow end 887, before the 13/16) all land in C_KPAL's top tone bands
+  (27-31), where both ramps reach their lightest colour, so a tone recolour of the finished picture would paint the
+  clouds, the pink bulb, the white spikes and the yellow band one colour. Instead stage 14 sets a 6-bit tone code
+  (warm & band) beside each palette index, in the same case arms (no ROM, no added stage):
+  - sky: cool 13 (the middle colour), the shadow 11 / 9 / 7 by shadow level (the ripple is left out: one band step
+    is 3-6x the still's ripple); the tracking lines and the comb's blue take the sky's 13;
+  - the clouds (mint) and the pink: cool 21 (light); the white spikes, the forest's white and the comb's white:
+    warm 31 (the lightest);
+  - the band gradient: warm, 6 + level / 4 (6..21: the green X wedges dark, the band light; on the other ramp from
+    the pink, so the bulb stays apart from the band); the magenta fringe warm 13; the dark-green spikes cool 4; the
+    comb's cyan cool 19.
+  - The C_KPAL address `s_pali(2..0) & code` is registered at 14 with the palette ROM address, read at 15 (2 EBR),
+    fabric copy 16, and the compose (17) picks it on steps 2..9; black off the generated avid as before. Invert,
+    Twin, Slip and the camera all act before the index, so they work on every step.
+  - Same 512 x 16 `C_KPAL` from the shared snippet (pasted unchanged into `cumulus.py`, `post13 = True`: the
+    shell's 13/16 comes after); the generated table is identical to yolk's.
+- **K5 decode** as yolk: `s_k5p` = K5 x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. Default index 0 (Photo), so no load-time special case. The Orchid (`s_pal`)
+  and shared-step flags follow the NEW step in the field it latches (no one-field flash).
+- **Presets** (K5 set explicitly on all eight): Orchid: S8 Orchid -> **K5 154**. Many Tiles: Spikes 700 -> **S9
+  Tall** (nearer 900 than 471; x2.2 spikes instead of x1.5, logged in `presets_to_redial.txt`). Negative: S9 Invert
+  -> **S10**. Torn Sky: S10 Slip -> **S8**. The rest: K5 = 0. No preset sets S11 and none pairs Video with Osc, so
+  all eight load on Osc now.
+- **Latency** 24 -> 24 (unchanged; `processing_delay_clks` 24): the shared colour is read beside the palette ROM.
+- **Router1 self-add check** (BRIEF rule 6): dupin on the new HD HDMI netlist reports none.
+- **Cost** (standalone synthesis vs v0.1.3): LUT 3,952 -> 4,003, DFF 2,750 -> 2,788, CARRY 1,612 -> 1,626, RAM
+  16 -> 18 (C_KPAL); `emulate_transparency` 1 -> 1 (the line buffer, as before; C_KPAL adds none).
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallbacks): HD Analog 101.13 / HD HDMI 103.40 / HD Dual
+  98.08 / HD Standalone 99.51 MHz, SD Analog 94.51 / SD HDMI 104.73 / SD Dual 94.63 / SD Standalone 98.69 MHz;
+  6,772-6,986 LC (88-91 %; v0.1.2 on the old core: 7,032 max), 18 EBR on HD Analog (22 on SD Dual). iceunpack OK
+  x8; `program_config.bin` matches a fresh converter run. Output `out/rev_b/ron/heirloom/cumulus.vmprog`; previous
+  v0.1.3 in `out/rev_b/ron/_archive/heirloom_2026-12-15/cumulus_v0.1.3.vmprog`.
+- **HD HDMI pin-skew reading** (record only, builder seed): router1 HD HDMI seed 1: Fmax 103.40 MHz | HDMI hs-clk
+  +0.44, data -2.31..-0.78 | analog hs-clk -0.21, data -1.37..+0.71.
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom phase 3 (video clips), from clip WIN_20231009_00_32_55 at 0.5 s
 (`photos/vid/WIN_20231009_00_32_55_t0p5.png`). Two mirrored tiles of a saturated blue sky hold mint clouds: an
 ellipse on the tile seam, two tilted petals, a heart and a teardrop on the tile centre, each trailed by a dark-blue

@@ -1,5 +1,57 @@
 # Placard: magenta arcs, CMYK diagonals, bars and roads, rolling in a frame
 
+**v0.3.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** No per-program review: the BRIEF's
+bulk-run rules decided each call.
+| Was (v0.2.3) | Now (v0.3.0) |
+|---|---|
+| S10 Colours Print / Neon (default Print) | **K5 Palette**, 10 steps: Photo (= Print) / Neon / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Zones (knob, default 512: zone scale x0.40 .. x2.48 and the roads' knee a = 200 s^2) | **S10 Zones Photo / Narrow**: Photo = the old knob at 512 (the default picture is unchanged), Narrow = the old knob at 128 (zones x0.51: twice the diagonal bands, the black zone in view; roads hooked tight at the left, a = 51). An instant flip, read per field; default Photo |
+| K6 Etch | **K6 Camera** (label only; default already 1023, single job: the camera / Osc bend) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+| Osc drift counter `s_ot` 8 bits | 11 bits: 2048 x 128 and 2048 x 96 are whole lattice periods, so the lattice no longer lurches every 256 fields; same drift speed (`s_ot` has no other use) |
+
+K1-K3, K4 Speed (already Speed; no Ron note makes it hand-played), S7-S9 and P12 are unchanged. The glide set lost
+its K5 channel (five channels: K1, K2, K3, K6, P12; same 1/8 ease).
+
+- **Displaced control.** No `pairs.txt` line, so K5 Zones became a two-way switch on the draft's slot (S10, freed by
+  the palette). Narrow (the knob's 128) rather than the wide end: at the wide end the yellow zone alone runs from
+  1450 to 3460 px of the fold (x2.48), so most of the frame turns one flat field, while narrow zones show the
+  W C M Y K sequence about twice as often and hook the roads, and it is where the Dense preset (300) was heading. Nothing frozen or cut.
+- **Palette steps 2..9 are keyed on the class**, not the yolk block. The yolk tone recolour would merge the zones:
+  white (Y 940 pre-scale), cyan (838) and yellow (940) sit in tone bands 30-31, white and cyan both cool, so the
+  W / C zones (and Y wherever both ramps end on the same lightest colour: Vega, Mint, Ocean) would take one colour,
+  and most road lines too. Instead the palette ROM `C_PL_PAL` grew from 64 to 512 x 32 (step x 32 + class, read
+  at the same stage 13; it was LUT logic before, now 4 EBR). Steps 0 / 1 are Print / Neon unchanged; steps 2..9
+  come from `kpal_tone()` in `placard.py`: each shared palette's four colours (`KPAL` from the K5 snippet, pasted
+  unchanged; its `C_KPAL` is not emitted) sorted by luma make one ramp c0 -> c3, and each class takes its Print
+  tone place on it: arcs / frame / K zone c0, ground c1 (thin-arc ground 0.62 of the way up), flat M 1.3, C zone c2,
+  Y zone 2.5, W zone c3, mosaic navies 0.3-0.6, road lines by their Print luma through the same knots. Luma stored
+  as is (post13: the shell's 13/16 comes after, as for every program's shared steps). The letterbox takes c0, so
+  it is navy on Vega / Mint / Ocean, near-black on the rest. Integer-model preview of all ten steps (not a sim):
+  `.heirloom_work/uniformity/rollout/placard_work/palettes.png`. The output box's off-avid black is Neon's on
+  step 1 and Print's on every other step (as before for 0 / 1).
+- **K5 decode** as yolk: `s_k5p` = K5 x 10 (shift-add, registered), step = bits 13..10, a new step taken an eighth of
+  a step inside it, both ends excepted. Default index 0 (Photo), so no load-time special case. The ROM address and
+  the black use the new step in the field it latches (no one-field flash).
+- **Presets** (K5 set explicitly on all eight): Neon Ramp: S10 Neon -> **K5 154** (S10 now Photo). Flood: Zones 700
+  -> **S10 Photo** (nearer 512 than 128; it loses its wider zones x1.39 and flatter roads, knee 387). Dense: Zones
+  300 -> **S10 Narrow** (zones x0.51 instead of x0.69, knee 51 instead of 94). Clip: now sets **S11 = Video**, so it
+  stays the clip look and distinct from Osc Etch (K6 800 + Osc; with Osc as the default the two would differ only by
+  K6). The rest: K5 = 0, and they now load on Osc.
+- **Latency** 20 -> 20 (unchanged; `processing_delay_clks` 20): no stage added.
+- **Router1 self-add check** (BRIEF rule 6): dupin on the new netlist finds nothing.
+- **Cost** (standalone synthesis vs v0.2.3): LUT 4,312 -> 4,035 (-277: the 64-entry palette ROM moved from LUT
+  logic into block RAM, and the K5 glide channel went), DFF 2,909 -> 2,866, CARRY 1,781 -> 1,775, RAM 15 -> 19;
+  `emulate_transparency` 1 -> 1 (the line buffer, read-before-write by design).
+- **Build** (stock flow, router1, 8 configs, all seed 1): HD Analog 98.45 / HD HDMI 103.15 / HD Dual 91.37 /
+  HD Standalone 95.56 MHz, SD Analog 98.89 / SD HDMI 100.46 / SD Dual 97.98 / SD Standalone 90.30 MHz;
+  6,749-6,958 LC (88-91 %, down from 7,215 max), 19 EBR on HD Analog (23 on SD Dual). iceunpack OK x8;
+  `program_config.bin` matches a fresh converter run.
+- **HD HDMI line-risk reading** (record only): router1 s1 103.15 MHz | HDMI hs-clk +0.18, data -2.91..-1.42 |
+  analog hs-clk +1.62, data +0.24..+1.99 | same as shipped.
+- Output `out/rev_b/ron/heirloom/placard.vmprog`; v0.2.3 archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/placard_v0.2.3.vmprog`. Not simulated, not flashed.
+
 **v0.1.0 built 2026-11-04, NOT flashed.** Heirloom from the clip `WIN_20230221_00_58_22` at 0.5 s
 (`photos/vid/WIN_20230221_00_58_22_t0p5.png`; same patch as `WIN_20230221_00_56_54`). A magenta ground with thin black
 arcs is cut by hard-edged diagonal zones of white, cyan, flat magenta and yellow. Vertical white / cyan bars and

@@ -1,5 +1,66 @@
 # Quill — blue feather quills hanging from a sliding spine, dotted cyan barbs, a green far field
 
+**v0.2.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc.
+| Was (v0.1.3) | Now (v0.2.0) |
+|---|---|
+| S9 Palette Ice / Ember (default Ice) | **K5 Palette**, 10 steps: Photo (= Ice) / **Flame** (= the old Ember, renamed: "Ember" is a shared step) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K5 Barbs (knob, default 512, glided) | **S9 Barbs Photo / Fat**: Photo = the knob at 512 (the still; the default picture is unchanged), Fat = the knob at 1023 (barb width and dot duty x2.83: "fat solid cyan barbs", the knob's designed top). An instant flip (K5 left the shared glide, now five channels) |
+| K4 Sweep | **K4 Speed** (name only; the spine LFO speed, no Ron note makes it hand-played) |
+| K6 Warp, default 1023 | **K6 Camera** (name only; it was already the camera / Osc gain only) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+| Osc drift: `s_ot` 8 bits (the lattice lurched every 256 fields) | `s_ot` 11 bits (2048 x 128 and 2048 x 96 are whole lattice periods); drift speed unchanged, `s_ot` has no other use |
+
+K1, K2, K3, S7, S8, S10 and P12 are unchanged.
+
+**Displaced control.** Quill has no pair in `pairs.txt`, so K5 Barbs became a two-way switch on S9 (freed by the
+palette). Of the knob's two directions the top is the bold, distinct look (fat solid barbs; 0 only thins the dots
+towards nothing), and P12 sweeps a different thing (the key level of body, band and far field together), so
+nothing was folded or frozen.
+
+**Palette steps 2..9: 8-colour sets in the program's own palette path, not the yolk block.** Quill draws 8 flat
+colours from three key bits (R G B), through one table lookup. The yolk block (tone band + warm / cool on the
+finished picture) would put the blue body (luma band 4) almost on the ground colour, and cyan, yellow and white
+on the same accent. Instead `C_QL_PAL` grew from 16 to 128 entries (K5 step x 8 + code) and moved from LUT logic
+into 2 EBR, read at the same stage 13 with a fabric copy at 14: **no latency change (20)**, no sync or gate edits.
+- The colours come from the K5 snippet pasted unchanged into `quill.py` (`KPAL`, `kpal_hw10`; `C_KPAL` is not
+  emitted). `kpal8()` by role: no key -> ground, body (B) -> A, barbs on the body (G+B) -> accent, barbs off it
+  (G: far-field lines) -> B, fringe beside the barbs on the body (R+B) -> B, off it (R) -> accent (each colour
+  differs from its neighbours on and off the body), the rare R+G overlaps -> B half-way to the accent. Luma stored
+  as is (post13 law). Steps 0 / 1 are bit-identical to the old Ice / Ember; steps 10..15 (never selected) repeat
+  Photo. Preview of the ten steps on the still's keys: `.heirloom_work/uniformity/rollout/quill_work/k5_sheet.png`.
+- K5 decode as yolk: `s_k5p` = K5 x 10, step = bits 13..10, an eighth-step hysteresis with both ends excepted.
+  The default is index 0 (Photo), so no load-time rule; the step indexes the table directly (no flags, so no
+  one-field flash).
+
+**Presets** (every preset now sets K5 explicitly). Ember Fan: S9 Ember -> **K5 154** (Flame; name kept). Fast Sweep:
+K5 Barbs 760 -> **S9 Photo** (512 is nearer than 1023), so **Fast Sweep loses its fatter barbs** (x1.65 -> x1); on
+the redial list. The other six set neither and get K5 0 / S9 Photo, as before. No preset sets S11 and none is a
+Video / Osc twin, so all eight now load on Osc.
+
+**Router1 self-add fix** (BRIEF rule 6). dupin on the v0.1.3 netlist found eight duplicate-input LUTs (the kelp shape,
+sign-extended operands summed; v0.1.3 had three configs stall on seed 1): the per-field level exponents on `z_pd`
+(states 77 / 79 / 81), the line engine's level ramps `e_y1` / `e_y2` / `e_y3`, `cd = 43 d`, and the pixel path's
+noise `3 (nz - 8)`. All are rewritten on offset-binary / unsigned operands (pd + 4096, x + 4096, d with its sign bit
+flipped, nz), the offsets taken off by a constant (or, for the ramps, by shifted clamp limits: every offset is a
+multiple of 128, so bits 6..0 are unchanged; cd's 43 x 4096 comes off bits 17..12 in a spare state 192). Bit-exact
+over every input (8,192 / 2,048 / 8,192 / 2,048 values; GHDL testbench
+`.heirloom_work/uniformity/rollout/quill_work/selfadd/tb_selfadd.vhd`). dupin on the final netlist: 0.
+
+Cost (standalone synthesis against HEAD): LUT 4114 -> 4115 (+1), DFF 2752 -> 2716 (-36), CARRY 1441 -> 1457 (+16),
+EBR 16 -> 18. `emulate_transparency` 1 -> 1 (the camera line buffer's intentional read-before-write, as before).
+Build (stock flow, router1, 8 configs, `./build_heirloom.sh quill`, every config on its first attempt, seed 1,
+50-60 s each, no fallback): HD Analog 100.63 / HD HDMI 90.44 / HD Dual 90.90 / HD Standalone 99.65 MHz, SD Analog
+97.14 / SD HDMI 102.19 / SD Dual 90.42 / SD Standalone 96.03 MHz; 6,731-6,965 / 7,680 LC (88-91 %), 18 EBR on HD
+Analog (22 on SD Dual). iceunpack OK x8; `program_config.bin` identical to a fresh converter run. vmprog
+`out/rev_b/ron/heirloom/quill.vmprog` (618,638 bytes); v0.1.3 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/quill_v0.1.3.vmprog`. The v0.1.3 hand-installed HD HDMI router2 s108 /
+HD Dual router1 s3 routes are gone (the stock builder rebuilds every config).
+**HD HDMI line-risk reading** (builder seed 1, router1, same bitstream as shipped): Fmax 90.44 MHz | HDMI HSYNC-clk
+-0.17 ns, data -3.12..-1.46 | analog HSYNC-clk +0.25, data -0.83..+1.22. A record only (stock core: negative
+readings were clean on hardware).
+
 **v0.1.0 built 2026-11-09, NOT flashed.** Heirloom phase 3 (video clips), from the clip `WIN_20230910_00_11_50`
 at 7.0 s (`photos/vid/WIN_20230910_00_11_50_t7p0.png`; 9.0 s clip, the same patch in `00_11_34` and `00_12_21`).
 A full-blue spine band at the top crowded with wavy cyan / magenta stripes; below it eight blue quills hang between

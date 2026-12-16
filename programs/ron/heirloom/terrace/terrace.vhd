@@ -1,8 +1,10 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Terrace v0.6.0 (phase-2 diag, 2026-11-09) -- Heirloom #11, rebuilt 2026-10-21 from WIN_20230305_23_38_39.
+-- Terrace v0.7.0 (2026-12-15, uniform Heirloom controls) -- Heirloom #11, rebuilt 2026-10-21 from WIN_20230305_23_38_39.
 -- 2026-11-15: K6 camera top +25 % (Ron): camera bend gain constant 1197 -> 1496 (f_gvv x 1.25, max 11933 of 14 bits); the column bend unchanged.
+-- 2026-12-15 (v0.7.0): Seam K5 -> K3, Palette K3 -> K5 (own eight steps), K6 named Camera, Fold S9 -> S7,
+-- Climb S7 -> S9; S11 defaults to Osc (TOML).  Same processing.
 --
 -- The photo: a strict grid of flat blocks, 25 rows (42.98 lines, the top row
 -- stretched to 54) by 2.72 tiles of 6 columns (705.95 px a tile, the columns
@@ -20,18 +22,18 @@
 --
 --   K1  Tiles    sawtooth cycles across, exponential 0.68 .. 2.72 (50 %, the photo) .. 10.9
 --   K2  Rows     rows per frame height, exponential 6.3 .. 25.1 (50 %, the photo) .. 100
---   K3  Bend     the column bend 0 .. 5 x the photo's (1) + the camera's bend depth
+--   K3  Seam     flyback width 0.4 % .. 50 % of a tile (3.05 %; 50 % = chevrons)
 --   K4  Speed    bipolar row drift (centre still); positive = rows rise, the stairs climb;
 --                top speed x2 (same curve below 256); past the photo's speed the tiles
 --                slide apart (each tile its own rate, the centre tile still), and glide
 --                home when the knob comes back
---   K5  Seam     flyback width 0.4 % .. 50 % of a tile (3.05 %; 50 % = chevrons)
---   K6  Palette  Photo / Primary / Ember / Ocean / Neon / Pastel / Inverse / Mono
---   S7  Climb    the staircase climbs to the right
+--   K5  Palette  Photo / Primary / Ember / Ocean / Neon / Pastel / Inverse / Mono
+--   K6  Camera   the column bend 0 .. 5 x the photo's (the Osc-mode bend) + the camera's bend depth
+--   S7  Fold     the row ramp folds at mid-frame: the top half mirrors the bottom
 --   S8  Ramp     the treads become continuous slopes
---   S9  Fold     the row ramp folds at mid-frame: the top half mirrors the bottom
+--   S9  Climb    the staircase climbs to the right
 --   S10 Fill     the grey blocks take the source picture (50 %)
---   S11 Source   Video / Osc (Video: camera luma bends the column steps)
+--   S11 Source   Video / Osc, default Osc (Video: camera luma bends the column steps)
 --   P12 STEPS    column steps per tile: 0 = flat colour bars, 50 % = the
 --                photo's 6, 100 % = 24 (steep fine diagonals)
 --
@@ -44,6 +46,7 @@
 -- the hardware convention (u = Cr, v = Cb), see terrace.py.
 
 -- K6 camera pass 2026-11-15: K6 = Bend (camera strength, was K3), K3 = Palette (was K6); default K6 50 %.
+-- 2026-12-15: Palette on K5 (registers_in(4)), Seam on K3 (registers_in(2)), Fold = S7 (bit 0), Climb = S9 (bit 2).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -100,7 +103,7 @@ architecture terrace of program_top is
     signal s_avq : std_logic := '0';
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
 
-    -- controls (glided Q.3: K1, K2, K3, K5, P12)
+    -- controls (glided Q.3: K1, K2, K6, K3, P12)
     type t_g is array(0 to 4) of unsigned(12 downto 0);
     signal s_g : t_g := (to_unsigned(512 * 8, 13), to_unsigned(512 * 8, 13), to_unsigned(458 * 8, 13),
                          to_unsigned(386 * 8, 13), to_unsigned(512 * 8, 13));
@@ -317,8 +320,8 @@ begin
             end if;
             g_wm1 <= s_w - 1;
 
-            -- K6 palette (8 labels; a value < 8 is the firmware's label index)
-            v_k := unsigned(registers_in(2));
+            -- K5 palette (8 labels; a value < 8 is the firmware's label index)
+            v_k := unsigned(registers_in(4));
             if v_k < 8 then s_pal <= v_k(2 downto 0); else s_pal <= v_k(9 downto 7); end if;
 
             if s_zgo = '1' then
@@ -329,9 +332,9 @@ begin
                 elsif v_x < -7 then s_s4 <= '1'; v_u := unsigned(-v_x) - 8; s_m4 <= v_u(8 downto 0);
                 else s_s4 <= '0'; s_m4 <= (others => '0'); end if;
                 f_pal <= s_pal;
-                f_climb <= registers_in(6)(0);
+                f_climb <= registers_in(6)(2);
                 f_ramp  <= registers_in(6)(1);
-                f_fold  <= registers_in(6)(2);
+                f_fold  <= registers_in(6)(0);
                 f_fill  <= registers_in(6)(3);
                 f_osc   <= registers_in(6)(4);
                 -- row drift: positive = rows rise and the stairs climb (offset grows), mod 8 rows
@@ -365,7 +368,7 @@ begin
             f_uq0 <= resize(C_U0, 25) + resize(f_inc, 25);
             f_okc <= signed(resize(f_o, 28)) + signed(resize(f_kvc, 28));
 
-            -- glides: K1, K2, K3, K5, P12 ease 1/8 of the gap per field (deadband 4); one channel per
+            -- glides: K1, K2, K6, K3 (Seam), P12 ease 1/8 of the gap per field (deadband 4); one channel per
             -- four zone clocks (4..23): select, difference, ease, write
             if s_zone = '1' and s_zc >= 4 and s_zc < 24 then q_gon <= '1'; else q_gon <= '0'; end if;
             q_gi <= s_zc(4 downto 2) - 1; q_gph <= s_zc(1 downto 0);
@@ -376,7 +379,7 @@ begin
                             when 0 => gl_k <= unsigned(registers_in(0)) & "000"; gl_o <= s_g(0);
                             when 1 => gl_k <= unsigned(registers_in(1)) & "000"; gl_o <= s_g(1);
                             when 2 => gl_k <= unsigned(registers_in(5)) & "000"; gl_o <= s_g(2);
-                            when 3 => gl_k <= unsigned(registers_in(4)) & "000"; gl_o <= s_g(3);
+                            when 3 => gl_k <= unsigned(registers_in(2)) & "000"; gl_o <= s_g(3);
                             when others => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(4);
                         end case;
                     when 1 =>
@@ -402,7 +405,7 @@ begin
                 end case;
             end if;
 
-            -- seam ROM address (glided K5), then fabric copies
+            -- seam ROM address (glided K3), then fabric copies
             r_sa <= s_g(3)(12 downto 5);
             f_r16 <= unsigned(r_sr); f_kr <= unsigned(r_skr); f_kf <= unsigned(r_skf);
 

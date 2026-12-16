@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Cumulus v0.1.0 -- Heirloom (phase 3, video clips), rebuilt from the clip WIN_20231009_00_32_55 at 0.5 s.
+-- Cumulus v0.2.0 -- Heirloom (phase 3, video clips), rebuilt from the clip WIN_20231009_00_32_55 at 0.5 s.
 --
 -- The still: two mirrored tiles of a blue sky (0, 47, 255) holding mint clouds -- an ellipse on the tile seam,
 -- two tilted petals, a heart and a teardrop on the tile centre -- each trailed by a dark-blue shadow; below it a
@@ -23,12 +23,14 @@
 --   K2  Lean       the clouds' centre line: all on the seam (0) .. the still (512) .. hugging the centre (1023)
 --   K3  Scallop    the zone edges' cusp depth: inverted arcs (0) .. flat (341) .. the still (512) .. x4 (1023)
 --   K4  Speed      bipolar: the bands roll 5 lines / field and the clouds 1.33 at 768 (the clip)
---   K5  Spikes     the spikes' count (x0.35 .. x2.8) and, right of centre, how high they reach
---   K6  Etch       how far the camera (or the Osc) swells the clouds and bends the band edges
+--   K5  Palette    10 steps: Photo (Cumulus, the still) / Orchid (purple sky, cream clouds, yellow and orange band:
+--                  the 33_43 clip) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (C_KPAL, keyed on
+--                  the palette index: each element has its own tone code)
+--   K6  Camera     how far the camera (or the Osc) swells the clouds and bends the band edges
 --   S7  Twin       a second, mirrored set of clouds (seam <-> centre)
---   S8  Palette    Cumulus (the still) / Orchid (purple sky, cream clouds, yellow and orange band: the 33_43 clip)
---   S9  Invert     the cloud key inverted: mint sky with blue clouds, pink band with yellow bulbs
---   S10 Slip       sync slips: 64-line bands of the picture torn sideways, re-torn about once a second
+--   S8  Slip       sync slips: 64-line bands of the picture torn sideways, re-torn about once a second
+--   S9  Spikes     Photo (the old K5 knob at 471) / Tall (at 900: x2.2 the spikes, reaching up into the band)
+--   S10 Invert     the cloud key inverted: mint sky with blue clouds, pink band with yellow bulbs
 --   S11 Source     Video / Osc
 --   P12 BILLOW     cloud size: clear sky (0) .. the still (400) .. towering clouds (1023)
 --
@@ -40,6 +42,8 @@
 -- conditioning (Y, U and V through one [1 2 2 2 2 2 2 2 1]/16 box, its 8-back tap in a block-RAM ring, with the
 -- running-sum resync; luma 13/16) before the blanking gate.  Colours in the hardware convention (u = Cr).
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- v0.2.0 (2026-12-15): uniform Heirloom controls (K5 Palette, K6 Camera, S8 Slip, S9 Spikes, S10 Invert, S11 Osc
+-- default, 11-bit Osc drift counter); latency unchanged (the shared colour is read beside the palette ROM)
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -110,7 +114,7 @@ architecture cumulus of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 2048 x 128 / 96 = whole lattice periods
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -144,7 +148,14 @@ architecture cumulus of program_top is
     signal s_k4 : unsigned(9 downto 0) := to_unsigned(768, 10);
     signal s_vm : unsigned(8 downto 0) := (others => '0');
     signal s_vneg : std_logic := '0';
-    signal s_twin, s_pal, s_inv, s_slip, s_src : std_logic := '0';
+    signal s_twin, s_pal, s_inv, s_slip, s_src, s_spk : std_logic := '0';
+    -- K5 Palette (10 steps, v0.2.0): 0 Photo (Cumulus), 1 Orchid (s_pal), 2..9 the shared steps (s_kpon) through
+    -- C_KPAL, keyed on the palette index (a tone code per element, set beside the index at stage 14)
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
 
     -- per-field scratch
     signal z_e1, z_e5 : signed(10 downto 0) := (others => '0');
@@ -352,6 +363,14 @@ begin
         end if;
     end process p_rom;
 
+    -- K5 shared steps (v0.2.0): slot (step mod 8) & warm & band, addressed at stage 14 beside the palette ROM
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
     ---------------------------------------------------------------------------
     -- Controls, vblank zone, per-field sequencer (one small operation per zone
     -- clock; the zone is quasi-static but timed at the pixel clock)
@@ -363,6 +382,7 @@ begin
         variable v_fb : unsigned(15 downto 0);
         variable v_pb : unsigned(18 downto 0);
         variable v_k  : unsigned(9 downto 0);
+        variable v_pn : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -406,13 +426,27 @@ begin
             end if;
             s_vm <= v_m(8 downto 0);
 
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_twin <= registers_in(6)(0);
-                s_pal  <= registers_in(6)(1);
-                s_inv  <= registers_in(6)(2);
-                s_slip <= registers_in(6)(3);
+                s_slip <= registers_in(6)(1);
+                s_spk  <= registers_in(6)(2);
+                s_inv  <= registers_in(6)(3);
                 s_src  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The Orchid and shared-step flags follow the new step at once.
+                v_pn := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_pn := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_pn;
+                if v_pn = 1 then s_pal <= '1'; else s_pal <= '0'; end if;
+                if v_pn >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_xs   <= s_xsr;
                 case to_integer(s_xsr) is
                     when 4      => s_x0 <= to_unsigned(480, 9); s_oxs <= to_unsigned(204, 9);
@@ -423,7 +457,8 @@ begin
             g_wm1 <= s_w - 1;
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
 
-            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel
+            -- shared glide (1/8 of the gap per field, +-2 deadband): four clocks per channel (channel 3, the spikes, is
+            -- loaded at its target: an instant switch)
             if s_zgo = '1' then
                 z_gp <= "00"; z_gc <= "000"; z_grun <= '1';
             elsif z_grun = '1' then
@@ -433,7 +468,9 @@ begin
                             when 0      => s_gm <= s_g1; s_gr <= unsigned(registers_in(0));
                             when 1      => s_gm <= s_g2; s_gr <= unsigned(registers_in(1));
                             when 2      => s_gm <= s_g3; s_gr <= unsigned(registers_in(2));
-                            when 3      => s_gm <= s_g5; s_gr <= unsigned(registers_in(4));
+                            when 3      =>        -- S9 Spikes (v0.2.0, was the K5 knob): Photo 471 / Tall 900, no glide
+                                if s_spk = '1' then s_gm <= to_unsigned(900 * 8, 13); s_gr <= to_unsigned(900, 10);
+                                else s_gm <= to_unsigned(471 * 8, 13); s_gr <= to_unsigned(471, 10); end if;
                             when 4      => s_gm <= s_g6; s_gr <= unsigned(registers_in(5));
                             when others => s_gm <= s_gp; s_gr <= unsigned(registers_in(7));
                         end case;
@@ -677,7 +714,7 @@ begin
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + 1; end if;                                         -- 11 bits (v0.2.0)
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
             s_lb_we <= data_in.avid;
@@ -903,6 +940,7 @@ begin
         variable v_ps : unsigned(10 downto 0);
         variable v_i  : unsigned(6 downto 0);
         variable v_c  : unsigned(3 downto 0);
+        variable v_t  : unsigned(5 downto 0);
     begin
         if rising_edge(clk) then
             -- 3: luma from the line buffer
@@ -999,36 +1037,58 @@ begin
             p13_key <= p12_key;
             q_lv(13) <= q_lv(12);
             q_cr(13) <= q_cr(12);
-            -- 14: palette index
+            -- 14: palette index, and beside it the element's tone code for the K5 shared steps (warm & band of the
+            -- C_KPAL ramps: sky the middle colour, shadow darker, clouds / pink lighter, white the lightest; the band
+            -- gradient and the magenta fringe on the warm ramp, so the bulb stays apart from the band)
             v_c := q_cr(13);
             case p13_zone is
                 when "00" =>                                                  -- cloud
-                    if p13_key = '1' then v_i := to_unsigned(96, 7);
-                    else v_i := to_unsigned(64, 7) + resize(p13_sl & v_c(2 downto 0), 7); end if;
+                    if p13_key = '1' then v_i := to_unsigned(96, 7); v_t := to_unsigned(21, 6);
+                    else
+                        v_i := to_unsigned(64, 7) + resize(p13_sl & v_c(2 downto 0), 7);
+                        case p13_sl is
+                            when "00"   => v_t := to_unsigned(13, 6);
+                            when "01"   => v_t := to_unsigned(11, 6);
+                            when "10"   => v_t := to_unsigned(9, 6);
+                            when others => v_t := to_unsigned(7, 6);
+                        end case;
+                    end if;
                 when "10" =>                                                  -- forest
                     if l_comb = '1' then
-                        if v_c(3) = '1' then v_i := to_unsigned(101, 7);
-                        elsif l_cw = '1' then v_i := to_unsigned(102, 7);
-                        else v_i := to_unsigned(103, 7); end if;
+                        if v_c(3) = '1' then v_i := to_unsigned(101, 7); v_t := to_unsigned(19, 6);
+                        elsif l_cw = '1' then v_i := to_unsigned(102, 7); v_t := to_unsigned(63, 6);
+                        else v_i := to_unsigned(103, 7); v_t := to_unsigned(13, 6); end if;
                     elsif p13_key = '1' then
-                        if p13_sw = '1' then v_i := to_unsigned(98, 7); else v_i := to_unsigned(97, 7); end if;
-                    elsif p13_sd = '1' then v_i := to_unsigned(100, 7);
-                    elsif p13_mag = '1' then v_i := to_unsigned(99, 7);
-                    else v_i := to_unsigned(98, 7); end if;
+                        if p13_sw = '1' then v_i := to_unsigned(98, 7); v_t := to_unsigned(63, 6);
+                        else v_i := to_unsigned(97, 7); v_t := to_unsigned(21, 6); end if;
+                    elsif p13_sd = '1' then v_i := to_unsigned(100, 7); v_t := to_unsigned(4, 6);
+                    elsif p13_mag = '1' then v_i := to_unsigned(99, 7); v_t := to_unsigned(45, 6);
+                    else v_i := to_unsigned(98, 7); v_t := to_unsigned(63, 6); end if;
                 when others =>                                                -- bands
-                    if l_trk = '1' and p13_key = '0' then v_i := to_unsigned(64, 7) + resize(v_c(2 downto 0), 7);
+                    if l_trk = '1' and p13_key = '0' then
+                        v_i := to_unsigned(64, 7) + resize(v_c(2 downto 0), 7); v_t := to_unsigned(13, 6);
                     elsif p13_key = '1' then
-                        if p13_sw = '1' then v_i := to_unsigned(98, 7); else v_i := to_unsigned(97, 7); end if;
-                    elsif p13_sd = '1' then v_i := to_unsigned(100, 7);
-                    elsif p13_mag = '1' then v_i := to_unsigned(99, 7);
-                    else v_i := resize(q_lv(13), 7); end if;
+                        if p13_sw = '1' then v_i := to_unsigned(98, 7); v_t := to_unsigned(63, 6);
+                        else v_i := to_unsigned(97, 7); v_t := to_unsigned(21, 6); end if;
+                    elsif p13_sd = '1' then v_i := to_unsigned(100, 7); v_t := to_unsigned(4, 6);
+                    elsif p13_mag = '1' then v_i := to_unsigned(99, 7); v_t := to_unsigned(45, 6);
+                    else
+                        v_i := resize(q_lv(13), 7);
+                        v_t := '1' & (resize(q_lv(13)(5 downto 2), 5) + 6);   -- warm, bands 6 .. 21
+                    end if;
             end case;
             r_pl_a <= s_pal & v_i;
-            -- 15: palette ROM; 16: fabric copy
+            kp_a   <= s_pali(2 downto 0) & v_t;
+            -- 15: palette ROM, C_KPAL (p_kprom); 16: fabric copies
             p17_c <= r_pl_q;
-            -- 17: compose; palette black outside the generated avid
+            kp_f  <= kp_q;
+            -- 17: compose (the palette, or on K5 steps 2..9 the shared colour); black outside the generated avid
             if s_gav_sr(14) = '0' then
                 s_y17 <= to_unsigned(C_KY, 10); s_u17 <= to_unsigned(C_KU, 10); s_v17 <= to_unsigned(C_KU, 10);
+            elsif s_kpon = '1' then
+                s_y17 <= unsigned(kp_f(15 downto 10)) & "0000";
+                s_u17 <= unsigned(kp_f(9 downto 5)) & "00000";
+                s_v17 <= unsigned(kp_f(4 downto 0)) & "00000";
             else
                 s_y17 <= unsigned(p17_c(31 downto 22)); s_u17 <= unsigned(p17_c(21 downto 12)); s_v17 <= unsigned(p17_c(11 downto 2));
             end if;

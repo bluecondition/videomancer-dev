@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-QUILL v0.1.0 - build hook.  Writes quill_pkg.vhd next to this file (pure python: the builder runs it with the
+QUILL v0.2.0 - build hook.  Writes quill_pkg.vhd next to this file (pure python: the builder runs it with the
 system python3).
 
 Fitted to the still WIN_20230910_00_11_50 @ 7.0 s (see .heirloom_work/rb_quill/notes.md):
@@ -20,7 +20,9 @@ Package contents (also read by .heirloom_work/rb_quill/imodel.py):
             [21:14] e   signed distance to the nearest barb line, 1/1024 period (+-127 = far)
             [13:11] li  that line's index (0..5)
             [10:4]  wv  band wiggle 0.45 * (1 - cos 6 pi f) / 2, Q8 of a cycle
-  C_QL_PAL  16 x 32 {Y, U, V, 00}: palette * 8 + code (code = R G B key bits)
+  C_QL_PAL  128 x 32 {Y, U, V, 00}: K5 step * 8 + code (code = R G B key bits); step 0 Photo (Ice, the still),
+            1 Flame (the old S9 Ember), 2..9 the shared K5 palettes as 8-colour sets by role (kpal8),
+            10..15 (never selected) repeat Photo; block RAM (2 EBR)
   C_QL_EXP2 256 x 16 round(32768 * 2^(i / 256))
   C_QL_SIN  1024 x 16 round(32767 * sin(2 pi i / 1024)), two's complement
 Colours are in the hardware convention (U register = Cr, V register = Cb); luma pre-scaled 16/13 for the shell's
@@ -45,7 +47,7 @@ HB = [260, 246, 232, 228, 225, 223, 221, 220, 220, 220, 220, 221, 222, 224, 227,
       688, 675, 662, 650, 648, 646, 645, 646, 648, 661, 675, 688, 702, 642, 569, 495, 448, 407, 412, 417, 424, 467,
       538, 607, 677, 744, 716, 686, 656, 556, 464, 420, 372, 322, 299, 279]
 GL = [40, 139, 148, 206, 220, 234]      # barb line phases (1/256 period)
-# the still's core colours (RGB) by key code R G B; Ember = the alternative palette
+# the still's core colours (RGB) by key code R G B; EMB = the alternative palette (K5 step 1 Flame; S9 'Ember' before v0.2.0)
 ICE = [(0, 0, 1), (0, 0, 246), (0, 250, 0), (0, 238, 249), (231, 0, 0), (243, 0, 255), (225, 223, 0), (225, 221, 254)]
 EMB = [(0, 0, 1), (235, 50, 0), (0, 200, 200), (250, 220, 0), (40, 40, 240), (255, 120, 200), (150, 60, 255),
        (240, 240, 240)]
@@ -82,11 +84,109 @@ def hw10(rgb):
     return yy, u, v
 
 
+# --- K5 Palette (Heirloom uniform controls, 2026-12) -------------------------------------------------------------
+# Master copy: .heirloom_work/uniformity/palette/kpal_snippet.py.  Paste it into a program's build hook unchanged
+# (the program folder stays self-contained) and emit kpal_vhdl(post13) into its package.
+#
+# K5 has 10 steps (2026-12-14: Ocean and Gold added as steps 9 and 10): 0 Photo, 1 the program's own second
+# palette, 2..9 recolour the finished picture from eight of the Kinetic set's shared palettes
+# (.kinetic_work/tools/kpalette.py).  Each palette gives two ramps sorted by luma: ground -> A -> accent and
+# ground -> B -> accent; the ramp whose middle colour is the warmer (higher Cr) serves pixels whose U register
+# (= Cr on the hardware) is >= 512, the other the rest, so areas that differ only in hue stay apart.
+# Address = slot (3 bits) & warm (1) & band (5); slot = step mod 8 (steps 2..7 in slots 2..7, steps 8 and 9 in
+# the slots 0 and 1 that Photo and the own palette never read); band = 1.25 (Y - 64) / 32, the lightest colour
+# from band 27.  Word = Y / 16 (6 bits) & U / 32 (5) & V / 32 (5): neutral chroma 512 = 16 x 32 exactly.
+# post13: the program scales luma 13/16 toward black after this point (store the palette's luma as is); else
+# store it pre-scaled so the colours come out the same.
+KPAL = [  # label, ground, A, B, accent (sRGB) -- in knob order, steps 2..9
+    ("Vega",   "#0B1E5B", "#1BB5E8", "#D81E8C", "#F5D90A"),
+    ("Ultra",  "#0D0221", "#7B2CBF", "#E0AAFF", "#3CF2C0"),
+    ("Moss",   "#0F2A1D", "#7FB069", "#E6F0A3", "#F18F01"),
+    ("Mint",   "#F7F3E9", "#2EC4B6", "#FF6B6B", "#1D3557"),
+    ("Terra",  "#2B1A12", "#C8553D", "#F2D0A4", "#588B8B"),
+    ("Ember",  "#1A0A00", "#FF4500", "#FFB347", "#8C1C13"),
+    ("Ocean",  "#03045E", "#0096C7", "#90E0EF", "#F4F1DE"),
+    ("Gold",   "#0A0A0A", "#D4A017", "#F6E7B0", "#7A5C00"),
+]
+KPAL_TOP = 27
+
+
+def kpal_hw10(h):
+    """sRGB hex -> (y, u = Cr, v = Cb) 10-bit, BT.601, Y = 64 + 876 y (the hardware convention)."""
+    h = h.lstrip("#")
+    r, g, b = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    y = 0.299 * r + 0.587 * g + 0.114 * b
+    return (64 + y * 876, 512 + (r - y) / 1.402 * 896, 512 + (b - y) / 1.772 * 896)
+
+
+def kpal_ramp(i, post13):
+    """64 words of palette i: warm (1 bit) & band (5 bits)."""
+    words = [0] * 64
+    g, a, b, acc = [kpal_hw10(x) for x in KPAL[i][1:]]
+    if a[1] < b[1]:
+        a, b = b, a
+    for warm, mid in ((1, a), (0, b)):
+        st = sorted([g, mid, acc], key=lambda c: c[0])
+        for band in range(32):
+            t = 2.0 * min(1.0, band / float(KPAL_TOP))
+            k = 0 if t < 1.0 else 1
+            f = t - k
+            y, cu, cv = [st[k][j] + (st[k + 1][j] - st[k][j]) * f for j in range(3)]
+            if not post13:
+                y = 64 + (y - 64) * 13.0 / 16.0
+            qy = max(0, min(63, int(round(y / 16.0))))
+            qu = max(0, min(31, int(round(cu / 32.0))))
+            qv = max(0, min(31, int(round(cv / 32.0))))
+            words[(warm << 5) | band] = (qy << 10) | (qu << 5) | qv
+    return words
+
+
+def kpal_words(post13):
+    """512 words: palette i (step i + 2) in slot (i + 2) mod 8."""
+    words = [0] * 512
+    for i in range(len(KPAL)):
+        s = (i + 2) % 8
+        words[s << 6:(s + 1) << 6] = kpal_ramp(i, post13)
+    return words
+
+
+def kpal_vhdl(post13):
+    """VHDL lines for the package: type t_kpal and constant C_KPAL (512 x 16)."""
+    w = kpal_words(post13)
+    lines = ['    -- K5 Palette steps 3..10 (%s): slot (step mod 8) & warm & band -> Y/16, U/32, V/32'
+             % ', '.join(p[0] for p in KPAL),
+             '    type t_kpal is array (0 to 511) of std_logic_vector(15 downto 0);',
+             '    constant C_KPAL : t_kpal := (']
+    for r in range(0, 512, 12):
+        row = ', '.join('x"%04X"' % v for v in w[r:r + 12])
+        lines.append('        ' + row + (',' if r + 12 < 512 else ''))
+    lines.append('    );')
+    return lines
+# --- end K5 Palette ------------------------------------------------------------------------------------------------
+
+
+def kpal8(i):
+    """8-colour version of shared palette i (KPAL[i], K5 step i + 2) for the key codes R G B, by role: the
+    ground under no key (black), A the quill body (B, the still's blue), the accent the barb dashes on the body
+    (G + B, cyan) and the fringe beside the dashes off it (R, red), B the dashes off the body (G: the far-field
+    lines, green) and the fringe beside the dashes on it (R + B, magenta), so every colour differs from its
+    neighbours on and off the body; the rare R + G overlaps (yellow, white) take B half-way to the accent.  Luma
+    stored as is (post13: the shell scales it 13/16 after the palette, as for the other programs' shared steps)."""
+    g, a, b, acc = [kpal_hw10(x) for x in KPAL[i][1:]]
+
+    def mix(p, q):
+        return tuple((p[j] + q[j]) / 2.0 for j in range(3))
+    cols = [g, a, b, acc, acc, b, mix(b, acc), mix(b, acc)]
+    return [tuple(max(0, min(1023, int(round(c)))) for c in col) for col in cols]
+
+
 def pal_words():
+    """K5 step * 8 + code: Photo (Ice), Flame, the eight shared sets, then Photo again up to 16 steps."""
+    sets = [[hw10(c) for c in ICE], [hw10(c) for c in EMB]] + [kpal8(i) for i in range(len(KPAL))]
+    sets += [sets[0]] * (16 - len(sets))
     out = []
-    for pal in (ICE, EMB):
-        for c in pal:
-            y, u, v = hw10(c)
+    for st in sets:
+        for y, u, v in st:
             out.append((y << 22) | (u << 12) | (v << 2))
     return out
 
@@ -107,15 +207,15 @@ def vhd_array(name, typ, vals, width):
 
 def main():
     rom, pal, exp2, sin = tables()
-    s = ['-- Generated by quill.py (Quill v0.1.0): do not edit; edit quill.py and rebuild.',
+    s = ['-- Generated by quill.py (Quill v0.2.0): do not edit; edit quill.py and rebuild.',
          'library ieee;', 'use ieee.std_logic_1164.all;', 'use ieee.numeric_std.all;', '',
          'package quill_pkg is',
          '    type t_ql_w32_256 is array (0 to 255) of std_logic_vector(31 downto 0);',
-         '    type t_ql_w32_16 is array (0 to 15) of std_logic_vector(31 downto 0);',
+         '    type t_ql_w32_128 is array (0 to 127) of std_logic_vector(31 downto 0);',
          '    type t_ql_u16_256 is array (0 to 255) of unsigned(15 downto 0);',
          '    type t_ql_s16_1k is array (0 to 1023) of signed(15 downto 0);']
     s.append(vhd_array('C_QL_ROM', 't_ql_w32_256', rom, 32))
-    s.append(vhd_array('C_QL_PAL', 't_ql_w32_16', pal, 32))
+    s.append(vhd_array('C_QL_PAL', 't_ql_w32_128', pal, 32))
     s.append(vhd_array('C_QL_EXP2', 't_ql_u16_256', exp2, 16))
     s.append(vhd_array('C_QL_SIN', 't_ql_s16_1k', sin, 16))
     s.append('end package quill_pkg;')

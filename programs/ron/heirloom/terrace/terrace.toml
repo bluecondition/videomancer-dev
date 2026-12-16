@@ -1,4 +1,4 @@
-# Terrace - Heirloom #11, v0.6.0 phase-2 diag (2026-11-09); v0.5.0 (2026-10-21) rebuilt from the photo WIN_20230305_23_38_39.
+# Terrace - Heirloom #11, v0.7.0 uniform controls (2026-12-15); v0.6.0 phase 2 (2026-11-09); v0.5.0 (2026-10-21) rebuilt from the photo WIN_20230305_23_38_39.
 # A strict grid of flat blocks, 2.72 tiles of 6 columns x 25 rows: yellow, magenta, cyan, white and
 # three greys and black, each column dropped one row, so the colours stair-step down to the right,
 # with flyback fringes at the tile seams.  See terrace.vhd and SUMMARY.md.
@@ -7,7 +7,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.terrace"
 program_name = "Terrace"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -39,9 +39,13 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
-name_label = "Palette"
-value_labels = ["Photo", "Primary", "Ember", "Ocean", "Neon", "Pastel", "Inverse", "Mono"]
-initial_value_label = "Photo"
+name_label = "Seam"
+control_mode = "linear"
+initial_value = 386
+display_min_value = 0
+display_max_value = 100
+display_float_digits = 0
+suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
@@ -55,17 +59,13 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Seam"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 386
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Primary", "Ember", "Ocean", "Neon", "Pastel", "Inverse", "Mono"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Bend"
+name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
@@ -75,7 +75,7 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Climb"
+name_label = "Fold"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -87,7 +87,7 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Fold"
+name_label = "Climb"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -101,7 +101,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -122,8 +122,8 @@ linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Diamonds"
-rotary_potentiometer_5 = 1023
-toggle_switch_9 = 1
+rotary_potentiometer_3 = 1023
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Sliding Tiles"
@@ -134,7 +134,7 @@ rotary_potentiometer_4 = 900
 name = "Big Blocks"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 160
-rotary_potentiometer_3 = 576
+rotary_potentiometer_5 = 576
 linear_potentiometer_12 = 400
 
 [[preset]]
@@ -146,11 +146,12 @@ linear_potentiometer_12 = 800
 
 [[preset]]
 name = "Chevron Rush"
-toggle_switch_9 = 1
 rotary_potentiometer_4 = 1023
-rotary_potentiometer_3 = 384
+rotary_potentiometer_5 = 384
+toggle_switch_7 = 1
 
 [[preset]]
 name = "Camera Steps"
-toggle_switch_10 = 1
 rotary_potentiometer_6 = 700
+toggle_switch_10 = 1
+toggle_switch_11 = 0

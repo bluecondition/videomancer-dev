@@ -1,5 +1,53 @@
 # Terrace — a colour-bar staircase through two quantizers
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron, 2026-12-15: no per-program review;
+the calls below follow the BRIEF's bulk-run rules). The set's standard: K4 Speed, K5 Palette, K6 Camera at 100 %,
+S11 default Osc. Terrace already had a palette knob, so it keeps its own eight palettes on K5 (kiln pattern): no
+shared table, no palette stage.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K3 Palette: Photo / Primary / Ember / Ocean / Neon / Pastel / Inverse / Mono | **K5 Palette**, the same 8 steps and decode (0..7 = the firmware's label index, else the knob's top 3 bits), default Photo |
+| K5 Seam (default 386) | **K3 Seam** (same glide, same law) |
+| K6 Bend (default 1023) | **K6 Camera** (renamed; same processing: the column bend 0..5x the photo's plus the camera's step-shift depth; default 1023) |
+| S7 Climb | **S9 Climb** |
+| S9 Fold | **S7 Fold** (the mirror-type switch goes to S7) |
+| S11 Source, default Video | **S11 Source, default Osc** (TOML) |
+
+K1 Tiles, K2 Rows, K4 Speed (already Speed; Ron left no notes on terrace, so it is not a hand-played control),
+S8 Ramp, S10 Fill and P12 Steps are unchanged. The Controls table further down predates this pass (slots as here).
+- **Nothing displaced**: a pure re-slot (draft `lost` = none), so no switch, pair or fold-in decision.
+- **K6 (my call; look at it on hardware).** K6 Bend scales two things: the column bend beta x D (the photo's
+  narrow / wide column alternation, square law, 0..5x) and the camera's step-shift depth (0.25 + 0.75 beta). The
+  bulk rule for a K6 with a second job (marble) would freeze the bend and leave K6 the camera depth only. Here that
+  would leave K6 dead in Osc, the new default: in Osc the camera term is zero and the photo's own bend is the
+  program's oscillator (its design, see "Video" below). So K6 keeps both and is only renamed Camera. As before, K6 0
+  in Video still leaves a 0.25x camera depth. If Ron wants K6 to be the camera depth alone, the bend needs its own
+  slot (none is free) or freezing at 5x.
+- **Osc drift fix: not applicable.** `s_ot` is 8 bits, but it only feeds 8-bit triangle phases (`f_tri8(x + s_ot)`,
+  `x + 2 s_ot`), which wrap seamlessly at 256; there is no `shift_left(resize(s_ot, 16), 7)` lattice start.
+- **VHDL**: four register reads moved (Palette `registers_in(2)` -> `(4)`, Seam glide `(4)` -> `(2)`, Fold bit 2 ->
+  0, Climb bit 0 -> 2) and the header comments. The hook changed in comments only (pkg identical apart from one
+  comment line).
+
+**Presets** (values moved with their controls): Diamonds K5 1023 -> **K3 1023**, S9 1 -> **S7 1**; Big Blocks K3 576
+(Neon) -> **K5 576**; Chevron Rush S9 1 -> **S7 1**, K3 384 (Ocean) -> **K5 384**; Camera Steps gets **S11 = Video**
+(camera-themed: Fill puts the camera in the grey blocks). Photo, Colour Bars, Sliding Tiles and Fine Weave set no
+moved control. The other seven now load on **Osc** (with no camera, Video showed the photo; Osc shows the same
+photo, Fill takes the plasma). No look lost in the remap.
+
+**Latency 28, unchanged** (no palette stage). `processing_delay_clks = 28`.
+
+**Cost** (standalone synthesis, v0.6.2 -> v0.7.0): LUT 3,495 -> 3,483 (-12), CARRY 1,247 -> 1,247, DFF 3,032 ->
+3,032, RAM 7 -> 7. `emulate_transparency` 0 in both; dupin finds no duplicate-input cells.
+
+**Build** (stock flow, router1, 8 configs, `./build_heirloom.sh terrace`; first stock-flow build of terrace), all on
+seed 1, no fallback: HD Analog 98.25 / HD HDMI 89.01 / HD Dual 96.27 / HD Standalone 91.63 MHz, SD Analog 94.80 /
+SD HDMI 97.71 / SD Dual 96.39 / SD Standalone 95.94 MHz; 6,612-6,930 / 7,680 LC (86-90 %); 7 EBR on HD Analog (11 on
+SD Dual). iceunpack OK x8; a fresh converter run is identical to the packed `program_config.bin`.
+HD HDMI line-risk reading (record only): router1 hd_hdmi seed 1, Fmax 89.01 MHz | HDMI hs-clk -0.61, data -2.59..-0.89 ns | analog hs-clk -0.19, data -0.81..+1.00 ns (same bitstream as shipped).
+Output: `out/rev_b/ron/heirloom/terrace.vmprog`; v0.6.2 archived as
+`out/rev_b/ron/_archive/heirloom_2026-12-15/terrace_v0.6.2.vmprog`.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/terrace.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-09, phase 2): diag preview built, awaiting Ron's preview** (`Terrace Diag`,
