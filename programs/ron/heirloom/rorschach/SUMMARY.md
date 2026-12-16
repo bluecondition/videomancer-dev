@@ -1,5 +1,41 @@
 # Rorschach — Heirloom #4, rebuilt from the photo
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls (bulk run), not flashed.** Built 2026-12-16 (EBR-tight tier), the
+first build on the stock LZX core (v0.6.2 was the old core, 6 configs). No per-program review: the BRIEF's bulk-run
+rules decided each call. Rorschach already had a palette knob, so it keeps its own eight colourways on K5 (kiln
+pattern): no shared table, no palette stage, no new block RAM.
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K3 Palette: Rorschach / Ink / Swap / Comp / Turn / Twist / Night / Vivid | **K5 Palette**, the same 8 colourways and decode (0..7 = the firmware's label index, else the knob's top 3 bits); step 0 labelled **Photo** (= Rorschach, as kiln / warp / ribboncandy), default Photo (index 0) |
+| K5 Fold (default 423) | **K3 Fold** (same law, glide and default) |
+| S10 Negative Off / On | **S10 Invert** Off / On (renamed only: the scalar inverted, band order reversed) |
+| S11 Source, default Video | **S11 default Osc** (TOML) |
+
+K1 Bands, K2 Ink, K4 Speed, K6 Camera (default already 1023 = 100 %; the Controls table's "default 50 %" is stale),
+S7 Mirror, S8 Stairs, S9 Quad and P12 Tear are unchanged. The Controls table further down predates this pass.
+- **Nothing displaced**: a pure re-slot (no `pairs.txt` line), so no switch or fold-in decision.
+- **K4 = Speed** already (no Ron notes making it hand-played). **K6 = Camera** already, single job.
+- **Labelled default**: Photo is index 0, and the decode already reads 0..7 as the label index, so the trap needs nothing.
+- **Osc drift fix (rule 4): not applicable**: no `s_ot`. **dupin (rule 6): 0 duplicate-input cells.** (`0 - v_pg` in
+  the Negative/Invert stage is `natural - unsigned`, which synthesises correctly; not the `N - signed` trap.)
+- **VHDL**: two register reads moved (Palette `registers_in(2)` → `(4)`, Fold glide slot `(4)` → `(2)`) plus the
+  header and comments. The pkg is unchanged (hook rerun, identical).
+
+**Presets** (values moved with their controls; every preset already set both): K3 Palette → **K5** (Photo 0, Ink
+Card 128 = Ink, Kaleido 384 = Comp, Shredded 0, Mosaic 896 = Vivid, Ink Flood 768 = Night, Slipstream 0, Camera Quad
+0); K5 Fold → **K3** (423 in all but Kaleido 0 and Ink Flood 300). All eight set S11 explicitly (Camera Quad = Video,
+the rest Osc), so none changed look.
+
+**Latency 24, unchanged** (`processing_delay_clks = 24`). **Cost** (standalone synth vs HEAD): LUT 4486 → 4484, DFF
+2628 → 2628, CARRY 1531, RAM 27 → 27, `emulate_transparency` 0.
+
+**Build** (stock flow, router1, all 8 configs on seed 1, no fallback): HD Analog 84.58 / HD HDMI 87.32 / HD Dual
+86.53 / HD Standalone 86.27 MHz; SD Analog 87.32 / SD HDMI 84.58 / SD Dual 87.32 / SD Standalone 87.32; 7,115-7,372 LC
+(93-96 %). RAMs (nextpnr): HD Analog 27/32, SD Analog 28, SD HDMI 30, SD Dual 31/32, SD Standalone 30. HD HDMI line
+reading (record only): `router1 hd_hdmi s1 Fmax 87.32 MHz | HDMI hs-clk -0.43 data -2.95..-1.57 | analog hs-clk +0.25
+data -0.91..+1.07 | same-as-shipped=yes`. `out/rev_b/ron/heirloom/rorschach.vmprog`; v0.6.2 archived in
+`out/rev_b/ron/_archive/heirloom_2026-12-15/rorschach_v0.6.2.vmprog`.
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/rorschach.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-03, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

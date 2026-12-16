@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Vesica v0.6.0 (phase-2 diag) -- Heirloom #13, rebuilt from WIN_20230307_01_04_17.
+-- Vesica v0.7.0 (uniform Heirloom controls) -- Heirloom #13, rebuilt from WIN_20230307_01_04_17.
 --
 -- The photo: a pale green ground crossed by an X lattice of pastel bands
 -- (lavender core, pink, aqua, sky, yellow), the sum of a horizontal and a
@@ -32,26 +32,33 @@
 --   K1  Lattice    the horizontal oscillator x1/4 .. x4, the vertical one x1/2 .. x2 (cells lie flat .. stand up)
 --   K2  Bands      pastel band width (colourizer gain) x4 hairlines .. x1/4 fat
 --   K3  Stripes    vesica stripe pitch 12 .. 71 (the photo) .. 281 px
---   K4  Crescents  crescent width 0 .. 3x, and the crescent family's distance (out 96 px .. in 192 px)
---   K5  Speed      bipolar: stripes stream, lattice slides, teeth ripple, dashes crawl (top x2.2)
---   K6  Etch       how hard the camera (Video) or the oscillator (Osc) bends the lattice and stripes
+--   K4  Speed      bipolar: stripes stream, lattice slides, teeth ripple, dashes crawl (top x2.2)
+--   K5  Palette    10 steps: Photo (the pastel photo) / Azure (chroma mirrored: a blue eye on a rose
+--                  lattice) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold (the shared
+--                  Heirloom steps recolour the finished picture by tone band)
+--   K6  Camera     how hard the camera (Video) or the oscillator (Osc) bends the lattice and stripes
 --                  (to x25 the default); above the default it also pushes the eye's outline
---   S7  Tear       flame teeth on the lens edges On / Off
---   S8  Twins      the side lenses Clear (the photo) / Filled
+--   S7  Twins      the side lenses Clear (the photo) / Filled
+--   S8  Tear       flame teeth on the lens edges On / Off
 --   S9  Texture    dash band and brown line rows On / Off
---   S10 Palette    Pastel (the photo) / Azure (chroma mirrored: a blue eye on a rose lattice)
+--   S10 Crescents  Photo (width x1 at the photo's distance) / Embrace (width x3, the family 192 px in:
+--                  the old K4 at 100 %)
 --   S11 Source     Video / Osc
 --   P12 Eye        the vesica's opening: a slit (the copies crowd into a row) .. an eye filling the frame
 --
 -- Geometry in virtual 1080-line units (round at SD, 720p, 1080p).  Generated
--- avid; output conditioning (chroma 9-tap, luma [1 2 1] and 13/16) before the
--- blanking gate (the chroma 8-back sample and the sync delay ride two block-RAM
--- rings).  Latency 24 clocks in every mode.  Colours in the hardware
--- convention (u = Cr, v = Cb).  Builds with router1.
+-- avid; K5 palette stage (4 clocks); output conditioning (chroma 9-tap, luma
+-- [1 2 1] and 13/16) before the blanking gate (the chroma 8-back sample and the
+-- sync delay ride two block-RAM rings).  Latency 28 clocks in every mode.
+-- Colours in the hardware convention (u = Cr, v = Cb).  Builds with router1.
 --
 -- 2026-11-15: K6 camera top +25 % (Ron): the camera / Osc luma enters the etch as (L - 128) x 1.25
 --             (s_lq, x + x/4), so the field and stripe etch are x1.25 at every K6 position and so is the
 --             lens push.
+-- 2026-12-16: v0.7.0 uniform Heirloom controls: K5 Speed -> K4, S10 Palette -> K5 Palette (10 steps,
+--             C_KPAL stage after the blend), S8 Twins -> S7, S7 Tear -> S8, K4 Crescents -> S10 (Photo /
+--             Embrace, the K4 ROM word at the old knob's 50 % / 100 %, an instant flip), K6 Etch renamed
+--             Camera; s_lq rewritten without the sign-extended self-add (bit-exact).
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -65,7 +72,7 @@ use work.vesica_pkg.all;
 use work.all;
 
 architecture vesica of program_top is
-    constant C_LAT : integer := 24;
+    constant C_LAT : integer := 28;
 
     function f_vstep_x(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -145,9 +152,18 @@ architecture vesica of program_top is
     signal s_zc : unsigned(10 downto 0) := (others => '0');
     signal s_avq : std_logic := '0';
     signal s_hcnt, s_wmax, s_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
-    signal s_g1, s_g2, s_g3, s_g4, s_g6, s_gp, s_gl_g, s_gl_t : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_g1, s_g2, s_g3, s_g6, s_gp, s_gl_g, s_gl_t : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_gl_d : signed(10 downto 0) := (others => '0');
     signal s_warm : unsigned(3 downto 0) := (others => '0');
+    -- K5 Palette (10 steps): 0 Photo, 1 Azure (f_pal), 2..9 the shared steps (s_kpon) through C_KPAL
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(8 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
+    signal kp_y1, kp_y2, kp_y3, kp_yo : unsigned(7 downto 0) := to_unsigned(16, 8);
+    signal kp_u1, kp_u2, kp_u3, kp_uo : unsigned(7 downto 0) := to_unsigned(128, 8);
+    signal kp_v1, kp_v2, kp_v3, kp_vo : unsigned(7 downto 0) := to_unsigned(128, 8);
 
     ---------------------------------------------------------------------------
     -- per-field constants
@@ -156,7 +172,7 @@ architecture vesica of program_top is
     signal f_cls : unsigned(1 downto 0) := (others => '0');
     signal f_hx0 : unsigned(11 downto 0) := (others => '0');
     signal f_2xs2 : unsigned(5 downto 0) := to_unsigned(8, 6);
-    signal f_tear, f_copy, f_tex, f_pal, f_osc : std_logic := '0';
+    signal f_tear, f_copy, f_tex, f_pal, f_osc, f_cres : std_logic := '0';
     signal f_sp : unsigned(9 downto 0) := (others => '0');
     signal f_sneg : std_logic := '0';
     signal f_phi : unsigned(18 downto 0) := (others => '0');       -- motion phase (all motions are slices)
@@ -321,6 +337,7 @@ architecture vesica of program_top is
     signal p9_prod : unsigned(16 downto 0) := (others => '0');
     signal p4_x9 : signed(9 downto 0) := (others => '0');            -- (L - 128) x 1.25 (-160 .. 158)
     signal s_lq  : signed(9 downto 0);                                 -- combinational: (s_lu - 128) x 1.25
+    signal s_l5  : unsigned(10 downto 0);                              -- combinational: 5 s_lu
     signal p5_xm : signed(11 downto 0) := (others => '0');
     signal p9_lvl : unsigned(1 downto 0) := (others => '0');
     signal p10_idx : unsigned(5 downto 0) := (others => '0');
@@ -352,7 +369,7 @@ architecture vesica of program_top is
     signal s_u12, s_v12 : unsigned(7 downto 0) := to_unsigned(128, 8);
     -- output conditioning
     type t_u10 is array (natural range <>) of unsigned(9 downto 0);
-    -- delay rings in block RAM: chroma 8 back (box filter), syncs + avid 22 back
+    -- delay rings in block RAM: chroma 8 back (box filter), syncs + avid 26 back
     type t_ring16 is array (0 to 255) of std_logic_vector(15 downto 0);
     type t_ring4 is array (0 to 255) of std_logic_vector(3 downto 0);
     signal ram_cr : t_ring16 := (others => x"8080");
@@ -370,10 +387,10 @@ architecture vesica of program_top is
     signal s_y19, s_y20 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u19, s_v19, s_u20, s_v20 : unsigned(9 downto 0) := to_unsigned(512, 10);
 
-    signal s_gav_sr : std_logic_vector(0 to 9) := (others => '0');
-    signal s_gav14 : std_logic := '0';
+    signal s_gav_sr : std_logic_vector(0 to 13) := (others => '0');
+    signal s_gav18 : std_logic := '0';
     -- delay ring 2 (block RAM, 5 clocks: read pointer write - 3, plus a fabric register): stage-4 flags
-    -- -> stage 9, the crescent shade bit 8 -> 13, the generated avid 9 -> 14, the luma 15 -> 16 (+4)
+    -- -> stage 9, the crescent shade bit 8 -> 13, the generated avid 13 -> 18, the luma 19 -> 20 (+4)
     type t_ring22 is array (0 to 255) of std_logic_vector(21 downto 0);
     signal ram_d5 : t_ring22 := (others => (others => '0'));
     attribute no_rw_check of ram_d5 : signal is true;
@@ -383,8 +400,10 @@ architecture vesica of program_top is
 
 begin
 
-    -- K6 camera +25 % (2026-11-15): the etch luma x 1.25 (x + x/4)
-    s_lq <= (signed(resize(s_lu, 10)) - 128) + shift_right(signed(resize(s_lu, 10)) - 128, 2);
+    -- K6 camera +25 % (2026-11-15): the etch luma x 1.25, (L - 128) + floor((L - 128) / 4) = floor(5 L / 4) - 160
+    -- (v0.7.0: written unsigned, so no sign-extended operand meets itself in the adder; bit-exact, L 0 .. 255)
+    s_l5 <= shift_left(resize(s_lu, 11), 2) + resize(s_lu, 11);
+    s_lq <= signed(resize(s_l5(10 downto 2), 10)) - 160;
 
     ---------------------------------------------------------------------------
     -- ROMs (registered reads -> block RAM)
@@ -422,7 +441,7 @@ begin
             ram_cr(to_integer(s_wp)) <= std_logic_vector(s_u12) & std_logic_vector(s_v12);
             s_rc_q <= ram_cr(to_integer(s_wp - 6));
             ram_sy(to_integer(s_wp)) <= data_in.hsync_n & data_in.vsync_n & data_in.field_n & g_avid;
-            s_sy_q <= ram_sy(to_integer(s_wp - 20));
+            s_sy_q <= ram_sy(to_integer(s_wp - 24));
             ram_d5(to_integer(s_wp)) <= s_d5_w;
             s_d5_q <= ram_d5(to_integer(s_wp - 3));
         end if;
@@ -478,11 +497,19 @@ begin
             if s_zone = '1' and s_zc = 1 then
                 if s_warm /= 15 then s_warm <= s_warm + 1; end if;
                 s_w <= s_wmax; s_wmax <= (others => '0');
-                f_tear <= not registers_in(6)(0);
-                f_copy <= registers_in(6)(1);
+                f_copy <= registers_in(6)(0);                 -- S7 Twins
+                f_tear <= not registers_in(6)(1);             -- S8 Tear
                 f_tex  <= not registers_in(6)(2);
-                f_pal  <= registers_in(6)(3);
+                f_cres <= registers_in(6)(3);                 -- S10 Crescents: Photo / Embrace
                 f_osc  <= registers_in(6)(4);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a
+                -- step (13 counts) inside it, the two ends excepted.  The label index the firmware loads at
+                -- start (0 = Photo) reads as step 0.
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    s_pali <= s_k5p(13 downto 10);
+                end if;
                 f_xs <= s_xs;
                 case to_integer(s_xs) is
                     when 3 =>
@@ -493,13 +520,20 @@ begin
                         f_cls <= "00"; f_hx0 <= (others => '0'); f_2xs2 <= to_unsigned(8, 6);
                 end case;
             end if;
-            -- zone clocks 4 .. 27: glides on one shared datapath (load, difference, ease, store)
+            -- zone clock 2: the palette flags from the step latched at clock 1 (the same field)
+            if s_zone = '1' and s_zc = 2 then
+                if s_pali = 1 then f_pal <= '1'; else f_pal <= '0'; end if;
+                if s_pali >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
+            end if;
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read at zone clock 1
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
+            -- zone clocks 4 .. 27: glides on one shared datapath (load, difference, ease, store); slot 4 (the
+            -- old K4 Crescents) is idle: S10 now addresses the K4 word directly
             if s_zone = '1' and s_zc(10 downto 5) = 0 and s_zc(4 downto 2) /= 0 and s_zc(4 downto 2) /= 7 then
                 case to_integer(s_zc(4 downto 2)) is
                     when 1      => v_g := s_g1; v_t := unsigned(registers_in(0));
                     when 2      => v_g := s_g2; v_t := unsigned(registers_in(1));
                     when 3      => v_g := s_g3; v_t := unsigned(registers_in(2));
-                    when 4      => v_g := s_g4; v_t := unsigned(registers_in(3));
                     when 5      => v_g := s_g6; v_t := unsigned(registers_in(5));
                     when others => v_g := s_gp; v_t := unsigned(registers_in(7));
                 end case;
@@ -513,7 +547,7 @@ begin
                         when 1      => s_g1 <= v_r;
                         when 2      => s_g2 <= v_r;
                         when 3      => s_g3 <= v_r;
-                        when 4      => s_g4 <= v_r;
+                        when 4      => null;
                         when 5      => s_g6 <= v_r;
                         when others => s_gp <= v_r;
                     end case;
@@ -523,7 +557,7 @@ begin
             if s_zone = '1' and s_zc = 28 then
                 s_k26_a <= '0' & s_g2(9 downto 2);
                 s_kh_a <= s_g1(9 downto 2);                                           -- K1: horizontal step
-                v_s := signed('0' & unsigned(registers_in(4))) - 512;                 -- K5 Speed
+                v_s := signed('0' & unsigned(registers_in(3))) - 512;                 -- K4 Speed
                 if v_s > 8 then f_sp <= resize(unsigned(v_s(8 downto 0)) - 8, 10); f_sneg <= '0';
                 elsif v_s < -8 then f_sp <= resize(unsigned(resize(-v_s, 9)) - 8, 10); f_sneg <= '1';
                 else f_sp <= (others => '0'); f_sneg <= '0'; end if;
@@ -531,16 +565,16 @@ begin
             if s_zone = '1' and s_zc = 29 then
                 s_k26_a <= '1' & s_g6(9 downto 2);
                 s_kh_a <= resize(s_g1(9 downto 3), 8) + 64;                           -- K1: vertical step (half rate)
-                -- K5 past half travel: twice as steep (top speed x2.2)
+                -- K4 Speed past half travel: twice as steep (top speed x2.2)
                 if f_sp(9 downto 8) /= "00" then f_sp <= shift_left(f_sp, 1) - 256; end if;
-                -- K4 (crescent ROM word): width 0 .. the photo (50 %) .. 3x, and the crescent family's
-                -- distance, out 96 px (0) .. the photo .. in 192 px (100 %)
+                -- S10 Crescents (crescent ROM word of the old K4 knob): Photo = its 50 % (width x1, the photo's
+                -- distance), Embrace = its 100 % (width x3, the family 192 px in)
                 f_dC <= unsigned(s_cr_q(23 downto 9));
             end if;
             if s_zone = '1' and s_zc = 30 then
                 f_kh <= unsigned(s_kh_q);
                 f_gm <= unsigned(s_k26_q(4 downto 0)); f_gsh <= unsigned(s_k26_q(6 downto 5));
-                -- crescent width (K4): top 0.75, bottom 0.828 x cs
+                -- crescent width (S10): top 0.75, bottom 0.828 x cs
                 f_w0t <= resize(shift_right(resize(f_cs, 12) + shift_left(resize(f_cs, 12), 1), 2), 10);
             end if;
             if s_zone = '1' and s_zc = 31 then
@@ -591,7 +625,7 @@ begin
             end if;
 
             s_gav_sr(0) <= g_avid;
-            for i in 1 to 9 loop s_gav_sr(i) <= s_gav_sr(i - 1); end loop;
+            for i in 1 to 13 loop s_gav_sr(i) <= s_gav_sr(i - 1); end loop;
             g_wm1 <= s_w - 1;
         end if;
     end process p_ctrl;
@@ -1187,16 +1221,17 @@ begin
                 p15_u <= v_bu(9 downto 2); p15_v <= v_bv(9 downto 2);
             end if;
 
-            -- 16: compose (10 bits); chroma neutral off the generated avid, so the box sums
+            -- 16 .. 19: the K5 palette stage (p_kpal)
+            -- 20: compose (10 bits); chroma neutral off the generated avid, so the box sums
             -- resync every blanking interval
-            if s_gav14 = '1' then
-                s_u12 <= p15_u; s_v12 <= p15_v;
+            if s_gav18 = '1' then
+                s_u12 <= kp_uo; s_v12 <= kp_vo;
             else
                 s_u12 <= to_unsigned(128, 8); s_v12 <= to_unsigned(128, 8);
             end if;
-            s_b16h <= s_b16h(6 downto 0) & s_gav14;
+            s_b16h <= s_b16h(6 downto 0) & s_gav18;
 
-            -- output conditioning (centre of the chroma box at C_LAT - 3)
+            -- output conditioning (centre of the chroma box at C_LAT - 3; stage numbers below are v0.6's, + 4)
             -- (8-bit samples; the 10-bit value of a sample s is 4 s + 2)
             s_rc_f <= s_rc_q;                                           -- chroma 8 samples back
             if s_b16h = "00000000" then
@@ -1211,7 +1246,7 @@ begin
             s_y17 <= s_y16; s_y18x <= s_y17;
             s_yf18 <= resize(s_y16, 10) + shift_left(resize(s_y17, 10), 1) + resize(s_y18x, 10) + 2;
             if s_yf18 > 64 then v_dl := s_yf18 - 64; else v_dl := (others => '0'); end if;
-            s_sy_f <= s_sy_q;                                           -- syncs / avid 22 clocks back
+            s_sy_f <= s_sy_q;                                           -- syncs / avid 26 clocks back
             s_sy_1 <= s_sy_f; s_sy_2 <= s_sy_1;
             if s_sy_f(0) = '1' then
                 s_y19 <= s_yf18 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
@@ -1224,13 +1259,54 @@ begin
             s_d5_f <= s_d5_q;                                           -- delay ring 2, fabric register
         end if;
     end process p_pix;
+
+    ---------------------------------------------------------------------------
+    -- K5 Palette (v0.7.0, uniform Heirloom controls): steps 2..9 recolour the
+    -- finished picture from C_KPAL (step & warm & tone band); Photo and Azure
+    -- pass it through.  Four clocks in every mode (16 .. 19); the compose stage
+    -- after it still sets chroma neutral off the generated avid.
+    ---------------------------------------------------------------------------
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
+    p_kpal : process(clk)
+        variable v_y, v_d : unsigned(9 downto 0);
+        variable v_e : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- 16: address; band = 1.25 (Y - 64) / 32 (0 .. 31) on the sample's 10-bit value 4 s + 2,
+            -- warm = U >= 512
+            v_y := p15_y & "10";
+            if v_y > 64 then v_d := v_y - 64; else v_d := (others => '0'); end if;
+            v_e := resize(v_d, 11) + resize(v_d(9 downto 2), 11);
+            if v_e(10) = '1' then kp_a <= s_pali(2 downto 0) & p15_u(7) & "11111";
+            else kp_a <= s_pali(2 downto 0) & p15_u(7) & v_e(9 downto 5); end if;
+            kp_y1 <= p15_y; kp_u1 <= p15_u; kp_v1 <= p15_v;
+            -- 17: table read (p_kprom); 18: fabric copy
+            kp_y2 <= kp_y1; kp_u2 <= kp_u1; kp_v2 <= kp_v1;
+            kp_f <= kp_q;
+            kp_y3 <= kp_y2; kp_u3 <= kp_u2; kp_v3 <= kp_v2;
+            -- 19: the step's colour (Y / 16, U / 32, V / 32 as 8-bit samples) or the picture
+            if s_kpon = '1' then
+                kp_yo <= unsigned(kp_f(15 downto 10)) & "00";
+                kp_uo <= unsigned(kp_f(9 downto 5)) & "000";
+                kp_vo <= unsigned(kp_f(4 downto 0)) & "000";
+            else
+                kp_yo <= kp_y3; kp_uo <= kp_u3; kp_vo <= kp_v3;
+            end if;
+        end if;
+    end process p_kpal;
     -- delay ring 2 input (unregistered: the RAM write is the first of the 5 clocks)
     s_d5_w <= pp_inV & pp_rim & pp_halo & pp_inner & pp_t2 & pp_plate & pp_axis & pp_lzr
-              & pp_cenV(4) & pp_posV(4) & std_logic_vector(p4_arc) & p8_sh & s_gav_sr(9) & std_logic_vector(p15_y);
+              & pp_cenV(4) & pp_posV(4) & std_logic_vector(p4_arc) & p8_sh & s_gav_sr(13) & std_logic_vector(kp_yo);
     r9_inV <= s_d5_f(21); r9_rim <= s_d5_f(20); r9_halo <= s_d5_f(19); r9_inner <= s_d5_f(18);
     r9_t2 <= s_d5_f(17); r9_plate <= s_d5_f(16); r9_axis <= s_d5_f(15); r9_lzr <= s_d5_f(14);
     r9_cenV <= s_d5_f(13); r9_posV <= s_d5_f(12); r9_arc <= unsigned(s_d5_f(11 downto 10));
-    r13_sh <= s_d5_f(9); s_gav14 <= s_d5_f(8); s_y16 <= unsigned(s_d5_f(7 downto 0));
+    r13_sh <= s_d5_f(9); s_gav18 <= s_d5_f(8); s_y16 <= unsigned(s_d5_f(7 downto 0));
 
     f_per2h <= f_per2(11 downto 1);
     f_Rv2   <= unsigned(s_ey1_q(15 downto 12)) & unsigned(s_ey0_q);
@@ -1241,8 +1317,10 @@ begin
     f_D016  <= unsigned(s_ey4_q(15 downto 1));
     f_invl  <= unsigned(s_il_q(12 downto 0));
     f_khB   <= unsigned(s_kh_q);                 -- the vertical step: the K1 ROM rests on its address from zone clock 31
-    f_cs    <= unsigned(s_cr_q(8 downto 0)) & '0';   -- K4 width, vblank only (the crescent ROM's K4 word)
-    s_cra <= s_g4(9 downto 3) when s_zone = '1' else l_cra;
+    f_cs    <= unsigned(s_cr_q(8 downto 0)) & '0';   -- S10 width, vblank only (the crescent ROM's K4 word)
+    -- vblank: the K4 word at the old knob's 50 % (entry 64) or 100 % (entry 127)
+    s_cra <= to_unsigned(127, 7) when s_zone = '1' and f_cres = '1' else
+             to_unsigned(64, 7)  when s_zone = '1' else l_cra;
     f_stc <= f_phi(12 downto 0) & "000";
     f_ds  <= f_phi(12 downto 0) & "000";
     f_trc <= f_phi(12 downto 0) & "000";

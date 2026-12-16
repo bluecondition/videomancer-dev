@@ -1,4 +1,6 @@
-# Rorschach Diag - Heirloom #4, v0.6.0 (2026-11-03, phase-2 diag): K2 Ink (dark band width), K4 drift,
+# Rorschach - Heirloom #4, v0.7.0 (2026-12-15): uniform Heirloom controls: K3 Fold (was K5), K5 Palette (was K3,
+# same eight colourways, step 0 = Photo), S10 Invert (was Negative), S11 default Osc.
+# v0.6.0 (2026-11-03, phase-2 diag): K2 Ink (dark band width), K4 drift,
 # K5 to 8 folds, S8 Stairs Hue / All, S9 Quad mirror, P12 slip. v0.5.0 (2026-10-21): rebuilt from the photo WIN_20221124_22_54_05.
 # Camera video folded top to bottom (a frame-store mirror) through an 8-colour cyclic colourizer:
 # cream / peach / pink / orchid / lavender / pale cyan bands, and a dark band in blue or red
@@ -9,7 +11,7 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.rorschach"
 program_name = "Rorschach"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -43,9 +45,13 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
-name_label = "Palette"
-value_labels = ["Rorschach", "Ink", "Swap", "Comp", "Turn", "Twist", "Night", "Vivid"]
-initial_value_label = "Rorschach"
+name_label = "Fold"
+control_mode = "linear"
+initial_value = 423
+display_min_value = 12
+display_max_value = 100
+display_float_digits = 0
+suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
@@ -59,13 +65,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Fold"
-control_mode = "linear"
-display_min_value = 12
-display_max_value = 100
-initial_value = 423
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Ink", "Swap", "Comp", "Turn", "Twist", "Night", "Vivid"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -99,7 +101,7 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Negative"
+name_label = "Invert"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -107,7 +109,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 # --- Linear Potentiometer (12) ---
 
@@ -127,9 +129,9 @@ suffix_label = "%"
 name = "Photo"
 rotary_potentiometer_1 = 387
 rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 423
 rotary_potentiometer_4 = 600
-rotary_potentiometer_5 = 423
-rotary_potentiometer_3 = 0
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -141,9 +143,9 @@ linear_potentiometer_12 = 358
 name = "Ink Card"
 rotary_potentiometer_1 = 250
 rotary_potentiometer_2 = 820
+rotary_potentiometer_3 = 423
 rotary_potentiometer_4 = 512
-rotary_potentiometer_5 = 423
-rotary_potentiometer_3 = 128
+rotary_potentiometer_5 = 128
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 1
@@ -155,9 +157,9 @@ linear_potentiometer_12 = 0
 name = "Kaleido"
 rotary_potentiometer_1 = 640
 rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 880
-rotary_potentiometer_5 = 0
-rotary_potentiometer_3 = 384
+rotary_potentiometer_5 = 384
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 1
@@ -169,9 +171,9 @@ linear_potentiometer_12 = 200
 name = "Shredded"
 rotary_potentiometer_1 = 500
 rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 423
 rotary_potentiometer_4 = 700
-rotary_potentiometer_5 = 423
-rotary_potentiometer_3 = 0
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -183,9 +185,9 @@ linear_potentiometer_12 = 1023
 name = "Mosaic"
 rotary_potentiometer_1 = 700
 rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 423
 rotary_potentiometer_4 = 760
-rotary_potentiometer_5 = 423
-rotary_potentiometer_3 = 896
+rotary_potentiometer_5 = 896
 toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 0
@@ -197,9 +199,9 @@ linear_potentiometer_12 = 358
 name = "Ink Flood"
 rotary_potentiometer_1 = 387
 rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 600
-rotary_potentiometer_5 = 300
-rotary_potentiometer_3 = 768
+rotary_potentiometer_5 = 768
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -211,9 +213,9 @@ linear_potentiometer_12 = 358
 name = "Slipstream"
 rotary_potentiometer_1 = 450
 rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 423
 rotary_potentiometer_4 = 960
-rotary_potentiometer_5 = 423
-rotary_potentiometer_3 = 0
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -225,9 +227,9 @@ linear_potentiometer_12 = 640
 name = "Camera Quad"
 rotary_potentiometer_1 = 387
 rotary_potentiometer_2 = 600
+rotary_potentiometer_3 = 423
 rotary_potentiometer_4 = 760
-rotary_potentiometer_5 = 423
-rotary_potentiometer_3 = 0
+rotary_potentiometer_5 = 0
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 1

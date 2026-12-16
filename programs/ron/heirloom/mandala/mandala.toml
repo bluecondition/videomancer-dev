@@ -1,13 +1,15 @@
 # Mandala - Heirloom #6, v0.6.0 (phase-2 diag, 2026-11-02): rebuilt from the photo WIN_20230128_01_06_08.
 # A mirrored psychedelic mask: one smooth field drives three channels -- fine contour stripes (G),
 # a blue glow ramp (B) and a red key (R).  v0.6.0: the eyes, mouth, cheeks, forehead and outer lobes
-# are separate elements (K3 Eyes, per-element breathing on K6).  See mandala.vhd and SUMMARY.md.
+# are separate elements (K3 Eyes, per-element breathing).  See mandala.vhd and SUMMARY.md.
+# v0.7.0 (2026-12-16): uniform Heirloom controls -- K1 Red, K4 Speed (the old Flow), K5 Palette (Photo / Blue /
+# eight shared steps), K6 Camera, S7 Faces, S10 Breathe Unison / Apart, S11 Source default Osc.
 
 [program]
 processing_delay_clks = 28
 program_id = "com.czartroniks.mandala"
 program_name = "Mandala"
-program_version = "0.6.2"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -19,11 +21,11 @@ core = "yuv444_30b"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_1"
-name_label = "Flow"
+name_label = "Red"
 control_mode = "linear"
+initial_value = 512
 display_min_value = -100
 display_max_value = 100
-initial_value = 640
 display_float_digits = 0
 suffix_label = ""
 
@@ -49,39 +51,35 @@ suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Red"
+name_label = "Speed"
 control_mode = "linear"
+initial_value = 640
 display_min_value = -100
 display_max_value = 100
-initial_value = 512
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Breathe"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 384
-display_float_digits = 0
-suffix_label = "%"
+name_label = "Palette"
+value_labels = ["Photo", "Blue", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Melt"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Stripes"
-value_labels = ["Green", "Blue"]
-initial_value_label = "Green"
+name_label = "Faces"
+value_labels = ["One", "Two"]
+initial_value_label = "One"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -97,15 +95,15 @@ initial_value_label = "Ramp"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Faces"
-value_labels = ["One", "Two"]
-initial_value_label = "One"
+name_label = "Breathe"
+value_labels = ["Unison", "Apart"]
+initial_value_label = "Unison"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -122,37 +120,37 @@ name = "Photo"
 
 [[preset]]
 name = "Broad Bands"
-linear_potentiometer_12 = 0
 rotary_potentiometer_2 = 480
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Moire Climax"
-linear_potentiometer_12 = 1023
-rotary_potentiometer_1 = 760
 rotary_potentiometer_2 = 800
+rotary_potentiometer_4 = 760
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Gold Mask"
-toggle_switch_7 = 1
-rotary_potentiometer_5 = 700
+rotary_potentiometer_5 = 154
+toggle_switch_10 = 0
 
 [[preset]]
 name = "Twin Masks"
-toggle_switch_10 = 1
+toggle_switch_7 = 1
 toggle_switch_8 = 1
 
 [[preset]]
 name = "Wide Eyes"
 rotary_potentiometer_3 = 1023
-rotary_potentiometer_5 = 600
+toggle_switch_10 = 0
 
 [[preset]]
 name = "Banded Glow"
-toggle_switch_9 = 1
 rotary_potentiometer_2 = 700
+toggle_switch_9 = 1
 
 [[preset]]
 name = "Living Mask"
-rotary_potentiometer_5 = 1023
 rotary_potentiometer_3 = 380
 rotary_potentiometer_6 = 700
+toggle_switch_10 = 1

@@ -1,7 +1,9 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Rorschach v0.6.0 (phase-2 diag) -- Heirloom #4, rebuilt from the photo WIN_20221124_22_54_05.
+-- Rorschach v0.7.0 -- Heirloom #4, rebuilt from the photo WIN_20221124_22_54_05.
+-- v0.7.0 (2026-12-15): uniform Heirloom controls -- K3 Fold (was K5), K5 Palette (was K3, same eight
+-- colourways, step 0 labelled Photo), S10 Invert (was Negative, same job), S11 default Osc (TOML).
 --
 -- The photo: camera video folded top-to-bottom about row 525.5 (a frame-store
 -- mirror; there is no left/right mirror), through an 8-colour cyclic
@@ -25,26 +27,26 @@
 --   K2  Ink      the dark band's width (the blue / red shapes), square law: 0 = gone,
 --                50 % = the photo (37/256 of a cycle), 100 % = 4x (149/256);
 --                the six pastel bands share the rest equally
---   K3  Palette  colourways (was K6, K6 camera pass; Detail, the busy fragments, is fixed
---                at the photo's 60 %)
+--   K3  Fold     fold line 0.125 .. 1.0 frame heights, linear (0.487 = the photo
+--                at 41 %; 0 = eight folded copies)  (v0.7.0: was K5)
 --   K4  Speed    bipolar colour cycling, still at the centre (+-8); beyond the
 --                default speed (|K4 - 512| > 92) the inkblot also slides sideways
 --                in the cycle's direction (square law, ~1 width / 3 s at the ends)
---   K5  Fold     fold line 0.125 .. 1.0 frame heights, linear (0.487 = the photo
---                at 41 %; 0 = eight folded copies)
+--   K5  Palette  colourways (v0.7.0: was K3; before that K6.  Detail, the busy fragments, is
+--                fixed at the photo's 60 %)
 --   K6  Camera   camera strength (K6 camera pass).  Below 50 % the source (camera, or the
 --                Osc scene) shows only where the photo's own inkblot phase is under a level,
 --                the rest is the flat ground a black input gives (0 % = no camera); 50 % =
---                the shipped look; above it the chroma is boosted to x1.875 at 100 %.
---                (K3 Palette: Rorschach / Ink (mono) / Swap / Comp / Turn / Twist (chroma
+--                the shipped look; above it the chroma is boosted to x1.875 at 100 % (default).
+--                (K5 Palette: Photo / Ink (mono) / Swap / Comp / Turn / Twist (chroma
 --                swaps and turns) / Night (luma negative) / Vivid (double chroma))
 --   S7  Mirror   Mirror / Repeat (the top half reflected, or repeated)
 --   S8  Stairs   Hue / All: only the dark band's hue stair-steps (the photo), or
 --                the whole picture sample-and-held into 84-px blocks
 --   S9  Quad     Off / On: the scene squeezed into the left half and mirrored
 --                into the right (a four-way inkblot)
---   S10 Negative Off / On: the scalar inverted (band order reversed)
---   S11 Source   Video / Osc
+--   S10 Invert   Off / On: the scalar inverted (band order reversed)
+--   S11 Source   Video / Osc (default Osc)
 --   P12 TEAR     frame-store tears: 0 = clean fold .. 100 % = torn into slabs;
 --                above the photo's 35 % the mirrored copies also tear away
 --                sideways (to half the width at 100 %)
@@ -515,9 +517,9 @@ begin
                 if v_x > 7 then s_s4 <= '0'; v_u := unsigned(v_x) - 8; s_m4 <= v_u(8 downto 0);
                 elsif v_x < -7 then s_s4 <= '1'; v_u := unsigned(-v_x) - 8; s_m4 <= v_u(8 downto 0);
                 else s_s4 <= '0'; s_m4 <= (others => '0'); end if;
-                -- labelled knob: 0..7 at program load is the label index
-                if unsigned(registers_in(2)) < 8 then f_pl <= unsigned(registers_in(2)(2 downto 0));
-                else f_pl <= unsigned(registers_in(2)(9 downto 7)); end if;
+                -- K5 Palette, a labelled knob: 0..7 at program load is the label index
+                if unsigned(registers_in(4)) < 8 then f_pl <= unsigned(registers_in(4)(2 downto 0));
+                else f_pl <= unsigned(registers_in(4)(9 downto 7)); end if;
                 f_rep   <= registers_in(6)(0);
                 f_stair <= registers_in(6)(1);
                 f_quad  <= registers_in(6)(2);
@@ -543,7 +545,7 @@ begin
             if s_g(2)(12 downto 3) > 614 then s_k3x <= resize(s_g(2)(12 downto 3) - 614, 9); else s_k3x <= (others => '0'); end if;
             f_aq8 <= f_av & x"00";
 
-            -- glides: K1, K2, K3, K5, P12 ease 1/8 of the gap per field (deadband 4)
+            -- glides: K1, K2, Detail (fixed), K3 Fold, P12, K6 ease 1/8 of the gap per field (deadband 4)
             if s_zone = '1' and s_zc >= 4 and s_zc < 28 then q_gon <= '1'; else q_gon <= '0'; end if;
             q_gi <= s_zc(4 downto 2) - 1; q_gph <= s_zc(1 downto 0);
             if q_gon = '1' then
@@ -553,7 +555,7 @@ begin
                             when 0 => gl_k <= unsigned(registers_in(0)) & "000"; gl_o <= s_g(0);
                             when 1 => gl_k <= unsigned(registers_in(1)) & "000"; gl_o <= s_g(1);
                             when 2 => gl_k <= unsigned(C_KFIX_3) & "000"; gl_o <= s_g(2);
-                            when 3 => gl_k <= unsigned(registers_in(4)) & "000"; gl_o <= s_g(3);
+                            when 3 => gl_k <= unsigned(registers_in(2)) & "000"; gl_o <= s_g(3);   -- K3 Fold
                             when 4 => gl_k <= unsigned(registers_in(7)) & "000"; gl_o <= s_g(4);
                             when others => gl_k <= unsigned(registers_in(5)) & "000"; gl_o <= s_g(5);
                         end case;
@@ -1264,7 +1266,7 @@ begin
             p15_x <= f_palx(p14_sel);
 
             -- 16: 10-bit
-            -- colourway (K6): chroma swaps / turns / complement, mono, luma negative, vivid, as a mux
+            -- colourway (K5 Palette): chroma swaps / turns / complement, mono, luma negative, vivid, as a mux
             -- of the precomputed variants (offsets clamped to +-127, + 128, exactly as v0.5 computed them)
             if f_pl = 6 then v_y8 := unsigned(p15_x(55 downto 48)); else v_y8 := unsigned(p15_x(63 downto 56)); end if;
             case to_integer(f_pl) is

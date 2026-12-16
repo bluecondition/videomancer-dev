@@ -1,5 +1,69 @@
 # Vesica — an orange eye in a pastel lattice
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (first build on the
+stock LZX core).
+
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| K4 Crescents (knob): crescent width 0 .. x1 (50 %) .. x3 **and** the crescent family's distance, out 96 px (0 %) .. the photo .. in 192 px (100 %) | **S10 Crescents Photo / Embrace**: Photo = the knob's 50 % (the photo's width and distance, the old default); Embrace = the knob's 100 % (width x3, the family 192 px in: a broad orange band hugging the eye's rim, the dash band spread over most of the frame; the old "Embrace" preset's look). Each setting reads the crescent ROM's own K4 word (entry 64 / 127); an instant flip (the K4 glide slot is idle) |
+| K5 Speed | **K4 Speed** (same bipolar speed-squared law, default 640, same field rate) |
+| S10 Palette Pastel / Azure | **K5 Palette**, 10 steps: Photo (the pastel photo) / Azure (the old S10 Azure, chroma mirrored) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold; default Photo |
+| K6 Etch | **K6 Camera** (renamed only; same law, default 1023) |
+| S7 Tear On / Off | **S8 Tear** (moved; same settings) |
+| S8 Twins Clear / Filled | **S7 Twins** (moved to the symmetry slot; same settings) |
+| S11 Source default Video | **S11 default Osc** (TOML) |
+
+K1 Lattice, K2 Bands, K3 Stripes, S9 Texture and P12 Eye are unchanged. No Invert (no free slot).
+
+**Displaced control.** No pairs.txt line, so the BRIEF's two-way switch on the freed S10: first setting = the
+knob's default (512, the photo), second = its 100 % end. The program list called K4 "width 0 .. 2x"; the code (since
+v0.6.0) gives width 0 .. x1 .. x3 plus the family's distance, so the 100 % end is the knob's designed climax and
+the old "Embrace" preset reproduces exactly. Not 0 (no crescents). The K4 glide was dropped rather than kept between
+two fixed targets (switches flip instantly; ~20 LC back). Nothing frozen or cut.
+
+**Palette.** The yolk block (recolour the finished picture by tone band, warm = U >= 512), not keyed on the
+colourizer index: the eye, plate, rims, arcs and the crescents are blend layers with their own fixed colours and the
+crescent ROM, so a colourizer-keyed table would have left them orange on every shared step; the picture is 8-bit at
+that point, which keeps the yolk block cheap (+42 LUT, +128 FF, and the full build fitted at 97.1 %).
+- `C_KPAL` (512 x 16, 2 EBR, `kpal_snippet` pasted unchanged into `vesica.py`, post13 = True: the output scales luma
+  13/16 after it). Four clocks after the blend (stages 16 .. 19: address, table read, fabric copy, select); the band
+  is taken from the 8-bit sample's 10-bit value (4 s + 2), exactly yolk's formula.
+- The compose stage after it keeps v0.6's chroma-neutral gate on the generated avid (now 4 later), so the output
+  boxes still resync every blanking interval; the luma enters delay ring 2 from the select register.
+- K5 decode as yolk (`s_k5p` = K5 x 10, step = bits 13..10, hysteresis on bits 9..7 with both ends excepted);
+  the Azure and shared-step flags are set one zone clock after the step latches, in the same field. Default index
+  0 (Photo), so no load-time rule.
+
+**Other rules.** No `s_ot` lattice start (the Osc drift counter only feeds an 8-bit triangle, which wraps whole):
+rule 4 n/a. dupin found ONE duplicate-input LUT (rule 6): the K6 etch luma `(L - 128) + (L - 128) / 4` added a
+sign-extended operand to itself. Rewritten as `floor(5 L / 4) - 160` (unsigned), checked bit-exact over all 256
+luma values in GHDL; dupin 0 after.
+
+**Presets.**
+- Row of Slits: K4 Crescents 700 -> **S10 Photo** (nearer 512 than 1023): its crescents go back to the photo's
+  width and distance (were x1.7, ~70 px in; logged in presets_to_redial.txt).
+- Embrace: K4 1023 -> **S10 Embrace** (exact).
+- Wide Eye, Camera Eye, Azure Storm: K5 Speed -> **K4** (720, 600, 1000).
+- Azure Storm: S10 Azure -> **K5 154** (step 1's centre).
+- Camera Eye: + **S11 Video** (named for the camera). Photo follows the new Osc default; no two presets are
+  identical.
+- Hairlines, Fat Bands unchanged.
+
+- **Latency** 24 -> 28 in every mode (`processing_delay_clks` 28; sync ring read 24 back).
+- **Cost** (standalone synthesis vs v0.6.3): LUT 4,465 -> 4,507, DFF 2,413 -> 2,541, CARRY 2,057 -> 2,082,
+  RAM 24 -> 26; `emulate_transparency` 0.
+- **Build** (stock flow, router1, 8 configs, all seed 1, no fallback): HD Analog 79.15 / HD HDMI 87.08 / HD Dual
+  75.17 (thin) / HD Standalone 81.27 MHz, SD Analog 78.33 / SD HDMI 73.50 / SD Dual 81.38 / SD Standalone 75.55 MHz;
+  7,207-7,454 LC (93.8-97.1 %; SD Dual and SD Standalone 7,454), RAMs 26 / 32 on HD Analog, 30 / 32 on SD Dual (v0.6.3
+  was never built on the stock core: its synth count 24 gives 24 / 28). Every bitstream passes iceunpack;
+  program_config.bin matches a fresh converter run.
+- **HD HDMI line-risk reading** (record only): router1 HD HDMI seed 1, Fmax 87.1 MHz | HDMI hs-clk -1.23, data -3.13..-0.92 | analog hs-clk +2.16, data +0.22..+2.34 (same bitstream as shipped)
+- `out/rev_b/ron/heirloom/vesica.vmprog`; previous build archived as
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/vesica_v0.6.3.vmprog`. The v0.6.3 hand-installed HD seeds (HD HDMI
+  router1 s49, HD Analog s13) are gone with the rebuild.
+
+
 **v0.6.2 (2026-11-19): phase 2 FINAL — Ron prefers the diag in every case, so it is merged into production** (`out/rev_b/ron/heirloom/vesica.vmprog`, repacked from the diag's own v0.6.2 bitstreams, not rebuilt; this exact build not flashed). It is the phase-2 round plus the K6 camera pass; status lines below that say "diag" or "production untouched" are history. The replaced v0.5.3 vmprog is in `out/rev_b/ron/_archive/heirloom_2026-11-18/replaced_production/`.
 
 **v0.6.0 (2026-11-09, phase 2): diag preview built, awaiting Ron's preview** (see [Phase 2](#phase-2-v060);

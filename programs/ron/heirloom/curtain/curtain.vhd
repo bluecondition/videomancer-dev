@@ -1,8 +1,9 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 -- 2026-11-15: K6 camera top +25 % (Ron)
+-- 2026-12-16: v0.7.0, uniform Heirloom controls (K5 Palette, K6 Camera, S10 Pools, S11 default Osc)
 --
--- Curtain v0.6.1 -- Heirloom #34 (2026-10-27 rebuild, 2026-11-01 phase 2), from WIN_20230521_01_34_12.
+-- Curtain v0.7.0 -- Heirloom #34 (2026-10-27 rebuild, 2026-11-01 phase 2), from WIN_20230521_01_34_12.
 --
 -- The photo: two line-locked horizontal oscillators into a keyed colourizer.
 --   A  the FOLD oscillator (608 px), phase-modulated by a vertical parabola (the drape sweep
@@ -30,13 +31,14 @@
 --                chevrons, stripes biting into every key edge, steep drape stripes
 --   K4  Speed    bipolar (still in the centre): folds slide left past the cuts; the pleats
 --                stand still at the default (600, the photo) and drift as K4 leaves it; stripes stream
---   K5  Pools    pool key level: none .. flooding
---   K6  Melt     how far the camera (or Osc) bends the keys and the stripes
+--   K5  Palette  10 steps: Photo / Blue (R <-> B, the old S10 Velvet) / 8 shared palettes (C_KPAL16, keyed on
+--                the colourizer's RGB: warm = R >= B, tone = (R + 2 G + B/4) / 32)
+--   K6  Camera   how far the camera (or Osc) bends the keys and the stripes (was Melt)
 --   S7  Swap     Folds above (photo) / Drapes above
 --   S8  Piping   Arcs (photo) / Ribbons (2.5x wide, full height, across the cuts)
 --   S9  Flames   Teeth (photo) / Fire (3x flames, big domes)
---   S10 Velvet   Red / Blue (R <-> B)
---   S11 Source   Video / Osc
+--   S10 Pools    Photo (the old K5 Pools at 512, the photo) / Flood (K5 at 1023: pools flood the stripe bands)
+--   S11 Source   Video / Osc (default Osc)
 --   P12 DRAPE    the sweep: 0 = straight hanging folds, 50 % = the photo, 100 % = whipped
 --
 -- Virtual 1080-line coordinates (timing-ID steps); generated avid; output conditioning
@@ -120,10 +122,16 @@ architecture curtain of program_top is
     -- glided knobs (10.3), latched knobs, switches
     signal g1, g2, g3, g12 : unsigned(12 downto 0) := (others => '0');
     signal k1v, k2v, k3v, p12v : unsigned(9 downto 0) := (others => '0');
-    signal s_k5, s_k6 : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_k6 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_sp : signed(10 downto 0) := (others => '0');
     signal s_asp : unsigned(9 downto 0) := (others => '0');
-    signal s_swap, s_ribbon, s_fire, s_velvet, s_osc : std_logic := '0';
+    signal s_swap, s_ribbon, s_fire, s_velvet, s_osc, s_pools : std_logic := '0';
+    -- K5 Palette (10 steps): 0 Photo, 1 Blue (s_velvet), 2..9 the shared steps (s_kpon) through C_KPAL16
+    signal s_pali : unsigned(3 downto 0) := (others => '0');
+    signal s_k5p  : unsigned(13 downto 0) := (others => '0');   -- K5 x 10: step = bits 13..10
+    signal s_kpon : std_logic := '0';
+    signal kp_a : unsigned(7 downto 0) := (others => '0');
+    signal kp_q, kp_f : std_logic_vector(15 downto 0) := (others => '0');
     signal s_warm : std_logic := '0';
 
     -- per-field constants
@@ -424,6 +432,13 @@ begin
         end if;
     end process p_arcrom;
 
+    p_kprom : process(clk)
+    begin
+        if rising_edge(clk) then
+            kp_q <= C_KPAL16(to_integer(kp_a));
+        end if;
+    end process p_kprom;
+
     ---------------------------------------------------------------------------
     -- Controls, vblank zone, glides, per-field sequencer
     ---------------------------------------------------------------------------
@@ -431,7 +446,7 @@ begin
         variable v_s : signed(10 downto 0);
         variable v_a : unsigned(12 downto 0);
         variable v_t : unsigned(13 downto 0);
-        variable v_k : signed(10 downto 0);
+        variable v_st : unsigned(3 downto 0);
         variable v_sp : signed(16 downto 0);
         variable v_pd : signed(10 downto 0);
         procedure glide(signal g : inout unsigned(12 downto 0); k : std_logic_vector(9 downto 0); w : std_logic) is
@@ -474,6 +489,8 @@ begin
             k1v <= g1(12 downto 3); k2v <= g2(12 downto 3); k3v <= g3(12 downto 3); p12v <= g12(12 downto 3);
             g_wm1 <= s_w - 1;
             s_linit <= '0';
+            -- K5 x 10 (step = the top 4 bits), registered every clock, read in the per-field block
+            s_k5p <= shift_left(resize(unsigned(registers_in(4)), 14), 3) + shift_left(resize(unsigned(registers_in(4)), 14), 1);
 
             if s_zgo = '1' then
                 s_warm <= '1';
@@ -481,7 +498,6 @@ begin
                 glide(g2, registers_in(1), s_warm);
                 g3 <= unsigned(registers_in(2)) & "000";
                 glide(g12, registers_in(7), s_warm);
-                s_k5 <= unsigned(registers_in(4));
                 s_k6 <= unsigned(registers_in(5));
                 v_s := signed(resize(unsigned(registers_in(3)), 11)) - 512;          -- K4 Speed
                 if v_s > -8 and v_s < 8 then v_s := (others => '0'); end if;
@@ -490,7 +506,19 @@ begin
                 s_swap   <= registers_in(6)(0);
                 s_ribbon <= registers_in(6)(1);
                 s_fire   <= registers_in(6)(2);
-                s_velvet <= registers_in(6)(3);
+                s_pools  <= registers_in(6)(3);
+                -- K5 Palette: ten steps (step = knob x 10 / 1024); a new step is taken only an eighth of a step
+                -- (13 counts) inside it, the two ends excepted.  The label index the firmware loads at start
+                -- (0 = Photo) reads as step 0.  The step flags follow the NEW step in the same field.
+                v_st := s_pali;
+                if s_k5p(13 downto 10) /= s_pali
+                   and (s_k5p(9 downto 7) /= "000" or s_k5p(13 downto 10) = 0)
+                   and (s_k5p(9 downto 7) /= "111" or s_k5p(13 downto 10) = 9) then
+                    v_st := s_k5p(13 downto 10);
+                end if;
+                s_pali <= v_st;
+                if v_st = 1 then s_velvet <= '1'; else s_velvet <= '0'; end if;
+                if v_st >= 2 then s_kpon <= '1'; else s_kpon <= '0'; end if;
                 s_osc    <= registers_in(6)(4);
                 if s_wmax /= 0 then s_w <= s_wmax; end if;
                 s_wmax <= (others => '0');
@@ -594,15 +622,13 @@ begin
                                 s_incAr <= to_unsigned(C_INCA, 10); s_incBr <= resize(s_incB, 10);
                                 s_incSr <= to_unsigned(C_INCS, 14); s_incOr <= to_unsigned(94, 8);
                         end case;
-                        -- pools: kp = 51 + (k5 - 512) / 8, clamped 0..127; kf = kp + 18
-                        v_k := to_signed(51, 11) + shift_right(signed(resize(s_k5, 11)) - 512, 3);
-                        if v_k < 0 then s_kp <= (others => '0');
-                        elsif v_k > 127 then s_kp <= (others => '1');
-                        else s_kp <= unsigned(v_k(6 downto 0)); end if;
+                        -- pools (S10, the old K5 Pools knob kp = 51 + (k5 - 512) / 8): Photo = 51 (the knob at
+                        -- 512), Flood = 114 (the knob at 1023); kf = kp + 18
+                        if s_pools = '1' then s_kp <= to_unsigned(114, 7); else s_kp <= to_unsigned(51, 7); end if;
                         s_mg <= resize(shift_right(resize(s_k6, 11) + resize(s_k6(9 downto 2), 11), 4), 7);
                         f_st <= f_st + 1;
                     when 10 =>      -- pixels since the last cut at the line start: aB0 * PBpx / 65536
-                        s_kf <= resize(s_kp, 8) + 18;
+                        if s_pools = '1' then s_kf <= to_unsigned(132, 8); else s_kf <= to_unsigned(69, 8); end if;
                         s_kA <= to_unsigned((2048 * C_INCA) mod 65536, 16) - s_drA;
                         s_kS <= to_unsigned((64 * C_INCS) mod 65536, 16) - s_drS;
                         f_ma <= resize(s_aB0(15 downto 4), 24); f_mb <= resize(s_pbpx, 12); f_acc <= (others => '0'); f_mc <= to_unsigned(11, 4);
@@ -1038,6 +1064,8 @@ begin
         variable v_y12 : unsigned(11 downto 0);
         variable v_cc : signed(10 downto 0);
         variable v_sc : unsigned(14 downto 0);
+        variable v_kt : unsigned(8 downto 0);
+        variable v_kw : std_logic;
         variable v_dl : unsigned(9 downto 0);
         variable v_i : signed(13 downto 0);
         variable v_w : signed(19 downto 0);
@@ -1277,7 +1305,7 @@ begin
             end if;
             p12_R <= v_rr; p12_G <= v_gg; p12_B <= v_bv;
 
-            -- 13: Velvet (R <-> B)
+            -- 13: K5 step 1 Blue (the old S10 Velvet: R <-> B)
             if s_velvet = '1' then
                 p_rgb13(0) <= p12_B; p_rgb13(1) <= p12_G; p_rgb13(2) <= p12_R;
             else
@@ -1292,18 +1320,32 @@ begin
             p14_g <= shift_left(resize(v_gg, 14), 5) + shift_left(resize(v_gg, 14), 2) + shift_left(resize(v_gg, 14), 1);
             p14_b7 <= shift_left(resize(v_bv, 11), 3) - resize(v_bv, 11);
             p14_rr <= v_rr; p14_bb <= v_bv;
+            -- K5 shared steps (2..9), keyed on the colourizer's RGB in parallel with the YUV conversion (no
+            -- added latency): warm ramp where R >= B (the red drapes, flames, magenta stripes), cool otherwise
+            -- (pools, arcs, purple stripes, fringes); tone = (R + 2 G + B/4) / 32, clamped to 15.
+            -- 14: address; 15: C_KPAL16 (p_kprom); 16: fabric copy; 17: the step's colour replaces the YUV
+            v_kt := resize(v_rr(7 downto 1), 9) + resize(v_gg, 9) + resize(v_bv(7 downto 3), 9);
+            if v_rr >= v_bv then v_kw := '1'; else v_kw := '0'; end if;
+            if v_kt(8) = '1' then kp_a <= s_pali(2 downto 0) & v_kw & "1111";
+            else kp_a <= s_pali(2 downto 0) & v_kw & v_kt(7 downto 4); end if;
+            kp_f <= kp_q;
             p15_ys <= resize(p14_a, 15) + resize(p14_g, 15) + resize(p14_b7, 15);
             p15_rr <= p14_rr; p15_bb <= p14_bb;
             p16_dr <= signed(shift_left(resize(p15_rr, 16), 6)) - signed(resize(p15_ys, 16));
             p16_db <= signed(shift_left(resize(p15_bb, 16), 6)) - signed(resize(p15_ys, 16));
             p16_yb <= resize(shift_right(p15_ys, 4), 11) + resize(shift_right(p15_ys, 8), 11);
             v_y12 := resize(p16_yb, 12) + 64;
-            if v_y12 > 940 then s_y17 <= to_unsigned(940, 10); else s_y17 <= v_y12(9 downto 0); end if;
+            if s_kpon = '1' then s_y17 <= unsigned(kp_f(15 downto 10)) & "0000";
+            elsif v_y12 > 940 then s_y17 <= to_unsigned(940, 10); else s_y17 <= v_y12(9 downto 0); end if;
             -- (chroma is neutral on blank pixels, so the chroma filter's RAM delay resyncs in blanking)
             v_cc := resize(shift_right(p16_dr, 5), 11) + resize(shift_right(p16_dr, 7), 11);
-            if s_gav_sr(15) = '1' then s_u17 <= unsigned(not v_cc(9) & v_cc(8 downto 0)); else s_u17 <= to_unsigned(512, 10); end if;
+            if s_gav_sr(15) = '0' then s_u17 <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then s_u17 <= unsigned(kp_f(9 downto 5)) & "00000";
+            else s_u17 <= unsigned(not v_cc(9) & v_cc(8 downto 0)); end if;
             v_cc := resize(shift_right(p16_db, 5), 11);
-            if s_gav_sr(15) = '1' then s_v17 <= unsigned(not v_cc(9) & v_cc(8 downto 0)); else s_v17 <= to_unsigned(512, 10); end if;
+            if s_gav_sr(15) = '0' then s_v17 <= to_unsigned(512, 10);
+            elsif s_kpon = '1' then s_v17 <= unsigned(kp_f(4 downto 0)) & "00000";
+            else s_v17 <= unsigned(not v_cc(9) & v_cc(8 downto 0)); end if;
 
             -- 18..23: output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16 as two adjacent
             -- 8-sums of U8/V8 delayed in RAM, resynced to neutral after 8 blank samples;

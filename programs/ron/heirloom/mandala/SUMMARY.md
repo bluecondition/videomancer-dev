@@ -1,5 +1,83 @@
 # Mandala — Heirloom #6
 
+**v0.7.0 (2026-12-16): uniform Heirloom controls (bulk run), not flashed.** EBR-tight tier, no per-program review:
+the BRIEF's bulk-run rules decided each call.
+
+| Was (v0.6.2) | Now (v0.7.0) |
+|---|---|
+| K1 Flow (stripe drift, bipolar, still at the centre ±8, square law, default 640) | **K4 Speed** (same law, still unglided, default 640) |
+| K4 Red (red lobes' size, ±3 key units, glided, default 512) | **K1 Red** (same law and glide) |
+| S7 Stripes Green / Blue (the stripe and glow channels swap: "a gold mask") | **K5 Palette**, 10 steps: **Photo / Blue** (the old S7) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Breathe (0..384 = the whole-field LFO's depth, 384 the default; above: deeper, plus every element on its own detuned LFO) | **S10 Breathe Unison / Apart**: Unison = the knob's default 384 (the default picture); Apart = the knob's top 1023 (whole-field LFO ±2 stripes and every element on its own LFO, up to ±2.5 stripes more) |
+| S10 Faces One / Two | **S7 Faces** (moved, same law) |
+| K6 Melt | **K6 Camera** (name only; default 1023 already) |
+| S11 Source, default Video | default **Osc** |
+
+Unchanged: K2 Width, K3 Eyes, S8 Lobes, S9 Glow, P12 Rings. No Invert (no free slot). No `s_ot` drift counter (the Osc
+is the f_ta / f_tb triangle phases), so rule 4 does not apply.
+
+- **Displaced control (rule 2).** No pairs.txt line. Breathe is a depth, not a speed, so it is not folded into K4; it
+  becomes a two-way switch on the freed S10. Unison keeps the default picture. Apart is the knob's designed top, the
+  v0.6.0 feature (eyes dilate while the mouth shuts, the forehead lobes swell, the corners darken), and the depth the
+  Living Mask preset used; anything between is a shallower copy of the same motion. The switch drives the old knob's
+  glide channel (target 384 / 1023), so a flip eases over about a second instead of jumping the contours, and at rest
+  on Unison the depth decodes to exactly the old default (f_d8 96, no element breathing).
+- **Palette (rule 3).** Steps 0 / 1 are the old S7 (step 1 sets the same G <-> B swap at stage 18). The step flags follow
+  the new step in the same field. The colour is built from three channel scalars (stripe pulse, glow ramp, key), not
+  from an index or a palette ROM, and no channel-keyed table could hold the eight shared ramps (C_BR's spare half is
+  2 kbit, C_KPAL is 8 kbit). So steps 2..9 recolour the finished picture with yolk's table and address (step & warm
+  (U >= 512) & tone band 1.25 (Y - 64) / 32), but **computed beside the RGB -> YUV stages, not after them**:
+  - the address at stage 20, from the Y and U sums themselves (Y - 64 = Y sum / 64; U >= 512 exactly when the U sum
+    is >= 0);
+  - `C_KPAL` read at 21;
+  - the word replaces the picture at stage 22, the box ring's input, where the blanking gate already sat (black off
+    the generated avid, so the box sums still resync every line).
+
+  **No stage is added.** Yolk's 4-clock block would have cost +4 latency and ~150 FF here. There is no fabric copy
+  after the read: the RAM output feeds only that input mux.
+- **Block RAM (EBR-tight tier).** Before: 27 by synthesis (= HD Analog) and 31 on SD Dual (nextpnr pack of v0.6.2 on
+  the stock core). `C_KPAL` (+2) alone would have made SD Dual 33. Option 2 freed one block RAM bit-exactly: the
+  256 x 3 sync ring is now a 28-deep FF chain with the same "111" start (+84 FF). The ring was written every clock and
+  read 25 back, then through the RAM register and a fabric register: 28 clocks. After: HD Analog 28, SD Dual 32.
+- **Rule 6 (dupin).** v0.6.2's netlist had two duplicate-input LUTs, both sign-extended self-adds:
+  - `f_red` (3x of the bipolar Red knob, kelp's shape), now computed on m = k xor 512 as
+    m + (m(9) & '0' & m(8..0) & '0') = 3m + 1024 m(9), bits 11..2;
+  - the 3/4 element weight in the line engine (`e_asc` = x/2 + x/4), now (x(11) & '0' & x(10..1)) + ("00" & x(11..2)).
+
+  Both are bit-exact: an exhaustive check over k 0..1023 and every 12-bit x found 0 mismatches
+  (`.heirloom_work/uniformity/rollout/mandala_work/selfadd_check.py`). dupin on v0.7.0: 0. One of them may be why
+  v0.6.2's SD HDMI seed 1 stalled router1.
+- **Presets.**
+  - Moire Climax: K1 760 -> **K4 760**.
+  - Gold Mask: S7 Blue -> **K5 154** (step 1's centre). Its Breathe 700 -> **S10 Unison** (316 from 384, 323 from 1023).
+  - Twin Masks: S10 Two -> **S7 Two**.
+  - Wide Eyes: Breathe 600 -> **S10 Unison**.
+  - Living Mask: Breathe 1023 -> **S10 Apart** (exact); its K6 700 is kept.
+
+  Gold Mask and Wide Eyes lose their part-deep breathing (presets_to_redial.txt). No preset sets S11, none is named
+  for the camera and no two become identical, so all follow the new Osc default; "Photo" is the plain photo preset.
+- **Latency 28 -> 28** (`processing_delay_clks` 28, unchanged).
+- **Cost** (standalone synthesis, v0.6.2 -> v0.7.0): LUT 4,756 -> 4,762, CARRY 1,486 -> 1,499, DFF 2,435 -> 2,530
+  (+84 of it the sync chain), RAM 27 -> 28; `emulate_transparency` 0 -> 0. nextpnr pack: HD Analog 7,081 -> 7,164 LC,
+  SD Dual 7,287 -> 7,390.
+- **Build** (stock flow, router1, 8 configs; every config routed first time in 65-76 s, so seed 1, no fallback):
+  HD Analog 90.31 / HD HDMI 97.30 / HD Dual 91.69 / HD Standalone 92.52 MHz; SD Analog 94.98 / SD HDMI 92.35 / SD Dual
+  93.40 / SD Standalone 86.22. 7,164-7,390 / 7,680 LC (93.3-96.2 %).
+  - RAMs (nextpnr): HD Analog 28, SD Analog 29, HD HDMI 28, SD HDMI 31, HD Dual 29, **SD Dual 32 / 32**,
+    HD Standalone 28, SD Standalone 31.
+  - iceunpack OK x 8; the config binary is identical to a fresh converter run. The v0.6.2 router1 seeds (SD HDMI s2)
+    no longer apply.
+  - **HD HDMI line-risk record** (router1 s1, the shipped route): 97.30 MHz | HDMI hs-clk +0.15, data −2.96..−1.06 |
+    analog hs-clk +1.84, data +0.10..+1.84 (record only).
+  - vmprog `out/rev_b/ron/heirloom/mandala.vmprog` (674,458 B). v0.6.2 is archived as
+    `out/rev_b/ron/_archive/heirloom_2026-12-15/mandala_v0.6.2.vmprog`. Not simulated, not flashed.
+- **Look at on hardware:**
+  - the shared steps (luma bands of the finished picture, so the fine stripes become ground -> accent ramps);
+  - S10 Apart;
+  - the default now opens on Osc.
+
+  SD Dual sits at 32 / 32 block RAM and 96 % LC: any later feature must free block RAM first.
+
 **v0.6.0 FINAL (2026-11-03, phase 2): Ron approved the diag preview as built; it is merged into production.**
 `out/rev_b/ron/heirloom/mandala.vmprog` repacks the previewed diag bitstreams (the sources are byte-identical; only the
 program_id and name differ). The diag copy stays at `.heirloom_work/rb_mandala/diag/mandala_diag/` for a later round. See [Phase 2](#phase-2-v060).

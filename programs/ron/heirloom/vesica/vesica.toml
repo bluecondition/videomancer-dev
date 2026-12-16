@@ -1,14 +1,14 @@
-# Vesica - Heirloom #13, v0.6.0 (2026-11-09, phase-2 diag): rebuilt from the photo WIN_20230307_01_04_17.
+# Vesica - Heirloom #13, v0.7.0 (2026-12-16, uniform Heirloom controls): rebuilt from the photo WIN_20230307_01_04_17.
 # An orange vesica eye, flame-torn on its right edge, with crescents above and below, a brown plate
-# joining its side copies, on a pastel X lattice.  Phase 2: wider element ranges (lattice axes,
-# bands, stripes, crescent width + distance), copies crowding at a low Eye, the camera pushing the
-# eye above the default Etch.  See vesica.vhd and SUMMARY.md.
+# joining its side copies, on a pastel X lattice.  v0.7.0: K4 Speed, K5 Palette (Photo / Azure + the
+# eight shared steps), K6 Camera, S7 Twins, S8 Tear, S10 Crescents (Photo / Embrace), Source default Osc.
+# See vesica.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.vesica"
 program_name = "Vesica"
-program_version = "0.6.3"
+program_version = "0.7.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -50,45 +50,41 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
-name_label = "Crescents"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 100
-initial_value = 512
-display_float_digits = 0
-suffix_label = "%"
-
-[[parameter]]
-parameter_id = "rotary_potentiometer_5"
 name_label = "Speed"
 control_mode = "linear"
+initial_value = 640
 display_min_value = -100
 display_max_value = 100
-initial_value = 640
 display_float_digits = 0
 suffix_label = ""
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Photo", "Azure", "Vega", "Ultra", "Moss", "Mint", "Terra", "Ember", "Ocean", "Gold"]
+initial_value_label = "Photo"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Etch"
+name_label = "Camera"
 control_mode = "linear"
+initial_value = 1023
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Tear"
-value_labels = ["On", "Off"]
-initial_value_label = "On"
-
-[[parameter]]
-parameter_id = "toggle_switch_8"
 name_label = "Twins"
 value_labels = ["Clear", "Filled"]
 initial_value_label = "Clear"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Tear"
+value_labels = ["On", "Off"]
+initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_9"
@@ -98,15 +94,15 @@ initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Palette"
-value_labels = ["Pastel", "Azure"]
-initial_value_label = "Pastel"
+name_label = "Crescents"
+value_labels = ["Photo", "Embrace"]
+initial_value_label = "Photo"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
 value_labels = ["Video", "Osc"]
-initial_value_label = "Video"
+initial_value_label = "Osc"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -123,13 +119,13 @@ name = "Photo"
 
 [[preset]]
 name = "Row of Slits"
+toggle_switch_10 = 0
 linear_potentiometer_12 = 0
-rotary_potentiometer_4 = 700
 
 [[preset]]
 name = "Wide Eye"
+rotary_potentiometer_4 = 720
 linear_potentiometer_12 = 1023
-rotary_potentiometer_5 = 720
 
 [[preset]]
 name = "Hairlines"
@@ -145,17 +141,18 @@ rotary_potentiometer_3 = 900
 
 [[preset]]
 name = "Embrace"
-rotary_potentiometer_4 = 1023
+toggle_switch_10 = 1
 linear_potentiometer_12 = 620
 
 [[preset]]
 name = "Camera Eye"
+rotary_potentiometer_4 = 600
 rotary_potentiometer_6 = 1023
-rotary_potentiometer_5 = 600
+toggle_switch_11 = 0
 
 [[preset]]
 name = "Azure Storm"
-toggle_switch_10 = 1
-rotary_potentiometer_5 = 1000
-rotary_potentiometer_6 = 800
 rotary_potentiometer_3 = 120
+rotary_potentiometer_4 = 1000
+rotary_potentiometer_5 = 154
+rotary_potentiometer_6 = 800

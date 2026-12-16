@@ -1,5 +1,73 @@
 # Curtain — red drapes, swept folds and pleat cuts
 
+**v0.7.0 (2026-12-15): uniform Heirloom controls, not flashed.** Bulk run (Ron 2026-12-15, no per-program review):
+the set's standard plus the draft's moves, decided by the BRIEF's bulk rules. Built 2026-12-16 (EBR-tight tier), the
+first build on the stock LZX core (v0.6.3 was built on the old core, 6 configs).
+| Was (v0.6.3) | Now (v0.7.0) |
+|---|---|
+| S10 Velvet Red / Blue (R <-> B: a blue curtain with gold pools) | **K5 Palette**, 10 steps: **Photo** (= Red, default) / **Blue** (= the old Velvet Blue, same R <-> B swap) / Vega / Ultra / Moss / Mint / Terra / Ember / Ocean / Gold |
+| K5 Pools (pool key level kp = 51 + (K5 - 512) / 8: 0 = none, 512 = the photo, max = pools flood the stripe bands) | **S10 Pools Photo / Flood**: Photo = the knob's default 512 (kp 51, default); Flood = the knob's 1023 (kp 114) |
+| K6 Melt | **K6 Camera** (renamed only; default already 1023; its one job is the camera / Osc bend) |
+| S11 Source, default Video | **S11 default Osc** |
+
+K1 Seam, K2 Pleats, K3 Weave, K4 Speed (already Speed), S7 Swap, S8 Piping, S9 Flames and P12 Drape are unchanged.
+No Mirror or Invert was added: S7 Swap is not a mirror (it hangs the drapes on top) and no slot is free. There is no
+`s_ot` counter (rule 4 doesn't apply; the Osc is `s_drO`).
+
+- **Displaced control.** There is no `pairs.txt` line, so K5 Pools became a two-way switch on the freed S10.
+  - Photo = the TOML default 512: kp 51, kf 69, the photo's pools (default).
+  - Flood = the knob's top end 1023: kp 114, kf 132, the knob's designed other extreme. From the key tables alone
+    (ramps and jitter ignored), the pools grow from about 20-30 % of the upper half to 35-70 %, start to appear in
+    the lower drapes (0 -> 15-30 %), and the stripe band narrows from 94 to 31 key units. Red stays (about a fifth of
+    the folds, half the drapes), so it is not blank. 0 would remove the pools, so it is not used.
+  - Bit-exact to the knob at 512 / 1023: s_kp and s_kf are now two constants picked by the switch (no clamp, no add).
+- **Palette steps 2..9 are keyed on the colourizer's RGB, in parallel with the RGB -> YUV conversion** (BRIEF rule 3 /
+  EBR-tight option 1), not the yolk block on the finished picture.
+  - Why: program block RAM (= HD Analog) was 27, so `C_KPAL` (2 EBR) would put SD Dual at 33. The yolk block would
+    also add 4 clocks and ~150 FF at ~96 % LC. No existing block RAM has a free read port (every ROM / line RAM is read
+    each pixel; `C_TAB`'s idle port has no free depth), and freeing one bit-exactly costs too much LC (the chroma RAM
+    delay back to FFs is ~+160 LC).
+  - `C_KPAL16` (256 x 16, **1 EBR**): the shared snippet pasted unchanged into `curtain.py` (post13 = True), plus
+    `kpal16_words()`, which keeps **16 of each ramp's 28 tones** (bands round(t x 27 / 15): 0, 2, 4, 5, 7, 9, 11, 13,
+    14, 16, 18, 20, 22, 23, 25, 27). Every word is bit-identical to a `C_KPAL` word and both ramp ends are kept, but
+    **it is a coarser table than yolk's** (16 tones a ramp, not 28). Curtain's own key / shade tables are 4-bit (16
+    levels), so the step size matches the program's own tonal steps.
+  - Address = slot (step mod 8) & warm & tone, formed at stage 14 from the colourizer's final RGB (after the domes,
+    shadow, flames and arcs): warm = R >= B (red drapes, flames, rim and the magenta stripes take the warm ramp; pools,
+    arcs, purple stripe troughs and the fringes the cool one), tone = (R + 2 G + B / 4) / 32, clamped to 15. Red
+    drapes land near the warm ramp's middle colour, the green arcs and light cyan pools at its light end, navy and the
+    fringes in its dark third. The stripes show as a warm / cool alternation.
+  - Block-RAM read at 15, fabric copy at 16, and at 17 the step's Y / U / V replace the converted colour (chroma still
+    neutral off the generated avid, so the chroma box resyncs as before). **No latency change.**
+  - Step 1 Blue is the old Velvet swap at stage 13, unchanged.
+- **K5 decode** works as in yolk: `s_k5p` = K5 x 10, a new step taken an eighth of a step inside it, both ends excepted.
+  The Blue / shared-on flags follow the NEW step in the same field (no one-field flash). The default is index 0
+  (Photo), so there is no load-time special case.
+- **Presets.** K5 is set explicitly on all eight.
+  - Blue Velvet (S10 Velvet = 1) -> K5 154 (Blue). Its K5 Pools 700 (kp 74) -> S10 Photo (512 is nearer than 1023):
+    its pools are a little smaller than before.
+  - Flat: K5 Pools 640 (kp 67) -> S10 Photo: pools a little smaller than before.
+  - The other six get K5 0. No preset set S11, so all eight now open on Osc; none are named for the camera, and no
+    two became identical (Photo is the only one with no other key).
+  - Both Pools changes are in `presets_to_redial.txt`.
+- **Latency** 24 -> 24 (`processing_delay_clks` 24, unchanged).
+- **Router1 self-add check** (rule 6): dupin finds 0 duplicate-input cells, before and after.
+- **Cost** (standalone synthesis, v0.6.3 HEAD -> v0.7.0): LUT 4,196 -> 4,218 (+22); DFF 2,914 -> 2,933 (+19);
+  CARRY 1,707 -> 1,733 (+26); RAM 27 -> 28 (`C_KPAL16`). `emulate_transparency` stays 0.
+- **Build** (stock flow, router1, 8 configs, `./build_heirloom.sh curtain`, all seed 1, no fallback): HD Analog
+  83.59 / HD HDMI 75.75 / HD Dual 77.24 / HD Standalone 84.65 MHz; SD Analog 78.80 / SD HDMI 73.83 / SD Dual 81.98 /
+  SD Standalone 78.49 MHz. 7,074-7,344 LC (92.1-95.6 %; HD 7,074-7,230). **RAMs: 28/32 on HD Analog, 32/32 on SD
+  Dual** (v0.6.3 would have been 27 / 31). HD HDMI is the thin one (1.5 MHz over). iceunpack OK x 8, the converter's
+  `program_config.bin` matches. On the stock core the program packs ~300 LC smaller than v0.6.3 did on the old core
+  (7,373-7,430), so the old HD Analog squeeze (74.79 MHz) is gone.
+- **HD HDMI line-risk record** (seed 1, router1, same bitstream as shipped): Fmax 75.75 MHz | HDMI HSYNC -0.21 ns,
+  data -3.01..-1.26 ns | analog HSYNC +1.24, data +0.08..+1.84 ns. Record only.
+- `out/rev_b/ron/heirloom/curtain.vmprog` (661,624 bytes); the v0.6.3 vmprog is archived in
+  `out/rev_b/ron/_archive/heirloom_2026-12-15/curtain_v0.6.3.vmprog`.
+- **Check first on hardware:** the shared steps (K5 2..9) are a new recolour that no sim has seen (no image sims in
+  the bulk run); look at whether the red drapes / stripes / pools stay apart on each step, and whether the 16-tone
+  ramps band visibly on the red shading. Thin per-line hue lines on HD HDMI would mean re-seeding.
+
 **v0.6.1 (2026-11-01, phase 2): K1 Seam dissolves the seam, K3 Weave, S7 Swap, S8 Ribbons, S9 Fire;
 the pleats stand still at the default Speed again. Built, NOT flashed.** (v0.6.0 flashed: Ron "liked
 the previous one more", the default no longer looked like v0.5.0. v0.5.0, 2026-10-27: rebuilt from
