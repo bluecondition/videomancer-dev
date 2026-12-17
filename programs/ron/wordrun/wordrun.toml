@@ -1,0 +1,180 @@
+# Wordrun - concept round 14, 2026-12-17 (v0.1.0).  The picture set in type: along each line of text a word runs for
+# as long as the picture keeps its colour, and it is a word of exactly that many letters.  See wordrun.vhd.
+
+[program]
+processing_delay_clks = 28
+program_id = "com.czartroniks.wordrun"
+program_name = "Wordrun"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Print", "Mosaic"]
+program_type = "processing"
+description = "The picture set in type: every run of even colour is a word of exactly that many letters, in its colour."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# letter size: cells 16 .. 63 pixels wide at 1080p (16 .. 43 at 720p, 16 .. 32 at SD)
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Type"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 90
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how strongly the tile behind each word shows: letters alone at 0, solid tiles at 100 %
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Tile"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 English, 2 colour names, 3 video terms, 4 numbers, 5 nonsense
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Words"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 100
+display_min_value = 1
+display_max_value = 5
+
+# how often each word changes to another of the same length; 0 = never
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 100
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 natural, 2 vivid, 3 newsprint, 4 terminal, 5 amber, 6 blueprint, 7 neon, 8 sepia
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+# camera strength: at 0 the picture is one grey and every word is twelve letters
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Case"
+value_labels = ["First Cap", "Capitals"]
+initial_value_label = "First Cap"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Paper"
+value_labels = ["Dark", "Light"]
+initial_value_label = "Dark"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Lean"
+value_labels = ["Upright", "Italic"]
+initial_value_label = "Upright"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Letters"
+value_labels = ["Printed", "Cut Out"]
+initial_value_label = "Printed"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how much the colour may change before a word ends: single letters at 0, twelve-letter words at 100 %
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Run"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 326
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Fine Print"
+rotary_potentiometer_1 = 0
+linear_potentiometer_12 = 290
+
+[[preset]]
+name = "Headlines"
+rotary_potentiometer_1 = 900
+linear_potentiometer_12 = 420
+toggle_switch_7 = 1
+
+[[preset]]
+name = "Newspaper"
+rotary_potentiometer_5 = 320
+toggle_switch_8 = 1
+rotary_potentiometer_2 = 300
+
+[[preset]]
+name = "Terminal"
+rotary_potentiometer_5 = 448
+rotary_potentiometer_3 = 717
+rotary_potentiometer_2 = 200
+rotary_potentiometer_4 = 500
+
+[[preset]]
+name = "Colour Chart"
+rotary_potentiometer_3 = 307
+rotary_potentiometer_5 = 192
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_1 = 300
+
+[[preset]]
+name = "Babel"
+rotary_potentiometer_3 = 920
+rotary_potentiometer_4 = 700
+toggle_switch_9 = 1
+
+[[preset]]
+name = "Stencil"
+toggle_switch_10 = 1
+toggle_switch_7 = 1
+rotary_potentiometer_1 = 500
+rotary_potentiometer_2 = 700
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing (seed 1 read -1.32 ns, seed 2 +0.56).
+seed = 2
