@@ -1,0 +1,175 @@
+# Carve - concept round 14, 2026-12-17 (v0.1.0).  The screen gives its width to whatever has detail: every line is
+# stretched where the picture is busy and squeezed where it is plain.  See carve.vhd.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.carve"
+program_name = "Carve"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Camera"]
+program_type = "processing"
+description = "The screen gives its width to whatever has detail: busy parts swell, plain parts fold away. A funhouse mirror."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how far a busy area spreads its claim along the line: cell by cell at 0, broad swells at 100 %
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Reach"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 600
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# detail below this share of the line's average claims nothing
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Floor"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 400
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how slowly the shape follows the picture: at once at 0, a slow melt at 100 %
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Lag"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 450
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# a slanted bulge that travels across the screen: none at 0, tall and wide at 100 %
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Swell"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 natural, 2 vivid, 3 mono, 4 sepia, 5 ice, 6 rose, 7 negative, 8 x-ray
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Paint"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+# camera strength: at 0 the picture is one grey and nothing is carved
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Give"
+value_labels = ["Detail", "Plain"]
+initial_value_label = "Detail"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Folds"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Rules"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Map"
+value_labels = ["Live", "Frozen"]
+initial_value_label = "Live"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how much width the detail takes: the plain picture at 0, a hall of mirrors at 100 %
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Carve"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 768
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Funhouse"
+rotary_potentiometer_1 = 850
+rotary_potentiometer_2 = 250
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Empty Rooms"
+toggle_switch_7 = 1
+rotary_potentiometer_1 = 700
+linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Draped"
+toggle_switch_8 = 1
+rotary_potentiometer_1 = 900
+rotary_potentiometer_3 = 700
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Graph Paper"
+toggle_switch_9 = 1
+rotary_potentiometer_5 = 320
+linear_potentiometer_12 = 850
+
+[[preset]]
+name = "Slow Melt"
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 650
+rotary_potentiometer_1 = 1023
+
+[[preset]]
+name = "Blocky"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_3 = 0
+rotary_potentiometer_2 = 600
+
+[[preset]]
+name = "X-Ray Table"
+rotary_potentiometer_5 = 1000
+toggle_switch_9 = 1
+toggle_switch_8 = 1
