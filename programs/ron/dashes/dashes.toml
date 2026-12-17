@@ -1,0 +1,174 @@
+# Dashes - concept round 14, 2026-12-17 (v0.1.0).  The picture as rounded strokes: bands of lines cut into strokes
+# that run for as long as the picture keeps its colour.  See dashes.vhd.
+
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.dashes"
+program_name = "Dashes"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Mosaic", "Print"]
+program_type = "processing"
+description = "The picture as rounded strokes in bands. A stroke runs for as long as the colour holds: long bars, short beads."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# band height, 10 .. 39 lines of a 1080-line screen
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Band"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 220
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the space between strokes and between bands
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Gap"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 400
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the ends of the strokes: square at 0, round at 50 %, pointed at 100 %
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Ends"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 500
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the cuts in long strokes travel (opposite ways on alternate bands); 0 = they stand still
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 100
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 natural, 2 paper, 3 vivid, 4 chalk, 5 ink, 6 blueprint, 7 amber, 8 neon
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+# camera strength: at 0 the picture is one grey and every band is one stroke
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Video"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Stroke"
+value_labels = ["Filled", "Outline"]
+initial_value_label = "Filled"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Shade"
+value_labels = ["Flat", "Tube"]
+initial_value_label = "Flat"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Tone"
+value_labels = ["Flat", "Follow"]
+initial_value_label = "Flat"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Weight"
+value_labels = ["Even", "By Tone"]
+initial_value_label = "Even"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how much the colour may change before a stroke ends: every step a bead at 0, whole-width bars at 100 %
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Run"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 230
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Beads"
+linear_potentiometer_12 = 0
+rotary_potentiometer_1 = 120
+
+[[preset]]
+name = "Bars"
+linear_potentiometer_12 = 1023
+rotary_potentiometer_4 = 300
+
+[[preset]]
+name = "Fat Pills"
+rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 600
+linear_potentiometer_12 = 300
+toggle_switch_8 = 1
+
+[[preset]]
+name = "Wire"
+rotary_potentiometer_5 = 448
+toggle_switch_7 = 1
+linear_potentiometer_12 = 330
+
+[[preset]]
+name = "Ink Lines"
+rotary_potentiometer_5 = 576
+rotary_potentiometer_1 = 0
+toggle_switch_10 = 1
+linear_potentiometer_12 = 280
+
+[[preset]]
+name = "Neon Tubes"
+rotary_potentiometer_5 = 1000
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+rotary_potentiometer_4 = 420
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
+# chosen for the HD HDMI encoder HSYNC timing (seed 1 read -0.79 ns, seed 2 +0.48).
+seed = 2
