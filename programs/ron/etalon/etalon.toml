@@ -1,0 +1,171 @@
+# Etalon - concept round 15, 2026-12-18 (v0.1.0).  The picture is a sheet of glass of uneven thickness and the
+# screen is the light trapped inside it: one stored line of light (strength and phase per pixel) takes one more
+# trip through the glass every scan line, turned by the picture's brightness, spread a little sideways and topped
+# up by a lamp, so it builds where the trips stay in step and beats into fringes elsewhere.  See etalon.vhd.
+
+[program]
+processing_delay_clks = 84
+program_id = "com.czartroniks.etalon"
+program_name = "Etalon"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Op-Art", "Material", "Color"]
+program_type = "processing"
+description = "Light trapped in glass as thick as the picture is bright. Fringes ring every shape."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# the brightness whose light stays in step: that tone glows solid, the fringes pack away from it
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Tune"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how long light stays in the glass: a soft two-tone picture .. thin bright fringes on black (20 steps)
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Finesse"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 794
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how far the light walks sideways on every line: none, then four widths
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Spread"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the lamp's phase turns by itself: the colours cycle; still at zero
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Drift"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the lamp's phase: every colour moves round the wheel together
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Hue"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 360
+suffix_label = ""
+
+# camera strength: scales how much the picture thickens the glass
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Colour"
+value_labels = ["Colour", "White"]
+initial_value_label = "Colour"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Lamp"
+value_labels = ["Even", "Slits"]
+initial_value_label = "Even"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Glass"
+value_labels = ["Bright", "Dark"]
+initial_value_label = "Bright"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Sweep"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the glass's thickness: broad washes of colour .. fine fringes packed against every edge
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Thickness"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Soap Film"
+linear_potentiometer_12 = 110
+rotary_potentiometer_2 = 560
+
+[[preset]]
+name = "Two Tone"
+rotary_potentiometer_2 = 0
+linear_potentiometer_12 = 420
+
+[[preset]]
+name = "Contour Lines"
+rotary_potentiometer_2 = 1023
+linear_potentiometer_12 = 760
+
+[[preset]]
+name = "White Light"
+toggle_switch_7 = 1
+linear_potentiometer_12 = 620
+
+[[preset]]
+name = "Slit Lamp"
+toggle_switch_8 = 1
+rotary_potentiometer_2 = 940
+rotary_potentiometer_3 = 1023
+
+[[preset]]
+name = "Shadow Glass"
+toggle_switch_9 = 1
+rotary_potentiometer_1 = 300
+
+[[preset]]
+name = "Tide"
+toggle_switch_10 = 1
+rotary_potentiometer_4 = 180
