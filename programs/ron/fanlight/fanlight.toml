@@ -1,0 +1,175 @@
+# Fanlight - concept round 15, 2026-12-18 (v0.1.0).  The picture is the lamp: wherever its brightness changes from
+# the line above (or wherever it is bright), light is put into one stored line of light (strength and phase per
+# pixel), its phase taken from the picture's own colour; every scan line that light spreads sideways as a wave,
+# fades a little and is drawn, so each edge hangs a fan of fringes below itself.  See fanlight.vhd.
+
+[program]
+processing_delay_clks = 52
+program_id = "com.czartroniks.fanlight"
+program_name = "Fanlight"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Edges", "Op-Art", "Color"]
+program_type = "processing"
+description = "Every edge in the picture is a lamp. Its light hangs below it as a fan of fringes."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how weak an edge still gives light: only the hardest edges .. everything, noise included
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Feed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 639
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how far the light walks sideways on every line: none (straight curtains), then four widths
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Spread"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 716
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strong light turns its own phase and pulls itself into threads; off at zero
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Threads"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the colours cycle down the trails, and the bands walk down the screen; still at zero
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Spin"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# every colour moves round the wheel together
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Hue"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 360
+suffix_label = ""
+
+# camera strength: how much light an edge gives
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Lamp"
+value_labels = ["Edges", "Bright"]
+initial_value_label = "Edges"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Colour"
+value_labels = ["Picture", "One"]
+initial_value_label = "Picture"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Fall"
+value_labels = ["Straight", "Slanted"]
+initial_value_label = "Straight"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Look"
+value_labels = ["Glow", "Ink"]
+initial_value_label = "Glow"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how long the light lasts: dies within a few lines .. never fades
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Reach"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 688
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Embers"
+linear_potentiometer_12 = 400
+rotary_potentiometer_1 = 760
+
+[[preset]]
+name = "Rainbow"
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+rotary_potentiometer_4 = 520
+
+[[preset]]
+name = "Threads"
+rotary_potentiometer_3 = 448
+rotary_potentiometer_2 = 500
+linear_potentiometer_12 = 590
+
+[[preset]]
+name = "Rain"
+toggle_switch_9 = 1
+rotary_potentiometer_2 = 300
+linear_potentiometer_12 = 820
+
+[[preset]]
+name = "Curtains"
+rotary_potentiometer_2 = 0
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Ink Wash"
+toggle_switch_10 = 1
+rotary_potentiometer_2 = 1023
+linear_potentiometer_12 = 760
+
+[[preset]]
+name = "Floodlight"
+linear_potentiometer_12 = 1023
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_1 = 800
