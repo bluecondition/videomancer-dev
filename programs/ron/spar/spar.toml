@@ -1,0 +1,168 @@
+# Spar - concept round 15, 2026-12-17 (v0.1.0).  Quartz's rule with the colour carried: everything bright grows a
+# crystal down the screen, cut from the colour of the place it grew from, over the live camera picture.  One stored
+# line of heights and colours.  See spar.vhd.
+
+[program]
+processing_delay_clks = 28
+program_id = "com.czartroniks.spar"
+program_name = "Spar"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material", "Camera"]
+program_type = "processing"
+description = "Everything bright grows a crystal down the screen, cut from the colour of its own tip, over the live picture."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how fast a crystal's sides fall away: wide pyramids .. needles
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Slope"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 452
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the lamp: lit from one side .. lit from the other
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Light"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how bright a thing must be before it grows a crystal
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Floor"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 154
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how much of its tip's colour a crystal keeps: Quartz's gold and blue faces .. the full picture colour
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Tint"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the lamp swings from side to side by itself; still at 0, about once a second at the top
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Sweep"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength: how tall the picture's crystals grow
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Tips"
+value_labels = ["Picture", "Flat"]
+initial_value_label = "Picture"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Shape"
+value_labels = ["Cone", "Extrude"]
+initial_value_label = "Cone"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Colour"
+value_labels = ["True", "Opposite"]
+initial_value_label = "True"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Seeds"
+value_labels = ["Bright", "Dark"]
+initial_value_label = "Bright"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far a crystal runs down the screen: short bevels .. to the bottom and beyond
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Length"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 515
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Chips"
+linear_potentiometer_12 = 350
+
+[[preset]]
+name = "Long Spar"
+linear_potentiometer_12 = 680
+rotary_potentiometer_1 = 300
+
+[[preset]]
+name = "Needles"
+rotary_potentiometer_1 = 720
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Opposite"
+toggle_switch_9 = 1
+linear_potentiometer_12 = 600
+
+[[preset]]
+name = "Gold Leaf"
+rotary_potentiometer_4 = 0
+rotary_potentiometer_2 = 512
+
+[[preset]]
+name = "Shadow Side"
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Cut Paper"
+toggle_switch_7 = 1
+rotary_potentiometer_3 = 330
+toggle_switch_8 = 1
