@@ -1,0 +1,173 @@
+# Chevron - concept round 15, 2026-12-17 (v0.1.0).  One stored line of cells that can fire, every scan line its
+# next instant: a cell's clock runs at the picture's brightness, a firing spreads to both neighbours one pixel a
+# line, and the brightest place in each neighbourhood leads a stack of nested chevrons.  See chevron.vhd.
+
+[program]
+processing_delay_clks = 32
+program_id = "com.czartroniks.chevron"
+program_name = "Chevron"
+program_version = "1.0.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Op-Art", "Material"]
+program_type = "processing"
+description = "A line of cells that fire at the picture's brightness. Each firing spreads as a chevron down the screen."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how long a cell rests after firing, the least spacing: 2 .. 40 lines; at the top the stacks lock into level blinds
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Rest"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 112
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# clock rate added everywhere, picture or not: dark places fire too
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Floor"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 248
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how much the picture's own brightness dims the pleats
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Shade"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 716
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the stacks slide down the screen; still at zero
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 gold / blue, 2 white, 3 rose / teal, 4 amber / violet, 5 lime / magenta, 6 ice, 7 fire, 8 phosphor
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+# camera strength: at 0 the picture is one grey and the chevrons are level pleats
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Look"
+value_labels = ["Pleats", "Lines"]
+initial_value_label = "Pleats"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Tone"
+value_labels = ["Shaded", "Two-tone"]
+initial_value_label = "Shaded"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Seeds"
+value_labels = ["Bright", "Dark"]
+initial_value_label = "Bright"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Spread"
+value_labels = ["Both", "One Way"]
+initial_value_label = "Both"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how fast the clocks run: broad chevrons .. fine stacks (three octaves)
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Rate"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 583
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Fine Stacks"
+linear_potentiometer_12 = 1023
+rotary_potentiometer_1 = 48
+
+[[preset]]
+name = "Broad"
+linear_potentiometer_12 = 150
+rotary_potentiometer_2 = 120
+
+[[preset]]
+name = "Blinds"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_5 = 448
+rotary_potentiometer_4 = 300
+
+[[preset]]
+name = "Ridge Plot"
+toggle_switch_7 = 1
+rotary_potentiometer_5 = 192
+rotary_potentiometer_3 = 300
+linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Op Art"
+toggle_switch_8 = 1
+rotary_potentiometer_5 = 192
+rotary_potentiometer_3 = 0
+
+[[preset]]
+name = "Negative"
+toggle_switch_9 = 1
+rotary_potentiometer_5 = 320
+
+[[preset]]
+name = "Slash"
+toggle_switch_10 = 1
+rotary_potentiometer_5 = 832
+rotary_potentiometer_4 = 420
