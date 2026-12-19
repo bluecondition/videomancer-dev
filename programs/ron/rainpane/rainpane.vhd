@@ -23,7 +23,12 @@
 --            hash, centre, and from a ROM the drop's half width on this line.
 --            Per size it leaves two edges; a pixel is in the drop between
 --            them. The biggest size wins
---   lens     the winner's offset from its centre x a per-field table (lens
+--   surge    (v0.3.0, S9) each drop's centre moves 0 .. 63 of 512 down its
+--            cell on a cycle clocked by its column's slide (once or twice a
+--            cell; phase from row and column): slower than its column, then
+--            a quick catch-up (0.25 .. 2.9 x); half the drops stretch up to
+--            1.3 x taller while they catch up (offsets inside 2d halved)
+--   lens    the winner's offset from its centre x a per-field table (lens
 --            strength, radius, 0.62 .. 1 by squared distance), turned round,
 --            is where the stored copy is read (half a cell of scatter per
 --            pixel). Squared distance and the vertical offset pick the
@@ -47,7 +52,7 @@
 --   registers_in(5)    K6 Camera  camera strength
 --   registers_in(6)(0) S7  Drops  Upside down / Upright
 --   registers_in(6)(1) S8  Fall   Straight / Slanted
---   registers_in(6)(2) S9  Shape  Round / Hanging
+--   registers_in(6)(2) S9  Flow   Steady / Surging (surge and stretch)
 --   registers_in(6)(3) S10 Focus  Soft / Sharp (the scene behind the glass)
 --   registers_in(6)(4) S11 Source Video / Osc
 --   registers_in(7)    P12 Rain   a few big drops .. a crowded pane
@@ -352,9 +357,16 @@ architecture rainpane of program_top is
         x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF");
     type t_ct is array (0 to 31) of natural range 0 to 511;
     constant C_CXT : t_ct := (80, 124, 168, 212, 256, 300, 344, 388, 104, 142, 180, 218, 256, 294, 332, 370, 128, 160, 192, 224, 256, 288, 320, 352, 160, 184, 208, 232, 256, 280, 304, 328);
-    constant C_CYT : t_ct := (80, 119, 158, 197, 236, 275, 314, 353, 104, 135, 166, 197, 228, 259, 290, 321, 128, 152, 176, 200, 224, 248, 272, 296, 160, 174, 188, 202, 216, 230, 244, 258);
+    constant C_CYT : t_ct := (80, 119, 158, 197, 236, 275, 314, 353, 104, 135, 166, 197, 228, 259, 290, 321, 136, 160, 184, 208, 232, 256, 280, 304, 176, 189, 202, 215, 228, 241, 254, 267);
     type t_n4 is array (0 to 3) of natural range 0 to 255;
     constant C_R0  : t_n4 := (80, 104, 128, 160);
+    -- the surge: by row & 15 and by column & 15, a phase offset (low 4 bits, added), "twice as often"
+    -- (bit 4, xor) and "this drop stretches" (bit 5, xor);  C_SQS: 31.5 (q / 47)^2, rounded (q = 0 .. 47 used)
+    type t_n16 is array (0 to 15) of natural range 0 to 63;
+    constant C_SP  : t_n16 := (51, 30, 18, 39, 31, 38, 44, 9, 53, 26, 13, 1, 59, 8, 52, 32);
+    constant C_SG  : t_n16 := (46, 23, 50, 40, 5, 45, 6, 59, 16, 12, 52, 58, 17, 41, 15, 19);
+    type t_n64 is array (0 to 63) of natural range 0 to 63;
+    constant C_SQS : t_n64 := (0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9, 10, 10, 11, 12, 13, 14, 15, 16, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     constant C_SPX : t_n4 := (32, 42, 51, 64);
     constant C_SPY : t_n4 := (35, 46, 56, 70);
     constant C_SPC : t_n4 := (7, 9, 11, 14);
@@ -489,17 +501,25 @@ architecture rainpane of program_top is
     signal e1_hs  : unsigned(1 downto 0) := (others => '0');
     signal e2_o1, e2_o2 : unsigned(17 downto 0) := (others => '0');
     signal e3_off : unsigned(12 downto 0) := (others => '0');
-    signal e4_fy, e5_fy, e6_fy, e7_fy : unsigned(8 downto 0) := (others => '0');
+    signal e4_fy, e5_fy, e6_fy : unsigned(8 downto 0) := (others => '0');
+    signal e4_sf, e5_sfl : unsigned(8 downto 0) := (others => '0');
+    signal e5_q   : unsigned(3 downto 0) := (others => '0');
+    signal e6_q6  : unsigned(5 downto 0) := (others => '0');
+    signal e6_sel, e5_st, e6_stf : std_logic := '0';
+    signal e7_rs  : unsigned(5 downto 0) := (others => '0');
+    signal e8_d, e9_d : unsigned(5 downto 0) := (others => '0');
+    signal e9_m9, e10_mp : unsigned(8 downto 0) := (others => '0');
+    signal e7_fys : signed(9 downto 0) := (others => '0');
     signal e5_h, e6_h : unsigned(15 downto 0) := (others => '0');
-    signal e5_g, e6_g, e7_g, e8_g, e9_g, e10_g, e11_g : unsigned(1 downto 0) := (others => '0');
-    signal e7_on, e8_on, e9_onok, e10_onok, e9_neg, e10_selh, e10_hok, e11_c : std_logic := '0';
-    signal e7_k, e8_k, e9_k, e10_k, e11_k : unsigned(1 downto 0) := (others => '0');
+    signal e5_g, e6_g, e7_g, e8_g, e9_g, e10_g, e11_g, e12_g : unsigned(1 downto 0) := (others => '0');
+    signal e7_on, e8_on, e9_onok, e10_onok, e11_onok, e9_neg, e10_neg, e12_c : std_logic := '0';
+    signal e7_k, e8_k, e9_k, e10_k, e11_k, e12_k : unsigned(1 downto 0) := (others => '0');
     signal e7_hx, e7_hy : unsigned(2 downto 0) := (others => '0');
     signal e8_ey  : signed(9 downto 0) := (others => '0');
     signal e8_cx  : unsigned(8 downto 0) := (others => '0');
-    signal e9_may, e10_hh, e11_hw : unsigned(7 downto 0) := (others => '0');
-    signal e9_cxs, e10_cxs, e11_cxs : signed(9 downto 0) := (others => '0');
-    signal e9_ey, e10_ey, e11_ey : signed(8 downto 0) := (others => '0');
+    signal e12_hw : unsigned(7 downto 0) := (others => '0');
+    signal e9_cxs, e10_cxs, e11_cxs, e12_cxs : signed(9 downto 0) := (others => '0');
+    signal e11_ey, e12_ey : signed(8 downto 0) := (others => '0');
 
     type t_u2a  is array (0 to 3) of unsigned(1 downto 0);
     type t_s10a is array (0 to 3) of signed(9 downto 0);
@@ -850,7 +870,7 @@ begin
             v_a10  := q_q5 & unsigned(q_dq);
             s_litq <= C_LIT(to_integer(v_a10));
             s_litr <= unsigned(s_litq(5 downto 0));
-            v_a10  := e9_k & e9_may;
+            v_a10  := e10_k & e10_mp(7 downto 0);
             s_hwq  <= C_HW(to_integer(v_a10));
             v_a9   := y_k & y_mx(7 downto 1);
             s_qxq  <= C_QQA(to_integer(v_a9));
@@ -1201,8 +1221,14 @@ begin
         variable v_e10 : signed(9 downto 0);
         variable v_m10 : unsigned(9 downto 0);
         variable v_sl  : signed(9 downto 0);
-        variable v_hh  : signed(8 downto 0);
+        variable v_d   : unsigned(5 downto 0);
+        variable v_mp  : unsigned(8 downto 0);
         variable v_n   : natural range 0 to 3;
+        variable v_p, v_g5 : unsigned(5 downto 0);
+        variable v_psi : unsigned(8 downto 0);
+        variable v_x6  : unsigned(5 downto 0);
+        variable v_y   : unsigned(7 downto 0);
+        variable v_r   : unsigned(5 downto 0);
     begin
         if rising_edge(clk) then
             -- 1: this size's cell column, and the column's speed step
@@ -1243,6 +1269,57 @@ begin
                 when others => e4_gy <= v_yy(12 downto 6);         e4_fy <= v_yy(5 downto 0) & "000";
             end case;
             e4_gx <= e3_gx;
+            -- the surge's clock: how far the column has slid within a cell of this size (512 = a cell)
+            case to_integer(v_l) is
+                when 0      => e4_sf <= e3_off(8 downto 0);
+                when 1      => e4_sf <= e3_off(7 downto 0) & '0';
+                when 2      => e4_sf <= e3_off(6 downto 0) & "00";
+                when others => e4_sf <= e3_off(5 downto 0) & "000";
+            end case;
+
+            -- 5 .. 7, beside the hash: the surge.  Phase = the slide (or twice it) + 32 x an offset from the row and
+            -- the column; then the centre's move down the cell, 0 .. 63, and the place down the cell less it
+            v_p  := to_unsigned(C_SP(to_integer(e4_gy(3 downto 0))), 6);
+            v_g5 := to_unsigned(C_SG(to_integer(e4_gx(3 downto 0))), 6);
+            e5_st <= v_p(5) xor v_g5(5);
+            if (v_p(4) xor v_g5(4)) = '1' then
+                e5_sfl <= e4_sf(7 downto 0) & '0';
+            else
+                e5_sfl <= e4_sf;
+            end if;
+            e5_q <= v_p(3 downto 0) + v_g5(3 downto 0);
+            -- 6: the phase; slow pieces 0 .. 383 (y = the distance from the nearer end, 0 .. 191), fast pieces
+            -- 384 .. 511 (y = 3 x the distance, 0 .. 189); minus pieces (63 less the square, so its bits flipped):
+            -- 0 .. 191, 448 .. 511
+            v_psi := e5_sfl + (e5_q & "00000");
+            if v_psi(8 downto 7) = "11" then
+                if v_psi(6) = '1' then v_x6 := not v_psi(5 downto 0); else v_x6 := v_psi(5 downto 0); end if;
+                v_y := resize(v_x6, 8) + shift_left(resize(v_x6, 8), 1);
+            elsif v_psi(8) = '0' and v_psi(7 downto 6) /= "11" then
+                v_y := v_psi(7 downto 0);
+            else
+                v_y := (not v_psi(8)) & (not v_psi(6 downto 0));
+            end if;
+            -- (Flow = Steady: no move, no stretch)
+            e6_q6 <= v_y(7 downto 2);
+            e6_sel <= '0';
+            if (v_psi(8) = '0' and v_psi(7 downto 6) /= "11") or v_psi(8 downto 6) = "111" then
+                e6_sel <= '1';
+            end if;
+            e6_stf <= e5_st and v_psi(8) and v_psi(7);
+            if s_sw(2) = '0' then
+                e6_q6  <= (others => '0');
+                e6_sel <= '0';
+                e6_stf <= '0';
+            end if;
+            -- 7: the place down the cell less the move; the stretch's bump (the square, in the fast pieces of a
+            -- stretching drop)
+            v_r := to_unsigned(C_SQS(to_integer(e6_q6)), 6);
+            if e6_stf = '1' then e7_rs <= v_r; else e7_rs <= (others => '0'); end if;
+            if e6_sel = '1' then
+                v_r := not v_r;
+            end if;
+            e7_fys <= signed('0' & e6_fy) - signed(resize(v_r, 10));
 
             -- 5 .. 7: the cell's hash (three adds), then: a drop or none, radius index, centre
             v_t := e4_gx & e4_gy & s_ph4;
@@ -1265,67 +1342,80 @@ begin
             e7_k  <= v_h(7 downto 6);
             e7_hx <= v_h(5 downto 3);
             e7_hy <= v_h(2 downto 0);
-            e7_fy <= e6_fy;
             e7_g  <= e6_g;
 
-            -- 8: the offset down from the drop's centre
+            -- 8: the offset down from the drop's centre; how much taller a stretching drop is: r x (3 + k) / 4
             v_ci  := e7_k & e7_hy;
             v_cy  := to_unsigned(C_CYT(to_integer(v_ci)), 10);
-            e8_ey <= signed('0' & e7_fy) - signed(v_cy);
+            e8_ey <= e7_fys - signed(v_cy);
             v_ci  := e7_k & e7_hx;
             e8_cx <= to_unsigned(C_CXT(to_integer(v_ci)), 9);
             e8_k  <= e7_k;
             e8_on <= e7_on;
             e8_g  <= e7_g;
+            case to_integer(e7_k) is
+                when 0      => e8_d <= e7_rs - shift_right(e7_rs, 2);
+                when 1      => e8_d <= e7_rs;
+                when 2      => e8_d <= e7_rs + shift_right(e7_rs, 2);
+                when others => e8_d <= e7_rs + shift_right(e7_rs, 1);
+            end case;
 
             -- 9: its size; the centre across (moved by a quarter of the offset down when the fall is slanted)
             v_e10 := abs(e8_ey);
             v_m10 := unsigned(v_e10);
-            e9_may <= v_m10(7 downto 0);
-            if v_m10(9 downto 8) = "00" then e9_onok <= e8_on; else e9_onok <= '0'; end if;
+            e9_m9 <= v_m10(8 downto 0);
+            if v_m10(9) = '0' then e9_onok <= e8_on; else e9_onok <= '0'; end if;
             e9_neg <= e8_ey(9);
             v_sl := (others => '0');
             if s_sw(1) = '1' then
                 v_sl := resize(e8_ey(9 downto 2), 10);
             end if;
             e9_cxs <= signed('0' & e8_cx) + v_sl;
-            e9_ey  <= e8_ey(8 downto 0);
+            e9_d   <= e8_d;
             e9_k   <= e8_k;
             e9_g   <= e8_g;
 
-            -- 10: (the half width leaves its ROM) the hanging shape's upper half: radius - |offset| - 1
-            v_hh := to_signed(C_R0(to_integer(e9_k)) - 1, 9) - signed('0' & e9_may);
-            e10_hh   <= unsigned(v_hh(7 downto 0));
-            e10_hok  <= not v_hh(8);
-            e10_selh <= s_sw(2) and e9_neg;
+            -- 10: the stretch: an offset inside 2d is halved, one beyond it less d
+            if e9_m9 < shift_left(resize(e9_d, 9), 1) then
+                v_mp := shift_right(e9_m9, 1);
+            else
+                v_mp := e9_m9 - resize(e9_d, 9);
+            end if;
+            e10_mp   <= v_mp;
+            e10_onok <= e9_onok and not v_mp(8);
+            e10_neg  <= e9_neg;
             e10_cxs  <= e9_cxs;
-            e10_ey   <= e9_ey;
             e10_k    <= e9_k;
-            e10_onok <= e9_onok;
             e10_g    <= e9_g;
 
-            -- 11: the half width, and whether this line crosses the drop at all
-            if e10_selh = '1' then
-                e11_hw <= e10_hh;
-                e11_c  <= e10_onok and e10_hok;
+            -- 11: (the half width leaves its ROM) the signed offset down, as the stretch leaves it
+            if e10_neg = '1' then
+                e11_ey <= -signed(e10_mp);
             else
-                e11_hw <= unsigned(s_hwq);
-                e11_c  <= e10_onok and not (s_hwq(7) and s_hwq(6));
+                e11_ey <= signed(e10_mp);
             end if;
-            e11_cxs <= e10_cxs;
-            e11_ey  <= e10_ey;
-            e11_k   <= e10_k;
-            e11_g   <= e10_g;
+            e11_onok <= e10_onok;
+            e11_cxs  <= e10_cxs;
+            e11_k    <= e10_k;
+            e11_g    <= e10_g;
 
-            -- 12: left for its size
-            v_l := s_ph4 + 1;
+            -- 12: the half width, and whether this line crosses the drop at all
+            e12_hw  <= unsigned(s_hwq);
+            e12_c   <= e11_onok and not (s_hwq(7) and s_hwq(6));
+            e12_cxs <= e11_cxs;
+            e12_ey  <= e11_ey;
+            e12_k   <= e11_k;
+            e12_g   <= e11_g;
+
+            -- 13: left for its size
+            v_l := s_ph4;
             v_n := to_integer(v_l);
-            nx_c(v_n)  <= e11_c;
-            nx_g(v_n)  <= e11_g;
-            nx_xl(v_n) <= e11_cxs - signed(resize(e11_hw, 10));
-            nx_xr(v_n) <= e11_cxs + signed(resize(e11_hw, 10));
-            nx_k(v_n)  <= e11_k;
-            nx_ey(v_n) <= e11_ey;
+            nx_c(v_n)  <= e12_c;
+            nx_g(v_n)  <= e12_g;
+            nx_xl(v_n) <= e12_cxs - signed(resize(e12_hw, 10));
+            nx_xr(v_n) <= e12_cxs + signed(resize(e12_hw, 10));
+            nx_k(v_n)  <= e12_k;
+            nx_ey(v_n) <= e12_ey;
         end if;
     end process;
 

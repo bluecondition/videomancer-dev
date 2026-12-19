@@ -1,13 +1,14 @@
 # Rainpane - concept round 17, 2026-12-18 (v0.2.0, 2026-12-19: Focus switch; v0.2.1: build seed for HD HDMI
-# colour).  Rain on a window: the scene behind the glass is out of focus, and every drop is a small lens that
-# holds the whole scene upside down.
-# Four sizes of drop slide down the pane, each column at its own speed.  See rainpane.vhd.
+# colour; v0.3.0: each drop surges).  Rain on a window: the scene behind the glass is out of focus, and every drop
+# is a small lens that holds the whole scene upside down.
+# Four sizes of drop slide down the pane, each column at its own speed, and every drop slows and surges on its
+# own cycle as it goes.  See rainpane.vhd.
 
 [program]
 processing_delay_clks = 44
 program_id = "com.czartroniks.rainpane"
 program_name = "Rainpane"
-program_version = "0.2.1"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -101,11 +102,13 @@ name_label = "Fall"
 value_labels = ["Straight", "Slanted"]
 initial_value_label = "Straight"
 
+# each drop slows and surges on its own cycle, and half of them stretch taller while they surge (Surging), or every
+# drop keeps its column's steady pace and stays round (Steady)
 [[parameter]]
 parameter_id = "toggle_switch_9"
-name_label = "Shape"
-value_labels = ["Round", "Hanging"]
-initial_value_label = "Round"
+name_label = "Flow"
+value_labels = ["Steady", "Surging"]
+initial_value_label = "Surging"
 
 # the scene behind the glass: out of focus, or the camera itself (Mist then frosts the glass over it)
 [[parameter]]
@@ -174,14 +177,15 @@ toggle_switch_8 = 1
 rotary_potentiometer_2 = 300
 
 [[preset]]
-name = "Hanging"
-toggle_switch_9 = 1
-rotary_potentiometer_2 = 0
-linear_potentiometer_12 = 760
+name = "Running"
+rotary_potentiometer_1 = 820
+rotary_potentiometer_2 = 560
+linear_potentiometer_12 = 700
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs). On seed 1 v0.2.0's HD HDMI input
-# capture swapped U/V (a steady green tint over the whole picture on hardware, 2026-12-19); seed 104's capture
-# windows are the closest to v0.1.0's and all 8 configs meet timing on it. See CLAUDE.md, "Camera colour can flip
-# with placement".
-seed = 104
+# capture swapped U/V (a steady green tint over the whole picture on hardware, 2026-12-19). The seed has to be
+# found again for every netlist: v0.3.0 on v0.2.1's seed 104 had the wrong capture and missed HD Dual timing.
+# Seed 53 is one of two in 60 whose HD HDMI capture gives v0.1.0's outcome for every consistent decoder delay,
+# and all 8 configs meet timing on it. See CLAUDE.md, "Camera colour can flip with placement".
+seed = 53

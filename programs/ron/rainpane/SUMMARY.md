@@ -1,12 +1,20 @@
 RAINPANE (programs/ron root)
-v0.2.1 (2026-12-19): v0.2.0 built on [firmware] seed 104 for HD HDMI colour; RTL unchanged. v0.2.0 2026-12-19,
-v0.1.0 built 2026-12-18. Concept round 17 ("another 5 concepts ... different paths"),
+v0.3.0 (2026-12-19): every drop surges, half of them stretch while they do; S9 Flow (Steady / Surging) replaces
+Shape (the Hanging teardrop is gone); [firmware] seed 53. v0.2.1 2026-12-19 (seed 104 for HD HDMI colour), v0.2.0
+2026-12-19, v0.1.0 built 2026-12-18. Concept round 17 ("another 5 concepts ... different paths"),
 approved by Ron on the page 2026-12-18 ("build what's approved for 17": rainpane + sandfall).
 Concept page: https://claude.ai/artifact/QrxApL2TxaUYPH5Ld5nHGw
 v0.2.0 built 2026-12-19: S10 Focus (Soft / Sharp). Ron, 2026-12-19: "does the picture in the background have
 to be blurred?  Can we put that on a switch?" Soft is v0.1.0's picture, unchanged (sim against the model, 0).
 v0.2.1 2026-12-19: v0.2.0 on hardware showed a steady green tint over the whole picture (HD HDMI, every mode,
 Soft and Sharp). Cause: input-capture placement, not the RTL. Fix: a build seed (below).
+v0.3.0 2026-12-19. Ron: "Is there any capacity within Rainpane to have individual falling speeds for each drop -
+like the way a natural raindrop falls down a screen ... sometimes speeding up a little, then it will slow down
+until it builds motion and speeds up again, and repeats as it goes down", then (yes to the surge) "if we have to
+cut something we can discuss what to cut", then mid-build: "one of the things we should cut is the triangular
+teardrop shape ... it just looks unnatural. if anything instead of a perfectly round raindrop some of them should
+be stretched vertically a bit and go back and forth between stretched and round, similar to how the per-drop
+surge works".
 
 What it does
   Rain on a window. The camera scene is behind the glass, out of focus. Drops of four sizes sit on the pane and
@@ -15,6 +23,9 @@ What it does
   soft, behind the glass, and again, tiny and inverted, in every drop. Lens turns each drop from "the whole
   scene" into a magnifier of what is behind it. No frame memory of the picture at full size: the drops look into
   a stored copy of 80 x 45 cells.
+  Each drop also keeps its own pace (v0.3.0): it falls a little behind its column for most of a cycle, then
+  catches up in a quick run, over and over; half the drops stretch up to 1.3 x taller during the run and are
+  round again while they gather.
   Focus = Sharp puts the camera itself, at full resolution, behind the drops. Mist then frosts the glass: a
   fine speckle of the soft milky scene over the sharp one, more of it as Mist goes up, all of it at 100 %.
 
@@ -33,14 +44,16 @@ Controls
               soft, so one grey, as in Soft).
   S7 Drops    Upside Down / Upright (what a drop holds is turned round, or not)
   S8 Fall     Straight / Slanted (the lattice leans a quarter: wind)
-  S9 Shape    Round / Hanging (round bottom, pointed top)
+  S9 Flow     Steady / Surging (default): Surging = each drop's own speed cycle and the stretch (v0.3.0);
+              Steady = every drop at its column's even pace, all round (v0.2.x's motion). v0.2.x's S9 Shape
+              (Round / Hanging teardrop) is gone (Ron: "it just looks unnatural")
   S10 Focus   Soft / Sharp: the scene behind the glass out of focus (default), or the camera itself. With
               Source = Osc the switch does nothing (the bands are smooth already).
   S11 Source  Video / Osc (two sets of slow diagonal bands)
   P12 Rain    how much rain: a few big drops (0 %) .. a crowded pane of all four sizes (100 %; headline, default
               59 %). The three smaller sizes come in at 8 %, 25 % and 41 %. Glides.
   Presets: Init, Drizzle, Downpour, Big Drops, Magnifier (Sharp, Mist 0 since v0.2.0), Fogged, Night Bus,
-  Hanging.
+  Running (v0.3.0, in place of Hanging: bigger drops, Run 55 %, Rain 68 %). All presets are Surging.
 
 Engine (one latency in every mode: processing_delay_clks 44, measured 44 / 44)
   "Stage n" = n clocks after the generated avid (parity-locked start, fixed-width end, the aurora / cubist
@@ -71,9 +84,25 @@ Engine (one latency in every mode: processing_delay_clks 44, measured 44 / 44)
     5-7   a 16-bit hash of (column, row, size), three adds: a drop or none (against Rain's threshold for this
           size), one of four radii (80 / 104 / 128 / 160 units of a 512 cell), centre across and down (8 x 8)
     8-9   the offset down from the centre; Slanted moves the centre by a quarter of it
-    10-11 the drop's half width on this line from a 1024 x 8 ROM (radius, |offset|); Hanging's upper half is
-          radius - |offset|
-    12    left for its size: a drop here or not, left edge, right edge, radius index, offset down
+    10    (v0.3.0) the stretch: an offset inside 2d is halved, one beyond it less d
+    11-12 the drop's half width on this line from a 1024 x 8 ROM (radius, |stretched offset|)
+    13    left for its size: a drop here or not, left edge, right edge, radius index, offset down
+  (v0.2.x: 12 stages, stage 10 made Hanging's upper half radius - |offset|.) The 13th stage costs nothing in
+  lead: the engine was 1 to 4 pixels ahead and is now 0 to 3, still never late (sims below, 0 differing).
+  The surge (v0.3.0), beside the hash in stages 4-7, so the centre's move is ready for stage 8:
+    4     the column's slide within a cell of this size, 9 bits (512 = a cell)
+    5     by row & 15 and column & 15, two 16-entry tables: a 4-bit phase offset (added), "twice as often"
+          (xor) and "this drop stretches" (xor); the slide, or twice it
+    6     phase = slide + 32 x offset (9 bits). Slow pieces 0 .. 383: y = distance from the nearer end
+          (0 .. 191); fast pieces 384 .. 511: y = 3 x distance (0 .. 189). Flow = Steady zeroes it all
+    7     r = 31.5 (y / 4 / 47)^2 from a 64-entry table (0 .. 32); the move is r, or 63 - r (r's bits flipped)
+          on the slow piece's first half and the fast piece's second; place down the cell less the move
+    8     a stretching drop in its fast pieces: d = r x (3 + k) / 4 (k = radius index: 1.3 x taller at r 32)
+  So a drop's speed against its column's is 0.62 .. 1.94 x (cycle once a cell) or 0.25 .. 2.9 x (twice a
+  cell): slower for three quarters of the cycle, a quick run for the last quarter. The cycle is clocked by the
+  slide, not time: Run 0 holds every drop still, and higher Run runs the cycle faster in step. The centre
+  table moved for room (k 2: 136 + 24 h, k 3: 176 + 13 h; k 0 and 1 as before), so a drop never leaves its
+  cell at any phase (gen.py checks every phase).
   Per size a second register set takes the engine's latest entry when the pixel at stage 16 is in that entry's
   cell (the engine is 1 to 4 pixels ahead). Stage 17: the pixel against the two edges. Stage 18: the biggest
   size with a drop here wins.
@@ -104,6 +133,25 @@ Engine (one latency in every mode: processing_delay_clks 44, measured 44 / 44)
   rainpane.vhd.in and the model's tables by gen.py (edit the .in file).
 
 Build (stock LZX flow, router1)
+  v0.3.0: [firmware] seed = 53, all 8 configs on it, no fallback. out/rev_b/ron/rainpane.vmprog, 631,189 bytes.
+    HD Analog      79.19 MHz   7,332 LC   28 EBR
+    HD HDMI        78.19 MHz   7,370 LC   28 EBR
+    HD Dual        78.85 MHz   7,516 LC   29 EBR
+    HD Standalone  82.80 MHz   7,249 LC   27 EBR
+    SD Analog      84.58 MHz   7,499 LC   29 EBR
+    SD HDMI        81.69 MHz   7,406 LC   31 EBR
+    SD Dual        64.81 MHz   7,596 LC   32 EBR   (98.9 % of the logic, every block RAM; 27 MHz needed)
+    SD Standalone  71.21 MHz   7,407 LC   30 EBR
+  HD HDMI encoder pin skew at seed 53: HSYNC -0.10 ns, data -2.05 .. -1.11.
+  Cost of v0.3.0 over v0.2.1, HD Analog packed: surge alone +135 LC (7,313); the stretch with the Hanging logic
+  taken out +19 more (7,332). Block RAM unchanged. The surge's squares table costs 28 LUT with its unused
+  entries at 0 (43 LUT with them filled by the formula).
+  Seed: v0.3.0 on v0.2.1's seed 104 put the ADV7611 clock at 3.88 ns (the green-tint side, 20 % against the
+  good / bad pair) and missed HD Dual (73.57 MHz). Of seeds 1-60 on HD HDMI (tools/rx_capture_route.sh, scored
+  against v0.1.0 seed 1 good / v0.2.0 seed 1 bad), two give the good outcome for every consistent decoder
+  delay: 53 (clock 1.62 ns as v0.1.0, DE at s_phase -2.75, DE at s_avid_d1 +0.25, HSYNC -0.38, chroma
+  -0.12 .. +0.57) and 44 (clock 3.69). Seed 53 meets timing on all 8 (seedhunt), 44 stalls HD Standalone. The
+  capture table re-routed from the committed file is byte-identical to the scanned one.
   v0.2.1: [firmware] seed = 104, all 8 configs on it, no fallback (65-81 s each). out/rev_b/ron/rainpane.vmprog,
   618,617 bytes. Same netlist as v0.2.0 (LC and EBR identical); only the placement moved.
     HD Analog      82.07 MHz   7,178 LC   28 EBR
@@ -191,15 +239,24 @@ Sims (GHDL, full raster, against the whole-number model, Y / U / V)
     1080p29.97  1920 x 1080   Sharp, other controls at defaults                                        0
     480p        720 x 480     Osc: Sharp against Soft, sim against sim                                 0
   Right in the first sim again. Latency measured 44 / 44.
+  v0.3.0 (runsims3.sh), same method, 0 differing pixels in every one:
+    480p        720 x 480     Surging, Run 100, Rain 88 (the debug run's luma: d480)                  0
+    480p        720 x 480     Steady, Run 100                                                          0
+    NTSC 480i   720 x 480     two fields; Surging, Run 68, Size 98, Rain 100                           0
+    1080p29.97  1920 x 1080   Surging, Run 100, Slanted, Size 88                                       0
+  A first 480p Surging run differed inside every drop: it had compiled while an older sim of the same program
+  was being stopped. A debug copy writing each drop's offsets into U / V showed the engine's offsets equal to
+  the model's on every drop pixel, and its own luma matched the model exactly. Run sims of one program one at
+  a time to its build dirs, or with distinct tags only.
 
 Differences from the page
+  - v0.3.0: no Hanging (teardrop) shape any more; drops surge and stretch instead.
   - No soft shadow under the drops (it was about 440 LUT + 200 FF).
   - The copy in the drops is softer than the page's: it is sampled from the blurred column state, not gathered
     separately.
   - The scene behind the glass is a live blur (column means, then filters down and along), not the stored copy
     drawn smooth. It follows motion a little slowly down the screen (the pole per column) by design.
-  - Tint has eight steps. Size zooms the whole pane about the screen centre. "Hanging" is a round bottom and a
-    pointed top.
+  - Tint has eight steps. Size zooms the whole pane about the screen centre.
   - At the very left edge a cut-off cell 1 to 4 pixels wide draws no drop.
   - Focus = Sharp is not on the page (added 12-19).
 
@@ -214,6 +271,12 @@ SD and 720p
     resolution everywhere.
 
 For hardware
+  - v0.3.0: watch a drop for a few seconds at the default Run: it should lag behind its column, then run to
+    catch up; about half of the drops should stretch taller during the run and be round again after. Flow =
+    Steady gives v0.2.x's even motion for comparison. Run 0 freezes the drops in whatever phase they are in
+    (some stay stretched).
+  - v0.3.0 colours on HD HDMI: seed 53 was picked by the capture windows (the same method that picked v0.2.1's
+    seed 104). A green cast would mean the capture model missed, not the program.
   - Colours: the drops and the glass take the same path to the output, so a wrong hue would show in both.
   - A drop's picture is rewritten once a field, row by row, so a fast pan shows a drop holding the last
     field's scene for the rows below the scan line: one field of lag, as intended.
@@ -232,7 +295,9 @@ For hardware
 Files
   programs/ron/rainpane/rainpane.vhd, rainpane.toml, SUMMARY.md
   .rainpane_work/: model.py, rainpane.vhd.in, gen.py, cmp.py, look.py, sim.sh, synth.sh, runsims.sh,
-  runsims2.sh (the v0.2.0 set), hsweep.sh (HD HDMI routes at several seeds with the pin-skew reading),
+  runsims2.sh (the v0.2.0 set), runsims3.sh (the v0.3.0 set), surge/ (curve check design.py, debug compares),
+  cap4/ (the v0.3.0 seed scan: hd_hdmi_s1..60.cap, score.txt), model_v020.py / rainpane_v020.vhd.in (v0.2.x),
+  hsweep.sh (HD HDMI routes at several seeds with the pin-skew reading),
   cap/ (the input-capture study: per-seed tables v020_hd_hdmi_s1..145.cap/.sum, v010_*.cap, score_all.txt),
   rainpane_v0.1.0.vmprog, rainpane_v0.2.0.vmprog (seed 1, green), rainpane_v0.2.1_test_seed6_hdhdmi.vmprog
   (model_v1.py and rainpane_v1.vhd.in are the first design; model_v010.py and rainpane_v010.vhd.in are
