@@ -1,0 +1,173 @@
+# Binnacle - 2026-12-19 (v0.1.0).  Helm's sibling: the scope screens of imagined starships, radar
+# sweeps, ring gauges, dials, clock faces, pie charts and graph traces, smooth-edged, driven by the
+# camera; no text (Helm has the words and readouts). See binnacle.vhd.
+
+[program]
+processing_delay_clks = 40
+program_id = "com.czartroniks.binnacle"
+program_name = "Binnacle"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Computer", "Pattern"]
+program_type = "processing"
+description = "Starship scope screens: radar sweeps, ring gauges, dials, clocks, pies and graph traces; the camera drives blips and traces."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# 16 interface styles: frames, line or solid, round or square, which instruments, which scope faces and
+# rings, which colours
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Style"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 32
+display_min_value = 1
+display_max_value = 16
+
+# 64 layouts of each style
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Layout"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 8
+display_min_value = 1
+display_max_value = 64
+
+# few big panels and big instruments .. many small ones
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Density"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 600
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 = the style's own colours, then the other 15 palettes
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 32
+display_min_value = 1
+display_max_value = 16
+
+# animation speed of sweeps, traces, blinkers and value drift: 1/4 x .. 4 x (1 x at the middle)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Motion"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength on every value: at 100 % the radar blips, traces, meters and lights read the picture
+# at their own place on the screen; at 0 they run on their own
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# every scope's face swapped: radar sweeps and pie charts <-> clock hands and crosshairs
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Scopes"
+value_labels = ["Native", "Swapped"]
+initial_value_label = "Native"
+
+# solid scope faces and controls <-> line ones
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Fill"
+value_labels = ["Native", "Inverse"]
+initial_value_label = "Native"
+
+# every gauge's look swapped: the scopes' ring bands, traces (line <-> stepped bars, line over a fill <->
+# solid) and meters (bar <-> slider, LED segments <-> framed fill)
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Gauges"
+value_labels = ["Native", "Swapped"]
+initial_value_label = "Native"
+
+# a symmetric console: the left half's layout folded onto the right
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Mirror"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# every control value on the screen at once: down empties every meter and puts out every light, up fills
+# them; past 80 % the room goes to red alert
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Level"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Red Alert"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Tactical"
+rotary_potentiometer_1 = 96
+rotary_potentiometer_2 = 200
+
+[[preset]]
+name = "Sonar Room"
+rotary_potentiometer_1 = 800
+rotary_potentiometer_3 = 200
+
+[[preset]]
+name = "Symmetric"
+rotary_potentiometer_1 = 160
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Big Scopes"
+rotary_potentiometer_1 = 288
+rotary_potentiometer_3 = 100
+
+[[preset]]
+name = "Medical"
+rotary_potentiometer_1 = 736
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs). On seed 1 HD Dual missed timing
+# (73.43 MHz) and seed 2 HD HDMI (73.04); seed 3 meets timing on all 8 (HD 78.80 .. 80.08 MHz), HD HDMI
+# HSYNC -0.71 ns from the encoder clock.
+seed = 3
