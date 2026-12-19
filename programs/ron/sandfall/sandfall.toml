@@ -1,0 +1,170 @@
+# Sandfall - concept round 17, 2026-12-18 (v0.1.0).  Coloured sand pours down the screen and piles up on
+# everything bright in the picture; the picture is three flat tones of dark card under it.  See sandfall.vhd.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.sandfall"
+program_name = "Sandfall"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Material", "Arcade"]
+program_type = "processing"
+description = "Coloured sand pours down the screen and piles up on everything bright in the picture. Move, and it falls."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# the spout: a thin trickle .. a sheet a quarter of the screen wide
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Flow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 300
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# grains falling everywhere along the top: none .. one cell in four every field
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Drizzle"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 410
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how bright a thing must be to hold sand: at 0 nearly the whole picture does, at 100 % only its brightest twentieth
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Level"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 731
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how long resting sand lasts: about a second at 0, a minute near the top, for ever at the top
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Melt"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 sand, 2 snow at night, 3 desert, 4 neon on black, 5 mono, 6 ember, 7 moss, 8 orchid
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+# camera strength: at 100 % the Level share of the picture holds sand; lower, only what is further past the level
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Rests on"
+value_labels = ["Bright", "Dark"]
+initial_value_label = "Bright"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Grain"
+value_labels = ["Slides", "Sticks"]
+initial_value_label = "Slides"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Floor"
+value_labels = ["Open", "Closed"]
+initial_value_label = "Open"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# where along the top the spout pours
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Spout"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 338
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Snowfall"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 760
+rotary_potentiometer_5 = 200
+rotary_potentiometer_4 = 900
+
+[[preset]]
+name = "Hourglass"
+rotary_potentiometer_1 = 760
+rotary_potentiometer_2 = 0
+toggle_switch_9 = 1
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Dunes"
+rotary_potentiometer_2 = 600
+rotary_potentiometer_5 = 320
+toggle_switch_9 = 1
+
+[[preset]]
+name = "Neon Rain"
+rotary_potentiometer_1 = 520
+rotary_potentiometer_2 = 300
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 450
+
+[[preset]]
+name = "On Shadows"
+rotary_potentiometer_5 = 830
+toggle_switch_7 = 1
+
+[[preset]]
+name = "Sticky Ember"
+rotary_potentiometer_2 = 520
+rotary_potentiometer_5 = 700
+toggle_switch_8 = 1
+
+[[preset]]
+name = "Quick Melt"
+rotary_potentiometer_2 = 820
+rotary_potentiometer_4 = 420
+rotary_potentiometer_5 = 1000
