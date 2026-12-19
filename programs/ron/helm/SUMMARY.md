@@ -1,5 +1,51 @@
 HELM (programs/ron root)
 v0.1.0 built 2026-12-19. Ron's request: screens and computers of classic science-fiction films and TV.
+v0.2.0 built 2026-12-19 (below). Sibling program: Binnacle (programs/ron/binnacle), the scope screens.
+
+v0.2.0 (2026-12-19)
+  Ron on v0.1.0: "didn't come out exactly as I intended ... add back in everything that was cut for the
+  sharp font ... more visual complexity ... the buttons and different things to be smooth and antialiased".
+  Everything cut cannot fit one chip with smooth edges, so Ron chose two programs: Helm keeps the control
+  banks, and the scopes (radar sweeps, ring gauges, dials, clock face, pie charts), graph traces and Mirror
+  go to a sibling program, Binnacle, with the same styles and smooth edges.
+  What changed:
+    Smooth edges: every rounded body, pill, circle and the frames' curved corners (elbow corner and fillet,
+      bezel corners) get a coverage ramp. One distance per pixel in eighths of a unit, the largest of
+      8 mx + mn, 7 mx + 4 mn and 45 (mx + mn) / 8 (-1.2 % .. +0.8 % of the true distance); signed distance
+      sd = distance - ((radius - 1) x 8 + 4) to the outer edge, sd + 8 t to the inner one; coverage
+      clamp(4 - s, 0, 8) / 8 with s = sd at 1080 lines and sd / 2 at 720 and SD (so 720p has the SD ramp,
+      a little softer than 1080). Two palette reads, the colour in front of the edge and the one behind it:
+      luma blended by coverage, chroma from the larger share. Square shapes stay crisp.
+    Back from cut 2: the readout panels (elapsed clock, counter, drifting reading, bearing) and the words on
+      buttons and label bars. Chroma smoothing back to [1 2 2 2 1] / 8 (luma left sharp).
+    Font: the per-pixel stroke font (28 strokes, about 900 cells of compares) is replaced by an original
+      5 x 7 bitmap font in block RAM, drawn from the same 3 x 3 node lattice (Latin plus the two alien
+      scripts). Crisp at 16 and 32 units; at the large readout sizes (64, 128) the 5 x 7 cells show as blocks.
+    Bug fixed: in v0.1.0 the square-cornered styles (radius 0) drew no buttons, lights, meters or bars at
+      all; square bodies are now tested directly.
+    K6 Camera now steps in 1/16 (was 1/8).
+  Fit: pack-only (full-chip synthesis + nextpnr --pack-only, .helm_work/abl/run.sh) 7,310 LC with a
+    two-form distance; the three-form distance above brought it to 7,235. Standalone: no read-during-write
+    emulation, dupin clean.
+  Build (stock LZX, router1), [firmware] seed = 4, every config on seed 4, no fallback:
+    HD Analog      76.85 MHz  7,235 LC  26 EBR
+    SD Analog      80.55 MHz  7,381 LC  27 EBR
+    HD HDMI        78.65 MHz  7,212 LC  26 EBR
+    SD HDMI        82.01 MHz  7,261 LC  29 EBR
+    HD Dual        74.99 MHz  7,335 LC  27 EBR
+    SD Dual        75.63 MHz  7,459 LC  30 EBR
+    HD Standalone  83.40 MHz  7,292 LC  26 EBR
+    SD Standalone  74.52 MHz  7,422 LC  29 EBR
+  Why seed 4: builder seed 1 missed HD Dual (73.85 MHz). Seed 2 missed HD (73.71); seed 3 met timing but put
+    the HD HDMI HSYNC at +0.24 ns against the clock (too close); seed 4 meets all 8, HSYNC -0.92 ns (as
+    v0.1.0 shipped). HD Dual has the thinnest margin (74.99 MHz).
+  Sims (1080p dec 2, 480p): round shapes smooth, readouts and captions drawn, square styles draw their bodies
+    (Corners swapped), line styles' rings smooth inside and out.
+  To look at on hardware: edge smoothness at 1080 vs 720 / SD; big readout digits (blocky by design of the
+    5 x 7 font); HD HDMI bars (chroma [1 2 2 2 1], luma sharp; if bars show, [1 2 1] on luma too).
+
+v0.1.0 notes follow.
+
 
 What it does
   A whole-screen starship control-room interface, drawn fresh every field: solid bright colours on black,

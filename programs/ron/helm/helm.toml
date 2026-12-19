@@ -1,4 +1,4 @@
-# Helm - 2026-12-19 (v0.1.0).  Screens from the control rooms of imagined starships: a whole-screen
+# Helm - 2026-12-19 (v0.2.0: smooth edges, readouts, captions, bitmap font).  Screens from the control rooms of imagined starships: a whole-screen
 # computer interface drawn fresh every field, its lights, buttons and meters driven by the camera.
 # See helm.vhd.
 
@@ -6,13 +6,13 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.helm"
 program_name = "Helm"
-program_version = "0.1.0"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Computer", "Pattern"]
 program_type = "processing"
-description = "Starship control-room screens: 16 interface styles x 64 layouts; the camera drives every light, button and meter."
+description = "Starship control-room screens with smooth edges: 16 styles x 64 layouts; the camera drives every light, button and meter."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -61,7 +61,7 @@ initial_value = 32
 display_min_value = 1
 display_max_value = 16
 
-# animation speed of blinkers, scrolling text, sweeps and value drift: 1/4 x .. 4 x (1 x at the middle)
+# animation speed of blinkers, scrolling text and value drift: 1/4 x .. 4 x (1 x at the middle)
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Motion"
@@ -163,3 +163,9 @@ rotary_potentiometer_3 = 200
 name = "Fleet Pills"
 rotary_potentiometer_1 = 544
 toggle_switch_10 = 1
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs). v0.2.0 on seed 1 missed HD Dual timing
+# (73.85 MHz); seed 3 met timing everywhere but put HD HDMI's HSYNC only +0.24 ns from the encoder clock (the
+# per-line U/V swap zone); seed 4 meets timing on all 8 (HD Dual 74.99 MHz) with HSYNC at -0.92 ns, as v0.1.0.
+seed = 4
