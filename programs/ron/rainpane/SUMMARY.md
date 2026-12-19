@@ -1,9 +1,12 @@
 RAINPANE (programs/ron root)
-v0.2.0 (2026-12-19). v0.1.0 built 2026-12-18. Concept round 17 ("another 5 concepts ... different paths"),
+v0.2.1 (2026-12-19): v0.2.0 built on [firmware] seed 104 for HD HDMI colour; RTL unchanged. v0.2.0 2026-12-19,
+v0.1.0 built 2026-12-18. Concept round 17 ("another 5 concepts ... different paths"),
 approved by Ron on the page 2026-12-18 ("build what's approved for 17": rainpane + sandfall).
 Concept page: https://claude.ai/artifact/QrxApL2TxaUYPH5Ld5nHGw
 v0.2.0 built 2026-12-19: S10 Focus (Soft / Sharp). Ron, 2026-12-19: "does the picture in the background have
 to be blurred?  Can we put that on a switch?" Soft is v0.1.0's picture, unchanged (sim against the model, 0).
+v0.2.1 2026-12-19: v0.2.0 on hardware showed a steady green tint over the whole picture (HD HDMI, every mode,
+Soft and Sharp). Cause: input-capture placement, not the RTL. Fix: a build seed (below).
 
 What it does
   Rain on a window. The camera scene is behind the glass, out of focus. Drops of four sizes sit on the pane and
@@ -101,6 +104,37 @@ Engine (one latency in every mode: processing_delay_clks 44, measured 44 / 44)
   rainpane.vhd.in and the model's tables by gen.py (edit the .in file).
 
 Build (stock LZX flow, router1)
+  v0.2.1: [firmware] seed = 104, all 8 configs on it, no fallback (65-81 s each). out/rev_b/ron/rainpane.vmprog,
+  618,617 bytes. Same netlist as v0.2.0 (LC and EBR identical); only the placement moved.
+    HD Analog      82.07 MHz   7,178 LC   28 EBR
+    HD HDMI        80.66 MHz   7,195 LC   28 EBR
+    HD Dual        84.73 MHz   7,327 LC   29 EBR
+    HD Standalone  83.01 MHz   7,056 LC   27 EBR
+    SD Analog      74.11 MHz   7,357 LC   29 EBR   (27 MHz needed)
+    SD HDMI        85.59 MHz   7,208 LC   31 EBR
+    SD Dual        84.93 MHz   7,443 LC   32 EBR
+    SD Standalone  87.75 MHz   7,166 LC   30 EBR
+  HD HDMI encoder pin skew at seed 104: HSYNC -1.42 ns, data -2.79 .. -1.40.
+
+  Why seed 104 (CLAUDE.md "Camera colour can flip with placement"; tools/rx_capture_route.sh, rx_capture.py).
+  The core captures the HDMI decoder's pins in fabric flip-flops with no input constraints, so their capture
+  windows move with placement. v0.1.0 (seed 1) was right on hardware; v0.2.0 (seed 1) was green. At v0.2.0
+  seed 1 the clock reached the capture flip-flops at 3.69 ns against v0.1.0's 1.62, and DE into the 4:2:2
+  converter's s_phase and HSYNC / DE into s_avid_d1 sat on the other side of a clock: U and V swapped over
+  everything drawn from the camera. 145 seeds of the HD HDMI route were scored against the good and the bad
+  build over every decoder delay consistent with both:
+    seed 6    100 %   clock 1.62 ns. Hand test (v0.2.0 with only HD HDMI routed on seed 6, version byte 0.2.1,
+                      .rainpane_work/rainpane_v0.2.1_test_seed6_hdhdmi.vmprog): colours right on hardware,
+                      2026-12-19. Can't be the TOML seed: HD Analog meets only 71.55 MHz on it, and the
+                      builder packs a timing miss without retrying.
+    seed 104  94.7 %  clock 1.62 ns, every capture window the closest of all seeds to v0.1.0's (DE at s_phase
+                      -1.76 against v0.1.0's -1.81, chroma -0.12 .. +0.57 the same). Meets timing on all 8.
+    seed 96   86.2 %  HD Standalone stalled past the 300-s limit.
+    seed 13   79.8 %  HD Dual 73.41 MHz (miss).
+  Seed 104 is a different placement from the seed-6 test, so its colours want one look on HD HDMI.
+  The analog configs' capture (ADV7181C) was not compared: there is no hardware verdict on v0.2.0's analog
+  colour to use as a reference.
+
   v0.2.0: 8 configs on builder seed 1 (no [firmware] seed). out/rev_b/ron/rainpane.vmprog, 615,877 bytes.
     HD Analog      90.30 MHz   7,178 LC   28 EBR
     HD HDMI        83.97 MHz   7,195 LC   28 EBR
@@ -186,9 +220,11 @@ For hardware
   - HD HDMI: the pin-skew reading above; small bright highlights (Y 880) and dark rims move with the drops,
     with [1 2 1] on Y / U / V at the output.
   - Lens at 100 % with Mist at 0: the drops should read as magnifiers over a soft scene.
-  - Focus = Sharp, things to look for on HD HDMI: (1) the sharp picture is raw camera video 39 clocks deep. It
-    travels in block RAM, not flip-flops, but raw video carried deep is the class that went green and noisy
-    three times (cascade, rollthebones), cause unknown. (2) The frost is a pixel-rate switch between two
+  - v0.2.1: check the colours on HD HDMI (Soft, Mist 0): skin and a known coloured object should look right,
+    with no green cast. A green cast again means the capture placement (see Build), not the program.
+  - Focus = Sharp, things to look for on HD HDMI: (1) the sharp picture is raw camera video 39 clocks deep, in
+    block RAM. v0.2.0's green was first read as this class (cascade, rollthebones); it was the input-capture
+    placement, and the seed-6 test fixed it with the RTL unchanged. (2) The frost is a pixel-rate switch between two
     pictures; where they differ a lot (mid Mist over a contrasty scene) that is the kind of edge that has
     raised thick bars. The 2-pixel grains and [1 2 1] are there to keep it down. Mist at 0 has no frost.
   - Sharp at the default Mist (19 %) already shows a light frost; the clean sharp picture is Mist 0.
@@ -196,6 +232,8 @@ For hardware
 Files
   programs/ron/rainpane/rainpane.vhd, rainpane.toml, SUMMARY.md
   .rainpane_work/: model.py, rainpane.vhd.in, gen.py, cmp.py, look.py, sim.sh, synth.sh, runsims.sh,
-  runsims2.sh (the v0.2.0 set), hsweep.sh (HD HDMI routes at several seeds with the pin-skew reading)
+  runsims2.sh (the v0.2.0 set), hsweep.sh (HD HDMI routes at several seeds with the pin-skew reading),
+  cap/ (the input-capture study: per-seed tables v020_hd_hdmi_s1..145.cap/.sum, v010_*.cap, score_all.txt),
+  rainpane_v0.1.0.vmprog, rainpane_v0.2.0.vmprog (seed 1, green), rainpane_v0.2.1_test_seed6_hdhdmi.vmprog
   (model_v1.py and rainpane_v1.vhd.in are the first design; model_v010.py and rainpane_v010.vhd.in are
   v0.1.0; all kept for reference)

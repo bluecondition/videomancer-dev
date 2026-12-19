@@ -1,12 +1,13 @@
-# Rainpane - concept round 17, 2026-12-18 (v0.2.0, 2026-12-19: Focus switch).  Rain on a window: the scene
-# behind the glass is out of focus, and every drop is a small lens that holds the whole scene upside down.
+# Rainpane - concept round 17, 2026-12-18 (v0.2.0, 2026-12-19: Focus switch; v0.2.1: build seed for HD HDMI
+# colour).  Rain on a window: the scene behind the glass is out of focus, and every drop is a small lens that
+# holds the whole scene upside down.
 # Four sizes of drop slide down the pane, each column at its own speed.  See rainpane.vhd.
 
 [program]
 processing_delay_clks = 44
 program_id = "com.czartroniks.rainpane"
 program_name = "Rainpane"
-program_version = "0.2.0"
+program_version = "0.2.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -177,3 +178,10 @@ name = "Hanging"
 toggle_switch_9 = 1
 rotary_potentiometer_2 = 0
 linear_potentiometer_12 = 760
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs). On seed 1 v0.2.0's HD HDMI input
+# capture swapped U/V (a steady green tint over the whole picture on hardware, 2026-12-19); seed 104's capture
+# windows are the closest to v0.1.0's and all 8 configs meet timing on it. See CLAUDE.md, "Camera colour can flip
+# with placement".
+seed = 104
