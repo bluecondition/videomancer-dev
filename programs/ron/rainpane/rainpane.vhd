@@ -27,7 +27,7 @@
 --            cell on a cycle clocked by its column's slide (once or twice a
 --            cell; phase from row and column): slower than its column, then
 --            a quick catch-up (0.25 .. 2.9 x); half the drops stretch up to
---            1.3 x taller while they catch up (offsets inside 2d halved)
+--            1.3 x taller in step with the catch-up's speed (v0.3.1)
 --   lens    the winner's offset from its centre x a per-field table (lens
 --            strength, radius, 0.62 .. 1 by squared distance), turned round,
 --            is where the stored copy is read (half a cell of scatter per
@@ -357,7 +357,7 @@ architecture rainpane of program_top is
         x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF");
     type t_ct is array (0 to 31) of natural range 0 to 511;
     constant C_CXT : t_ct := (80, 124, 168, 212, 256, 300, 344, 388, 104, 142, 180, 218, 256, 294, 332, 370, 128, 160, 192, 224, 256, 288, 320, 352, 160, 184, 208, 232, 256, 280, 304, 328);
-    constant C_CYT : t_ct := (80, 119, 158, 197, 236, 275, 314, 353, 104, 135, 166, 197, 228, 259, 290, 321, 136, 160, 184, 208, 232, 256, 280, 304, 176, 189, 202, 215, 228, 241, 254, 267);
+    constant C_CYT : t_ct := (85, 124, 163, 202, 241, 280, 319, 358, 113, 144, 175, 206, 237, 268, 299, 330, 142, 165, 188, 211, 234, 257, 280, 303, 181, 193, 205, 217, 229, 241, 253, 265);
     type t_n4 is array (0 to 3) of natural range 0 to 255;
     constant C_R0  : t_n4 := (80, 104, 128, 160);
     -- the surge: by row & 15 and by column & 15, a phase offset (low 4 bits, added), "twice as often"
@@ -1312,10 +1312,14 @@ begin
                 e6_sel <= '0';
                 e6_stf <= '0';
             end if;
-            -- 7: the place down the cell less the move; the stretch's bump (the square, in the fast pieces of a
-            -- stretching drop)
+            -- 7: the place down the cell less the move; the stretch's bump, in step with the drop's speed over its
+            -- column's (3/4 of y / 4 in the fast pieces of a stretching drop, 0 .. 34)
             v_r := to_unsigned(C_SQS(to_integer(e6_q6)), 6);
-            if e6_stf = '1' then e7_rs <= v_r; else e7_rs <= (others => '0'); end if;
+            if e6_stf = '1' then
+                e7_rs <= shift_right(e6_q6, 1) + shift_right(e6_q6, 2);
+            else
+                e7_rs <= (others => '0');
+            end if;
             if e6_sel = '1' then
                 v_r := not v_r;
             end if;

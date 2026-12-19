@@ -1,6 +1,6 @@
 # Rainpane - concept round 17, 2026-12-18 (v0.2.0, 2026-12-19: Focus switch; v0.2.1: build seed for HD HDMI
-# colour; v0.3.0: each drop surges).  Rain on a window: the scene behind the glass is out of focus, and every drop
-# is a small lens that holds the whole scene upside down.
+# colour; v0.3.0: each drop surges; v0.3.1: the stretch follows the speed).  Rain on a window: the scene behind
+# the glass is out of focus, and every drop is a small lens that holds the whole scene upside down.
 # Four sizes of drop slide down the pane, each column at its own speed, and every drop slows and surges on its
 # own cycle as it goes.  See rainpane.vhd.
 
@@ -8,7 +8,7 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.rainpane"
 program_name = "Rainpane"
-program_version = "0.3.0"
+program_version = "0.3.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -186,6 +186,7 @@ linear_potentiometer_12 = 700
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs). On seed 1 v0.2.0's HD HDMI input
 # capture swapped U/V (a steady green tint over the whole picture on hardware, 2026-12-19). The seed has to be
 # found again for every netlist: v0.3.0 on v0.2.1's seed 104 had the wrong capture and missed HD Dual timing.
-# Seed 53 is one of two in 60 whose HD HDMI capture gives v0.1.0's outcome for every consistent decoder delay,
-# and all 8 configs meet timing on it. See CLAUDE.md, "Camera colour can flip with placement".
-seed = 53
+# v0.3.1: seed 194 is one of five in 330 whose HD HDMI capture gives v0.1.0's outcome for every consistent decoder
+# delay, and the only one of them on which all 8 configs meet timing (HD Standalone on the builder's fallback
+# 195; it has no camera input). See CLAUDE.md, "Camera colour can flip with placement".
+seed = 194
