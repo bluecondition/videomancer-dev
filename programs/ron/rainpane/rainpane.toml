@@ -1,0 +1,170 @@
+# Rainpane - concept round 17, 2026-12-18 (v0.1.0).  Rain on a window: the scene behind the glass is out of
+# focus, and every drop is a small lens that holds the whole scene upside down.  Four sizes of drop slide down
+# the pane, each column at its own speed.  See rainpane.vhd.
+
+[program]
+processing_delay_clks = 44
+program_id = "com.czartroniks.rainpane"
+program_name = "Rainpane"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material", "Warp", "Scene"]
+program_type = "processing"
+description = "Rain on a window. The scene behind the glass is soft, and every drop is a lens that holds it upside down."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# the drops' size: half .. twice (the whole pane zooms about the screen centre)
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Size"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 683
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the drops slide down the glass; still at zero
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Run"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 160
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# what a drop holds: the whole scene .. a magnified patch of what is behind it
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Lens"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the glass between the drops: clear .. milky
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Mist"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 192
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# eight tints over the whole pane: neutral, cold blue, sodium, green, rose, violet, teal, night
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Tint"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 1
+display_max_value = 8
+suffix_label = ""
+
+# camera strength: how much of the picture reaches the glass and the drops
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Drops"
+value_labels = ["Upside Down", "Upright"]
+initial_value_label = "Upside Down"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Fall"
+value_labels = ["Straight", "Slanted"]
+initial_value_label = "Straight"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Shape"
+value_labels = ["Round", "Hanging"]
+initial_value_label = "Round"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how much rain: a few big drops .. a crowded pane of four sizes
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Rain"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 600
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Drizzle"
+linear_potentiometer_12 = 260
+rotary_potentiometer_1 = 380
+rotary_potentiometer_2 = 110
+
+[[preset]]
+name = "Downpour"
+linear_potentiometer_12 = 1023
+rotary_potentiometer_2 = 460
+toggle_switch_8 = 1
+
+[[preset]]
+name = "Big Drops"
+rotary_potentiometer_1 = 1023
+linear_potentiometer_12 = 400
+rotary_potentiometer_2 = 60
+
+[[preset]]
+name = "Magnifier"
+rotary_potentiometer_3 = 1023
+toggle_switch_7 = 1
+rotary_potentiometer_1 = 900
+
+[[preset]]
+name = "Fogged"
+rotary_potentiometer_4 = 900
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Night Bus"
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_4 = 480
+toggle_switch_8 = 1
+rotary_potentiometer_2 = 300
+
+[[preset]]
+name = "Hanging"
+toggle_switch_9 = 1
+rotary_potentiometer_2 = 0
+linear_potentiometer_12 = 760
