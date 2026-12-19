@@ -29,6 +29,10 @@
 --            pixel). Squared distance and the vertical offset pick the
 --            shading from a ROM: dark upper rim, bright lower rim; one
 --            highlight
+--   focus    Sharp: the camera itself behind the drops, from a delay ring
+--            in block RAM that also carries the syncs. A pixel pair shows
+--            the soft scene instead when its noise is under a threshold
+--            set by Mist and Camera (a frost over the glass)
 --   screen   [1 2 1] on Y, U and V, blanked outside a generated avid
 --            (parity-locked start)
 --
@@ -44,6 +48,7 @@
 --   registers_in(6)(0) S7  Drops  Upside down / Upright
 --   registers_in(6)(1) S8  Fall   Straight / Slanted
 --   registers_in(6)(2) S9  Shape  Round / Hanging
+--   registers_in(6)(3) S10 Focus  Soft / Sharp (the scene behind the glass)
 --   registers_in(6)(4) S11 Source Video / Osc
 --   registers_in(7)    P12 Rain   a few big drops .. a crowded pane
 --   registers_in(8)    timing ID (3 downto 0)
@@ -362,17 +367,19 @@ architecture rainpane of program_top is
     type t_st  is array (0 to 4095) of std_logic_vector(15 downto 0);
     type t_s16 is array (0 to 255) of std_logic_vector(15 downto 0);
     type t_s48 is array (0 to 255) of std_logic_vector(47 downto 0);
-    type t_s4  is array (0 to 255) of std_logic_vector(3 downto 0);
+    type t_s32 is array (0 to 255) of std_logic_vector(31 downto 0);
 
     signal r_st  : t_st  := (others => (others => '0'));   -- the stored copy: Y (6) & U (5) & V (5)
     signal r_bg  : t_s48 := (others => (others => '0'));   -- column state: Y, U, V, 8.6 in 16 bits each
     signal r_lm  : t_s16 := (others => (others => '0'));   -- the lens table: across (8) & down (8)
-    signal r_sy  : t_s4  := (others => (others => '0'));   -- the syncs on their way round
+    signal r_dl  : t_s32 := (others => (others => '0'));   -- the syncs (3) and the camera (Y 9, U 8, V 8) on their way round
 
     signal s_sq   : std_logic_vector(15 downto 0) := (others => '0');
     signal s_bq   : std_logic_vector(47 downto 0) := (others => '0');
     signal s_lmq, s_lmr : std_logic_vector(15 downto 0) := (others => '0');
-    signal s_syq, s_syr : std_logic_vector(3 downto 0) := (others => '0');
+    signal s_dq  : std_logic_vector(31 downto 0) := (others => '0');
+    type t_sy4 is array (0 to 3) of std_logic_vector(2 downto 0);
+    signal s_syc : t_sy4 := (others => (others => '0'));
     signal s_litq : std_logic_vector(7 downto 0) := (others => '0');
     signal s_hwq  : std_logic_vector(7 downto 0) := (others => '0');
     signal s_qxq, s_qyq : std_logic_vector(7 downto 0) := (others => '0');
@@ -380,7 +387,7 @@ architecture rainpane of program_top is
     attribute no_rw_check : boolean;
     attribute no_rw_check of r_bg : signal is true;
     attribute no_rw_check of r_lm : signal is true;
-    attribute no_rw_check of r_sy : signal is true;
+    attribute no_rw_check of r_dl : signal is true;
 
     ---------------------------------------------------------------------------
     -- Timing class
@@ -457,6 +464,8 @@ architecture rainpane of program_top is
     signal s_swd  : std_logic_vector(15 downto 0) := (others => '0');
     signal b_y1, b_u1, b_v1, b_y2, b_u2, b_v2 : unsigned(9 downto 0) := (others => '0');
     signal b_g    : signed(5 downto 0) := (others => '0');             -- the mist's grain, already x Mist
+    signal b_tg   : std_logic := '0';
+    signal b_soft : std_logic := '1';                                   -- stage 35: this pixel shows the soft scene
 
     ---------------------------------------------------------------------------
     -- Lattice coordinates, the lens centre, the per-pixel noise
@@ -584,6 +593,7 @@ architecture rainpane of program_top is
     signal s_gcc  : unsigned(6 downto 0) := to_unsigned(64, 7);
     signal s_liftq : unsigned(8 downto 0) := (others => '0');
     signal s_f3   : unsigned(2 downto 0) := (others => '0');
+    signal s_dth  : unsigned(6 downto 0) := to_unsigned(64, 7);         -- of 64 pixel pairs, how many are soft
     signal s_tu, s_tv : signed(7 downto 0) := (others => '0');
     signal s_dark : std_logic := '0';
     signal s_tt   : unsigned(23 downto 0) := (others => '0');
@@ -717,10 +727,14 @@ begin
             s_sy1 <= data_in.field_n & data_in.vsync_n & data_in.hsync_n;
             s_av  <= s_av(38 downto 1) & g_avid;
 
-            -- the syncs go round a ring in block RAM: 44 clocks from data_in to data_out
+            -- the syncs and the camera go round a ring in block RAM. It gives the camera back at stage 35
+            -- (39 clocks after data_in); the syncs wait four more registers: 44 clocks from data_in to data_out
             s_wp  <= s_wp + 1;
-            s_rp  <= s_wp - 39;
-            s_syr <= s_syq;
+            s_rp  <= s_wp - 36;
+            s_syc(0) <= s_dq(27 downto 25);
+            for i in 1 to 3 loop
+                s_syc(i) <= s_syc(i - 1);
+            end loop;
 
             -- vertical blanking = no active video for 1024 clocks
             s_fld <= '0';
@@ -819,11 +833,12 @@ begin
         end if;
     end process;
 
-    p_rsy : process(clk)
+    p_rdl : process(clk)
     begin
         if rising_edge(clk) then
-            r_sy(to_integer(s_wp)) <= '0' & s_sy1;
-            s_syq <= r_sy(to_integer(s_rp));
+            r_dl(to_integer(s_wp)) <= "0000" & s_sy1 & std_logic_vector(s1_y(9 downto 1))
+                                      & std_logic_vector(s1_u(9 downto 2)) & std_logic_vector(s1_v(9 downto 2));
+            s_dq <= r_dl(to_integer(s_rp));
         end if;
     end process;
 
@@ -1083,6 +1098,18 @@ begin
             v_ys := signed(resize(b_y1, 12)) + resize(b_g, 12);
             if v_ys < 64 then b_y2 <= to_unsigned(64, 10); elsif v_ys > 760 then b_y2 <= to_unsigned(760, 10); else b_y2 <= unsigned(v_ys(9 downto 0)); end if;
             b_u2 <= b_u1; b_v2 <= b_v1;
+
+            -- Focus Sharp, stage 34 -> 35: soft scene or camera for this pixel, by six bits of the pixel noise
+            -- against the threshold (64 = always soft). At HD the choice is made at even pixels and held for
+            -- the odd one.
+            if s_av(34) = '0' then
+                b_tg <= '0';
+            else
+                b_tg <= not b_tg;
+            end if;
+            if b_tg = '0' or s_sd = '1' then
+                if ('0' & s_nz(15 downto 10)) < s_dth then b_soft <= '1'; else b_soft <= '0'; end if;
+            end if;
         end if;
     end process;
 
@@ -1556,7 +1583,7 @@ begin
     end process;
 
     ---------------------------------------------------------------------------
-    -- Screen: drop or glass (36), the tint (37), [1 2 1] (38, 39), the gate
+    -- Screen: drop, soft scene or camera (36), the tint (37), [1 2 1] (38, 39), the gate
     ---------------------------------------------------------------------------
     p_out : process(clk)
         variable v_y  : unsigned(9 downto 0);
@@ -1570,10 +1597,14 @@ begin
                 c_y <= d_y;
                 c_u <= unsigned((not d_u(9)) & d_u(8 downto 0));
                 c_v <= unsigned((not d_v(9)) & d_v(8 downto 0));
-            else
+            elsif b_soft = '1' then
                 c_y <= b_y2;
                 c_u <= b_u2;
                 c_v <= b_v2;
+            else
+                c_y <= unsigned(s_dq(24 downto 16)) & '0';
+                c_u <= unsigned(s_dq(15 downto 8)) & "00";
+                c_v <= unsigned(s_dq(7 downto 0)) & "00";
             end if;
 
             -- 37
@@ -1620,9 +1651,9 @@ begin
                 s_out.v <= std_logic_vector(to_unsigned(512, 10));
             end if;
             s_out.avid    <= s_av(39);
-            s_out.field_n <= s_syr(2);
-            s_out.vsync_n <= s_syr(1);
-            s_out.hsync_n <= s_syr(0);
+            s_out.field_n <= s_syc(3)(2);
+            s_out.vsync_n <= s_syc(3)(1);
+            s_out.hsync_n <= s_syc(3)(0);
         end if;
     end process;
 
@@ -1642,6 +1673,9 @@ begin
         variable v_ia : unsigned(16 downto 0);
         variable v_ib : unsigned(7 downto 0);
         variable v_ad : unsigned(16 downto 0);
+        variable v_g6 : unsigned(5 downto 0);
+        variable v_f7, v_c7 : unsigned(6 downto 0);
+        variable v_t8 : unsigned(7 downto 0);
     begin
         if rising_edge(clk) then
             s_fset <= '0';
@@ -1684,7 +1718,17 @@ begin
                 v_e := resize(v_u(9 downto 0) & '0', 12) + resize(v_u(9 downto 0), 12);
                 v_e := shift_right(v_e, 3);
                 if v_p < 420 then s_thr(3) <= (others => '0'); elsif v_e > 230 then s_thr(3) <= to_unsigned(230, 8); else s_thr(3) <= v_e(7 downto 0); end if;
-                s_gain <= resize(unsigned(registers_in(5)(9 downto 5)), 6) + resize(unsigned(registers_in(5)(9 downto 9)), 6);
+                v_g6   := resize(unsigned(registers_in(5)(9 downto 5)), 6) + resize(unsigned(registers_in(5)(9 downto 9)), 6);
+                s_gain <= v_g6;
+                -- Focus Sharp: soft pixel pairs of 64 = Mist (0 .. 64) + what Camera leaves out (64 - 2 x gain)
+                v_f7 := resize(unsigned(registers_in(3)(9 downto 4)), 7) + resize(unsigned(registers_in(3)(9 downto 9)), 7);
+                v_c7 := to_unsigned(64, 7) - (v_g6 & '0');
+                v_t8 := resize(v_f7, 8) + resize(v_c7, 8);
+                if s_sw(3) = '0' or s_sw(4) = '1' or v_t8 > 64 then
+                    s_dth <= to_unsigned(64, 7);
+                else
+                    s_dth <= v_t8(6 downto 0);
+                end if;
                 s_f6   <= unsigned(registers_in(3)(9 downto 4));
                 s_f3   <= unsigned(registers_in(3)(9 downto 7));
                 case to_integer(s_h5(9 downto 7)) is

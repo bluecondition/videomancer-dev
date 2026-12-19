@@ -1,12 +1,12 @@
-# Rainpane - concept round 17, 2026-12-18 (v0.1.0).  Rain on a window: the scene behind the glass is out of
-# focus, and every drop is a small lens that holds the whole scene upside down.  Four sizes of drop slide down
-# the pane, each column at its own speed.  See rainpane.vhd.
+# Rainpane - concept round 17, 2026-12-18 (v0.2.0, 2026-12-19: Focus switch).  Rain on a window: the scene
+# behind the glass is out of focus, and every drop is a small lens that holds the whole scene upside down.
+# Four sizes of drop slide down the pane, each column at its own speed.  See rainpane.vhd.
 
 [program]
 processing_delay_clks = 44
 program_id = "com.czartroniks.rainpane"
 program_name = "Rainpane"
-program_version = "0.1.0"
+program_version = "0.2.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -106,6 +106,13 @@ name_label = "Shape"
 value_labels = ["Round", "Hanging"]
 initial_value_label = "Round"
 
+# the scene behind the glass: out of focus, or the camera itself (Mist then frosts the glass over it)
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Focus"
+value_labels = ["Soft", "Sharp"]
+initial_value_label = "Soft"
+
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Source"
@@ -150,6 +157,8 @@ name = "Magnifier"
 rotary_potentiometer_3 = 1023
 toggle_switch_7 = 1
 rotary_potentiometer_1 = 900
+toggle_switch_10 = 1
+rotary_potentiometer_4 = 0
 
 [[preset]]
 name = "Fogged"

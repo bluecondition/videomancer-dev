@@ -1,7 +1,9 @@
 RAINPANE (programs/ron root)
-v0.1.0 built 2026-12-18. Concept round 17 ("another 5 concepts ... different paths"), approved by Ron on the
-page 2026-12-18 ("build what's approved for 17": rainpane + sandfall).
+v0.2.0 (2026-12-19). v0.1.0 built 2026-12-18. Concept round 17 ("another 5 concepts ... different paths"),
+approved by Ron on the page 2026-12-18 ("build what's approved for 17": rainpane + sandfall).
 Concept page: https://claude.ai/artifact/QrxApL2TxaUYPH5Ld5nHGw
+v0.2.0 built 2026-12-19: S10 Focus (Soft / Sharp). Ron, 2026-12-19: "does the picture in the background have
+to be blurred?  Can we put that on a switch?" Soft is v0.1.0's picture, unchanged (sim against the model, 0).
 
 What it does
   Rain on a window. The camera scene is behind the glass, out of focus. Drops of four sizes sit on the pane and
@@ -10,24 +12,32 @@ What it does
   soft, behind the glass, and again, tiny and inverted, in every drop. Lens turns each drop from "the whole
   scene" into a magnifier of what is behind it. No frame memory of the picture at full size: the drops look into
   a stored copy of 80 x 45 cells.
+  Focus = Sharp puts the camera itself, at full resolution, behind the drops. Mist then frosts the glass: a
+  fine speckle of the soft milky scene over the sharp one, more of it as Mist goes up, all of it at 100 %.
 
 Controls
   K1 Size     the drops' size, half .. twice; the pane zooms about the screen centre (default 67 %)
   K2 Run      how fast the drops slide down; each column of cells has one of four speeds; still at 0 (default 16 %)
   K3 Lens     what a drop holds: the whole scene (0 %, default) .. a magnified patch of what is behind it (100 %)
-  K4 Mist     the glass between the drops: clear .. milky, with grain (default 19 %)
+  K4 Mist     the glass between the drops: clear .. milky, with grain (default 19 %). With Focus = Sharp:
+              how much of the glass is frosted, none at 0 % .. all of it at 100 % (the frost is the soft scene
+              with Mist's own contrast and lift)
   K5 Tint     1 neutral, 2 cold blue, 3 sodium, 4 green, 5 rose, 6 violet, 7 teal, 8 night (teal and a quarter
               darker). Held +-3 counts so a step does not chatter.
   K6 Camera   camera strength: the picture's contrast about mid grey, behind the glass and in the drops. At 0
-              the scene is one grey and the drops are grey glass beads (default 100 %).
+              the scene is one grey and the drops are grey glass beads (default 100 %). With Focus = Sharp
+              the sharp picture is not scaled: turning Camera down frosts it over instead (Camera 0 = all
+              soft, so one grey, as in Soft).
   S7 Drops    Upside Down / Upright (what a drop holds is turned round, or not)
   S8 Fall     Straight / Slanted (the lattice leans a quarter: wind)
   S9 Shape    Round / Hanging (round bottom, pointed top)
+  S10 Focus   Soft / Sharp: the scene behind the glass out of focus (default), or the camera itself. With
+              Source = Osc the switch does nothing (the bands are smooth already).
   S11 Source  Video / Osc (two sets of slow diagonal bands)
   P12 Rain    how much rain: a few big drops (0 %) .. a crowded pane of all four sizes (100 %; headline, default
               59 %). The three smaller sizes come in at 8 %, 25 % and 41 %. Glides.
-  No S10.
-  Presets: Init, Drizzle, Downpour, Big Drops, Magnifier, Fogged, Night Bus, Hanging.
+  Presets: Init, Drizzle, Downpour, Big Drops, Magnifier (Sharp, Mist 0 since v0.2.0), Fogged, Night Bus,
+  Hanging.
 
 Engine (one latency in every mode: processing_delay_clks 44, measured 44 / 44)
   "Stage n" = n clocks after the generated avid (parity-locked start, fixed-width end, the aurora / cubist
@@ -72,8 +82,18 @@ Engine (one latency in every mode: processing_delay_clks 44, measured 44 / 44)
   distance, offset down / radius): 0.78 + 0.5 sqrt(1 - q), less a dark upper rim, plus a bright lower rim.
   Colour = cell x shading (Y x 7 / 16, chroma x 9 / 8); a small highlight up and to the left of centre (core
   Y 880, halo half way).
-  Screen (p_out). Drop or glass (36), tint (37), [1 2 1] / 4 on Y, U and V (38-39), the gate (40). The syncs
-  go round a 256 x 4 block-RAM ring.
+  Screen (p_out). Drop, soft scene or camera (36), tint (37), [1 2 1] / 4 on Y, U and V (38-39), the gate
+  (40).
+  Focus (v0.2.0). The syncs and the camera go round one 256 x 32 block-RAM ring (2 block RAMs; v0.1.0's ring
+  was 256 x 4 for the syncs alone): 3 sync bits, luma 9 bits, U and V 8 bits each, written from the input
+  latch. It gives the camera back 39 clocks after data_in, which is stage 35; the syncs go on through four
+  registers (44 in all, as before). The raw picture is never carried in flip-flops. Stage 34 -> 35 chooses
+  soft or camera for the pixel: six bits of the pixel noise (the sequence the grain uses, 8 pixels on)
+  against a threshold of 0 .. 64 set once a field = Mist (0 .. 64) + 64 - 2 x camera gain, held to 64; 64
+  (always soft) when Focus = Soft or Source = Osc. At 1080 and 720 lines the choice is made at even pixels
+  and held for the odd one (2-pixel grains); at SD every pixel. The camera pixel skips the grain and the 760
+  hold; the tint, Night's darkening and [1 2 1] follow as for the soft scene. A dither and not a blend
+  because a per-pixel blend is three more multipliers and the chip is full.
   Sequencer (p_seq). Once a field, 1,024 clocks into vertical blanking: 274 products through one serial 8-step
   multiplier (steps, zoom origin, lens centre and steps, mist, the slide's step, then the 128 lens-table words),
   about 2,750 clocks.
@@ -81,21 +101,31 @@ Engine (one latency in every mode: processing_delay_clks 44, measured 44 / 44)
   rainpane.vhd.in and the model's tables by gen.py (edit the .in file).
 
 Build (stock LZX flow, router1)
-  8 configs on builder seed 1, no fallback, 70-87 s each. out/rev_b/ron/rainpane.vmprog, 607,823 bytes.
-    HD Analog      85.06 MHz   7,040 LC   27 EBR
-    HD HDMI        86.03 MHz   7,052 LC   27 EBR
-    HD Dual        81.21 MHz   7,201 LC   28 EBR
-    HD Standalone  83.33 MHz   6,973 LC   27 EBR
-    SD Analog      83.76 MHz   7,234 LC   28 EBR
-    SD HDMI        91.34 MHz   7,083 LC   30 EBR
-    SD Dual        85.78 MHz   7,335 LC   31 EBR
-    SD Standalone  86.80 MHz   7,094 LC   30 EBR
-  HD HDMI pin skew at seed 1 (one route): HSYNC +0.57 ns, data -3.01 .. -0.89. That is between the known-bad
-  +0.48 and the known-clean +0.67; no seed sweep was run. If thin coloured lines show on HD HDMI, the cure is a
-  [firmware] seed.
-  Standalone synthesis: 4,113 LUT, 2,897 FF, 1,867 carry, 27 block RAM, emulate_transparency 1 (the stored
-  copy, on purpose: it is read at any address while it is written), dupin clean.
-  This is a full chip (92-96 %). There is no room for more features without taking something out.
+  v0.2.0: 8 configs on builder seed 1 (no [firmware] seed). out/rev_b/ron/rainpane.vmprog, 615,877 bytes.
+    HD Analog      90.30 MHz   7,178 LC   28 EBR
+    HD HDMI        83.97 MHz   7,195 LC   28 EBR
+    HD Dual        81.89 MHz   7,327 LC   29 EBR
+    HD Standalone  91.25 MHz   7,056 LC   27 EBR   (348 s: seed 1 ran into the builder's 300-s limit, the
+                                                    fallback seed 2 routed; the other seven took 64-79 s)
+    SD Analog      87.97 MHz   7,357 LC   29 EBR
+    SD HDMI        84.90 MHz   7,208 LC   31 EBR
+    SD Dual        82.84 MHz   7,443 LC   32 EBR   (every block RAM on the chip, 96.9 % of the logic)
+    SD Standalone  85.87 MHz   7,166 LC   30 EBR
+  The HD Standalone stop is the stock core's own Standalone hang (CLAUDE.md, router1 self-add), read from the
+  elapsed time; the builder deletes the route logs.
+  HD HDMI pin skew at seed 1 (one route): HSYNC -0.61 ns, data -2.59 .. -1.11. Seeds 2-7 were routed once
+  each and all read negative too (-0.78 .. -1.62; 75.4-93.0 MHz), so seed 1 stays. On the stock core a
+  negative reading has not predicted lines (invaders, impasto, fringe were clean on hardware, 12-10). If thin
+  coloured lines show on HD HDMI, the cure is a [firmware] seed.
+  Standalone synthesis: 4,184 LUT, 2,926 FF, 1,903 carry, 28 block RAM, emulate_transparency 1 (the stored
+  copy, on purpose: it is read at any address while it is written), dupin clean. The switch cost 71 LUT, 29
+  FF and one block RAM in the probe, about 140 LC routed.
+  This is a full chip (92-97 %), and SD Dual has no block RAM left. Nothing more goes in without taking
+  something out.
+  v0.1.0 (2026-12-18), for reference: 8 configs on seed 1, no fallback; HD Analog 85.06 MHz 7,040 LC 27 EBR,
+  HD HDMI 86.03 / 7,052 / 27, HD Dual 81.21 / 7,201 / 28, HD Standalone 83.33 / 6,973 / 27, SD Analog 83.76 /
+  7,234 / 28, SD HDMI 91.34 / 7,083 / 30, SD Dual 85.78 / 7,335 / 31, SD Standalone 86.80 / 7,094 / 30; HD
+  HDMI HSYNC +0.57 ns. Its vmprog is kept at .rainpane_work/rainpane_v0.1.0.vmprog.
 
 History of the fit
   The first design (a pipeline per lattice, soft shadows, a separate thumbnail gatherer, per-pixel multipliers)
@@ -118,6 +148,15 @@ Sims (GHDL, full raster, against the whole-number model, Y / U / V)
     1080i59.94  1920 x 1080   two fields; Lens 78, Rain 88, Upright                                    0
   The hardware description matched the model in its first sim. The Osc source is Blocks' code and is not in the
   model (not compared). cmp.py <tag> <image> <timing id> [k=v ...] [fields=2].
+  v0.2.0 (runsims2.sh), same method, 0 differing pixels in every one:
+    480p        720 x 480     Soft, defaults (v0.1.0's picture)                                        0
+    480p        720 x 480     Sharp, Mist 0                                                            0
+    480p        720 x 480     Sharp, Mist 49, Camera 68, Tint 4, Hanging                               0
+    NTSC 480i   720 x 480     two fields; Sharp, Mist 29, Lens 59                                      0
+    720p60      1280 x 720    Sharp, Mist 39, Camera 78, Slanted                                       0
+    1080p29.97  1920 x 1080   Sharp, other controls at defaults                                        0
+    480p        720 x 480     Osc: Sharp against Soft, sim against sim                                 0
+  Right in the first sim again. Latency measured 44 / 44.
 
 Differences from the page
   - No soft shadow under the drops (it was about 440 LUT + 200 FF).
@@ -128,6 +167,7 @@ Differences from the page
   - Tint has eight steps. Size zooms the whole pane about the screen centre. "Hanging" is a round bottom and a
     pointed top.
   - At the very left edge a cut-off cell 1 to 4 pixels wide draws no drop.
+  - Focus = Sharp is not on the page (added 12-19).
 
 SD and 720p
   - All four sizes are kept at every timing; drop sizes and spacing are set in 1080-line units, round at 4:3.
@@ -135,6 +175,9 @@ SD and 720p
     is coarser against the screen than at HD, and the miniature in a drop is built from fewer source columns.
   - 720p: 160 columns, 80 sampled.
   - Interlaced timings: each field is drawn on its own (the drops' edges are computed per field line).
+  - Focus = Sharp: the frost's grains are 2 pixels wide and one line tall at 1080 and 720 lines (so half as
+    large again against the screen at 720p), one pixel at SD. The sharp picture itself is the timing's own
+    resolution everywhere.
 
 For hardware
   - Colours: the drops and the glass take the same path to the output, so a wrong hue would show in both.
@@ -143,8 +186,16 @@ For hardware
   - HD HDMI: the pin-skew reading above; small bright highlights (Y 880) and dark rims move with the drops,
     with [1 2 1] on Y / U / V at the output.
   - Lens at 100 % with Mist at 0: the drops should read as magnifiers over a soft scene.
+  - Focus = Sharp, things to look for on HD HDMI: (1) the sharp picture is raw camera video 39 clocks deep. It
+    travels in block RAM, not flip-flops, but raw video carried deep is the class that went green and noisy
+    three times (cascade, rollthebones), cause unknown. (2) The frost is a pixel-rate switch between two
+    pictures; where they differ a lot (mid Mist over a contrasty scene) that is the kind of edge that has
+    raised thick bars. The 2-pixel grains and [1 2 1] are there to keep it down. Mist at 0 has no frost.
+  - Sharp at the default Mist (19 %) already shows a light frost; the clean sharp picture is Mist 0.
 
 Files
   programs/ron/rainpane/rainpane.vhd, rainpane.toml, SUMMARY.md
-  .rainpane_work/: model.py, rainpane.vhd.in, gen.py, cmp.py, look.py, sim.sh, synth.sh, runsims.sh
-  (model_v1.py and rainpane_v1.vhd.in are the first design, kept for reference)
+  .rainpane_work/: model.py, rainpane.vhd.in, gen.py, cmp.py, look.py, sim.sh, synth.sh, runsims.sh,
+  runsims2.sh (the v0.2.0 set), hsweep.sh (HD HDMI routes at several seeds with the pin-skew reading)
+  (model_v1.py and rainpane_v1.vhd.in are the first design; model_v010.py and rainpane_v010.vhd.in are
+  v0.1.0; all kept for reference)
