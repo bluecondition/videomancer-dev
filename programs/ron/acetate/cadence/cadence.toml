@@ -1,0 +1,166 @@
+# Cadence - Acetate, concept round 19, 2026-12-19 (v0.1.0).  The pendulum wave: a row of pendulums hangs from a
+# rail above the top of the screen, each a little shorter and quicker than the one beside it, with a pane of film
+# stretched between neighbours.  They drift out of step and back: a travelling wave, interleaved fans, two fans
+# crossing, and back to one curtain.  Bouquet's engine with a new microprogram (nothing is integrated: every angle
+# is a closed-form function of two phases).  The camera leans the two halves toward the light.
+# See cadence.vhd, cadence.py and .acetate_work/rb_cadence/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.cadence"
+program_name = "Cadence"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Scene"]
+program_type = "processing"
+description = "A pendulum wave in coloured film: a row of pendulums drifts out of step and back, from one curtain to two crossing fans."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how far apart the pendulums hang: 0 = all from one point in the middle (a single fan) .. the rail spans the screen
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Rail"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+# the swing's amplitude; wide swings slow down and linger at the top as a real pendulum does
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Swing"
+control_mode = "linear"
+display_min_value = 8
+display_max_value = 172
+initial_value = 174
+display_float_digits = 0
+suffix_label = "deg"
+
+# 8 .. 32 pendulums a side, exponential (SD shows the inner 24 a side)
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Count"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+# Enum knob: the firmware loads the label INDEX at program load (Dusk = 0); six zones after that, ends included.
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Dusk", "Garden", "Ember", "Ice", "Neon", "Prism"]
+initial_value_label = "Dusk"
+
+# how fast the step between neighbours creeps, bipolar; a 6 % dead centre holds the pattern while the row swings on
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Drift"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 634
+display_float_digits = 0
+suffix_label = "%"
+
+# how far the light in the picture (or the Osc sway) leans the row, each half toward its own side
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+# eases Rail, Swing and Wave
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+# the long pendulums in the middle (V) or at the sides (Arch)
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Hang"
+value_labels = ["V", "Arch"]
+initial_value_label = "V"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Blend"
+value_labels = ["Gel", "Light"]
+initial_value_label = "Light"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edge"
+value_labels = ["Clean", "Leaded"]
+initial_value_label = "Clean"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far out of step each pendulum is with the next: 0 = each half one sheet .. travelling waves and interleaved
+# fans .. 100 % = every other pendulum opposite its neighbours, two fans crossing
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Wave"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 143
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Crossing Fans"
+toggle_switch_9 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Single Fan"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_4 = 426
+linear_potentiometer_12 = 338
+
+[[preset]]
+name = "Wide Swing"
+rotary_potentiometer_2 = 767
+rotary_potentiometer_4 = 597
+
+[[preset]]
+name = "Leaded Panes"
+rotary_potentiometer_3 = 336
+rotary_potentiometer_4 = 256
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+linear_potentiometer_12 = 338
+
+[[preset]]
+name = "Arch"
+rotary_potentiometer_4 = 768
+toggle_switch_8 = 1
+linear_potentiometer_12 = 338
+
+[[preset]]
+name = "Prism Sway"
+rotary_potentiometer_4 = 942
+toggle_switch_9 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 685
