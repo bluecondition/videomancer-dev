@@ -1,0 +1,168 @@
+# Armature - Acetate, concept round 21, 2026-12-20 (v0.1.0).  Physics sticks, eight ways: one table-driven machine of
+# 32 sprung pendulum links a side (and their mirror images), in arms of 1 .. 8 links, laid out as a curtain, a fan, a
+# ring round two suns, a twisted spine, reeds, a whirl, a juggler's conveyor or a plume, with coloured film webs from
+# each link to the same link of the next arm.  K6 picks the form; gravity, elbows, arms, speed and the energy slider
+# work in every form.  See armature.vhd, armature.py and .acetate_work/rb_armature/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.armature"
+program_name = "Armature"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Scene"]
+program_type = "processing"
+description = "Physics sticks in coloured film, eight ways: pendulum arms as a curtain, fan, suns, twist, reeds, whirl, toss or plume."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# gravity, exponential 0.16 .. 6.2 x 7 rad/s^2: the arms float and swing wide (left) .. hang heavy and quick
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Gravity"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# Enum knob: links an arm (the firmware loads the label INDEX at program load: "2" = 1); a change restarts the form
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Elbows"
+value_labels = ["1", "2", "3", "4", "5", "6", "7", "8"]
+initial_value_label = "2"
+
+# the arms a side: two (six in Toss) .. as many as fit
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Arms"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+# Enum knob: the firmware loads the label INDEX at program load (Dusk = 0); six zones after that, ends included.
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Dusk", "Garden", "Ember", "Ice", "Neon", "Prism"]
+initial_value_label = "Dusk"
+
+# simulated time, exponential 0.14 .. 2.6 x (never still)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Speed"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 409
+display_float_digits = 0
+suffix_label = "%"
+
+# Enum knob: the form (the firmware loads the label INDEX: Fan = 1); a change restarts the form
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Form"
+value_labels = ["Curtain", "Fan", "Suns", "Twist", "Reeds", "Whirl", "Toss", "Plume"]
+initial_value_label = "Fan"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Colour by"
+value_labels = ["Place", "Angle"]
+initial_value_label = "Place"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Blend"
+value_labels = ["Gel", "Light"]
+initial_value_label = "Light"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edge"
+value_labels = ["Clean", "Leaded"]
+initial_value_label = "Clean"
+
+# the arms pull on their neighbours (+26 to the coupling; Twist's spine always couples)
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Couple"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the energy: the pump's speed (0.22 .. 9.5 rad/s), the wind (x 0.2 .. 2.7), Twist's crank (0 .. 5 turns)
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Energy"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 460
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Curtain"
+rotary_potentiometer_2 = 64
+rotary_potentiometer_4 = 85
+rotary_potentiometer_6 = 64
+
+[[preset]]
+name = "Suns"
+rotary_potentiometer_2 = 192
+rotary_potentiometer_4 = 938
+rotary_potentiometer_6 = 320
+toggle_switch_9 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Twist"
+rotary_potentiometer_2 = 64
+rotary_potentiometer_4 = 597
+rotary_potentiometer_6 = 448
+linear_potentiometer_12 = 409
+
+[[preset]]
+name = "Reeds"
+rotary_potentiometer_2 = 704
+rotary_potentiometer_4 = 256
+rotary_potentiometer_6 = 576
+toggle_switch_9 = 0
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Whirl"
+rotary_potentiometer_2 = 64
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 768
+rotary_potentiometer_6 = 704
+
+[[preset]]
+name = "Toss"
+rotary_potentiometer_2 = 64
+rotary_potentiometer_3 = 818
+rotary_potentiometer_4 = 256
+rotary_potentiometer_6 = 832
+
+[[preset]]
+name = "Plume"
+rotary_potentiometer_2 = 64
+rotary_potentiometer_4 = 85
+rotary_potentiometer_6 = 960
+linear_potentiometer_12 = 512

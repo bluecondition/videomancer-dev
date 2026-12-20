@@ -1094,7 +1094,15 @@ A new program is a new microprogram, tables and control decode, nothing else: pu
 - The line engine's vblank-zone branch must yield to the first line's avid rise (`if s_zone = '1' and s_avr = '0'`). Otherwise the top line is skipped and line 1 shows line 0 (bouquet, soliton and baton carry it). No sim with a short vblank shows it; 1080p at decimation 1 does.
 - A camera that only pushes the motion law (a lean, a torque, a spread) costs nothing, and it is subtle: about one rod of movement in soliton, 12 % in baton.
 
-**Timing-closed on the stock build (HD 75.7-84.6 MHz across the four); Bouquet HW-approved (defaults captured from the hardware 2026-12-19); the four siblings' hardware verdicts not recorded** (2026-12-20).
+**One microprogram, many forms (armature, 2026-12-20).** Banking whole microprograms behind a selector stops at two or three programs: each is 315-393 code words, and the memory can only grow to about 1,024 words before SD Dual runs out of block RAM. When the siblings share a kind of motion, write ONE microprogram and make each form a row of constants instead. Armature runs 32 sprung pendulum links a side in arms of S links: one equation per link (joint and shoulder springs, neighbour-arm coupling, gravity, a van der Pol pump, a travelling wind, per-arm tempo) and one layout formula (shoulders on a line + circle + arc, link lengths by running sums). A form is 29 sixteen-bit constants; eight forms fit. It cost 495 code words (memory grown to 768 words: a 512-word code ROM + a 256-word data RAM for tables and scalars, +2 EBR, 26 on HD Analog, 30 on SD Dual) and 6,490 LC, 8/8 on the builder's seed, model = RTL at 0 px. What made it work:
+- A **stride latch** for the vector engine's element offset (ADD code 3 = +S on one operand, -S on the other): "the same link of the next arm" for any links-per-arm without re-packing lanes.
+- One lane index LI = arm x 32 + link, so every lane mask (past the last arm, the next-arm web, the mirror block) is one compare against a scalar.
+- Fold every per-lane coefficient with f^2 h once a field (the setup), so the substep loop is adds, multiplies and one sine.
+- A form or links change runs reset + setup + prep in the same picture-time run, before the next geometry pass, so no frame mixes two forms.
+- Compare wrapping phases only after dropping to a width where the difference cannot wrap: Toss's seam test in Q24 turns read a -0.96 turn step as the normal +0.04 and drew one huge pane along the bottom. It showed only in the per-form stills against the float model.
+- Check every control at both ends in every form in the integer model (cover, motion px/s, clamp hits) before any RTL: a table can hide a dead control in one row.
+
+**Timing-closed on the stock build (HD 75.7-84.6 MHz across the four); Bouquet HW-approved (defaults captured from the hardware 2026-12-19); the four siblings' and Armature's hardware verdicts not recorded** (2026-12-20).
 
 ## Verification & debugging methods
 
