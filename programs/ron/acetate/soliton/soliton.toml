@@ -1,0 +1,167 @@
+# Soliton - Acetate, concept round 19, 2026-12-19 (v0.1.0).  The mechanical sine-Gordon chain (the classroom
+# "soliton machine"): rods hung on a torsion spine across the screen, mirrored about the centre, seen a little from
+# the side, with film webs joining each rod's tail and tip to the next rod's.  The crank at each end winds whole
+# turns of twist into the spine and each turn gathers into a kink, a knot of rods turning over, that rides along the
+# spine with a slow tide and cannot come undone.  The light in the camera picture pushes the kinks toward it.
+# See soliton.vhd, soliton.py and .acetate_work/rb_soliton/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.soliton"
+program_name = "Soliton"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Scene"]
+program_type = "processing"
+description = "A twisted chain of rods on a spine: each turn of the crank gathers into a kink of coloured film that rides along it."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how far to the side you stand: the rods' sideways reach 0.2 .. 0.9 of their length (kinks open into loops)
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "View"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# gravity against the spine's stiffness, exponential 0.15 .. 30: wide soft kinks (left) .. knots of two or three rods
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Grip"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 460
+display_float_digits = 0
+suffix_label = "%"
+
+# 8 .. 31 rods a side, exponential (the drawn rods sample one 32-rod chain)
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Count"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+# Enum knob: the firmware loads the label INDEX at program load (Ice = 3); six zones after that, ends included.
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Dusk", "Garden", "Ember", "Ice", "Neon", "Prism"]
+initial_value_label = "Ice"
+
+# the tide: a slow push back and forth on every rod, one in 40 s (left) .. one in 2.5 s (right), never still
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Tide"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 358
+display_float_digits = 0
+suffix_label = "%"
+
+# how hard the light in the picture pushes the kinks toward it (0 = the tide alone)
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Colour by"
+value_labels = ["Place", "Twist"]
+initial_value_label = "Place"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Blend"
+value_labels = ["Gel", "Light"]
+initial_value_label = "Light"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edge"
+value_labels = ["Clean", "Leaded"]
+initial_value_label = "Clean"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# the crank at both ends: 0 .. 5 whole turns of twist in each half (every turn one more kink), turned at 1.6 turns
+# a second at most, so the kinks are fed in one at a time
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Wind"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 5
+initial_value = 409
+display_float_digits = 1
+suffix_label = "T"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Five Kinks"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Soft Twist"
+rotary_potentiometer_2 = 102
+rotary_potentiometer_4 = 85
+toggle_switch_9 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Tight Knots"
+rotary_potentiometer_2 = 921
+rotary_potentiometer_4 = 938
+toggle_switch_8 = 1
+linear_potentiometer_12 = 818
+
+[[preset]]
+name = "Stained Glass"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_4 = 256
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Rainbow Tide"
+rotary_potentiometer_4 = 938
+rotary_potentiometer_5 = 900
+toggle_switch_8 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Few Rods"
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 768
+toggle_switch_9 = 0
+linear_potentiometer_12 = 409
