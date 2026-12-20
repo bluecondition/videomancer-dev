@@ -8,7 +8,7 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.bouquet"
 program_name = "Bouquet"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -26,7 +26,7 @@ name_label = "Spread"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 640
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -37,7 +37,7 @@ name_label = "Arms"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 512
+initial_value = 555
 display_float_digits = 0
 suffix_label = "%"
 
@@ -66,7 +66,7 @@ name_label = "Time"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
-initial_value = 512
+initial_value = 247
 display_float_digits = 0
 suffix_label = "%"
 
@@ -77,7 +77,7 @@ name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
+initial_value = 710
 display_float_digits = 0
 suffix_label = "%"
 
@@ -97,7 +97,7 @@ initial_value_label = "Fan"
 parameter_id = "toggle_switch_9"
 name_label = "Blend"
 value_labels = ["Gel", "Light"]
-initial_value_label = "Gel"
+initial_value_label = "Light"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -119,37 +119,71 @@ name_label = "Energy"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 665
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
+# Init follows the defaults; the other presets pin the knobs the 2026-12-19 defaults capture changed, so they keep their v0.1.0 looks.
 [[preset]]
 name = "Init"
 
 [[preset]]
 name = "Calm Fans"
+rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 512
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_9 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Whirl"
+rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 512
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_9 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Trails"
+rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 512
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+linear_potentiometer_12 = 665
 
 [[preset]]
 name = "Garden Light"
+rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 512
 rotary_potentiometer_4 = 384
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
 toggle_switch_9 = 1
+linear_potentiometer_12 = 665
 
 [[preset]]
 name = "Lampshade"
+rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 304
 rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+linear_potentiometer_12 = 665
 
 [[preset]]
 name = "Breathing"
+rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 512
 rotary_potentiometer_4 = 896
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_9 = 0
 toggle_switch_11 = 1
+linear_potentiometer_12 = 665
