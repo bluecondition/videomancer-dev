@@ -1,0 +1,152 @@
+# Oxbow - Patchbay (v0.2.0, 2026-12-21): Fisk's map of the Mississippi's old courses, alive.
+# A river (a chain of up to 254 points) meanders across its valley by its own curvature, lagged down the stream;
+# where a loop closes on itself it is cut off and left behind as an oxbow lake, and every so often the river lays
+# its present course down as the newest of six old ones in survey colour (the oldest goes).  Flat ribbons, the
+# newest on top, thin dark bank lines.  P12 Wander sets how hard the bends grow.
+# See oxbow.vhd and gen/ (oxprog.py writes the microprogram, oxriver.py is its integer model, gen_pkg.py the package).
+
+[program]
+processing_delay_clks = 16
+program_id = "com.czartroniks.oxbow"
+program_name = "Oxbow"
+program_version = "0.2.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Print"]
+program_type = "processing"
+description = "Fisk's Mississippi map, alive: a river meanders, cuts off oxbow lakes and lays its old courses down in survey colour."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Width"
+control_mode = "linear"
+display_min_value = 4
+display_max_value = 31
+initial_value = 417
+display_float_digits = 0
+suffix_label = "px"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Interval"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 895
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Valley"
+control_mode = "linear"
+display_min_value = 150
+display_max_value = 480
+initial_value = 868
+display_float_digits = 0
+suffix_label = "px"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Survey", "Night", "Blueprint", "Dusk"]
+initial_value_label = "Survey"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Speed"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 448
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Lakes"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Banks"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Wander"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Calm"
+rotary_potentiometer_5 = 320
+linear_potentiometer_12 = 200
+
+[[preset]]
+name = "Wild"
+rotary_potentiometer_5 = 720
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Tight Nests"
+rotary_potentiometer_2 = 80
+rotary_potentiometer_5 = 560
+linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Wide Gaps"
+rotary_potentiometer_1 = 600
+rotary_potentiometer_2 = 1000
+rotary_potentiometer_5 = 560
+
+[[preset]]
+name = "Night"
+rotary_potentiometer_4 = 384
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Threads"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 200
+rotary_potentiometer_4 = 640
+
+[[preset]]
+name = "Narrow Valley"
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 896
+linear_potentiometer_12 = 800
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): seed 1 missed HD Analog (71.5 MHz on the
+# engine's ALU path); seed 4 routes HD Analog 82.3, HD HDMI 77.0 (HSYNC +0.41 ns of the clock), HD Dual 82.7 and
+# HD Standalone 77.9 MHz.
+seed = 4
