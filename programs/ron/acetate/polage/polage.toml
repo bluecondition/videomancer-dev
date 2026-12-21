@@ -1,0 +1,175 @@
+# Polage - Acetate, concept round 23, 2026-12-21 (v0.1.0).  Polage, the art of clear cellophane tape between two
+# polarisers: wide strips of tape laid across the screen (mirrored about the centre); wherever they overlap the film
+# is thicker and each pane shows the interference colour of its total thickness, one layer steel blue to cream, two
+# amber and brown, three and more violet, blue and green.  The strips sway and slide on their own slow clocks; the
+# light in the camera picture turns them (odd strips one way, even the other); P12 slides a compensator plate under
+# everything so every pane changes colour while the strips stay.
+# See polage.vhd, polage.py and .acetate_work/rb_polage/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.polage"
+program_name = "Polage"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Op-Art"]
+program_type = "processing"
+description = "Strips of clear tape between polarisers: every overlap glows in its interference colour, a slow stained-glass window."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# 4 .. 16 strips a side (real-valued: the next strip grows in from nothing as the knob passes it)
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Strips"
+control_mode = "linear"
+display_min_value = 4
+display_max_value = 16
+initial_value = 426
+display_float_digits = 0
+suffix_label = ""
+
+# every strip's width x 0.3 .. 1.7
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Width"
+control_mode = "linear"
+display_min_value = 30
+display_max_value = 170
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# the lay, blended: Fan (left, every strip from one point below the picture) .. Lattice (middle, parallel bands that
+# swing) .. Scatter (right, the strips as dropped)
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Lay"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+# the tape's thickness x 0.5 .. 2.5 (exponential): thin tape greys, cream and amber .. thick tape blue, green, pink
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Tape"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 440
+display_float_digits = 0
+suffix_label = "%"
+
+# the sway and slide x 0.2 .. 4 (exponential; 50 % = 1 x)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Speed"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# how far the light in the picture turns the strips (odd one way, even the other)
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+# Cancel: every other strip laid across the grain, its thickness subtracts
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Layers"
+value_labels = ["Add", "Cancel"]
+initial_value_label = "Add"
+
+# Parallel: bare glass white and the colours their opposites; Crossed: bare glass black
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Filters"
+value_labels = ["Parallel", "Crossed"]
+initial_value_label = "Crossed"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edge"
+value_labels = ["Clean", "Leaded"]
+initial_value_label = "Leaded"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# a compensator plate under everything, 0 .. 560 nm: the strips stay, every pane moves along the colour chart
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Thickness"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 560
+initial_value = 0
+display_float_digits = 0
+suffix_label = "nm"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Parallel"
+toggle_switch_9 = 0
+
+[[preset]]
+name = "Lattice"
+rotary_potentiometer_1 = 600
+rotary_potentiometer_3 = 512
+
+[[preset]]
+name = "Fan"
+rotary_potentiometer_3 = 0
+toggle_switch_9 = 0
+
+[[preset]]
+name = "Thick Tape"
+rotary_potentiometer_1 = 300
+rotary_potentiometer_4 = 820
+
+[[preset]]
+name = "Violet Plate"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Cancel"
+rotary_potentiometer_1 = 600
+toggle_switch_8 = 1
+linear_potentiometer_12 = 330
+
+[[preset]]
+name = "Wide Panes"
+rotary_potentiometer_1 = 200
+rotary_potentiometer_2 = 900
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): seed 1 missed HD HDMI (74.00 MHz) in the
+# untouched vector engine; seed 3 routes HD HDMI at 78.4 MHz with HSYNC +0.70 ns of the clock (seed 2: -0.02).
+seed = 3
