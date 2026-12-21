@@ -1,0 +1,181 @@
+# Bishop II (v0.1.0, 2026-12-20).  The wireframe head started over: 391 vertices and 809 edges turned in true 3D with
+# perspective (Bishop has 138 and 256, flat), a skull and a neck, eyes that glance and blink, a jaw that talks, five
+# expressions.  A microcoded engine animates the head once a field; hardwired logic projects the vertices, sorts the
+# edges by row and draws them from an active-edge table.  See SUMMARY.md, bishop2.vhd and gen/.
+
+[program]
+processing_delay_clks = 12
+program_id = "com.czartroniks.bishop2"
+program_name = "Bishop II"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Computer"]
+program_type = "processing"
+description = "A wireframe head in true 3D: it turns, nods, blinks, glances and talks, alone or watching the camera."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# the mouth: pressed shut (left) .. at rest (centre) .. jaw wide open (right); speech and the camera add to it
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Mouth"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 430
+display_float_digits = 0
+suffix_label = "%"
+
+# the nod: chin down (left) .. level .. chin up (right), 30 degrees each way
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Nod"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 540
+display_float_digits = 0
+suffix_label = "%"
+
+# Enum knob: the firmware loads the label INDEX at program load (Amber = 0); eight zones after that, ends included.
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Palette"
+value_labels = ["Amber", "Green", "Cyan", "Red", "White", "Magenta", "Yellow", "Blue"]
+initial_value_label = "Amber"
+
+# a crossfade through neutral, happy, sad, angry, surprised
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Expression"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 150
+display_float_digits = 0
+suffix_label = "%"
+
+# how alive: the sway of the head, how often it blinks, how far it glances (0 = no sway, no blink, eyes ahead)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Life"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 760
+display_float_digits = 0
+suffix_label = "%"
+
+# Osc: how much it talks.  Video: how far the eyes follow the picture's light and the jaw its motion.  0 = neither.
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+# Solid hides what faces away; Glass shows the far side dimly through the near
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Skin"
+value_labels = ["Solid", "Glass"]
+initial_value_label = "Solid"
+
+# the diagonals that turn the face's quads into triangles
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Facets"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+# the eyes and the mouth filled with the brightest colour
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Fill"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# dark lines on a light ground
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Invert"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# Osc: it glances and talks by itself.  Video: the eyes follow the light in the picture, the jaw its motion.
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Osc", "Video"]
+initial_value_label = "Osc"
+
+# the turn: 80 degrees to one side .. face on .. 80 degrees to the other
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Turn"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 650
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Profile"
+rotary_potentiometer_3 = 320
+rotary_potentiometer_4 = 0
+toggle_switch_9 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Glass Skull"
+rotary_potentiometer_2 = 380
+rotary_potentiometer_3 = 576
+toggle_switch_7 = 1
+linear_potentiometer_12 = 300
+
+[[preset]]
+name = "Happy"
+rotary_potentiometer_1 = 560
+rotary_potentiometer_3 = 832
+rotary_potentiometer_4 = 256
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Angry"
+rotary_potentiometer_1 = 300
+rotary_potentiometer_3 = 448
+rotary_potentiometer_2 = 420
+rotary_potentiometer_4 = 768
+toggle_switch_9 = 1
+linear_potentiometer_12 = 430
+
+[[preset]]
+name = "Surprised"
+rotary_potentiometer_1 = 760
+rotary_potentiometer_3 = 192
+rotary_potentiometer_4 = 1023
+toggle_switch_9 = 1
+linear_potentiometer_12 = 560
+
+[[preset]]
+name = "Still Bust"
+rotary_potentiometer_3 = 576
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 0
+toggle_switch_10 = 1
+linear_potentiometer_12 = 760
+
+[[preset]]
+name = "Watcher"
+rotary_potentiometer_3 = 704
+toggle_switch_11 = 1
+linear_potentiometer_12 = 512
