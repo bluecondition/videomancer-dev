@@ -1,0 +1,161 @@
+# Wisp - Acetate, concept round 23, 2026-12-21 (v0.1.0).  Smoke in coloured light: up to seven plumes, each a sheet
+# seen edge-on and drawn as strands with film between them, so a plume leaves its source as a smooth column and,
+# part-way up, folds into veils, twice as bright where the sheet doubles over and brightest along each fold.  In Gel,
+# turned over, it is ink falling through water.  The light in the camera picture leans the plumes.
+# See wisp.vhd, wisp.py and .acetate_work/rb_wisp/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.wisp"
+program_name = "Wisp"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Pattern"]
+program_type = "processing"
+description = "Plumes of coloured smoke: smooth columns that fold into veils with bright seams. Turned over in Gel, ink in water."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# Enum knob: the firmware loads the label INDEX at program load (7 = 6); seven zones after that, ends included.
+# 1 = the centre plume, 2 = one pair, 3 = the centre and a pair .. 7; a plume that goes off fades in about a second
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Plumes"
+value_labels = ["1", "2", "3", "4", "5", "6", "7"]
+initial_value_label = "7"
+
+# every plume's width x 0.35 (left) .. 1 (centre) .. 1.6 (right): thin threads .. wide sheets
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Width"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# how far each plume leans and wanders with height, 0 .. 340 px (at 1080 lines)
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Sway"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 340
+initial_value = 512
+display_float_digits = 0
+suffix_label = "px"
+
+# Enum knob: the firmware loads the label INDEX at program load (Incense = 0); six zones after that, ends included.
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Incense", "Dusk", "Garden", "Ember", "Ice", "Prism"]
+initial_value_label = "Incense"
+
+# how fast the pattern climbs: 0.2 x (left) .. 1 x (centre) .. 4 x (right), exponential
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Rise"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# how far the light in the picture leans the plumes (0 = they hang straight); Osc: a slow 20-s sway
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Way"
+value_labels = ["Rising", "Falling"]
+initial_value_label = "Rising"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Blend"
+value_labels = ["Gel", "Light"]
+initial_value_label = "Light"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edge"
+value_labels = ["Clean", "Leaded"]
+initial_value_label = "Clean"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# where the columns break: 0 = smooth columns to the top (a gentle waver) .. 100 % = folded veils from the source
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Turbulence"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 852
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Incense"
+rotary_potentiometer_1 = 73
+rotary_potentiometer_2 = 420
+rotary_potentiometer_3 = 700
+linear_potentiometer_12 = 560
+
+[[preset]]
+name = "Ink"
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+rotary_potentiometer_4 = 768
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Veils"
+rotary_potentiometer_2 = 640
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Threads"
+rotary_potentiometer_2 = 0
+rotary_potentiometer_4 = 940
+linear_potentiometer_12 = 780
+
+[[preset]]
+name = "Wide Sheets"
+rotary_potentiometer_1 = 366
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_4 = 256
+toggle_switch_9 = 0
+linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Lead Glass"
+rotary_potentiometer_4 = 600
+toggle_switch_9 = 0
+toggle_switch_10 = 1
