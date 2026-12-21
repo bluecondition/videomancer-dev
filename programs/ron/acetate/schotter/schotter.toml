@@ -1,0 +1,168 @@
+# Schotter - Acetate, concept round 23, 2026-12-21 (v0.1.1).  Georg Nees's plotter drawing Schotter (1968) in
+# coloured film: a wall of square panes, each row its own film colour, mirrored about the centre line; in perfect
+# order at the top, each row further down more turned and knocked out of place, so the loose panes overlap and the
+# colour deepens where they pile up.  The slider is how far the disorder has reached; loose panes rock slowly.
+# Camera (v0.1.1): a pane brighter than the wall's mean light loosens, a darker one tightens.
+# See schotter.vhd, schotter.py and .acetate_work/rb_schotter/SUMMARY.txt.
+
+[program]
+processing_delay_clks = 20
+program_id = "com.czartroniks.schotter"
+program_name = "Schotter"
+program_version = "0.1.1"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Op-Art"]
+program_type = "processing"
+description = "Georg Nees's Schotter in coloured film: a wall of panes, tidy at the top, tumbling below; the slider spreads the disorder."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# Enum knob: the firmware loads the label INDEX at program load (Small = 3); four zones after that, ends included.
+# The wall a side: Huge 2 x 3 panes, Large 3 x 4, Medium 4 x 5, Small 5 x 6 (ten across the screen).
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Size"
+value_labels = ["Huge", "Large", "Medium", "Small"]
+initial_value_label = "Small"
+
+# the most a loose pane turns: 0 .. 100 degrees
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Turn"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 532
+display_float_digits = 0
+suffix_label = "deg"
+
+# how far a loose pane slides: 0 .. 1 pane
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Scatter"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# Enum knob: the firmware loads the label INDEX at program load (Dusk = 0); six zones after that, ends included.
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Dusk", "Garden", "Ember", "Ice", "Neon", "Prism"]
+initial_value_label = "Dusk"
+
+# the rocking of the loose panes: 0.25 .. 4 x (exponential; 1 x in the middle: each sway 6 .. 14 s)
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Speed"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+# how far each pane's light against the wall's mean loosens (brighter) or tightens (darker) it (Video), or the
+# depth of a slow wave across the wall (Osc)
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+# On: each pane's light against the wall's mean moves it along the film set, either way from its row colour
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Tint"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# where the disorder starts: End (down the wall from the top) / Middle (out from the middle of the screen)
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "From"
+value_labels = ["End", "Middle"]
+initial_value_label = "End"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Blend"
+value_labels = ["Gel", "Light"]
+initial_value_label = "Gel"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Edge"
+value_labels = ["Clean", "Leaded"]
+initial_value_label = "Leaded"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far the disorder has reached: 0 = a clean grid, 100 % = every pane loose
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Disorder"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Tidy"
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Rubble"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "From Middle"
+toggle_switch_8 = 1
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Big Panes"
+rotary_potentiometer_1 = 384
+rotary_potentiometer_2 = 640
+linear_potentiometer_12 = 600
+
+[[preset]]
+name = "Light Ice"
+rotary_potentiometer_1 = 640
+rotary_potentiometer_4 = 597
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+linear_potentiometer_12 = 600
+
+[[preset]]
+name = "Tint"
+rotary_potentiometer_4 = 938
+toggle_switch_7 = 1
+linear_potentiometer_12 = 400
+
+[[preset]]
+name = "Neon Wave"
+rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 768
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 380
