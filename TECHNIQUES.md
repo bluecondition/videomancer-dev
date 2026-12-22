@@ -447,7 +447,7 @@ Three 10×8 soft multiplies (colour × gradient level, one per Y/U/V) cost 573 L
 Detect at 4-px column granularity: 4-px average → [1,2,1] blur → Sobel → |gx|+|gy| → double threshold → line+left hysteresis; skip NMS when only presence matters. MUST be a 4-stage pipeline (monolithic = 46 MHz). Suppress accepts on the first 2 active lines (buffers hold last frame's bottom; pixel_y counts from vsync so `y<2` never fires). — **inferno v3**, HW-iterated.
 
 ### Block-float gradient normalization
-One shared priority-encoded shift (from |gx|+|gy|) scales both gradient components: direction exact (hue/env lookup, no atan2), magnitude log-compressed. Split shift-select and barrel+clamp into two stages; the height field must be 10-bit + h-blurred (8-bit contours ring once normalized). — **mercurial**, timing-closed. (The field-overlay GENRE is rejected — reuse the trick, not the genre.)
+One shared priority-encoded shift (from |gx|+|gy|) scales both gradient components: direction exact (hue/env lookup, no atan2), magnitude log-compressed. Split shift-select and barrel+clamp into two stages; the height field must be 10-bit + h-blurred (8-bit contours ring once normalized). — **mercurial**, timing-closed. (Mercurial itself was disliked: a soft mask that took seconds to develop. The trick is fine anywhere, filters included.)
 
 ### Gradient-direction bucketing with hysteresis
 Bin straight to 4 symmetric directions with two compares, |gy| vs |gx|·tan22.5 (≈>>2+>>3+>>5) and |gx|·tan67.5 (≈2·+>>2+>>3+>>5); 8 bins rounded to 4 skews every boundary ~11°. Direct 22.5° selection shreds soft shading (DEAD-END). Hold-last-strong-direction (~63 px run) so low-|∇| zones inherit direction instead of striping. Direction floor ~24, not ~96. **Mirror trap:** a Sobel gy taken as (row above − row) points UP, while stripe/accumulator families step +sin per line DOWN. Assign the diagonal bins in screen space (signs differ = 45°), or diagonal strokes run ACROSS the form while H/V look right. Opposite-slope sim checks can't catch this, so model it numerically (intaglio v0.1 shipped mirrored). — **intaglio**, timing-closed. Companion: octant-fold + 3 parallel shift-add tangent compares = 5-bit hue sector, no atan2 (**turpentine**).
@@ -1197,7 +1197,7 @@ Quick lookup — details in the entries above.
 | Serial one-projectile-per-frame bbox hit scan (misses thin rows, bbox kills) | invaders |
 | Softening a flickering presence decision (grow-from-speck) | morsel |
 | Runtime descriptor math breaking EOR parity | bishop expressions |
-| Field-overlay genre (as a genre) | mercurial/redshift/kudzu |
+| A soft coloured mask that takes seconds to develop (filters over the scene are fine: CLAUDE.md, control design) | mercurial/redshift/kudzu |
 | nacre program as a whole (line budget + routing topology) | nacre |
 
 ### Slope-scaled stroke width (uniform line weight in a scanline stamper)
