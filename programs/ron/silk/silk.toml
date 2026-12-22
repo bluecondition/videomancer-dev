@@ -1,0 +1,236 @@
+# Silk: a sheet of silk or velvet over the picture. See SUMMARY.md.
+[program]
+processing_delay_clks = 84
+program_id = "com.czartroniks.silk"
+program_name = "Silk"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material", "Pattern"]
+program_type = "processing"
+description = "A sheet of silk or velvet lies over the picture, with folds of its own, under one lamp. Draw it tight or let it hang."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Folds"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Lamp"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Depth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+value_labels = ["Scarlet", "Champagne", "Midnight", "Emerald", "Pearl", "Copper", "Violet", "Black"]
+initial_value_label = "Scarlet"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Smooth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Pushed"
+value_labels = ["Out", "In"]
+initial_value_label = "Out"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Cloth"
+value_labels = ["Satin", "Velvet"]
+initial_value_label = "Satin"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Draught"
+value_labels = ["Light", "Strong"]
+initial_value_label = "Light"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Shot Silk"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Draw"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Loose"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 320
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 184
+
+[[preset]]
+name = "Drawn Tight"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 704
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Velvet"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 448
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 818
+
+[[preset]]
+name = "Shot Silk"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Champagne"
+rotary_potentiometer_1 = 767
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 192
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Black"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 960
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 870
+
+[[preset]]
+name = "Billow"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 576
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 460
