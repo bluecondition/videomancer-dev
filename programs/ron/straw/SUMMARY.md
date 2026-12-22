@@ -47,7 +47,8 @@ How it differs from the stills
   - The lamp moves (the stills hold it): a swing by default, and on top of it a sway of 3 degrees either way over about 6 seconds.
     In the concept's own law the lamp would have turned the straw with it. At the default swing the straw near the edges would then
     have moved 8 px a field, two thirds of its own width, and flickered; so the straw stays and the light moves, as on a real panel.
-  - Osc is the round 25 base's lit globes in soft hollows.
+  - Osc is the round 25 base's lit globes in soft hollows: three sizes, one place in eight empty, every other row drifting the
+    other way.
 
 Sizes
   1080p, 1080i and 720p give the same picture, SD shows the 4:3 middle of it. Straws are never narrower than the raster can show: 7.5 px
@@ -81,12 +82,12 @@ Only hardware can tell
 Build (stock)
   8 of 8, seed 1 on every config, no fallback, no timing miss.
   config           Fmax MHz   LC     RAM
-  HD Analog        92.52      5,833  25
-  HD HDMI          96.59      5,829  25
-  HD Dual          94.30      5,949  26
-  HD Standalone    91.81      5,861  25
-  SD Analog        94.17      5,979  26
-  SD HDMI          96.59      5,877  28
-  SD Dual          85.90      6,055  29
-  SD Standalone    87.43      5,988  28
-  HD HDMI HSYNC pin skew -0.86 ns (good is above about -1.1).
+  HD Analog         94.80      5,882  25
+  HD HDMI           84.03      5,881  25
+  HD Dual           91.99      5,988  26
+  HD Standalone     91.46      5,899  25
+  SD Analog         92.85      6,027  26
+  SD HDMI           94.05      5,903  28
+  SD Dual           95.49      6,098  29
+  SD Standalone     96.72      6,046  28
+  HD HDMI HSYNC pin skew -0.92 ns (good is above about -1.1).
