@@ -1421,10 +1421,12 @@ architecture silk of program_top is
 
     -- Osc
     signal o_y0   : unsigned(9 downto 0) := (others => '0');         -- how far they have drifted, down and across
-    signal o_dr   : unsigned(8 downto 0) := (others => '0');
-    signal o_x, o_y : unsigned(9 downto 0) := (others => '0');
-    signal o_off  : unsigned(8 downto 0) := (others => '0');
-    signal o_vx, o_vy : unsigned(8 downto 0) := (others => '0');
+    signal o_dr   : unsigned(10 downto 0) := (others => '0');
+    signal o_y    : unsigned(9 downto 0) := (others => '0');
+    signal o_x, o_off, o_vx : unsigned(10 downto 0) := (others => '0');
+    signal o_vy   : unsigned(8 downto 0) := (others => '0');
+    signal o_c    : unsigned(2 downto 0);                            -- which globe: its size
+    signal o_ss   : unsigned(16 downto 0);
     signal o_a    : unsigned(7 downto 0);
     signal o_dy2, o_sum : unsigned(14 downto 0) := (others => '0');
     signal o_in   : std_logic := '0';
@@ -1735,11 +1737,19 @@ begin
     end process;
 
     ---------------------------------------------------------------------------
-    -- Osc: lit globes, 512 pixels apart, every other row half way between and drifting the other way, each in a
-    -- soft hollow. Worked out once a cell; the square is made in p_src's multiplier (q = 0), dy's in blanking.
+    -- Osc: lit globes in three sizes, 512 pixels apart (one place in eight is empty), every other row half way
+    -- between and drifting the other way, each in a soft hollow.
+    -- Worked out once a cell; the square is made in p_src's multiplier (q = 0), dy's in blanking.
     -- o_l = the value of cell s_x(10 downto 3) from q = 6 on.
     ---------------------------------------------------------------------------
     o_a <= o_vx(7 downto 0) when o_vx(8) = '1' else not o_vx(7 downto 0);         -- how far from the globe's middle
+    -- the size: r^2 x 1, x 2 or x 4 (208, 147 or 104 pixels to the edge); r^2 = 16384 is open ground
+    o_c <= o_y(9) & o_vx(10 downto 9);
+    with to_integer(o_c) select o_ss <=
+        "00" & o_sum                    when 0 | 5 | 7,
+        '0' & o_sum & '0'               when 2 | 4,
+        o_sum & "00"                    when 1 | 6,
+        '1' & x"0000"                   when others;
 
     p_osc : process(clk)
         variable v_q  : unsigned(2 downto 0);
@@ -1756,32 +1766,36 @@ begin
             end if;
             -- across; between the lines the same registers hold the way down
             if g_go = '1' then
-                if s_vc(1) = '1' then o_x <= to_unsigned(240, 10); else o_x <= (others => '0'); end if;   -- (SD shows the middle)
-                o_off <= o_dr(8) & (o_dr(7 downto 0) xor (7 downto 0 => o_y(9)));
+                if s_vc(1) = '1' then o_x <= to_unsigned(240, 11); else o_x <= (others => '0'); end if;   -- (SD shows the middle)
+                if o_y(9) = '1' then
+                    o_off <= (unsigned'("000") - o_dr(10 downto 8)) & not o_dr(7 downto 0);
+                else
+                    o_off <= o_dr;
+                end if;
             elsif g_avid = '0' then
-                o_x   <= o_y;
+                o_x   <= '0' & o_y;
                 o_off <= (others => '0');
             elsif s_av(5) = '1' and v_q = 5 then
                 o_x <= o_x + s_cvx;
             end if;
-            o_vx <= o_x(8 downto 0) + o_off;
+            o_vx <= o_x + o_off;
 
             if v_q = 2 then
                 if s_av(5) = '1' then
                     o_sum <= o_dy2 + unsigned(x_p(14 downto 0));
                 else
                     o_dy2 <= unsigned(x_p(14 downto 0));
-                    o_vy  <= o_vx;
+                    o_vy  <= o_vx(8 downto 0);
                 end if;
             end if;
             o_in <= '0';
-            if o_sum(14 downto 6) < 169 then
+            if o_ss(16 downto 6) < 169 then
                 o_in <= '1';
             end if;
-            v_du := resize(o_vx, 10) + resize(o_vy, 10);
+            v_du := resize(o_vx(8 downto 0), 10) + resize(o_vy, 10);
             o_e  <= shift_left(resize(v_du, 13), 2) + resize(v_du, 13);
-            v_s  := o_sum(14 downto 3);
-            if v_s(11) = '1' then
+            v_s  := o_ss(14 downto 3);
+            if o_ss(16 downto 14) /= 0 then
                 v_s := x"800";
             end if;
             -- inside: 3300 - r^2 / 32 - 5 (dx + dy); outside: r^2 / 32 - 900, flat from 256 pixels on
@@ -2242,7 +2256,7 @@ begin
             if w_sh  = '1' then s_si  <= unsigned(c_a(14 downto 11)); s_sf <= unsigned(c_a(10 downto 8)); end if;
             if w_cam = '1' then s_nc  <= not unsigned(c_a(14 downto 9)); end if;
             if w_oy  = '1' then o_y0  <= unsigned(c_a(9 downto 0)); end if;
-            if w_ox  = '1' then o_dr  <= unsigned(c_a(8 downto 0)); end if;
+            if w_ox  = '1' then o_dr  <= unsigned(c_a(10 downto 0)); end if;
             if s_fld = '1' then
                 s_sw <= registers_in(6)(4 downto 0);
                 s_ri <= (others => '0');

@@ -47,7 +47,8 @@ How it differs from the stills
   - Folds of the second size are the big ones at half size, tied to them but for a slow offset, instead of a pattern of
     their own.
   - The folds' lean is fixed at 1 : 3.
-  - Osc is the round 25 base's lit globes in soft hollows.
+  - Osc is the round 25 base's lit globes in soft hollows: three sizes, one place in eight empty, every other row drifting the
+    other way.
 
 Sizes
   1080p, 1080i and 720p give the same picture. SD shows the 4:3 middle, a little softer, since a cell is still 8 pixels wide.
@@ -68,12 +69,12 @@ Only hardware can tell
 Build (stock)
   8 of 8, seed 1 on every config, no fallback, no timing miss.
   config           Fmax MHz   LC     RAM
-  HD Analog        96.88      5,609  26
-  HD HDMI          92.43      5,612  26
-  HD Dual          96.07      5,739  27
-  HD Standalone    86.48      5,644  26
-  SD Analog       104.72      5,765  27
-  SD HDMI          90.93      5,654  29
-  SD Dual          97.12      5,852  30
-  SD Standalone    99.41      5,779  29
-  HD HDMI HSYNC pin skew -0.92 ns (good is above about -1.1).
+  HD Analog         90.16      5,658  26
+  HD HDMI          100.85      5,659  26
+  HD Dual           93.52      5,780  27
+  HD Standalone     88.96      5,686  26
+  SD Analog        100.20      5,817  27
+  SD HDMI          101.25      5,694  29
+  SD Dual           98.96      5,890  30
+  SD Standalone     93.46      5,820  29
+  HD HDMI HSYNC pin skew -0.27 ns (good is above about -1.1).
