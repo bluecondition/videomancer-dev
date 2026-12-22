@@ -1141,6 +1141,54 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 ### A wave equation run down the screen
 **psi** (sim + timing, 2026-12-22). One stored line of complex numbers stepped twice a line by leapfrog; the picture's light is the glass it passes through, so bright shapes bend it into fringes. Keep the half steps as x = (-r, i, r, -i ..) and every half step is the same sum, next = H x this - the one before, so plain truncation does not drift. Rescale the constants for each raster, and cap the bend where a line step is two frame lines or it goes unstable. Nothing carries between fields, so a still scene is still.
 
+### Once-a-field work in a tiny processor whose program sits in the .vhd
+**round 25 base** (silk, straw, caldera, sukajan, geode; sim + timing, 2026-12-22). Knob holds, automatic levels, glides, one-over-x by Newton's steps, sines, the lamp, a table of steps for every piece: all of it in one accumulator machine of about 250 logic cells and 2 block RAM (17-bit accumulator, 512 x 16 words for program AND numbers, one serial multiplier, 4 clocks an instruction, 36 a multiply). The program is written in the .vhd as comment lines that start with "--|"; `.r25_work/tools/cpu25.py` turns them into the table below them and emulates it, so every number it hands out can be checked against floating point in seconds (Silk's 18 and Straw's 90 numbers a field: all within 1 %).
+- 3,000 to 36,000 clocks a field at 1080p. NTSC's vertical blanking has about 18,000, so the work can start at the field start and still be done before the first line; long tables are filled in shares over several fields, smaller ones at SD (Caldera 31,700 clocks at 1080p, 12,300 at SD).
+- Multiply = (unsigned 16) x (signed 16) / 65536. Put the signed number in memory and the positive one in the accumulator.
+- A loop that needs a second pass through the sine routine can use one flag word instead of a call stack.
+- Give the outputs strobes made of two one-hot bits, and one strobe with five address bits for tables written word by word.
+
+### A relief lit by one lamp, with no picture pixels left
+**round 25 base** (sim + timing, 2026-12-22). The picture becomes cells (8 x 8 pixels), two one-pole filters down and two across, a range found by counting how many cells lie beyond two lines, then brightness and its two slopes read back with straight lines between cells. One over the slope comes from a log-like table (3 bits of place, 2 of value), which turns "how far in brightness" into "how many pixels away". Everything a material needs is then local: a distance to the nearest edge, a lean toward the lamp, a place along and across.
+- Osc globes from the same multiplier: r^2 x 1, x 2 or x 4 by which cell it is (plus one empty place in eight) gives three sizes for about 45 logic cells. A grid of equal globes looks like wallpaper. `.r25_work/tools/osc_sizes.py` patches it in.
+- The concept stills dim the light by 13/16 and not the colour, while the output stage dims light by 11/16. Scale colour tables by .846, not .6875, or everything looks pale.
+
+### Cloth from one tile of slopes
+**silk** (sim + timing, 2026-12-22). Folds that lean by a fixed 1 : 3 make the tile's row constant along a scan line, so a line of 64 slopes is mixed once a line (big folds + the same ones at half size) and read twice a cell, at a place the picture's height pushes to the side. Light is two table reads and a product (satin) or a sum (velvet). A gleam must bleach the cloth's own colour only where it is strong; adding white everywhere turns silk into plastic.
+
+### A pattern at any angle in every piece, from one number a line and one a pixel
+**straw** (sim + timing, 2026-12-22). Eight pieces, each with its own free angle. Per piece: the place across and along at the middle of the line (a 23-bit sum stepped once a line in blanking, 18 additions in 72 clocks through one block RAM) and the step for half a pixel; the pixel's place is that number + x times the step, split into 4-bit groups so each partial product has a stage to itself. No per-pixel accumulator, so the piece can change at any pixel and nothing drifts.
+- Chevrons are the same line with x folded: x xor the strip's bit.
+- Where a piece gets narrower than 8 pixels take two as one, under 4 pixels four. The first try (18 and 9 pixels) broke outlines and left half strips; at 8 and 4 every strip is whole and every outline closed.
+- Shine along the fibre is one table of |sin|^2.4 by angle to the lamp; a small chance angle for every straw makes pieces at 45 degrees shimmer and leaves the brightest and darkest calm, as real straw does.
+- Leave the texture still and move the light. Turning the straw about the middle of the screen moves it 8 pixels a field at the edges, and it strobes. With the straw fixed and only the lamp turning, the flash runs from piece to piece by itself.
+- A line pattern at a free angle needs about four lines of the FIELD to a period, or the nearly level pieces break into dashes. The least straw width follows the line height: 7.5 pixels (1080-line) at 720p, 10 at 480p, 17 at 480i.
+- A labelled knob of 3 to 8 pieces powers up with its label's index. Take the index as the piece number below 8 and the position above it, and load every held knob in the first field.
+
+### Cracks finer than a pixel from a search on every 8th pixel
+**caldera** (sim + timing, 2026-12-22). Plates of rock = nearest and second nearest of four jittered grid points, looked for only on every 8th pixel of a line, large and small plates through one search (4 clocks each). Distance to the crack = (second - first) x .53 / the distance between the two points. Draw a straight ramp between two of those pixels; where the nearest plate has changed, count the second value as negative, so the ramp runs through nothing exactly where the crack is. One search in eight pixels then gives cracks placed to a fraction of a pixel.
+- That sign flips along the line and must start anew on every line. It ran on from line to line at first, and 12 % of the pixels moved a step on every field of a perfectly still input: too small for the noise test, found by the same-input test.
+- Stone from one small tile: give every plate its own piece of the tile and its own mirror image, and take the slopes, not the heights, so one lamp lights all of it.
+
+### A memory of heat in 4 bits
+**caldera** (sim + timing, 2026-12-22). A trail of cooling rock behind whatever moves, from a map of 60 x 34 points with 16 steps each: the new value is the larger of the picture and the memory, and a point cools one step only when a roll of the dice says so. The chance sets the time (.27 s to 14 s from white to black) with no fraction bits. Read back smoothly, 16 steps are not seen.
+- 512 colours that change with a knob: let the once-a-field processor work out an eighth of the table a field. Four fields at 1080p, 16 in SD, never seen.
+- Truncating a small signed colour leans dark grey toward green. Add half a step before cutting.
+
+### Crystals: scattered points, six faces each, one lamp
+**geode** (sim + timing, 2026-12-22). Points scattered over a grid of 16 x 16 cells (one to a cell, or one big one to a block of four); the nearest of four is looked for at every other pixel, two rows of points by turns, and an odd pixel takes the clearer of its neighbours. The direction from the point (32 of them) picks one of six faces, a table filled once a field says how each face stands to the lamp, and how clearly the nearest point won draws the joint and its bright bevel. About 2,700 logic cells with agate, lip and palettes on the round 25 base.
+- Bands cost one look-up: write a table of 1,024 steps of brightness after every field, bands below the threshold and light above it. Thirty bands cost the same as five.
+- A rim that follows a brightness edge: pixels from the edge = (brightness - threshold) / slope. On nearly flat ground let the rim thin away in steps, and take its shadow away with it, or black specks are left.
+- A table read in both arms of an if (two read expressions) turned into 705 LUT. Choose the address first, read once.
+- The top of the picture: the first row of cells is repeated for the 24 lines above it, so contours stand upright there (5 % of the height at SD). Keep rows 0 to 2 for the next field and carry the slope on upward: two more block RAM, 55 cells. Only worth it where contours are the picture.
+
+### Satin stitch and a twisted cord
+**sukajan** (sim + timing, 2026-12-22). A place across the thread and a place along it, each a line start plus x times a step, with its own direction for every tone. The row of thread looks up one chance (how far its stitches are shifted), the row and the stitch together a second (the stitch's shade, and when it is sewn in). Light = light round the thread + light along the arch of the stitch + a shine that needs both, from three small tables a tone with the lamp already worked in. About 3,070 logic cells and 17 block RAM on the round 25 base, and no camera pixel in the picture.
+- The cord along an outline: pixels from the outline = (brightness - level) / slope, divided by the cord's width = a place across it. A round height from that, a twist from the place along a slanted direction, and a shadow on the side away from the lamp.
+- Where outlines crowd (tones thinner than 24 pixels) leave out every second one, under 12 three of four, and let a cord thin out before it goes. Otherwise busy parts turn into rope.
+- Padding: the slope of the light near an edge, with its reach on P12. The same stitches look flat or stuffed.
+- A second job for the processor, once a line: where every thread of the next line begins (at most 778 clocks). It must leave the table addresses as it found them, or the next table lands one step aside.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
