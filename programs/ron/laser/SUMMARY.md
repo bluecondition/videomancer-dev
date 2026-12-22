@@ -49,7 +49,8 @@ Verification (fast compiled simulator of the RTL, not the GHDL image tester)
   All 15 timing ids clean, also with line lengths that wander by a pixel: latency 44 (43 seen on some wandering
   runs), luma 64 .. 767. Every control at 0 / 50 / 100 %, all presets and Osc looked at on four ordinary scenes.
   Steadiness on a still, noisy picture (720p, Speed 0; share of pixels that change by more than 0.12 / 0.30):
-  6.4 % / 1.5 % in Outlines (line edges moving about a third of a pixel, some weak beams), 0.01 % in Raster.
+  0.55 % / 0.00 % in Outlines, 0.00 % in Raster; 2.4 % / 0.01 % at the default Speed, which is the fan turning. Taken
+  80 fields after load: for the first second or so, while the automatic level settles, it is about 6 %.
   The one restructure was used: 7,014 LC at first, 6,584 after the filters were shared in pairs.
 
 Resolution
