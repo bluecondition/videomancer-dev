@@ -1,0 +1,158 @@
+# Splat - concept round 24, 2026-12-21 (v0.1.0).  The picture as an oil painting you can walk round: every brush stroke
+# hangs at a distance given by its light, and turning the view slides near strokes over far ones.  See splat.vhd.
+
+[program]
+processing_delay_clks = 16
+program_id = "com.czartroniks.splat"
+program_name = "Splat"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material", "Mosaic", "Warp"]
+program_type = "processing"
+description = "An oil painting of the picture that you can walk round: brush strokes hung in depth by their light."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# size of a stroke
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Size"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 859
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how far apart bright and dark hang; shows as soon as the view is turned
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Depth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# short and stubby to long and thin, and how much longer the strokes grow as the view turns
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Quill"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 573
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 the picture's own, 2 spectrum, 3 ember, 4 ice, 5 acid, 6 violet
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 85
+display_min_value = 1
+display_max_value = 6
+
+# the view rocks slowly; still at zero
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Sway"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 256
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength: at 0 the picture is one grey
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# which end of the light hangs nearest
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Near"
+value_labels = ["Bright", "Dark"]
+initial_value_label = "Bright"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Ground"
+value_labels = ["Black", "Paper"]
+initial_value_label = "Black"
+
+# brush strokes along the outlines, or round dots in space
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Stroke"
+value_labels = ["Brush", "Dot"]
+initial_value_label = "Brush"
+
+# which way the view turns
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Side"
+value_labels = ["Left", "Right"]
+initial_value_label = "Left"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# walks the view round the painting: 0 head-on, 100 % sixty degrees
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Turn"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 143
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Oil"
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Quills"
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Dots"
+toggle_switch_9 = 1
+linear_potentiometer_12 = 409
+
+[[preset]]
+name = "Paper"
+toggle_switch_8 = 1
+linear_potentiometer_12 = 286
+
+[[preset]]
+name = "Embers"
+rotary_potentiometer_4 = 427
+linear_potentiometer_12 = 460
