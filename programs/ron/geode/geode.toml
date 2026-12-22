@@ -1,0 +1,240 @@
+# Geode: the picture as a cut stone, opened to its crystals. See SUMMARY.md.
+[program]
+processing_delay_clks = 92
+program_id = "com.czartroniks.geode"
+program_name = "Geode"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material", "Pattern"]
+program_type = "processing"
+description = "The picture as a sawn, polished stone. Bands of agate follow the scene, and its bright parts open into hollows of crystals."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Bands"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Lamp"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Crystals"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Stone"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Smooth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 286
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Hollow"
+value_labels = ["Light", "Dark"]
+initial_value_label = "Light"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Lamp"
+value_labels = ["Front", "Behind"]
+initial_value_label = "Front"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Lip"
+value_labels = ["Plain", "Gilt"]
+initial_value_label = "Gilt"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Rind"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Open"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 430
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 286
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 430
+
+[[preset]]
+name = "Lightbox"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 286
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 348
+
+[[preset]]
+name = "Slab"
+rotary_potentiometer_1 = 634
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 286
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Citrine"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 696
+rotary_potentiometer_4 = 192
+rotary_potentiometer_5 = 286
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 532
+
+[[preset]]
+name = "Crystal Wall"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 430
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 286
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Onyx"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 832
+rotary_potentiometer_5 = 286
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 430
+
+[[preset]]
+name = "Rose"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 576
+rotary_potentiometer_5 = 286
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 430
+
+[[preset]]
+name = "Whole Stone"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 286
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 430
