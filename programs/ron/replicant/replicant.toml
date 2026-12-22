@@ -1,0 +1,159 @@
+# Replicant - concept round 24, 2026-12-21 (v0.1.0).  The picture rewired as a circuit: every pixel takes its trace
+# from the line above, a step left or right as the scene's contours turn.  See replicant.vhd.
+
+[program]
+processing_delay_clks = 36
+program_id = "com.czartroniks.replicant"
+program_name = "Replicant"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material", "Edges"]
+program_type = "processing"
+description = "The picture rewired: outlines become circuit traces, calm areas become plates, light runs down the wires."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# width of a trace: 4 .. 30 pixels of a 1080-line picture, in whole pixels
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Trace"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how far a trace runs before a new one starts: 90 .. 1100 lines
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Run"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 624
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 0 = traces drop straight down, 100 = they chase every contour
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Follow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 532
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 1 the picture's own colours, 2 spectrum, 3 ember, 4 ice, 5 acid, 6 violet
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Board"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 85
+display_min_value = 1
+display_max_value = 6
+
+# how fast the pulses run; still at zero
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 256
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# camera strength: at 0 the picture has faded to a blank and the traces fall straight
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Pulses"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Heads"
+value_labels = ["Plain", "Vias"]
+initial_value_label = "Vias"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Gap"
+value_labels = ["Fine", "Deep"]
+initial_value_label = "Deep"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Invert"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far colour runs down the wires: 0 = the picture with traces cut into it, 100 = nothing but wiring and plates
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Machine"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 870
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Mainframe"
+rotary_potentiometer_4 = 938
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Green Board"
+rotary_potentiometer_4 = 767
+
+[[preset]]
+name = "Negative"
+toggle_switch_10 = 1
+
+[[preset]]
+name = "Etched"
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Big Plates"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 921
+rotary_potentiometer_3 = 634
+
+[firmware]
+# seed 1 put HD HDMI's HSYNC 1.28 ns before the encoder clock and stalled HD Standalone; seed 2 reads -0.70 ns
+seed = 2
