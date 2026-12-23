@@ -1,0 +1,240 @@
+# Wet Show: a sixties oil-and-dye light show around the live picture. See SUMMARY.md.
+[program]
+processing_delay_clks = 80
+program_id = "com.czartroniks.wetshow"
+program_name = "Wet Show"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material", "Camera", "Warp"]
+program_type = "processing"
+description = "A sixties light show: coloured oils swirl round the picture between two glass dishes, with dark rims and bubbles."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Bubbles"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Currents"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Scene"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Dyes"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 384
+display_min_value = 1
+display_max_value = 4
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Picture"
+value_labels = ["Under", "Clear Oil"]
+initial_value_label = "Under"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Edges"
+value_labels = ["Dark", "Bright"]
+initial_value_label = "Dark"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Dye Order"
+value_labels = ["As They Are", "Swapped"]
+initial_value_label = "As They Are"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Colour Wheel"
+value_labels = ["Still", "Turning"]
+initial_value_label = "Still"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Heat"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 266
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 384
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 266
+
+[[preset]]
+name = "Oil And Dye"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 128
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 348
+
+[[preset]]
+name = "Blue Room"
+rotary_potentiometer_1 = 716
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 896
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 471
+
+[[preset]]
+name = "Amber"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 640
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 205
+
+[[preset]]
+name = "Barely Warm"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 818
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 128
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Boiling"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 128
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Neon Oil"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 716
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 896
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 409
+
+[[preset]]
+name = "Gel Wheel"
+rotary_potentiometer_1 = 716
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 614
+rotary_potentiometer_5 = 384
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 563

@@ -1,0 +1,121 @@
+WET SHOW (programs/ron root)
+v0.1.0 built 2026-12-23. Concept round 27, picked by Ron.
+
+What it does
+  A sixties oil-and-dye light show round the live picture. Two coloured oils: one lies on the light parts of the picture, the other on the
+  dark ones, both pushed about by slow currents. Over each other they give a third colour, beside each other the paper shows a fourth. Every
+  edge has a dark rim and a light line inside it, all of one width; round bubbles in two sizes with a ring and a spot of light; a lamp,
+  brighter in the middle; the live picture faint underneath, pushed a little by the oil's slope. No frame memory: the picture underneath is
+  the arriving one, the oils come from a map of 80 x 45 cells of its brightness, one field old.
+
+Controls
+  K1 Bubbles     none .. one in most cells (default 60 %)
+  K2 Currents    the size of the currents, 40 .. 130 pixels a point of the noise (default 50 %). The middle of the screen stays where it is
+  K3 Scene       how strongly the picture shows underneath, 150 + 1213 K3 in steps of light: almost nothing .. all of it (default 60 %)
+  K4 Speed       a tenth .. full speed of the currents (default 50 %)
+  K5 Dyes        1 Pink And Orange, 2 Lime And Violet, 3 Amber, 4 Blue Room (default 2). It has to be 8 counts inside a new quarter
+  K6 Camera      camera strength (default 100 %). At 0 the built-in lights (as with S11), without a switch
+  S7 Picture     Under / Clear Oil: no picture underneath, the shapes stay (K3 then has nothing to do)
+  S8 Edges       Dark / Bright: a light line in a dark band
+  S9 Dye Order   As They Are / Swapped
+  S10 Wheel      Still / Turning: about 8 s from one set of dyes to the next, eased
+  S11 Source     Video / Osc
+  P12 Heat       0 % the colours almost on the picture .. 100 % the boil (default 26 %, headline). Even at first, held back toward the top:
+                 P (1 - 0.2 P P), so that 100 % is four fifths of the page's push and noise and the scene can still be guessed
+  Presets: Init (lime and violet), Oil And Dye, Blue Room, Amber, Barely Warm, Boiling, Neon Oil (S8 and S9), Gel Wheel (S10).
+
+Engine (one latency in every mode: processing_delay_clks 80)
+  Built on the round 26 base: timing, input, Osc, the map with its smoothing and automatic levels, output with [1 2 1] on Y, U and V and
+  white at 767.
+  fields     each dye is a smooth field worked out ahead of the picture, one value for every 16 x 16 pixels (12 x 12 at 720p, 8 x 8 at SD). A
+             list of 72 steps a cell round one 12-bit multiplier: start at the cell, look up the current, push, look again, push, look at the
+             map there, add a little noise, take off the dye's threshold. All looks are bilinear, one read a clock.
+  reading    a quadratic B-spline through the cells, by running sums along the line: value, slope across and slope down of both dyes (dye 1
+             on odd, dye 2 on even pixels). Value / slope = distance to the edge in quarters of a pixel, so rims and lines have one width
+             everywhere, in any size.
+  map cells  a finished cell replaces the stored one only if it differs by a step (1/256) or more: camera noise doesn't move an edge that lies
+             in a flat place. The stored value is read in clocks in which the engine doesn't read.
+  bubbles    two layers of cells, 128 and 64 pixels; one bubble in a cell, its place, size, tint and spot of light from a table of random
+             numbers; d x d - r x r by running sums, then / r. They rise, and a row of cells sways as one, in quarters of a pixel.
+  light      rim, light line, lamp and picture add up as one logarithm; one table gives the soft shoulder for light and for colour.
+  colours    a table of 256 places (how deep in dye 1, how deep in dye 2, inside a bubble with which tint) that the processor works out
+             again and again from the four sets of dyes, so that a change of dyes is a fade.
+  processor  505 instructions and 171 numbers in 1,024 words, with the bubbles' table in the last 256.
+  Block RAM  27: map 8, processor 4, currents 3, fields 3, field engine 2, map making 2, rims 1, shoulder 1, colours 1, picture line 1, syncs 1.
+
+Learned here
+  - Value / slope is a distance: rims, light lines and depth of colour all come from one number, and they stay as wide when the picture is
+    stretched by the currents. In nearly flat places it is only noise; a step of hysteresis in the map's cells calmed that (over 64 of 1,023
+    from field to field, at the same moment: .16 .. .40 % of the picture before, .06 .. .11 % after).
+  - The automatic levels take 80 fields to come to rest. Flicker measured earlier than that is theirs.
+  - Compare colours with a still by class, not by eye: the median of every dye's colour in three rings round the middle. It showed a picture
+    that looked right to be 13 % too dark, and more so toward the corners.
+  - Running sums that start at a cell's first pixel need that pixel's place inside the cell. Without it a slow sway steps by whole pixels,
+    and all bubbles at once. A long run on a still picture, field against field, shows such things.
+  - Two bits cut out of a longer number wrap: the brightest middle of a spot of light turned dark. Clamp before cutting.
+  - The first pixels of a line need their own look: a mean over all lines, column by column. Three things were left over from before the line here
+    (the running sums came four clocks late, the lamp still had the last line's end, pairs of pixels began one before the line): four columns up
+    to 30 % too bright on the left, plain on no single picture. A flat grey input tells which of them it is.
+  - One read of a line in block RAM gives light and colour if light is taken in even and colour in odd clocks.
+
+How it differs from the stills on the page
+  - Two pushes by the currents instead of three, each stronger, and cells of 16 pixels: the outlines are smoother and rounder, and the boil has
+    big tongues and islands but few of the page's fine threads. At 100 % it is held back on purpose (see P12), so Boiling is calmer than its still.
+  - Oil And Dye on the two faces: less of the faces can be read in the oil than on the still.
+  - Where a picture is nearly flat, an edge can now and then smear into a soft dark patch (wetshow_full_neonoil.jpg, upper right). In the looks of
+    the page it is as rare as on the stills: 0 to .03 % of the picture against 0 to .015 %.
+  - The oils lie in the same places by and large, not the same in detail: the currents are a tile of 32 x 32 points of another noise.
+  - Bubbles sit in square cells and are 4 to 53 pixels in radius; they rise and sway by rows instead of wandering in the currents.
+  - The picture underneath has half the resolution across in its light; it is pushed aside by up to 24 pixels only.
+  - K3 goes further both ways than on the page. K2 has a wider range and also changes the noise in the edges.
+  - At K6 = 0 the scene is the one of S11 = Osc. At 50 % it already wins over a dark camera picture, because it has more contrast.
+
+Sizes
+  1080p, 1080i and 720p give the same picture. SD shows the 4:3 middle: same shapes, same widths, coarser; the smallest bubbles are 3 to 4 SD
+  pixels wide.
+
+Checked in simulation (the real circuit)
+  - the six stills of the page at 720p, same clip and moment, side by side, and five presets at 1080p; every knob at 0 / 50 / 100 % and every
+    switch on two clips; Init at 1080p, 1080p24, 1080p25, 720p, 720p50, 1080i, 1080i50, 480i, 576i, 480p and 576p; eight moments of the moving street
+  - colours against the stills by class of dye, in three rings round the middle: within 5 % for the big areas, 10 to 20 % lighter in a few small
+    or dark ones
+  - camera noise on a still scene after 80 fields, K4 at 0, light that changes from field to field, 720p (mean of 1023 / % of the picture over
+    16 / over 64):
+      Init on the man 1.98 / .20 / .005        Oil And Dye on the faces 1.88 / .18 / .005
+      Boiling on the street 1.71 / .38 / .011  Blue Room on the eye 1.46 / .12 / .002
+      Init without noise .09 / .15 / .002      Init with K4 at 50 % 2.72 / 1.90 / .037 (that is the motion)
+  - a cut (from another clip, from black, from white; still scene, K4 at 0): after 80 fields the same picture as without the cut (over 32 of 1023:
+    .2 to .6 % of the picture), nothing stays stuck. From black it takes longest: a quarter of the picture still differs after 40 fields
+  - the first and last columns and lines: the first and the last pixel of a line are a quarter darker (the output smoothing of the base, against
+    the black outside the line, as in every program built on it); from the second pixel on nothing stands out, and no line does
+  - line starts that wander by a clock: .06 % over 64
+  - slow turns of P12, K1, K2, K3 and K6: no jumps beyond a pixel. K1 lets bubbles come in twelve batches. The last eighth of K6 moves the oil most
+  - power-up: one dark field, then the dyes fade up over a quarter of a second. S10 over 520 fields, from one set to the next and on
+  - the field engine's numbers and the colour table against exact arithmetic (an emulator of the processor)
+  - the clocks of the currents and the bubbles run over every 47 seconds and more: started just before it, the picture shows no seam
+  - moving scenes at 1080p, 720p, 1080i and 480i, line against line: no line shows where the old and the new map meet
+  - run before the last repairs (left border, top of the heat) and not again, since those don't touch what is tested: the knobs on the second
+    clip, the colours by class, the turns of K1, K2, K3 and K6, the cut, the emulator, the clocks running over
+
+Not checked
+  - HD HDMI input windows (rx_capture): there is no known good build of this program to compare with
+
+Only hardware can tell
+  - the colours of the picture underneath with this HD HDMI placement. The oils' own colours could turn round with it as well
+  - thick HD HDMI bars: many dark rims on strong colours, slow. The output smoothing is in and white is at 767
+  - how a real camera's automatic exposure stirs the oil
+
+Build (stock)
+  8 of 8 on the default seed 1 (no [firmware] entry), no fallback, no timing miss.
+  config           Fmax MHz   LC     RAM
+  HD Analog         87.54      6,726  27
+  HD HDMI           83.35      6,727  27
+  HD Dual           89.96      6,849  28
+  HD Standalone     90.93      6,726  27
+  SD Analog         89.73      6,878  28
+  SD HDMI           87.05      6,771  30
+  SD Dual           84.85      6,960  31
+  SD Standalone     86.21      6,861  30
+  HD Analog on seeds 1, 2, 3 and 4: 87.54, 84.33, 82.15 and 91.35 MHz.
+  HD HDMI HSYNC pin skew on seeds 1, 2, 3 and 4: -0.13, +0.76, +0.67 and -1.29 ns (good is above about -1.1).
+  Free: about 270 logic cells under the gate of 7,000 on HD Analog, one block RAM on SD Dual, 92 words of the processor.
