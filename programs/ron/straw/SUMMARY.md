@@ -1,5 +1,7 @@
 STRAW (programs/ron root)
-v0.1.0 built 2026-12-22. Concept round 25, from the stills that were left out of the page's three (Ron asked for it by name).
+v0.1.1 built 2026-12-23. Concept round 25, from the stills that were left out of the page's three (Ron asked for it by name).
+0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
+now go over from it to this field's, where 0.1.0 switched at once. Nothing else has changed.
 
 What it does
   The picture as straw marquetry. It is cut into 3 .. 8 pieces by its brightness and every piece is laid with split straw at an
@@ -73,6 +75,9 @@ Checked in simulation (random blanking and random RAM collisions; no hardware)
     Chevron 0.08 / 0.01, Brass 0.63 / 0.05, Paris 0.06 / 0.01
   - the processor's 90 numbers a field against floating point over seven timings and six knob settings: worst 0.79 of what is allowed
     (1 % of full size)
+  - 0.1.1 against 0.1.0 on the same input. A still picture, 120 .. 200 fields at 720p, 480i and 480p: not one pixel differs.
+    The moving Walk clip in seven timings: only lines 8 .. 15 differ (4 .. 7 of a field when interlaced), and the step in light into
+    line 8 falls from 42.2 to 15.4 of 1023 at 1080p (23 on the lines around it) and from 46.4 to 24.0 at 720p (37)
 
 Only hardware can tell
   - thick HD HDMI bars: fine, crisp lines all over the picture are the kind that set them off. The output smoothing is in
@@ -80,14 +85,18 @@ Only hardware can tell
   - the camera's colour with this placement (Straw draws its own colours, so a swapped input would not show)
 
 Build (stock)
-  8 of 8, seed 1 on every config, no fallback, no timing miss.
+  8 of 8, seed 3 ([firmware] seed) on every config, no fallback, no timing miss.
   config           Fmax MHz   LC     RAM
-  HD Analog         94.80      5,882  25
-  HD HDMI           84.03      5,881  25
-  HD Dual           91.99      5,988  26
-  HD Standalone     91.46      5,899  25
-  SD Analog         92.85      6,027  26
-  SD HDMI           94.05      5,903  28
-  SD Dual           95.49      6,098  29
-  SD Standalone     96.72      6,046  28
-  HD HDMI HSYNC pin skew -0.92 ns (good is above about -1.1).
+  HD Analog         90.42      5,874  25
+  HD HDMI           95.05      5,867  25
+  HD Dual           91.81      5,983  26
+  HD Standalone     92.10      5,904  25
+  SD Analog         93.11      6,009  26
+  SD HDMI           88.02      5,909  28
+  SD Dual           93.37      6,104  29
+  SD Standalone     92.05      6,044  28
+  HD HDMI HSYNC pin skew -0.79 ns (good is above about -1.1).
+  Seed 3 because the HD HDMI input then catches HSYNC and DE as 0.1.0's did (windows -1.30 and -0.75 ns; 0.1.0 -1.31 and -1.06). On seed 1 they
+  are -0.68 and -1.09, and for 2 in 10 of the decoder delays that rainpane's good and bad builds allow, U and V would change
+  places over the whole picture. Of seeds 2 .. 9 only 3 will do.
+  Measure again after any change of the source: tools/rx_capture_route.sh, then .r26_work/top/parity.py old.cap new.cap.
