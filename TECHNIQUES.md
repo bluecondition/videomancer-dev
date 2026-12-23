@@ -1189,6 +1189,67 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 - Padding: the slope of the light near an edge, with its reach on P12. The same stitches look flat or stuffed.
 - A second job for the processor, once a line: where every thread of the next line begins (at most 778 clocks). It must leave the table addresses as it found them, or the next table lands one step aside.
 
+### Height lines from a coarse map: two whole-number sums a pixel
+**interferogram** (sim + timing, 2026-12-22). Rings are lines of equal height on a map of 80 x 45 cells, read as a quadratic B-spline. Along a scan line the slope of such a curve changes evenly inside a cell, so the walk is `v += s; s += 2 e(g)` (`e(g) + e(g+1)` where a cell ends), with e = the second difference of three columns, worked out in blanking and in the cell before. Fold the cell's width N (24, 16 or 9 pixels) into the gain first, so that 2 N^2 x the column = 2^18 x rings: then the number of rings and the place in the ring are slices of v. No multiplier in the pixel path, no drift, and the same count on every raster (.003 to .007 of a ring from the exact curve). Whole program 6,018 logic cells, 27 block RAM, 87 to 98 MHz in HD.
+- s is "rings a pixel" for nothing. That is what lets rings finer than the pixels melt into their average (from 1/5 of a ring a pixel on, gone at 7/16) instead of making moire.
+- Column values of 12 bits put teeth on wide rings, 14 did not.
+- Write a row of cells only when the row below it has come in, or the lines being drawn use a half-new map. The map is then one field old and lies exactly on the live picture, with no line of delay.
+
+### The picture against a remembered moment
+**interferogram** (sim + timing, 2026-12-22). One small picture of the past (10 bits a cell) steps toward the present by m / 64 or m / 512 a field, or stands still when it is held. The map is the difference on a scale that grows ever slower, 128 log2(1 + (|difference| - noise) / 512): small changes already ring, big ones don't turn to mush. A still, noisy scene draws nothing at all.
+- A follower that rounds to the nearest never arrives: whatever is less than half a step a field is lost, and at 8 seconds a change kept 1.8 rings for ever while every test at the default looked right. Put a threshold that goes round by the golden ratio over ALL the bits of the product into the adder's rounding constant, a quarter of the way apart for each of four neighbours. It costs nothing and nothing is left over.
+- The two fields of an interlaced source see a level edge half a line apart, and a difference shows that as a 30 Hz tremble along every such edge. Averaging the map with the last field's cured nearly all of it.
+- A change of the whole picture (automatic exposure, a lamp that flickers) fills the whole picture. That is the idea, not a bug, but say so in the SUMMARY.
+
+### A fixed grain with no memory
+**interferogram** (sim + timing, 2026-12-22). Laser speckle that lies still: a 20-bit shift register, four steps a place, and every line starts with what the register held at place 704 of the line above. The same place gets the same grain in every field, neighbours down the picture don't look related, and there is no table and no hash.
+
+### Foil that mirrors a room nobody drew
+**mylar** (sim + timing, 2026-12-22). Metal reads as metal through hard-edged reflections that break. Here the lean of the surface, across and down, is one sum: round toward the nearest seam (a profile of 256 distances the once-a-field processor writes, so P12 pumps the balloon up), creases (noise along a line, read at the nearest point of the seam, so they run square to it), a slow bend and a crumple of flat facets, both from one tile of 16 x 16 points read at two sizes. The lean is the address of two small tables: a wall by height, and three lights, each a pattern across x a pattern down. Edges are sharp to the pixel, turning the room is one added number, and there is no picture of a room anywhere. 6,498 logic cells and 27 block RAM on the round 25 base, 90 MHz.
+- Dither on an address in front of a table with hard edges draws a comb along every edge, unless each line has the same mean: four pixels by two lines, not two by two.
+- Cb and Cr by turns must be fetched from one address for the pair, or hard edges get green and pink fringes.
+- A slope that is exactly level or upright has a direction of 64, not 63 (the base's one-over table starts at 4096 / 65). In 7 bits it turns round: welds broke into dashes wherever a seam ran dead level. Keep 8 bits, or start the table at 66.
+- With camera noise the edges of the reflections move by about a pixel (5.9 % of the picture changes by more than 16 of 1023 on a still scene). It is the price of hard edges.
+
+### Balls, hearts and stars from a table of depths
+**mylar** (sim + timing, 2026-12-22). A shape is how deep inside its outline each point lies: half of it (mirrored), 16 x 32 points of 5 bits, straight lines between them, scaled by one product. Rows matter more than bits: 16 x 16 points of 8 bits looked blocky and cut the tips off the stars. Twelve of them are painted into one row of cells while the lines above are being drawn, in the 8 bits of a block RAM that the filters leave free.
+- A look-up that leaps over empty cells must also void what is still on its way, or single stray cells stay behind.
+
+### The first lines under a map made from the picture above them
+**round 25 base** (shan 0.1.1, mylar; sim + timing, 2026-12-22). When what is drawn comes from rows of cells above the line, the first row can only be the last field's. Switching to this field's as soon as it is in, at line 8, tears everything that moves: a light step of 62 in Mylar, against 7 on the lines around it. Let the second row slide from the old row to the new one instead (upper value from the copy, lower one from the ring), and make the copy two rows later. Twelve cells, no block RAM (`.r26_work/top/patch.py`). Found on a moving clip only: every still and every held frame looked right.
+
+### One table over "heat" instead of a shader full of thresholds
+**nitrate** (sim + timing, 2026-12-23). Browning, blisters, soot, a line of fire, its glow and the hole are all functions of one number a pixel: heat = a drifting cloud + the picture (its dark or its light parts first) + whatever has moved + the push of the blisters - a level set by P12. Fold it into a code of 8 bits, coarse far from the burn and fine at its edge, and let one table of 256 words say how much light and colour each heat gives off, and how much of the film and of a blister is left. The whole look costs 2 block RAM and no logic, and tuning it is moving key points. The processor redraws this table and two more from their key points all the time (once a field at 1080p, every fourth at 480i), so any knob may bend them. Whole program 6,440 logic cells and 27 block RAM, 88 to 96 MHz in HD.
+- Along a long straight piece of such a table the rounding error of the step adds up. Give the step more bits than the table has.
+- A knob that weighs two things against each other (cloud against picture) in few bits makes the picture jump as it is turned. Put what the rounded weight leaves out into the level, and one field late if the thing it weighs is a field late.
+
+### Slow noise on a clock enable of its own, ahead of the line
+**nitrate** (sim + timing, 2026-12-23). The cloud is one tile of 32 x 32 numbers read four times for a group of 8 pixels: a warp (sideways in even groups, down in odd ones), then 64, 16 and 4 pixels to a point, two clocks for each smooth read, and the group's sum multiplied one bit a clock. The blisters do the same for groups of 4. Such a unit is far behind the picture. Instead of delaying the picture, give it its own clock enable: when a line has ended it loads the next line's start, runs 57 clocks, stands still with the first results waiting, and goes on when the picture comes. The picture's latency stays at 24 clocks and nothing needs lining up.
+
+### Worn film
+**nitrate** (sim + timing, 2026-12-23). Grain is new in every field; specks, the lamp's flicker and the strip's jump change 24 times a second. Scratches are a strip of pieces, 348 lines each, that never starts anew: three pieces are 36 lines short of a picture, so they run up by 36 lines a field with no arithmetic.
+- The top bits of x = 1.09 x + c are not random but nearly periodic. Scratches switched on and off by them looked like a dashed line.
+- Flicker multiplied on in steps of brightness leaves a faint contour in smooth greys. Put noise on the step's border.
+- Something that burns whatever moves (a slow copy of the coarse map; the difference heats up at once and cools in 2.6 s) burns everything at power-up and at every cut. Say so in the SUMMARY.
+
+### Distance below an edge, carried down the picture by one state a column
+**shan** (sim + timing, 2026-12-22). Ink that runs down from every ridge needs "how far above me did this tone begin", and there is no frame memory. One word for each column of 8 pixels, {tone, D}, read, updated and written back once a line: the same tone as on the line above: D grows by the column's own step; a nearer tone: a ridge, D = 0; a farther one: D = most. Then D is never more than a neighbour's of the same tone plus the way across, so a slope is as wet along its side as below its top. Pixels between two columns take a straight line between them. One block RAM and about 150 logic cells, one update every 8 clocks.
+- A neighbour that is still above the ridge counts as D = 0 (where the ground leans up), and pixels between it and this column run down to 0. Without that every slope showed a small step each 8 pixels, like terraces.
+- The column outside the picture must not count as "still above the ridge", or ink runs in from the edge. On the first line every tone is a ridge, or the top line stays bare.
+- Different steps for different columns give the ragged lower edge of a dry brush for nothing.
+
+### Ink as a sum: everything in steps of 1/32 octave
+**shan** (sim + timing, 2026-12-22). Wash, streaks, mist, a ridge's line and a tree each give "how much light is let through" as a logarithm, 0 .. 255 = 8 octaves, and a pixel's ink is their sum, clipped. Nothing on the pixel's way is multiplied, darker-of-two is a compare, and the colour is one look-up of {tone, sum / 4}. Whole program 5,656 logic cells and 24 block RAM, 80 to 89 MHz in HD.
+- The dither that decides "sun or mist" was "mist < random": where there is no mist at all it still left out one pixel in 128, as dark specks. Make the random number odd.
+
+### Trees on a ridge for two sums
+**shan** (sim + timing, 2026-12-22). (tone's edge - brightness) / slope = pixels up from the next ridge. A tree in a cell of 48 pixels is "that distance + distance from the tree's middle line < its height", with a few steps on the distance for the branches; a table of 128 words says where in its cell each tree stands and how wide it is at the foot (0 = none), two rows of cells half a cell apart. Half as tall on a slope, none on a wall. Trying to be stricter about where trees may stand only cut their feet off and left more of them hanging in the air.
+
+### A processor that fills the picture's tables while the picture is drawn
+**shan** (sim + timing, 2026-12-22). The once-a-field processor of the round 25 base, given 1,024 words, goes on after its work for the field: it writes 8 tones x (64 colours x 3, 64 levels of ink, 32 steps, 64 streaks), tone after tone, until the next field starts. A write waits while a line is drawn, so the tables' one port is free for the picture. All tones take 0.6 of a field at 1080p and up to 5 fields at 480i, so a turned knob is through in under 1/10 s, and no table needs a second bank. The laws of the picture live in the program, where they can be checked against floating point, not in ROMs.
+- Instructions that the program patches itself (an address in a "load") save an index register; they and all numbers must lie in the first 512 words.
+- Assemblers for 1,024 words: `.shan_work/cpu26.py`, and with more outputs `.nitrate_work/nasm.py` (nitrate uses 1,023 of them for the same trick with three tables). The shared `.r25_work/tools/cpu25.py` stops at 512.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
