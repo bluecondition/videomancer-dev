@@ -1252,6 +1252,79 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 - Instructions that the program patches itself (an address in a "load") save an index register; they and all numbers must lie in the first 512 words.
 - Assemblers for 1,024 words: `.shan_work/cpu26.py`, and with more outputs `.nitrate_work/nasm.py` (nitrate uses 1,023 of them for the same trick with three tables). The shared `.r25_work/tools/cpu25.py` stops at 512.
 
+### A coarse map that ignores camera noise: read the old cell before writing the new one
+**infinity 0.1.1, edgelit, affiche, gobo, shonen, wetshow** (sim + timing, 2026-12-23). A line read off a small map of the picture moves by several pixels when one cell flips by one step, and camera noise flips cells in every field. A plain average over fields cures that and smears motion. One read, a subtract and a compare a cell (about 45 logic cells) cure it without:
+- Hold: the old value stays until the new one is a whole step from its middle (wetshow, infinity; 3/4 of a step in shonen). The noise's share of Infinity's flicker went from 2.4 to 0.3 % of the picture (pixels that change by more than 64 of 1,023 from field to field).
+- Maps of few bits: follow only from two steps on, and stop one short (affiche: 1 to 0.1 %).
+- Two speeds: halfway for a large change, an eighth for a small one (edgelit: 0.05 to 0.2 %).
+- Interlaced sources: the two fields see different lines and shake the map thirty times a second. Go only halfway to the new value on those rasters (infinity: 13 to 5 % at 480i, 7 to 2.4 % at 1080i; gobo does it too). The timing ID tells which they are; `field_n` never toggles on hardware.
+- No free read left? With four banks one look returns two neighbours, so a pair of cells costs one clock. Count the clocks that remain with a debug build that shows them as brightness: a first version ran over by 13 at NTSC, and every second row of blocks lay a block too far to the side.
+- Measure when the automatic levels have come to rest (80 fields) and with the program's own motion stopped. A test tool that keeps compiled programs by their name mixes up two versions of one program: give each a folder.
+
+### Contour lines of even width: distance = (value - level) / slope, on every 8th pixel
+**edgelit** (sim + timing, 2026-12-23). A contour drawn by "is the value near the level" is thick where the picture is flat and thin where it is steep. Edgelit reads its 80 x 45 map as a quadratic B-spline (value and both slopes from the same nine cells), subtracts the level and multiplies by one over the slope: the distance to the line in quarters of a pixel. One table by distance then gives line and glow, and every line comes out the same width. 6,771 logic cells and 27 block RAM.
+- One pipeline for eight sheets: sheet k is worked out at pixels k, k + 8, k + 16 .. and its distance runs straight between two of them. Eight sheets cost eight interpolating adders and one reader. At HD nobody sees the straight pieces; at SD 8 pixels are nearly a cell, so tight curves get corners.
+- One over the slope needs a floor. Too high and flat places get blobs and combs, too low and they get rings.
+- Take the smallest of the eight distances first and look up line and glow once. The nearest sheet's line then lies on top at a crossing; adding all eight lights would cost eight tables.
+- The rows of the new field wait in a queue of five and move into the map only when no line on the screen can still read the old ones. So no line mixes two fields, even with sheets 73 pixels apart.
+
+### Four torn sheets from one noise tile, and the shadows for nothing
+**affiche** (sim + timing, 2026-12-23). One 64 x 32 tile in four banks gives a smooth look (four corners at once) every clock. Eight clocks go round: four sheets with a coarse and a finer look each, the finer one pushed sideways by the coarse one so that the tears get tongues. A loop per sheet runs straight to the next value in between. 6,919 logic cells and 27 block RAM.
+- Shadow: the four corners also give the slope of the noise. Value minus slope times the shadow's offset is the same noise a little further up and to the left, so the shadow costs one more loop per sheet and no look.
+- Paper edge: the white core is the strip between two thresholds. Its width follows the finer noise, so it is thick here and a hairline there.
+- Ragged, not combed: the fine noise that frays the edge needs four pixels a point. With single-pixel grain the edge turns into a comb.
+- Letters at any size: sixteen letters, 16 x 16 points of two bits, run straight between the points and cut at one half. Two block RAMs, clean from 150 to 360 pixels.
+
+### Few bits that die away evenly
+**affiche** (sim + timing, 2026-12-23). A movement map with four bits of "how torn" a cell heals in visible jumps. All cells step down in the same field, once every few fields; at the reader the part of the next step that is already due is taken off everywhere. Four stored bits then heal like nine. A cell written half way through a step must have that part added when it is stored, or it starts with a jump.
+
+### A patterned lamp on a face: bend the coordinates once, then every pattern is exact
+**gobo** (sim + timing, 2026-12-23). A smooth map of the picture's brightness (80 x 45 cells, read as a quadratic B-spline) is taken as height. Height times the slider is folded into the numbers from which the walk along the line starts, cell by cell. After that the pattern's two coordinates are plain whole numbers, exact to the last pixel, and stripes, dots, grid, rings, leaves, water and letters all read the same pair. Eight patterns cost eight small shape tests, not eight engines. 6,990 logic cells and 27 block RAM.
+- Light in logarithms: evening out the scene, the fall-off to the corners, the lean toward the lamp and the shadow are each worked out per cell as darkness in 1/64 octaves. Everything that would multiply is then one sum, and two lamps take turns on one adder and one table.
+- Soft shadow without a stored picture: a horizon handed from cell to cell and row to row, sinking on its way. It needs a dead zone of about a hundredth of the range, or every slope of a curved map shades itself.
+- Edges as wide as a good pixel at that spot. Where the lines come closer than four pixels they fade to their average instead of making moire.
+- Letters at any size: 32 letters of 8 x 8 points with 2 bits in one block RAM, four points read at a time, cut at one half.
+- Radius: six shift-add turns that bring one axis to 0. With five the large rings are polygons with a corner every 7 degrees.
+
+### A page of panels from one small stored copy, at any size and with no tear
+**shonen** (sim + timing, 2026-12-23). One panel of a comic page is the live picture. The others read one store of 128 x 90 cells (4 bits, three row banks) as a quadratic B-spline, each at its own place and size. A panel that shows the scene at another size reads other rows than the one being written, and where the two cross, a moving picture tears. The cure is in the layout, not in a second buffer: choose the part of the scene for each panel so that the whole panel lies above, or the whole panel below, the line that is being written at that moment. Panels above the gutter then show the last field and those below it this one, and none mixes the two. 6,816 logic cells and 27 block RAM.
+- Carry a finished row in (from a one-row RAM) only during the last line of the next row, when no panel is reading.
+- At a slanted border the next panel's numbers must be in place when its first column enters the interpolation, not when its first pixel is drawn. Six clocks too late showed as torn pixels along the border, and only on a moving picture. Test with broad bars that run to the side.
+
+### Ink outlines, solid blacks and dots, live from two averages a column
+**shonen** (sim + timing, 2026-12-23). Columns of 4 pixels keep two running averages down the screen, one faster than the other. Their mean gives the slope across, their difference the slope down, and the mean is also the light for black and dots. Every pixel is then a yes or no, so camera noise turns into blinking dots. What brought the blinking part of the picture down from 2.9 to 1.8 %:
+- slower averages (2/8 of the difference a line instead of 3/8) and a limit for the outline well above the noise,
+- a soft step 25 wide at the outline instead of a hard one,
+- dots that shrink to nothing over eight steps of light where the dotted part ends, instead of a hard border.
+
+### A drawing that lives: lines drawn anew one by one, a pen that breathes
+**shonen** (sim + timing, 2026-12-23). Lines of force come from angle and distance (CORDIC, 12 decisions), 201 wedges a turn and one random word a wedge for thickness, start and black or white. The word's address moves on with time, but each wedge a little later than its neighbour, so single lines change and never the whole fan at once. The pen's pressure is two crossed waves that drift. A pattern drawn anew all at once changed 8 % of the picture in one field and read as a glitch.
+- A 64 x 64 tile of paper fibres shows as a pattern on a flat area. Strips of 16 x 64, chosen and shifted by a hash of the place, don't.
+
+### Coloured oils over a picture: smooth fields ahead of the beam, one distance for every edge
+**wetshow** (sim + timing, 2026-12-23). Each oil is the picture's map, looked up at a place that slow currents have pushed about, less a threshold. One value for every 16 x 16 pixels is worked out ahead of the picture by a list of 72 steps round one 12-bit multiplier (look up the current, push, look again, push, look at the map, add noise, subtract). A quadratic B-spline makes it smooth, and value over slope is the distance to the edge. So the dark rim, the line of light inside it and the depth of colour are tables of one number, and stay as wide however far the currents stretch the picture. 6,726 logic cells and 27 block RAM.
+- What would multiply is a sum: rim, light line, lamp and the picture underneath add up as one logarithm, and one table gives the soft shoulder for light and for colour.
+- Colours come from a table of 256 places (how deep in oil 1, in oil 2, inside a bubble) that the processor writes again and again. A change of dyes is then a fade for nothing.
+- Round bubbles: d x d - r x r by running sums, then / r. The sums need the pixel's place inside the cell, or a slow sway moves all bubbles by whole pixels at once.
+- The first pixels of a line need a look of their own: the mean over all lines, column by column, on flat grey. Three values were left over from the line before and made four columns up to 30 % too bright. No single picture showed it.
+- Compare colours with a still by class of colour, in rings round the middle, not by eye: a picture that looked right was 13 % too dark.
+
+### Sixteen reflections of one drawing: every copy asks the same map
+**infinity** (sim + timing, 2026-12-23). A copy of the picture's lines, smaller and shifted, needs no picture of its own: it is the same coarse map (80 x 45) read at another place. For every block of 4 x 4 pixels all sixteen copies are asked in turn, one a clock: the block's middle in the copy (each copy has its own step per block and per row of blocks, 12 bits below the point), the height there from four cells, distance to the line = height / slope as a difference of two logarithms. The nearest one wins; the block keeps copy, distance and direction, and each of its pixels draws a straight piece of line from those (one 16-bit word a block, two rows of blocks = 4 block RAM). Four lines are 8,800 clocks at 1080p for 480 x 16 looks, 13 copies at SD. 5,600 cells before the glow.
+- Frames round the copies cost nothing: on a copy's border make the four cells up (a step from 0 to 255 across the cell), and the same arithmetic draws the line.
+- The colours belong to the copy, not to its depth. When the copies travel, number them round a ring and let the processor redo the table of the one that jumps first.
+- What jumps from the near end of such a loop to the far end must be dark at both ends, its glow too (a copy that kept its glow took 10 % of the picture's light with it in one field).
+
+### The light of many lines together: sum it as coarsely as the map
+**infinity** (sim + timing, 2026-12-23). A nearest-line engine gives one line's light at a pixel, and a bundle of thin lines looks like wire. Neon needs the SUM of all lines' glow. The copies are being asked anyway, so two blocks in every cell of the map add up glow (3/8 a step of the log distance) x colour of all sixteen; the sum goes to the screen through one block RAM, a quarter of the way down per line and an eighth across per pixel. About 800 cells, and the biggest step in how good it looks. Let a copy's glow reach only as far as its size (take 2 x log size off the distance code), or the far ones melt into one flat patch.
+
+### Height lines where the picture is flat
+**infinity** (sim + timing, 2026-12-23). A line of equal brightness on a flat wall is drawn by the camera's noise and by the map's last bit (6 to 24 pixels a step). Put a floor under the distance: below a slope S the distance counts as at least 2 log2(S / slope), which takes the white core away first, then the glow. One comparison, and it works in the log domain at every size. A built-in scene must then have slopes above S (a gentle one lost its lines), and drifting lines in the first half second after a cut are the automatic levels, not noise: hold the scene for 80 fields before judging.
+- A value stored one clock before its second half was added (here the slope down) shows as lines that change their thickness at every row of cells, not as a wrong picture.
+
+### More program in the once-a-field processor
+**infinity** (sim + timing, 2026-12-23). 1,069 words came down to 967 of 1,024: instructions that rewrite the address of the next one walk through tables without an index register (they must stand below address 512, where one instruction word can hold the address); words of the colour part and the copies' part share one place under two names; and a helper in hardware ("clamp to 0 .. 511 and scale by 64", about 20 cells) replaced seven copies of a clamp of eight instructions.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
