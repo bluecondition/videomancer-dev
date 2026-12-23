@@ -1,5 +1,8 @@
 GEODE (programs/ron root)
-v0.1.0 built 2026-12-22. Concept round 25, approved from the page.
+v0.1.1 built 2026-12-23. Concept round 25, approved from the page.
+0.1.1: no more tear in the first lines of moving scenes. Rows of cells above the picture were worked out from this field's first row and
+the last field's next two, which jumped at lines 8 and 16. Now all three come from the last field, and lines 16 .. 23 go over from them
+to this field's. Nothing else has changed.
 
 What it does
   The picture as a stone that has been sawn through and polished. Brightness is depth in the stone: the darkest parts are
@@ -47,9 +50,10 @@ Learned here
     address first, read once.
   - The base holds the first row of cells for the lines above it, so the bands stood upright in the top 24 lines, plainest at
     SD (5 % of the height). Rows 0, 1 and 2 are now kept for the next field, and a row above the picture is twice row 0 less
-    row 1 or 2, so the slope goes on: two more block RAMs, about 55 cells. Reading rows 1 and 2 upside down (one RAM, no
-    logic) was tried first: it left a row of small flat eyes along the fold wherever the stone is nearly flat. Worth moving
-    to the base if another program shows it.
+    row 1 or 2, so the slope goes on: two more block RAMs, about 55 cells. Since 0.1.1 the three are renewed together in row 4,
+    after their last use, so they always come from one field. Reading rows 1 and 2 upside down (one RAM, no logic) was tried
+    first: it left a row of small flat eyes along the fold wherever the stone is nearly flat. Worth moving to the base if
+    another program shows it.
   - A lip that thins on flat ground must take its shadow with it, or black specks are left; and a thin lip must show the
     bright middle of its tube, not its dark sides.
 
@@ -83,6 +87,10 @@ Checked in simulation (random blanking and random RAM collisions; no hardware)
   - the processor's numbers against floating point
   The sweeps, the street footage and the cuts are from before the last change, which only touches the top 24 lines and the ground
   of the Osc picture. Everything else is the shipped source.
+  - 0.1.1 against 0.1.0 on the same input. A still picture, 120 .. 200 fields at 720p, 480i and 480p: not one pixel differs.
+    The moving Walk clip in seven timings: only lines 8 .. 31 differ (4 .. 15 of a field when interlaced), and the step in light falls
+    from 91.9 to 9.7 of 1023 into line 8 and from 73.7 to 23.5 into line 16 at 1080p (25 on the lines around them), from 64.5 to 12.1
+    and from 52.2 to 28.7 at 720p (31)
 
 Only hardware can tell
   - whether the thin bands and joints are calm on a real camera, K1 and K5 at their ends most of all
@@ -90,14 +98,18 @@ Only hardware can tell
   - the camera's colour with this placement (Geode draws its own colours, so a swapped input would not show)
 
 Build (stock)
-  8 of 8, seed 1 on every config, no fallback, no timing miss.
+  8 of 8, seed 6 ([firmware] seed) on every config, no fallback, no timing miss.
   config           Fmax MHz   LC     RAM
-  HD Analog         92.89      6,382  27
-  HD HDMI           93.34      6,379  27
-  HD Dual           94.61      6,497  28
-  HD Standalone     96.66      6,389  27
-  SD Analog         98.86      6,535  28
-  SD HDMI           89.37      6,415  30
-  SD Dual           96.58      6,602  31   (31 of 32 block RAMs, the tightest)
-  SD Standalone     95.68      6,522  30
-  HD HDMI HSYNC pin skew +0.45 ns (good is above about -1.1).
+  HD Analog         92.09      6,385  27
+  HD HDMI           91.04      6,387  27
+  HD Dual           89.45      6,505  28
+  HD Standalone     99.00      6,399  27
+  SD Analog         87.90      6,535  28
+  SD HDMI           94.30      6,437  30
+  SD Dual           83.48      6,630  31   (31 of 32 block RAMs, the tightest)
+  SD Standalone     93.80      6,539  30
+  HD HDMI HSYNC pin skew -0.07 ns (good is above about -1.1).
+  Seed 6 because the HD HDMI input then catches HSYNC and DE as 0.1.0's did (windows +0.94 and +1.13 ns; 0.1.0 the same). On seed 1 they
+  are -0.35 and -0.12, and for 2 in 10 of the decoder delays that rainpane's good and bad builds allow, U and V would change
+  places over the whole picture. Seeds 2, 3, 4, 7, 8 and 9 would do too; 5 not.
+  Measure again after any change of the source: tools/rx_capture_route.sh, then .r26_work/top/parity.py old.cap new.cap.

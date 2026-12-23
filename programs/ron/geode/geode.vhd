@@ -2335,7 +2335,7 @@ begin
     begin
         if rising_edge(clk) then
             if s_cwe = '1' then
-                r_cp(to_integer(s_twa(8 downto 0))) <= std_logic_vector(s_twd);
+                r_cp(to_integer(unsigned'((not d_u(0)) & d_ra(7 downto 0)))) <= std_logic_vector(d_q1);
             end if;
             s_cpq <= r_cp(to_integer(unsigned'(d_cb & d_ra(7 downto 0))));
         end if;
@@ -2345,7 +2345,7 @@ begin
     begin
         if rising_edge(clk) then
             if s_c0w = '1' then
-                r_c0(to_integer(s_twa(7 downto 0))) <= std_logic_vector(s_twd);
+                r_c0(to_integer(d_ra(7 downto 0))) <= std_logic_vector(d_q1);
             end if;
             s_c0q <= r_c0(to_integer(d_ra(7 downto 0)));
         end if;
@@ -2466,8 +2466,6 @@ begin
 
             -- into the ring
             s_twe <= '0';
-            s_cwe <= '0';
-            s_c0w <= '0';
             if v_q = 6 then
                 v_r := signed(resize(x_r, 14)) + resize(s_wob, 14);
                 if v_r(13) = '1' then
@@ -2479,8 +2477,6 @@ begin
                 end if;
                 s_twa <= r_row(1 downto 0) & (s_x(10 downto 3) - s_si);
                 s_twe <= r_lst;
-                s_cwe <= r_lst and r_lt4 and (r_row(1) xor r_row(0));
-                s_c0w <= r_lst and r_top;
             end if;
         end if;
     end process;
@@ -2690,7 +2686,7 @@ begin
             -- addresses
             v_sl := resize(r_row(1 downto 0), 3) + unsigned'('0' & not f(1) & f(0));
             d_ra(9 downto 8) <= v_sl(1 downto 0);
-            -- above the first row: row 1 for -1 and -4, row 2 for -2 and -3
+            -- above the first row: row 1 for -1 and -4, row 2 for -2 and -3, all of the last field; row 2 goes over from them to this field's
             d_cb <= not (v_sl(1) xor v_sl(0));
             d_v1 <= r_lt4 and not v_sl(2);
             d_v2 <= d_v1;
@@ -2707,6 +2703,17 @@ begin
                 d_q1 <= (others => '1');
             else
                 d_q1 <= v_e(11 downto 0);
+            end if;
+            -- rows 0, 1 and 2 are kept for the next field's first lines when they have been drawn, in row 4 (A, B and C there)
+            s_c0w <= '0';
+            s_cwe <= '0';
+            if r_fst = '1' and r_row = 4 then
+                if f = 4 then
+                    s_c0w <= '1';
+                end if;
+                if f = 5 or f = 6 then
+                    s_cwe <= '1';
+                end if;
             end if;
             d_q2 <= d_q1;
             d_q3 <= d_q2;
