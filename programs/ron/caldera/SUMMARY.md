@@ -1,5 +1,7 @@
 CALDERA (programs/ron root)
-v0.1.0 built 2026-12-22. Concept round 25, from the page's stills and live player.
+v0.1.1 built 2026-12-23. Concept round 25, from the page's stills and live player.
+0.1.1: no more tear in the first lines of moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
+now go over from it to this field's, where 0.1.0 switched at once. Nothing else has changed.
 
 What it does
   The picture as fire under a crust of black rock. Brightness is heat. Where the scene is hot the plates of the crust part and
@@ -81,6 +83,11 @@ Checked in simulation (random blanking and random RAM collisions; no hardware)
   - 2.8 seconds of Init, Night and Coals on a still scene: the crust holds still, the light on it turns with the moon
   The footage, the first fields and the cut are from just before the last fixes (colour rounding, line start), which move a colour or a
   distance by one step at most; everything else is on the final source.
+  - 0.1.1 against 0.1.0 on the same input. A still picture, 120 .. 200 fields at 720p, 480i and 480p: not one pixel differs.
+    The moving Walk clip in seven timings: only lines 7 .. 15 differ (3 .. 7 of a field when interlaced). In numbers the step from
+    line to line hardly changes, since cracks are steep everywhere; enlarged, the notch in them at line 7 is gone
+  - where the memory of heat is renewed, every 32 lines, fast motion changes by 10 of 1023 from field to field instead of 7 around it.
+    0.1.0 does the same; it does not show, so it was left
 
 Only hardware can tell
   - whether the hairlines are calm while Drift runs
@@ -88,16 +95,17 @@ Only hardware can tell
   - Caldera shows no camera colour, so a swapped input would not show
 
 Build (stock)
-  8 of 8, no timing miss. Seed 1 everywhere but on HD Standalone, where the router stalls on seed 1 and the stock flow went on to
-  seed 2 by itself (after 300 s; the known stall of the Standalone core).
+  8 of 8, seed 1 on every config, no fallback, no timing miss.
   config           Fmax MHz   LC     RAM
-  HD Analog        92.02      6,488  27
-  HD HDMI          93.67      6,488  27
-  HD Dual          91.37      6,613  28
-  HD Standalone    93.29      6,509  27   (seed 2)
-  SD Analog        96.26      6,645  28
-  SD HDMI          90.48      6,523  30
-  SD Dual          95.27      6,727  31   (31 of 32 block RAMs, the tightest)
-  SD Standalone    93.74      6,647  30
-  HD HDMI HSYNC pin skew -0.12 ns (good is above about -1.1).
-  HD Analog on seeds 1 / 2 / 3: 92.02 / 88.57 / 87.11 MHz.
+  HD Analog        90.05      6,496  27
+  HD HDMI          93.26      6,500  27
+  HD Dual          83.28      6,612  28
+  HD Standalone    87.89      6,520  27
+  SD Analog        88.66      6,655  28
+  SD HDMI          87.37      6,535  30
+  SD Dual          87.46      6,721  31   (31 of 32 block RAMs, the tightest)
+  SD Standalone    91.87      6,659  30
+  HD HDMI HSYNC pin skew -1.23 ns (good is above about -1.1).
+  Seed 1 stays: on this core builds at -2.4 and -2.6 were clean on hardware. HSYNC and DE are caught in the same order as in 0.1.0
+  (.r26_work/top/parity.py).
+  0.1.0: HD Analog on seeds 1 / 2 / 3 gave 92.02 / 88.57 / 87.11 MHz, and HD Standalone stalled on seed 1.

@@ -2111,7 +2111,7 @@ begin
     begin
         if rising_edge(clk) then
             if s_cwe = '1' then
-                r_cp(to_integer(s_twa(7 downto 0))) <= "0000" & std_logic_vector(s_twd);
+                r_cp(to_integer(d_ra(7 downto 0))) <= "0000" & std_logic_vector(d_q1);
             end if;
             s_cpq <= r_cp(to_integer(d_ra(7 downto 0)));
         end if;
@@ -2232,12 +2232,10 @@ begin
 
             -- into the ring
             s_twe <= '0';
-            s_cwe <= '0';
             if v_q = 6 then
                 s_twd <= x_r;
                 s_twa <= r_row(1 downto 0) & (s_x(10 downto 3) - s_si);
                 s_twe <= r_lst;
-                s_cwe <= r_lst and r_top;
             end if;
         end if;
     end process;
@@ -2855,7 +2853,8 @@ begin
             f   := d_u(2 downto 0);
             v_4 := d_u(4) and d_u(3);
 
-            -- the picture between two rows (the top row stands for what is above it)
+            -- the picture between two rows (the top row stands for what is above it: in row 0 the last field's, kept in r_cp from row 2 on;
+            -- row 1 goes over from it to this field's)
             v_sl := resize(r_row(1 downto 0), 3) + unsigned'('0' & not f(1) & f(0));
             if r_lt4 = '1' and v_sl(2) = '0' then
                 v_sl := "000";
@@ -2865,10 +2864,14 @@ begin
             if d_u(10 downto 5) = 0 then
                 d_ra(1 downto 0) <= "11";
             end if;
-            if r_top = '1' then
+            if r_top = '1' or (r_lt4 = '1' and r_row(1 downto 0) = "01" and f(0) = '1') then
                 d_q1 <= unsigned(s_cpq(11 downto 0));
             else
                 d_q1 <= unsigned(s_rgq);
+            end if;
+            s_cwe <= '0';
+            if f = 5 then
+                s_cwe <= r_lt4 and r_row(1) and not r_row(0);
             end if;
             if f = 6 then
                 d_qb <= d_q1;
