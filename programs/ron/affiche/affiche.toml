@@ -1,0 +1,240 @@
+# Affiche: posters pasted over each other and ripped back, every layer the picture in another print. See SUMMARY.md.
+[program]
+processing_delay_clks = 60
+program_id = "com.czartroniks.affiche"
+program_name = "Affiche"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Print", "Material"]
+program_type = "processing"
+description = "Posters over posters, ripped back: photo, halftone, big type, flat inks, bare board. Every layer is the live picture."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Tear Size"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Print Size"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "White Edge"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Restless"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Posters"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 1
+display_max_value = 5
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Tears"
+value_labels = ["Anywhere", "By Tone"]
+initial_value_label = "By Tone"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Movement"
+value_labels = ["Harmless", "Tears"]
+initial_value_label = "Harmless"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Paper"
+value_labels = ["Fresh", "Weathered"]
+initial_value_label = "Weathered"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Photo"
+value_labels = ["On Top", "Underneath"]
+initial_value_label = "On Top"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Rip"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 573
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 573
+
+[[preset]]
+name = "Down To Type"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 737
+
+[[preset]]
+name = "Torn"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 450
+
+[[preset]]
+name = "Night Posters"
+rotary_potentiometer_1 = 716
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 491
+
+[[preset]]
+name = "Scraps"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Nearly Bare"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Dig It Out"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 256
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 634
+
+[[preset]]
+name = "Black And White"
+rotary_potentiometer_1 = 767
+rotary_potentiometer_2 = 563
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 593
