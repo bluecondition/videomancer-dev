@@ -1,0 +1,238 @@
+# Gobo: the room goes dark and a patterned lamp is thrown across whoever is in it. See SUMMARY.md.
+[program]
+processing_delay_clks = 44
+program_id = "com.czartroniks.gobo"
+program_name = "Gobo"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Camera", "Pattern"]
+program_type = "processing"
+description = "The room goes dark and a patterned lamp is thrown across whoever is in it. The pattern bends over faces, as light does."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Pattern"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 192
+display_min_value = 1
+display_max_value = 8
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Size"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Angle"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -90
+display_max_value = 90
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Drift"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 573
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Lamp"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 128
+display_min_value = 1
+display_max_value = 4
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Edge"
+value_labels = ["Sharp", "Soft"]
+initial_value_label = "Sharp"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Lamps"
+value_labels = ["One", "Two"]
+initial_value_label = "One"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Room"
+value_labels = ["Dark", "Lit"]
+initial_value_label = "Dark"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Pattern Is"
+value_labels = ["Light", "Shadow"]
+initial_value_label = "Light"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Bend"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 192
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 573
+rotary_potentiometer_5 = 128
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Blinds"
+rotary_potentiometer_1 = 64
+rotary_potentiometer_2 = 430
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 384
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 532
+
+[[preset]]
+name = "Net"
+rotary_potentiometer_1 = 448
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 563
+rotary_potentiometer_5 = 384
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Rings"
+rotary_potentiometer_1 = 575
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 614
+rotary_potentiometer_5 = 128
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 870
+
+[[preset]]
+name = "Words"
+rotary_potentiometer_1 = 959
+rotary_potentiometer_2 = 246
+rotary_potentiometer_3 = 481
+rotary_potentiometer_4 = 614
+rotary_potentiometer_5 = 128
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 368
+
+[[preset]]
+name = "Two Lamps"
+rotary_potentiometer_1 = 64
+rotary_potentiometer_2 = 491
+rotary_potentiometer_3 = 634
+rotary_potentiometer_4 = 563
+rotary_potentiometer_5 = 640
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 471
+
+[[preset]]
+name = "Leaves"
+rotary_potentiometer_1 = 703
+rotary_potentiometer_2 = 767
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 563
+rotary_potentiometer_5 = 384
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 409
+
+[[preset]]
+name = "Pool"
+rotary_potentiometer_1 = 831
+rotary_potentiometer_2 = 716
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 128
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
