@@ -1,0 +1,239 @@
+# Shan: the picture as an ink landscape. See SUMMARY.md.
+[program]
+processing_delay_clks = 100
+program_id = "com.czartroniks.shan"
+program_name = "Shan"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material"]
+program_type = "processing"
+description = "The picture as an ink landscape: mountain ridges step into the distance, ink runs out into paper, mist drifts between."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Ranges"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 658
+display_min_value = 2
+display_max_value = 8
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Mist"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Brush"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 287
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Smooth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Near"
+value_labels = ["Dark", "Light"]
+initial_value_label = "Dark"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Trees"
+value_labels = ["Bare", "Pines"]
+initial_value_label = "Pines"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Print"
+value_labels = ["Painting", "Rubbing"]
+initial_value_label = "Painting"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Sun"
+value_labels = ["None", "Sun"]
+initial_value_label = "None"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Ink"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 737
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 658
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 287
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 737
+
+[[preset]]
+name = "Dry Brush"
+rotary_potentiometer_1 = 511
+rotary_potentiometer_2 = 230
+rotary_potentiometer_3 = 1000
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 420
+
+[[preset]]
+name = "Splashed Ink"
+rotary_potentiometer_1 = 365
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 40
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 640
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 860
+
+[[preset]]
+name = "Blue Green"
+rotary_potentiometer_1 = 803
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 511
+rotary_potentiometer_4 = 192
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Red Sun"
+rotary_potentiometer_1 = 511
+rotary_potentiometer_2 = 560
+rotary_potentiometer_3 = 511
+rotary_potentiometer_4 = 960
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Rubbing"
+rotary_potentiometer_1 = 657
+rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Night"
+rotary_potentiometer_1 = 657
+rotary_potentiometer_2 = 540
+rotary_potentiometer_3 = 511
+rotary_potentiometer_4 = 576
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Scroll"
+rotary_potentiometer_1 = 949
+rotary_potentiometer_2 = 600
+rotary_potentiometer_3 = 511
+rotary_potentiometer_4 = 832
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
