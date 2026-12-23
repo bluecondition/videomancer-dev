@@ -1,5 +1,7 @@
 SILK (programs/ron root)
-v0.1.0 built 2026-12-22. Concept round 25, from the stills that were left out of the page's three (Ron asked for it by name).
+v0.1.1 built 2026-12-23. Concept round 25, from the stills that were left out of the page's three (Ron asked for it by name).
+0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
+now go over from it to this field's, where 0.1.0 switched at once. Nothing else has changed.
 
 What it does
   The picture as a cloth. Brightness is height, and one sheet of silk or velvet lies over it, with folds of its own, under
@@ -61,20 +63,27 @@ Checked in simulation (random blanking and random RAM collisions; no hardware)
     Init, Loose, Velvet and Black
   - 2.8 seconds of motion: heavy cloth, no jumps
   - the processor's numbers against floating point over five timings and six knob settings: worst 0.80 of what is allowed
+  - 0.1.1 against 0.1.0 on the same input. A still picture, 120 .. 200 fields at 720p, 480i and 480p: not one pixel differs.
+    The moving Walk clip in seven timings: only lines 8 .. 15 differ (4 .. 7 of a field when interlaced), and the step in light into
+    line 8 falls from 27.6 to 5.2 of 1023 at 1080p (9.7 on the lines around it) and from 25.8 to 6.0 at 720p (10.4)
 
 Only hardware can tell
   - whether the dark ends of Black and Midnight hold up on a real screen
   - the camera's colour with this placement (Silk draws its own colours, so a swapped input would not show)
 
 Build (stock)
-  8 of 8, seed 1 on every config, no fallback, no timing miss.
+  8 of 8, seed 4 ([firmware] seed) on every config, no fallback, no timing miss.
   config           Fmax MHz   LC     RAM
-  HD Analog         90.16      5,658  26
-  HD HDMI          100.85      5,659  26
-  HD Dual           93.52      5,780  27
-  HD Standalone     88.96      5,686  26
-  SD Analog        100.20      5,817  27
-  SD HDMI          101.25      5,694  29
-  SD Dual           98.96      5,890  30
-  SD Standalone     93.46      5,820  29
-  HD HDMI HSYNC pin skew -0.27 ns (good is above about -1.1).
+  HD Analog         93.37      5,661  26
+  HD HDMI           99.83      5,659  26
+  HD Dual           98.59      5,774  27
+  HD Standalone     81.70      5,678  26
+  SD Analog        102.36      5,812  27
+  SD HDMI           97.58      5,710  29
+  SD Dual           97.18      5,893  30
+  SD Standalone     95.52      5,819  29
+  HD HDMI HSYNC pin skew -0.19 ns (good is above about -1.1).
+  Seed 4 because the HD HDMI input then catches HSYNC and DE as 0.1.0's did (windows -0.92 and -1.06 ns; 0.1.0 -0.99 and -0.75). On seed 1 they
+  are -0.31 and -1.33, and for 3 in 10 of the decoder delays that rainpane's good and bad builds allow, U and V would change
+  places over the whole picture. Seeds 2, 3, 8 and 9 would do too; 5, 6 and 7 not.
+  Measure again after any change of the source: tools/rx_capture_route.sh, then .r26_work/top/parity.py old.cap new.cap.
