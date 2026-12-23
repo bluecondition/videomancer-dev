@@ -2559,7 +2559,7 @@ begin
     begin
         if rising_edge(clk) then
             if s_cwe = '1' then
-                r_cp(to_integer(s_twa(7 downto 0))) <= "0000" & std_logic_vector(s_twd);
+                r_cp(to_integer(d_ra(7 downto 0))) <= "0000" & std_logic_vector(d_q1);
             end if;
             s_cpq <= r_cp(to_integer(d_ra(7 downto 0)));
         end if;
@@ -2680,7 +2680,6 @@ begin
 
             -- into the ring
             s_twe <= '0';
-            s_cwe <= '0';
             if v_q = 6 then
                 v_r := signed(resize(x_r, 14)) + resize(s_wob, 14);
                 if v_r(13) = '1' then
@@ -2692,7 +2691,6 @@ begin
                 end if;
                 s_twa <= r_row(1 downto 0) & (s_x(10 downto 3) - s_si);
                 s_twe <= r_lst;
-                s_cwe <= r_lst and r_top;
             end if;
         end if;
     end process;
@@ -2920,10 +2918,14 @@ begin
             if d_u(10 downto 5) = 0 then
                 d_ra(1 downto 0) <= "11";
             end if;
-            if r_top = '1' then
+            if r_top = '1' or (r_lt4 = '1' and r_row(1 downto 0) = "01" and f(0) = '1') then
                 d_q1 <= unsigned(s_cpq(11 downto 0));
             else
                 d_q1 <= unsigned(s_rgq);
+            end if;
+            s_cwe <= '0';
+            if f = 5 then
+                s_cwe <= r_lt4 and r_row(1) and not r_row(0);
             end if;
             d_q2 <= d_q1;
             d_q3 <= d_q2;

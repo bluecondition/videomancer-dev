@@ -1,6 +1,8 @@
 SHAN (programs/ron root)
-v0.1.0 built 2026-12-22. Concept round 26: a left-out still on the page (one picture, no control map), asked for by Ron.
+v0.1.1 built 2026-12-22. Concept round 26: a left-out still on the page (one picture, no control map), asked for by Ron.
 The controls, the presets and the program's own landscape are mine.
+0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
+now go over from it to this field's, where 0.1.0 switched at once. Twelve cells, nothing else has changed.
 
 What it does
   The picture as an ink landscape. Brightness is distance, in 2 .. 8 steps, dark is near. Where a nearer step begins there is a
@@ -61,12 +63,13 @@ Sizes
   1080p, 1080i and 720p give the same picture. SD shows the 4:3 middle, coarser, since a cell is still 8 pixels wide; the finest
   streaks and the smallest firs are lost there.
 
-Checked in simulation (random blanking and random RAM collisions; no hardware)
+Checked in simulation (random blanking and random RAM collisions)
   - Init beside the page's still, and all eight presets beside an integer model of the same arithmetic
   - every knob at 0 / 50 / 100 % and every switch, on two scenes; moving footage of the street, eight moments in 0.7 s (the
     footage before the last fixes to the slopes and the edges)
   - all timings: 1080p, 720p, 1080i, 480i, 480p, 576i, 576p and their 50 / 24 Hz twins; first and last lines and columns
   - the same input every field, no mist: identical fields in 6 cases (720p, 480i, 480p, 576i) once the automatic levels stand
+  - the step in light from line 7 to line 8 on the moving Walk clip, 720p: 22.5 in 0.1.0, 10.2 now, like the lines around it
   - camera noise on a still scene, % of the picture whose light changes by more than 16 / 64 of 1023 from field to field: Init
     2.0 / 0.5 (street 2.4 / 0.7), Dry Brush 1.7 / 0.5, Splashed Ink 1.0 / 0.3, Rubbing 2.1 / 0.6, Blue Green 1.5 / 0.3, Red Sun
     1.4 / 0.3. It sits on the ridge lines and the firs
@@ -82,13 +85,13 @@ Only hardware can tell
 Build (stock)
   8 of 8, seed 1 on every config, no fallback, no timing miss.
   config           Fmax MHz   LC     RAM
-  HD Analog         91.22      5,644  24
-  HD HDMI           89.62      5,644  24
-  HD Dual           91.69      5,755  25
-  HD Standalone     83.64      5,671  24
-  SD Analog         93.48      5,789  25
-  SD HDMI           95.49      5,688  27
-  SD Dual           89.62      5,872  28
-  SD Standalone     89.17      5,795  27
-  HD HDMI HSYNC pin skew +0.25 ns (good is above about -1.1).
+  HD Analog         87.59      5,656  24
+  HD HDMI           79.90      5,655  24
+  HD Dual           88.73      5,773  25
+  HD Standalone     86.15      5,684  24
+  SD Analog         92.46      5,786  25
+  SD HDMI           90.35      5,687  27
+  SD Dual           88.68      5,878  28
+  SD Standalone     92.28      5,814  27
+  HD HDMI HSYNC pin skew +0.07 ns (good is above about -1.1).
   About 1,400 cells and 3 block RAMs are free under the size this board takes comfortably.
