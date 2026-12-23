@@ -1,0 +1,239 @@
+# Mylar: every tone of the picture is a balloon of metal foil, with a room reflected in it. See SUMMARY.md.
+[program]
+processing_delay_clks = 112
+program_id = "com.czartroniks.mylar"
+program_name = "Mylar"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material", "Color"]
+program_type = "processing"
+description = "The picture as foil balloons: every tone is one, welded along the seams, creased, with a room reflected in it."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Tones"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 2
+display_max_value = 6
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Turn"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Creases"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 532
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Foil"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Smooth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 552
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Colours"
+value_labels = ["Many", "One"]
+initial_value_label = "Many"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Seams"
+value_labels = ["None", "Welded"]
+initial_value_label = "Welded"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Finish"
+value_labels = ["Mirror", "Holo"]
+initial_value_label = "Mirror"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Breath"
+value_labels = ["Steady", "Breathing"]
+initial_value_label = "Steady"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Air"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 634
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 532
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 552
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 634
+
+[[preset]]
+name = "Slack"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 192
+rotary_potentiometer_5 = 552
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 82
+
+[[preset]]
+name = "Tight"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 552
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Silver"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 532
+rotary_potentiometer_4 = 959
+rotary_potentiometer_5 = 614
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Hologram"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 532
+rotary_potentiometer_4 = 959
+rotary_potentiometer_5 = 552
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 573
+
+[[preset]]
+name = "Liquid"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 82
+rotary_potentiometer_4 = 831
+rotary_potentiometer_5 = 634
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Deep Breath"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 532
+rotary_potentiometer_4 = 320
+rotary_potentiometer_5 = 552
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 450
+
+[[preset]]
+name = "Balloon Man"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 532
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 552
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 798
