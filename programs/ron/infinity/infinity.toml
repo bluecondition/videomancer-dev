@@ -1,0 +1,239 @@
+# Infinity: the outlines of the picture as neon tubes between two mirrors. See SUMMARY.md.
+[program]
+processing_delay_clks = 32
+program_id = "com.czartroniks.infinity"
+program_name = "Infinity"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Edges", "Mirror"]
+program_type = "processing"
+description = "The outlines of the picture as neon tubes in an infinity mirror: reflection behind reflection, down to a point."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Gap"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Lines"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 1
+display_max_value = 5
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "View"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 665
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Travel"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Colours"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 921
+display_min_value = 1
+display_max_value = 5
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Every Other"
+value_labels = ["Same", "Mirrored"]
+initial_value_label = "Same"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Frames"
+value_labels = ["Lamps", "None"]
+initial_value_label = "Lamps"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Live Picture"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Path"
+value_labels = ["Straight", "Spiral"]
+initial_value_label = "Straight"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Depth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 972
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 665
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 921
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 972
+
+[[preset]]
+name = "Rose To Violet"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 358
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 102
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Ice"
+rotary_potentiometer_1 = 256
+rotary_potentiometer_2 = 102
+rotary_potentiometer_3 = 767
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 307
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Four"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 184
+
+[[preset]]
+name = "Both Ways"
+rotary_potentiometer_1 = 358
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 716
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "In Front"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 921
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 818
+
+[[preset]]
+name = "Spiral"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 102
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 921
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Travel"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 102
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 818
+rotary_potentiometer_5 = 307
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 921
