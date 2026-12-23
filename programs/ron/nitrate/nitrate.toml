@@ -1,0 +1,240 @@
+# Nitrate: the picture on a strip of film that has caught fire in the projector. See SUMMARY.md.
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.nitrate"
+program_name = "Nitrate"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Camera", "Material"]
+program_type = "processing"
+description = "The picture on film stuck in the projector: it browns, blisters and burns through, and in the holes is the bare lamp."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Blisters"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Creep"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 634
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Burns First"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 123
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Print"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Smooth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 266
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Lamp"
+value_labels = ["Lit", "Out"]
+initial_value_label = "Lit"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Film Edge"
+value_labels = ["Hidden", "Shown"]
+initial_value_label = "Hidden"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Movement"
+value_labels = ["Harmless", "Ignites"]
+initial_value_label = "Harmless"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Print Wear"
+value_labels = ["Clean", "Worn"]
+initial_value_label = "Worn"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Burn"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 123
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 266
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "First Bubble"
+rotary_potentiometer_1 = 798
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 123
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 266
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 338
+
+[[preset]]
+name = "Last Scraps"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 123
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 266
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 880
+
+[[preset]]
+name = "Moth"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 123
+rotary_potentiometer_4 = 192
+rotary_potentiometer_5 = 266
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Highlights"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 941
+rotary_potentiometer_4 = 703
+rotary_potentiometer_5 = 266
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 491
+
+[[preset]]
+name = "Blue Fire"
+rotary_potentiometer_1 = 634
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 123
+rotary_potentiometer_4 = 448
+rotary_potentiometer_5 = 266
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 552
+
+[[preset]]
+name = "Touchpaper"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 123
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 266
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 225
+
+[[preset]]
+name = "Leader"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 123
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 266
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 430
