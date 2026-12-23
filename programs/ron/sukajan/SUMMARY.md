@@ -1,5 +1,7 @@
 SUKAJAN (programs/ron root)
-v0.1.0 built 2026-12-22. Concept round 25, from the page's stills.
+v0.1.1 built 2026-12-23. Concept round 25, from the page's stills.
+0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
+now go over from it to this field's, where 0.1.0 switched at once. Nothing else has changed.
 
 What it does
   The picture sewn on a silk souvenir jacket. It is smoothed (K5) and divided into 3 .. 7 tones (K1); every tone is one
@@ -83,6 +85,9 @@ Checked in simulation (random blanking, random flip-flops at the start, random R
   - K3 let go from 0 to 100 % at 1080p: no beats against the pixels
   - the processor: 36,200 clocks of work in a field's blanking at 1080 (1080i has 48,400), 28,700 at 720 lines, 13,100 at SD
     (480i has about 19,000); at most 778 clocks a line
+  - 0.1.1 against 0.1.0 on the same input. A still picture, 120 .. 200 fields at 720p, 480i and 480p: not one pixel differs.
+    The moving Walk clip in seven timings: only lines 8 .. 15 differ (4 .. 7 of a field when interlaced), and the step in light into
+    line 8 falls from 103.7 to 72.9 of 1023 at 1080p (70 on the lines around it) and from 114.1 to 87.1 at 720p (85)
 
 Only hardware can tell
   - whether the threads are calm on a real camera and a real display (they never move themselves; the outlines do)
@@ -90,16 +95,18 @@ Only hardware can tell
   - the camera's colour with this placement (a steady wrong tint over everything = the pin-capture problem: try another seed)
 
 Build (stock)
-  8 of 8, seed 1 on every config, no fallback, no timing miss.
+  8 of 8, no timing miss. Seed 1 everywhere but on HD Standalone, where the router stalls on seed 1 and the stock flow goes on to
+  seed 2 by itself (after 300 s; the known stall of the Standalone core).
   config          Fmax MHz    LC   RAM
-  HD Analog          93.92   6693    27
-  HD HDMI            96.51   6684    27
-  HD Dual            89.21   6819    28
-  HD Standalone      95.30   6709    27
-  SD Analog          99.00   6837    28
-  SD HDMI            94.36   6727    30
-  SD Dual            97.54   6912    31
-  SD Standalone      88.84   6844    30
-  HD HDMI HSYNC pin skew +0.76 ns (good is above about -1.1). Seeds 2, 3, 4 read -0.57, +0.64, -0.74.
-  No [firmware] seed line. HD Standalone never finishes routing on seed 2 (the core's known stall in the Standalone configs); 1, 3
-  and 4 pass. An older netlist read -2.11 ns on seed 1, so measure the pin skew again after any change of the source.
+  HD Analog          91.75   6696    27
+  HD HDMI            95.94   6686    27
+  HD Dual            89.23   6816    28
+  HD Standalone      88.84   6716    27
+  SD Analog          87.97   6853    28
+  SD HDMI            96.33   6721    30
+  SD Dual            97.31   6913    31
+  SD Standalone      91.40   6840    30
+  HD HDMI HSYNC pin skew -0.62 ns (good is above about -1.1); 0.1.0 read +0.76, -0.57, +0.64 and -0.74 on seeds 1 .. 4.
+  HSYNC and DE are caught in the same order as in 0.1.0 (.r26_work/top/parity.py).
+  No [firmware] seed line. 0.1.0's HD Standalone stalled on seed 2 and passed on 1, 3 and 4. An older netlist read -2.11 ns on
+  seed 1, so measure the pin skew again after any change of the source.

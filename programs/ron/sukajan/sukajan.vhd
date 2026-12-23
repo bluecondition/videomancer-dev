@@ -2876,7 +2876,7 @@ begin
     begin
         if rising_edge(clk) then
             if s_cwe = '1' then
-                r_cp(to_integer(s_twa(7 downto 0))) <= "0000" & std_logic_vector(s_twd);
+                r_cp(to_integer(d_ra(7 downto 0))) <= "0000" & std_logic_vector(d_q1);
             end if;
             s_cpq <= r_cp(to_integer(d_ra(7 downto 0)));
         end if;
@@ -2997,12 +2997,10 @@ begin
 
             -- into the ring
             s_twe <= '0';
-            s_cwe <= '0';
             if v_q = 6 then
                 s_twd <= x_r;
                 s_twa <= r_row(1 downto 0) & (s_x(10 downto 3) - s_si);
                 s_twe <= r_lst;
-                s_cwe <= r_lst and r_top;
             end if;
         end if;
     end process;
@@ -3247,6 +3245,7 @@ begin
     -- The way out. d_u(10 downto 3) = the column being fetched + 3 (its place in the ring); f = d_u(2 downto 0).
     -- With c the column, i = clocks from its first address (f = i + 3):
     --   i 0 .. 3   the four rows above this line, A B C D (row - 4 .. row - 1; the top row stands for what is above it)
+    --              In row 0 that is the last field's top row (r_cp, kept in row 2); row 1 goes over from it to this field's
     --   4, 6       brightness B + (C - B) y          6, 8    slope down, (C - A) at B to (D - B) at C
     --   7 .. 11    slope of column c - 1, its size g = larger + half the smaller, how it leans to the lamp
     --   12 .. 18   both doubled until g is 4096 or more; one over it; that doubled back as often
@@ -3278,10 +3277,14 @@ begin
             if d_u(10 downto 5) = 0 then
                 d_ra(1 downto 0) <= "11";
             end if;
-            if r_top = '1' then
+            if r_top = '1' or (r_lt4 = '1' and r_row(1 downto 0) = "01" and f(0) = '1') then
                 d_q1 <= unsigned(s_cpq(11 downto 0));
             else
                 d_q1 <= unsigned(s_rgq);
+            end if;
+            s_cwe <= '0';
+            if f = 5 then
+                s_cwe <= r_lt4 and r_row(1) and not r_row(0);
             end if;
             d_q2 <= d_q1;
             d_q3 <= d_q2;
