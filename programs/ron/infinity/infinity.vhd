@@ -2256,7 +2256,8 @@ architecture infinity of program_top is
     signal c_g, c_gp : unsigned(6 downto 0) := (others => '0');      -- its column; the one before
     signal c_run, c_pre, c_v1, c_end, c_q8, c_q9, c_qa : std_logic := '0';
     signal c_go   : std_logic := '0';                                -- a line of its own in vertical blanking
-    signal s_st   : std_logic := '0';                                -- the map is read for the front (clocks 0, 1, 2 of a cell): the copies wait
+    signal s_st   : std_logic := '0';                                -- the map is read for the front (clocks 0, 1, 2 of a cell) and for pass B (clock 3): the copies wait
+    signal s_old0, s_old1 : std_logic_vector(C_PB - 1 downto 0) := (others => '0');   -- what the map still has in pass B's two cells, even and odd column
     signal z_run  : std_logic := '0';                                -- nine of them after every field
     signal z_n    : unsigned(3 downto 0) := (others => '0');
     signal k_fy   : unsigned(21 downto 0) := (others => '0');        -- rows of cells, 6.16, at this line
@@ -2831,7 +2832,7 @@ begin
                     c_h  <= (others => '0');
                     c_s  <= (others => '0');
                     c_gp <= c_g;
-                    s_st <= c_run;
+                    s_st <= c_run and not (c_g(6) and c_g(3) and c_g(2) and c_g(1) and c_g(0));     -- the cell after the last needs no look
                     if c_run = '1' then
                         c_g  <= c_g + 1;
                         c_v1 <= not c_pre;
@@ -2841,6 +2842,8 @@ begin
                     if c_s = 2 then c_s <= (others => '0'); else c_s <= c_s + 1; end if;
                 end if;
                 if c_h = 2 then
+                    s_st <= s_st and q_b and not c_g(0);                        -- pass B: the old values of two cells at once
+                elsif c_h = 3 then
                     s_st <= '0';
                 end if;
                 if c_h = 8 then
@@ -3022,6 +3025,10 @@ begin
         variable v_w  : unsigned(11 downto 0);
         variable v_dx, v_dy : unsigned(5 downto 0);
         variable v_di : unsigned(6 downto 0);
+        variable v_o  : unsigned(11 downto 0);
+        variable v_m2 : unsigned(12 downto 0);
+        variable v_e  : signed(12 downto 0);
+        variable v_go : std_logic;
     begin
         if rising_edge(clk) then
             q <= q(14 downto 1) & '0';
@@ -3105,15 +3112,29 @@ begin
             v_di := resize(v_dx, 7) + v_dy;
             s_hv <= (v_di(3 downto 0) xor (3 downto 0 => v_di(4))) & "10000000";
 
-            -- done: into the map
+            -- done: into the map, if it is a step or more away from the middle of the old value. So the camera's noise moves no line
+            if c_h = 5 and c_g(0) = '0' then
+                if s_mvr(0) = '0' then s_old0 <= m_q0; s_old1 <= m_q1; else s_old0 <= m_q2; s_old1 <= m_q3; end if;
+            end if;
+            v_o := unsigned(s_old0) & "1000";
+            if s_cw(0) = '1' then v_o := unsigned(s_old1) & "1000"; end if;
+            v_e  := f_s(x_r) - f_s(v_o);
+            v_m2 := resize(x_r, 13) + resize(v_o, 13);
+            v_go := q_b;
+            if v_e(12 downto 4) = "000000000" or v_e(12 downto 4) = "111111111" then
+                v_go := '0';
+            end if;
             s_mwe <= "0000";
             if q(14) = '1' then
                 s_mwa <= f_bk(s_mvr(5 downto 1), s_cw(6 downto 1));
                 s_mwd <= std_logic_vector(x_r(11 downto 12 - C_PB));
-                if s_mvr(0) = '0' and s_cw(0) = '0' then s_mwe(0) <= q_b; end if;
-                if s_mvr(0) = '0' and s_cw(0) = '1' then s_mwe(1) <= q_b; end if;
-                if s_mvr(0) = '1' and s_cw(0) = '0' then s_mwe(2) <= q_b; end if;
-                if s_mvr(0) = '1' and s_cw(0) = '1' then s_mwe(3) <= q_b; end if;
+                if s_il = '1' then                                              -- the two fields see different lines: halfway to the new value
+                    s_mwd <= std_logic_vector(v_m2(12 downto 13 - C_PB));
+                end if;
+                if s_mvr(0) = '0' and s_cw(0) = '0' then s_mwe(0) <= v_go; end if;
+                if s_mvr(0) = '0' and s_cw(0) = '1' then s_mwe(1) <= v_go; end if;
+                if s_mvr(0) = '1' and s_cw(0) = '0' then s_mwe(2) <= v_go; end if;
+                if s_mvr(0) = '1' and s_cw(0) = '1' then s_mwe(3) <= v_go; end if;
             end if;
         end if;
     end process;
@@ -3692,17 +3713,20 @@ begin
     p_plc : process(clk)
         variable v_a, v_b : unsigned(20 downto 0);
         variable v_r : unsigned(5 downto 0);
+        variable v_c : unsigned(6 downto 0);
     begin
         if rising_edge(clk) then
             v_a := (unsigned(s_suq) & e1_d) + ((20 downto 14 => s_tuq(13)) & unsigned(s_tuq(13 downto 0)));
             v_b := (unsigned(s_svq) & e1_d) + ((20 downto 14 => s_tvq(13)) & unsigned(s_tvq(13 downto 0)));
+            v_c := c_g;
             case c_h(1 downto 0) is
                 when "00"   => v_r := s_va;
                 when "01"   => v_r := s_vb;
-                when others => v_r := s_vd;
+                when "10"   => v_r := s_vd;
+                when others => v_r := s_mvr;    v_c := s_cb0(6 downto 1) & '0';
             end case;
             if s_st = '1' then
-                p_u  <= "00" & c_g & "0000000";
+                p_u  <= "00" & v_c & "0000000";
                 p_v  <= "000" & v_r & "0000000";
                 p_we <= '0';
                 p_ev <= '0';
