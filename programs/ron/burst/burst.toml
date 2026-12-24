@@ -1,0 +1,241 @@
+# Burst: a zoom blur in which each colour flies at its own speed. See SUMMARY.md.
+[program]
+processing_delay_clks = 44
+program_id = "com.czartroniks.burst"
+program_name = "Burst"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Camera", "Warp", "Color"]
+program_type = "processing"
+description = "A zoom blur where each colour flies at its own speed: bright edges burst into rainbows, with the sharp picture on top."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Colours Apart"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 921
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Blur Detail"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Lights Only"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Centre Wander"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Saturation"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Motion"
+value_labels = ["Fly", "Turn"]
+initial_value_label = "Fly"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Keep Scene"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Direction"
+value_labels = ["Outward", "Inward"]
+initial_value_label = "Outward"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Picture"
+value_labels = ["Normal", "Negative"]
+initial_value_label = "Normal"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Distance"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 716
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 921
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 614
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Inward"
+rotary_potentiometer_1 = 921
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 614
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Turn"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 256
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 563
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Close-up"
+rotary_potentiometer_1 = 921
+rotary_potentiometer_2 = 102
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 614
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 665
+
+[[preset]]
+name = "Lamps"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Lights Only"
+rotary_potentiometer_1 = 716
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 972
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 614
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Keep The Scene"
+rotary_potentiometer_1 = 921
+rotary_potentiometer_2 = 205
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 614
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 767
+
+[[preset]]
+name = "Negative"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 205
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 205
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
