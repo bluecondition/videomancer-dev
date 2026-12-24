@@ -1,0 +1,160 @@
+# Neonscape XYZ (v0.1.0, 2026-12-24): the wireframe landscapes of Neonscape for an X-Y (vector) monitor.
+# Out: 1 V R jack = X, G = Y, B = Z (beam level, 0 = dark); Analog Out on RGsB.  HDMI out shows false colours.
+# Start with the monitor's brightness low.  See neonscape_xyz.vhd, gen/ and SUMMARY.md.
+
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.neonscape_xyz"
+program_name = "Neonscape XYZ"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Arcade"]
+program_type = "processing"
+description = "Neon landscapes drawn by the beam of an X-Y monitor: 1V R = X, G = Y, B = Z. Set Analog Out to RGsB."
+hardware_compatibility = ["rev_b"]
+core = "gbr444_30b"
+
+[firmware]
+seed = 7
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Land"
+value_labels = ["Open", "Hills", "Ranges", "Metro", "Valley", "Palms", "Strip", "Tunnel"]
+initial_value_label = "Palms"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Sky"
+value_labels = ["Sun", "Sun Clouds", "Sun Birds", "Dusk", "Moon", "Moon Clouds", "Storm", "Stars"]
+initial_value_label = "Dusk"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Fill"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 512
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 700
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Sheen"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 410
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Jacks"
+value_labels = ["X Y Z", "Z Y X"]
+initial_value_label = "X Y Z"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Skin"
+value_labels = ["Solid", "Glass"]
+initial_value_label = "Solid"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "View"
+value_labels = ["Drive", "Pan"]
+initial_value_label = "Drive"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Ground"
+value_labels = ["Grid", "Lake"]
+initial_value_label = "Grid"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Horizon"
+control_mode = "linear"
+display_min_value = 25
+display_max_value = 75
+initial_value = 600
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Wire City"
+rotary_potentiometer_1 = 448
+rotary_potentiometer_2 = 576
+rotary_potentiometer_3 = 0
+linear_potentiometer_12 = 740
+
+[[preset]]
+name = "Storm Ranges"
+rotary_potentiometer_1 = 320
+rotary_potentiometer_2 = 832
+rotary_potentiometer_3 = 760
+rotary_potentiometer_4 = 620
+
+[[preset]]
+name = "Mirror Lake"
+rotary_potentiometer_1 = 320
+rotary_potentiometer_2 = 192
+rotary_potentiometer_3 = 1023
+toggle_switch_10 = 1
+linear_potentiometer_12 = 480
+
+[[preset]]
+name = "Tunnel Run"
+rotary_potentiometer_1 = 960
+rotary_potentiometer_2 = 64
+rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 860
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Beach Cruise"
+rotary_potentiometer_1 = 832
+rotary_potentiometer_2 = 320
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 760
+toggle_switch_9 = 1
+
+[[preset]]
+name = "Glass Valley"
+rotary_potentiometer_1 = 576
+rotary_potentiometer_2 = 448
+rotary_potentiometer_3 = 1023
+toggle_switch_8 = 1
