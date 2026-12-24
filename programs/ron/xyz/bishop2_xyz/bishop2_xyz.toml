@@ -1,0 +1,167 @@
+# Bishop II XYZ (v0.1.0, 2026-12-23): the head of Bishop II for an X-Y (vector) monitor, 809 edges drawn by the beam.
+# Out: 1 V R jack = X, G = Y, B = Z (beam level, 0 = dark); Analog Out on RGsB.  HDMI out shows false colours.
+# Start with the monitor's brightness low.  See bishop2_xyz.vhd, gen/ and SUMMARY.md.
+
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.bishop2_xyz"
+program_name = "Bishop II XYZ"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Computer"]
+program_type = "processing"
+description = "A wireframe head drawn by the beam of an X-Y monitor: 1V R = X, G = Y, B = Z. Set Analog Out to RGsB."
+hardware_compatibility = ["rev_b"]
+core = "gbr444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Mouth"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 430
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Nod"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 540
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Light"
+control_mode = "linear"
+display_min_value = -90
+display_max_value = 90
+initial_value = 256
+display_float_digits = 0
+suffix_label = "deg"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Expression"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 150
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Life"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 760
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Jacks"
+value_labels = ["X Y Z", "Z Y X"]
+initial_value_label = "X Y Z"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Facets"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Skin"
+value_labels = ["Solid", "Glass"]
+initial_value_label = "Solid"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Pulse"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Osc", "Video"]
+initial_value_label = "Osc"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Turn"
+control_mode = "linear"
+display_min_value = -100
+display_max_value = 100
+initial_value = 650
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Profile"
+rotary_potentiometer_3 = 120
+rotary_potentiometer_4 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Glass Skull"
+rotary_potentiometer_2 = 380
+toggle_switch_9 = 1
+linear_potentiometer_12 = 300
+
+[[preset]]
+name = "Nerves"
+rotary_potentiometer_3 = 512
+toggle_switch_10 = 1
+linear_potentiometer_12 = 440
+
+[[preset]]
+name = "Happy"
+rotary_potentiometer_1 = 560
+rotary_potentiometer_3 = 640
+rotary_potentiometer_4 = 256
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Angry"
+rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 420
+rotary_potentiometer_3 = 60
+rotary_potentiometer_4 = 768
+linear_potentiometer_12 = 430
+
+[[preset]]
+name = "Surprised"
+rotary_potentiometer_1 = 760
+rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 1023
+toggle_switch_8 = 0
+linear_potentiometer_12 = 560
+
+[[preset]]
+name = "Watcher"
+rotary_potentiometer_3 = 512
+toggle_switch_11 = 1
+linear_potentiometer_12 = 512

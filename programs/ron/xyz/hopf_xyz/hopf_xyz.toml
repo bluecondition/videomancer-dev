@@ -1,0 +1,214 @@
+# Hopf XYZ (v0.1.0, 2026-12-23): Tenbit Hopf for an X-Y (vector) monitor.  The rings are drawn as strokes of the
+# beam, one a video line, not scanned.  Out: 1 V R jack = X, G = Y, B = Z (beam level, 0 = dark); Analog Out on RGsB.
+# HDMI out shows false colours.  Start with the monitor's brightness low.  See hopf_xyz.vhd, hopf_xyz.py, SUMMARY.md.
+
+[program]
+processing_delay_clks = 24
+program_id = "com.czartroniks.hopf_xyz"
+program_name = "Hopf XYZ"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Op-Art"]
+program_type = "processing"
+description = "The Hopf rings traced by the beam of an X-Y monitor: 1V R = X, G = Y, B = Z. Set Analog Out to RGsB."
+hardware_compatibility = ["rev_b"]
+core = "gbr444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Mode"
+value_labels = ["Torus", "Nested", "Fibonacci", "Meridian", "Spiral", "Figure-8", "Links", "Villarceau"]
+initial_value_label = "Meridian"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Fibers"
+control_mode = "linear"
+display_min_value = 24
+display_max_value = 85
+initial_value = 899
+display_float_digits = 0
+suffix_label = ""
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Spread"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 434
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Tube"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 0
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "View"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Jacks"
+value_labels = ["X Y Z", "Z Y X"]
+initial_value_label = "X Y Z"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Band"
+value_labels = ["Rings", "Ribbons"]
+initial_value_label = "Rings"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Comet"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Flow"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Turn"
+control_mode = "linear"
+display_min_value = 0
+display_max_value = 100
+initial_value = 1023
+display_float_digits = 0
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Nested"
+rotary_potentiometer_2 = 600
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+linear_potentiometer_12 = 480
+rotary_potentiometer_1 = 192
+
+[[preset]]
+name = "Eye"
+rotary_potentiometer_2 = 600
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+linear_potentiometer_12 = 512
+rotary_potentiometer_1 = 448
+
+[[preset]]
+name = "Comets"
+rotary_potentiometer_2 = 600
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+linear_potentiometer_12 = 480
+rotary_potentiometer_1 = 192
+
+[[preset]]
+name = "Horn"
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+linear_potentiometer_12 = 480
+rotary_potentiometer_1 = 64
+
+[[preset]]
+name = "Villarceau"
+rotary_potentiometer_2 = 600
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+linear_potentiometer_12 = 480
+rotary_potentiometer_1 = 960
+
+[[preset]]
+name = "Ribbons"
+rotary_potentiometer_2 = 600
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+linear_potentiometer_12 = 300
+rotary_potentiometer_1 = 448
+
+[[preset]]
+name = "Fibonacci"
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+linear_potentiometer_12 = 480
+rotary_potentiometer_1 = 320
