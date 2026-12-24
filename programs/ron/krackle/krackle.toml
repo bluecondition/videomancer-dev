@@ -1,0 +1,240 @@
+# Krackle: the camera as a cosmic comic page: flat colours, dots piled up along their borders, black ink. See SUMMARY.md.
+[program]
+processing_delay_clks = 28
+program_id = "com.czartroniks.krackle"
+program_name = "Krackle"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Print", "Edges"]
+program_type = "processing"
+description = "The picture as a cosmic comic page: flat colours, round black dots piled up along their borders, and bold ink over it."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Fineness"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Wildness"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 348
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Dots"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 675
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Flow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Colours"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 1
+display_max_value = 5
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Ink"
+value_labels = ["On", "Off"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Rays"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Print"
+value_labels = ["Clean", "Newsprint"]
+initial_value_label = "Clean"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Krackle"
+value_labels = ["Black", "Bright"]
+initial_value_label = "Black"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Energy"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 348
+rotary_potentiometer_3 = 675
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Cold"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 327
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 256
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Blast"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 225
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Radiation"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 665
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 593
+
+[[preset]]
+name = "Black and White"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 972
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Overload"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 921
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 972
+
+[[preset]]
+name = "Newsprint"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "White Hot"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 225
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
