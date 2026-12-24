@@ -121,3 +121,10 @@ Newest at the bottom.
 | 2026-12-08 | dichroic | programs/ron/acetate/dichroic/ | "dichroic and cuttle have an interesting look with the camera" — v0.1.0: full-screen dichroic glass slats, colour = angle, camera turns the slats |
 | 2026-12-08 | cuttle | programs/ron/patchbay/cuttle/ | "dichroic and cuttle have an interesting look with the camera" — v0.1.0: cuttlefish skin of pigment sacs over iridophores; camera opens the sacs |
 | 2026-12-08 | argand | programs/ron/tenbit/argand/ | "argand is interesting and can be included with the new set probably" |
+| 2026-12-23 | gobo | programs/ron/gobo/ | "These 6 came out great and are well received" (round 27's six) — v0.1.0: a patterned lamp thrown across the scene; the pattern bends round faces |
+| 2026-12-23 | edgelit | programs/ron/edgelit/ | "These 6 came out great and are well received" (round 27's six) — v0.1.0: the picture as sheets of edge-lit acrylic, thin neon contours with depth |
+| 2026-12-23 | affiche | programs/ron/affiche/ | "These 6 came out great and are well received" (round 27's six) — v0.1.0: a wall of torn posters, every sheet the live picture in another print |
+| 2026-12-23 | wetshow | programs/ron/wetshow/ | "These 6 came out great and are well received" (round 27's six) — v0.1.0: a sixties oil-and-dye light show over the live picture |
+| 2026-12-23 | shonen | programs/ron/shonen/ | "These 6 came out great and are well received" (round 27's six) — v0.1.0: the camera as a page of manga |
+| 2026-12-23 | infinity | programs/ron/infinity/ | "These 6 came out great and are well received" (round 27's six) — v0.1.1: the picture's outlines as neon tubes in an infinity mirror |
+| 2026-12-24 | slipway | programs/ron/slipway/ | "slipway is great" — v0.1.0: a slit-scan corridor of light made from the live picture, the scene cut out in front of it |
