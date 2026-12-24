@@ -24,7 +24,7 @@ core = "yuv444_30b"
 parameter_id = "rotary_potentiometer_1"
 name_label = "Mode"
 value_labels = ["Torus", "Nested", "Fibonacci", "Meridian", "Spiral", "Figure-8", "Links", "Villarceau"]
-initial_value_label = "Nested"
+initial_value_label = "Meridian"
 
 # rings n = 24 + (K2 * 62 >> 10): 24 .. 85 (SD draws 24 .. 44)
 [[parameter]]
@@ -33,7 +33,7 @@ name_label = "Fibers"
 control_mode = "linear"
 display_min_value = 24
 display_max_value = 85
-initial_value = 960
+initial_value = 899
 display_float_digits = 0
 suffix_label = ""
 
@@ -43,7 +43,7 @@ name_label = "Spread"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 563
+initial_value = 434
 display_float_digits = 0
 suffix_label = "%"
 
@@ -53,7 +53,7 @@ name_label = "Thickness"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 491
+initial_value = 0
 display_float_digits = 0
 suffix_label = "%"
 
@@ -63,7 +63,7 @@ name_label = "View"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 327
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -73,7 +73,7 @@ name_label = "Camera"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 1023
+initial_value = 990
 display_float_digits = 0
 suffix_label = "%"
 
@@ -99,7 +99,7 @@ initial_value_label = "Light"
 parameter_id = "toggle_switch_10"
 name_label = "Flow"
 value_labels = ["Off", "On"]
-initial_value_label = "Off"
+initial_value_label = "On"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
@@ -114,7 +114,7 @@ name_label = "Turn"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 859
+initial_value = 1023
 display_float_digits = 0
 suffix_label = "%"
 
@@ -124,27 +124,57 @@ name = "Init"
 [[preset]]
 name = "Textbook"
 rotary_potentiometer_1 = 192
+rotary_potentiometer_2 = 960
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 491
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_10 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Vortex"
 rotary_potentiometer_1 = 192
+rotary_potentiometer_2 = 960
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 491
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_10 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Meridian"
 rotary_potentiometer_1 = 448
+rotary_potentiometer_2 = 960
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 491
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
+toggle_switch_10 = 0
 linear_potentiometer_12 = 471
 
 [[preset]]
 name = "Ice Ribbons"
 rotary_potentiometer_1 = 192
+rotary_potentiometer_2 = 960
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 491
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_10 = 0
+linear_potentiometer_12 = 859
 
 [[preset]]
 name = "Ink Flow"
 rotary_potentiometer_1 = 576
+rotary_potentiometer_2 = 960
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 491
+rotary_potentiometer_5 = 327
+rotary_potentiometer_6 = 1023
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 linear_potentiometer_12 = 471
@@ -157,4 +187,5 @@ rotary_potentiometer_3 = 307
 rotary_potentiometer_4 = 614
 rotary_potentiometer_5 = 82
 rotary_potentiometer_6 = 1023
+toggle_switch_10 = 0
 linear_potentiometer_12 = 0
