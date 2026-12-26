@@ -1365,6 +1365,44 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 - It starts over at a field start only if the last one was never seen, so a stranded processor is back after two fields, and a busy one is not cut off.
 - Instructions that patch themselves (return addresses, the step through a list) are fine as long as each is written before its first use after the restart. The index register has two bits, so a loop over more than four words needs them.
 
+### A zoom blur in which each colour has its own reach: seventeen passes over a coarse map in blanking
+**burst** (sim + timing, 2026-12-24). Red, green and blue each fly away from a point over their own stretch of the way, as beams that are the mean of 32 places. All of it is worked out on 60 x 34 cells of 32 units (8 bits, five planes), between two pictures. 6,160 logic cells and 27 block RAM on HD Analog, 20 of them for the planes.
+- A pass takes half of the cell and half of what lies one step further along, and the step doubles from pass to pass (1/32, 1/16 .. 1/2 of the way): five passes a colour, plus two that move green and blue to where their beams begin. A step is a complex number, each the square of the one before, so the same passes also turn (the Turn switch) for no extra logic.
+- Each plane lies in four banks (row even / odd, column even / odd). The four neighbours of any place come in one clock, 2 x 2 cells take five, and the 17 passes 40,200 of the 49,500 clocks a 720p blanking has. One spare plane is enough for all of them: a pass reads one plane and writes the spare, and which plane holds what goes round.
+- Rounding: add 0 or 1/2 in a pattern that is the same in every field, or a still picture crawls.
+- Sharp detail over a coarse blur: subtract the plain light in the cells, add the live light at the pixel. Where nothing flies the two cancel, and at 0 % the picture is the camera's.
+- 480i and 576i have the time for one colour a field. Everything stays right in a still scene; after a hard cut the three agree after three fields.
+
+### Two controls on one amount: add the share that is left, don't take the larger one
+**burst** (sim, 2026-12-24). A control joined to another by max() does nothing wherever the other one is larger. a + (1 - a) x b lets both work everywhere. Same family: "whichever is brighter" cuts hard-edged patches out of a picture when it is decided once for the whole pixel. Decided for each of R, G and B it has no rims.
+
+### Eight moments of the scene, each a smooth outline, with no picture memory
+**contrail** (sim + timing, 2026-12-25). The outline of now in white, and behind it the outlines of up to seven earlier moments, each in its own colour, spread over up to 1.6 seconds. A moment is a print: 60 x 32 cells of 4 bits, drawn as Edgelit draws its sheets (distance = height / slope at every 8th pixel, one reader taking turns). Eight prints are 16 block RAMs. 6,597 logic cells and 27 block RAM.
+- Keeping a moment needs no copy. The eight prints are a ring: in the field of a taking the new cells go into the slot that is no longer shown, while the old "now" is shown twice, as now and as print 1. Then the ring turns by one.
+- Four bits are enough for smooth outlines if a cell only changes when its new value is 0.7 of a step away. Without that the camera's noise makes every line crawl; with it a still scene stands still.
+- Put the level an eighth of a step off the middle between two steps (7 5/8 of 16). At 7 1/2 a ridge one cell wide lies with its top exactly on the line and comes out as a solid blob.
+- A weak line that fades by "how sure" is cut into blocks of eight pixels. Take a weak slope for even weaker instead (between one and two steps a cell it counts as 2 (slope - 1)): the line gets thinner until it ends in a point.
+- The ramp between two pixels of eight is a loop of its own: slope = new distance less where the ramp is now. No second copy of the distance is needed, and it never drifts.
+- A print blown sideways is read from further along; past its rim take the place to be farther and farther from the line, and line and glow end by themselves.
+- A built-in scene for several outlines has to go from dark to light over at least four cells, or the outlines meet and become chains of beads.
+- A sheet of colour inside a print that the wind has moved has to fade out before the print's rim, over some 40 units in four steps. Cut off at a line it leaves loose blocks and dashes where a line of the scene runs along the rim.
+
+### The picture inside its own dark parts, twelve deep
+**regress** (sim + timing, 2026-12-25). A copy of the scene, smaller, turned and in another colour, shows through the holes of the one in front of it, down to the twelfth. No copy is stored: each is one look into the same map of 80 x 45 cells, as in Infinity. For every block of 4 x 4 pixels the twelve are asked from front to back; the block keeps the first one that covers it or has its edge in it (distance and direction, or height and slope) and the next one behind that. Two layers a block are enough for clean edges between any two copies. 6,683 logic cells and 27 block RAM.
+- Height goes on along its slope inside a block, so flat, smooth and stepped shading all come out without a trace of the blocks.
+- Of several edges in one block draw the one nearest to its middle, not the first one met. It is a comparison of four bits, and thin shapes stay whole.
+- Don't force a smallest slope along one axis to keep a distance finite: it drew combs one pixel wide in nearly flat parts.
+- The live picture in front is cut out by half its own light (mean of four pixels) and half the map. The live half keeps the edge on the scene, the map's half keeps camera noise from crawling along it.
+
+### Renewing a map under the beam without teeth in what moves
+**regress** (sim, 2026-12-25). A map written row by row while the picture is drawn has a border between this field's rows and the last one's. A copy near its own size crosses it, and there the edge of a moving thing jumps, by up to 50 pixels on a dancer. Let the newest row take its new value in small steps, every fourth line (1/8 .. 1/2 of the way), so that it is there when the next row begins: the jump is spread over the row and no tooth is left. One product of a multiplier that had a free slot.
+
+### Colour on one set of wires
+**regress** (sim + timing, 2026-12-25). The output is 4:2:2 anyway, so Cb and Cr can go through the whole program by turns, one number a pixel: one key product, one fade, one smoothing over every second pixel instead of two of each. With that and a few running means folded into sums that were there anyway, 7,150 cells became 6,613. Let colour run one pixel ahead of the light, so that both numbers of a pair are there when the pair goes out.
+
+### Smoothing at the output: the edge pixel is its own neighbour
+**burst, contrail, regress** (sim, 2026-12-25). A [1 2 1] at the output that takes black from outside the line makes the first and the last column of the picture a quarter too dark. Hold the last pixel after the line, and let the first one stand in for its left neighbour (two multiplexers). The round 26 base and the programs that took its output stage unchanged (Edgelit, Infinity and others) still have the dark columns.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
