@@ -5,11 +5,12 @@
 -- Author:              czartroniks
 --
 -- An endless garden of flowers that is its own enlargement. Flowers of seven sizes lie on seven grids, each grid half as wide as the one
--- before; wherever a larger flower leaves room, the smaller ones show, down to sprouts of a few pixels. The view travels into the garden
--- without end: after one octave the grids are the same again, one size on. Every flower is drawn from scratch for every pixel: its petals are
--- a lattice in (log radius, angle), whorl over whorl, round a heart, on a bed of leaves; a hash of its cell picks its design, colours and turn.
+-- before. Every flower is cut out along its own petals: between its petals the next flower behind it shows, and behind that one the stems
+-- and the ground. The view travels into the garden without end: after one octave the grids are the same again, one size on.
+-- Every flower is drawn from scratch for every pixel: its petals are a lattice in (log radius, angle), whorl over whorl, round a heart, with
+-- green tips between the outermost petals; a hash of its cell picks its design, colours and turn.
 --
--- No picture memory is used. The camera (or the built-in Osc) lights the garden: flowers open and shine where it is bright.
+-- No picture memory is used. The camera (or the built-in Osc) is light on the garden: the flowers shine where it is bright.
 --
 --   p_tid     timing class from the timing ID
 --   p_gavid   generated avid (parity-locked start, fixed-width end); g_go = pixel 0 is at t3, g_avid = t4
@@ -18,12 +19,15 @@
 --   p_view    xa, ya = the place in the garden (31 bits: 8 of the largest grid's cell, 23 below) of the pixel at t5. One adder an axis: a step
 --             a pixel; between lines and at the field's start it adds lists of words from the processor's memory
 --   p_sq      the square of the place inside the cell, for all seven grids at once: nested squares of the low 4, 5 .. 11 bits
---   p_hash    seven hashes of seven cells: is there a flower, and of which class
+--   p_hash    seven hashes of seven cells: is there a flower, of which class; the hash is kept in full
 --   g_st      stems under the flowers of grids 1 .. 5
---   p_win     the largest flower that covers the pixel; else a stem; else the ground
---   p_cand    that flower's cell again: its hash in full (design, colours, turn, a small shift of its middle), the place inside the cell
---   p_pol     that place as log radius and angle: two logarithms (table, interpolated), their difference -> angle and radius (tables)
---   p_pet     the lattice of petals: angle x petals a whorl -> the outline's depth (table) for the even and the odd whorls; which whorl is on top
+--   p_win     the largest flowers whose discs hold the pixel: the first (0), and for the second pipeline (1) the one behind it or, on
+--             every other pixel where three overlap, the third; a stem or the ground behind them
+--   g_fr      one flower, built twice (c = 0, 1): the place seen from its middle, log radius and angle (two logarithms from a table, their
+--             difference -> angle and radius from tables), the lattice of petals (angle x petals a whorl -> the outline's depth from a
+--             table, for the even and the odd whorls), and whether the flower covers the pixel at all
+--   p_sel     the first flower where it covers the pixel, else the second, else the third (one of the two from the pixel to the left);
+--             which whorl is on top there, the heart
 --   p_shd     shade, ramp and palette set; the rim, the vein, the shadow of the whorl above; Bayer between the palette's eight shades
 --   p_lit     the camera's light on the flowers (K6); colour x light; Invert
 --   p_cpu     a tiny processor for everything that happens once a field. Its program is in this file, in the lines that start
@@ -31,10 +35,12 @@
 --   p_out     luma x 11/16 of the range, [1 2 1] on Y, U and V, blanking gate, U / V swapped for the hardware
 --
 -- "tN" = a register that holds a pixel N clocks after data_in carried it.
---   t5  xa, ya, s5_y         t6 .. t11 squares, hashes, tests        t12 s_hit        t13 m_lev, m_kind
---   t14 .. t20 the flower's cell and hash        t21 n_dx, n_dy      t22 .. t34 logarithms, angle, radius        t35 u_th1, u_q
---   t36 .. t42 petals        t43 .. t46 the whorl on top             t47 shade        t48 palette address        t50 colour
---   C_E = t52  s_ey, s_eu, s_ev        C_E + 4 = data_out
+--   t5  xa, ya, s5_y         t6 .. t10 squares, tests; t9, t10 hashes          t11 s_hit, h_c        t12 the flowers (r_*)
+--   t13 the place in the cell, the hash's fourth round       t14 its size an axis      t15 .. t18 logarithms      t19 their difference
+--   t20 .. t22 angle and radius from the tables              t23 u_th1 the angle with the flower's turn; the depth -> ring
+--   t24 .. t28 petals        t29 e_p the place in the lattice, both kinds              t30 the flower chosen (x_*)
+--   t31 the whorl on top, the heart        t32 shade        t33 palette        t34 colour
+--   C_E = t36  s_ey, s_eu, s_ev        C_E + 4 = data_out
 -- The tables between "-- [[[" and "-- ]]]" are made by .millefleur_work/tools/gen.py.
 
 library ieee;
@@ -49,7 +55,7 @@ use work.all;
 
 architecture millefleur of program_top is
 
-    constant C_E   : natural := 52;            -- the picture's last stage
+    constant C_E   : natural := 36;            -- the picture's last stage
     constant C_LAT : natural := C_E + 4;       -- data_in -> data_out, must be a multiple of 4 (TOML: processing_delay_clks)
 
     ---------------------------------------------------------------------------
@@ -260,40 +266,24 @@ architecture millefleur of program_top is
         x"01E9", x"01EA", x"01EC", x"01ED", x"01EE", x"01F0", x"01F1", x"01F3", x"01F4", x"01F6", x"01F7", x"01F9", x"01FA", x"01FC", x"01FD", x"01FF"
         -- ]]] lg
     );
-    constant C_AN : t_m16 := (
+    constant C_AN : t_r16 := (
         -- [[[ an
-        x"FFDC", x"FE5C", x"FC9C", x"FADC", x"F91C", x"F75C", x"F59C", x"F3DC", x"F21C", x"F05C", x"EE9C", x"ECDC", x"EB1C", x"E95C", x"E79C", x"E5DC",
-        x"E41C", x"E25C", x"E09C", x"DEDC", x"DD1C", x"DB5B", x"D99B", x"D7DB", x"D61B", x"D49B", x"D2DB", x"D11B", x"CF5B", x"CDDB", x"CC1B", x"CA5B",
-        x"C89B", x"C71A", x"C55A", x"C3DA", x"C21A", x"C05A", x"BEDA", x"BD1A", x"BB9A", x"BA1A", x"B859", x"B6D9", x"B519", x"B399", x"B219", x"B099",
-        x"AED9", x"AD59", x"ABD8", x"AA58", x"A8D8", x"A758", x"A5D8", x"A458", x"A2D8", x"A158", x"9FD7", x"9E57", x"9CD7", x"9B97", x"9A17", x"9897",
-        x"9757", x"95D6", x"9456", x"9316", x"9196", x"9056", x"8ED6", x"8D95", x"8C55", x"8AD5", x"8995", x"8855", x"86D5", x"8595", x"8454", x"8314",
-        x"81D4", x"8094", x"7F54", x"7E14", x"7CD3", x"7B93", x"7A53", x"7953", x"7813", x"76D3", x"7593", x"7492", x"7352", x"7252", x"7112", x"7012",
-        x"6ED2", x"6DD2", x"6C91", x"6B91", x"6A91", x"6951", x"6851", x"6751", x"6650", x"6550", x"6450", x"6310", x"6210", x"6150", x"6050", x"5F4F",
-        x"5E4F", x"5D4F", x"5C4F", x"5B4F", x"5A8F", x"598F", x"588F", x"57CE", x"56CE", x"55CE", x"550E", x"540E", x"534E", x"528E", x"518D", x"50CD",
-        x"4FCD", x"4F0D", x"4E4D", x"4D8D", x"4C8D", x"4BCD", x"4B0C", x"4A4C", x"498C", x"48CC", x"480C", x"474C", x"468C", x"45CC", x"450C", x"444B",
-        x"438B", x"42CB", x"424B", x"418B", x"40CB", x"400B", x"3F8B", x"3ECB", x"3E0A", x"3D8A", x"3CCA", x"3C4A", x"3B8A", x"3ACA", x"3A4A", x"39CA",
-        x"390A", x"388A", x"37C9", x"3749", x"36C9", x"3609", x"3589", x"3509", x"3489", x"33C9", x"3349", x"32C9", x"3249", x"31C8", x"3148", x"3088",
-        x"3008", x"2F88", x"2F08", x"2E88", x"2E08", x"2D88", x"2D08", x"2CC8", x"2C48", x"2BC7", x"2B47", x"2AC7", x"2A47", x"29C7", x"2987", x"2907",
-        x"2887", x"2807", x"27C7", x"2747", x"26C7", x"2687", x"2606", x"2586", x"2546", x"24C6", x"2486", x"2406", x"23C6", x"2346", x"2306", x"2286",
-        x"2246", x"21C6", x"2186", x"2106", x"20C6", x"2046", x"2005", x"1FC5", x"1F45", x"1F05", x"1EC5", x"1E45", x"1E05", x"1DC5", x"1D45", x"1D05",
-        x"1CC5", x"1C85", x"1C05", x"1BC5", x"1B85", x"1B45", x"1B05", x"1AC5", x"1A45", x"1A04", x"19C4", x"1984", x"1944", x"1904", x"18C4", x"1884",
-        x"1844", x"1804", x"17C4", x"1784", x"1744", x"1704", x"16C4", x"1684", x"1644", x"1604", x"15C4", x"1584", x"1544", x"1504", x"14C4", x"1484",
-        x"1447", x"1407", x"1387", x"1307", x"12C6", x"1246", x"11C6", x"1186", x"1106", x"10C6", x"1086", x"1005", x"0FC5", x"0F45", x"0F05", x"0EC5",
-        x"0E85", x"0E05", x"0DC5", x"0D85", x"0D45", x"0D04", x"0CC4", x"0C44", x"0C04", x"0BC4", x"0B84", x"0B44", x"0B04", x"0AC4", x"0AC4", x"0A84",
-        x"0A43", x"0A03", x"09C3", x"0983", x"0943", x"0943", x"0903", x"08C3", x"0883", x"0883", x"0843", x"0803", x"07C3", x"07C3", x"0783", x"0743",
-        x"0742", x"0702", x"0702", x"06C2", x"0682", x"0682", x"0642", x"0642", x"0602", x"0602", x"05C2", x"05C2", x"0582", x"0582", x"0542", x"0542",
-        x"0502", x"0502", x"0502", x"04C2", x"04C2", x"0482", x"0482", x"0482", x"0441", x"0441", x"0401", x"0401", x"0401", x"03C1", x"03C1", x"03C1",
-        x"0381", x"0381", x"0381", x"0341", x"0341", x"0341", x"0341", x"0301", x"0301", x"0301", x"0301", x"02C1", x"02C1", x"02C1", x"02C1", x"0281",
-        x"0281", x"0281", x"0281", x"0281", x"0241", x"0241", x"0241", x"0241", x"0241", x"0201", x"0201", x"0201", x"0201", x"0201", x"0201", x"01C1",
-        x"01C1", x"01C1", x"01C1", x"01C1", x"01C1", x"0181", x"0181", x"0181", x"0181", x"0181", x"0180", x"0180", x"0180", x"0140", x"0140", x"0140",
-        x"0140", x"0140", x"0140", x"0140", x"0140", x"0140", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100",
-        x"0100", x"0100", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0", x"00C0",
-        x"00C0", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080",
-        x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040",
+        x"FFF8", x"FCB8", x"F938", x"F5B8", x"F238", x"EEB8", x"EB38", x"E7B8", x"E438", x"E0B7", x"DD37", x"D9B7", x"D636", x"D2F6", x"CF76", x"CC35",
+        x"C8B5", x"C575", x"C234", x"BEF4", x"BBB3", x"B873", x"B532", x"B232", x"AEF1", x"ABF1", x"A8F0", x"A5F0", x"A2EF", x"9FEF", x"9CEE", x"9A2D",
+        x"976D", x"946C", x"91AC", x"8EEB", x"8C6A", x"89AA", x"86E9", x"8469", x"81E8", x"7F67", x"7CE7", x"7A66", x"7826", x"75A5", x"7364", x"7124",
+        x"6EE3", x"6CA3", x"6AA2", x"6861", x"6661", x"6460", x"6220", x"605F", x"5E5F", x"5C5E", x"5A9D", x"589D", x"56DC", x"551C", x"535B", x"519B",
+        x"4FDA", x"4E5A", x"4C99", x"4B19", x"4998", x"4818", x"4697", x"4517", x"4397", x"4256", x"40D6", x"3F95", x"3E15", x"3CD4", x"3B94", x"3A54",
+        x"3913", x"37D3", x"36D2", x"3592", x"3492", x"3351", x"3251", x"3151", x"3010", x"2F10", x"2E10", x"2D0F", x"2C4F", x"2B4F", x"2A4E", x"298E",
+        x"288E", x"27CD", x"26CD", x"260D", x"254D", x"248C", x"23CC", x"230C", x"224C", x"218B", x"20CB", x"200B", x"1F4B", x"1ECA", x"1E0A", x"1D4A",
+        x"1CCA", x"1C0A", x"1B89", x"1B09", x"1A49", x"19C9", x"1949", x"18C8", x"1848", x"17C8", x"1748", x"16C8", x"1648", x"15C7", x"1547", x"14C7",
+        x"144E", x"138D", x"12CD", x"11CC", x"110C", x"108B", x"0FCB", x"0F0A", x"0E8A", x"0DC9", x"0D49", x"0CC9", x"0C08", x"0B88", x"0B08", x"0AC7",
+        x"0A47", x"09C7", x"0946", x"0906", x"0886", x"0846", x"07C5", x"0785", x"0745", x"0705", x"0684", x"0644", x"0604", x"05C4", x"0584", x"0544",
+        x"0503", x"0503", x"04C3", x"0483", x"0443", x"0403", x"0403", x"03C3", x"0382", x"0382", x"0342", x"0342", x"0302", x"0302", x"02C2", x"02C2",
+        x"0282", x"0282", x"0242", x"0242", x"0241", x"0201", x"0201", x"0201", x"01C1", x"01C1", x"01C1", x"0181", x"0181", x"0181", x"0181", x"0141",
+        x"0141", x"0141", x"0141", x"0101", x"0101", x"0101", x"0101", x"0101", x"0101", x"00C1", x"00C1", x"00C1", x"00C1", x"00C0", x"00C0", x"00C0",
+        x"00C0", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0080", x"0040", x"0040", x"0040",
         x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040",
-        x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040",
-        x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000"
+        x"0040", x"0040", x"0040", x"0040", x"0040", x"0040", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000"
         -- ]]] an
     );
     constant C_CO : t_r16 := (
@@ -316,60 +306,44 @@ architecture millefleur of program_top is
         x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0100", x"0080"
         -- ]]] co
     );
-    constant C_PF : t_m16 := (
+    constant C_PF : t_r16 := (
         -- [[[ pf
-        x"0000", x"0000", x"0000", x"0040", x"0040", x"0080", x"00C0", x"0101", x"0180", x"01C1", x"0241", x"02C1", x"0342", x"0401", x"0482", x"0542",
-        x"0602", x"06C2", x"0782", x"0882", x"0982", x"0A82", x"0B82", x"0CC2", x"0E02", x"0F43", x"10C2", x"1203", x"1384", x"1544", x"1704", x"18C4",
-        x"1A84", x"1C84", x"1E84", x"20C4", x"2305", x"2586", x"2845", x"2AC6", x"2DC6", x"30C6", x"3407", x"3787", x"3B08", x"3F08", x"4309", x"478A",
-        x"4C4A", x"518B", x"570C", x"5D0E", x"63CE", x"6B10", x"7312", x"7BD4", x"8617", x"919B", x"9F1F", x"AF1F", x"C31F", x"DCDF", x"FFC0", x"FFC0",
-        x"0003", x"0183", x"0304", x"04C4", x"06C4", x"08C4", x"0AC4", x"0CC4", x"0EC4", x"1104", x"1344", x"1585", x"1804", x"1A45", x"1CC6", x"1F85",
-        x"2206", x"24C6", x"2786", x"2A46", x"2D46", x"3006", x"3346", x"3646", x"3986", x"3CC7", x"4047", x"43C8", x"4787", x"4B08", x"4F08", x"5308",
-        x"5708", x"5B49", x"5FC9", x"644A", x"690A", x"6DCA", x"72CA", x"780C", x"7DCC", x"838C", x"898C", x"8FCD", x"964E", x"9D4F", x"A4D0", x"AC90",
-        x"B4D2", x"BD93", x"C714", x"D116", x"DC18", x"E81A", x"F516", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0",
-        x"2200", x"21FE", x"213E", x"1FFC", x"1E3C", x"1C3C", x"1A3B", x"17BB", x"153A", x"127B", x"0FFB", x"0D7C", x"0B3C", x"08FC", x"06FC", x"053D",
-        x"03BE", x"027E", x"017F", x"00FF", x"0040", x"0000", x"0000", x"0001", x"0081", x"0102", x"01C2", x"0282", x"0382", x"0482", x"05C3", x"0743",
-        x"08C3", x"0A44", x"0C04", x"0DC4", x"0F84", x"1184", x"13C4", x"1605", x"1885", x"1B06", x"1E06", x"20C6", x"2406", x"2748", x"2B08", x"2EC8",
-        x"3309", x"378A", x"3C4A", x"418C", x"474D", x"4DCE", x"54D0", x"5CD2", x"65D4", x"7018", x"7C1C", x"8A5F", x"9C1F", x"B35F", x"D41F", x"F3D8",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0040", x"0040", x"0040", x"0080", x"00C0", x"0101", x"0180", x"01C2",
-        x"0281", x"0302", x"0402", x"0502", x"0603", x"0784", x"0944", x"0B44", x"0D86", x"1046", x"1388", x"178A", x"1C4C", x"224E", x"2993", x"331A",
-        x"3FDF", x"521F", x"715F", x"D21F", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0",
-        x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0040", x"0040", x"0040", x"0040",
-        x"0080", x"0080", x"00C0", x"00C0", x"0100", x"0140", x"0140", x"0180", x"01C0", x"0201", x"0280", x"02C1", x"0340", x"0381", x"0401", x"0482",
-        x"0541", x"05C2", x"0682", x"0742", x"0802", x"08C2", x"09C2", x"0AC2", x"0C02", x"0D03", x"0E82", x"0FC4", x"1183", x"1304", x"1504", x"1704",
-        x"1945", x"1BC5", x"1E46", x"2146", x"2488", x"2848", x"2C8A", x"314A", x"368C", x"3CCF", x"4452", x"4D56", x"589E", x"679F", x"7CDF", x"A21F",
-        x"0001", x"0082", x"0184", x"0345", x"05C6", x"08C6", x"0C07", x"0F87", x"1306", x"1646", x"1904", x"1B44", x"1D02", x"1DC0", x"1DFF", x"1D7D",
-        x"1BFC", x"1A3C", x"183C", x"15FC", x"13BC", x"11BD", x"103E", x"0F40", x"0F01", x"0F82", x"10C4", x"12C6", x"15C7", x"1948", x"1D89", x"220A",
-        x"270A", x"2C4A", x"314A", x"3649", x"3AC8", x"3EC6", x"4205", x"4484", x"4683", x"4802", x"4901", x"4981", x"4A02", x"4AC2", x"4C03", x"4D85",
-        x"5006", x"5348", x"578B", x"5D0E", x"6410", x"6C14", x"75D6", x"80DA", x"8D9E", x"9C5F", x"ACDF", x"C01F", x"D6DF", x"F31A", x"FFC0", x"FFC0",
-        x"0008", x"0448", x"0888", x"0CC9", x"1148", x"158A", x"1A49", x"1ECA", x"238A", x"284A", x"2D0A", x"320A", x"370A", x"3C4A", x"418A", x"46CB",
-        x"4C4B", x"51CC", x"578C", x"5D4C", x"634C", x"694C", x"6F8C", x"75CD", x"7C4E", x"830E", x"89CE", x"90CE", x"980E", x"9F4F", x"A6D0", x"AED0",
-        x"B6D0", x"BF11", x"C792", x"D052", x"D992", x"E2D4", x"EC94", x"F6D2", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0",
-        x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0", x"FFC0",
-        x"0000", x"0040", x"0082", x"0141", x"01C2", x"0282", x"0342", x"0402", x"0502", x"0602", x"0702", x"0842", x"0982", x"0AC2", x"0C02", x"0D43",
-        x"0EC3", x"1044", x"1203", x"1384", x"1544", x"1704", x"1904", x"1B04", x"1D04", x"1F04", x"2144", x"2384", x"25C5", x"2846", x"2B05", x"2D86",
-        x"3046", x"3346", x"3646", x"3986", x"3CC7", x"4047", x"43C8", x"4788", x"4B88", x"4FC8", x"540A", x"58CA", x"5D8A", x"62CB", x"684C", x"6E0C",
-        x"744D", x"7ACE", x"8210", x"89D0", x"9212", x"9B54", x"A556", x"B099", x"BD1D", x"CB9F", x"DC1F", x"EFDF", x"FFC0", x"FFC0", x"FFC0", x"FFC0"
+        x"0000", x"0000", x"0081", x"0182", x"0302", x"0482", x"0682", x"0903", x"0C03", x"0F04", x"1304", x"1705", x"1C06", x"2186", x"2707", x"2E07",
+        x"3508", x"3D09", x"460A", x"508B", x"5B8C", x"680E", x"7610", x"8612", x"9896", x"AE1A", x"C79E", x"E61A", x"FF80", x"FF80", x"FF80", x"FF80",
+        x"0006", x"0608", x"0D88", x"1588", x"1D89", x"268A", x"300A", x"398A", x"440B", x"4F0C", x"5A8C", x"668C", x"730E", x"808E", x"8F0F", x"9E10",
+        x"AE12", x"BF92", x"D214", x"E596", x"FB84", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80",
+        x"447E", x"427A", x"3C78", x"3476", x"2A76", x"1FF6", x"1678", x"0DFA", x"077C", x"02FE", x"0080", x"0001", x"0102", x"0384", x"0704", x"0B86",
+        x"1186", x"1807", x"1F08", x"278A", x"310B", x"3C0C", x"480E", x"5610", x"6612", x"7896", x"8E9B", x"A9A2", x"CB9C", x"E780", x"E780", x"E798",
+        x"0000", x"0000", x"0000", x"0000", x"0080", x"0081", x"0182", x"0302", x"0503", x"0804", x"0C06", x"1288", x"1B0C", x"2712", x"389A", x"532C",
+        x"7FBF", x"E29D", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80",
+        x"0000", x"0000", x"0000", x"0080", x"0100", x"0180", x"0201", x"0301", x"0402", x"0582", x"0702", x"0902", x"0B02", x"0D83", x"1083", x"1384",
+        x"1784", x"1B85", x"2086", x"2606", x"2C88", x"3408", x"3C0A", x"458B", x"508D", x"5D90", x"6D12", x"7F98", x"971E", x"B5AC", x"E19E", x"FF80",
+        x"0003", x"0308", x"0B8C", x"180E", x"260C", x"3208", x"3A02", x"3BFC", x"37F8", x"3077", x"2779", x"207E", x"1E04", x"218A", x"2B90", x"3B13",
+        x"4E14", x"6293", x"758E", x"8409", x"8D05", x"9202", x"9404", x"9808", x"A00F", x"AF19", x"C824", x"EB94", x"FF80", x"FF80", x"FF80", x"FF80",
+        x"0011", x"1112", x"2292", x"3492", x"4713", x"5A14", x"6E15", x"8316", x"9896", x"AF18", x"C698", x"DF1A", x"F887", x"FF80", x"FF80", x"FF80",
+        x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80",
+        x"0001", x"0102", x"0383", x"0684", x"0A04", x"0E05", x"1305", x"1806", x"1D86", x"2406", x"2A88", x"3208", x"3A08", x"4289", x"4B8A", x"560A",
+        x"608C", x"6C8D", x"798E", x"8790", x"9711", x"A813", x"BB16", x"D098", x"E897", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80", x"FF80"
         -- ]]] pf
     );
     constant C_ST : t_r16 := (
         -- [[[ st
-        x"288A", x"415A", x"6BC7", x"328E", x"6032", x"ABC7", x"2C62", x"4D56", x"3192", x"813B", x"228A", x"568A", x"385E", x"1C67", x"438A", x"5D2A",
+        x"288A", x"415A", x"6BC7", x"328E", x"605A", x"ABC7", x"2C62", x"4D56", x"3192", x"813B", x"228A", x"568A", x"385E", x"1C67", x"438A", x"5D56",
         x"288A", x"228A", x"328B", x"2AC6", x"188A", x"30C7", x"2D8A", x"208E", x"388A", x"29C7", x"42C6", x"358A", x"28C6", x"258B", x"1A8A", x"318A",
         x"6BC6", x"ABC6", x"438B", x"83C6", x"5B8A", x"C3C7", x"4BC6", x"738A", x"93C6", x"668B", x"5386", x"A38A", x"7BC6", x"3B8B", x"E3C6", x"8E86",
-        x"2C66", x"1C66", x"243B", x"2862", x"3462", x"2D63", x"183A", x"3C5E", x"2A5E", x"2067", x"3532", x"2C3A", x"1D62", x"445B", x"2566", x"3062",
+        x"2C66", x"1C66", x"245F", x"2862", x"3462", x"2D63", x"185E", x"3C5E", x"2A5E", x"2067", x"355A", x"2C5E", x"1D62", x"445B", x"2566", x"3062",
         x"4192", x"3192", x"518F", x"615A", x"298E", x"3993", x"4F92", x"8156", x"478E", x"368F", x"5992", x"715A", x"415E", x"2F8F", x"568A", x"698E",
-        x"613A", x"813A", x"5033", x"7532", x"4962", x"683B", x"A13A", x"405E", x"5936", x"903B", x"395E", x"7D32", x"605E", x"C13B", x"515A", x"8536",
+        x"613A", x"813A", x"505B", x"755A", x"4962", x"685F", x"A13A", x"405E", x"5936", x"905F", x"395E", x"7D5A", x"605E", x"C13B", x"515A", x"855E",
         x"2E8E", x"468A", x"365B", x"668A", x"3E8E", x"5657", x"868A", x"268E", x"4E8A", x"2E5F", x"7652", x"368E", x"A68A", x"465B", x"5E8A", x"1E92",
-        x"6BC6", x"813A", x"2C67", x"468A", x"1C3A", x"ABC7", x"328E", x"C13A", x"288A", x"555B", x"3E5A", x"228A", x"6032", x"4B8B", x"3192", x"9532",
-        x"477C", x"2F7C", x"6F3C", x"1C3C", x"317C", x"143C", x"577C", x"247C", x"AF3C", x"283C", x"3FBC", x"187C", x"867C", x"493C", x"27BC", x"63BC",
-        x"477C", x"2F7C", x"6F3C", x"1C3C", x"317C", x"143C", x"577C", x"247C", x"AF3C", x"283C", x"3FBC", x"187C", x"867C", x"493C", x"27BC", x"63BC",
-        x"477C", x"2F7C", x"6F3C", x"1C3C", x"317C", x"143C", x"577C", x"247C", x"AF3C", x"283C", x"3FBC", x"187C", x"867C", x"493C", x"27BC", x"63BC",
-        x"477C", x"2F7C", x"6F3C", x"1C3C", x"317C", x"143C", x"577C", x"247C", x"AF3C", x"283C", x"3FBC", x"187C", x"867C", x"493C", x"27BC", x"63BC",
-        x"477C", x"2F7C", x"6F3C", x"1C3C", x"317C", x"143C", x"577C", x"247C", x"AF3C", x"283C", x"3FBC", x"187C", x"867C", x"493C", x"27BC", x"63BC",
-        x"477C", x"2F7C", x"6F3C", x"1C3C", x"317C", x"143C", x"577C", x"247C", x"AF3C", x"283C", x"3FBC", x"187C", x"867C", x"493C", x"27BC", x"63BC",
-        x"477C", x"2F7C", x"6F3C", x"1C3C", x"317C", x"143C", x"577C", x"247C", x"AF3C", x"283C", x"3FBC", x"187C", x"867C", x"493C", x"27BC", x"63BC",
-        x"477C", x"2F7C", x"6F3C", x"1C3C", x"317C", x"143C", x"577C", x"247C", x"AF3C", x"283C", x"3FBC", x"187C", x"867C", x"493C", x"27BC", x"63BC"
+        x"6BC6", x"813A", x"2C67", x"468A", x"1C5E", x"ABC7", x"328E", x"C13A", x"288A", x"555B", x"3E5A", x"228A", x"605A", x"4B8B", x"3192", x"955A",
+        x"477C", x"2F7D", x"6F3C", x"1A7D", x"317C", x"22BD", x"577C", x"2E7D", x"AF3C", x"357D", x"3FBC", x"46BD", x"867C", x"493D", x"27BC", x"63BD",
+        x"477C", x"2F7D", x"6F3C", x"1A7D", x"317C", x"22BD", x"577C", x"2E7D", x"AF3C", x"357D", x"3FBC", x"46BD", x"867C", x"493D", x"27BC", x"63BD",
+        x"477C", x"2F7D", x"6F3C", x"1A7D", x"317C", x"22BD", x"577C", x"2E7D", x"AF3C", x"357D", x"3FBC", x"46BD", x"867C", x"493D", x"27BC", x"63BD",
+        x"477C", x"2F7D", x"6F3C", x"1A7D", x"317C", x"22BD", x"577C", x"2E7D", x"AF3C", x"357D", x"3FBC", x"46BD", x"867C", x"493D", x"27BC", x"63BD",
+        x"477C", x"2F7D", x"6F3C", x"1A7D", x"317C", x"22BD", x"577C", x"2E7D", x"AF3C", x"357D", x"3FBC", x"46BD", x"867C", x"493D", x"27BC", x"63BD",
+        x"477C", x"2F7D", x"6F3C", x"1A7D", x"317C", x"22BD", x"577C", x"2E7D", x"AF3C", x"357D", x"3FBC", x"46BD", x"867C", x"493D", x"27BC", x"63BD",
+        x"477C", x"2F7D", x"6F3C", x"1A7D", x"317C", x"22BD", x"577C", x"2E7D", x"AF3C", x"357D", x"3FBC", x"46BD", x"867C", x"493D", x"27BC", x"63BD",
+        x"477C", x"2F7D", x"6F3C", x"1A7D", x"317C", x"22BD", x"577C", x"2E7D", x"AF3C", x"357D", x"3FBC", x"46BD", x"867C", x"493D", x"27BC", x"63BD"
         -- ]]] st
     );
     constant C_PL : t_m16 := (
@@ -409,19 +383,11 @@ architecture millefleur of program_top is
         -- ]]] pl
     );
 
-    signal r_lgx, r_lgy : t_r16 := C_LG;                                   -- 512 log2(1 + i / 256)
-    signal r_an  : t_m16 := C_AN;                                          -- angle
-    signal r_co  : t_r16 := C_CO;                                          -- radius - longer side
-    signal r_pfe, r_pfo : t_m16 := C_PF;                                   -- petal outlines
-    signal r_st  : t_r16 := C_ST;                                          -- designs
     signal r_pl  : t_m16 := C_PL;                                          -- colours
     signal r_lv  : t_r16 := (others => (others => '0'));                   -- the live picture: light, avid, syncs
-    signal r_c1x, r_c1y : t_r16 := (others => (others => '0'));            -- the place's upper bits, to t13
-    signal r_c2x, r_c2y : t_r16 := (others => (others => '0'));            -- its lower bits, to t18
-    signal r_ra  : t_r16 := (others => (others => '0'));                   -- the flower's hash, t20 -> t32
-    signal r_rb  : t_r16 := (others => (others => '0'));                   -- design and hash, t35 -> t44
-    signal r_rc  : t_r16 := (others => (others => '0'));                   -- depth, t36 -> t40
-    signal r_rd  : t_r16 := (others => (others => '0'));                   -- longer side and signs, t29 -> t32
+    signal r_c2x, r_c2y : t_r16 := (others => (others => '0'));            -- the place inside the cells, t5 -> t11
+    signal r_lr  : t_r16 := (others => (others => '0'));                   -- both flowers' design and colours, t22 -> t29
+    -- (the tables and rings of a flower are in g_fr)
 
     ---------------------------------------------------------------------------
     -- The processor's program and numbers (17-bit accumulator a, 16-bit words, four clocks an instruction):
@@ -443,18 +409,16 @@ architecture millefleur of program_top is
     --| .out dx 8 0
     --| .out lrs 7 4
     --| .out lr0 7 3
-    --| .out hh 7 2
+    --| .out tz 7 2
     --| .out ts 7 1
     --| .out tt 7 0
     --| .out gd 6 4
     --| .out sp 6 3
     --| .out dn 6 2
     --| .out ee 6 1
-    --| .out jj 6 0
     --| .out pl 5 4
-    --| .out js 5 3
     --| .out kg 5 2
-    --| .out kc 5 1
+    --| .out lrz 5 0
     --|
     --| start:  ld   fc                  ; time in sixtieths of a second
     --|         add  <ft
@@ -755,8 +719,9 @@ architecture millefleur of program_top is
     --|         sub  c8
     --|         jp   axl
     --|
-    --| ; Bloom: w = (1 - P12) squared; a flower's radius is 2^(-2.25 w) of half its cell. lr0 = 512 log2 of it in 1/2048 cell; lrs: the
-    --| ; sprouts' (the smallest grid's flowers grow out of nothing over the octave); tt, ts: the radius squared for the test
+    --| ; Bloom: w = (1 - P12) squared; a flower's radius is 2^(-2.25 w) of 8/9 of half its cell, its middle the cell's corner.
+    --| ; lr0 = 512 log2 of it in 1/2048 cell; lrs: the sprouts' (the smallest grid's flowers grow out of nothing over the octave);
+    --| ; tt: the square of the radius and 5 % for the test, ts: the sprouts' (half as much again and 2: nothing lies behind them)
     --|         ld   c7fff
     --|         sub  e+7
     --|         st   t
@@ -764,61 +729,80 @@ architecture millefleur of program_top is
     --|         st   w
     --|         mulq c1152
     --|         st   t
-    --|         ld   c5120
+    --|         ld   c5033
     --|         sub  t
-    --|         st   t
+    --|         st   lr
     --|         st   >lr0
     --|         ld   c7fff
     --|         sub  f15
     --|         st   u
     --|         shr  4
     --|         st   v
-    --|         ld   t
+    --|         ld   lr
     --|         sub  v
     --|         st   >lrs
     --|         ld   w
     --|         mulq c18432
     --|         st   xx
+    --|         st   bs
     --|         ld   zero
     --|         st   rs
     --|         jmp  exp
     --| r1:     ld   r
+    --|         mulq c28531
     --|         st   >tt
-    --|         ld   xx
+    --|         ld   bs
     --|         add  u
     --|         st   xx
     --|         ld   one
     --|         st   rs
     --|         jmp  exp
     --| r2:     ld   r
+    --|         mulq c10977
+    --|         add  r
     --|         shr  6
+    --|         st   u
+    --|         shr  1
+    --|         add  u
+    --|         add  c2
     --|         st   >ts
-    --| ; the hole in the largest flowers, 1.06 f of half the cell: at the octave's end nothing is left of them
+    --| ; the largest grid's flowers shrink to nothing over the octave, by s = (8 - 2.25 w) f squared octaves (v = 4096 s): the test's square
+    --| ; (tz) and the radius (lrz; a quarter faster, so that nothing is left at the end)
     --|         ld   f15
     --|         mulq f15
-    --|         st   t
-    --|         mulq c9204
-    --|         st   >hh
-    --| ; how far a flower's middle may lie from its cell's
+    --|         st   fq
+    --|         ld   bs
+    --|         shr  1
+    --|         st   v
     --|         ld   c7fff
-    --|         sub  w
+    --|         sub  v
+    --|         mulq fq
     --|         st   v
-    --|         mulq v
-    --|         mulq c162
-    --|         add  c43
-    --|         st   v
-    --|         st   >jj
-    --|         ld   t
-    --|         mulq v
-    --|         st   >js
-    --| ; Density, Camera (closing, light)
+    --|         add  v
+    --|         add  bs
+    --|         st   xx
+    --|         ld   c2
+    --|         st   rs
+    --|         jmp  exp
+    --| r3:     ld   r
+    --|         mulq c28531
+    --|         st   >tz
+    --|         ld   v
+    --|         shr  3
+    --|         st   u
+    --|         shr  2
+    --|         add  u
+    --|         st   u
+    --|         ld   lr
+    --|         sub  u
+    --|         jp   lz1
+    --|         ld   zero
+    --| lz1:    st   >lrz
+    --| ; Density, Camera (light)
     --|         ld   e+1
     --|         mulq c56
     --|         add  c10
     --|         st   >dn
-    --|         ld   e+5
-    --|         mulq ckc
-    --|         st   >kc
     --|         ld   e+5
     --|         mulq ckg
     --|         st   >kg
@@ -899,7 +883,9 @@ architecture millefleur of program_top is
     --|         jn   r0
     --|         sub  one
     --|         jn   r1
-    --|         jmp  r2
+    --|         sub  one
+    --|         jn   r2
+    --|         jmp  r3
     --| .data
     --| one:    1
     --| mone:   -1
@@ -911,22 +897,20 @@ architecture millefleur of program_top is
     --| c7:     7
     --| c8:     8
     --| c10:    10
-    --| ckc:    11
     --| c16:    16
     --| c17:    17
     --| csp:    24
-    --| c43:    43
     --| ckg:    56
     --| c55:    55
     --| c56:    56
     --| c128:   128
-    --| c162:   162
     --| c256:   256
     --| c1092:  1092
     --| c1152:  1152
-    --| c5120:  5120
+    --| c5033:  5033
     --| c6068:  6068
-    --| c9204:  9204
+    --| c10977: 10977
+    --| c28531: 28531
     --| c16384: 16384
     --| c18432: 18432
     --| c225:   7373
@@ -940,6 +924,9 @@ architecture millefleur of program_top is
     --| u:      0
     --| v:      0
     --| w:      0
+    --| lr:     0
+    --| bs:     0
+    --| fq:     0
     --| cw:     1920
     --| cwh:    960
     --| ch:     1080
@@ -982,35 +969,35 @@ architecture millefleur of program_top is
     --
     signal r_pm : t_pm := (
         -- <<< made from the lines above
-        x"0020",  -- 000 start  ld   fc                  ; time in sixtieths of a second
+        x"001E",  -- 000 start  ld   fc                  ; time in sixtieths of a second
         x"1209",  -- 001        add  <ft
-        x"8020",  -- 002        st   fc
+        x"801E",  -- 002        st   fc
         x"8302",  -- 003        st   >fc
-        x"0021",  -- 004        ld   bt                  ; the first 16 fields are counted
-        x"300B",  -- 005        sub  c16
+        x"001F",  -- 004        ld   bt                  ; the first 16 fields are counted
+        x"300A",  -- 005        sub  c16
         x"E009",  -- 006        jp   b1
-        x"100C",  -- 007        add  c17
-        x"8021",  -- 008        st   bt
+        x"100B",  -- 007        add  c17
+        x"801F",  -- 008        st   bt
         x"0208",  -- 009 b1     ld   <cls                ; the timing's numbers: width, lines a field, units a pixel and a line
         x"8310",  -- 010        st   >x
         x"0C40",  -- 011        ld   tw[x]
-        x"8027",  -- 012        st   cw
+        x"8028",  -- 012        st   cw
         x"5002",  -- 013        shr  1
-        x"8028",  -- 014        st   cwh
+        x"8029",  -- 014        st   cwh
         x"0C48",  -- 015        ld   th[x]
-        x"8029",  -- 016        st   ch
+        x"802A",  -- 016        st   ch
         x"0C50",  -- 017        ld   thq[x]
-        x"802A",  -- 018        st   hq
+        x"802B",  -- 018        st   hq
         x"0C58",  -- 019        ld   tvq[x]
-        x"802B",  -- 020        st   vq
+        x"802C",  -- 020        st   vq
         x"0007",  -- 021        ld   c7
-        x"8022",  -- 022 hold   st   xv
+        x"8020",  -- 022 hold   st   xv
         x"8310",  -- 023        st   >x
         x"0E00",  -- 024        ld   <k[x]
         x"3C60",  -- 025        sub  h[x]
-        x"3012",  -- 026        sub  c128
+        x"3010",  -- 026        sub  c128
         x"E01E",  -- 027        jp   ho1
-        x"1014",  -- 028        add  c256
+        x"1011",  -- 028        add  c256
         x"E020",  -- 029        jp   ho2
         x"0E00",  -- 030 ho1    ld   <k[x]
         x"8C60",  -- 031        st   h[x]
@@ -1019,142 +1006,142 @@ architecture millefleur of program_top is
         x"5006",  -- 034        shr  3
         x"1C68",  -- 035        add  e[x]
         x"8C68",  -- 036        st   e[x]
-        x"0022",  -- 037        ld   xv
+        x"0020",  -- 037        ld   xv
         x"3000",  -- 038        sub  one
         x"E016",  -- 039        jp   hold
         x"006B",  -- 040        ld   e+3
         x"606B",  -- 041        mulq e+3
-        x"6015",  -- 042        mulq c1092
-        x"8023",  -- 043        st   t
+        x"6012",  -- 042        mulq c1092
+        x"8021",  -- 043        st   t
         x"0209",  -- 044        ld   <ft
         x"3005",  -- 045        sub  c2
         x"D032",  -- 046        jn   zo1
-        x"0023",  -- 047        ld   t
-        x"1023",  -- 048        add  t
-        x"8023",  -- 049        st   t
+        x"0021",  -- 047        ld   t
+        x"1021",  -- 048        add  t
+        x"8021",  -- 049        st   t
         x"020B",  -- 050 zo1    ld   <s9
         x"D037",  -- 051        jn   zo2
-        x"002D",  -- 052        ld   zf
-        x"1023",  -- 053        add  t
+        x"002E",  -- 052        ld   zf
+        x"1021",  -- 053        add  t
         x"C039",  -- 054        jmp  zo3
-        x"002D",  -- 055 zo2    ld   zf
-        x"3023",  -- 056        sub  t
-        x"802D",  -- 057 zo3    st   zf
+        x"002E",  -- 055 zo2    ld   zf
+        x"3021",  -- 056        sub  t
+        x"802E",  -- 057 zo3    st   zf
         x"5002",  -- 058        shr  1
-        x"101A",  -- 059        add  c16384
+        x"1018",  -- 059        add  c16384
         x"501E",  -- 060        shr  15
-        x"802E",  -- 061        st   cyf
-        x"102F",  -- 062        add  ev
-        x"802F",  -- 063        st   ev
+        x"802F",  -- 061        st   cyf
+        x"1030",  -- 062        add  ev
+        x"8030",  -- 063        st   ev
         x"8242",  -- 064        st   >ee
-        x"002D",  -- 065        ld   zf
+        x"002E",  -- 065        ld   zf
         x"3002",  -- 066        sub  cmin
         x"5002",  -- 067        shr  1
-        x"8030",  -- 068        st   f15                 ; f, 32768 = 1
+        x"8031",  -- 068        st   f15                 ; f, 32768 = 1
         x"5006",  -- 069        shr  3
-        x"8031",  -- 070        st   xx
+        x"8032",  -- 070        st   xx
         x"0001",  -- 071        ld   mone
-        x"8032",  -- 072        st   rs
-        x"C188",  -- 073        jmp  exp
-        x"0034",  -- 074 r0     ld   r
-        x"8023",  -- 075        st   t
-        x"6018",  -- 076        mulq c6068
-        x"1023",  -- 077        add  t
-        x"8035",  -- 078        st   z
+        x"8033",  -- 072        st   rs
+        x"C19B",  -- 073        jmp  exp
+        x"0035",  -- 074 r0     ld   r
+        x"8021",  -- 075        st   t
+        x"6015",  -- 076        mulq c6068
+        x"1021",  -- 077        add  t
+        x"8036",  -- 078        st   z
         x"006A",  -- 079        ld   e+2
-        x"6010",  -- 080        mulq c55
-        x"8023",  -- 081        st   t
+        x"600E",  -- 080        mulq c55
+        x"8021",  -- 081        st   t
         x"0209",  -- 082        ld   <ft
         x"3005",  -- 083        sub  c2
         x"D058",  -- 084        jn   tu1
-        x"0023",  -- 085        ld   t
-        x"1023",  -- 086        add  t
-        x"8023",  -- 087        st   t
-        x"0038",  -- 088 tu1    ld   ang
-        x"1023",  -- 089        add  t
-        x"8038",  -- 090        st   ang
-        x"803A",  -- 091        st   an
-        x"101A",  -- 092        add  c16384
-        x"803B",  -- 093        st   an+1
+        x"0021",  -- 085        ld   t
+        x"1021",  -- 086        add  t
+        x"8021",  -- 087        st   t
+        x"0039",  -- 088 tu1    ld   ang
+        x"1021",  -- 089        add  t
+        x"8039",  -- 090        st   ang
+        x"803C",  -- 091        st   an
+        x"1018",  -- 092        add  c16384
+        x"803D",  -- 093        st   an+1
         x"0000",  -- 094        ld   one
-        x"8022",  -- 095 si1    st   xv
+        x"8020",  -- 095 si1    st   xv
         x"8310",  -- 096        st   >x
-        x"043A",  -- 097        ld   an[b]
+        x"043C",  -- 097        ld   an[b]
         x"D066",  -- 098        jn   si2
         x"0003",  -- 099        ld   c7fff
-        x"343A",  -- 100        sub  an[b]
+        x"343C",  -- 100        sub  an[b]
         x"C067",  -- 101        jmp  si3
         x"3002",  -- 102 si2    sub  cmin
-        x"643A",  -- 103 si3    mulq an[b]
-        x"8023",  -- 104        st   t
-        x"1023",  -- 105        add  t
-        x"8023",  -- 106        st   t
-        x"1023",  -- 107        add  t
-        x"8023",  -- 108        st   t
+        x"643C",  -- 103 si3    mulq an[b]
+        x"8021",  -- 104        st   t
+        x"1021",  -- 105        add  t
+        x"8021",  -- 106        st   t
+        x"1021",  -- 107        add  t
+        x"8021",  -- 108        st   t
         x"E070",  -- 109        jp   si4
         x"0001",  -- 110        ld   mone
-        x"3023",  -- 111        sub  t
-        x"601C",  -- 112 si4    mulq c225
-        x"101D",  -- 113        add  c774
-        x"6023",  -- 114        mulq t
-        x"843C",  -- 115        st   sn[b]
-        x"0022",  -- 116        ld   xv
+        x"3021",  -- 111        sub  t
+        x"601A",  -- 112 si4    mulq c225
+        x"101B",  -- 113        add  c774
+        x"6021",  -- 114        mulq t
+        x"843E",  -- 115        st   sn[b]
+        x"0020",  -- 116        ld   xv
         x"3000",  -- 117        sub  one
         x"E05F",  -- 118        jp   si1
-        x"0035",  -- 119        ld   z
-        x"1035",  -- 120        add  z
-        x"602A",  -- 121        mulq hq
-        x"8036",  -- 122        st   zh
-        x"0035",  -- 123        ld   z
+        x"0036",  -- 119        ld   z
+        x"1036",  -- 120        add  z
+        x"602B",  -- 121        mulq hq
+        x"8037",  -- 122        st   zh
+        x"0036",  -- 123        ld   z
         x"5004",  -- 124        shr  2
-        x"1035",  -- 125        add  z
-        x"1035",  -- 126        add  z
-        x"602B",  -- 127        mulq vq
-        x"8037",  -- 128        st   zl
-        x"0036",  -- 129        ld   zh
-        x"603D",  -- 130        mulq sn+1
+        x"1036",  -- 125        add  z
+        x"1036",  -- 126        add  z
+        x"602C",  -- 127        mulq vq
+        x"8038",  -- 128        st   zl
+        x"0037",  -- 129        ld   zh
+        x"603F",  -- 130        mulq sn+1
         x"8090",  -- 131        st   ax
         x"8301",  -- 132        st   >dx
-        x"0036",  -- 133        ld   zh
-        x"603C",  -- 134        mulq sn
+        x"0037",  -- 133        ld   zh
+        x"603E",  -- 134        mulq sn
         x"8098",  -- 135        st   ax+8
         x"8304",  -- 136        st   >dy
-        x"0037",  -- 137        ld   zl
-        x"603C",  -- 138        mulq sn
-        x"8023",  -- 139        st   t
+        x"0038",  -- 137        ld   zl
+        x"603E",  -- 138        mulq sn
+        x"8021",  -- 139        st   t
         x"0004",  -- 140        ld   zero
-        x"3023",  -- 141        sub  t
+        x"3021",  -- 141        sub  t
         x"8091",  -- 142        st   ax+1
-        x"0037",  -- 143        ld   zl
-        x"603D",  -- 144        mulq sn+1
+        x"0038",  -- 143        ld   zl
+        x"603F",  -- 144        mulq sn+1
         x"8099",  -- 145        st   ax+9
-        x"0035",  -- 146        ld   z
+        x"0036",  -- 146        ld   z
         x"5002",  -- 147        shr  1
-        x"1035",  -- 148        add  z
-        x"8023",  -- 149        st   t
+        x"1036",  -- 148        add  z
+        x"8021",  -- 149        st   t
         x"006A",  -- 150        ld   e+2
-        x"6023",  -- 151        mulq t
-        x"8023",  -- 152        st   t
+        x"6021",  -- 151        mulq t
+        x"8021",  -- 152        st   t
         x"0209",  -- 153        ld   <ft
         x"3005",  -- 154        sub  c2
         x"D09F",  -- 155        jn   pa1
-        x"0023",  -- 156        ld   t
-        x"1023",  -- 157        add  t
-        x"8023",  -- 158        st   t
-        x"0023",  -- 159 pa1    ld   t
-        x"603D",  -- 160        mulq sn+1
+        x"0021",  -- 156        ld   t
+        x"1021",  -- 157        add  t
+        x"8021",  -- 158        st   t
+        x"0021",  -- 159 pa1    ld   t
+        x"603F",  -- 160        mulq sn+1
         x"8094",  -- 161        st   ax+4
-        x"0023",  -- 162        ld   t
-        x"603C",  -- 163        mulq sn
+        x"0021",  -- 162        ld   t
+        x"603E",  -- 163        mulq sn
         x"809C",  -- 164        st   ax+12
         x"020A",  -- 165        ld   <s7                 ; Mirror: a line ends where it began, so nothing is taken back after it
         x"D0A9",  -- 166        jn   mi1
-        x"0027",  -- 167        ld   cw
+        x"0028",  -- 167        ld   cw
         x"C0AA",  -- 168        jmp  mi2
         x"0004",  -- 169 mi1    ld   zero
-        x"802C",  -- 170 mi2    st   cwm
+        x"802D",  -- 170 mi2    st   cwm
         x"0008",  -- 171        ld   c8
-        x"8022",  -- 172 axl    st   xv
+        x"8020",  -- 172 axl    st   xv
         x"8310",  -- 173        st   >x
         x"020A",  -- 174        ld   <s7
         x"D0B7",  -- 175        jn   am
@@ -1169,26 +1156,26 @@ architecture millefleur of program_top is
         x"8C95",  -- 184        st   ax+5[y]
         x"0C91",  -- 185        ld   ax+1[y]
         x"8C96",  -- 186        st   ax+6[y]
-        x"002E",  -- 187 a1     ld   cyf
+        x"002F",  -- 187 a1     ld   cyf
         x"D0CB",  -- 188        jn   ah
         x"3000",  -- 189        sub  one
         x"D0DD",  -- 190        jn   a2
         x"0C92",  -- 191        ld   ax+2[y]             ; the place x 2
-        x"101A",  -- 192        add  c16384
+        x"1018",  -- 192        add  c16384
         x"501E",  -- 193        shr  15
-        x"8023",  -- 194        st   t
+        x"8021",  -- 194        st   t
         x"0C92",  -- 195        ld   ax+2[y]
         x"1C92",  -- 196        add  ax+2[y]
         x"8C92",  -- 197        st   ax+2[y]
         x"0C93",  -- 198        ld   ax+3[y]
         x"1C93",  -- 199        add  ax+3[y]
-        x"1023",  -- 200        add  t
+        x"1021",  -- 200        add  t
         x"8C93",  -- 201        st   ax+3[y]
         x"C0DD",  -- 202        jmp  a2
         x"0C93",  -- 203 ah     ld   ax+3[y]             ; the place / 2
         x"5002",  -- 204        shr  1
-        x"8023",  -- 205        st   t
-        x"1023",  -- 206        add  t
+        x"8021",  -- 205        st   t
+        x"1021",  -- 206        add  t
         x"3C93",  -- 207        sub  ax+3[y]
         x"D0D4",  -- 208        jn   ah1
         x"0C92",  -- 209        ld   ax+2[y]
@@ -1199,15 +1186,15 @@ architecture millefleur of program_top is
         x"3002",  -- 214        sub  cmin
         x"8C92",  -- 215 ah2    st   ax+2[y]
         x"5002",  -- 216        shr  1
-        x"101A",  -- 217        add  c16384
+        x"1018",  -- 217        add  c16384
         x"501E",  -- 218        shr  15
-        x"1023",  -- 219        add  t
+        x"1021",  -- 219        add  t
         x"8C93",  -- 220        st   ax+3[y]
         x"0C92",  -- 221 a2     ld   ax+2[y]             ; the pan, twice
         x"1C94",  -- 222        add  ax+4[y]
         x"8C92",  -- 223        st   ax+2[y]
         x"5002",  -- 224        shr  1
-        x"101A",  -- 225        add  c16384
+        x"1018",  -- 225        add  c16384
         x"501E",  -- 226        shr  15
         x"1C93",  -- 227        add  ax+3[y]
         x"8C93",  -- 228        st   ax+3[y]
@@ -1215,7 +1202,7 @@ architecture millefleur of program_top is
         x"1C94",  -- 230        add  ax+4[y]
         x"8C92",  -- 231        st   ax+2[y]
         x"5002",  -- 232        shr  1
-        x"101A",  -- 233        add  c16384
+        x"1018",  -- 233        add  c16384
         x"501E",  -- 234        shr  15
         x"1C93",  -- 235        add  ax+3[y]
         x"8C93",  -- 236        st   ax+3[y]
@@ -1227,12 +1214,12 @@ architecture millefleur of program_top is
         x"0C93",  -- 242 f1     ld   ax+3[y]
         x"3000",  -- 243        sub  one
         x"8DD1",  -- 244 f2     st   fl+1[y]
-        x"0028",  -- 245        ld   cwh
+        x"0029",  -- 245        ld   cwh
         x"4C95",  -- 246        mul  ax+5[y]
         x"8DD3",  -- 247        st   fl+3[y]
         x"0206",  -- 248        ld   <ql
         x"8DD2",  -- 249        st   fl+2[y]
-        x"0029",  -- 250        ld   ch
+        x"002A",  -- 250        ld   ch
         x"4C96",  -- 251        mul  ax+6[y]
         x"8DD5",  -- 252        st   fl+5[y]
         x"0206",  -- 253        ld   <ql
@@ -1254,172 +1241,172 @@ architecture millefleur of program_top is
         x"C10F",  -- 269        jmp  b3
         x"0001",  -- 270 b2     ld   mone
         x"8DF1",  -- 271 b3     st   bl+1[y]
-        x"002C",  -- 272        ld   cwm
+        x"002D",  -- 272        ld   cwm
         x"4C95",  -- 273        mul  ax+5[y]
         x"8DE3",  -- 274        st   tl+3[y]
         x"8DF3",  -- 275        st   bl+3[y]
         x"0206",  -- 276        ld   <ql
         x"8DE2",  -- 277        st   tl+2[y]
         x"8DF2",  -- 278        st   bl+2[y]
-        x"0022",  -- 279        ld   xv
+        x"0020",  -- 279        ld   xv
         x"3008",  -- 280        sub  c8
         x"E0AC",  -- 281        jp   axl
         x"0003",  -- 282        ld   c7fff
         x"306F",  -- 283        sub  e+7
-        x"8023",  -- 284        st   t
-        x"6023",  -- 285        mulq t
-        x"8026",  -- 286        st   w
-        x"6016",  -- 287        mulq c1152
-        x"8023",  -- 288        st   t
-        x"0017",  -- 289        ld   c5120
-        x"3023",  -- 290        sub  t
-        x"8023",  -- 291        st   t
+        x"8021",  -- 284        st   t
+        x"6021",  -- 285        mulq t
+        x"8024",  -- 286        st   w
+        x"6013",  -- 287        mulq c1152
+        x"8021",  -- 288        st   t
+        x"0014",  -- 289        ld   c5033
+        x"3021",  -- 290        sub  t
+        x"8025",  -- 291        st   lr
         x"8288",  -- 292        st   >lr0
         x"0003",  -- 293        ld   c7fff
-        x"3030",  -- 294        sub  f15
-        x"8024",  -- 295        st   u
+        x"3031",  -- 294        sub  f15
+        x"8022",  -- 295        st   u
         x"5008",  -- 296        shr  4
-        x"8025",  -- 297        st   v
-        x"0023",  -- 298        ld   t
-        x"3025",  -- 299        sub  v
+        x"8023",  -- 297        st   v
+        x"0025",  -- 298        ld   lr
+        x"3023",  -- 299        sub  v
         x"8290",  -- 300        st   >lrs
-        x"0026",  -- 301        ld   w
-        x"601B",  -- 302        mulq c18432
-        x"8031",  -- 303        st   xx
-        x"0004",  -- 304        ld   zero
-        x"8032",  -- 305        st   rs
-        x"C188",  -- 306        jmp  exp
-        x"0034",  -- 307 r1     ld   r
-        x"8281",  -- 308        st   >tt
-        x"0031",  -- 309        ld   xx
-        x"1024",  -- 310        add  u
-        x"8031",  -- 311        st   xx
-        x"0000",  -- 312        ld   one
-        x"8032",  -- 313        st   rs
-        x"C188",  -- 314        jmp  exp
-        x"0034",  -- 315 r2     ld   r
-        x"500C",  -- 316        shr  6
-        x"8282",  -- 317        st   >ts
-        x"0030",  -- 318        ld   f15
-        x"6030",  -- 319        mulq f15
-        x"8023",  -- 320        st   t
-        x"6019",  -- 321        mulq c9204
-        x"8284",  -- 322        st   >hh
-        x"0003",  -- 323        ld   c7fff
-        x"3026",  -- 324        sub  w
-        x"8025",  -- 325        st   v
-        x"6025",  -- 326        mulq v
-        x"6013",  -- 327        mulq c162
-        x"100E",  -- 328        add  c43
-        x"8025",  -- 329        st   v
-        x"8241",  -- 330        st   >jj
-        x"0023",  -- 331        ld   t
-        x"6025",  -- 332        mulq v
-        x"8228",  -- 333        st   >js
-        x"0069",  -- 334        ld   e+1
-        x"6011",  -- 335        mulq c56
-        x"1009",  -- 336        add  c10
-        x"8244",  -- 337        st   >dn
-        x"006D",  -- 338        ld   e+5
-        x"600A",  -- 339        mulq ckc
-        x"8222",  -- 340        st   >kc
-        x"006D",  -- 341        ld   e+5
-        x"600F",  -- 342        mulq ckg
-        x"8224",  -- 343        st   >kg
-        x"006B",  -- 344        ld   e+3
-        x"600D",  -- 345        mulq csp
-        x"1005",  -- 346        add  c2
-        x"8023",  -- 347        st   t
-        x"0209",  -- 348        ld   <ft
-        x"3005",  -- 349        sub  c2
-        x"D162",  -- 350        jn   sp1
-        x"0023",  -- 351        ld   t
-        x"1023",  -- 352        add  t
-        x"8023",  -- 353        st   t
-        x"0039",  -- 354 sp1    ld   spn
-        x"1023",  -- 355        add  t
-        x"8039",  -- 356        st   spn
-        x"8248",  -- 357        st   >sp
-        x"0006",  -- 358        ld   c4
-        x"8022",  -- 359 zl1    st   xv
-        x"8310",  -- 360        st   >x
-        x"0021",  -- 361        ld   bt
-        x"300B",  -- 362        sub  c16
-        x"E16E",  -- 363        jp   z1
-        x"0E00",  -- 364        ld   <k[x]
-        x"8C70",  -- 365        st   g0[x]
-        x"0C70",  -- 366 z1     ld   g0[x]
-        x"D17C",  -- 367        jn   z3
-        x"3E00",  -- 368        sub  <k[x]
-        x"D17A",  -- 369        jn   z2
-        x"3000",  -- 370        sub  one
-        x"E17A",  -- 371        jp   z2
-        x"0E00",  -- 372        ld   <k[x]
-        x"3014",  -- 373        sub  c256
-        x"E17C",  -- 374        jp   z3
-        x"0E00",  -- 375        ld   <k[x]
-        x"500A",  -- 376        shr  5
-        x"C17E",  -- 377        jmp  z4
-        x"0001",  -- 378 z2     ld   mone
-        x"8C70",  -- 379        st   g0[x]
-        x"0C60",  -- 380 z3     ld   h[x]
-        x"5018",  -- 381        shr  12
-        x"8C78",  -- 382 z4     st   zn[x]
-        x"0022",  -- 383        ld   xv
-        x"3006",  -- 384        sub  c4
-        x"E167",  -- 385        jp   zl1
-        x"0078",  -- 386        ld   zn
-        x"8250",  -- 387        st   >gd
-        x"007C",  -- 388        ld   zn+4
-        x"8230",  -- 389        st   >pl
-        x"8308",  -- 390        st   >go                 ; the view's numbers are all there: the field's start is added up
-        x"C187",  -- 391 halt   jmp  halt
-        x"0031",  -- 392 exp    ld   xx
-        x"400B",  -- 393        mul  c16
-        x"8310",  -- 394        st   >x
-        x"0206",  -- 395        ld   <ql
-        x"5002",  -- 396        shr  1
-        x"E18F",  -- 397        jp   ex1
-        x"3002",  -- 398        sub  cmin
-        x"8033",  -- 399 ex1    st   g
-        x"601F",  -- 400        mulq cb
-        x"8023",  -- 401        st   t
-        x"001E",  -- 402        ld   ca
-        x"3023",  -- 403        sub  t
-        x"8023",  -- 404        st   t
-        x"0033",  -- 405        ld   g
-        x"6023",  -- 406        mulq t
-        x"8023",  -- 407        st   t
-        x"0003",  -- 408        ld   c7fff
-        x"3023",  -- 409        sub  t
-        x"6C80",  -- 410        mulq pw[x]
-        x"8034",  -- 411        st   r
-        x"0032",  -- 412        ld   rs
-        x"D04A",  -- 413        jn   r0
-        x"3000",  -- 414        sub  one
-        x"D133",  -- 415        jn   r1
-        x"C13B",  -- 416        jmp  r2
-        x"0000",  -- 417
-        x"0000",  -- 418
-        x"0000",  -- 419
-        x"0000",  -- 420
-        x"0000",  -- 421
-        x"0000",  -- 422
-        x"0000",  -- 423
-        x"0000",  -- 424
-        x"0000",  -- 425
-        x"0000",  -- 426
-        x"0000",  -- 427
-        x"0000",  -- 428
-        x"0000",  -- 429
-        x"0000",  -- 430
-        x"0000",  -- 431
-        x"0000",  -- 432
-        x"0000",  -- 433
-        x"0000",  -- 434
-        x"0000",  -- 435
-        x"0000",  -- 436
-        x"0000",  -- 437
+        x"0024",  -- 301        ld   w
+        x"6019",  -- 302        mulq c18432
+        x"8032",  -- 303        st   xx
+        x"8026",  -- 304        st   bs
+        x"0004",  -- 305        ld   zero
+        x"8033",  -- 306        st   rs
+        x"C19B",  -- 307        jmp  exp
+        x"0035",  -- 308 r1     ld   r
+        x"6017",  -- 309        mulq c28531
+        x"8281",  -- 310        st   >tt
+        x"0026",  -- 311        ld   bs
+        x"1022",  -- 312        add  u
+        x"8032",  -- 313        st   xx
+        x"0000",  -- 314        ld   one
+        x"8033",  -- 315        st   rs
+        x"C19B",  -- 316        jmp  exp
+        x"0035",  -- 317 r2     ld   r
+        x"6016",  -- 318        mulq c10977
+        x"1035",  -- 319        add  r
+        x"500C",  -- 320        shr  6
+        x"8022",  -- 321        st   u
+        x"5002",  -- 322        shr  1
+        x"1022",  -- 323        add  u
+        x"1005",  -- 324        add  c2
+        x"8282",  -- 325        st   >ts
+        x"0031",  -- 326        ld   f15
+        x"6031",  -- 327        mulq f15
+        x"8027",  -- 328        st   fq
+        x"0026",  -- 329        ld   bs
+        x"5002",  -- 330        shr  1
+        x"8023",  -- 331        st   v
+        x"0003",  -- 332        ld   c7fff
+        x"3023",  -- 333        sub  v
+        x"6027",  -- 334        mulq fq
+        x"8023",  -- 335        st   v
+        x"1023",  -- 336        add  v
+        x"1026",  -- 337        add  bs
+        x"8032",  -- 338        st   xx
+        x"0005",  -- 339        ld   c2
+        x"8033",  -- 340        st   rs
+        x"C19B",  -- 341        jmp  exp
+        x"0035",  -- 342 r3     ld   r
+        x"6017",  -- 343        mulq c28531
+        x"8284",  -- 344        st   >tz
+        x"0023",  -- 345        ld   v
+        x"5006",  -- 346        shr  3
+        x"8022",  -- 347        st   u
+        x"5004",  -- 348        shr  2
+        x"1022",  -- 349        add  u
+        x"8022",  -- 350        st   u
+        x"0025",  -- 351        ld   lr
+        x"3022",  -- 352        sub  u
+        x"E163",  -- 353        jp   lz1
+        x"0004",  -- 354        ld   zero
+        x"8221",  -- 355 lz1    st   >lrz
+        x"0069",  -- 356        ld   e+1
+        x"600F",  -- 357        mulq c56
+        x"1009",  -- 358        add  c10
+        x"8244",  -- 359        st   >dn
+        x"006D",  -- 360        ld   e+5
+        x"600D",  -- 361        mulq ckg
+        x"8224",  -- 362        st   >kg
+        x"006B",  -- 363        ld   e+3
+        x"600C",  -- 364        mulq csp
+        x"1005",  -- 365        add  c2
+        x"8021",  -- 366        st   t
+        x"0209",  -- 367        ld   <ft
+        x"3005",  -- 368        sub  c2
+        x"D175",  -- 369        jn   sp1
+        x"0021",  -- 370        ld   t
+        x"1021",  -- 371        add  t
+        x"8021",  -- 372        st   t
+        x"003A",  -- 373 sp1    ld   spn
+        x"1021",  -- 374        add  t
+        x"803A",  -- 375        st   spn
+        x"8248",  -- 376        st   >sp
+        x"0006",  -- 377        ld   c4
+        x"8020",  -- 378 zl1    st   xv
+        x"8310",  -- 379        st   >x
+        x"001F",  -- 380        ld   bt
+        x"300A",  -- 381        sub  c16
+        x"E181",  -- 382        jp   z1
+        x"0E00",  -- 383        ld   <k[x]
+        x"8C70",  -- 384        st   g0[x]
+        x"0C70",  -- 385 z1     ld   g0[x]
+        x"D18F",  -- 386        jn   z3
+        x"3E00",  -- 387        sub  <k[x]
+        x"D18D",  -- 388        jn   z2
+        x"3000",  -- 389        sub  one
+        x"E18D",  -- 390        jp   z2
+        x"0E00",  -- 391        ld   <k[x]
+        x"3011",  -- 392        sub  c256
+        x"E18F",  -- 393        jp   z3
+        x"0E00",  -- 394        ld   <k[x]
+        x"500A",  -- 395        shr  5
+        x"C191",  -- 396        jmp  z4
+        x"0001",  -- 397 z2     ld   mone
+        x"8C70",  -- 398        st   g0[x]
+        x"0C60",  -- 399 z3     ld   h[x]
+        x"5018",  -- 400        shr  12
+        x"8C78",  -- 401 z4     st   zn[x]
+        x"0020",  -- 402        ld   xv
+        x"3006",  -- 403        sub  c4
+        x"E17A",  -- 404        jp   zl1
+        x"0078",  -- 405        ld   zn
+        x"8250",  -- 406        st   >gd
+        x"007C",  -- 407        ld   zn+4
+        x"8230",  -- 408        st   >pl
+        x"8308",  -- 409        st   >go                 ; the view's numbers are all there: the field's start is added up
+        x"C19A",  -- 410 halt   jmp  halt
+        x"0032",  -- 411 exp    ld   xx
+        x"400A",  -- 412        mul  c16
+        x"8310",  -- 413        st   >x
+        x"0206",  -- 414        ld   <ql
+        x"5002",  -- 415        shr  1
+        x"E1A2",  -- 416        jp   ex1
+        x"3002",  -- 417        sub  cmin
+        x"8034",  -- 418 ex1    st   g
+        x"601D",  -- 419        mulq cb
+        x"8021",  -- 420        st   t
+        x"001C",  -- 421        ld   ca
+        x"3021",  -- 422        sub  t
+        x"8021",  -- 423        st   t
+        x"0034",  -- 424        ld   g
+        x"6021",  -- 425        mulq t
+        x"8021",  -- 426        st   t
+        x"0003",  -- 427        ld   c7fff
+        x"3021",  -- 428        sub  t
+        x"6C80",  -- 429        mulq pw[x]
+        x"8035",  -- 430        st   r
+        x"0033",  -- 431        ld   rs
+        x"D04A",  -- 432        jn   r0
+        x"3000",  -- 433        sub  one
+        x"D134",  -- 434        jn   r1
+        x"3000",  -- 435        sub  one
+        x"D13D",  -- 436        jn   r2
+        x"C156",  -- 437        jmp  r3
         x"0000",  -- 438
         x"0000",  -- 439
         x"0000",  -- 440
@@ -1504,60 +1491,60 @@ architecture millefleur of program_top is
         x"0007",  -- 519 c7     7
         x"0008",  -- 520 c8     8
         x"000A",  -- 521 c10    10
-        x"000B",  -- 522 ckc    11
-        x"0010",  -- 523 c16    16
-        x"0011",  -- 524 c17    17
-        x"0018",  -- 525 csp    24
-        x"002B",  -- 526 c43    43
-        x"0038",  -- 527 ckg    56
-        x"0037",  -- 528 c55    55
-        x"0038",  -- 529 c56    56
-        x"0080",  -- 530 c128   128
-        x"00A2",  -- 531 c162   162
-        x"0100",  -- 532 c256   256
-        x"0444",  -- 533 c1092  1092
-        x"0480",  -- 534 c1152  1152
-        x"1400",  -- 535 c5120  5120
-        x"17B4",  -- 536 c6068  6068
-        x"23F4",  -- 537 c9204  9204
-        x"4000",  -- 538 c16384 16384
-        x"4800",  -- 539 c18432 18432
-        x"1CCD",  -- 540 c225   7373
-        x"6312",  -- 541 c774   25362
-        x"55F7",  -- 542 ca     22007
-        x"15F7",  -- 543 cb     5623
-        x"0000",  -- 544 fc     0
-        x"0000",  -- 545 bt     0
-        x"0000",  -- 546 xv     0
-        x"0000",  -- 547 t      0
-        x"0000",  -- 548 u      0
-        x"0000",  -- 549 v      0
-        x"0000",  -- 550 w      0
-        x"0780",  -- 551 cw     1920
-        x"03C0",  -- 552 cwh    960
-        x"0438",  -- 553 ch     1080
-        x"4000",  -- 554 hq     16384
-        x"1C72",  -- 555 vq     7282
-        x"0780",  -- 556 cwm    1920
-        x"0000",  -- 557 zf     0
-        x"0000",  -- 558 cyf    0
-        x"0003",  -- 559 ev     3
-        x"4000",  -- 560 f15    16384
-        x"0000",  -- 561 xx     0
-        x"0000",  -- 562 rs     0
-        x"0000",  -- 563 g      0
-        x"0000",  -- 564 r      0
-        x"1AD2",  -- 565 z      6866
-        x"0000",  -- 566 zh     0
-        x"0000",  -- 567 zl     0
-        x"0826",  -- 568 ang    2086
-        x"0000",  -- 569 spn    0
-        x"0000",  -- 570 an     0, 0
-        x"0000",  -- 571        0, 0
-        x"0000",  -- 572 sn     0, 0
+        x"0010",  -- 522 c16    16
+        x"0011",  -- 523 c17    17
+        x"0018",  -- 524 csp    24
+        x"0038",  -- 525 ckg    56
+        x"0037",  -- 526 c55    55
+        x"0038",  -- 527 c56    56
+        x"0080",  -- 528 c128   128
+        x"0100",  -- 529 c256   256
+        x"0444",  -- 530 c1092  1092
+        x"0480",  -- 531 c1152  1152
+        x"13A9",  -- 532 c5033  5033
+        x"17B4",  -- 533 c6068  6068
+        x"2AE1",  -- 534 c10977 10977
+        x"6F73",  -- 535 c28531 28531
+        x"4000",  -- 536 c16384 16384
+        x"4800",  -- 537 c18432 18432
+        x"1CCD",  -- 538 c225   7373
+        x"6312",  -- 539 c774   25362
+        x"55F7",  -- 540 ca     22007
+        x"15F7",  -- 541 cb     5623
+        x"0000",  -- 542 fc     0
+        x"0000",  -- 543 bt     0
+        x"0000",  -- 544 xv     0
+        x"0000",  -- 545 t      0
+        x"0000",  -- 546 u      0
+        x"0000",  -- 547 v      0
+        x"0000",  -- 548 w      0
+        x"0000",  -- 549 lr     0
+        x"0000",  -- 550 bs     0
+        x"0000",  -- 551 fq     0
+        x"0780",  -- 552 cw     1920
+        x"03C0",  -- 553 cwh    960
+        x"0438",  -- 554 ch     1080
+        x"4000",  -- 555 hq     16384
+        x"1C72",  -- 556 vq     7282
+        x"0780",  -- 557 cwm    1920
+        x"0000",  -- 558 zf     0
+        x"0000",  -- 559 cyf    0
+        x"0003",  -- 560 ev     3
+        x"4000",  -- 561 f15    16384
+        x"0000",  -- 562 xx     0
+        x"0000",  -- 563 rs     0
+        x"0000",  -- 564 g      0
+        x"0000",  -- 565 r      0
+        x"1AD2",  -- 566 z      6866
+        x"0000",  -- 567 zh     0
+        x"0000",  -- 568 zl     0
+        x"0826",  -- 569 ang    2086
+        x"0000",  -- 570 spn    0
+        x"0000",  -- 571
+        x"0000",  -- 572 an     0, 0
         x"0000",  -- 573        0, 0
-        x"0000",  -- 574
-        x"0000",  -- 575
+        x"0000",  -- 574 sn     0, 0
+        x"0000",  -- 575        0, 0
         x"0780",  -- 576 tw     1920, 1920, 1280, 720, 720, 720, 720, 1920
         x"0780",  -- 577        1920, 1920, 1280, 720, 720, 720, 720, 1920
         x"0500",  -- 578        1920, 1920, 1280, 720, 720, 720, 720, 1920
@@ -2010,19 +1997,13 @@ architecture millefleur of program_top is
     );
     ---------------------------------------------------------------------------
 
-    signal s_lgxq, s_lgyq, s_anq, s_coq, s_pfeq, s_pfoq, s_stq, s_plq : std_logic_vector(15 downto 0) := (others => '0');
-    signal s_lvq, s_c1xq, s_c1yq, s_c2xq, s_c2yq, s_raq, s_rbq, s_rcq, s_rdq, s_pmq : std_logic_vector(15 downto 0) := (others => '0');
+    signal s_lvq, s_c2xq, s_c2yq, s_lrq, s_plq, s_pmq : std_logic_vector(15 downto 0) := (others => '0');
 
     attribute no_rw_check : boolean;
     attribute no_rw_check of r_lv  : signal is true;
-    attribute no_rw_check of r_c1x : signal is true;
-    attribute no_rw_check of r_c1y : signal is true;
     attribute no_rw_check of r_c2x : signal is true;
     attribute no_rw_check of r_c2y : signal is true;
-    attribute no_rw_check of r_ra  : signal is true;
-    attribute no_rw_check of r_rb  : signal is true;
-    attribute no_rw_check of r_rc  : signal is true;
-    attribute no_rw_check of r_rd  : signal is true;
+    attribute no_rw_check of r_lr  : signal is true;
     attribute no_rw_check of r_pm  : signal is true;
 
     -- timing class
@@ -2068,8 +2049,8 @@ architecture millefleur of program_top is
     signal s4_oy  : unsigned(7 downto 0) := to_unsigned(16, 8);
 
     -- syncs and avid on their way out
-    signal p_av   : std_logic_vector(C_LAT - 1 downto 45) := (others => '0');
-    signal p_hs, p_vs : std_logic_vector(C_LAT - 1 downto 42) := (others => '1');
+    signal p_av   : std_logic_vector(C_LAT - 1 downto 29) := (others => '0');
+    signal p_hs, p_vs : std_logic_vector(C_LAT - 1 downto 26) := (others => '1');
 
     -- the view
     signal q_dx, q_dy : signed(16 downto 0) := (others => '0');      -- a step across
@@ -2087,7 +2068,7 @@ architecture millefleur of program_top is
     -- squares
     type t_ax11 is array (0 to 1) of unsigned(10 downto 0);
     type t_fa   is array (0 to 3) of t_ax11;
-    signal q_f0, q_f1, q_f2, q_f3, q_n1, q_n2, q_n3 : t_ax11 := (others => (others => '0'));
+    signal q_f0, q_f1, q_f2, q_f3 : t_ax11 := (others => (others => '0'));
     signal q_fa   : t_fa;
     type t_g6  is array (0 to 1) of unsigned(11 downto 0);
     type t_g8  is array (0 to 1) of unsigned(15 downto 0);
@@ -2098,19 +2079,15 @@ architecture millefleur of program_top is
     type t_sq  is array (4 to 10) of unsigned(13 downto 0);
     type t_sqa is array (0 to 1) of t_sq;
     signal q_s    : t_sqa := (others => (others => (others => '0')));     -- the squares / 2^(k - 3): k + 4 bits
-    type t_e   is array (4 to 10) of unsigned(14 downto 0);
-    signal q_e    : t_e := (others => (others => '0'));                    -- x squared + y squared
     signal h_a, h_b, h_a1, h_b1, h_a2, h_b2, h_a3, h_b3 : std_logic_vector(4 to 10) := (others => '0');
-    signal h_hole : std_logic := '0';
 
     -- hashes
     type t_al  is array (0 to 6) of unsigned(3 downto 0);
     type t_v16 is array (0 to 6) of unsigned(15 downto 0);
-    type t_v9  is array (0 to 6) of unsigned(8 downto 0);
     signal s_al   : t_al := (others => (others => '0'));
-    signal h_v0, h_v1, h_v2 : t_v16 := (others => (others => '0'));
-    signal h_c    : t_v9 := (others => (others => '0'));
-    signal s_pres, s_cls1, s_pres1, s_clsq, s_hit : std_logic_vector(0 to 6) := (others => '0');
+    signal hx_d1, hx_d2, hx_d3, hy_d1, hy_d2, hy_d3 : unsigned(14 downto 0) := (others => '0');
+    signal h_v1, h_v2, h_c : t_v16 := (others => (others => '0'));
+    signal s_hit  : std_logic_vector(0 to 6) := (others => '0');
 
     -- stems
     type t_sga is array (0 to 2) of std_logic_vector(1 to 5);
@@ -2118,133 +2095,70 @@ architecture millefleur of program_top is
     signal s_sg1, s_sg2 : std_logic_vector(1 to 5) := (others => '0');
     signal st_h, st_d, s_sth, s_std : std_logic_vector(1 to 5) := (others => '0');
 
-    -- the winner
-    signal m_lev, m_sh : unsigned(2 downto 0) := (others => '0');
-    signal m_kind : std_logic_vector(1 downto 0) := "00";
-    type t_m3 is array (14 to 19) of unsigned(2 downto 0);
-    signal m_sq   : t_m3 := (others => (others => '0'));
-    signal m_l6   : std_logic_vector(14 to 20) := (others => '0');
-    type t_k2 is array (14 to 20) of std_logic_vector(1 downto 0);
-    signal m_kq   : t_k2 := (others => "00");
-    signal m_lev1 : unsigned(2 downto 0) := (others => '0');
-
-    -- its cell
-    signal n_c1x, n_c1y : unsigned(14 downto 0) := (others => '0');
-    signal n_ix, n_iy : unsigned(8 downto 0) := (others => '0');
-    signal n_al   : unsigned(3 downto 0) := (others => '0');
-    signal n_v0, n_v1, n_v2, n_c, n_d : unsigned(15 downto 0) := (others => '0');
+    -- the two flowers at t12: the hash, how far the cell is from the smallest, is there one, a sprout, one of the largest
+    type t_u16x2 is array (0 to 1) of unsigned(15 downto 0);
+    type t_u3x2  is array (0 to 1) of unsigned(2 downto 0);
+    signal r_c    : t_u16x2 := (others => (others => '0'));
+    signal r_sh   : t_u3x2 := (others => (others => '0'));
+    signal r_fl, r_l6 : std_logic_vector(0 to 1) := "00";
+    signal r_l0, r_t : std_logic := '0';                             -- the first is of the largest grid; three discs or more hold the pixel
+    signal m_kind, m_k13 : std_logic_vector(1 downto 0) := "00";         -- behind them: 2 a stem's upper half, 1 its lower half, 0 ground
     signal n_c2x, n_c2y : unsigned(15 downto 0) := (others => '0');
-    signal n_j    : unsigned(7 downto 0) := (others => '0');
-    signal n_lx, n_ly : signed(10 downto 0) := (others => '0');
-    signal n_jx, n_jy : signed(11 downto 0) := (others => '0');
-    signal n_dx, n_dy : signed(11 downto 0) := (others => '0');
-    signal n_cls  : std_logic := '0';
-    signal s_rad  : std_logic_vector(15 downto 0);
 
-    -- the flower's hash at t33
-    signal a_pick : std_logic_vector(3 downto 0) := (others => '0');
-    signal a_rot  : unsigned(2 downto 0) := (others => '0');
-    signal a_spin : std_logic_vector(1 downto 0) := "00";
-    signal a_rk   : std_logic_vector(2 downto 0) := "000";
-    signal a_green, a_lev6, a_fl, a_cls : std_logic := '0';
-    signal a4_w, a5_w : std_logic_vector(7 downto 0) := (others => '0');   -- ramp / kind, flower, green, variant on to t35
-
-    -- log radius and angle
+    -- types of a flower's pipe
+    type t_u2x2  is array (0 to 1) of unsigned(1 downto 0);
     type t_u4x2  is array (0 to 1) of unsigned(3 downto 0);
     type t_u8x2  is array (0 to 1) of unsigned(7 downto 0);
-    type t_u9x2  is array (0 to 1) of unsigned(8 downto 0);
+    type t_u11x2 is array (0 to 1) of unsigned(10 downto 0);
     type t_u13x2 is array (0 to 1) of unsigned(12 downto 0);
     type t_v3x2  is array (0 to 1) of std_logic_vector(2 downto 0);
-    signal u_ax, u_ax1 : t_ax11 := (others => (others => '0'));
-    signal u_p, u_p0, u_p1, u_p2 : t_u4x2 := (others => (others => '0'));
-    signal u_la   : t_u8x2 := (others => (others => '0'));
-    signal u_lf0, u_lf1, u_lf2 : t_v3x2 := (others => "000");
-    signal u_lg   : t_u9x2 := (others => (others => '0'));
-    signal u_l, u_l1 : t_u13x2 := (others => (others => '0'));
-    signal u_u    : signed(13 downto 0) := (others => '0');
-    signal u_sx, u_sy : std_logic_vector(22 to 29) := (others => '0');
-    signal u_aa   : unsigned(8 downto 0) := (others => '0');
-    signal u_ca   : unsigned(7 downto 0) := (others => '0');
-    signal u_fr, u_fr1, u_fr2 : unsigned(2 downto 0) := (others => '0');
-    signal u_z1, u_z1a, u_z1b, u_z1c, u_sw : std_logic := '0';
-    signal u_lhi  : unsigned(12 downto 0) := (others => '0');
-    signal u_an, u_co : std_logic_vector(15 downto 0) := (others => '0');
-    signal u_pa   : unsigned(8 downto 0) := (others => '0');
-    signal u_pc   : unsigned(7 downto 0) := (others => '0');
-    signal u_av, u_a10 : unsigned(9 downto 0) := (others => '0');
-    signal u_cv, u_cor : unsigned(8 downto 0) := (others => '0');
-    signal d_lhi  : unsigned(12 downto 0) := (others => '0');
-    signal d_sw, d_sx, d_sy : std_logic := '0';
-    signal u_th, u_rs, u_th1, u_lr, u_lrs : unsigned(12 downto 0) := (others => '0');
-    signal u_q    : signed(13 downto 0) := (others => '0');
-
-    -- the design
-    signal d_n    : unsigned(4 downto 0) := (others => '0');
-    signal d_w    : unsigned(3 downto 0) := (others => '0');
-    signal d_two  : std_logic := '0';
-    type t_sh2 is array (35 to 37) of std_logic_vector(2 downto 0);
-    signal d_shq  : t_sh2 := (others => "000");
-    type t_dc2 is array (35 to 42) of std_logic_vector(1 downto 0);
-    signal d_dcq  : t_dc2 := (others => "00");
-    signal d_lfq  : std_logic_vector(35 to 38) := (others => '0');
-
-    -- petals
-    type t_u10x2 is array (0 to 1) of unsigned(9 downto 0);
-    type t_u11x2 is array (0 to 1) of unsigned(10 downto 0);
-    type t_u12x2 is array (0 to 1) of unsigned(11 downto 0);
-    type t_u4p   is array (0 to 1) of unsigned(3 downto 0);
-    type t_s10x2 is array (0 to 1) of signed(9 downto 0);
-    type t_s15x2 is array (0 to 1) of signed(14 downto 0);
-    type t_s8x2  is array (0 to 1) of signed(7 downto 0);
-    type t_u5x2  is array (0 to 1) of unsigned(4 downto 0);
-    type t_u3x2  is array (0 to 1) of unsigned(2 downto 0);
     type t_v16x2 is array (0 to 1) of std_logic_vector(15 downto 0);
-    signal e_m0   : unsigned(12 downto 0) := (others => '0');
-    signal e_m1   : unsigned(9 downto 0) := (others => '0');
-    signal e_q2, c_q2 : signed(13 downto 0) := (others => '0');
-    signal e_ph   : unsigned(12 downto 0) := (others => '0');
-    signal e_pa   : t_u9x2;
-    signal e_fr, e_fr1 : t_u4p := (others => (others => '0'));
-    type t_vq is array (38 to 44) of std_logic_vector(1 downto 0);
-    signal e_vq   : t_vq := (others => "00");
-    signal e_pf   : t_v16x2 := (others => (others => '0'));
-    signal e_cc   : t_u10x2 := (others => (others => '0'));
-    signal e_x    : t_s10x2 := (others => (others => '0'));
-    signal e_v0   : t_u11x2 := (others => (others => '0'));
-    signal e_m    : t_u12x2 := (others => (others => '0'));
-    signal e_p    : t_s15x2 := (others => (others => '0'));
-    signal f_k, f_k1 : t_s8x2 := (others => (others => '0'));
-    signal f_tf, f_tf1 : t_u5x2 := (others => (others => '0'));
-    signal f_sh, f_sh1 : t_u3x2 := (others => (others => '0'));
-    signal f_rm, f_rm1 : std_logic_vector(0 to 1) := "00";
-    signal f_odd  : std_logic := '0';
-    signal g_k    : signed(7 downto 0) := (others => '0');
-    signal g_tf, h_tf : unsigned(4 downto 0) := (others => '0');
-    signal g_sh, h_sh : unsigned(2 downto 0) := (others => '0');
-    signal g_rim, g_vein, g_odd, h_rim, h_vein, h_odd, h_heart, h_lw, h_m1 : std_logic := '0';
-    signal h_k2   : unsigned(1 downto 0) := "00";
+    type t_s8x2  is array (0 to 1) of signed(7 downto 0);
+    type t_s15x2 is array (0 to 1) of signed(14 downto 0);
+    type t_u5x2  is array (0 to 1) of unsigned(4 downto 0);
 
-    -- design and hash at t45, t46
-    signal b_w    : unsigned(3 downto 0) := (others => '0');
-    signal b_two, b_fl, b_green, b1_two, b1_fl, b1_green : std_logic := '0';
-    signal b_rk, b1_rk : unsigned(2 downto 0) := (others => '0');
-    signal b_var, b1_var : unsigned(2 downto 0) := (others => '0');
+    -- what the two flowers hand on
+    type t_fp    is array (0 to 1) of t_s15x2;
+    type t_v2x2  is array (0 to 1) of std_logic_vector(1 downto 0);
+    type t_v8x2  is array (0 to 1) of std_logic_vector(7 downto 0);
+    signal fx_p   : t_fp;                                                -- t29: the place in the lattice, even and odd whorls
+    signal fx_dc, fx_vn : t_v2x2;                                        -- t29: whorl spacing; on a vein
+    signal fx_cv, fx_sp : std_logic_vector(0 to 1);                      -- (of t29) it covers the pixel; with a green tip
+    signal fx_lw  : t_v8x2;                                              -- (of t22) whorls before the heart (4), two colours, ramp (3)
+    signal fx_kind : std_logic_vector(1 downto 0);                       -- t22: what is behind the flowers
+    signal fx_t   : std_logic;                                           -- t22: three discs or more hold the pixel
+    signal t_q    : std_logic_vector(23 to 29) := (others => '0');
+    -- the second pipeline's answer for the pixel before (t30)
+    signal y_p    : t_s15x2 := (others => (others => '0'));
+    signal y_dc, y_vn : std_logic_vector(1 downto 0) := "00";
+    signal y_cv, y_sp : std_logic := '0';
+    signal y_lw   : std_logic_vector(7 downto 0) := (others => '0');
+
+    -- the flower chosen
+    signal x_p    : t_s15x2 := (others => (others => '0'));
+    signal x_dc, x_vn : std_logic_vector(1 downto 0) := "00";
+    signal x_cov, x_sep, x_two : std_logic := '0';
+    signal x_w    : unsigned(3 downto 0) := (others => '0');
+    signal x_code, h_code : std_logic_vector(2 downto 0) := "000";
+    signal h_tf   : unsigned(4 downto 0) := (others => '0');
+    signal h_sh   : unsigned(2 downto 0) := (others => '0');
+    signal h_rim, h_vein, h_odd, h_heart, h_cov, h_sep, h_two : std_logic := '0';
+    signal h_k2   : unsigned(1 downto 0) := "00";
+    type t_kq is array (23 to 31) of std_logic_vector(1 downto 0);
+    signal k_q    : t_kq := (others => "00");
 
     -- shade and colour
     signal i_sh5  : unsigned(4 downto 0) := (others => '0');
-    signal i_ramp, i_set, i_shd, i_shd1 : unsigned(2 downto 0) := (others => '0');
-    signal i_lc, i_lc1 : std_logic_vector(1 downto 0) := "00";
-    signal i_pa   : unsigned(8 downto 0) := (others => '0');
+    signal i_ramp, i_set, i_shd : unsigned(2 downto 0) := (others => '0');
+    signal i_lc   : std_logic_vector(1 downto 0) := "00";
+    signal i_pa   : unsigned(8 downto 0);
     signal i_gl, i_gg, i_y : unsigned(5 downto 0) := (others => '0');
     signal i_u, i_v : signed(4 downto 0) := (others => '0');
     signal i_py   : unsigned(11 downto 0) := (others => '0');
     signal i_pu, i_pv : signed(10 downto 0) := (others => '0');
 
     -- the camera
-    signal c_lp   : unsigned(14 downto 0) := (others => '0');
-    signal c_avq  : std_logic := '0';
-    signal c_dk, g_dk : unsigned(5 downto 0) := (others => '0');
-    signal c_cq   : unsigned(9 downto 0) := (others => '0');
+    signal g_dk   : unsigned(5 downto 0) := (others => '0');
     signal g_y    : unsigned(9 downto 0) := (others => '0');
     signal g_pk   : unsigned(11 downto 0) := (others => '0');
     signal g_g    : unsigned(6 downto 0) := (others => '0');
@@ -2262,18 +2176,16 @@ architecture millefleur of program_top is
     signal c_cnt  : unsigned(5 downto 0) := (others => '0');
     signal c_we, c_ow, c_ex, c_mu : std_logic := '0';
     signal c_ng, c_gr, c_hold : std_logic;
-    signal w_x, w_go, w_dy, w_fc, w_dx, w_lrs, w_lr0, w_hh, w_ts, w_tt, w_gd, w_sp, w_dn, w_ee, w_jj, w_pl, w_js, w_kg, w_kc : std_logic;
+    signal w_x, w_go, w_dy, w_fc, w_dx, w_lrs, w_lr0, w_tz, w_ts, w_tt, w_gd, w_sp, w_dn, w_ee, w_pl, w_kg, w_lrz : std_logic;
     signal s_fc   : unsigned(12 downto 0) := (others => '0');        -- time, 1/60 s
-    signal s_lr0, s_lrs, s_lr0b, s_lrsb : unsigned(12 downto 0) := (others => '0');
-    signal s_hh, s_tt : unsigned(13 downto 0) := (others => '0');
-    signal s_ts   : unsigned(7 downto 0) := (others => '0');
+    signal s_lr0, s_lrs, s_lrz : unsigned(12 downto 0) := (others => '0');
+    signal s_tt, s_tz : unsigned(13 downto 0) := (others => '0');
+    signal s_ts   : unsigned(8 downto 0) := (others => '0');
     signal s_gd, s_pl : unsigned(2 downto 0) := (others => '0');
     signal s_sp   : unsigned(12 downto 0) := (others => '0');
     signal s_dn   : unsigned(6 downto 0) := to_unsigned(40, 7);
     signal s_e    : unsigned(3 downto 0) := (others => '0');
-    signal s_jj, s_js : unsigned(7 downto 0) := (others => '0');
     signal s_kg   : unsigned(5 downto 0) := (others => '0');
-    signal s_kc   : unsigned(3 downto 0) := (others => '0');
 
     -- output
     signal s_ey   : unsigned(9 downto 0) := (others => '0');         -- light, 0 .. 1023
@@ -2502,31 +2414,31 @@ begin
     end process;
 
     ---------------------------------------------------------------------------
-    -- The live picture's ring: written with light and avid at t5, syncs at t2; light and avid come out at t45, syncs at t42.
+    -- The live picture's ring: written with light and avid at t5, syncs at t2; light and avid come out at t29, syncs at t26.
     -- From there on flip-flops.
     ---------------------------------------------------------------------------
     p_rlv : process(clk)
     begin
         if rising_edge(clk) then
             r_lv(to_integer(s_wp)) <= "000" & std_logic_vector(s5_y) & s_av5 & s2_vs & s2_hs;
-            s_lvq <= r_lv(to_integer(s_wp - 39));
+            s_lvq <= r_lv(to_integer(s_wp - 23));
         end if;
     end process;
 
     p_syn : process(clk)
     begin
         if rising_edge(clk) then
-            p_hs(C_LAT - 1 downto 43) <= p_hs(C_LAT - 2 downto 42);
-            p_vs(C_LAT - 1 downto 43) <= p_vs(C_LAT - 2 downto 42);
-            p_av(C_LAT - 1 downto 46) <= p_av(C_LAT - 2 downto 45);
-            if p_av(49) = '1' and p_av(48) = '0' then                     -- a line has passed the palette
+            p_hs(C_LAT - 1 downto 27) <= p_hs(C_LAT - 2 downto 26);
+            p_vs(C_LAT - 1 downto 27) <= p_vs(C_LAT - 2 downto 26);
+            p_av(C_LAT - 1 downto 30) <= p_av(C_LAT - 2 downto 29);
+            if p_av(34) = '1' and p_av(33) = '0' then                     -- a line has passed the palette
                 b_y <= not b_y;
             end if;
         end if;
     end process;
-    p_hs(42) <= s_lvq(0);
-    p_vs(42) <= s_lvq(1);
-    p_av(45) <= s_lvq(2);
+    p_hs(26) <= s_lvq(0);
+    p_vs(26) <= s_lvq(1);
+    p_av(29) <= s_lvq(2);
 
     ---------------------------------------------------------------------------
     -- The view. A line: W steps of (q_dx, q_dy), the first in the clock in which pixel 0 is at t5; with Mirror backwards to the middle, then
@@ -2636,8 +2548,8 @@ begin
     ---------------------------------------------------------------------------
     -- Squares. Grid L's cell is 2^(23 - L) units wide and its flowers sit on the corners, so the place inside the cell is the signed number
     -- in bits 22 - L .. of the place; the tests use its upper k + 1 bits, k = 10 - L (bits 22 .. 12 for all grids: q_f*). The square of the
-    -- low k bits gives the square of the low k + 1, and the square of the signed k + 1: one short add each, with the stored inverse (q_n*)
-    -- for the subtraction. S_k is at t6 (k = 4, 5), t7 (6, 7), t8 (8, 9), t9 (10); kept / 2^(k - 3).
+    -- low k bits gives the square of the low k + 1, and the square of the signed k + 1: one short add each.
+    -- S_k is at t6 (k = 4, 5), t7 (6, 7), t8 (8, 9), t9 (10); kept / 2^(k - 3).
     ---------------------------------------------------------------------------
     q_f0(0) <= xa(22 downto 12);
     q_f0(1) <= ya(22 downto 12);
@@ -2662,72 +2574,80 @@ begin
         variable v_s8  : unsigned(16 downto 0);
         variable v_s9  : unsigned(18 downto 0);
         variable v_s10 : unsigned(20 downto 0);
+        variable v_n   : unsigned(10 downto 0);
+        variable v_e   : unsigned(14 downto 0);
     begin
         if rising_edge(clk) then
             for a in 0 to 1 loop
                 -- t6
                 v_f   := q_f0(a);
+                v_n   := not v_f;
                 v_g4  := f_sq4(v_f(3 downto 0));
                 v_g5  := f_gn(v_g4, v_f(3 downto 0), v_f(4));
                 v_g6  := f_gn(v_g5, v_f(4 downto 0), v_f(5));
-                v_s4  := f_sn(v_g4, not v_f(3 downto 0), v_f(4));
-                v_s5  := f_sn(v_g5, not v_f(4 downto 0), v_f(5));
+                v_s4  := f_sn(v_g4, v_n(3 downto 0), v_f(4));
+                v_s5  := f_sn(v_g5, v_n(4 downto 0), v_f(5));
                 q_g6(a)   <= v_g6;
                 q_s(a)(4) <= resize(v_s4(8 downto 1), 14);
                 q_s(a)(5) <= resize(v_s5(10 downto 2), 14);
                 q_f1(a)   <= v_f;
-                q_n1(a)   <= not v_f;
                 -- t7
+                v_n   := not q_f1(a);
                 v_g7  := f_gn(q_g6(a), q_f1(a)(5 downto 0), q_f1(a)(6));
                 v_g8  := f_gn(v_g7, q_f1(a)(6 downto 0), q_f1(a)(7));
-                v_s6  := f_sn(q_g6(a), q_n1(a)(5 downto 0), q_f1(a)(6));
-                v_s7  := f_sn(v_g7, q_n1(a)(6 downto 0), q_f1(a)(7));
+                v_s6  := f_sn(q_g6(a), v_n(5 downto 0), q_f1(a)(6));
+                v_s7  := f_sn(v_g7, v_n(6 downto 0), q_f1(a)(7));
                 q_g8(a)   <= v_g8;
                 q_s(a)(6) <= resize(v_s6(12 downto 3), 14);
                 q_s(a)(7) <= resize(v_s7(14 downto 4), 14);
                 q_f2(a)   <= q_f1(a);
-                q_n2(a)   <= q_n1(a);
                 -- t8
+                v_n   := not q_f2(a);
                 v_g9  := f_gn(q_g8(a), q_f2(a)(7 downto 0), q_f2(a)(8));
                 v_g10 := f_gn(v_g9, q_f2(a)(8 downto 0), q_f2(a)(9));
-                v_s8  := f_sn(q_g8(a), q_n2(a)(7 downto 0), q_f2(a)(8));
-                v_s9  := f_sn(v_g9, q_n2(a)(8 downto 0), q_f2(a)(9));
+                v_s8  := f_sn(q_g8(a), v_n(7 downto 0), q_f2(a)(8));
+                v_s9  := f_sn(v_g9, v_n(8 downto 0), q_f2(a)(9));
                 q_g10(a)  <= v_g10;
                 q_s(a)(8) <= resize(v_s8(16 downto 5), 14);
                 q_s(a)(9) <= resize(v_s9(18 downto 6), 14);
                 q_f3(a)   <= q_f2(a);
-                q_n3(a)   <= q_n2(a);
                 -- t9
-                v_s10 := f_sn(q_g10(a), q_n3(a)(9 downto 0), q_f3(a)(10));
+                v_n   := not q_f3(a);
+                v_s10 := f_sn(q_g10(a), v_n(9 downto 0), q_f3(a)(10));
                 q_s(a)(10) <= v_s10(20 downto 7);
             end loop;
 
-            -- the distance squared, a stage after the squares; a stage later: inside a full flower's disc (h_a), inside a small one's (h_b,
-            -- half the area). The smallest grid's sprouts have their own radius; the largest grid's flowers have a hole
-            for k in 4 to 10 loop
-                q_e(k) <= resize(q_s(0)(k), 15) + resize(q_s(1)(k), 15);
-            end loop;
-            for k in 5 to 10 loop
+            -- with the squares' sum: is the distance squared inside the disc that just holds a full flower (h_a), a small one (h_b, half
+            -- the area). The smallest grid's sprouts and the largest grid's flowers have radii
+            -- of their own: the first grow out of nothing over the octave, the last shrink to nothing
+            for k in 5 to 9 loop
+                v_e := resize(q_s(0)(k), 15) + resize(q_s(1)(k), 15);
                 h_a(k) <= '0';
                 h_b(k) <= '0';
-                if q_e(k) <= shift_right(resize(s_tt, 15), 10 - k) then
+                if v_e < shift_right(resize(s_tt, 15), 10 - k) then
                     h_a(k) <= '1';
                 end if;
-                if q_e(k) <= shift_right(resize(s_tt, 15), 11 - k) then
+                if v_e < shift_right(resize(s_tt, 15), 11 - k) then
                     h_b(k) <= '1';
                 end if;
             end loop;
-            h_a(4) <= '0';
-            h_b(4) <= '0';
-            if q_e(4) <= resize(s_ts, 15) then
+            v_e := resize(q_s(0)(4), 15) + resize(q_s(1)(4), 15);
+            h_a(4)  <= '0';
+            h_b(4)  <= '0';
+            if v_e < resize(s_ts, 15) then
                 h_a(4) <= '1';
             end if;
-            if q_e(4) <= resize(s_ts(7 downto 1), 15) then
+            if v_e < resize(s_ts(8 downto 1), 15) then
                 h_b(4) <= '1';
             end if;
-            h_hole <= '0';
-            if q_e(10) >= resize(s_hh, 15) then
-                h_hole <= '1';
+            v_e := resize(q_s(0)(10), 15) + resize(q_s(1)(10), 15);
+            h_a(10) <= '0';
+            h_b(10) <= '0';
+            if v_e < resize(s_tz, 15) then
+                h_a(10) <= '1';
+            end if;
+            if v_e < resize(s_tz(13 downto 1), 15) then
+                h_b(10) <= '1';
             end if;
             h_a1 <= h_a; h_a2 <= h_a1; h_a3 <= h_a2;
             h_b1 <= h_b; h_b2 <= h_b1; h_b3 <= h_b2;
@@ -2736,28 +2656,41 @@ begin
 
     ---------------------------------------------------------------------------
     -- Seven hashes. The cell's number: 8 bits an axis, rounded (the flowers sit on the corners); the grid's number (s_al = octaves travelled
-    -- + L, 4 bits) is the key. Three rounds of add-rotate-xor: t6 key, t7, t8, t9; t10: is there a flower (Density), of which class; t11.
+    -- + L, 4 bits) is the key. The place waits three stages, so that the hash's last round meets the disc tests: t9 key and first round,
+    -- t10, t11 the hash in full (h_c) and: a flower is there (Density), and its disc holds the pixel (s_hit).
     ---------------------------------------------------------------------------
     p_hash : process(clk)
         variable v_ix, v_iy : unsigned(7 downto 0);
         variable v_c : unsigned(15 downto 0);
+        variable v_a, v_b, v_p : std_logic;
+        variable v_pr : std_logic_vector(0 to 6);
     begin
         if rising_edge(clk) then
+            hx_d1 <= xa(30 downto 16); hx_d2 <= hx_d1; hx_d3 <= hx_d2;
+            hy_d1 <= ya(30 downto 16); hy_d2 <= hy_d1; hy_d3 <= hy_d2;
             for L in 0 to 6 loop
-                v_ix := xa(30 - L downto 23 - L) + ("0000000" & xa(22 - L));
-                v_iy := ya(30 - L downto 23 - L) + ("0000000" & ya(22 - L));
-                h_v0(L) <= (v_iy & v_ix) xor f_key(s_al(L));
-                h_v1(L) <= f_rnd(h_v0(L), 14, 12);
+                v_ix := hx_d3(14 - L downto 7 - L) + ("0000000" & hx_d3(6 - L));
+                v_iy := hy_d3(14 - L downto 7 - L) + ("0000000" & hy_d3(6 - L));
+                h_v1(L) <= f_rnd((v_iy & v_ix) xor f_key(s_al(L)), 14, 12);
                 h_v2(L) <= f_rnd(h_v1(L), 8, 7);
                 v_c     := f_rnd(h_v2(L), 6, 11);
-                h_c(L)  <= v_c(8 downto 0);
-                s_pres(L) <= '0';
-                if ('0' & h_c(L)(5 downto 0)) < s_dn then
-                    s_pres(L) <= '1';
+                h_c(L)  <= v_c;
+                v_p := '0';
+                if ('0' & v_c(5 downto 0)) < s_dn then
+                    v_p := '1';
                 end if;
-                s_cls1(L)  <= h_c(L)(8);
-                s_pres1(L) <= s_pres(L);
-                s_clsq(L)  <= s_cls1(L);
+                case L is
+                    when 6 | 5  => v_a := h_a3(10 - L); v_b := h_b3(10 - L);
+                    when 4 | 3  => v_a := h_a2(10 - L); v_b := h_b2(10 - L);
+                    when 2 | 1  => v_a := h_a1(10 - L); v_b := h_b1(10 - L);
+                    when others => v_a := h_a(10);      v_b := h_b(10);
+                end case;
+                s_hit(L) <= v_p and ((not v_c(8) and v_a) or (v_c(8) and v_b));
+                v_pr(L)  := v_p;
+            end loop;
+            for L in 1 to 5 loop
+                s_sth(L) <= st_h(L) and v_pr(L) and s_sw(1);
+                s_std(L) <= st_d(L);
             end loop;
             s_sg1 <= s_sga(0);
             s_sg2 <= s_sg1;
@@ -2766,7 +2699,7 @@ begin
 
     ---------------------------------------------------------------------------
     -- Stems, grids 1 .. 5: from the flower's middle down its cell, bent by (down squared) / (2 cells) to the side the cell's number says,
-    -- 1/32 cell wide, thinner in the lower half and thinner again in the last quarter. At t11.
+    -- 1/32 cell wide, thinner in the lower half and thinner again in the last quarter. At t10.
     ---------------------------------------------------------------------------
     g_sg : for L in 1 to 5 generate
         s_sga(0)(L) <= xa(23 - L) xor xa(22 - L) xor ya(23 - L) xor ya(22 - L);
@@ -2782,7 +2715,7 @@ begin
         signal t_dx : unsigned(k downto 0) := (others => '0');
         signal t_zn : std_logic_vector(2 downto 0) := "000";
         signal t_t  : signed(k + 1 downto 0) := (others => '0');
-        signal t_h, t_d : std_logic_vector(0 to 3) := (others => '0');
+        signal t_h, t_d : std_logic_vector(0 to 2) := (others => '0');
     begin
         process(clk)
             variable v_x : unsigned(k downto 0);
@@ -2812,597 +2745,765 @@ begin
                 end if;
                 t_h(0) <= not t_zn(2) and ((not t_zn(1) and v_e0) or (t_zn(1) and not t_zn(0) and v_e1) or (t_zn(1) and t_zn(0) and v_e2));
                 t_d(0) <= t_zn(1);
-                t_h(1 to 3) <= t_h(0 to 2);
-                t_d(1 to 3) <= t_d(0 to 2);
+                t_h(1 to 2) <= t_h(0 to 1);
+                t_d(1 to 2) <= t_d(0 to 1);
             end if;
         end process;
-        st_h(10 - k) <= t_h(4 - j);
-        st_d(10 - k) <= t_d(4 - j);
+        st_h(10 - k) <= t_h(3 - j);
+        st_d(10 - k) <= t_d(3 - j);
     end generate;
 
     ---------------------------------------------------------------------------
-    -- The winner: t12 who covers the pixel, t13 the largest of them (m_lev; m_sh = how far its cell is from the smallest), or a stem
-    -- (m_kind: 3 flower, 2 a stem's upper half, 1 its lower half, 0 ground). Then they wait for the stages that use them.
+    -- The flowers of a pixel, t12: of the discs that hold the pixel the largest goes to the first pipeline (0), the next to the second (1):
+    -- their hashes, how far their cells are from the smallest (r_sh), whether there is one at all. Where three or more discs hold the
+    -- pixel (r_t), the second pipeline works out the second flower on one colour of a checkerboard of pixels and the third on the other;
+    -- p_sel takes the missing one from the pixel to the left. Behind them: a stem (m_kind: 2 its upper half, 1 its lower half) or the
+    -- ground. The place inside the cells arrives from its ring.
     ---------------------------------------------------------------------------
-    p_win : process(clk)
-        variable v_a, v_b, v_any : std_logic;
-        variable v_l : unsigned(2 downto 0);
-        variable v_k : std_logic_vector(1 downto 0);
-    begin
-        if rising_edge(clk) then
-            for L in 0 to 6 loop
-                case L is
-                    when 6 | 5  => v_a := h_a3(10 - L); v_b := h_b3(10 - L);
-                    when 4 | 3  => v_a := h_a2(10 - L); v_b := h_b2(10 - L);
-                    when 2 | 1  => v_a := h_a1(10 - L); v_b := h_b1(10 - L);
-                    when others => v_a := h_a(10) and h_hole; v_b := h_b(10) and h_hole;
-                end case;
-                s_hit(L) <= s_pres1(L) and ((not s_clsq(L) and v_a) or (s_clsq(L) and v_b));
-            end loop;
-            for L in 1 to 5 loop
-                s_sth(L) <= st_h(L) and s_pres1(L) and s_sw(1);
-                s_std(L) <= st_d(L);
-            end loop;
-
-            v_l   := "110";
-            v_any := '0';
-            for L in 6 downto 0 loop
-                if s_hit(L) = '1' then
-                    v_l   := to_unsigned(L, 3);
-                    v_any := '1';
-                end if;
-            end loop;
-            v_k := "00";
-            for L in 5 downto 1 loop
-                if s_sth(L) = '1' then
-                    v_k := (not s_std(L)) & s_std(L);
-                end if;
-            end loop;
-            if v_any = '1' then
-                v_k := "11";
-            end if;
-            m_lev  <= v_l;
-            m_sh   <= 6 - v_l;
-            m_kind <= v_k;
-
-            m_lev1   <= m_lev;
-            m_sq(14) <= m_sh;
-            m_l6(14) <= m_lev(2) and m_lev(1);
-            m_kq(14) <= m_kind;
-            for i in 15 to 19 loop
-                m_sq(i) <= m_sq(i - 1);
-            end loop;
-            for i in 15 to 20 loop
-                m_l6(i) <= m_l6(i - 1);
-                m_kq(i) <= m_kq(i - 1);
-            end loop;
-        end if;
-    end process;
-
-    ---------------------------------------------------------------------------
-    -- The winner's cell. The place waits in two rings: bits 30 .. 16 to t14 (the cell's number: shifted by the grid, hashed again in full:
-    -- t16 key, t17, t18, t19 = n_c, a fourth round t20 = n_d), bits 22 .. 7 to t19 (the place inside the cell, 11 bits, t20).
-    -- n_c also shifts the flower's middle a little (n_j of 1024, two bits an axis); t21: the place seen from the flower's middle.
-    ---------------------------------------------------------------------------
-    p_rc1x : process(clk)
-    begin
-        if rising_edge(clk) then
-            r_c1x(to_integer(s_wp)) <= '0' & std_logic_vector(xa(30 downto 16));
-            s_c1xq <= r_c1x(to_integer(s_wp - 7));
-        end if;
-    end process;
-    p_rc1y : process(clk)
-    begin
-        if rising_edge(clk) then
-            r_c1y(to_integer(s_wp)) <= '0' & std_logic_vector(ya(30 downto 16));
-            s_c1yq <= r_c1y(to_integer(s_wp - 7));
-        end if;
-    end process;
     p_rc2x : process(clk)
     begin
         if rising_edge(clk) then
             r_c2x(to_integer(s_wp)) <= std_logic_vector(xa(22 downto 7));
-            s_c2xq <= r_c2x(to_integer(s_wp - 12));
+            s_c2xq <= r_c2x(to_integer(s_wp - 5));
         end if;
     end process;
     p_rc2y : process(clk)
     begin
         if rising_edge(clk) then
             r_c2y(to_integer(s_wp)) <= std_logic_vector(ya(22 downto 7));
-            s_c2yq <= r_c2y(to_integer(s_wp - 12));
+            s_c2yq <= r_c2y(to_integer(s_wp - 5));
         end if;
     end process;
 
-    p_cand : process(clk)
-        variable v_n : unsigned(11 downto 0);
+    p_win : process(clk)
+        variable v_fa, v_fb, v_fc : std_logic_vector(0 to 6);
+        variable v_n0, v_n1, v_n2, v_t : std_logic;
+        variable v_ca, v_cb : unsigned(15 downto 0);
+        variable v_sa, v_sb : unsigned(2 downto 0);
+        variable v_k : std_logic_vector(1 downto 0);
     begin
         if rising_edge(clk) then
-            -- t14
-            n_c1x <= unsigned(s_c1xq(14 downto 0));
-            n_c1y <= unsigned(s_c1yq(14 downto 0));
-            -- t15: the cell's number and the bit below it
-            case to_integer(m_sq(14)) is
-                when 0      => n_ix <= n_c1x(8 downto 0);  n_iy <= n_c1y(8 downto 0);
-                when 1      => n_ix <= n_c1x(9 downto 1);  n_iy <= n_c1y(9 downto 1);
-                when 2      => n_ix <= n_c1x(10 downto 2); n_iy <= n_c1y(10 downto 2);
-                when 3      => n_ix <= n_c1x(11 downto 3); n_iy <= n_c1y(11 downto 3);
-                when 4      => n_ix <= n_c1x(12 downto 4); n_iy <= n_c1y(12 downto 4);
-                when 5      => n_ix <= n_c1x(13 downto 5); n_iy <= n_c1y(13 downto 5);
-                when others => n_ix <= n_c1x(14 downto 6); n_iy <= n_c1y(14 downto 6);
-            end case;
-            n_al <= s_e + m_lev1;
-            -- t16 .. t20
-            n_v0 <= ((n_iy(8 downto 1) + ("0000000" & n_iy(0))) & (n_ix(8 downto 1) + ("0000000" & n_ix(0)))) xor f_key(n_al);
-            n_v1 <= f_rnd(n_v0, 14, 12);
-            n_v2 <= f_rnd(n_v1, 8, 7);
-            n_c  <= f_rnd(n_v2, 6, 11);
-            n_d  <= f_rnd(n_c, 9, 15);
-            n_cls <= n_c(8);
+            v_n0 := '1';                                                  -- no disc so far
+            v_n1 := '0';                                                  -- just one
+            v_n2 := '0';                                                  -- just two
+            for L in 0 to 6 loop
+                v_fa(L) := s_hit(L) and v_n0;
+                v_fb(L) := s_hit(L) and v_n1;
+                v_fc(L) := s_hit(L) and v_n2;
+                v_n2    := (v_n2 and not s_hit(L)) or (v_n1 and s_hit(L));
+                v_n1    := (v_n1 and not s_hit(L)) or (v_n0 and s_hit(L));
+                v_n0    := v_n0 and not s_hit(L);
+            end loop;
+            -- three discs or more: the second pipeline works out the second flower on one colour of a checkerboard of pixels and the
+            -- third on the other; the chooser (t30) lets each pixel borrow its left neighbour's answer for the one it did not work out
+            v_t := not (v_n0 or v_n1 or v_n2);
+            if v_t = '1' and (s_wp(0) xor b_y) = '1' then
+                v_fb := v_fc;
+            end if;
+            r_t <= v_t;
+            v_ca := (others => '0');
+            v_cb := (others => '0');
+            v_sa := "000";
+            v_sb := "000";
+            for L in 0 to 6 loop
+                v_ca := v_ca or (h_c(L) and (15 downto 0 => v_fa(L)));
+                v_cb := v_cb or (h_c(L) and (15 downto 0 => v_fb(L)));
+                v_sa := v_sa or (to_unsigned(6 - L, 3) and (2 downto 0 => v_fa(L)));
+                v_sb := v_sb or (to_unsigned(6 - L, 3) and (2 downto 0 => v_fb(L)));
+            end loop;
+            r_c(0)  <= v_ca;
+            r_c(1)  <= v_cb;
+            r_sh(0) <= v_sa;
+            r_sh(1) <= v_sb;
+            r_fl(0) <= not v_n0;
+            r_fl(1) <= not v_n0 and not v_n1;
+            r_l6(0) <= v_fa(6);
+            r_l6(1) <= v_fb(6);
+            r_l0    <= s_hit(0);
 
-            -- t19
+            v_k := "00";
+            for L in 5 downto 1 loop
+                if s_sth(L) = '1' then
+                    v_k := (not s_std(L)) & s_std(L);
+                end if;
+            end loop;
+            m_kind <= v_k;
+            m_k13  <= m_kind;
+
             n_c2x <= unsigned(s_c2xq);
             n_c2y <= unsigned(s_c2yq);
-            if m_l6(18) = '1' then
-                n_j <= s_js;
-            else
-                n_j <= s_jj;
-            end if;
-            -- t20
-            case to_integer(m_sq(19)) is
-                when 0      => n_lx <= signed(n_c2x(9 downto 0)) & '0'; n_ly <= signed(n_c2y(9 downto 0)) & '0';
-                when 1      => n_lx <= signed(n_c2x(10 downto 0));      n_ly <= signed(n_c2y(10 downto 0));
-                when 2      => n_lx <= signed(n_c2x(11 downto 1));      n_ly <= signed(n_c2y(11 downto 1));
-                when 3      => n_lx <= signed(n_c2x(12 downto 2));      n_ly <= signed(n_c2y(12 downto 2));
-                when 4      => n_lx <= signed(n_c2x(13 downto 3));      n_ly <= signed(n_c2y(13 downto 3));
-                when 5      => n_lx <= signed(n_c2x(14 downto 4));      n_ly <= signed(n_c2y(14 downto 4));
-                when others => n_lx <= signed(n_c2x(15 downto 5));      n_ly <= signed(n_c2y(15 downto 5));
-            end case;
-            v_n := "0000" & n_j;
-            case n_c(11 downto 10) is
-                when "01"   => n_jx <= signed(not v_n);
-                when "10"   => n_jx <= signed(v_n);
-                when others => n_jx <= (others => '0');
-            end case;
-            case n_c(13 downto 12) is
-                when "01"   => n_jy <= signed(not v_n);
-                when "10"   => n_jy <= signed(v_n);
-                when others => n_jy <= (others => '0');
-            end case;
-            -- t21
-            n_dx <= resize(n_lx, 12) + n_jx;
-            n_dy <= resize(n_ly, 12) + n_jy;
-        end if;
-    end process;
-
-    -- what the hash says, into a ring at t20 (out at t32): design, green, turn, spin, sprout, ramp (a flower) or kind (none), flower, class
-    p_rad : process(n_d, n_cls, m_l6, m_kq, s_sw)
-        variable v_rp : std_logic_vector(2 downto 0);
-        variable v_fl : std_logic;
-    begin
-        v_rp := std_logic_vector(n_d(13 downto 11));
-        if v_rp(2 downto 1) = "11" then
-            v_rp := "00" & v_rp(0);                                       -- six petal ramps
-        end if;
-        v_fl := m_kq(20)(1) and m_kq(20)(0);
-        if v_fl = '0' then
-            v_rp := '0' & m_kq(20);
-        end if;
-        s_rad <= std_logic_vector(n_d(3 downto 0)) & (s_sw(1) and not n_d(10) and not n_d(9)) & std_logic_vector(n_d(6 downto 4))
-                 & std_logic_vector(n_d(8 downto 7)) & m_l6(20) & v_rp & v_fl & n_cls;
-    end process;
-
-    p_rra : process(clk)
-    begin
-        if rising_edge(clk) then
-            r_ra(to_integer(s_wp)) <= s_rad;
-            s_raq <= r_ra(to_integer(s_wp - 11));
         end if;
     end process;
 
     ---------------------------------------------------------------------------
-    -- Log radius and angle of (n_dx, n_dy). t22 sizes and signs; t23 the highest bit; t24 the bits below it -> table (t25, t26);
-    -- t27 the logarithm, 512 an octave; t28 their difference; t29 its size, the longer side; t30 .. t33 two tables of that difference,
-    -- each with a slope: the angle inside an eighth of a turn (1024) and what the radius is more than the longer side; t34 the angle
-    -- round the turn (8192), the radius; t35 the angle with the flower's own turn (u_th1), the depth below the disc's edge (u_q).
+    -- A flower, built twice: c = 0 the first of the two, c = 1 the one behind it. Both are worked out for every pixel.
+    --   t13  the place inside its cell (11 bits, from the corner the flower sits on: its middle; no flower: a place far outside any
+    --        flower); the hash's fourth round n_d (design, colours, turn)
+    --   t14  the place as two sizes; signs, design and colours go into a ring (r_ra, out at t21)
+    --   t15, t16 the highest bit to the top; t17 table; t18 the logarithms, 512 an octave
+    --   t19  their difference and its size, the longer side -> two tables (t20, t21): the angle inside an eighth of a turn (1024) and
+    --        what the radius is more than the longer side, each with a slope; t22 slope x place in the step
+    --   t23  u_th1 the angle with the flower's own turn; the depth below the flower's edge goes into a ring (r_rq, out at t27)
+    --   t24  angle x petals a whorl; t25 the place across a petal (e_ph, 8192 = a petal, its middle at 4096); t26 .. t28 the outline's
+    --        depth there for the even whorls (0) and, half a petal on, the odd ones (1): table of 32 points across half a petal, with a
+    --        slope, + how far the tips lie inside the edge (the odd ones a whorl's spacing more)
+    --   t29  e_p the depth below that outline = the place in the lattice of whorls. 0 or more for one of the two kinds: a petal covers
+    --        the pixel. The odd kind's whorl before the first, from place 24 of 32 on: a green tip between the outermost petals, half a
+    --        whorl's spacing shorter than they are
     ---------------------------------------------------------------------------
-    p_rlgx : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_lgxq <= r_lgx(to_integer(u_la(0)));
-        end if;
-    end process;
-    p_rlgy : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_lgyq <= r_lgy(to_integer(u_la(1)));
-        end if;
-    end process;
-    p_ran : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_anq <= r_an(to_integer(u_aa));
-        end if;
-    end process;
-    p_rco : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_coq <= r_co(to_integer(u_ca));
-        end if;
-    end process;
-    p_rrd : process(clk)
-    begin
-        if rising_edge(clk) then
-            r_rd(to_integer(s_wp)) <= u_sy(29) & u_sx(29) & u_sw & std_logic_vector(u_lhi);
-            s_rdq <= r_rd(to_integer(s_wp - 2));
-        end if;
-    end process;
-    p_rst : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_stq <= r_st(to_integer(unsigned(std_logic_vector'(a_green & std_logic_vector(s_gd) & a_pick))));
-        end if;
-    end process;
+    g_fr : for c in 0 to 1 generate
+        signal r_lgx, r_lgy : t_r16 := C_LG;                               -- 512 log2(1 + i / 256)
+        signal r_an  : t_r16 := C_AN;                                      -- angle
+        signal r_co  : t_r16 := C_CO;                                      -- radius - longer side
+        signal r_pfe, r_pfo : t_r16 := C_PF;                               -- petal outlines
+        signal r_st  : t_r16 := C_ST;                                      -- designs
+        signal r_ra  : t_r16 := (others => (others => '0'));               -- what the hash says, t13 -> t21
+        signal r_rq  : t_r16 := (others => (others => '0'));               -- depth below the edge, whorl spacing, t22 -> t27
+        attribute no_rw_check of r_ra : signal is true;
+        attribute no_rw_check of r_rq : signal is true;
+        signal s_lgxq, s_lgyq, s_anq, s_coq, s_pfeq, s_pfoq, s_stq, s_raq, s_rqq : std_logic_vector(15 downto 0) := (others => '0');
+        signal s_lgq  : t_v16x2;
 
-    p_pol : process(clk)
-        variable v_d  : signed(11 downto 0);
-        variable v_p  : unsigned(3 downto 0);
-        variable v_m  : unsigned(9 downto 0);
-        variable v_ad : unsigned(1 downto 0);
-        variable v_au : unsigned(12 downto 0);
-        variable v_a  : unsigned(10 downto 0);
-        variable v_s  : unsigned(12 downto 0);
-        variable v_q0, v_ng : std_logic;
+        signal n_lx, n_ly : signed(10 downto 0) := (others => '0');
+        signal n_d    : unsigned(15 downto 0) := (others => '0');
+        signal n_cls, n_l6, n_l0 : std_logic := '0';
+        signal n_wa   : std_logic_vector(15 downto 0);
+
+        signal u_ax, u_c : t_ax11 := (others => (others => '0'));
+        signal u_cc   : t_u2x2 := (others => (others => '0'));
+        signal u_la   : t_u8x2 := (others => (others => '0'));
+        signal u_lf, u_lf1 : t_v3x2 := (others => "000");
+        signal u_p, u_p1 : t_u4x2 := (others => (others => '0'));
+        signal u_l    : t_u13x2 := (others => (others => '0'));
+        signal u_lhi, u_lh1, u_lh2, u_lh4 : unsigned(12 downto 0) := (others => '0');
+        signal u_aa   : unsigned(7 downto 0) := (others => '0');
+        signal u_ca   : unsigned(7 downto 0);
+        signal u_fa, u_fa1, u_fa2 : unsigned(3 downto 0) := (others => '0');
+        signal u_z1, u_z1a, u_z1b, u_z1c, u_sw, u_sw1, u_sw2, u_sw3 : std_logic := '0';
+        signal u_an, u_co : std_logic_vector(15 downto 0) := (others => '0');
+        signal u_pa, u_av : unsigned(9 downto 0) := (others => '0');
+        signal u_pc   : unsigned(7 downto 0) := (others => '0');
+        signal u_cv   : unsigned(8 downto 0) := (others => '0');
+        signal u_rs, u_th1 : unsigned(12 downto 0) := (others => '0');
+        signal a_code : std_logic_vector(2 downto 0) := "000";
+        signal a_kind : std_logic_vector(1 downto 0) := "00";
+        signal a_q0, a_l6, a_l0 : std_logic := '0';
+
+        signal d_n    : unsigned(4 downto 0) := (others => '0');
+        type t_sh2 is array (23 to 25) of std_logic_vector(2 downto 0);
+        signal d_sh   : t_sh2 := (others => "000");
+
+        signal e_m0, e_ph : unsigned(12 downto 0) := (others => '0');
+        signal e_m1   : unsigned(9 downto 0) := (others => '0');
+        signal e_pa   : t_u8x2;
+        signal e_fr, e_fr1 : unsigned(4 downto 0) := (others => '0');
+        type t_vn is array (26 to 29) of std_logic_vector(1 downto 0);
+        signal e_vn   : t_vn := (others => "00");
+        signal e_pf   : t_v16x2 := (others => (others => '0'));
+        signal e_x    : t_s8x2 := (others => (others => '0'));
+        signal e_v0   : t_u11x2 := (others => (others => '0'));
+        signal c_q2   : signed(13 downto 0) := (others => '0');
+        signal e_dc28, e_dc29 : std_logic_vector(1 downto 0) := "00";
+        signal e_p    : t_s15x2 := (others => (others => '0'));
     begin
-        if rising_edge(clk) then
-            for a in 0 to 1 loop
-                if a = 0 then v_d := n_dx; else v_d := n_dy; end if;
-                -- t22
-                if v_d(11) = '1' then
-                    u_ax(a) <= unsigned(not v_d(10 downto 0));
+        -----------------------------------------------------------------------
+        -- t13
+        -----------------------------------------------------------------------
+        p_c : process(clk)
+            variable v_x, v_y : unsigned(16 downto 0);
+        begin
+            if rising_edge(clk) then
+                v_x := n_c2x & '0';
+                v_y := n_c2y & '0';
+                if r_sh(c)(2) = '1' then
+                    v_x := "0000" & v_x(16 downto 4);
+                    v_y := "0000" & v_y(16 downto 4);
+                end if;
+                if r_sh(c)(1) = '1' then
+                    v_x := "00" & v_x(16 downto 2);
+                    v_y := "00" & v_y(16 downto 2);
+                end if;
+                if r_sh(c)(0) = '1' then
+                    v_x := '0' & v_x(16 downto 1);
+                    v_y := '0' & v_y(16 downto 1);
+                end if;
+                if r_fl(c) = '0' then
+                    n_lx <= to_signed(1023, 11);
+                    n_ly <= to_signed(1023, 11);
                 else
-                    u_ax(a) <= unsigned(v_d(10 downto 0));
+                    n_lx <= signed(v_x(10 downto 0));
+                    n_ly <= signed(v_y(10 downto 0));
                 end if;
-                -- t23
-                v_p := "0000";
-                for i in 1 to 10 loop
-                    if u_ax(a)(i) = '1' then
-                        v_p := to_unsigned(i, 4);
+                n_d   <= f_rnd(r_c(c), 9, 15);
+                n_cls <= r_c(c)(8);
+                n_l6  <= r_l6(c);
+                if c = 0 then
+                    n_l0 <= r_l0;
+                else
+                    n_l0 <= r_t;                                          -- the second pipeline carries "three or more" in this place
+                end if;
+            end if;
+        end process;
+
+        -- into the ring: design (4), ramp (3: six petal ramps; 6, 7 = a green flower, with one bit of its palette set), the flower's turn in
+        -- eighths with the quarter the place is in already added (3), that quarter's low bit, sprout, largest, class, what is behind
+        p_wa : process(n_d, n_lx, n_ly, n_cls, n_l6, n_l0, s_sw, m_k13)
+            variable v_q0, v_gr : std_logic;
+            variable v_rot : unsigned(2 downto 0);
+            variable v_cd  : std_logic_vector(2 downto 0);
+        begin
+            v_q0  := n_lx(10) xor n_ly(10);
+            v_rot := n_d(6 downto 4) + unsigned(std_logic_vector'(n_ly(10) & v_q0 & '0'));
+            v_gr  := s_sw(1) and not n_d(10) and not n_d(9);
+            v_cd  := std_logic_vector(n_d(13 downto 11));
+            if v_cd(2 downto 1) = "11" then
+                v_cd := "00" & v_cd(0);
+            end if;
+            if v_gr = '1' then
+                v_cd := "11" & n_d(11);
+            end if;
+            n_wa <= std_logic_vector(n_d(3 downto 0)) & v_cd & std_logic_vector(v_rot) & v_q0 & n_l6 & n_l0 & n_cls & m_k13;
+        end process;
+
+        p_rra : process(clk)
+        begin
+            if rising_edge(clk) then
+                r_ra(to_integer(s_wp)) <= n_wa;
+                s_raq <= r_ra(to_integer(s_wp - 7));
+            end if;
+        end process;
+
+        -----------------------------------------------------------------------
+        -- Log radius and angle
+        -----------------------------------------------------------------------
+        p_rlgx : process(clk)
+        begin
+            if rising_edge(clk) then
+                s_lgxq <= r_lgx(to_integer(u_la(0)));
+            end if;
+        end process;
+        p_rlgy : process(clk)
+        begin
+            if rising_edge(clk) then
+                s_lgyq <= r_lgy(to_integer(u_la(1)));
+            end if;
+        end process;
+        s_lgq(0) <= s_lgxq;
+        s_lgq(1) <= s_lgyq;
+        u_ca     <= u_aa(6 downto 0) & u_fa(3);
+        p_ran : process(clk)
+        begin
+            if rising_edge(clk) then
+                s_anq <= r_an(to_integer(u_aa));
+            end if;
+        end process;
+        p_rco : process(clk)
+        begin
+            if rising_edge(clk) then
+                s_coq <= r_co(to_integer(u_ca));
+            end if;
+        end process;
+        p_rst : process(clk)
+        begin
+            if rising_edge(clk) then
+                s_stq <= r_st(to_integer(unsigned(std_logic_vector'((s_raq(11) and s_raq(10)) & std_logic_vector(s_gd) & s_raq(15 downto 12)))));
+            end if;
+        end process;
+
+        p_pol : process(clk)
+            variable v_m  : unsigned(9 downto 0);
+            variable v_f  : unsigned(1 downto 0);
+            variable v_pp : unsigned(3 downto 0);
+            variable v_ad : unsigned(1 downto 0);
+            variable v_u  : signed(13 downto 0);
+            variable v_au : unsigned(12 downto 0);
+            variable v_s  : unsigned(12 downto 0);
+            variable v_ng : std_logic;
+            variable v_xa, v_xb, v_lo : unsigned(10 downto 0);
+        begin
+            if rising_edge(clk) then
+                -- t14
+                if n_lx(10) = '1' then
+                    u_ax(0) <= '0' & unsigned(not n_lx(9 downto 0));
+                else
+                    u_ax(0) <= '0' & unsigned(n_lx(9 downto 0));
+                end if;
+                if n_ly(10) = '1' then
+                    u_ax(1) <= '0' & unsigned(not n_ly(9 downto 0));
+                else
+                    u_ax(1) <= '0' & unsigned(n_ly(9 downto 0));
+                end if;
+                for a in 0 to 1 loop
+                    -- t15: the highest bit into the top four
+                    if u_ax(a)(10 downto 7) /= "0000" then
+                        u_c(a)  <= u_ax(a);
+                        u_cc(a) <= "00";
+                    elsif u_ax(a)(6 downto 3) /= "0000" then
+                        u_c(a)  <= u_ax(a)(6 downto 0) & "0000";
+                        u_cc(a) <= "01";
+                    else
+                        u_c(a)  <= u_ax(a)(2 downto 0) & "00000000";
+                        u_cc(a) <= "10";
                     end if;
+                    -- t16: to the top; the ten bits below it (8 -> table, 2 between its entries); the highest bit's number
+                    if u_c(a)(10) = '1' then
+                        v_m := u_c(a)(9 downto 0);
+                        v_f := "00";
+                    elsif u_c(a)(9) = '1' then
+                        v_m := u_c(a)(8 downto 0) & '0';
+                        v_f := "01";
+                    elsif u_c(a)(8) = '1' then
+                        v_m := u_c(a)(7 downto 0) & "00";
+                        v_f := "10";
+                    else
+                        v_m := u_c(a)(6 downto 0) & "000";
+                        v_f := "11";
+                    end if;
+                    case u_cc(a) is
+                        when "00"   => v_pp := to_unsigned(10, 4) - v_f;
+                        when "01"   => v_pp := to_unsigned(6, 4) - v_f;
+                        when others =>
+                            case v_f is
+                                when "00"   => v_pp := "0010";
+                                when "01"   => v_pp := "0001";
+                                when others => v_pp := "0000";
+                            end case;
+                    end case;
+                    u_la(a) <= v_m(9 downto 2);
+                    u_lf(a) <= std_logic_vector(v_m(1 downto 0)) & '0';
+                    if v_m(9 downto 2) < 112 then
+                        u_lf(a)(0) <= '1';
+                    end if;
+                    u_p(a)   <= v_pp;
+                    -- t17
+                    u_p1(a)  <= u_p(a);
+                    u_lf1(a) <= u_lf(a);
+                    -- t18: the table's value and a quarter, a half, three quarters of its step (2.9 .. 1.4)
+                    v_ad := (u_lf1(a)(2) and u_lf1(a)(1) and u_lf1(a)(0)) & (u_lf1(a)(2) xor (u_lf1(a)(1) and u_lf1(a)(0)));
+                    u_l(a)   <= (u_p1(a) & unsigned(s_lgq(a)(8 downto 0))) + v_ad;
                 end loop;
-                u_p(a)   <= v_p;
-                u_ax1(a) <= u_ax(a);
-                -- t24: ten bits below the highest one
-                case to_integer(u_p(a)) is
-                    when 1      => v_m := u_ax1(a)(0) & "000000000";
-                    when 2      => v_m := u_ax1(a)(1 downto 0) & "00000000";
-                    when 3      => v_m := u_ax1(a)(2 downto 0) & "0000000";
-                    when 4      => v_m := u_ax1(a)(3 downto 0) & "000000";
-                    when 5      => v_m := u_ax1(a)(4 downto 0) & "00000";
-                    when 6      => v_m := u_ax1(a)(5 downto 0) & "0000";
-                    when 7      => v_m := u_ax1(a)(6 downto 0) & "000";
-                    when 8      => v_m := u_ax1(a)(7 downto 0) & "00";
-                    when 9      => v_m := u_ax1(a)(8 downto 0) & '0';
-                    when 10     => v_m := u_ax1(a)(9 downto 0);
-                    when others => v_m := (others => '0');
-                end case;
-                u_la(a)  <= v_m(9 downto 2);
-                u_lf0(a) <= std_logic_vector(v_m(1 downto 0)) & '0';
-                if v_m(9 downto 2) < 112 then
-                    u_lf0(a)(0) <= '1';
+
+                -- t19: the difference, its size, the longer side. Up to 4 octaves the tables go in steps of 1/32, from there to 12 in
+                -- steps of 1/16
+                v_u := signed('0' & u_l(0)) - signed('0' & u_l(1));
+                if v_u(13) = '1' then
+                    u_lhi <= u_l(1);
+                    v_au  := unsigned(not v_u(12 downto 0));
+                else
+                    u_lhi <= u_l(0);
+                    v_au  := unsigned(v_u(12 downto 0));
                 end if;
-                u_p0(a)  <= u_p(a);
-                -- t25, t26
-                u_p1(a)  <= u_p0(a);
-                u_p2(a)  <= u_p1(a);
-                u_lf1(a) <= u_lf0(a);
-                u_lf2(a) <= u_lf1(a);
-                -- t27: the table's value and a quarter, a half, three quarters of its step (2.9 .. 1.4)
-                v_ad := (u_lf2(a)(2) and u_lf2(a)(1) and u_lf2(a)(0)) & (u_lf2(a)(2) xor (u_lf2(a)(1) and u_lf2(a)(0)));
-                u_l(a)   <= (u_p2(a) & u_lg(a)) + v_ad;
-                u_l1(a)  <= u_l(a);
-            end loop;
-            u_lg(0) <= unsigned(s_lgxq(8 downto 0));
-            u_lg(1) <= unsigned(s_lgyq(8 downto 0));
-            u_sx(22) <= n_dx(11);
-            u_sy(22) <= n_dy(11);
-            u_sx(23 to 29) <= u_sx(22 to 28);
-            u_sy(23 to 29) <= u_sy(22 to 28);
+                u_sw <= v_u(13);
+                if v_au(12 downto 11) = "00" then
+                    u_aa <= '0' & v_au(10 downto 4);
+                    u_fa <= v_au(3 downto 0);
+                    u_z1 <= '1';
+                else
+                    u_aa <= '1' & v_au(12) & v_au(10 downto 5);
+                    u_fa <= v_au(4 downto 1);
+                    u_z1 <= '0';
+                end if;
+                -- t20
+                u_fa1 <= u_fa;
+                u_z1a <= u_z1;
+                u_sw1 <= u_sw;
+                u_lh1 <= u_lhi;
+                -- t21
+                u_an  <= s_anq;
+                u_co  <= s_coq;
+                u_fa2 <= u_fa1;
+                u_z1b <= u_z1a;
+                u_sw2 <= u_sw1;
+                u_lh2 <= u_lh1;
+                -- t22: slope x place in the step; half an octave less for the small class
+                u_pa  <= f_mulu(unsigned(u_an(5 downto 0)), u_fa2);
+                u_av  <= unsigned(u_an(15 downto 6));
+                u_pc  <= f_mulu(unsigned(u_co(4 downto 0)), u_fa2(2 downto 0));
+                u_cv  <= unsigned(u_co(15 downto 7));
+                u_z1c <= u_z1b;
+                u_sw3 <= u_sw2;
+                if s_raq(2) = '1' then
+                    u_lh4 <= u_lh2 + 256;
+                else
+                    u_lh4 <= u_lh2;
+                end if;
+                a_code <= s_raq(11 downto 9);
+                a_q0   <= s_raq(5);
+                a_l6   <= s_raq(4);
+                a_l0   <= s_raq(3);
+                a_kind <= s_raq(1 downto 0);
+                -- the flower's own turn: an eighth of a turn x the hash, + the spin: the small class twice as fast, every other ramp
+                -- backwards
+                v_s := s_sp;
+                if s_raq(2) = '1' then
+                    v_s := s_sp(11 downto 0) & '0';
+                end if;
+                if s_raq(9) = '1' then
+                    v_s := not v_s;
+                end if;
+                u_rs  <= (v_s(12 downto 10) + unsigned(s_raq(8 downto 6))) & v_s(9 downto 0);
+                -- t23: inside the eighth forwards or backwards: (u_av - slope part) or its inverse, in one add; + the turn
+                v_ng := u_sw3 xor a_q0;
+                v_xa := (u_av xor (9 downto 0 => v_ng)) & '1';
+                v_xb(10 downto 5) := (others => not v_ng);
+                v_xb(4 downto 1)  := u_pa(9 downto 6) xor (3 downto 0 => not v_ng);
+                v_xb(0)           := not v_ng;
+                v_lo  := v_xa + v_xb;
+                u_th1 <= u_rs + unsigned(std_logic_vector'("00" & v_ng & std_logic_vector(v_lo(10 downto 1))));
+                d_n   <= unsigned(s_stq(15 downto 11));
+                d_sh(23) <= s_stq(10 downto 8);
+                d_sh(24) <= d_sh(23);
+                d_sh(25) <= d_sh(24);
+            end if;
+        end process;
 
-            -- t28
-            u_u <= signed('0' & u_l(0)) - signed('0' & u_l(1));
-            -- t29: up to 4 octaves the tables go in steps of 1/64, from there to 12 in steps of 1/32
-            if u_u(13) = '1' then
-                v_au  := unsigned(not u_u(12 downto 0));
-                u_lhi <= u_l1(1);
-            else
-                v_au  := unsigned(u_u(12 downto 0));
-                u_lhi <= u_l1(0);
+        -- the depth below the flower's edge: the flower's log radius (the sprouts' and the largest ones' own) - the longer side - what the
+        -- radius is more
+        p_rrq : process(clk)
+            variable v_k   : unsigned(12 downto 0);
+            variable v_cor : unsigned(8 downto 0);
+            variable v_q   : signed(13 downto 0);
+        begin
+            if rising_edge(clk) then
+                if a_l6 = '1' then
+                    v_k := s_lrs;
+                elsif c = 0 and a_l0 = '1' then
+                    v_k := s_lrz;
+                else
+                    v_k := s_lr0;
+                end if;
+                v_cor := (others => '0');
+                if u_z1c = '1' then
+                    v_cor := u_cv - u_pc(7 downto 5);
+                end if;
+                v_q := signed('0' & v_k) - signed('0' & u_lh4) - signed(resize(v_cor, 14));
+                r_rq(to_integer(s_wp)) <= std_logic_vector(v_q) & s_stq(7 downto 6);
+                s_rqq <= r_rq(to_integer(s_wp - 4));
             end if;
-            u_sw <= u_u(13);
-            if v_au(12 downto 11) = "00" then
-                u_aa <= '0' & v_au(10 downto 3);
-                u_fr <= v_au(2 downto 0);
-                u_z1 <= '1';
-            else
-                u_aa <= '1' & v_au(12) & v_au(10 downto 4);
-                u_fr <= v_au(3 downto 1);
-                u_z1 <= '0';
-            end if;
-            u_ca <= v_au(10 downto 3);
-            -- t30, t31
-            u_fr1 <= u_fr;  u_fr2 <= u_fr1;
-            u_z1a <= u_z1;  u_z1b <= u_z1a;
-            u_an  <= s_anq;
-            u_co  <= s_coq;
-            -- t32: slope x place in the step
-            u_pa  <= f_mulu(unsigned(u_an(5 downto 0)), u_fr2);
-            u_pc  <= f_mulu(unsigned(u_co(4 downto 0)), u_fr2);
-            u_av  <= unsigned(u_an(15 downto 6));
-            u_cv  <= unsigned(u_co(15 downto 7));
-            u_z1c <= u_z1b;
-            -- t33
-            u_a10 <= u_av - u_pa(8 downto 5);
-            if u_z1c = '1' then
-                u_cor <= u_cv - u_pc(7 downto 5);
-            else
-                u_cor <= (others => '0');
-            end if;
-            d_lhi <= unsigned(s_rdq(12 downto 0));
-            d_sw  <= s_rdq(13);
-            d_sx  <= s_rdq(14);
-            d_sy  <= s_rdq(15);
-            a_pick  <= s_raq(15 downto 12);
-            a_green <= s_raq(11);
-            a_rot   <= unsigned(s_raq(10 downto 8));
-            a_spin  <= s_raq(7 downto 6);
-            a_lev6  <= s_raq(5);
-            a_rk    <= s_raq(4 downto 2);
-            a_fl    <= s_raq(1);
-            a_cls   <= s_raq(0);
-            -- t34: round the turn: the quarter from the signs, inside it forwards or backwards
-            v_q0 := d_sx xor d_sy;
-            v_ng := d_sw xor v_q0;
-            v_a  := '0' & u_a10;
-            if v_ng = '1' then
-                v_a := not v_a;
-            end if;
-            u_th <= d_sy & v_q0 & v_a;
-            u_lr <= d_lhi + u_cor;
-            -- the flower's own turn: an eighth of a turn x the hash, + the spin, once or twice, forwards or backwards
-            v_s := s_sp;
-            if a_spin(0) = '1' then
-                v_s := s_sp(11 downto 0) & '0';
-            end if;
-            if a_spin(1) = '1' then
-                v_s := not v_s;
-            end if;
-            u_rs <= (v_s(12 downto 10) + a_rot) & v_s(9 downto 0);
-            -- the disc's radius: the sprouts' own; half an octave less for the small class
-            if a_lev6 = '1' then
-                if a_cls = '1' then u_lrs <= s_lrsb; else u_lrs <= s_lrs; end if;
-            else
-                if a_cls = '1' then u_lrs <= s_lr0b; else u_lrs <= s_lr0; end if;
-            end if;
-            a4_w <= a_rk & a_fl & a_green & std_logic_vector(a_rot);
-            -- t35
-            u_th1 <= u_th + u_rs;
-            u_q   <= signed('0' & u_lrs) - signed('0' & u_lr);
-            a5_w  <= a4_w;
-            d_n   <= unsigned(s_stq(15 downto 11));
-            d_shq(35) <= s_stq(10 downto 8);
-            d_dcq(35) <= s_stq(7 downto 6);
-            d_w   <= unsigned(s_stq(5 downto 2));
-            d_lfq(35) <= s_stq(1) and s_sw(1);
-            d_two <= s_stq(0);
-            d_shq(36) <= d_shq(35);
-            d_shq(37) <= d_shq(36);
-            for i in 36 to 42 loop
-                d_dcq(i) <= d_dcq(i - 1);
-            end loop;
-            for i in 36 to 38 loop
-                d_lfq(i) <= d_lfq(i - 1);
-            end loop;
-        end if;
-    end process;
+        end process;
 
-    ---------------------------------------------------------------------------
-    -- Petals. t36 angle x petals a whorl (two partial products), the depth less what the camera closes; t37 the place across a petal
-    -- (e_ph, 8192 = a petal, its middle at 4096); t38 .. t41 the outline's depth there for the even whorls (0) and, half a petal on, the odd
-    -- ones (1): table of 64 points across half a petal, with a slope, + how far the tips lie inside the disc (the odd ones a whorl's
-    -- spacing more); t42 the depth below that outline; t43 which whorl of each kind the pixel is in (f_k) and where in it (f_tf of 32;
-    -- f_rm: on its rim; f_sh: how near the next whorl's edge above); t44 the one on top; t45 its numbers; t46 what it is.
-    ---------------------------------------------------------------------------
-    e_pa(0) <= unsigned(d_shq(37)) & (e_ph(11 downto 6) xor (5 downto 0 => not e_ph(12)));
-    e_pa(1) <= unsigned(d_shq(37)) & (e_ph(11 downto 6) xor (5 downto 0 => e_ph(12)));
+        -----------------------------------------------------------------------
+        -- Petals
+        -----------------------------------------------------------------------
+        e_pa(0) <= unsigned(d_sh(25)) & (e_ph(11 downto 7) xor (4 downto 0 => not e_ph(12)));
+        e_pa(1) <= unsigned(d_sh(25)) & (e_ph(11 downto 7) xor (4 downto 0 => e_ph(12)));
 
-    p_rpfe : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_pfeq <= r_pfe(to_integer(e_pa(0)));
-        end if;
-    end process;
-    p_rpfo : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_pfoq <= r_pfo(to_integer(e_pa(1)));
-        end if;
-    end process;
-    p_rrb : process(clk)
-    begin
-        if rising_edge(clk) then
-            r_rb(to_integer(s_wp)) <= "000" & std_logic_vector(d_w) & d_two & a5_w;
-            s_rbq <= r_rb(to_integer(s_wp - 8));
-        end if;
-    end process;
-    p_rrc : process(clk)
-    begin
-        if rising_edge(clk) then
-            r_rc(to_integer(s_wp)) <= "00" & std_logic_vector(e_q2);
-            s_rcq <= r_rc(to_integer(s_wp - 3));
-        end if;
-    end process;
+        p_rpfe : process(clk)
+        begin
+            if rising_edge(clk) then
+                s_pfeq <= r_pfe(to_integer(e_pa(0)));
+            end if;
+        end process;
+        p_rpfo : process(clk)
+        begin
+            if rising_edge(clk) then
+                s_pfoq <= r_pfo(to_integer(e_pa(1)));
+            end if;
+        end process;
 
-    p_pet : process(clk)
-        variable v_t  : unsigned(12 downto 0);
-        variable v_u  : unsigned(9 downto 0);
-        variable v_f  : unsigned(3 downto 0);
-        variable v_p  : signed(14 downto 0);
-        variable v_dc : std_logic_vector(1 downto 0);
-        variable v_z, v_7 : std_logic;
-        variable v_wh : unsigned(4 downto 0);
-    begin
-        if rising_edge(clk) then
-            -- t36
-            v_t := (others => '0');
-            if d_n(0) = '1' then
-                v_t := u_th1;
-            end if;
-            if d_n(1) = '1' then
-                v_t := v_t + (u_th1(11 downto 0) & '0');
-            end if;
-            if d_n(2) = '1' then
-                v_t := v_t + (u_th1(10 downto 0) & "00");
-            end if;
-            e_m0 <= v_t;
-            v_u := (others => '0');
-            if d_n(3) = '1' then
-                v_u := u_th1(9 downto 0);
-            end if;
-            if d_n(4) = '1' then
-                v_u := v_u + (u_th1(8 downto 0) & '0');
-            end if;
-            e_m1 <= v_u;
-            e_q2 <= u_q - signed(resize(c_cq, 14));
-            -- t37
-            e_ph <= e_m0 + (e_m1 & "000");
-            -- t38: the place between two of the table's points; near the petal's middle: a vein
-            if e_ph(12) = '1' then
-                v_f := e_ph(5 downto 2);
-            else
-                v_f := not e_ph(5 downto 2);
-            end if;
-            e_fr(0) <= v_f;
-            e_fr(1) <= not v_f;
-            e_vq(38) <= "00";
-            if e_pa(0)(5 downto 0) = "000000" then
-                e_vq(38)(0) <= '1';
-            end if;
-            if e_pa(1)(5 downto 0) = "000000" then
-                e_vq(38)(1) <= '1';
-            end if;
-            for i in 39 to 44 loop
-                e_vq(i) <= e_vq(i - 1);
-            end loop;
-            -- t39
-            e_pf(0) <= s_pfeq;
-            e_pf(1) <= s_pfoq;
-            e_fr1   <= e_fr;
-            e_cc(0) <= to_unsigned(16, 10);
-            if d_lfq(38) = '1' then
-                e_cc(0) <= to_unsigned(64, 10);
-            end if;
-            case d_dcq(38) is
-                when "00"   => e_cc(1) <= to_unsigned(80, 10);
-                when "01"   => e_cc(1) <= to_unsigned(144, 10);
-                when "10"   => e_cc(1) <= to_unsigned(272, 10);
-                when others => e_cc(1) <= to_unsigned(528, 10);
-            end case;
-            if d_lfq(38) = '1' then
-                case d_dcq(38) is
-                    when "00"   => e_cc(1) <= to_unsigned(128, 10);
-                    when "01"   => e_cc(1) <= to_unsigned(192, 10);
-                    when "10"   => e_cc(1) <= to_unsigned(320, 10);
-                    when others => e_cc(1) <= to_unsigned(576, 10);
+        p_pet : process(clk)
+            variable v_t  : unsigned(12 downto 0);
+            variable v_u  : unsigned(9 downto 0);
+            variable v_f, v_g : unsigned(4 downto 0);
+            variable v_x  : signed(11 downto 0);
+            variable v_cc : unsigned(10 downto 0);
+        begin
+            if rising_edge(clk) then
+                -- t24
+                v_t := (others => '0');
+                if d_n(0) = '1' then
+                    v_t := u_th1;
+                end if;
+                if d_n(1) = '1' then
+                    v_t := v_t + (u_th1(11 downto 0) & '0');
+                end if;
+                if d_n(2) = '1' then
+                    v_t := v_t + (u_th1(10 downto 0) & "00");
+                end if;
+                e_m0 <= v_t;
+                v_u := (others => '0');
+                if d_n(3) = '1' then
+                    v_u := u_th1(9 downto 0);
+                end if;
+                if d_n(4) = '1' then
+                    v_u := v_u + (u_th1(8 downto 0) & '0');
+                end if;
+                e_m1 <= v_u;
+                -- t25
+                e_ph <= e_m0 + (e_m1 & "000");
+                -- t26: the place between two of the table's points (the odd whorls': its inverse); the first 64th of a petal's half: a vein
+                if e_ph(12) = '1' then
+                    v_f := e_ph(6 downto 2);
+                else
+                    v_f := not e_ph(6 downto 2);
+                end if;
+                e_fr <= v_f;
+                e_vn(26) <= "00";
+                if e_pa(0)(4 downto 0) = "00000" and v_f(4) = '0' then
+                    e_vn(26)(0) <= '1';
+                end if;
+                if e_pa(1)(4 downto 0) = "00000" and v_f(4) = '1' then
+                    e_vn(26)(1) <= '1';
+                end if;
+                for i in 27 to 29 loop
+                    e_vn(i) <= e_vn(i - 1);
+                end loop;
+                -- t27
+                e_pf(0) <= s_pfeq;
+                e_pf(1) <= s_pfoq;
+                e_fr1   <= e_fr;
+                -- t28: slope x place; the tips lie 1/32 octave inside the edge, the odd whorls' a spacing more (1/8 .. 1 octave)
+                for p in 0 to 1 loop
+                    if p = 0 then
+                        v_g := e_fr1;
+                    else
+                        v_g := not e_fr1;
+                    end if;
+                    v_x := f_mul(signed(e_pf(p)(6 downto 0)), v_g);
+                    e_x(p) <= v_x(11 downto 4);
+                end loop;
+                case s_rqq(1 downto 0) is
+                    when "00"   => v_cc := to_unsigned(80, 11);
+                    when "01"   => v_cc := to_unsigned(144, 11);
+                    when "10"   => v_cc := to_unsigned(272, 11);
+                    when others => v_cc := to_unsigned(528, 11);
                 end case;
+                e_v0(0) <= resize(unsigned(e_pf(0)(15 downto 7)), 11) + 16;
+                e_v0(1) <= resize(unsigned(e_pf(1)(15 downto 7)), 11) + v_cc;
+                c_q2    <= signed(s_rqq(15 downto 2));
+                e_dc28  <= s_rqq(1 downto 0);
+                e_dc29  <= e_dc28;
+                -- t29
+                for p in 0 to 1 loop
+                    e_p(p) <= resize(c_q2, 15) - signed(resize(e_v0(p), 15)) - resize(e_x(p), 15);
+                end loop;
             end if;
+        end process;
+
+        -- does it cover the pixel: a petal of either kind, or a green tip (Greenery)
+        p_cv : process(e_p, e_dc29, s_sw)
+            variable v_o  : signed(14 downto 0);
+            variable v_m1 : std_logic;
+            variable v_t  : std_logic_vector(3 downto 0);
+            variable v_pet, v_sep : std_logic;
+        begin
+            v_o  := e_p(1);
+            v_m1 := '0';
+            case e_dc29 is
+                when "00"   =>
+                    if v_o(14 downto 7) = "11111111" then
+                        v_m1 := '1';
+                    end if;
+                    v_t := std_logic_vector(v_o(6 downto 3));
+                when "01"   =>
+                    if v_o(14 downto 8) = "1111111" then
+                        v_m1 := '1';
+                    end if;
+                    v_t := std_logic_vector(v_o(7 downto 4));
+                when "10"   =>
+                    if v_o(14 downto 9) = "111111" then
+                        v_m1 := '1';
+                    end if;
+                    v_t := std_logic_vector(v_o(8 downto 5));
+                when others =>
+                    if v_o(14 downto 10) = "11111" then
+                        v_m1 := '1';
+                    end if;
+                    v_t := std_logic_vector(v_o(9 downto 6));
+            end case;
+            v_sep := v_m1 and s_sw(1) and v_t(3) and v_t(2);
+            v_pet := not e_p(0)(14) or not e_p(1)(14);
+            fx_cv(c) <= v_pet or v_sep;
+            fx_sp(c) <= v_sep and not v_pet;
+        end process;
+
+        fx_p(c)  <= e_p;
+        fx_dc(c) <= e_dc29;
+        fx_vn(c) <= e_vn(29);
+        fx_lw(c) <= s_stq(5 downto 2) & s_stq(0) & a_code;
+        g_kd : if c = 1 generate
+            fx_kind <= a_kind;
+            fx_t    <= a_l0;
+        end generate;
+    end generate;
+
+    ---------------------------------------------------------------------------
+    -- Both flowers' design and colours wait in one ring (t22 -> t29); what is behind the flowers waits in flip-flops.
+    ---------------------------------------------------------------------------
+    p_rlr : process(clk)
+    begin
+        if rising_edge(clk) then
+            r_lr(to_integer(s_wp)) <= fx_lw(1) & fx_lw(0);
+            s_lrq <= r_lr(to_integer(s_wp - 6));
+        end if;
+    end process;
+
+    ---------------------------------------------------------------------------
+    -- The flower chosen. t30: the first where it covers the pixel, else the second, else the third: its place in the lattice (x_p), its
+    -- design. Where three discs hold the pixel (t_q), the second pipeline has worked out the second or the third flower, by the
+    -- checkerboard; the other one is the answer it gave for the pixel to the left (y_*), which is the same flower one pixel away.
+    -- t31: which whorl of each kind the pixel is in (v_k) and where in it (v_tf of 32; v_rm: on its rim; v_sh: how near the next whorl's
+    -- edge above); the whorl on top; the heart (whorl number >= the design's), the whorl's number up to 3.
+    ---------------------------------------------------------------------------
+    p_sel : process(clk)
+        type t_k  is array (0 to 1) of signed(7 downto 0);
+        type t_tf is array (0 to 1) of unsigned(4 downto 0);
+        type t_s3 is array (0 to 1) of unsigned(2 downto 0);
+        type t_k2 is array (0 to 1) of unsigned(1 downto 0);
+        type t_th is array (0 to 1) of unsigned(3 downto 0);
+        variable v_k  : t_k;
+        variable v_tf : t_tf;
+        variable v_sh : t_s3;
+        variable v_k2 : t_k2;
+        variable v_th : t_th;
+        variable v_rm, v_ht : std_logic_vector(0 to 1);
+        variable v_p  : signed(14 downto 0);
+        variable v_z, v_7, v_o, v_r : std_logic;
+        variable v_wh : unsigned(4 downto 0);
+        variable v_own, v_prv : std_logic;
+    begin
+        if rising_edge(clk) then
+            -- t30. Where three discs or more hold the pixel, the second pipeline has worked out the second flower on one colour of the
+            -- checkerboard and the third on the other; the pixel before has the other one. The second flower goes before the third
+            y_p  <= fx_p(1);
+            y_dc <= fx_dc(1);
+            y_vn <= fx_vn(1);
+            y_sp <= fx_sp(1);
+            y_cv <= fx_cv(1);
+            y_lw <= s_lrq(15 downto 8);
+            t_q(23) <= fx_t;
+            t_q(24 to 29) <= t_q(23 to 28);
+            v_own := fx_cv(1);
+            v_prv := y_cv and t_q(29);
+            if t_q(29) = '1' and (s_wp(0) xor b_y) = '1' then                 -- this pixel has the third: the neighbour's second first
+                v_own := v_own and not v_prv;
+            else
+                v_prv := v_prv and not v_own;
+            end if;
+            x_cov <= fx_cv(0) or v_own or v_prv;
+            if fx_cv(0) = '1' then
+                x_p    <= fx_p(0);
+                x_dc   <= fx_dc(0);
+                x_vn   <= fx_vn(0);
+                x_sep  <= fx_sp(0);
+                x_w    <= unsigned(s_lrq(7 downto 4));
+                x_two  <= s_lrq(3);
+                x_code <= s_lrq(2 downto 0);
+            elsif v_prv = '1' then
+                x_p    <= y_p;
+                x_dc   <= y_dc;
+                x_vn   <= y_vn;
+                x_sep  <= y_sp;
+                x_w    <= unsigned(y_lw(7 downto 4));
+                x_two  <= y_lw(3);
+                x_code <= y_lw(2 downto 0);
+            else
+                x_p    <= fx_p(1);
+                x_dc   <= fx_dc(1);
+                x_vn   <= fx_vn(1);
+                x_sep  <= fx_sp(1);
+                x_w    <= unsigned(s_lrq(15 downto 12));
+                x_two  <= s_lrq(11);
+                x_code <= s_lrq(10 downto 8);
+            end if;
+            k_q(23) <= fx_kind;
+            for i in 24 to 31 loop
+                k_q(i) <= k_q(i - 1);
+            end loop;
+
+            -- t31. A whorl of one kind is 2 spacings deep: 128, 256, 512 or 1024
             for p in 0 to 1 loop
-                -- t40
-                e_x(p)  <= f_mul(signed(e_pf(p)(5 downto 0)), e_fr1(p));
-                e_v0(p) <= resize(unsigned(e_pf(p)(15 downto 6)), 11) + resize(e_cc(p), 11);
-                -- t41
-                e_m(p)  <= unsigned(signed('0' & e_v0(p)) + resize(e_x(p)(9 downto 3), 12));
-                -- t42
-                e_p(p)  <= resize(c_q2, 15) - signed(resize(e_m(p), 15));
-                -- t43: a whorl of one kind is 2 spacings deep: 128, 256, 512 or 1024
-                v_p  := e_p(p);
-                v_dc := d_dcq(42);
-                case v_dc is
-                    when "00"   => f_k(p) <= resize(v_p(14 downto 7), 8);  f_tf(p) <= unsigned(v_p(6 downto 2));
-                    when "01"   => f_k(p) <= resize(v_p(14 downto 8), 8);  f_tf(p) <= unsigned(v_p(7 downto 3));
-                    when "10"   => f_k(p) <= resize(v_p(14 downto 9), 8);  f_tf(p) <= unsigned(v_p(8 downto 4));
-                    when others => f_k(p) <= resize(v_p(14 downto 10), 8); f_tf(p) <= unsigned(v_p(9 downto 5));
+                v_p := x_p(p);
+                case x_dc is
+                    when "00"   => v_k(p) := resize(v_p(14 downto 7), 8);  v_tf(p) := unsigned(v_p(6 downto 2));
+                    when "01"   => v_k(p) := resize(v_p(14 downto 8), 8);  v_tf(p) := unsigned(v_p(7 downto 3));
+                    when "10"   => v_k(p) := resize(v_p(14 downto 9), 8);  v_tf(p) := unsigned(v_p(8 downto 4));
+                    when others => v_k(p) := resize(v_p(14 downto 10), 8); v_tf(p) := unsigned(v_p(9 downto 5));
                 end case;
                 v_z := not (v_p(6) or v_p(5) or v_p(4));
                 v_7 := '0';
-                if v_dc /= "00" then
+                if x_dc /= "00" then
                     if v_p(7) = '1' then v_z := '0'; else v_7 := '1'; end if;
                 end if;
-                if v_dc(1) = '1' then
+                if x_dc(1) = '1' then
                     if v_p(8) = '1' then v_z := '0'; else v_7 := '1'; end if;
                 end if;
-                if v_dc = "11" then
+                if x_dc = "11" then
                     if v_p(9) = '1' then v_z := '0'; else v_7 := '1'; end if;
                 end if;
-                f_rm(p) <= v_z and not (v_p(3) and v_p(2));
+                v_rm(p) := v_z and not (v_p(3) and v_p(2));
                 if v_7 = '1' then
-                    f_sh(p) <= "111";
+                    v_sh(p) := "111";
                 else
-                    f_sh(p) <= unsigned(not v_p(6 downto 4));
+                    v_sh(p) := unsigned(not v_p(6 downto 4));
+                end if;
+                if v_k(p)(6 downto 2) /= "00000" then
+                    v_k2(p) := "11";
+                else
+                    v_k2(p) := unsigned(v_k(p)(1 downto 0));
                 end if;
             end loop;
-            c_q2 <= signed(s_rcq(13 downto 0));                           -- t41
-            -- t44
-            f_odd <= '0';
-            if f_k(1) >= f_k(0) then
-                f_odd <= '1';
+            -- a green tip's rim: the first 16 units from place 24 on
+            v_p := x_p(1);
+            v_r := '0';
+            case x_dc is
+                when "00"   => if v_p(6 downto 4) = "110" then v_r := '1'; end if;
+                when "01"   => if v_p(7 downto 4) = "1100" then v_r := '1'; end if;
+                when "10"   => if v_p(8 downto 4) = "11000" then v_r := '1'; end if;
+                when others => if v_p(9 downto 4) = "110000" then v_r := '1'; end if;
+            end case;
+            if x_sep = '1' then
+                v_rm(1) := v_r;
             end if;
-            f_k1  <= f_k;
-            f_tf1 <= f_tf;
-            f_rm1 <= f_rm;
-            f_sh1 <= f_sh;
-            -- t45: the top whorl's own numbers; the shadow comes from the other kind
-            if f_odd = '1' then
-                g_k <= f_k1(1); g_tf <= f_tf1(1); g_rim <= f_rm1(1); g_sh <= f_sh1(0); g_vein <= e_vq(44)(1);
+            -- the heart: whorl number (2 k for the even kind, 2 k + 1 for the odd) >= the design's
+            v_wh := ('0' & x_w) + 1;
+            v_th(0) := v_wh(4 downto 1);
+            v_th(1) := '0' & x_w(3 downto 1);
+            for p in 0 to 1 loop
+                v_ht(p) := '0';
+                if v_k(p)(7) = '0' and (v_k(p)(6 downto 4) /= "000" or unsigned(v_k(p)(3 downto 0)) >= v_th(p)) then
+                    v_ht(p) := '1';
+                end if;
+            end loop;
+            -- the one on top: its own numbers; the shadow comes from the other kind
+            v_o := '0';
+            if v_k(1) >= v_k(0) then
+                v_o := '1';
+            end if;
+            if v_o = '1' then
+                h_tf <= v_tf(1); h_rim <= v_rm(1); h_sh <= v_sh(0); h_vein <= x_vn(1); h_heart <= v_ht(1); h_k2 <= v_k2(1);
             else
-                g_k <= f_k1(0); g_tf <= f_tf1(0); g_rim <= f_rm1(0); g_sh <= f_sh1(1); g_vein <= e_vq(44)(0);
+                h_tf <= v_tf(0); h_rim <= v_rm(0); h_sh <= v_sh(1); h_vein <= x_vn(0); h_heart <= v_ht(0); h_k2 <= v_k2(0);
             end if;
-            g_odd   <= f_odd;
-            b_w     <= unsigned(s_rbq(12 downto 9));
-            b_two   <= s_rbq(8);
-            b_rk    <= unsigned(s_rbq(7 downto 5));
-            b_fl    <= s_rbq(4);
-            b_green <= s_rbq(3);
-            b_var   <= unsigned(s_rbq(2 downto 0));
-            -- t46: the heart (whorl number >= the design's), a leaf (below 0), the first leaf, the whorl's number up to 3
-            v_wh := ('0' & b_w) + ("0000" & not g_odd);
-            h_heart <= '0';
-            if g_k(7) = '0' and (g_k(6 downto 4) /= "000" or unsigned(g_k(3 downto 0)) >= v_wh(4 downto 1)) then
-                h_heart <= '1';
-            end if;
-            h_lw <= g_k(7);
-            h_m1 <= '0';
-            if g_k = to_signed(-1, 8) then
-                h_m1 <= '1';
-            end if;
-            if g_k(6 downto 2) /= "00000" then
-                h_k2 <= "11";
-            else
-                h_k2 <= unsigned(g_k(1 downto 0));
-            end if;
-            h_tf   <= g_tf;
-            h_rim  <= g_rim;
-            h_sh   <= g_sh;
-            h_vein <= g_vein;
-            h_odd  <= g_odd;
-            b1_two <= b_two; b1_rk <= b_rk; b1_fl <= b_fl; b1_green <= b_green; b1_var <= b_var;
+            h_odd  <= v_o;
+            h_cov  <= x_cov;
+            h_sep  <= x_sep;
+            h_two  <= x_two;
+            h_code <= x_code;
         end if;
     end process;
 
     ---------------------------------------------------------------------------
-    -- Shade and colour. t47: the shade runs from the petal's edge (31) to where the next whorl covers it, inner whorls start deeper; the
-    -- ramp: one of six for petals (every other whorl the next one where the design has two colours), the heart's, the leaves'; green flowers
-    -- take the leaves' ramp of another palette set. t48: Bayer between the palette's eight shades. t49 palette; the light of the place.
+    -- Shade and colour. t32: the shade runs from the petal's edge (31) to where the next whorl covers it, inner whorls start deeper; the
+    -- ramp: one of six for petals (every other whorl the next one where the design has two colours), the heart's, the leaves' for a
+    -- green tip; green flowers take the leaves' ramp of another palette set. Bayer between the palette's eight shades.
+    -- t33 palette; the light of the place.
     ---------------------------------------------------------------------------
+    p_ipa : process(i_sh5, i_set, i_ramp, s_x, b_y)
+        variable v_b  : unsigned(1 downto 0);
+        variable v_a6 : unsigned(5 downto 0);
+        variable v_i  : unsigned(2 downto 0);
+    begin
+        v_b  := (s_x(0) xor b_y) & b_y;
+        v_a6 := ('0' & i_sh5) + v_b;
+        if v_a6(5) = '1' then
+            v_i := "111";
+        else
+            v_i := v_a6(4 downto 2);
+        end if;
+        i_pa <= i_set & i_ramp & v_i;
+    end process;
+
     p_rpl : process(clk)
     begin
         if rising_edge(clk) then
@@ -3414,24 +3515,14 @@ begin
         variable v_adj : unsigned(1 downto 0);
         variable v_d   : unsigned(3 downto 0);
         variable v_s5  : unsigned(4 downto 0);
-        variable v_rp, v_set, v_shd, v_i : unsigned(2 downto 0);
+        variable v_rp, v_set, v_shd : unsigned(2 downto 0);
         variable v_lc  : std_logic_vector(1 downto 0);
-        variable v_b   : unsigned(1 downto 0);
-        variable v_a6  : unsigned(5 downto 0);
+        variable v_gr  : std_logic;
     begin
         if rising_edge(clk) then
-            -- t47
-            if h_lw = '1' then
-                if s_sw(1) = '0' then
-                    v_adj := "11";
-                elsif h_m1 = '1' and h_odd = '1' then
-                    v_adj := "00";
-                elsif h_m1 = '1' then
-                    v_adj := "01";
-                else
-                    v_adj := "10";
-                end if;
-            elsif b1_green = '1' then
+            -- t32
+            v_gr := h_code(2) and h_code(1);
+            if v_gr = '1' then
                 v_adj := (h_k2(1) and h_k2(0)) & (h_k2(1) xor h_k2(0));
             elsif h_heart = '1' then
                 v_adj := "00";
@@ -3445,25 +3536,21 @@ begin
                 v_s5 := v_d(2 downto 0) & not h_tf(1 downto 0);
             end if;
 
-            v_rp := b1_rk;
-            if h_lw = '1' then
-                if s_sw(1) = '1' then
-                    v_rp := "111";
-                end if;
-            elsif b1_green = '1' then
+            v_rp := unsigned(h_code);
+            if v_gr = '1' then
                 v_rp := "111";
             elsif h_heart = '1' then
                 v_rp := "110";
-            elsif b1_two = '1' and h_odd = '1' then
-                if b1_rk = "101" then
+            elsif h_two = '1' and h_odd = '1' then
+                if h_code = "101" then
                     v_rp := "000";
                 else
-                    v_rp := b1_rk + 1;
+                    v_rp := unsigned(h_code) + 1;
                 end if;
             end if;
             v_set := s_pl;
-            if b1_green = '1' and h_lw = '0' then
-                v_set := s_pl + (b1_var(2 downto 1) & '1');
+            if v_gr = '1' then
+                v_set := s_pl + unsigned(std_logic_vector'(h_code(0) & h_two & '1'));
             end if;
 
             v_lc := "00";
@@ -3474,11 +3561,22 @@ begin
             end if;
             v_shd := h_sh;
 
-            if b1_fl = '0' then                                           -- no flower: a stem (two shades), the ground
+            if h_sep = '1' then                                           -- a green tip: light at its point, a rim, a vein
+                v_s5  := (not h_tf(2 downto 0)) & "11";
+                v_rp  := "111";
+                v_set := s_pl;
+                v_lc  := "00";
+                if h_rim = '1' then
+                    v_lc := "01";
+                elsif h_vein = '1' then
+                    v_lc := "10";
+                end if;
+            end if;
+            if h_cov = '0' then                                           -- no flower: a stem (two shades), the ground
                 v_rp  := "111";
                 v_set := s_pl;
                 v_lc  := "11";
-                case b1_rk(1 downto 0) is
+                case k_q(31) is
                     when "10"   => v_s5 := "10100"; v_shd := "001";
                     when "01"   => v_s5 := "01100"; v_shd := "001";
                     when others => v_s5 := "00000"; v_shd := "000";
@@ -3489,62 +3587,38 @@ begin
             i_set  <= v_set;
             i_lc   <= v_lc;
             i_shd  <= v_shd;
-
-            -- t48
-            v_b  := (s_x(0) xor b_y) & b_y;
-            v_a6 := ('0' & i_sh5) + v_b;
-            if v_a6(5) = '1' then
-                v_i := "111";
-            else
-                v_i := v_a6(4 downto 2);
-            end if;
-            i_pa   <= i_set & i_ramp & v_i;
-            i_lc1  <= i_lc;
-            i_shd1 <= i_shd;
-            -- t49
-            i_gl <= f_gl(i_lc1 & std_logic_vector(i_shd1));
+            -- t33
+            i_gl <= f_gl(i_lc & std_logic_vector(i_shd));
         end if;
     end process;
 
     ---------------------------------------------------------------------------
-    -- The camera. Closing: the light, averaged along the line over about 32 pixels (it is used 31 clocks later, so it sits on its pixel),
-    -- x K6 = how much is taken off the depth: in the dark the petals draw back and the leaves take the disc (c_cq, up to 1.2 octaves).
-    -- Light: the pixel's own light, t46 .. t49: full from a little over half the range up, down to a sixth at black with K6 at 100 %.
-    -- t50: the place's light x the camera's; t51: x colour; t52: Invert.
+    -- The camera is light on the garden. The pixel's own light, t30 .. t33: full from a little over half the range up, down to a sixth
+    -- at black with K6 at 100 %. The flowers' outlines are never touched by it.
+    -- t34: the place's light x the camera's; t35: x colour; t36: Invert.
     ---------------------------------------------------------------------------
     p_lit : process(clk)
-        variable v_d : signed(10 downto 0);
         variable v_g : unsigned(12 downto 0);
         variable v_y : unsigned(9 downto 0);
         variable v_u, v_v : signed(9 downto 0);
     begin
         if rising_edge(clk) then
-            c_avq <= s_av5;
-            v_d   := signed('0' & s5_y) - signed('0' & c_lp(14 downto 5));
-            if s_av5 = '1' and c_avq = '0' then                           -- (the first pixel is its own past)
-                c_lp <= s5_y & "00000";
-            elsif s_av5 = '1' then
-                c_lp <= c_lp + unsigned(resize(v_d, 15));
-            end if;
-            c_dk <= f_dark(c_lp(14 downto 5));
-            c_cq <= f_mulu(c_dk, s_kc);
+            g_y  <= unsigned(s_lvq(12 downto 3));                         -- t30
+            g_dk <= f_dark(g_y);                                          -- t31
+            g_pk <= f_mulu(g_dk, s_kg);                                   -- t32
+            g_g  <= to_unsigned(64, 7) - resize(g_pk(11 downto 6), 7);    -- t33
 
-            g_y  <= unsigned(s_lvq(12 downto 3));                         -- t46
-            g_dk <= f_dark(g_y);                                          -- t47
-            g_pk <= f_mulu(g_dk, s_kg);                                   -- t48
-            g_g  <= to_unsigned(64, 7) - resize(g_pk(11 downto 6), 7);    -- t49
-
-            -- t50
+            -- t34
             i_y  <= unsigned(s_plq(15 downto 10));
             i_u  <= signed(s_plq(9 downto 5));
             i_v  <= signed(s_plq(4 downto 0));
             v_g  := f_mulu(g_g, i_gl);
             i_gg <= v_g(11 downto 6);
-            -- t51
+            -- t35
             i_py <= f_mulu(i_y, i_gg);
             i_pu <= f_mul(i_u, i_gg);
             i_pv <= f_mul(i_v, i_gg);
-            -- t52
+            -- t36
             v_y := i_py(11 downto 2);
             v_u := i_pu(10 downto 1);
             v_v := i_pv(10 downto 1);
@@ -3688,18 +3762,16 @@ begin
     w_dx  <= c_ow and c_ir(8) and c_ir(0);
     w_lrs <= c_ow and c_ir(7) and c_ir(4);
     w_lr0 <= c_ow and c_ir(7) and c_ir(3);
-    w_hh  <= c_ow and c_ir(7) and c_ir(2);
+    w_tz  <= c_ow and c_ir(7) and c_ir(2);
     w_ts  <= c_ow and c_ir(7) and c_ir(1);
     w_tt  <= c_ow and c_ir(7) and c_ir(0);
     w_gd  <= c_ow and c_ir(6) and c_ir(4);
     w_sp  <= c_ow and c_ir(6) and c_ir(3);
     w_dn  <= c_ow and c_ir(6) and c_ir(2);
     w_ee  <= c_ow and c_ir(6) and c_ir(1);
-    w_jj  <= c_ow and c_ir(6) and c_ir(0);
     w_pl  <= c_ow and c_ir(5) and c_ir(4);
-    w_js  <= c_ow and c_ir(5) and c_ir(3);
     w_kg  <= c_ow and c_ir(5) and c_ir(2);
-    w_kc  <= c_ow and c_ir(5) and c_ir(1);
+    w_lrz <= c_ow and c_ir(5) and c_ir(0);
 
     p_reg : process(clk)
     begin
@@ -3710,24 +3782,20 @@ begin
             if w_dy  = '1' then q_dy  <= c_a; end if;
             if w_lr0 = '1' then s_lr0 <= unsigned(c_a(12 downto 0)); end if;
             if w_lrs = '1' then s_lrs <= unsigned(c_a(12 downto 0)); end if;
-            if w_hh  = '1' then s_hh  <= unsigned(c_a(13 downto 0)); end if;
-            if w_ts  = '1' then s_ts  <= unsigned(c_a(7 downto 0)); end if;
+            if w_lrz = '1' then s_lrz <= unsigned(c_a(12 downto 0)); end if;
+            if w_tz  = '1' then s_tz  <= unsigned(c_a(13 downto 0)); end if;
+            if w_ts  = '1' then s_ts  <= unsigned(c_a(8 downto 0)); end if;
             if w_tt  = '1' then s_tt  <= unsigned(c_a(13 downto 0)); end if;
             if w_gd  = '1' then s_gd  <= unsigned(c_a(2 downto 0)); end if;
             if w_sp  = '1' then s_sp  <= unsigned(c_a(12 downto 0)); end if;
             if w_dn  = '1' then s_dn  <= unsigned(c_a(6 downto 0)); end if;
             if w_ee  = '1' then s_e   <= unsigned(c_a(3 downto 0)); end if;
-            if w_jj  = '1' then s_jj  <= unsigned(c_a(7 downto 0)); end if;
             if w_pl  = '1' then s_pl  <= unsigned(c_a(2 downto 0)); end if;
-            if w_js  = '1' then s_js  <= unsigned(c_a(7 downto 0)); end if;
             if w_kg  = '1' then s_kg  <= unsigned(c_a(5 downto 0)); end if;
-            if w_kc  = '1' then s_kc  <= unsigned(c_a(3 downto 0)); end if;
-            -- the grids' numbers; the small class's radius
+            -- the grids' numbers
             for L in 0 to 6 loop
                 s_al(L) <= s_e + L;
             end loop;
-            s_lr0b <= s_lr0 - 256;
-            s_lrsb <= s_lrs - 256;
         end if;
     end process;
 
