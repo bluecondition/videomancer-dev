@@ -1423,6 +1423,50 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 ### Simulating a program whose knobs glide
 **millefleur** (sim, 2026-12-26). A glide of 1/8 a field needs about 30 fields to arrive. A three-field simulation with the camera knob at 0 showed the camera at 67 %, and the picture was taken for wrong. Run 40 fields, or start the glide's memory at the value under test.
 
+### Letters and signs as fitted distance fields
+**signwriter** (sim + timing, 2026-12-26). Thirty-one signs of 16 x 24 cells of 4 bits (12 block RAM read three cells of a column at a time) stay sharp at 560 lines high. The cells are not samples of the drawing: they are fitted by least squares so that the half-way line of the quadratic B-spline through them lies on the outline (0.5 units rms) and the slope across it is even. Per pixel: the field and both its slopes, distance = field / slope (longer side + 3/8 of the shorter, reciprocal from a table). From a distance everything follows by one table: tube, white core, glow, lit face, dark edge.
+- The same reader, run backwards at 1.75 times the row step, draws the sign's mirror image in a wet street.
+- Draw the letters yourself. Glyphs taken from a system font have a licence, and tubes that touch in narrow counters.
+- A frame with round corners: the distance measured at the corner never passes the corner's radius inside. A glow that isn't zero by then tints the whole inside.
+
+### Neon: the core is what makes it light
+**signwriter, chorus** (sim + timing, 2026-12-26). A coloured band of one tone never looks like light. What does: light x 1.3 with the colour taken out within 2 to 5 units of the line, then a quick fall and a long tail, on both sides.
+- A white core is less colour, not more white light: with luma and chroma clamped each by itself a bright red burns out to orange or yellow. Drop the colour where the sum of light passes some multiple of white.
+- A colour difference above half the scale wraps at the output once the shoulder is clamped. It shows as green specks on red tubes: clamp the colour there too.
+- The dear part of a glow is its steps, not its width: half units near the line, coarse ones further out, 64 levels in the mixture. A 4 x 4 screen over a coarse fall-off is visible at 1080p.
+- Light in 32 steps down the picture looks fine in the dark and shows as bands when the scene is flooded. A small number that changes from line to line, added before the rounding, takes them away.
+
+### Bodies of overlapping limbs, painted a line ahead
+**chorus** (sim + timing, 2026-12-26). Eleven dancers of 18 tapered pieces and 15 discs each, in any pose, with the right one on top. In vertical blanking one unit turns the joints' angles into places and lengths. A painter one line ahead finds the pieces on the line and gives each three straight distances (two long sides, the end) from one multiplier, and writes 8 pixels a clock.
+- Keep one sample for every two pixels: who is on top, how deep inside, who is below. Depth is a distance, so the pixel between two samples is their mean and edges still land to a fraction of a pixel. That halved the lanes and the RAM (8,635 to about 7,000 cells) with the same picture.
+- Between two bodies take the lower one: the upper one's edge lies nearer to her sample than that.
+- A shadow needs only "who is on top" for every 8 x 8 units, read again further right and down and blended between four cells.
+- Line time is the limit: 1,856 of 2,200 clocks at 1080p. Measure it from the RTL over random poses, not over the presets, and say what is left out when a line runs late (here the rest of the back row).
+- A clamped depth still has the slope added for the other samples of its word: keep the table flat a few steps before the clamp, or stripes of 8 pixels appear.
+
+### One picture from sums of logs
+**vigil** (sim + timing, 2026-12-26). Fibres, shade of the lids, vignette, glow and the pupil's edge are all factors on the light. Kept as logs (steps of 1/50 octave) they are one sum, and one table turns the sum into light and into how much colour is left. No multiplier in the pixel's path, and every new shade costs one adder.
+- A tint added after the table glows in the shade. Sent through the table's colour factor it dims with the light.
+- An even pixel grain between two table steps, chosen so that the output's [1 2 1] turns it into steps between the steps, hides the 1/50 octave.
+- Angle and distance from a CORDIC every 16 pixels, straight lines between. After a jump the first line overshoots, wraps and draws stripes: one more bit, and a clock of rest before the line begins. It only showed with the gaze forced to its limits, so test an aimed thing at its limits.
+
+### Strokes at an edge that has two sides
+**vigil** (sim + timing, 2026-12-26). Two hundred lashes, painted a line at a time in quarter pixels, each with its mirror image on the eye. Choosing "lash or mirror" once for each stroke gives a staircase along the lid. Near the edge paint both, and let the edge's own line decide for every pixel which one shows.
+- A glint whose WIDTH varies has a ragged edge, like torn paper. Keep the width and vary the brightness.
+- 1 / length for very short strokes runs out of bits below 1080 lines. Twice the height and half the number gives the same picture at every size.
+
+### A creature that reacts
+**vigil** (sim, 2026-12-26). What makes a drawn eye seem to look: jumps of 3 to 8 fields with rests between them (never a glide), tiny jumps at rest, blinks at uneven times, a pupil that follows the light slowly, a doze after 3 still seconds and a start at the first movement. All of it is a few numbers in the once-a-field processor. The threshold for movement has to lie above the camera's noise: run 900 still, noisy fields and watch the numbers, not a picture.
+- With skin around it the eye is a mirror, so swap gaze and reflection left to right; with the scene around it, don't.
+
+### Small savings that were worth a gate each
+**signwriter, chorus, vigil** (sim + timing, 2026-12-26).
+- A block RAM's read register with an initial value of '0' costs one gate a bit on every bit read: yosys keeps a flip-flop "has been read" and masks with it. With 'X' the same netlist lost 140 LUTs. Some RAMs (single write and read, no enable) then lose `no_rw_check`, so count `emulate_transparency` in the log after each change and leave those at '0'.
+- Cb at the even pixels and Cr at the odd ones through one colour path, put together at the output with [1 2 1] over their own kind: about 180 cells.
+- The output's darkening (x 11 / 16) belongs in the gain before it: an adder and a clamp less.
+- A square f x f puts the same bits on both inputs of an adder, and router1 then hangs. Feed the second factor from an inverted copy.
+- GHDL's synthesis cuts an integer to the width of the signed slice it is compared with: 8 bits > 159 was always true (**vigil**). Compare as unsigned.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
