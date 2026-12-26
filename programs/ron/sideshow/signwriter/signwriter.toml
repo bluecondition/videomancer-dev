@@ -1,0 +1,236 @@
+# Signwriter: your own word as a neon sign in a window, the live picture as the street behind it. See SUMMARY.md.
+[program]
+processing_delay_clks = 56
+program_id = "com.czartroniks.signwriter"
+program_name = "Signwriter"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Computer"]
+program_type = "processing"
+description = "Your own word of up to five signs in neon, hung in front of the live picture. The slider is the current."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "First Sign"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 688
+display_min_value = 1
+display_max_value = 32
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Second Sign"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 272
+display_min_value = 1
+display_max_value = 32
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Third Sign"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 112
+display_min_value = 1
+display_max_value = 32
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Fourth Sign"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 144
+display_min_value = 1
+display_max_value = 32
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Fifth Sign"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 464
+display_min_value = 1
+display_max_value = 32
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Colours"
+value_labels = ["One", "Each Letter"]
+initial_value_label = "One"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Letters"
+value_labels = ["Tubes", "Lit Faces"]
+initial_value_label = "Tubes"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Chase"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Street"
+value_labels = ["Dry", "Wet"]
+initial_value_label = "Wet"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Current"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 563
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 688
+rotary_potentiometer_2 = 272
+rotary_potentiometer_3 = 112
+rotary_potentiometer_4 = 144
+rotary_potentiometer_5 = 464
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Open"
+rotary_potentiometer_1 = 464
+rotary_potentiometer_2 = 496
+rotary_potentiometer_3 = 144
+rotary_potentiometer_4 = 432
+rotary_potentiometer_5 = 1008
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Love"
+rotary_potentiometer_1 = 368
+rotary_potentiometer_2 = 464
+rotary_potentiometer_3 = 688
+rotary_potentiometer_4 = 144
+rotary_potentiometer_5 = 944
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Hot l"
+rotary_potentiometer_1 = 240
+rotary_potentiometer_2 = 464
+rotary_potentiometer_3 = 624
+rotary_potentiometer_4 = 144
+rotary_potentiometer_5 = 368
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 307
+
+[[preset]]
+name = "Disco"
+rotary_potentiometer_1 = 112
+rotary_potentiometer_2 = 272
+rotary_potentiometer_3 = 592
+rotary_potentiometer_4 = 80
+rotary_potentiometer_5 = 464
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 696
+
+[[preset]]
+name = "Too Much"
+rotary_potentiometer_1 = 976
+rotary_potentiometer_2 = 16
+rotary_potentiometer_3 = 560
+rotary_potentiometer_4 = 624
+rotary_potentiometer_5 = 976
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Bar"
+rotary_potentiometer_1 = 1008
+rotary_potentiometer_2 = 48
+rotary_potentiometer_3 = 16
+rotary_potentiometer_4 = 560
+rotary_potentiometer_5 = 1008
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Diner"
+rotary_potentiometer_1 = 112
+rotary_potentiometer_2 = 272
+rotary_potentiometer_3 = 432
+rotary_potentiometer_4 = 144
+rotary_potentiometer_5 = 560
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 532
