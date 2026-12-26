@@ -1,0 +1,221 @@
+# Chorale: stained glass sung by waves. Two families of plane waves in 4 to 12-fold symmetry, painted with rings and panes. See SUMMARY.md.
+[program]
+processing_delay_clks = 72
+program_id = "com.czartroniks.chorale"
+program_name = "Chorale"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Op-Art"]
+program_type = "processing"
+description = "Stained glass sung by waves: rings and panes round hearts without end, 4 to 12-fold, and what the camera sees shines through."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Symmetry"
+value_labels = ["4-fold", "6-fold", "8-fold", "10-fold", "12-fold"]
+initial_value_label = "6-fold"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Harmony"
+value_labels = ["Octave", "Diagonal", "Skew", "Third", "Far"]
+initial_value_label = "Diagonal"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Blend"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 471
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Painting"
+value_labels = ["Rose Window", "Rings", "Harlequin", "Beads"]
+initial_value_label = "Rose Window"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Cathedral", "Lapis", "Orchid", "Opal", "Ember", "Ice"]
+initial_value_label = "Cathedral"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Leading"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Mirror"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Drifting"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Glass"
+value_labels = ["Lit", "Glow"]
+initial_value_label = "Lit"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Osc"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Gain"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 471
+rotary_potentiometer_4 = 128
+rotary_potentiometer_5 = 85
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 460
+
+[[preset]]
+name = "Ember Crystal"
+rotary_potentiometer_1 = 716
+rotary_potentiometer_2 = 102
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 384
+rotary_potentiometer_5 = 767
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Lapis Beads"
+rotary_potentiometer_1 = 102
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 895
+rotary_potentiometer_5 = 256
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 409
+
+[[preset]]
+name = "Ice Twelvefold"
+rotary_potentiometer_1 = 921
+rotary_potentiometer_2 = 102
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 384
+rotary_potentiometer_5 = 938
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 737
+
+[[preset]]
+name = "Opal Eightfold"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 716
+rotary_potentiometer_3 = 471
+rotary_potentiometer_4 = 128
+rotary_potentiometer_5 = 597
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 460
+
+[[preset]]
+name = "Face in Glass"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 471
+rotary_potentiometer_4 = 128
+rotary_potentiometer_5 = 85
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Mirror Orchid"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 430
+rotary_potentiometer_4 = 639
+rotary_potentiometer_5 = 426
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 532
+
+[[preset]]
+name = "Far Choir"
+rotary_potentiometer_1 = 921
+rotary_potentiometer_2 = 921
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 384
+rotary_potentiometer_5 = 256
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 491
