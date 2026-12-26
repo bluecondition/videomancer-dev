@@ -1403,6 +1403,26 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 ### Smoothing at the output: the edge pixel is its own neighbour
 **burst, contrail, regress** (sim, 2026-12-25). A [1 2 1] at the output that takes black from outside the line makes the first and the last column of the picture a quarter too dark. Hold the last pixel after the line, and let the first one stand in for its left neighbour (two multiplexers). The twenty programs of rounds 24 to 27 with the same stage were corrected on 2026-12-25 / 26 (old and new compared field by field in simulation: only the two outer columns differ), and so was the round 26 base. Programs with a smoothing of their own can still have it: Quartz measures 0.75 of its neighbours on both sides, Lightcone and Spar read the same way.
 
+### An endless garden: seven grids of things, the largest one owns the pixel
+**millefleur** (sim + timing, 2026-12-26). Flowers between flowers between flowers, with no picture memory and no list of flowers. Seven grids, each twice as fine as the one before; on every grid a hash of the cell says whether a flower stands on its corner and which. All seven are tested at once and the largest that covers the pixel wins; only the winner is then worked out in full. 6,395 logic cells and 25 block RAM on HD Analog.
+- The endless dive is one octave that repeats. Over it the largest grid's flowers get a hole that grows until nothing is left of them and the smallest grid's flowers grow out of nothing; at the wrap the grids are renumbered (a count added to the grid's number in the hash) and the place of the screen's middle is doubled or halved. No seam shows in either direction.
+- Put the things on the cells' corners: the cell's number is the place rounded, and the place inside the cell is a signed number, so the test is a square with no offset.
+- The square of the low k bits of a number gives the square of the low k + 1 with one short add. Seven grids want seven such squares of the same number, so all of them are one chain.
+- The winner's cell is read again from a short ring of the place (the grid's number picks which bits) and hashed in full, instead of carrying seven full hashes to the choice.
+- The grid's number goes into the hash by wiring it into key bits. Which bits matters: a first choice left neighbouring grids 0.50 alike (the same flowers at two sizes), bits found by a search over single-bit differences 0.013. Measure it.
+- A flower: angle x petals a whorl gives the place across a petal; the outline's depth there comes from a small table; (log radius - depth) / the whorls' spacing is the whorl's number. Two such lattices half a petal apart, the upper one seen, give overlapping whorls of any count from one table of 64 points.
+
+### A place in an endless plane with one adder an axis
+**millefleur** (sim + timing, 2026-12-26). The place of the pixel in a zooming, turning, panning plane, 31 bits an axis, with no register for a row's start and no multiplier in the view. The adder takes the step at every pixel. After a line it takes a list of words from the once-a-field processor's memory (a line down, the line's width back); after the processor has finished, the adders are cleared and another list is added (the middle's place, half a width and half a height back). The processor only has to leave the numbers in its memory; a list's words go to the low or the high half of the adder by their address.
+- Mirror costs one bit: step backwards up to the middle of the line, then forwards, and take the list for "a line up" in the upper half of the picture. Left and right, top and bottom then agree to the pixel.
+- The processor stands still for the 16 clocks of a list, so its memory needs no second port.
+
+### Log radius and angle without a divider
+**millefleur** (sim + timing, 2026-12-26). log2 of |x| and of |y| from the highest bit and a table of 256 with interpolation (512 steps an octave); their difference goes into two tables with slopes: the angle inside an eighth of a turn, and how much longer the radius is than the longer side. Signs and "which is longer" give the rest of the turn. 14 stages, 5 block RAM, 8192 steps a turn; a flower as wide as the screen shows no steps.
+
+### Simulating a program whose knobs glide
+**millefleur** (sim, 2026-12-26). A glide of 1/8 a field needs about 30 fields to arrive. A three-field simulation with the camera knob at 0 showed the camera at 67 %, and the picture was taken for wrong. Run 40 fields, or start the glide's memory at the value under test.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
