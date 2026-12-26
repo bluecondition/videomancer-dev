@@ -1,0 +1,238 @@
+# Ardabil: a knotted carpet that fills the screen, worked out by one rule that calls itself. See SUMMARY.md.
+[program]
+processing_delay_clks = 76
+program_id = "com.czartroniks.ardabil"
+program_name = "Ardabil"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Geometry"]
+program_type = "processing"
+description = "A silk carpet that fills the screen, knotted by one rule that calls itself down to the single knot. The camera bends the rule."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[firmware]
+seed = 2
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Rule"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Colours"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 3
+display_max_value = 16
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Drift"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 205
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Knot Size"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 112
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Ardabil", "Indigo", "Garden", "Night", "Neon", "Peacock"]
+initial_value_label = "Ardabil"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Borders"
+value_labels = ["One", "Four"]
+initial_value_label = "One"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Frame"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Silk"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Colour Flow"
+value_labels = ["Slow", "Run"]
+initial_value_label = "Slow"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Osc"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Depth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 112
+rotary_potentiometer_5 = 85
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Indigo"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 102
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 255
+rotary_potentiometer_5 = 256
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Garden"
+rotary_potentiometer_1 = 105
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 50
+rotary_potentiometer_5 = 426
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Neon"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 511
+rotary_potentiometer_5 = 768
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Night"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 505
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 112
+rotary_potentiometer_5 = 597
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Peacock"
+rotary_potentiometer_1 = 205
+rotary_potentiometer_2 = 818
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 306
+rotary_potentiometer_5 = 938
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 870
+
+[[preset]]
+name = "Kilim"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 174
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 358
+rotary_potentiometer_5 = 85
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Big Knots"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 85
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
