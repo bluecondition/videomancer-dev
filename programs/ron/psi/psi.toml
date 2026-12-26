@@ -4,7 +4,7 @@
 processing_delay_clks = 112
 program_id = "com.czartroniks.psi"
 program_name = "Psi"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

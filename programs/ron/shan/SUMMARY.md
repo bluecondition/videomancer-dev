@@ -4,6 +4,21 @@ The controls, the presets and the program's own landscape are mine.
 0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
 now go over from it to this field's, where 0.1.0 switched at once. Twelve cells, nothing else has changed.
 
+v0.1.2: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.1 and 0.1.2 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.2 (stock LZX, seed 1). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         93.74      5,646  24
+  HD HDMI           88.73      5,654  24
+  HD Dual           86.15      5,774  25
+  HD Standalone     91.09      5,672  24
+  SD Analog         90.19      5,793  25
+  SD HDMI           88.28      5,698  27
+  SD Dual           92.23      5,876  28
+  SD Standalone     90.92      5,807  27
+  HD HDMI HSYNC pin skew -0.61 ns (good is above about -1.1).
+
 What it does
   The picture as an ink landscape. Brightness is distance, in 2 .. 8 steps, dark is near. Where a nearer step begins there is a
   mountain ridge, darkest at its line; from there the ink runs out down the slope into bare paper, in streaks when the brush is

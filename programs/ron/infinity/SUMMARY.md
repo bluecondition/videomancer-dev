@@ -3,6 +3,21 @@ v0.1.1 built 2026-12-23. Concept round 27, from the page's left-out pile, picked
   v0.1.0  first build
   v0.1.1  steadier lines: camera noise and interlaced sources move them much less. Nothing else changed.
 
+v0.1.2: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.1 and 0.1.2 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.2 (stock LZX, seed 4; 0.1.1 had seed 1. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.1 did). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         92.58      6,801  27
+  HD HDMI          101.83      6,801  27
+  HD Dual           96.09      6,903  28
+  HD Standalone     93.14      6,749  27
+  SD Analog         87.43      6,942  28
+  SD HDMI           82.74      6,827  30
+  SD Dual           94.89      7,038  31
+  SD Standalone     88.59      6,878  30
+  HD HDMI HSYNC pin skew +2.40 ns (good is above about -1.1).
+
 What it does
   An infinity mirror: the outlines of the camera picture are neon tubes between two mirrors. The front tubes are drawn smooth and in
   full; behind them sixteen reflections of the same drawing run away to a point, each one smaller, darker and in the next colour, each

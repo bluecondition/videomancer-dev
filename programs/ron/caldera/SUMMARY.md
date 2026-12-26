@@ -3,6 +3,21 @@ v0.1.1 built 2026-12-23. Concept round 25, from the page's stills and live playe
 0.1.1: no more tear in the first lines of moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
 now go over from it to this field's, where 0.1.0 switched at once. Nothing else has changed.
 
+v0.1.2: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.1 and 0.1.2 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.2 (stock LZX, seed 1). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         84.90      6,496  27
+  HD HDMI           89.29      6,495  27
+  HD Dual           88.62      6,616  28
+  HD Standalone     97.51      6,504  27
+  SD Analog         88.90      6,645  28
+  SD HDMI           90.85      6,527  30
+  SD Dual           89.21      6,722  31
+  SD Standalone     90.51      6,657  30
+  HD HDMI HSYNC pin skew +1.16 ns (good is above about -1.1).
+
 What it does
   The picture as fire under a crust of black rock. Brightness is heat. Where the scene is hot the plates of the crust part and
   melt shows between them, its glow falls on the edges of the rock, and the big plates crack again into small ones; where it is

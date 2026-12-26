@@ -1,6 +1,21 @@
 SHONEN (programs/ron root)
 v0.1.0 built 2026-12-23. Concept round 27, approved by Ron. The controls are the page's; S10 and the meaning of K4 are new.
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 9; 0.1.0 had seed 1. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.0 did). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         86.21      6,824  27
+  HD HDMI           87.27      6,822  27
+  HD Dual           90.07      6,936  28
+  HD Standalone     82.62      6,762  27
+  SD Analog         83.59      6,970  28
+  SD HDMI           81.82      6,863  30
+  SD Dual           81.45      7,057  31
+  SD Standalone     88.95      6,893  30
+  HD HDMI HSYNC pin skew +1.05 ns (good is above about -1.1).
+
 What it does
   The camera as a page of manga: bold outlines, solid blacks, dots for shade, white paper, slanted panels, and lines of force that rush at
   the middle. One panel of every page is the live picture, drawn sharp from the pixels. The others show parts of a stored copy, up to one

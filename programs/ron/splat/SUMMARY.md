@@ -4,6 +4,21 @@ cell's mean colour, lying along the edges there and hung at a distance given by 
 sideways by its distance; the columns are painted far side to near side, so near strokes cover far ones with nothing sorted.
 No frame memory: the paint is made two lines at a time, one row ahead.
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 1). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         84.98      7,117  28
+  HD HDMI           87.70      7,124  28
+  HD Dual           77.38      7,250  29
+  HD Standalone     80.30      7,022  28
+  SD Analog         83.11      7,301  29
+  SD HDMI           85.79      7,204  31
+  SD Dual           85.85      7,380  32
+  SD Standalone     80.30      7,204  31
+  HD HDMI HSYNC pin skew -0.80 ns (good is above about -1.1).
+
 CONTROLS
 K1 Size (84 %)  K2 Depth (50 %)  K3 Quill (56 %: short and stubby to long and thin at every Turn, and how
 much strokes grow as the view turns; Dot: flat to tall grains)  K4 Colour 1..6 Own, Spectrum, Ember,

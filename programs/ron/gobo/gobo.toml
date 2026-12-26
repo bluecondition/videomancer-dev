@@ -3,7 +3,7 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.gobo"
 program_name = "Gobo"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -12,6 +12,11 @@ program_type = "processing"
 description = "The room goes dark and a patterned lamp is thrown across whoever is in it. The pattern bends over faces, as light does."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): with it the HD HDMI input of v0.1.1 catches
+# HSYNC, DE and the colour pins in the same order as the version before did. Look again after any change of the source.
+seed = 8
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_1"

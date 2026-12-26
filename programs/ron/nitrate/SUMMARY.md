@@ -1,6 +1,21 @@
 NITRATE (programs/ron root)
 v0.1.0 built 2026-12-23. Concept round 26, approved by Ron. The controls and the eight presets are the page's.
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 8; 0.1.0 had seed 1. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.0 did). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         96.08      6,431  27
+  HD HDMI           91.93      6,435  27
+  HD Dual           89.53      6,556  28
+  HD Standalone     93.19      6,370  27
+  SD Analog         94.23      6,596  28
+  SD HDMI           83.40      6,480  30
+  SD Dual           84.85      6,678  31
+  SD Standalone     88.68      6,526  30
+  HD HDMI HSYNC pin skew +0.34 ns (good is above about -1.1).
+
 What it does
   The picture as a strip of film that has caught fire in the projector. It browns, blisters and burns through behind a thin line of
   fire, and in the holes there is nothing but the bare lamp. The dark parts of the picture go first (or the light parts, or neither);

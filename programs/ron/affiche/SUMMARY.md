@@ -1,6 +1,21 @@
 AFFICHE (programs/ron root)
 v0.1.0 built 2026-12-23. Concept round 27, picked by Ron.
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 2; 0.1.0 had seed 1. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.0 did). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         85.65      6,929  27
+  HD HDMI           84.71      6,929  27
+  HD Dual           83.81      7,043  28
+  HD Standalone     85.65      6,858  27
+  SD Analog         85.44      7,080  28
+  SD HDMI           85.44      6,966  30
+  SD Dual           82.20      7,155  31
+  SD Standalone     85.03      7,003  30
+  HD HDMI HSYNC pin skew +0.59 ns (good is above about -1.1).
+
 What it does
   A street wall of posters pasted over posters and ripped back. Four sheets and a board, every sheet the same live picture in another
   print: the photograph, a black and white dot print, a poster of big letters, a print in four flat inks, the bare brown board. Every sheet

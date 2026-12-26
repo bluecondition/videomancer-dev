@@ -3,6 +3,21 @@ v0.1.0 built 2026-12-21. From concept round 24 (five "next generation" video con
 left-out pile and Ron asked for it with the approved five ("build the approved as well as laser").
 Concept page: https://claude.ai/artifact/UjN6g9NkKbZcLA59eb2e7B
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 1). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         81.35      6,579  25
+  HD HDMI           80.53      6,584  25
+  HD Dual           75.87      6,679  26
+  HD Standalone     79.67      6,470  25
+  SD Analog         75.87      6,716  26
+  SD HDMI           79.41      6,615  28
+  SD Dual           76.66      6,798  29
+  SD Standalone     78.24      6,601  28
+  HD HDMI HSYNC pin skew -1.42 ns (good is above about -1.1).
+
 What it does
   The picture as a laser show. Every outline is drawn as one closed line of light, and a projector below the
   screen lights the smoke on the way to it: a fan of beams that start at the outlines and run back to their

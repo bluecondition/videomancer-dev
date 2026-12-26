@@ -3,6 +3,21 @@ v0.1.1 built 2026-12-23. Concept round 25, from the page's stills.
 0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
 now go over from it to this field's, where 0.1.0 switched at once. Nothing else has changed.
 
+v0.1.2: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.1 and 0.1.2 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.2 (stock LZX, seed 1). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         98.12      6,693  27
+  HD HDMI           87.15      6,683  27
+  HD Dual           88.73      6,802  28
+  HD Standalone     94.48      6,704  27
+  SD Analog         88.90      6,834  28
+  SD HDMI           95.24      6,730  30
+  SD Dual           88.90      6,920  31
+  SD Standalone    100.25      6,841  30
+  HD HDMI HSYNC pin skew +0.75 ns (good is above about -1.1).
+
 What it does
   The picture sewn on a silk souvenir jacket. It is smoothed (K5) and divided into 3 .. 7 tones (K1); every tone is one
   colour of thread laid in its own direction in satin stitch, a round twisted gold cord runs along the outlines, and

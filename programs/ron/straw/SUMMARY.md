@@ -3,6 +3,21 @@ v0.1.1 built 2026-12-23. Concept round 25, from the stills that were left out of
 0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
 now go over from it to this field's, where 0.1.0 switched at once. Nothing else has changed.
 
+v0.1.2: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.1 and 0.1.2 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.2 (stock LZX, seed 10; 0.1.1 had seed 3. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.1 did). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         91.11      5,869  25
+  HD HDMI           94.30      5,877  25
+  HD Dual           86.32      5,993  26
+  HD Standalone     83.30      5,898  25
+  SD Analog         91.81      6,022  26
+  SD HDMI           88.90      5,916  28
+  SD Dual           93.52      6,090  29
+  SD Standalone     90.47      6,029  28
+  HD HDMI HSYNC pin skew -0.32 ns (good is above about -1.1).
+
 What it does
   The picture as straw marquetry. It is cut into 3 .. 8 pieces by its brightness and every piece is laid with split straw at an
   angle of its own. Straw shines along its fibre, so how bright a piece is comes only from its angle to the lamp: turn the panel

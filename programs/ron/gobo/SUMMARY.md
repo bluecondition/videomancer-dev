@@ -1,6 +1,21 @@
 GOBO (programs/ron root)
 v0.1.0 built 2026-12-23. Concept round 27, approved by Ron. The controls and the first six presets are the page's.
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 8; 0.1.0 had seed 1. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.0 did). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         81.67      6,969  27
+  HD HDMI           89.12      6,973  27
+  HD Dual           84.76      7,081  28
+  HD Standalone     84.88      6,899  27
+  SD Analog         85.84      7,122  28
+  SD HDMI           80.80      6,997  30
+  SD Dual           75.23      7,222  31
+  SD Standalone     77.55      7,016  30
+  HD HDMI HSYNC pin skew -0.70 ns (good is above about -1.1).
+
 What it does
   The room goes dark and a patterned lamp is thrown across whoever is in it. The pattern is light: it moves sideways where the scene stands
   up toward it, so it flows round noses and brows; what turns to the lamp (upper left) is bright, what stands in the way leaves a soft

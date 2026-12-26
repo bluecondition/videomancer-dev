@@ -3,7 +3,7 @@
 processing_delay_clks = 108
 program_id = "com.czartroniks.straw"
 program_name = "Straw"
-program_version = "0.1.1"
+program_version = "0.1.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -231,7 +231,6 @@ toggle_switch_11 = 0
 linear_potentiometer_12 = 307
 
 [firmware]
-# nextpnr placement seed for the stock LZX build (one seed, all 8 configs). On seed 1 the HD HDMI input of v0.1.1 may
-# catch HSYNC and DE a clock apart where v0.1.0 did not, which would swap U and V over the whole picture; seed 3 keeps
-# to v0.1.0. Look for it again after any change of the source (tools/rx_capture_route.sh).
-seed = 3
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): with it the HD HDMI input of v0.1.2 catches
+# HSYNC and DE in the same order as the version before did. Look again after any change of the source.
+seed = 10

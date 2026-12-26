@@ -2826,29 +2826,31 @@ begin
     begin
         if rising_edge(clk) then
             -- C_E + 1
-            if p_av(C_E) = '1' then
+            if p_av(C_E) = '1' then                                           -- (outside the line the last pixel stays)
                 v_y   := resize(s_ey, 14) + resize(s_ey & '0', 14) + resize(s_ey & "000", 14);
                 s_oy0 <= v_y(13 downto 4);
                 s_ou0 <= s_eu;
                 s_ov0 <= s_ev;
-            else
-                s_oy0 <= (others => '0');
-                s_ou0 <= (others => '0');
-                s_ov0 <= (others => '0');
             end if;
             -- C_E + 3
             s_oy1 <= s_oy0;
-            s_oy2 <= s_oy1;
             v_s   := resize(s_oy0, 12) + resize(s_oy1 & '0', 12) + resize(s_oy2, 12) + 2;
             s_oyf <= v_s(11 downto 2);
             s_ou1 <= s_ou0;
-            s_ou2 <= s_ou1;
             v_c   := resize(s_ou0, 12) + resize(s_ou1 & '0', 12) + resize(s_ou2, 12) + 2;
             s_ouf <= v_c(11 downto 2);
             s_ov1 <= s_ov0;
-            s_ov2 <= s_ov1;
             v_c   := resize(s_ov0, 12) + resize(s_ov1 & '0', 12) + resize(s_ov2, 12) + 2;
             s_ovf <= v_c(11 downto 2);
+            if p_av(C_E + 2) = '0' then                                       -- the first pixel is its own neighbour on the left, as the last is on the right
+                s_oy2 <= s_oy0;
+                s_ou2 <= s_ou0;
+                s_ov2 <= s_ov0;
+            else
+                s_oy2 <= s_oy1;
+                s_ou2 <= s_ou1;
+                s_ov2 <= s_ov1;
+            end if;
 
             -- C_E + 4 (inside the program U is Cb and V is Cr; the hardware has them the other way round)
             if p_av(C_LAT - 1) = '1' then

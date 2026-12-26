@@ -2,6 +2,21 @@ PSI (programs/ron root)
 v0.1.0 built 2026-12-22. Concept round 24 (five "next generation" video concepts), approved by Ron.
 Concept page: https://claude.ai/artifact/UjN6g9NkKbZcLA59eb2e7B
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 1). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         78.11      6,993  25
+  HD HDMI           77.96      6,987  25
+  HD Dual           78.83      7,107  26
+  HD Standalone     81.26      6,950  25
+  SD Analog         81.62      7,144  26
+  SD HDMI           79.59      7,034  28
+  SD Dual           79.31      7,233  29
+  SD Standalone     84.78      7,103  28
+  HD HDMI HSYNC pin skew -0.59 ns (good is above about -1.1).
+
 What it does
   One wave of light runs down the screen, line by line, and the picture is the glass it has to pass through. Bright
   places slow it, so it bends round them, meets itself and draws fringes. Red is light travelling one way, blue the

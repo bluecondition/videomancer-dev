@@ -3,7 +3,7 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.infinity"
 program_name = "Infinity"
-program_version = "0.1.1"
+program_version = "0.1.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -12,6 +12,11 @@ program_type = "processing"
 description = "The outlines of the picture as neon tubes in an infinity mirror: reflection behind reflection, down to a point."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): with it the HD HDMI input of v0.1.2 catches
+# HSYNC, DE and the colour pins in the same order as the version before did. Look again after any change of the source.
+seed = 4
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_1"

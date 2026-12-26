@@ -1,6 +1,21 @@
 SHEER (programs/ron root)
 v0.1.0 built 2026-12-22. Concept round 24, from the page's stills and live player.
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 7; 0.1.0 had seed 1. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.0 did). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         80.44      7,042  26
+  HD HDMI           80.30      7,038  26
+  HD Dual           79.10      7,149  27
+  HD Standalone     76.55      6,908  26
+  SD Analog         78.60      7,178  27
+  SD HDMI           83.79      7,062  29
+  SD Dual           80.66      7,260  30
+  SD Standalone     79.45      7,062  29
+  HD HDMI HSYNC pin skew -1.00 ns (good is above about -1.1).
+
 What it does
   Every scan line is a sheet of coloured light, and brightness is depth. As the sheet turns away from you (P12) it
   slides sideways by its depth. Where it bunches up the light glows as a thin crease, where it is stretched it thins

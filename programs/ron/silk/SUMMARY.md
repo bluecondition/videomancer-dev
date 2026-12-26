@@ -3,6 +3,21 @@ v0.1.1 built 2026-12-23. Concept round 25, from the stills that were left out of
 0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
 now go over from it to this field's, where 0.1.0 switched at once. Nothing else has changed.
 
+v0.1.2: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.1 and 0.1.2 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.2 (stock LZX, seed 4). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         97.38      5,656  26
+  HD HDMI           96.71      5,663  26
+  HD Dual           95.10      5,774  27
+  HD Standalone     93.68      5,684  26
+  SD Analog         99.76      5,805  27
+  SD HDMI           84.55      5,694  29
+  SD Dual           95.33      5,886  30
+  SD Standalone     96.33      5,815  29
+  HD HDMI HSYNC pin skew +0.29 ns (good is above about -1.1).
+
 What it does
   The picture as a cloth. Brightness is height, and one sheet of silk or velvet lies over it, with folds of its own, under
   one lamp. Loose, the scene is a relief under hanging folds; drawn tight, the folds go and the scene stands out in the

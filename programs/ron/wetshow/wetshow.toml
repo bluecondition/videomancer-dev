@@ -3,7 +3,7 @@
 processing_delay_clks = 80
 program_id = "com.czartroniks.wetshow"
 program_name = "Wet Show"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -12,6 +12,11 @@ program_type = "processing"
 description = "A sixties light show: coloured oils swirl round the picture between two glass dishes, with dark rims and bubbles."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): with it the HD HDMI input of v0.1.1 catches
+# HSYNC, DE and the colour pins in the same order as the version before did. Look again after any change of the source.
+seed = 5
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_1"

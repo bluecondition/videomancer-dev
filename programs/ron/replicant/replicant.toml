@@ -5,7 +5,7 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.replicant"
 program_name = "Replicant"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -156,4 +156,4 @@ rotary_potentiometer_3 = 634
 
 [firmware]
 # seed 1 put HD HDMI's HSYNC 1.28 ns before the encoder clock and stalled HD Standalone; seed 2 reads -0.70 ns
-seed = 2
+seed = 8

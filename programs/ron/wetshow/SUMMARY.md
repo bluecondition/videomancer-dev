@@ -1,6 +1,21 @@
 WET SHOW (programs/ron root)
 v0.1.0 built 2026-12-23. Concept round 27, picked by Ron.
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 5; 0.1.0 had seed 1. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.0 did). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         86.41      6,730  27
+  HD HDMI           87.05      6,734  27
+  HD Dual           82.15      6,849  28
+  HD Standalone     87.75      6,734  27
+  SD Analog         86.79      6,900  28
+  SD HDMI           80.08      6,776  30
+  SD Dual           83.35      6,967  31
+  SD Standalone     85.79      6,843  30
+  HD HDMI HSYNC pin skew +0.36 ns (good is above about -1.1).
+
 What it does
   A sixties oil-and-dye light show round the live picture. Two coloured oils: one lies on the light parts of the picture, the other on the
   dark ones, both pushed about by slow currents. Over each other they give a third colour, beside each other the paper shows a fourth. Every

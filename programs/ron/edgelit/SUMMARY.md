@@ -1,6 +1,21 @@
 EDGELIT (programs/ron root)
 v0.1.0 built 2026-12-23. Concept round 27, approved by Ron. Controls and looks are the page's; the last two presets are mine.
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 1). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         86.06      6,763  27
+  HD HDMI           86.60      6,757  27
+  HD Dual           94.49      6,872  28
+  HD Standalone     75.75      6,688  27
+  SD Analog         92.54      6,919  28
+  SD HDMI           83.81      6,806  30
+  SD Dual           93.37      7,005  31
+  SD Standalone     88.51      6,840  30
+  HD HDMI HSYNC pin skew +2.11 ns (good is above about -1.1).
+
 What it does
   The picture cut into four to eight clear acrylic sheets, one for each tone, lit so that only the cut edges glow: thin neon lines of the
   same width everywhere, a glow round each, a faint tint inside with fine slanted hatching. The sheets can be pulled apart in any direction;

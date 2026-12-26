@@ -4,6 +4,21 @@ v0.1.1 built 2026-12-23. Concept round 25, approved from the page.
 the last field's next two, which jumped at lines 8 and 16. Now all three come from the last field, and lines 16 .. 23 go over from them
 to this field's. Nothing else has changed.
 
+v0.1.2: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.1 and 0.1.2 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.2 (stock LZX, seed 6). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         94.61      6,388  27
+  HD HDMI           84.68      6,382  27
+  HD Dual           96.39      6,504  28
+  HD Standalone     91.34      6,402  27
+  SD Analog         97.57      6,541  28
+  SD HDMI           95.75      6,431  30
+  SD Dual           97.18      6,624  31
+  SD Standalone     95.24      6,547  30
+  HD HDMI HSYNC pin skew +1.01 ns (good is above about -1.1).
+
 What it does
   The picture as a stone that has been sawn through and polished. Brightness is depth in the stone: the darkest parts are
   rough rock, the rest is banded agate, and above one level, set by P12, the stone opens into hollows. A tube of gold leaf runs

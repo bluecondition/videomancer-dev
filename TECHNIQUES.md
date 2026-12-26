@@ -1401,7 +1401,7 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 **regress** (sim + timing, 2026-12-25). The output is 4:2:2 anyway, so Cb and Cr can go through the whole program by turns, one number a pixel: one key product, one fade, one smoothing over every second pixel instead of two of each. With that and a few running means folded into sums that were there anyway, 7,150 cells became 6,613. Let colour run one pixel ahead of the light, so that both numbers of a pair are there when the pair goes out.
 
 ### Smoothing at the output: the edge pixel is its own neighbour
-**burst, contrail, regress** (sim, 2026-12-25). A [1 2 1] at the output that takes black from outside the line makes the first and the last column of the picture a quarter too dark. Hold the last pixel after the line, and let the first one stand in for its left neighbour (two multiplexers). The round 26 base and the programs that took its output stage unchanged (Edgelit, Infinity and others) still have the dark columns.
+**burst, contrail, regress** (sim, 2026-12-25). A [1 2 1] at the output that takes black from outside the line makes the first and the last column of the picture a quarter too dark. Hold the last pixel after the line, and let the first one stand in for its left neighbour (two multiplexers). The twenty programs of rounds 24 to 27 with the same stage were corrected on 2026-12-25 / 26 (old and new compared field by field in simulation: only the two outer columns differ), and so was the round 26 base. Programs with a smoothing of their own can still have it: Quartz measures 0.75 of its neighbours on both sides, Lightcone and Spar read the same way.
 
 ## Verification & debugging methods
 

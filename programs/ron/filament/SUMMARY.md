@@ -2,6 +2,21 @@ FILAMENT (programs/ron root)
 v0.1.0 built 2026-12-22. From concept round 24 (five "next generation" video concepts), approved by Ron.
 Concept page: https://claude.ai/artifact/UjN6g9NkKbZcLA59eb2e7B
 
+v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
+which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
+changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
+Build of 0.1.1 (stock LZX, seed 10; 0.1.0 had seed 8. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.0 did). Everything further down is of the versions before.
+  config           Fmax MHz   LC     RAM
+  HD Analog         80.53      7,008  25
+  HD HDMI           82.10      7,015  25
+  HD Dual           78.83      7,128  26
+  HD Standalone     82.34      6,903  25
+  SD Analog         78.32      7,165  26
+  SD HDMI           76.80      7,053  28
+  SD Dual           76.56      7,242  29
+  SD Standalone     79.69      7,058  28
+  HD HDMI HSYNC pin skew -0.53 ns (good is above about -1.1).
+
 What it does
   A curtain of up to about 750 threads of light hangs from the top of the screen. Working down the picture, every
   line pushes each thread toward the brighter side of the scene, two springs join it to its neighbours and drag slows
