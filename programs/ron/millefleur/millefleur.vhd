@@ -10,12 +10,14 @@
 -- Every flower is drawn from scratch for every pixel: its petals are a lattice in (log radius, angle), whorl over whorl, round a heart, with
 -- green tips between the outermost petals; a hash of its cell picks its design, colours and turn.
 --
--- No picture memory is used. The camera (or the built-in Osc) is light on the garden: the flowers shine where it is bright.
+-- No picture memory is used. The camera is light on the garden: the flowers shine where it is bright. The built-in light (Osc) is
+-- two waves of shade that travel over the garden; every flower takes it at one point of its own (in its cell, picked by its hash),
+-- in sixteen steps and the fifteen between them, so a flower is in the light or in the shade as a whole and the shade never draws
+-- an edge of its own across a flower.
 --
 --   p_tid     timing class from the timing ID
 --   p_gavid   generated avid (parity-locked start, fixed-width end); g_go = pixel 0 is at t3, g_avid = t4
 --   p_in      input latch, source, field start s_fld, counters
---   p_osc     the built-in picture for S11 = Osc: three smooth travelling waves, clipped into soft lights
 --   p_view    xa, ya = the place in the garden (31 bits: 8 of the largest grid's cell, 23 below) of the pixel at t5. One adder an axis: a step
 --             a pixel; between lines and at the field's start it adds lists of words from the processor's memory
 --   p_sq      the square of the place inside the cell, for all seven grids at once: nested squares of the low 4, 5 .. 11 bits
@@ -29,7 +31,8 @@
 --   p_sel     the first flower where it covers the pixel, else the second, else the third (one of the two from the pixel to the left);
 --             which whorl is on top there, the heart
 --   p_shd     shade, ramp and palette set; the rim, the vein, the shadow of the whorl above; Bayer between the palette's eight shades
---   p_lit     the camera's light on the flowers (K6); colour x light; Invert
+--   p_lit     the camera's light at the pixel, or the built-in light of the flower it shows (g_fr works it out, p_lf), by K6;
+--             colour x light; Invert
 --   p_cpu     a tiny processor for everything that happens once a field. Its program is in this file, in the lines that start
 --             with "--|"; the table r_pm below them is made from those lines (.millefleur_work/tools/cpu_mf.py)
 --   p_out     luma x 11/16 of the range, [1 2 1] on Y, U and V, blanking gate, U / V swapped for the hardware
@@ -405,7 +408,7 @@ architecture millefleur of program_top is
     --| .out x 8 4
     --| .out go 8 3
     --| .out dy 8 2
-    --| .out fc 8 1
+    --| .out wt 8 1
     --| .out dx 8 0
     --| .out lrs 7 4
     --| .out lr0 7 3
@@ -416,15 +419,13 @@ architecture millefleur of program_top is
     --| .out sp 6 3
     --| .out dn 6 2
     --| .out ee 6 1
+    --| .out la 6 0
     --| .out pl 5 4
+    --| .out lb 5 3
     --| .out kg 5 2
     --| .out lrz 5 0
     --|
-    --| start:  ld   fc                  ; time in sixtieths of a second
-    --|         add  <ft
-    --|         st   fc
-    --|         st   >fc
-    --|         ld   bt                  ; the first 16 fields are counted
+    --| start:  ld   bt                  ; the first 16 fields are counted
     --|         sub  c16
     --|         jp   b1
     --|         add  c17
@@ -798,6 +799,43 @@ architecture millefleur of program_top is
     --|         jp   lz1
     --|         ld   zero
     --| lz1:    st   >lrz
+    --| ; The built-in light (Osc): two waves of shade lie over the garden, one along each axis, and every flower takes its light at its
+    --| ; own point (its grid point, moved inside its cell by its hash). wt = the waves' time, 65536 a period of the long wave (24 seconds); it doubles or halves with the grids at the
+    --| ; zoom's end, because the short wave is the long one at twice the phase. Over the octave the long wave's shade shrinks to
+    --| ; nothing (la) and the short one's grows (lb): a wave gives full light from 56 - 58 f squared up, of 127
+    --|         ld   cyf
+    --|         jn   lwh
+    --|         sub  one
+    --|         jn   lw1
+    --|         ld   wt
+    --|         add  wt
+    --|         jmp  lw2
+    --| lwh:    ld   wt
+    --|         shr  1
+    --|         jmp  lw2
+    --| lw1:    ld   wt
+    --| lw2:    add  c46
+    --|         st   wt
+    --|         ld   <ft
+    --|         sub  c2
+    --|         jn   lw3
+    --|         ld   wt
+    --|         add  c46
+    --|         st   wt
+    --| lw3:    ld   wt
+    --|         shr  7
+    --|         st   >wt
+    --|         ld   fq
+    --|         mulq c58
+    --|         sub  c26
+    --|         st   >la
+    --|         ld   c7fff
+    --|         sub  f15
+    --|         st   t
+    --|         mulq t
+    --|         mulq c58
+    --|         sub  c26
+    --|         st   >lb
     --| ; Density, Camera (light)
     --|         ld   e+1
     --|         mulq c56
@@ -902,7 +940,10 @@ architecture millefleur of program_top is
     --| csp:    24
     --| ckg:    56
     --| c55:    55
+    --| c26:    26
+    --| c46:    46
     --| c56:    56
+    --| c58:    58
     --| c128:   128
     --| c256:   256
     --| c1092:  1092
@@ -917,7 +958,7 @@ architecture millefleur of program_top is
     --| c774:   25362
     --| ca:     22007
     --| cb:     5623
-    --| fc:     0
+    --| wt:     0
     --| bt:     0
     --| xv:     0
     --| t:      0
@@ -969,473 +1010,473 @@ architecture millefleur of program_top is
     --
     signal r_pm : t_pm := (
         -- <<< made from the lines above
-        x"001E",  -- 000 start  ld   fc                  ; time in sixtieths of a second
-        x"1209",  -- 001        add  <ft
-        x"801E",  -- 002        st   fc
-        x"8302",  -- 003        st   >fc
-        x"001F",  -- 004        ld   bt                  ; the first 16 fields are counted
-        x"300A",  -- 005        sub  c16
-        x"E009",  -- 006        jp   b1
-        x"100B",  -- 007        add  c17
-        x"801F",  -- 008        st   bt
-        x"0208",  -- 009 b1     ld   <cls                ; the timing's numbers: width, lines a field, units a pixel and a line
-        x"8310",  -- 010        st   >x
-        x"0C40",  -- 011        ld   tw[x]
-        x"8028",  -- 012        st   cw
-        x"5002",  -- 013        shr  1
-        x"8029",  -- 014        st   cwh
-        x"0C48",  -- 015        ld   th[x]
-        x"802A",  -- 016        st   ch
-        x"0C50",  -- 017        ld   thq[x]
-        x"802B",  -- 018        st   hq
-        x"0C58",  -- 019        ld   tvq[x]
-        x"802C",  -- 020        st   vq
-        x"0007",  -- 021        ld   c7
-        x"8020",  -- 022 hold   st   xv
-        x"8310",  -- 023        st   >x
-        x"0E00",  -- 024        ld   <k[x]
-        x"3C60",  -- 025        sub  h[x]
-        x"3010",  -- 026        sub  c128
-        x"E01E",  -- 027        jp   ho1
-        x"1011",  -- 028        add  c256
-        x"E020",  -- 029        jp   ho2
-        x"0E00",  -- 030 ho1    ld   <k[x]
-        x"8C60",  -- 031        st   h[x]
-        x"0C60",  -- 032 ho2    ld   h[x]
-        x"3C68",  -- 033        sub  e[x]
-        x"5006",  -- 034        shr  3
-        x"1C68",  -- 035        add  e[x]
-        x"8C68",  -- 036        st   e[x]
-        x"0020",  -- 037        ld   xv
-        x"3000",  -- 038        sub  one
-        x"E016",  -- 039        jp   hold
-        x"006B",  -- 040        ld   e+3
-        x"606B",  -- 041        mulq e+3
-        x"6012",  -- 042        mulq c1092
-        x"8021",  -- 043        st   t
-        x"0209",  -- 044        ld   <ft
-        x"3005",  -- 045        sub  c2
-        x"D032",  -- 046        jn   zo1
-        x"0021",  -- 047        ld   t
-        x"1021",  -- 048        add  t
-        x"8021",  -- 049        st   t
-        x"020B",  -- 050 zo1    ld   <s9
-        x"D037",  -- 051        jn   zo2
-        x"002E",  -- 052        ld   zf
-        x"1021",  -- 053        add  t
-        x"C039",  -- 054        jmp  zo3
-        x"002E",  -- 055 zo2    ld   zf
-        x"3021",  -- 056        sub  t
-        x"802E",  -- 057 zo3    st   zf
-        x"5002",  -- 058        shr  1
-        x"1018",  -- 059        add  c16384
-        x"501E",  -- 060        shr  15
-        x"802F",  -- 061        st   cyf
-        x"1030",  -- 062        add  ev
-        x"8030",  -- 063        st   ev
-        x"8242",  -- 064        st   >ee
-        x"002E",  -- 065        ld   zf
-        x"3002",  -- 066        sub  cmin
-        x"5002",  -- 067        shr  1
-        x"8031",  -- 068        st   f15                 ; f, 32768 = 1
-        x"5006",  -- 069        shr  3
-        x"8032",  -- 070        st   xx
-        x"0001",  -- 071        ld   mone
-        x"8033",  -- 072        st   rs
-        x"C19B",  -- 073        jmp  exp
-        x"0035",  -- 074 r0     ld   r
-        x"8021",  -- 075        st   t
-        x"6015",  -- 076        mulq c6068
-        x"1021",  -- 077        add  t
-        x"8036",  -- 078        st   z
-        x"006A",  -- 079        ld   e+2
-        x"600E",  -- 080        mulq c55
-        x"8021",  -- 081        st   t
-        x"0209",  -- 082        ld   <ft
-        x"3005",  -- 083        sub  c2
-        x"D058",  -- 084        jn   tu1
-        x"0021",  -- 085        ld   t
-        x"1021",  -- 086        add  t
-        x"8021",  -- 087        st   t
-        x"0039",  -- 088 tu1    ld   ang
-        x"1021",  -- 089        add  t
-        x"8039",  -- 090        st   ang
-        x"803C",  -- 091        st   an
-        x"1018",  -- 092        add  c16384
-        x"803D",  -- 093        st   an+1
-        x"0000",  -- 094        ld   one
-        x"8020",  -- 095 si1    st   xv
-        x"8310",  -- 096        st   >x
-        x"043C",  -- 097        ld   an[b]
-        x"D066",  -- 098        jn   si2
-        x"0003",  -- 099        ld   c7fff
-        x"343C",  -- 100        sub  an[b]
-        x"C067",  -- 101        jmp  si3
-        x"3002",  -- 102 si2    sub  cmin
-        x"643C",  -- 103 si3    mulq an[b]
-        x"8021",  -- 104        st   t
-        x"1021",  -- 105        add  t
-        x"8021",  -- 106        st   t
-        x"1021",  -- 107        add  t
-        x"8021",  -- 108        st   t
-        x"E070",  -- 109        jp   si4
-        x"0001",  -- 110        ld   mone
-        x"3021",  -- 111        sub  t
-        x"601A",  -- 112 si4    mulq c225
-        x"101B",  -- 113        add  c774
-        x"6021",  -- 114        mulq t
-        x"843E",  -- 115        st   sn[b]
-        x"0020",  -- 116        ld   xv
-        x"3000",  -- 117        sub  one
-        x"E05F",  -- 118        jp   si1
-        x"0036",  -- 119        ld   z
-        x"1036",  -- 120        add  z
-        x"602B",  -- 121        mulq hq
-        x"8037",  -- 122        st   zh
-        x"0036",  -- 123        ld   z
-        x"5004",  -- 124        shr  2
-        x"1036",  -- 125        add  z
-        x"1036",  -- 126        add  z
-        x"602C",  -- 127        mulq vq
-        x"8038",  -- 128        st   zl
-        x"0037",  -- 129        ld   zh
-        x"603F",  -- 130        mulq sn+1
-        x"8090",  -- 131        st   ax
-        x"8301",  -- 132        st   >dx
-        x"0037",  -- 133        ld   zh
-        x"603E",  -- 134        mulq sn
-        x"8098",  -- 135        st   ax+8
-        x"8304",  -- 136        st   >dy
-        x"0038",  -- 137        ld   zl
-        x"603E",  -- 138        mulq sn
-        x"8021",  -- 139        st   t
-        x"0004",  -- 140        ld   zero
-        x"3021",  -- 141        sub  t
-        x"8091",  -- 142        st   ax+1
-        x"0038",  -- 143        ld   zl
-        x"603F",  -- 144        mulq sn+1
-        x"8099",  -- 145        st   ax+9
-        x"0036",  -- 146        ld   z
-        x"5002",  -- 147        shr  1
-        x"1036",  -- 148        add  z
-        x"8021",  -- 149        st   t
-        x"006A",  -- 150        ld   e+2
-        x"6021",  -- 151        mulq t
-        x"8021",  -- 152        st   t
-        x"0209",  -- 153        ld   <ft
-        x"3005",  -- 154        sub  c2
-        x"D09F",  -- 155        jn   pa1
-        x"0021",  -- 156        ld   t
-        x"1021",  -- 157        add  t
-        x"8021",  -- 158        st   t
-        x"0021",  -- 159 pa1    ld   t
-        x"603F",  -- 160        mulq sn+1
-        x"8094",  -- 161        st   ax+4
-        x"0021",  -- 162        ld   t
-        x"603E",  -- 163        mulq sn
-        x"809C",  -- 164        st   ax+12
-        x"020A",  -- 165        ld   <s7                 ; Mirror: a line ends where it began, so nothing is taken back after it
-        x"D0A9",  -- 166        jn   mi1
-        x"0028",  -- 167        ld   cw
-        x"C0AA",  -- 168        jmp  mi2
-        x"0004",  -- 169 mi1    ld   zero
-        x"802D",  -- 170 mi2    st   cwm
-        x"0008",  -- 171        ld   c8
-        x"8020",  -- 172 axl    st   xv
-        x"8310",  -- 173        st   >x
-        x"020A",  -- 174        ld   <s7
-        x"D0B7",  -- 175        jn   am
-        x"0004",  -- 176        ld   zero
-        x"3C90",  -- 177        sub  ax[y]
-        x"8C95",  -- 178        st   ax+5[y]
-        x"0004",  -- 179        ld   zero
-        x"3C91",  -- 180        sub  ax+1[y]
-        x"8C96",  -- 181        st   ax+6[y]
-        x"C0BB",  -- 182        jmp  a1
-        x"0C90",  -- 183 am     ld   ax[y]
-        x"8C95",  -- 184        st   ax+5[y]
-        x"0C91",  -- 185        ld   ax+1[y]
-        x"8C96",  -- 186        st   ax+6[y]
-        x"002F",  -- 187 a1     ld   cyf
-        x"D0CB",  -- 188        jn   ah
-        x"3000",  -- 189        sub  one
-        x"D0DD",  -- 190        jn   a2
-        x"0C92",  -- 191        ld   ax+2[y]             ; the place x 2
-        x"1018",  -- 192        add  c16384
-        x"501E",  -- 193        shr  15
-        x"8021",  -- 194        st   t
-        x"0C92",  -- 195        ld   ax+2[y]
-        x"1C92",  -- 196        add  ax+2[y]
-        x"8C92",  -- 197        st   ax+2[y]
-        x"0C93",  -- 198        ld   ax+3[y]
-        x"1C93",  -- 199        add  ax+3[y]
-        x"1021",  -- 200        add  t
-        x"8C93",  -- 201        st   ax+3[y]
-        x"C0DD",  -- 202        jmp  a2
-        x"0C93",  -- 203 ah     ld   ax+3[y]             ; the place / 2
-        x"5002",  -- 204        shr  1
-        x"8021",  -- 205        st   t
-        x"1021",  -- 206        add  t
-        x"3C93",  -- 207        sub  ax+3[y]
-        x"D0D4",  -- 208        jn   ah1
-        x"0C92",  -- 209        ld   ax+2[y]
-        x"5002",  -- 210        shr  1
-        x"C0D7",  -- 211        jmp  ah2
-        x"0C92",  -- 212 ah1    ld   ax+2[y]
-        x"5002",  -- 213        shr  1
-        x"3002",  -- 214        sub  cmin
-        x"8C92",  -- 215 ah2    st   ax+2[y]
-        x"5002",  -- 216        shr  1
-        x"1018",  -- 217        add  c16384
-        x"501E",  -- 218        shr  15
-        x"1021",  -- 219        add  t
-        x"8C93",  -- 220        st   ax+3[y]
-        x"0C92",  -- 221 a2     ld   ax+2[y]             ; the pan, twice
-        x"1C94",  -- 222        add  ax+4[y]
-        x"8C92",  -- 223        st   ax+2[y]
-        x"5002",  -- 224        shr  1
-        x"1018",  -- 225        add  c16384
-        x"501E",  -- 226        shr  15
-        x"1C93",  -- 227        add  ax+3[y]
-        x"8C93",  -- 228        st   ax+3[y]
-        x"0C92",  -- 229        ld   ax+2[y]
-        x"1C94",  -- 230        add  ax+4[y]
-        x"8C92",  -- 231        st   ax+2[y]
-        x"5002",  -- 232        shr  1
-        x"1018",  -- 233        add  c16384
-        x"501E",  -- 234        shr  15
-        x"1C93",  -- 235        add  ax+3[y]
-        x"8C93",  -- 236        st   ax+3[y]
-        x"0C92",  -- 237        ld   ax+2[y]
-        x"8DD0",  -- 238        st   fl[y]
-        x"D0F2",  -- 239        jn   f1
-        x"0C93",  -- 240        ld   ax+3[y]
-        x"C0F4",  -- 241        jmp  f2
-        x"0C93",  -- 242 f1     ld   ax+3[y]
-        x"3000",  -- 243        sub  one
-        x"8DD1",  -- 244 f2     st   fl+1[y]
-        x"0029",  -- 245        ld   cwh
-        x"4C95",  -- 246        mul  ax+5[y]
-        x"8DD3",  -- 247        st   fl+3[y]
-        x"0206",  -- 248        ld   <ql
-        x"8DD2",  -- 249        st   fl+2[y]
-        x"002A",  -- 250        ld   ch
-        x"4C96",  -- 251        mul  ax+6[y]
-        x"8DD5",  -- 252        st   fl+5[y]
-        x"0206",  -- 253        ld   <ql
-        x"8DD4",  -- 254        st   fl+4[y]
-        x"0004",  -- 255        ld   zero
-        x"3C96",  -- 256        sub  ax+6[y]
-        x"3C96",  -- 257        sub  ax+6[y]
-        x"8DE0",  -- 258        st   tl[y]
-        x"D106",  -- 259        jn   t1
-        x"0004",  -- 260        ld   zero
-        x"C107",  -- 261        jmp  t2
-        x"0001",  -- 262 t1     ld   mone
-        x"8DE1",  -- 263 t2     st   tl+1[y]
-        x"0C91",  -- 264        ld   ax+1[y]
-        x"1C91",  -- 265        add  ax+1[y]
-        x"8DF0",  -- 266        st   bl[y]
-        x"D10E",  -- 267        jn   b2
-        x"0004",  -- 268        ld   zero
-        x"C10F",  -- 269        jmp  b3
-        x"0001",  -- 270 b2     ld   mone
-        x"8DF1",  -- 271 b3     st   bl+1[y]
-        x"002D",  -- 272        ld   cwm
-        x"4C95",  -- 273        mul  ax+5[y]
-        x"8DE3",  -- 274        st   tl+3[y]
-        x"8DF3",  -- 275        st   bl+3[y]
-        x"0206",  -- 276        ld   <ql
-        x"8DE2",  -- 277        st   tl+2[y]
-        x"8DF2",  -- 278        st   bl+2[y]
-        x"0020",  -- 279        ld   xv
-        x"3008",  -- 280        sub  c8
-        x"E0AC",  -- 281        jp   axl
-        x"0003",  -- 282        ld   c7fff
-        x"306F",  -- 283        sub  e+7
-        x"8021",  -- 284        st   t
-        x"6021",  -- 285        mulq t
-        x"8024",  -- 286        st   w
-        x"6013",  -- 287        mulq c1152
-        x"8021",  -- 288        st   t
-        x"0014",  -- 289        ld   c5033
-        x"3021",  -- 290        sub  t
-        x"8025",  -- 291        st   lr
-        x"8288",  -- 292        st   >lr0
-        x"0003",  -- 293        ld   c7fff
-        x"3031",  -- 294        sub  f15
-        x"8022",  -- 295        st   u
-        x"5008",  -- 296        shr  4
-        x"8023",  -- 297        st   v
-        x"0025",  -- 298        ld   lr
-        x"3023",  -- 299        sub  v
-        x"8290",  -- 300        st   >lrs
-        x"0024",  -- 301        ld   w
-        x"6019",  -- 302        mulq c18432
-        x"8032",  -- 303        st   xx
-        x"8026",  -- 304        st   bs
-        x"0004",  -- 305        ld   zero
-        x"8033",  -- 306        st   rs
-        x"C19B",  -- 307        jmp  exp
-        x"0035",  -- 308 r1     ld   r
-        x"6017",  -- 309        mulq c28531
-        x"8281",  -- 310        st   >tt
-        x"0026",  -- 311        ld   bs
-        x"1022",  -- 312        add  u
-        x"8032",  -- 313        st   xx
-        x"0000",  -- 314        ld   one
-        x"8033",  -- 315        st   rs
-        x"C19B",  -- 316        jmp  exp
-        x"0035",  -- 317 r2     ld   r
-        x"6016",  -- 318        mulq c10977
-        x"1035",  -- 319        add  r
-        x"500C",  -- 320        shr  6
-        x"8022",  -- 321        st   u
-        x"5002",  -- 322        shr  1
-        x"1022",  -- 323        add  u
-        x"1005",  -- 324        add  c2
-        x"8282",  -- 325        st   >ts
-        x"0031",  -- 326        ld   f15
-        x"6031",  -- 327        mulq f15
-        x"8027",  -- 328        st   fq
-        x"0026",  -- 329        ld   bs
-        x"5002",  -- 330        shr  1
-        x"8023",  -- 331        st   v
-        x"0003",  -- 332        ld   c7fff
-        x"3023",  -- 333        sub  v
-        x"6027",  -- 334        mulq fq
-        x"8023",  -- 335        st   v
-        x"1023",  -- 336        add  v
-        x"1026",  -- 337        add  bs
-        x"8032",  -- 338        st   xx
-        x"0005",  -- 339        ld   c2
-        x"8033",  -- 340        st   rs
-        x"C19B",  -- 341        jmp  exp
-        x"0035",  -- 342 r3     ld   r
-        x"6017",  -- 343        mulq c28531
-        x"8284",  -- 344        st   >tz
-        x"0023",  -- 345        ld   v
-        x"5006",  -- 346        shr  3
-        x"8022",  -- 347        st   u
-        x"5004",  -- 348        shr  2
-        x"1022",  -- 349        add  u
-        x"8022",  -- 350        st   u
-        x"0025",  -- 351        ld   lr
-        x"3022",  -- 352        sub  u
-        x"E163",  -- 353        jp   lz1
-        x"0004",  -- 354        ld   zero
-        x"8221",  -- 355 lz1    st   >lrz
-        x"0069",  -- 356        ld   e+1
-        x"600F",  -- 357        mulq c56
-        x"1009",  -- 358        add  c10
-        x"8244",  -- 359        st   >dn
-        x"006D",  -- 360        ld   e+5
-        x"600D",  -- 361        mulq ckg
-        x"8224",  -- 362        st   >kg
-        x"006B",  -- 363        ld   e+3
-        x"600C",  -- 364        mulq csp
-        x"1005",  -- 365        add  c2
-        x"8021",  -- 366        st   t
-        x"0209",  -- 367        ld   <ft
-        x"3005",  -- 368        sub  c2
-        x"D175",  -- 369        jn   sp1
-        x"0021",  -- 370        ld   t
-        x"1021",  -- 371        add  t
-        x"8021",  -- 372        st   t
-        x"003A",  -- 373 sp1    ld   spn
-        x"1021",  -- 374        add  t
-        x"803A",  -- 375        st   spn
-        x"8248",  -- 376        st   >sp
-        x"0006",  -- 377        ld   c4
-        x"8020",  -- 378 zl1    st   xv
-        x"8310",  -- 379        st   >x
-        x"001F",  -- 380        ld   bt
-        x"300A",  -- 381        sub  c16
-        x"E181",  -- 382        jp   z1
-        x"0E00",  -- 383        ld   <k[x]
-        x"8C70",  -- 384        st   g0[x]
-        x"0C70",  -- 385 z1     ld   g0[x]
-        x"D18F",  -- 386        jn   z3
-        x"3E00",  -- 387        sub  <k[x]
-        x"D18D",  -- 388        jn   z2
-        x"3000",  -- 389        sub  one
-        x"E18D",  -- 390        jp   z2
-        x"0E00",  -- 391        ld   <k[x]
-        x"3011",  -- 392        sub  c256
-        x"E18F",  -- 393        jp   z3
-        x"0E00",  -- 394        ld   <k[x]
-        x"500A",  -- 395        shr  5
-        x"C191",  -- 396        jmp  z4
-        x"0001",  -- 397 z2     ld   mone
-        x"8C70",  -- 398        st   g0[x]
-        x"0C60",  -- 399 z3     ld   h[x]
-        x"5018",  -- 400        shr  12
-        x"8C78",  -- 401 z4     st   zn[x]
-        x"0020",  -- 402        ld   xv
-        x"3006",  -- 403        sub  c4
-        x"E17A",  -- 404        jp   zl1
-        x"0078",  -- 405        ld   zn
-        x"8250",  -- 406        st   >gd
-        x"007C",  -- 407        ld   zn+4
-        x"8230",  -- 408        st   >pl
-        x"8308",  -- 409        st   >go                 ; the view's numbers are all there: the field's start is added up
-        x"C19A",  -- 410 halt   jmp  halt
-        x"0032",  -- 411 exp    ld   xx
-        x"400A",  -- 412        mul  c16
-        x"8310",  -- 413        st   >x
-        x"0206",  -- 414        ld   <ql
-        x"5002",  -- 415        shr  1
-        x"E1A2",  -- 416        jp   ex1
-        x"3002",  -- 417        sub  cmin
-        x"8034",  -- 418 ex1    st   g
-        x"601D",  -- 419        mulq cb
-        x"8021",  -- 420        st   t
-        x"001C",  -- 421        ld   ca
-        x"3021",  -- 422        sub  t
-        x"8021",  -- 423        st   t
-        x"0034",  -- 424        ld   g
-        x"6021",  -- 425        mulq t
-        x"8021",  -- 426        st   t
-        x"0003",  -- 427        ld   c7fff
-        x"3021",  -- 428        sub  t
-        x"6C80",  -- 429        mulq pw[x]
-        x"8035",  -- 430        st   r
-        x"0033",  -- 431        ld   rs
-        x"D04A",  -- 432        jn   r0
-        x"3000",  -- 433        sub  one
-        x"D134",  -- 434        jn   r1
-        x"3000",  -- 435        sub  one
-        x"D13D",  -- 436        jn   r2
-        x"C156",  -- 437        jmp  r3
-        x"0000",  -- 438
-        x"0000",  -- 439
-        x"0000",  -- 440
-        x"0000",  -- 441
-        x"0000",  -- 442
-        x"0000",  -- 443
-        x"0000",  -- 444
-        x"0000",  -- 445
-        x"0000",  -- 446
-        x"0000",  -- 447
-        x"0000",  -- 448
-        x"0000",  -- 449
-        x"0000",  -- 450
-        x"0000",  -- 451
-        x"0000",  -- 452
-        x"0000",  -- 453
-        x"0000",  -- 454
-        x"0000",  -- 455
-        x"0000",  -- 456
-        x"0000",  -- 457
-        x"0000",  -- 458
-        x"0000",  -- 459
-        x"0000",  -- 460
-        x"0000",  -- 461
-        x"0000",  -- 462
-        x"0000",  -- 463
-        x"0000",  -- 464
-        x"0000",  -- 465
-        x"0000",  -- 466
+        x"0022",  -- 000 start  ld   bt                  ; the first 16 fields are counted
+        x"300A",  -- 001        sub  c16
+        x"E005",  -- 002        jp   b1
+        x"100B",  -- 003        add  c17
+        x"8022",  -- 004        st   bt
+        x"0208",  -- 005 b1     ld   <cls                ; the timing's numbers: width, lines a field, units a pixel and a line
+        x"8310",  -- 006        st   >x
+        x"0C48",  -- 007        ld   tw[x]
+        x"802B",  -- 008        st   cw
+        x"5002",  -- 009        shr  1
+        x"802C",  -- 010        st   cwh
+        x"0C50",  -- 011        ld   th[x]
+        x"802D",  -- 012        st   ch
+        x"0C58",  -- 013        ld   thq[x]
+        x"802E",  -- 014        st   hq
+        x"0C60",  -- 015        ld   tvq[x]
+        x"802F",  -- 016        st   vq
+        x"0007",  -- 017        ld   c7
+        x"8023",  -- 018 hold   st   xv
+        x"8310",  -- 019        st   >x
+        x"0E00",  -- 020        ld   <k[x]
+        x"3C68",  -- 021        sub  h[x]
+        x"3013",  -- 022        sub  c128
+        x"E01A",  -- 023        jp   ho1
+        x"1014",  -- 024        add  c256
+        x"E01C",  -- 025        jp   ho2
+        x"0E00",  -- 026 ho1    ld   <k[x]
+        x"8C68",  -- 027        st   h[x]
+        x"0C68",  -- 028 ho2    ld   h[x]
+        x"3C70",  -- 029        sub  e[x]
+        x"5006",  -- 030        shr  3
+        x"1C70",  -- 031        add  e[x]
+        x"8C70",  -- 032        st   e[x]
+        x"0023",  -- 033        ld   xv
+        x"3000",  -- 034        sub  one
+        x"E012",  -- 035        jp   hold
+        x"0073",  -- 036        ld   e+3
+        x"6073",  -- 037        mulq e+3
+        x"6015",  -- 038        mulq c1092
+        x"8024",  -- 039        st   t
+        x"0209",  -- 040        ld   <ft
+        x"3005",  -- 041        sub  c2
+        x"D02E",  -- 042        jn   zo1
+        x"0024",  -- 043        ld   t
+        x"1024",  -- 044        add  t
+        x"8024",  -- 045        st   t
+        x"020B",  -- 046 zo1    ld   <s9
+        x"D033",  -- 047        jn   zo2
+        x"0031",  -- 048        ld   zf
+        x"1024",  -- 049        add  t
+        x"C035",  -- 050        jmp  zo3
+        x"0031",  -- 051 zo2    ld   zf
+        x"3024",  -- 052        sub  t
+        x"8031",  -- 053 zo3    st   zf
+        x"5002",  -- 054        shr  1
+        x"101B",  -- 055        add  c16384
+        x"501E",  -- 056        shr  15
+        x"8032",  -- 057        st   cyf
+        x"1033",  -- 058        add  ev
+        x"8033",  -- 059        st   ev
+        x"8242",  -- 060        st   >ee
+        x"0031",  -- 061        ld   zf
+        x"3002",  -- 062        sub  cmin
+        x"5002",  -- 063        shr  1
+        x"8034",  -- 064        st   f15                 ; f, 32768 = 1
+        x"5006",  -- 065        shr  3
+        x"8035",  -- 066        st   xx
+        x"0001",  -- 067        ld   mone
+        x"8036",  -- 068        st   rs
+        x"C1B8",  -- 069        jmp  exp
+        x"0038",  -- 070 r0     ld   r
+        x"8024",  -- 071        st   t
+        x"6018",  -- 072        mulq c6068
+        x"1024",  -- 073        add  t
+        x"8039",  -- 074        st   z
+        x"0072",  -- 075        ld   e+2
+        x"600E",  -- 076        mulq c55
+        x"8024",  -- 077        st   t
+        x"0209",  -- 078        ld   <ft
+        x"3005",  -- 079        sub  c2
+        x"D054",  -- 080        jn   tu1
+        x"0024",  -- 081        ld   t
+        x"1024",  -- 082        add  t
+        x"8024",  -- 083        st   t
+        x"003C",  -- 084 tu1    ld   ang
+        x"1024",  -- 085        add  t
+        x"803C",  -- 086        st   ang
+        x"803E",  -- 087        st   an
+        x"101B",  -- 088        add  c16384
+        x"803F",  -- 089        st   an+1
+        x"0000",  -- 090        ld   one
+        x"8023",  -- 091 si1    st   xv
+        x"8310",  -- 092        st   >x
+        x"043E",  -- 093        ld   an[b]
+        x"D062",  -- 094        jn   si2
+        x"0003",  -- 095        ld   c7fff
+        x"343E",  -- 096        sub  an[b]
+        x"C063",  -- 097        jmp  si3
+        x"3002",  -- 098 si2    sub  cmin
+        x"643E",  -- 099 si3    mulq an[b]
+        x"8024",  -- 100        st   t
+        x"1024",  -- 101        add  t
+        x"8024",  -- 102        st   t
+        x"1024",  -- 103        add  t
+        x"8024",  -- 104        st   t
+        x"E06C",  -- 105        jp   si4
+        x"0001",  -- 106        ld   mone
+        x"3024",  -- 107        sub  t
+        x"601D",  -- 108 si4    mulq c225
+        x"101E",  -- 109        add  c774
+        x"6024",  -- 110        mulq t
+        x"8440",  -- 111        st   sn[b]
+        x"0023",  -- 112        ld   xv
+        x"3000",  -- 113        sub  one
+        x"E05B",  -- 114        jp   si1
+        x"0039",  -- 115        ld   z
+        x"1039",  -- 116        add  z
+        x"602E",  -- 117        mulq hq
+        x"803A",  -- 118        st   zh
+        x"0039",  -- 119        ld   z
+        x"5004",  -- 120        shr  2
+        x"1039",  -- 121        add  z
+        x"1039",  -- 122        add  z
+        x"602F",  -- 123        mulq vq
+        x"803B",  -- 124        st   zl
+        x"003A",  -- 125        ld   zh
+        x"6041",  -- 126        mulq sn+1
+        x"80A0",  -- 127        st   ax
+        x"8301",  -- 128        st   >dx
+        x"003A",  -- 129        ld   zh
+        x"6040",  -- 130        mulq sn
+        x"80A8",  -- 131        st   ax+8
+        x"8304",  -- 132        st   >dy
+        x"003B",  -- 133        ld   zl
+        x"6040",  -- 134        mulq sn
+        x"8024",  -- 135        st   t
+        x"0004",  -- 136        ld   zero
+        x"3024",  -- 137        sub  t
+        x"80A1",  -- 138        st   ax+1
+        x"003B",  -- 139        ld   zl
+        x"6041",  -- 140        mulq sn+1
+        x"80A9",  -- 141        st   ax+9
+        x"0039",  -- 142        ld   z
+        x"5002",  -- 143        shr  1
+        x"1039",  -- 144        add  z
+        x"8024",  -- 145        st   t
+        x"0072",  -- 146        ld   e+2
+        x"6024",  -- 147        mulq t
+        x"8024",  -- 148        st   t
+        x"0209",  -- 149        ld   <ft
+        x"3005",  -- 150        sub  c2
+        x"D09B",  -- 151        jn   pa1
+        x"0024",  -- 152        ld   t
+        x"1024",  -- 153        add  t
+        x"8024",  -- 154        st   t
+        x"0024",  -- 155 pa1    ld   t
+        x"6041",  -- 156        mulq sn+1
+        x"80A4",  -- 157        st   ax+4
+        x"0024",  -- 158        ld   t
+        x"6040",  -- 159        mulq sn
+        x"80AC",  -- 160        st   ax+12
+        x"020A",  -- 161        ld   <s7                 ; Mirror: a line ends where it began, so nothing is taken back after it
+        x"D0A5",  -- 162        jn   mi1
+        x"002B",  -- 163        ld   cw
+        x"C0A6",  -- 164        jmp  mi2
+        x"0004",  -- 165 mi1    ld   zero
+        x"8030",  -- 166 mi2    st   cwm
+        x"0008",  -- 167        ld   c8
+        x"8023",  -- 168 axl    st   xv
+        x"8310",  -- 169        st   >x
+        x"020A",  -- 170        ld   <s7
+        x"D0B3",  -- 171        jn   am
+        x"0004",  -- 172        ld   zero
+        x"3CA0",  -- 173        sub  ax[y]
+        x"8CA5",  -- 174        st   ax+5[y]
+        x"0004",  -- 175        ld   zero
+        x"3CA1",  -- 176        sub  ax+1[y]
+        x"8CA6",  -- 177        st   ax+6[y]
+        x"C0B7",  -- 178        jmp  a1
+        x"0CA0",  -- 179 am     ld   ax[y]
+        x"8CA5",  -- 180        st   ax+5[y]
+        x"0CA1",  -- 181        ld   ax+1[y]
+        x"8CA6",  -- 182        st   ax+6[y]
+        x"0032",  -- 183 a1     ld   cyf
+        x"D0C7",  -- 184        jn   ah
+        x"3000",  -- 185        sub  one
+        x"D0D9",  -- 186        jn   a2
+        x"0CA2",  -- 187        ld   ax+2[y]             ; the place x 2
+        x"101B",  -- 188        add  c16384
+        x"501E",  -- 189        shr  15
+        x"8024",  -- 190        st   t
+        x"0CA2",  -- 191        ld   ax+2[y]
+        x"1CA2",  -- 192        add  ax+2[y]
+        x"8CA2",  -- 193        st   ax+2[y]
+        x"0CA3",  -- 194        ld   ax+3[y]
+        x"1CA3",  -- 195        add  ax+3[y]
+        x"1024",  -- 196        add  t
+        x"8CA3",  -- 197        st   ax+3[y]
+        x"C0D9",  -- 198        jmp  a2
+        x"0CA3",  -- 199 ah     ld   ax+3[y]             ; the place / 2
+        x"5002",  -- 200        shr  1
+        x"8024",  -- 201        st   t
+        x"1024",  -- 202        add  t
+        x"3CA3",  -- 203        sub  ax+3[y]
+        x"D0D0",  -- 204        jn   ah1
+        x"0CA2",  -- 205        ld   ax+2[y]
+        x"5002",  -- 206        shr  1
+        x"C0D3",  -- 207        jmp  ah2
+        x"0CA2",  -- 208 ah1    ld   ax+2[y]
+        x"5002",  -- 209        shr  1
+        x"3002",  -- 210        sub  cmin
+        x"8CA2",  -- 211 ah2    st   ax+2[y]
+        x"5002",  -- 212        shr  1
+        x"101B",  -- 213        add  c16384
+        x"501E",  -- 214        shr  15
+        x"1024",  -- 215        add  t
+        x"8CA3",  -- 216        st   ax+3[y]
+        x"0CA2",  -- 217 a2     ld   ax+2[y]             ; the pan, twice
+        x"1CA4",  -- 218        add  ax+4[y]
+        x"8CA2",  -- 219        st   ax+2[y]
+        x"5002",  -- 220        shr  1
+        x"101B",  -- 221        add  c16384
+        x"501E",  -- 222        shr  15
+        x"1CA3",  -- 223        add  ax+3[y]
+        x"8CA3",  -- 224        st   ax+3[y]
+        x"0CA2",  -- 225        ld   ax+2[y]
+        x"1CA4",  -- 226        add  ax+4[y]
+        x"8CA2",  -- 227        st   ax+2[y]
+        x"5002",  -- 228        shr  1
+        x"101B",  -- 229        add  c16384
+        x"501E",  -- 230        shr  15
+        x"1CA3",  -- 231        add  ax+3[y]
+        x"8CA3",  -- 232        st   ax+3[y]
+        x"0CA2",  -- 233        ld   ax+2[y]
+        x"8DD0",  -- 234        st   fl[y]
+        x"D0EE",  -- 235        jn   f1
+        x"0CA3",  -- 236        ld   ax+3[y]
+        x"C0F0",  -- 237        jmp  f2
+        x"0CA3",  -- 238 f1     ld   ax+3[y]
+        x"3000",  -- 239        sub  one
+        x"8DD1",  -- 240 f2     st   fl+1[y]
+        x"002C",  -- 241        ld   cwh
+        x"4CA5",  -- 242        mul  ax+5[y]
+        x"8DD3",  -- 243        st   fl+3[y]
+        x"0206",  -- 244        ld   <ql
+        x"8DD2",  -- 245        st   fl+2[y]
+        x"002D",  -- 246        ld   ch
+        x"4CA6",  -- 247        mul  ax+6[y]
+        x"8DD5",  -- 248        st   fl+5[y]
+        x"0206",  -- 249        ld   <ql
+        x"8DD4",  -- 250        st   fl+4[y]
+        x"0004",  -- 251        ld   zero
+        x"3CA6",  -- 252        sub  ax+6[y]
+        x"3CA6",  -- 253        sub  ax+6[y]
+        x"8DE0",  -- 254        st   tl[y]
+        x"D102",  -- 255        jn   t1
+        x"0004",  -- 256        ld   zero
+        x"C103",  -- 257        jmp  t2
+        x"0001",  -- 258 t1     ld   mone
+        x"8DE1",  -- 259 t2     st   tl+1[y]
+        x"0CA1",  -- 260        ld   ax+1[y]
+        x"1CA1",  -- 261        add  ax+1[y]
+        x"8DF0",  -- 262        st   bl[y]
+        x"D10A",  -- 263        jn   b2
+        x"0004",  -- 264        ld   zero
+        x"C10B",  -- 265        jmp  b3
+        x"0001",  -- 266 b2     ld   mone
+        x"8DF1",  -- 267 b3     st   bl+1[y]
+        x"0030",  -- 268        ld   cwm
+        x"4CA5",  -- 269        mul  ax+5[y]
+        x"8DE3",  -- 270        st   tl+3[y]
+        x"8DF3",  -- 271        st   bl+3[y]
+        x"0206",  -- 272        ld   <ql
+        x"8DE2",  -- 273        st   tl+2[y]
+        x"8DF2",  -- 274        st   bl+2[y]
+        x"0023",  -- 275        ld   xv
+        x"3008",  -- 276        sub  c8
+        x"E0A8",  -- 277        jp   axl
+        x"0003",  -- 278        ld   c7fff
+        x"3077",  -- 279        sub  e+7
+        x"8024",  -- 280        st   t
+        x"6024",  -- 281        mulq t
+        x"8027",  -- 282        st   w
+        x"6016",  -- 283        mulq c1152
+        x"8024",  -- 284        st   t
+        x"0017",  -- 285        ld   c5033
+        x"3024",  -- 286        sub  t
+        x"8028",  -- 287        st   lr
+        x"8288",  -- 288        st   >lr0
+        x"0003",  -- 289        ld   c7fff
+        x"3034",  -- 290        sub  f15
+        x"8025",  -- 291        st   u
+        x"5008",  -- 292        shr  4
+        x"8026",  -- 293        st   v
+        x"0028",  -- 294        ld   lr
+        x"3026",  -- 295        sub  v
+        x"8290",  -- 296        st   >lrs
+        x"0027",  -- 297        ld   w
+        x"601C",  -- 298        mulq c18432
+        x"8035",  -- 299        st   xx
+        x"8029",  -- 300        st   bs
+        x"0004",  -- 301        ld   zero
+        x"8036",  -- 302        st   rs
+        x"C1B8",  -- 303        jmp  exp
+        x"0038",  -- 304 r1     ld   r
+        x"601A",  -- 305        mulq c28531
+        x"8281",  -- 306        st   >tt
+        x"0029",  -- 307        ld   bs
+        x"1025",  -- 308        add  u
+        x"8035",  -- 309        st   xx
+        x"0000",  -- 310        ld   one
+        x"8036",  -- 311        st   rs
+        x"C1B8",  -- 312        jmp  exp
+        x"0038",  -- 313 r2     ld   r
+        x"6019",  -- 314        mulq c10977
+        x"1038",  -- 315        add  r
+        x"500C",  -- 316        shr  6
+        x"8025",  -- 317        st   u
+        x"5002",  -- 318        shr  1
+        x"1025",  -- 319        add  u
+        x"1005",  -- 320        add  c2
+        x"8282",  -- 321        st   >ts
+        x"0034",  -- 322        ld   f15
+        x"6034",  -- 323        mulq f15
+        x"802A",  -- 324        st   fq
+        x"0029",  -- 325        ld   bs
+        x"5002",  -- 326        shr  1
+        x"8026",  -- 327        st   v
+        x"0003",  -- 328        ld   c7fff
+        x"3026",  -- 329        sub  v
+        x"602A",  -- 330        mulq fq
+        x"8026",  -- 331        st   v
+        x"1026",  -- 332        add  v
+        x"1029",  -- 333        add  bs
+        x"8035",  -- 334        st   xx
+        x"0005",  -- 335        ld   c2
+        x"8036",  -- 336        st   rs
+        x"C1B8",  -- 337        jmp  exp
+        x"0038",  -- 338 r3     ld   r
+        x"601A",  -- 339        mulq c28531
+        x"8284",  -- 340        st   >tz
+        x"0026",  -- 341        ld   v
+        x"5006",  -- 342        shr  3
+        x"8025",  -- 343        st   u
+        x"5004",  -- 344        shr  2
+        x"1025",  -- 345        add  u
+        x"8025",  -- 346        st   u
+        x"0028",  -- 347        ld   lr
+        x"3025",  -- 348        sub  u
+        x"E15F",  -- 349        jp   lz1
+        x"0004",  -- 350        ld   zero
+        x"8221",  -- 351 lz1    st   >lrz
+        x"0032",  -- 352        ld   cyf
+        x"D167",  -- 353        jn   lwh
+        x"3000",  -- 354        sub  one
+        x"D16A",  -- 355        jn   lw1
+        x"0021",  -- 356        ld   wt
+        x"1021",  -- 357        add  wt
+        x"C16B",  -- 358        jmp  lw2
+        x"0021",  -- 359 lwh    ld   wt
+        x"5002",  -- 360        shr  1
+        x"C16B",  -- 361        jmp  lw2
+        x"0021",  -- 362 lw1    ld   wt
+        x"1010",  -- 363 lw2    add  c46
+        x"8021",  -- 364        st   wt
+        x"0209",  -- 365        ld   <ft
+        x"3005",  -- 366        sub  c2
+        x"D173",  -- 367        jn   lw3
+        x"0021",  -- 368        ld   wt
+        x"1010",  -- 369        add  c46
+        x"8021",  -- 370        st   wt
+        x"0021",  -- 371 lw3    ld   wt
+        x"500E",  -- 372        shr  7
+        x"8302",  -- 373        st   >wt
+        x"002A",  -- 374        ld   fq
+        x"6012",  -- 375        mulq c58
+        x"300F",  -- 376        sub  c26
+        x"8241",  -- 377        st   >la
+        x"0003",  -- 378        ld   c7fff
+        x"3034",  -- 379        sub  f15
+        x"8024",  -- 380        st   t
+        x"6024",  -- 381        mulq t
+        x"6012",  -- 382        mulq c58
+        x"300F",  -- 383        sub  c26
+        x"8228",  -- 384        st   >lb
+        x"0071",  -- 385        ld   e+1
+        x"6011",  -- 386        mulq c56
+        x"1009",  -- 387        add  c10
+        x"8244",  -- 388        st   >dn
+        x"0075",  -- 389        ld   e+5
+        x"600D",  -- 390        mulq ckg
+        x"8224",  -- 391        st   >kg
+        x"0073",  -- 392        ld   e+3
+        x"600C",  -- 393        mulq csp
+        x"1005",  -- 394        add  c2
+        x"8024",  -- 395        st   t
+        x"0209",  -- 396        ld   <ft
+        x"3005",  -- 397        sub  c2
+        x"D192",  -- 398        jn   sp1
+        x"0024",  -- 399        ld   t
+        x"1024",  -- 400        add  t
+        x"8024",  -- 401        st   t
+        x"003D",  -- 402 sp1    ld   spn
+        x"1024",  -- 403        add  t
+        x"803D",  -- 404        st   spn
+        x"8248",  -- 405        st   >sp
+        x"0006",  -- 406        ld   c4
+        x"8023",  -- 407 zl1    st   xv
+        x"8310",  -- 408        st   >x
+        x"0022",  -- 409        ld   bt
+        x"300A",  -- 410        sub  c16
+        x"E19E",  -- 411        jp   z1
+        x"0E00",  -- 412        ld   <k[x]
+        x"8C78",  -- 413        st   g0[x]
+        x"0C78",  -- 414 z1     ld   g0[x]
+        x"D1AC",  -- 415        jn   z3
+        x"3E00",  -- 416        sub  <k[x]
+        x"D1AA",  -- 417        jn   z2
+        x"3000",  -- 418        sub  one
+        x"E1AA",  -- 419        jp   z2
+        x"0E00",  -- 420        ld   <k[x]
+        x"3014",  -- 421        sub  c256
+        x"E1AC",  -- 422        jp   z3
+        x"0E00",  -- 423        ld   <k[x]
+        x"500A",  -- 424        shr  5
+        x"C1AE",  -- 425        jmp  z4
+        x"0001",  -- 426 z2     ld   mone
+        x"8C78",  -- 427        st   g0[x]
+        x"0C68",  -- 428 z3     ld   h[x]
+        x"5018",  -- 429        shr  12
+        x"8C80",  -- 430 z4     st   zn[x]
+        x"0023",  -- 431        ld   xv
+        x"3006",  -- 432        sub  c4
+        x"E197",  -- 433        jp   zl1
+        x"0080",  -- 434        ld   zn
+        x"8250",  -- 435        st   >gd
+        x"0084",  -- 436        ld   zn+4
+        x"8230",  -- 437        st   >pl
+        x"8308",  -- 438        st   >go                 ; the view's numbers are all there: the field's start is added up
+        x"C1B7",  -- 439 halt   jmp  halt
+        x"0035",  -- 440 exp    ld   xx
+        x"400A",  -- 441        mul  c16
+        x"8310",  -- 442        st   >x
+        x"0206",  -- 443        ld   <ql
+        x"5002",  -- 444        shr  1
+        x"E1BF",  -- 445        jp   ex1
+        x"3002",  -- 446        sub  cmin
+        x"8037",  -- 447 ex1    st   g
+        x"6020",  -- 448        mulq cb
+        x"8024",  -- 449        st   t
+        x"001F",  -- 450        ld   ca
+        x"3024",  -- 451        sub  t
+        x"8024",  -- 452        st   t
+        x"0037",  -- 453        ld   g
+        x"6024",  -- 454        mulq t
+        x"8024",  -- 455        st   t
+        x"0003",  -- 456        ld   c7fff
+        x"3024",  -- 457        sub  t
+        x"6C90",  -- 458        mulq pw[x]
+        x"8038",  -- 459        st   r
+        x"0036",  -- 460        ld   rs
+        x"D046",  -- 461        jn   r0
+        x"3000",  -- 462        sub  one
+        x"D130",  -- 463        jn   r1
+        x"3000",  -- 464        sub  one
+        x"D139",  -- 465        jn   r2
+        x"C152",  -- 466        jmp  r3
         x"0000",  -- 467
         x"0000",  -- 468
         x"0000",  -- 469
@@ -1496,96 +1537,96 @@ architecture millefleur of program_top is
         x"0018",  -- 524 csp    24
         x"0038",  -- 525 ckg    56
         x"0037",  -- 526 c55    55
-        x"0038",  -- 527 c56    56
-        x"0080",  -- 528 c128   128
-        x"0100",  -- 529 c256   256
-        x"0444",  -- 530 c1092  1092
-        x"0480",  -- 531 c1152  1152
-        x"13A9",  -- 532 c5033  5033
-        x"17B4",  -- 533 c6068  6068
-        x"2AE1",  -- 534 c10977 10977
-        x"6F73",  -- 535 c28531 28531
-        x"4000",  -- 536 c16384 16384
-        x"4800",  -- 537 c18432 18432
-        x"1CCD",  -- 538 c225   7373
-        x"6312",  -- 539 c774   25362
-        x"55F7",  -- 540 ca     22007
-        x"15F7",  -- 541 cb     5623
-        x"0000",  -- 542 fc     0
-        x"0000",  -- 543 bt     0
-        x"0000",  -- 544 xv     0
-        x"0000",  -- 545 t      0
-        x"0000",  -- 546 u      0
-        x"0000",  -- 547 v      0
-        x"0000",  -- 548 w      0
-        x"0000",  -- 549 lr     0
-        x"0000",  -- 550 bs     0
-        x"0000",  -- 551 fq     0
-        x"0780",  -- 552 cw     1920
-        x"03C0",  -- 553 cwh    960
-        x"0438",  -- 554 ch     1080
-        x"4000",  -- 555 hq     16384
-        x"1C72",  -- 556 vq     7282
-        x"0780",  -- 557 cwm    1920
-        x"0000",  -- 558 zf     0
-        x"0000",  -- 559 cyf    0
-        x"0003",  -- 560 ev     3
-        x"4000",  -- 561 f15    16384
-        x"0000",  -- 562 xx     0
-        x"0000",  -- 563 rs     0
-        x"0000",  -- 564 g      0
-        x"0000",  -- 565 r      0
-        x"1AD2",  -- 566 z      6866
-        x"0000",  -- 567 zh     0
-        x"0000",  -- 568 zl     0
-        x"0826",  -- 569 ang    2086
-        x"0000",  -- 570 spn    0
-        x"0000",  -- 571
-        x"0000",  -- 572 an     0, 0
-        x"0000",  -- 573        0, 0
-        x"0000",  -- 574 sn     0, 0
+        x"001A",  -- 527 c26    26
+        x"002E",  -- 528 c46    46
+        x"0038",  -- 529 c56    56
+        x"003A",  -- 530 c58    58
+        x"0080",  -- 531 c128   128
+        x"0100",  -- 532 c256   256
+        x"0444",  -- 533 c1092  1092
+        x"0480",  -- 534 c1152  1152
+        x"13A9",  -- 535 c5033  5033
+        x"17B4",  -- 536 c6068  6068
+        x"2AE1",  -- 537 c10977 10977
+        x"6F73",  -- 538 c28531 28531
+        x"4000",  -- 539 c16384 16384
+        x"4800",  -- 540 c18432 18432
+        x"1CCD",  -- 541 c225   7373
+        x"6312",  -- 542 c774   25362
+        x"55F7",  -- 543 ca     22007
+        x"15F7",  -- 544 cb     5623
+        x"0000",  -- 545 wt     0
+        x"0000",  -- 546 bt     0
+        x"0000",  -- 547 xv     0
+        x"0000",  -- 548 t      0
+        x"0000",  -- 549 u      0
+        x"0000",  -- 550 v      0
+        x"0000",  -- 551 w      0
+        x"0000",  -- 552 lr     0
+        x"0000",  -- 553 bs     0
+        x"0000",  -- 554 fq     0
+        x"0780",  -- 555 cw     1920
+        x"03C0",  -- 556 cwh    960
+        x"0438",  -- 557 ch     1080
+        x"4000",  -- 558 hq     16384
+        x"1C72",  -- 559 vq     7282
+        x"0780",  -- 560 cwm    1920
+        x"0000",  -- 561 zf     0
+        x"0000",  -- 562 cyf    0
+        x"0003",  -- 563 ev     3
+        x"4000",  -- 564 f15    16384
+        x"0000",  -- 565 xx     0
+        x"0000",  -- 566 rs     0
+        x"0000",  -- 567 g      0
+        x"0000",  -- 568 r      0
+        x"1AD2",  -- 569 z      6866
+        x"0000",  -- 570 zh     0
+        x"0000",  -- 571 zl     0
+        x"0826",  -- 572 ang    2086
+        x"0000",  -- 573 spn    0
+        x"0000",  -- 574 an     0, 0
         x"0000",  -- 575        0, 0
-        x"0780",  -- 576 tw     1920, 1920, 1280, 720, 720, 720, 720, 1920
-        x"0780",  -- 577        1920, 1920, 1280, 720, 720, 720, 720, 1920
-        x"0500",  -- 578        1920, 1920, 1280, 720, 720, 720, 720, 1920
-        x"02D0",  -- 579        1920, 1920, 1280, 720, 720, 720, 720, 1920
-        x"02D0",  -- 580        1920, 1920, 1280, 720, 720, 720, 720, 1920
-        x"02D0",  -- 581        1920, 1920, 1280, 720, 720, 720, 720, 1920
-        x"02D0",  -- 582        1920, 1920, 1280, 720, 720, 720, 720, 1920
-        x"0780",  -- 583        1920, 1920, 1280, 720, 720, 720, 720, 1920
-        x"0438",  -- 584 th     1080, 540, 720, 480, 240, 576, 288, 1080
-        x"021C",  -- 585        1080, 540, 720, 480, 240, 576, 288, 1080
-        x"02D0",  -- 586        1080, 540, 720, 480, 240, 576, 288, 1080
-        x"01E0",  -- 587        1080, 540, 720, 480, 240, 576, 288, 1080
-        x"00F0",  -- 588        1080, 540, 720, 480, 240, 576, 288, 1080
-        x"0240",  -- 589        1080, 540, 720, 480, 240, 576, 288, 1080
-        x"0120",  -- 590        1080, 540, 720, 480, 240, 576, 288, 1080
-        x"0438",  -- 591        1080, 540, 720, 480, 240, 576, 288, 1080
-        x"4000",  -- 592 thq    16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
-        x"4000",  -- 593        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
-        x"6000",  -- 594        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
-        x"7FFF",  -- 595        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
-        x"7FFF",  -- 596        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
-        x"7FFF",  -- 597        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
-        x"7FFF",  -- 598        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
-        x"4000",  -- 599        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
-        x"1C72",  -- 600 tvq    7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
-        x"38E4",  -- 601        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
-        x"2AAB",  -- 602        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
-        x"4000",  -- 603        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
-        x"7FFF",  -- 604        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
-        x"3555",  -- 605        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
-        x"6AAB",  -- 606        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
-        x"1C72",  -- 607        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
-        x"0000",  -- 608 h      0, 19642, 11458, 13094, 0, 32736, 0, 24552
-        x"4CBA",  -- 609        0, 19642, 11458, 13094, 0, 32736, 0, 24552
-        x"2CC2",  -- 610        0, 19642, 11458, 13094, 0, 32736, 0, 24552
-        x"3326",  -- 611        0, 19642, 11458, 13094, 0, 32736, 0, 24552
-        x"0000",  -- 612        0, 19642, 11458, 13094, 0, 32736, 0, 24552
-        x"7FE0",  -- 613        0, 19642, 11458, 13094, 0, 32736, 0, 24552
-        x"0000",  -- 614        0, 19642, 11458, 13094, 0, 32736, 0, 24552
-        x"5FE8",  -- 615        0, 19642, 11458, 13094, 0, 32736, 0, 24552
-        x"0000",  -- 616 e      0, 19642, 11458, 13094, 0, 32736, 0, 24552
+        x"0000",  -- 576 sn     0, 0
+        x"0000",  -- 577        0, 0
+        x"0000",  -- 578
+        x"0000",  -- 579
+        x"0000",  -- 580
+        x"0000",  -- 581
+        x"0000",  -- 582
+        x"0000",  -- 583
+        x"0780",  -- 584 tw     1920, 1920, 1280, 720, 720, 720, 720, 1920
+        x"0780",  -- 585        1920, 1920, 1280, 720, 720, 720, 720, 1920
+        x"0500",  -- 586        1920, 1920, 1280, 720, 720, 720, 720, 1920
+        x"02D0",  -- 587        1920, 1920, 1280, 720, 720, 720, 720, 1920
+        x"02D0",  -- 588        1920, 1920, 1280, 720, 720, 720, 720, 1920
+        x"02D0",  -- 589        1920, 1920, 1280, 720, 720, 720, 720, 1920
+        x"02D0",  -- 590        1920, 1920, 1280, 720, 720, 720, 720, 1920
+        x"0780",  -- 591        1920, 1920, 1280, 720, 720, 720, 720, 1920
+        x"0438",  -- 592 th     1080, 540, 720, 480, 240, 576, 288, 1080
+        x"021C",  -- 593        1080, 540, 720, 480, 240, 576, 288, 1080
+        x"02D0",  -- 594        1080, 540, 720, 480, 240, 576, 288, 1080
+        x"01E0",  -- 595        1080, 540, 720, 480, 240, 576, 288, 1080
+        x"00F0",  -- 596        1080, 540, 720, 480, 240, 576, 288, 1080
+        x"0240",  -- 597        1080, 540, 720, 480, 240, 576, 288, 1080
+        x"0120",  -- 598        1080, 540, 720, 480, 240, 576, 288, 1080
+        x"0438",  -- 599        1080, 540, 720, 480, 240, 576, 288, 1080
+        x"4000",  -- 600 thq    16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
+        x"4000",  -- 601        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
+        x"6000",  -- 602        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
+        x"7FFF",  -- 603        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
+        x"7FFF",  -- 604        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
+        x"7FFF",  -- 605        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
+        x"7FFF",  -- 606        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
+        x"4000",  -- 607        16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
+        x"1C72",  -- 608 tvq    7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
+        x"38E4",  -- 609        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
+        x"2AAB",  -- 610        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
+        x"4000",  -- 611        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
+        x"7FFF",  -- 612        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
+        x"3555",  -- 613        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
+        x"6AAB",  -- 614        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
+        x"1C72",  -- 615        7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
+        x"0000",  -- 616 h      0, 19642, 11458, 13094, 0, 32736, 0, 24552
         x"4CBA",  -- 617        0, 19642, 11458, 13094, 0, 32736, 0, 24552
         x"2CC2",  -- 618        0, 19642, 11458, 13094, 0, 32736, 0, 24552
         x"3326",  -- 619        0, 19642, 11458, 13094, 0, 32736, 0, 24552
@@ -1593,15 +1634,15 @@ architecture millefleur of program_top is
         x"7FE0",  -- 621        0, 19642, 11458, 13094, 0, 32736, 0, 24552
         x"0000",  -- 622        0, 19642, 11458, 13094, 0, 32736, 0, 24552
         x"5FE8",  -- 623        0, 19642, 11458, 13094, 0, 32736, 0, 24552
-        x"0000",  -- 624 g0     0, 0, 0, 0, 0, 0, 0, 0
-        x"0000",  -- 625        0, 0, 0, 0, 0, 0, 0, 0
-        x"0000",  -- 626        0, 0, 0, 0, 0, 0, 0, 0
-        x"0000",  -- 627        0, 0, 0, 0, 0, 0, 0, 0
-        x"0000",  -- 628        0, 0, 0, 0, 0, 0, 0, 0
-        x"0000",  -- 629        0, 0, 0, 0, 0, 0, 0, 0
-        x"0000",  -- 630        0, 0, 0, 0, 0, 0, 0, 0
-        x"0000",  -- 631        0, 0, 0, 0, 0, 0, 0, 0
-        x"0000",  -- 632 zn     0, 0, 0, 0, 0, 0, 0, 0
+        x"0000",  -- 624 e      0, 19642, 11458, 13094, 0, 32736, 0, 24552
+        x"4CBA",  -- 625        0, 19642, 11458, 13094, 0, 32736, 0, 24552
+        x"2CC2",  -- 626        0, 19642, 11458, 13094, 0, 32736, 0, 24552
+        x"3326",  -- 627        0, 19642, 11458, 13094, 0, 32736, 0, 24552
+        x"0000",  -- 628        0, 19642, 11458, 13094, 0, 32736, 0, 24552
+        x"7FE0",  -- 629        0, 19642, 11458, 13094, 0, 32736, 0, 24552
+        x"0000",  -- 630        0, 19642, 11458, 13094, 0, 32736, 0, 24552
+        x"5FE8",  -- 631        0, 19642, 11458, 13094, 0, 32736, 0, 24552
+        x"0000",  -- 632 g0     0, 0, 0, 0, 0, 0, 0, 0
         x"0000",  -- 633        0, 0, 0, 0, 0, 0, 0, 0
         x"0000",  -- 634        0, 0, 0, 0, 0, 0, 0, 0
         x"0000",  -- 635        0, 0, 0, 0, 0, 0, 0, 0
@@ -1609,54 +1650,54 @@ architecture millefleur of program_top is
         x"0000",  -- 637        0, 0, 0, 0, 0, 0, 0, 0
         x"0000",  -- 638        0, 0, 0, 0, 0, 0, 0, 0
         x"0000",  -- 639        0, 0, 0, 0, 0, 0, 0, 0
-        x"2000",  -- 640 pw     8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"1000",  -- 641        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0800",  -- 642        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0400",  -- 643        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0200",  -- 644        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0100",  -- 645        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0080",  -- 646        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0040",  -- 647        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0020",  -- 648        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0010",  -- 649        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0008",  -- 650        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0004",  -- 651        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0002",  -- 652        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0001",  -- 653        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0000",  -- 654        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0000",  -- 655        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-        x"0000",  -- 656 ax     0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 657        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"2777",  -- 658        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0028",  -- 659        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 660        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 661        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 662        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 663        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 664        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 665        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"CDA3",  -- 666        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0063",  -- 667        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 668        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 669        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 670        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 671        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
-        x"0000",  -- 672
-        x"0000",  -- 673
-        x"0000",  -- 674
-        x"0000",  -- 675
-        x"0000",  -- 676
-        x"0000",  -- 677
-        x"0000",  -- 678
-        x"0000",  -- 679
-        x"0000",  -- 680
-        x"0000",  -- 681
-        x"0000",  -- 682
-        x"0000",  -- 683
-        x"0000",  -- 684
-        x"0000",  -- 685
-        x"0000",  -- 686
-        x"0000",  -- 687
+        x"0000",  -- 640 zn     0, 0, 0, 0, 0, 0, 0, 0
+        x"0000",  -- 641        0, 0, 0, 0, 0, 0, 0, 0
+        x"0000",  -- 642        0, 0, 0, 0, 0, 0, 0, 0
+        x"0000",  -- 643        0, 0, 0, 0, 0, 0, 0, 0
+        x"0000",  -- 644        0, 0, 0, 0, 0, 0, 0, 0
+        x"0000",  -- 645        0, 0, 0, 0, 0, 0, 0, 0
+        x"0000",  -- 646        0, 0, 0, 0, 0, 0, 0, 0
+        x"0000",  -- 647        0, 0, 0, 0, 0, 0, 0, 0
+        x"0000",  -- 648
+        x"0000",  -- 649
+        x"0000",  -- 650
+        x"0000",  -- 651
+        x"0000",  -- 652
+        x"0000",  -- 653
+        x"0000",  -- 654
+        x"0000",  -- 655
+        x"2000",  -- 656 pw     8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"1000",  -- 657        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0800",  -- 658        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0400",  -- 659        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0200",  -- 660        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0100",  -- 661        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0080",  -- 662        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0040",  -- 663        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0020",  -- 664        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0010",  -- 665        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0008",  -- 666        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0004",  -- 667        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0002",  -- 668        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0001",  -- 669        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0000",  -- 670        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0000",  -- 671        8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
+        x"0000",  -- 672 ax     0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 673        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"2777",  -- 674        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0028",  -- 675        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 676        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 677        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 678        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 679        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 680        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 681        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"CDA3",  -- 682        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0063",  -- 683        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 684        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 685        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 686        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+        x"0000",  -- 687        0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
         x"0000",  -- 688
         x"0000",  -- 689
         x"0000",  -- 690
@@ -2010,8 +2051,6 @@ architecture millefleur of program_top is
     signal s_tid  : std_logic_vector(3 downto 0) := (others => '0');
     signal s_cls  : std_logic_vector(2 downto 0) := "000";
     signal s_slow : std_logic := '0';                                -- 24 .. 30 fields a second (else 50 / 60)
-    signal s_vstep : unsigned(2 downto 0) := "010";                  -- units a pixel, in halves
-    signal k_dl   : unsigned(5 downto 0) := to_unsigned(8, 6);       -- 8 x lines of the 1080 in a line
     signal s_wm1  : unsigned(10 downto 0) := to_unsigned(1919, 11);  -- width - 1
     signal s_wh2  : unsigned(10 downto 0) := to_unsigned(958, 11);   -- half the width - 2
     signal s_hh1  : unsigned(9 downto 0) := to_unsigned(539, 10);    -- half the field's lines - 1
@@ -2033,20 +2072,6 @@ architecture millefleur of program_top is
     signal s_x    : unsigned(10 downto 0) := (others => '0');        -- the pixel at t5
     signal s_wp   : unsigned(7 downto 0) := (others => '0');
     signal s_sw   : std_logic_vector(4 downto 0) := (others => '0'); -- S7 .. S11
-
-    -- Osc
-    signal o_ph   : unsigned(1 downto 0) := "00";
-    signal o_ky   : unsigned(13 downto 0) := (others => '0');
-    signal o_vx   : unsigned(12 downto 0) := (others => '0');
-    signal o_ra, o_rb, o_rc, o_op : unsigned(11 downto 0) := (others => '0');
-    signal o_t    : unsigned(5 downto 0) := (others => '0');
-    signal o_n    : std_logic := '0';
-    signal o_s    : signed(7 downto 0) := (others => '0');
-    signal o_acc  : signed(10 downto 0) := (others => '0');
-    signal o_r    : unsigned(7 downto 0) := (others => '0');
-    signal o_a8   : signed(7 downto 0) := (others => '0');
-    signal o_ok   : std_logic := '0';
-    signal s4_oy  : unsigned(7 downto 0) := to_unsigned(16, 8);
 
     -- syncs and avid on their way out
     signal p_av   : std_logic_vector(C_LAT - 1 downto 29) := (others => '0');
@@ -2100,6 +2125,8 @@ architecture millefleur of program_top is
     type t_u3x2  is array (0 to 1) of unsigned(2 downto 0);
     signal r_c    : t_u16x2 := (others => (others => '0'));
     signal r_sh   : t_u3x2 := (others => (others => '0'));
+    type t_v7x2  is array (0 to 1) of std_logic_vector(6 downto 0);
+    signal r_oh   : t_v7x2 := (others => (others => '0'));               -- r_sh as one bit of seven
     signal r_fl, r_l6 : std_logic_vector(0 to 1) := "00";
     signal r_l0, r_t : std_logic := '0';                             -- the first is of the largest grid; three discs or more hold the pixel
     signal m_kind, m_k13 : std_logic_vector(1 downto 0) := "00";         -- behind them: 2 a stem's upper half, 1 its lower half, 0 ground
@@ -2107,7 +2134,6 @@ architecture millefleur of program_top is
 
     -- types of a flower's pipe
     type t_u2x2  is array (0 to 1) of unsigned(1 downto 0);
-    type t_u4x2  is array (0 to 1) of unsigned(3 downto 0);
     type t_u8x2  is array (0 to 1) of unsigned(7 downto 0);
     type t_u11x2 is array (0 to 1) of unsigned(10 downto 0);
     type t_u13x2 is array (0 to 1) of unsigned(12 downto 0);
@@ -2127,6 +2153,9 @@ architecture millefleur of program_top is
     signal fx_lw  : t_v8x2;                                              -- (of t22) whorls before the heart (4), two colours, ramp (3)
     signal fx_kind : std_logic_vector(1 downto 0);                       -- t22: what is behind the flowers
     signal fx_t   : std_logic;                                           -- t22: three discs or more hold the pixel
+    type t_u4x2  is array (0 to 1) of unsigned(3 downto 0);
+    signal fx_lt  : t_u4x2;                                              -- (of t29) the built-in light on this flower, 15 = full
+    signal y_lt, x_lt : unsigned(3 downto 0) := "1111";
     signal t_q    : std_logic_vector(23 to 29) := (others => '0');
     -- the second pipeline's answer for the pixel before (t30)
     signal y_p    : t_s15x2 := (others => (others => '0'));
@@ -2176,8 +2205,9 @@ architecture millefleur of program_top is
     signal c_cnt  : unsigned(5 downto 0) := (others => '0');
     signal c_we, c_ow, c_ex, c_mu : std_logic := '0';
     signal c_ng, c_gr, c_hold : std_logic;
-    signal w_x, w_go, w_dy, w_fc, w_dx, w_lrs, w_lr0, w_tz, w_ts, w_tt, w_gd, w_sp, w_dn, w_ee, w_pl, w_kg, w_lrz : std_logic;
-    signal s_fc   : unsigned(12 downto 0) := (others => '0');        -- time, 1/60 s
+    signal w_x, w_go, w_dy, w_wt, w_la, w_lb, w_dx, w_lrs, w_lr0, w_tz, w_ts, w_tt, w_gd, w_sp, w_dn, w_ee, w_pl, w_kg, w_lrz : std_logic;
+    signal s_wt   : unsigned(8 downto 0) := (others => '0');         -- the built-in light: its waves' time, 512 a period
+    signal s_la, s_lb : signed(7 downto 0) := (others => '0');       -- and how far the long and the short wave's shade reaches
     signal s_lr0, s_lrs, s_lrz : unsigned(12 downto 0) := (others => '0');
     signal s_tt, s_tz : unsigned(13 downto 0) := (others => '0');
     signal s_ts   : unsigned(8 downto 0) := (others => '0');
@@ -2206,25 +2236,18 @@ begin
             case to_integer(unsigned(s_tid)) is
                 when 0 =>                                                          -- 480i
                     s_cls <= "100"; s_wm1 <= to_unsigned(719, 11);  s_wh2 <= to_unsigned(358, 11); s_hh1 <= to_unsigned(119, 10);
-                    k_dl  <= to_unsigned(36, 6); s_vstep <= "100";
                 when 4 =>                                                          -- 480p
                     s_cls <= "011"; s_wm1 <= to_unsigned(719, 11);  s_wh2 <= to_unsigned(358, 11); s_hh1 <= to_unsigned(239, 10);
-                    k_dl  <= to_unsigned(18, 6); s_vstep <= "100";
                 when 8 =>                                                          -- 576i
                     s_cls <= "110"; s_wm1 <= to_unsigned(719, 11);  s_wh2 <= to_unsigned(358, 11); s_hh1 <= to_unsigned(143, 10);
-                    k_dl  <= to_unsigned(30, 6); s_vstep <= "100";
                 when 12 =>                                                         -- 576p
                     s_cls <= "101"; s_wm1 <= to_unsigned(719, 11);  s_wh2 <= to_unsigned(358, 11); s_hh1 <= to_unsigned(287, 10);
-                    k_dl  <= to_unsigned(15, 6); s_vstep <= "100";
                 when 5 | 6 | 14 =>                                                 -- 720p
                     s_cls <= "010"; s_wm1 <= to_unsigned(1279, 11); s_wh2 <= to_unsigned(638, 11); s_hh1 <= to_unsigned(359, 10);
-                    k_dl  <= to_unsigned(12, 6); s_vstep <= "011";
                 when 1 | 2 | 10 =>                                                 -- 1080i
                     s_cls <= "001"; s_wm1 <= to_unsigned(1919, 11); s_wh2 <= to_unsigned(958, 11); s_hh1 <= to_unsigned(269, 10);
-                    k_dl  <= to_unsigned(16, 6); s_vstep <= "010";
                 when others =>                                                     -- 1080p
                     s_cls <= "000"; s_wm1 <= to_unsigned(1919, 11); s_wh2 <= to_unsigned(958, 11); s_hh1 <= to_unsigned(539, 10);
-                    k_dl  <= to_unsigned(8, 6);  s_vstep <= "010";
             end case;
             case to_integer(unsigned(s_tid)) is
                 when 11 | 3 | 9 | 7 | 13 | 15 => s_slow <= '1';                -- 24 .. 30 fields a second
@@ -2295,11 +2318,7 @@ begin
             s2_hs <= s1_hs; s2_vs <= s1_vs; s2_fn <= s1_fn;
             s3_y  <= s2_y;
             s4_y  <= s3_y;
-            if s_sw(4) = '1' then                      -- S11
-                s5_y <= s4_oy & "00";
-            else
-                s5_y <= s4_y;
-            end if;
+            s5_y  <= s4_y;
             s_av5 <= g_avid;
 
             s_fld <= '0';
@@ -2321,95 +2340,6 @@ begin
                 s_x <= s_x + 1;
             end if;
             s_wp <= s_wp + 1;
-        end if;
-    end process;
-
-    ---------------------------------------------------------------------------
-    -- Osc: three travelling waves on a 4-pixel grid, one square table shared, summed and clipped into lights.
-    -- The value of the group of four that began 8 pixels ago; before that the value at the line's start.
-    ---------------------------------------------------------------------------
-    p_osc : process(clk)
-        variable v_y, v_x, v_r : unsigned(11 downto 0);
-        variable v_q  : unsigned(7 downto 0);
-        variable v_a  : unsigned(10 downto 0);
-        variable v_v  : signed(9 downto 0);
-    begin
-        if rising_edge(clk) then
-            -- the line's place down the picture, and from it the three phases at the line's start (1024 a period)
-            if s_fld = '1' then
-                o_ky <= (others => '0');
-            elsif a_end = '1' then
-                o_ky <= o_ky + k_dl;
-            end if;
-            v_y  := shift_right(o_ky, 2)(11 downto 0) + shift_right(o_ky, 4)(11 downto 0);
-            o_ra <= shift_right(v_y, 2) + s_fc(11 downto 0);
-            o_rb <= not shift_right(v_y, 1) - s_fc(11 downto 0);
-            o_rc <= shift_right(v_y, 1) + s_fc(12 downto 1);
-
-            if g_go = '1' then
-                o_ph <= "00";
-            else
-                o_ph <= o_ph + 1;
-            end if;
-            if g_avid = '0' then
-                o_vx <= (others => '0');
-            else
-                o_vx <= o_vx + resize(s_vstep, 13);
-            end if;
-            -- the group in the pipe when the line starts is dropped
-            if g_go = '1' then
-                o_ok <= '0';
-            elsif o_ph = 1 and g_avid = '1' and s_av5 = '1' and s_x(2) = '1' then
-                o_ok <= '1';
-            elsif g_avid = '0' then
-                o_ok <= '1';
-            end if;
-
-            case o_ph is
-                when "00"   => v_r := o_ra; v_x := o_vx(12 downto 1);
-                when "01"   => v_r := o_rb; v_x := shift_right(o_vx(12 downto 1), 1);
-                when others => v_r := o_rc; v_x := shift_right(o_vx(12 downto 1), 2);
-            end case;
-            o_op <= v_r + v_x;
-
-            -- up and down over half a period, then a parabola: 124 at the crest, 0 at the crossing
-            if o_op(8) = '1' then v_q := not o_op(7 downto 0); else v_q := o_op(7 downto 0); end if;
-            o_t <= not v_q(7 downto 2);
-            o_n <= o_op(9);
-            if o_n = '1' then
-                o_s <= signed('1' & f_sq6(o_t)) + 4;                      -- -(124 - sq)
-            else
-                o_s <= to_signed(124, 8) - signed('0' & f_sq6(o_t));
-            end if;
-
-            if o_ph = 2 then
-                o_acc <= to_signed(160, 11);
-            else
-                o_acc <= o_acc + resize(o_s, 11);
-            end if;
-            -- the light's ramp, x 1.5, clipped at 0 and 160; the wave itself stays on it as a little shading
-            v_a := resize(unsigned(o_acc(9 downto 0)), 11) + resize(unsigned(o_acc(9 downto 1)), 11);
-            if o_ph = 2 then
-                if o_acc(10) = '1' then
-                    o_r <= (others => '0');
-                elsif v_a(10 downto 8) /= "000" or (v_a(7) = '1' and v_a(6 downto 5) /= "00") then
-                    o_r <= to_unsigned(160, 8);
-                else
-                    o_r <= v_a(7 downto 0);
-                end if;
-                o_a8 <= resize(shift_right(o_acc, 3), 8);
-            end if;
-
-            if o_ok = '1' and o_ph = 3 then
-                v_v := signed(resize(o_r, 10)) + resize(o_a8, 10) + 56;
-                if v_v < 16 then
-                    s4_oy <= to_unsigned(16, 8);
-                elsif v_v > 235 then
-                    s4_oy <= to_unsigned(235, 8);
-                else
-                    s4_oy <= unsigned(v_v(7 downto 0));
-                end if;
-            end if;
         end if;
     end process;
 
@@ -2815,6 +2745,10 @@ begin
             r_c(1)  <= v_cb;
             r_sh(0) <= v_sa;
             r_sh(1) <= v_sb;
+            for L in 0 to 6 loop
+                r_oh(0)(6 - L) <= v_fa(L);
+                r_oh(1)(6 - L) <= v_fb(L);
+            end loop;
             r_fl(0) <= not v_n0;
             r_fl(1) <= not v_n0 and not v_n1;
             r_l6(0) <= v_fa(6);
@@ -2850,6 +2784,16 @@ begin
     --   t29  e_p the depth below that outline = the place in the lattice of whorls. 0 or more for one of the two kinds: a petal covers
     --        the pixel. The odd kind's whorl before the first, from place 24 of 32 on: a green tip between the outermost petals, half a
     --        whorl's spacing shorter than they are
+    -- Beside it, the built-in light (Osc) on this flower, the same for all of its pixels:
+    --   t13  where the flower takes the light (l_px, l_py): the pixel's place rounded to the flower's cell, + a point in that cell
+    --        from the flower's hash, in 1/64 of the largest grid's cell
+    --   t14  + the waves' time = the phases of two waves along each axis: a long one (a period = the largest grid's cell) and one
+    --        of half the length
+    --   t15  the long wave's two triangles summed (l_s1), the short wave's (l_s2)
+    --   t16  each sum against how far its shade reaches now (s_la, s_lb, from the processor: over an octave of the dive the long
+    --        wave's shade shrinks to nothing and the short one's grows, and then the short one is the next octave's long one)
+    --        + half a step on every other pixel of a line: sixteen steps of light and the fifteen between them
+    --   t17  the darker of the two, 0 .. 15; flip-flops carry it to t29
     ---------------------------------------------------------------------------
     g_fr : for c in 0 to 1 generate
         signal r_lgx, r_lgy : t_r16 := C_LG;                               -- 512 log2(1 + i / 256)
@@ -2868,6 +2812,13 @@ begin
         signal n_d    : unsigned(15 downto 0) := (others => '0');
         signal n_cls, n_l6, n_l0 : std_logic := '0';
         signal n_wa   : std_logic_vector(15 downto 0);
+
+        signal l_px, l_py : unsigned(5 downto 0) := (others => '0');
+        signal l_a, l_b, l_c, l_d : unsigned(4 downto 0) := (others => '0');
+        signal l_s1, l_s2 : unsigned(7 downto 0) := (others => '0');
+        signal l_l1, l_l2 : unsigned(3 downto 0) := "1111";
+        type t_lq is array (17 to 29) of unsigned(3 downto 0);
+        signal l_q    : t_lq := (others => "1111");
 
         signal u_ax, u_c : t_ax11 := (others => (others => '0'));
         signal u_cc   : t_u2x2 := (others => (others => '0'));
@@ -2944,6 +2895,96 @@ begin
                 end if;
             end if;
         end process;
+
+        -----------------------------------------------------------------------
+        -- The built-in light on this flower, t13 .. t17, carried to t29
+        -----------------------------------------------------------------------
+        p_lf : process(clk)
+            variable v_oh, v_x, v_y : unsigned(6 downto 0);
+            variable v_hx, v_hy : std_logic_vector(1 downto 0);
+            variable v_pa, v_pb, v_pc, v_pd : unsigned(7 downto 0);
+            variable v_ta, v_tb, v_ua, v_ub : unsigned(6 downto 0);
+            variable v_s, v_r : std_logic_vector(9 downto 0);
+            variable v_v  : signed(9 downto 0);
+        begin
+            if rising_edge(clk) then
+                -- t13: half a cell is added at the cell's own bit (r_oh; r_sh = how far the cell is from the smallest) and the bits below
+                -- the cell are dropped: the grid point. In their place go two bits of the flower's hash: the flower takes the
+                -- light at one of 4 x 4 points of its cell. For a small flower that is next to nothing; the largest ones, whose
+                -- cell is a whole wave, would otherwise all go dark at the same moment
+                v_oh := unsigned(r_oh(c));
+                v_x := n_c2x(15 downto 9) + v_oh;
+                v_y := n_c2y(15 downto 9) + v_oh;
+                v_hx := std_logic_vector(r_c(c)(1 downto 0));
+                v_hy := std_logic_vector(r_c(c)(6 downto 5));
+                for j in 0 to 5 loop
+                    if r_sh(c) <= j then
+                        l_px(j) <= v_x(j + 1);
+                        l_py(j) <= v_y(j + 1);
+                    elsif r_oh(c)(j + 1) = '1' then
+                        l_px(j) <= v_hx(1);
+                        l_py(j) <= v_hy(1);
+                    elsif j < 5 and r_oh(c)(minimum(j + 2, 6)) = '1' then
+                        l_px(j) <= v_hx(0);
+                        l_py(j) <= v_hy(0);
+                    else
+                        l_px(j) <= '0';
+                        l_py(j) <= '0';
+                    end if;
+                end loop;
+                -- t14: the phases' upper five bits, the lower ones are the time's own. The long wave takes the place in 1/32 of its
+                -- length and so does the short one (one bit further down, of the place and of the time), so that the short wave
+                -- of one octave is exactly the long wave of the next. Along y the waves run the other way
+                l_a <= l_px(5 downto 1) + s_wt(8 downto 4);
+                l_b <= l_py(5 downto 1) + not s_wt(8 downto 4);
+                l_c <= l_px(4 downto 0) + s_wt(7 downto 3);
+                l_d <= l_py(4 downto 0) + not s_wt(7 downto 3);
+                -- t15: a triangle 0 .. 127 of each phase (256 a period), two summed a wave
+                v_pa := l_a & s_wt(3 downto 1);
+                v_pb := l_b & not s_wt(3 downto 1);
+                v_pc := l_c & s_wt(2 downto 0);
+                v_pd := l_d & not s_wt(2 downto 0);
+                if v_pa(7) = '1' then v_ta := not v_pa(6 downto 0); else v_ta := v_pa(6 downto 0); end if;
+                if v_pb(7) = '1' then v_tb := not v_pb(6 downto 0); else v_tb := v_pb(6 downto 0); end if;
+                if v_pc(7) = '1' then v_ua := not v_pc(6 downto 0); else v_ua := v_pc(6 downto 0); end if;
+                if v_pd(7) = '1' then v_ub := not v_pd(6 downto 0); else v_ub := v_pd(6 downto 0); end if;
+                l_s1 <= resize(v_ta, 8) + resize(v_tb, 8);
+                l_s2 <= resize(v_ua, 8) + resize(v_ub, 8);
+                -- t16: (sum / 2 + reach + dither) / 2, held to 0 .. 15: full light from 30 up, the darkest below 2 (of 127). The dither
+                -- is the adder's carry: every other pixel of a line gets half a step more, and the output's [1 2 1] makes one even
+                -- light of the two. Sixteen steps and the fifteen between them
+                v_s := "00" & std_logic_vector(l_s1(7 downto 1)) & '1';
+                v_r := s_la(7) & std_logic_vector(s_la) & s_wp(0);
+                v_v := signed(v_s) + signed(v_r);
+                if v_v(9) = '1' then
+                    l_l1 <= "0000";
+                elsif v_v(8 downto 6) /= "000" then
+                    l_l1 <= "1111";
+                else
+                    l_l1 <= unsigned(v_v(5 downto 2));
+                end if;
+                v_s := "00" & std_logic_vector(l_s2(7 downto 1)) & '1';
+                v_r := s_lb(7) & std_logic_vector(s_lb) & s_wp(0);
+                v_v := signed(v_s) + signed(v_r);
+                if v_v(9) = '1' then
+                    l_l2 <= "0000";
+                elsif v_v(8 downto 6) /= "000" then
+                    l_l2 <= "1111";
+                else
+                    l_l2 <= unsigned(v_v(5 downto 2));
+                end if;
+                -- t17 and on
+                if l_l2 < l_l1 then
+                    l_q(17) <= l_l2;
+                else
+                    l_q(17) <= l_l1;
+                end if;
+                for i in 18 to 29 loop
+                    l_q(i) <= l_q(i - 1);
+                end loop;
+            end if;
+        end process;
+        fx_lt(c) <= l_q(29);
 
         -- into the ring: design (4), ramp (3: six petal ramps; 6, 7 = a green flower, with one bit of its palette set), the flower's turn in
         -- eighths with the quarter the place is in already added (3), that quarter's low bit, sprout, largest, class, what is behind
@@ -3370,6 +3411,7 @@ begin
             y_vn <= fx_vn(1);
             y_sp <= fx_sp(1);
             y_cv <= fx_cv(1);
+            y_lt <= fx_lt(1);
             y_lw <= s_lrq(15 downto 8);
             t_q(23) <= fx_t;
             t_q(24 to 29) <= t_q(23 to 28);
@@ -3389,6 +3431,7 @@ begin
                 x_w    <= unsigned(s_lrq(7 downto 4));
                 x_two  <= s_lrq(3);
                 x_code <= s_lrq(2 downto 0);
+                x_lt   <= fx_lt(0);
             elsif v_prv = '1' then
                 x_p    <= y_p;
                 x_dc   <= y_dc;
@@ -3397,6 +3440,7 @@ begin
                 x_w    <= unsigned(y_lw(7 downto 4));
                 x_two  <= y_lw(3);
                 x_code <= y_lw(2 downto 0);
+                x_lt   <= y_lt;
             else
                 x_p    <= fx_p(1);
                 x_dc   <= fx_dc(1);
@@ -3405,6 +3449,7 @@ begin
                 x_w    <= unsigned(s_lrq(15 downto 12));
                 x_two  <= s_lrq(11);
                 x_code <= s_lrq(10 downto 8);
+                x_lt   <= fx_lt(1);
             end if;
             k_q(23) <= fx_kind;
             for i in 24 to 31 loop
@@ -3593,18 +3638,27 @@ begin
     end process;
 
     ---------------------------------------------------------------------------
-    -- The camera is light on the garden. The pixel's own light, t30 .. t33: full from a little over half the range up, down to a sixth
-    -- at black with K6 at 100 %. The flowers' outlines are never touched by it.
-    -- t34: the place's light x the camera's; t35: x colour; t36: Invert.
+    -- Light on the garden, t30 .. t33, down to a sixth with K6 at 100 %. Video: the camera's light at the pixel, full from a little
+    -- over half the range up, at black a sixth. Osc: the built-in light of the flower the pixel shows, so a flower is in the light or
+    -- in the shade as a whole and the shade's edge is made of flowers; ground and stems are lit.
+    -- The flowers' outlines are never touched by it. t34: the place's light x this light; t35: x colour; t36: Invert.
     ---------------------------------------------------------------------------
     p_lit : process(clk)
         variable v_g : unsigned(12 downto 0);
         variable v_y : unsigned(9 downto 0);
         variable v_u, v_v : signed(9 downto 0);
+        type t_dk is array (0 to 15) of natural;                         -- darkness of the sixteen steps of built-in light: even ratios,
+        constant C_DK : t_dk := (63, 61, 59, 57, 55, 53, 50, 46, 43, 39, 34, 29, 23, 16, 9, 0);   -- 13 % a step, a sixth at the darkest
     begin
         if rising_edge(clk) then
             g_y  <= unsigned(s_lvq(12 downto 3));                         -- t30
-            g_dk <= f_dark(g_y);                                          -- t31
+            if s_sw(4) = '0' then                                         -- t31
+                g_dk <= f_dark(g_y);
+            elsif x_cov = '1' then
+                g_dk <= to_unsigned(C_DK(to_integer(x_lt)), 6);
+            else
+                g_dk <= (others => '0');
+            end if;
             g_pk <= f_mulu(g_dk, s_kg);                                   -- t32
             g_g  <= to_unsigned(64, 7) - resize(g_pk(11 downto 6), 7);    -- t33
 
@@ -3758,7 +3812,9 @@ begin
     w_x   <= c_ow and c_ir(8) and c_ir(4);
     w_go  <= c_ow and c_ir(8) and c_ir(3);
     w_dy  <= c_ow and c_ir(8) and c_ir(2);
-    w_fc  <= c_ow and c_ir(8) and c_ir(1);
+    w_wt  <= c_ow and c_ir(8) and c_ir(1);
+    w_la  <= c_ow and c_ir(6) and c_ir(0);
+    w_lb  <= c_ow and c_ir(5) and c_ir(3);
     w_dx  <= c_ow and c_ir(8) and c_ir(0);
     w_lrs <= c_ow and c_ir(7) and c_ir(4);
     w_lr0 <= c_ow and c_ir(7) and c_ir(3);
@@ -3777,7 +3833,9 @@ begin
     begin
         if rising_edge(clk) then
             if w_x   = '1' then c_xr  <= std_logic_vector(c_a(4 downto 0)); end if;
-            if w_fc  = '1' then s_fc  <= unsigned(c_a(12 downto 0)); end if;
+            if w_wt  = '1' then s_wt  <= unsigned(c_a(8 downto 0)); end if;
+            if w_la  = '1' then s_la  <= signed(c_a(7 downto 0)); end if;
+            if w_lb  = '1' then s_lb  <= signed(c_a(7 downto 0)); end if;
             if w_dx  = '1' then q_dx  <= c_a; end if;
             if w_dy  = '1' then q_dy  <= c_a; end if;
             if w_lr0 = '1' then s_lr0 <= unsigned(c_a(12 downto 0)); end if;

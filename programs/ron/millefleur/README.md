@@ -15,12 +15,12 @@ Nothing is stored. Every pixel works out which flowers reach it and where on the
 | K3 | Drift | 0-100% | How fast the view pans and turns |
 | K4 | Speed | 0-100% | How fast the view dives, and how fast the flowers turn |
 | K5 | Palette | Garden, Rose, Sunset, Ocean, Neon, Gold, Frost, Night | The set of colours |
-| K6 | Camera | 0-100% | How much the camera lights the garden: the flowers shine where the camera's picture is bright and dim where it is dark |
+| K6 | Camera | 0-100% | How much the camera (or the built-in light) lights the garden: the flowers shine where the camera's picture is bright and dim where it is dark |
 | S7 | Mirror | Off / On | Four mirrored quarters about the middle of the screen |
 | S8 | Greenery | Off / On | Green tips between the outer petals, green plants among the flowers, stems under them |
 | S9 | Travel | In / Out | Dive in, or pull back |
 | S10 | Invert | Off / On | Light and colours turned over |
-| S11 | Source | Video / Osc | The camera, or built-in soft lights that wander over the garden |
+| S11 | Source | Video / Osc | The camera, or a built-in light: shade that wanders over the garden and falls on whole flowers, never across one |
 | P12 | Bloom | 0-100% | The size of the flowers |
 
 ## Presets

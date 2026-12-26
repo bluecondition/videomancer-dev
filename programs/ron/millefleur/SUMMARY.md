@@ -1,9 +1,14 @@
 MILLEFLEUR (programs/ron root)
-v0.2.0 built 2026-12-26. v0.1.0 (the same day) was Ron's request: "the most highly detailed, complex, high resolution, recursive, vibrant, random
+v0.3.0 built 2026-12-26. v0.1.0 (the same day) was Ron's request: "the most highly detailed, complex, high resolution, recursive, vibrant, random
 flower fractal generator - each piece should look like that of a flower and interlock with the others, but with fractalized zooming, panning and
 replication ... a variety of colors and style of flower ... an option of having green flowers, bulbs or stems".
 Ron on v0.1.0: "can the flowers not only have round circular edges, and be cut at the actual flowers themselves, that is really critical to the
-look". v0.2.0 is that: every flower ends at its own petals, and what is behind it shows between them. Nothing round is left that is not a petal.
+look". v0.2.0 was that: every flower ends at its own petals, and what is behind it shows between them. Nothing round is left that is not a petal.
+Ron on v0.2.0: "any chance that the shadows can be fixed so they're not full circles?" v0.3.0 is that: the built-in light (Source = Osc, the
+default) laid soft round patches of dark over the garden, and their edges ran across the flowers. Now every flower takes the light once, as a
+whole, so the shade is made of flowers and its outline is their petals.
+  How "the shadows" was read: as the built-in light's dark patches. If Ron meant the dark round green plants among the flowers, that is a
+  change to the table of designs and it is not made here.
 
 What it does
   An endless garden. Flowers on seven grids, each grid twice as fine as the one before, so there are flowers between flowers between flowers: the
@@ -22,16 +27,26 @@ Controls
                The flowers' own turn: once in 68 .. 5.5 seconds, half of them twice as fast, half of them the other way round; never still
   K5 Palette   Garden / Rose / Sunset / Ocean / Neon / Gold / Frost / Night: six petal colours, a heart and a leaf colour each, eight shades of each
   K6 Camera    camera strength (default 100 %). The camera is light on the garden: full from a little over half the range up, down to a sixth at
-               black. 0 %: the garden alone, evenly lit
+               black. 0 %: the garden alone, evenly lit. With Osc it sets how deep the built-in shade is, the same way
   S7 Mirror    Off / On: four mirrored quarters about the middle (default Off)
   S8 Greenery  On: a green tip between every two outer petals, one plant in four a green one (rosettes, clovers, agaves, umbels, all with
                lobes or points), a stem under the flowers of five sizes. Off: no green tips, no green plants, no stems (default On)
   S9 Travel    In / Out (default In)
   S10 Invert   Off / On
-  S11 Source   Video / Osc (default Osc: soft lights that wander over the garden)
+  S11 Source   Video / Osc (default Osc: shade that wanders over the garden and falls on whole flowers. About a third of the flowers are in
+               some shade, a tenth in the deepest, a sixth of full light; a flower takes 3 to 10 seconds from dark to lit; ground and stems
+               stay lit)
   P12 Bloom    the flowers' size: 19 % of their place at 0 % (small flowers on stems in a dark meadow), 73 % at the default 65 %, 89 % at 100 %,
                where they lie one over the other (headline)
   Presets: Init, Rose Window (S7), Night Lotus, Dahlia Dive, Daisy Meadow (S9), Frost Stars (S7), Neon Wild (S9, S10), Camera Garden (Video).
+
+What changed from v0.2.0
+  - The built-in light only. It was three waves across the screen, taken at every pixel: soft round patches that stood still on the screen
+    while the garden moved under them, each with an edge of its own across the flowers. Now two waves of shade lie in the garden itself and
+    zoom, pan and turn with it, and every flower reads them at one point of its own. The largest flowers each have their own time; the
+    small ones go dark together with their neighbours, in pools whose outline is petals.
+  - The picture is lighter overall: the old patches darkened more of it.
+  - The camera (Video) is as it was: its light is taken at every pixel.
 
 What changed from v0.1.0, besides the outlines
   - No leaves round the flowers. A ring of leaves closed every flower into a disc, which was the round edge. In their place: short green tips
@@ -67,15 +82,44 @@ Engine (one latency in every mode: processing_delay_clks 40)
              two is seen. Whorls past the design's count are the heart. Outside the outermost whorl of both kinds the flower does not cover the
              pixel, except in the last quarter of the odd kind's next whorl: the green tip
   colour     of the first flower that covers the pixel, else the second, else the third: shade from the depth in the whorl, inner whorls deeper;
-             rim, vein, the shadow of the whorl above; palette of 8 sets x 8 ramps x 8 shades, 2 x 2 dither between shades; x the camera's light;
+             rim, vein, the shadow of the whorl above; palette of 8 sets x 8 ramps x 8 shades, 2 x 2 dither between shades; x the light;
              Invert
-  processor  4,720 clocks a field, 438 words of program: time, knobs (held, glided), the dive with its wrap (grids renumbered, the middle's place
+  light      Video: the camera's luma at the pixel. Osc: beside each flower pipeline, five stages. The pixel's place is rounded to the
+             flower's cell (half a cell added at the cell's bit, the bits below dropped) and two bits an axis of the flower's hash go into
+             the dropped bits: the point where this flower reads the light, one of 4 x 4 in its cell. Two waves, each the sum of a triangle
+             along x and one along y that run opposite ways: the long one's period is the largest grid's cell (864 to 1,728 pixels, 24
+             seconds), the short one's half of both. Each gives sixteen steps of light: (sum / 2 + reach + carry) / 2, held to 0 .. 15;
+             the darker wave counts. The carry is the pixel's parity in the line: every other pixel takes half a step more and the output's
+             [1 2 1] makes one light of the two, so there are 31 steps of about 6 %, down to a sixth. The reach comes from the processor:
+             58 f^2 - 26 for the long wave and 58 (1 - f)^2 - 26 for the short one (f = how far the dive is through its doubling), so the
+             long wave's shade shrinks to nothing while the short one's grows, and at the wrap the short wave is the next long one (the
+             waves' time is doubled or halved there). Four bits ride beside each pipeline to the chooser, which takes the light of the
+             flower it shows; ground and stems get full light
+  processor  4,706 clocks a field, 467 words of program: time, knobs (held, glided), the dive with its wrap (grids renumbered, the middle's place
              doubled or halved), sine and cosine, steps and the three lists for the view, radii and their squares, the largest flower's drawing
-             back, the sprouts, turn, the two labelled knobs with their power-up numbers
+             back, the sprouts, turn, the waves' time and reach, the two labelled knobs with their power-up numbers
   RAM        processor 4, camera ring 1, ring of the place 2, palette 2, ring to the chooser 1; for each of the two pipelines logarithm 2, angle 1,
              radius 1, petal outlines 2, designs 1 and two rings = 9. 28 in all
 
-Learned here
+Learned here (v0.3.0, the light)
+  - A light taken at every pixel draws edges of its own. For shade that follows the things, take the light once a thing: round the pixel's
+    place to the thing's grid cell and read the light there. Every pixel of the thing then gets the same answer with no memory.
+  - First try: all the largest flowers went dark at the same moment. Their cell is one whole wave, so they all read it at the same phase.
+    Cure: bits of the flower's hash go into the bits that the rounding drops, so each flower reads the wave at a point of its own inside
+    its cell. For small flowers that moves next to nothing (they stay in step with their neighbours), for the largest it is everything.
+    Because the offset is a fraction of the cell, it survives the dive's wrap.
+  - First try, second fault: eight steps over a ninth of the wave's swing gave flowers that were on or off, black holes shaped like flowers.
+    A ramp over a quarter of the swing reads as shade.
+  - Eight steps look fine in a still, but a flower crossing the ramp in 3 seconds would jump 30 % in brightness three times a second.
+    Sixteen steps and half steps between them (31 of 6 %) is what fits. Work the steps out against the time before simulating a still.
+  - What a bit costs: a bit carried beside two pipelines for twelve stages is 24 cells. A half step from the adder's carry-in (alternate
+    pixels, averaged by the output filter) is free. Two adders for a 2 x 2 dither cost 20 cells and would have doubled the steps again;
+    with a fifth bit or those adders the chip was too full (7,173 cells on HD Analog).
+  - In an endless zoom a wave must come in two octaves that take turns. No multiplier is needed for the crossfade: move each wave's
+    threshold instead, and take the darker one. Each wave must read the flower's place at the same fraction of its own length (here
+    1/32) and the time likewise, or the short wave of one octave is not exactly the long wave of the next.
+
+Learned here (v0.2.0 and before)
   - "Cut at the flower" means the test that says a thing can reach a pixel must be kept apart from the test that says it covers the pixel, and
     more than one thing must be worked out in full for every pixel. Two pipelines side by side were not enough: with the picture full, up to
     6 % of the pixels had a third flower that should have shown, and it was cut along another flower's disc.
@@ -97,6 +141,10 @@ Learned here
   - A knob glide of 1/8 a field needs about 30 fields to settle: a three-field simulation showed the camera at 67 % although the knob was at 0.
 
 What is not perfect
+  - The built-in light on a flower moves in steps of about 6 %. On a large flower that is crossing the edge of the shade this may show as
+    fine stepping, a step every 5 to 20 fields.
+  - Where three flowers overlap, the second and third flower's half steps of light lie on alternate lines instead of alternate pixels.
+  - With Osc the ground and the stems are always fully lit.
   - Where four or more flowers can reach a pixel, the fourth is not worked out. If the three in front do not cover the pixel there, the ground
     shows where a small flower should: that flower is then cut along a larger one's disc. About 0.04 % of the pixels at the defaults, 0.6 % with
     Density and Bloom at 100 %.
@@ -111,6 +159,15 @@ Sizes
   With 480i, 576i and 1080i both fields draw the same lines (the hardware gives no field number).
 
 Checked in simulation (the real circuit after synthesis, random data where a block RAM is read while it is written, codes in blanking)
+  - v0.3.0, Init at 1080p with Camera at 100 % against Camera at 0 %: the light's map is whole flowers and nothing else; no round edge;
+    23 % of the flower pixels in some shade in that still, mean light 90 %; in a 2 x enlargement no pattern from the half steps
+  - the dive's wrap, In and Out, at Speed 100 % with the new light (720p, 50 fields each): the change from field to field shows no jump
+  - the processor emulated over 1,500 fields each way: the waves' time steps 46 a field and is doubled or halved at the wrap; the reach is
+    within 1 of the formula and at least 30 (full light) for the wave that leaves or arrives at every wrap
+  - all fifteen timings: latency 40 (39 on two of the four cases with wandering lines, as before), the same mean brightness and share of lit
+    pixels on every one; K1 and K5 holding their label's number against the knob positions: 0 pixels differ
+  - Video with a camera clip, Mirror: as before
+  The lines below are from v0.2.0; nothing they cover was touched.
   - v0.2.0 against the same circuit without the third flower, the same four settings: the flowers that were cut along a disc are whole, and
     nothing else moves except the borrowed pixels
   - Init, Density and Bloom at 100 % each and together, low Bloom, Greenery off, Mirror, the gardens, the palettes, the presets, four camera clips
@@ -126,20 +183,25 @@ What only hardware can tell
     at 767, which was enough for Damier; if it bars, widen the chroma smoothing first (CLAUDE.md, wrinkle).
   - How the 2 x 2 dither between shades reads on a screen: in a 3 x enlargement it is a fine weave.
   - How the camera's light reads in motion.
+  - How the built-in light reads in motion: whether the 6 % steps on a large flower show, and whether a third of the flowers in shade
+    is the right amount (two numbers in the processor's program set it).
 
 Build
   Stock LZX build, router1, 8 of 8 configs on seed 1 (every config in the time of one route), 2026-12-26.
-    HD Analog      88.29 MHz   7,015 cells   28 block RAM
-    HD HDMI        86.63 MHz   7,005         28
-    HD Dual        87.54 MHz   7,106         29
-    HD Standalone  87.54 MHz   7,028         28
-    SD Analog      84.98 MHz   7,162         29
-    SD HDMI        88.57 MHz   7,037         31
-    SD Dual        90.70 MHz   7,244         32 (all of them)
-    SD Standalone  87.11 MHz   7,172         31
-  HD Analog routed on seeds 1 / 2 / 3 before the build: 88.3 / 88.0 / 94.0 MHz. HD HDMI seed 1: HSYNC against the clock +0.09 ns.
-  The chip is nearly full (94 % of the cells on SD Dual, every block RAM): anything added must be paid for by something taken out.
-  The same circuit without the third flower: 6,894 cells on HD Analog, 7,116 on SD Dual (.millefleur_work/v020_two/).
+    HD Analog      83.59 MHz   7,131 cells   28 block RAM
+    HD HDMI        82.72 MHz   7,134         28
+    HD Dual        85.95 MHz   7,242         29
+    HD Standalone  88.18 MHz   7,127         28
+    SD Analog      82.47 MHz   7,273         29
+    SD HDMI        90.02 MHz   7,168         31
+    SD Dual        87.05 MHz   7,348         32 (all of them)
+    SD Standalone  92.28 MHz   7,262         31
+  HD Analog routed on seeds 1 / 2 / 3 before the build: 83.6 / 88.2 / 87.4 MHz; SD Dual on seeds 1 / 2: 87.1 / 84.3.
+  HD HDMI seed 1: HSYNC against the clock +0.49 ns.
+  The chip is full: 96 % of the cells on SD Dual, every block RAM. The new light took 116 cells more than the old one (v0.2.0: 7,015 on
+  HD Analog, 7,244 on SD Dual). Nothing more goes in without something coming out.
+  Tried and left out for size: a finer light of 63 steps (two adders for a 2 x 2 dither), 7,173 cells on HD Analog.
+  The same circuit without the third flower (v0.2.0): 6,894 cells on HD Analog, 7,116 on SD Dual (.millefleur_work/v020_two/).
   No reversed "integer - signed" sites, no sum of a number with itself, no block RAM collision logic.
   The camera's colour is not used (light only), so a wrong tint from the input pins' placement cannot show here.
-  v0.1.0's vmprog is kept in .millefleur_work/v010/.
+  Kept builds: .millefleur_work/v010/, v020/, v030/ (vmprog and source of each).
