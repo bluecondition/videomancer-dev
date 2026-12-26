@@ -1477,6 +1477,39 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 - A square f x f puts the same bits on both inputs of an adder, and router1 then hangs. Feed the second factor from an inverted copy.
 - GHDL's synthesis cuts an integer to the width of the signed slice it is compared with: 8 bits > 159 was always true (**vigil**). Compare as unsigned.
 
+### Knots inside knots: across and along is a flat plane again
+**kells** (sim + timing, 2026-12-26). The place along and across a ribbon is a flat plane like the page itself. So the circuit of a tile (which crossing, which corner, which strand on top) is simply written down a second time for the knot inside the ribbon, and a third time for the one inside its strands, each behind the one before: one pixel a clock, 52 clocks deep, about 3,600 cells and 20 block RAM for all three with their colours.
+- Let detail go by PIXELS. Strand width, rim and the dark between the strands follow the ribbon's width in pixels: its width in tiles, times two factors that the once-a-field processor makes from the zoom. By shares of a tile a thread at high zoom kept a crowd of hairlines, and its rim jumped where it became a ribbon.
+- No coloured line under 2 1/2 pixels. U and V travel on alternate pixels, and thinner lines come out in false colours. Here a strand starts at a quarter of its tile or not at all.
+- 1 / width runs out of its table for thin ribbons. There, read the table at twice the width and double the product: exact again for one more bit.
+- Pixels that don't need a CORDIC (a crossing has no corner) send their numbers through the same registers untouched, instead of a delay line beside it.
+- Test a law that hangs on the camera with a flat grey camera picture: the smoothed camera is then exact, and circuit and model can be compared pixel by pixel at any strength.
+
+### A rule that divides a rectangle, worked out a row at a time
+**ardabil** (sim + timing, 2026-12-26). A rectangle with four border colours gets a cross in the middle, whose colour is the sum of the borders plus a number on a ring of colours; its four quarters are rectangles again, down to the single knot. Walking down the tree for every knot takes up to eight steps a knot. Taken depth by depth from a list, a row of 393 knots needs at most 495 rectangles (four stages of two clocks, 1,192 clocks a row).
+- The rectangles write MARKS, "from here on this colour", in any order into a line of 512 places. One pass behind the beam carries every mark on to the next one, looks the colour up, and wipes the marks. Frame, stripes and thick middle lines are marks like the rest.
+- Fades without multipliers: the processor writes the colour table afresh every field with the weights already in it, and the pass adds three words (the knot's colour, the one it fades to, its block's).
+- Whole numbers taken from a camera need a hold: a block of 8 x 8 knots keeps its number until the light is a quarter of a step past the border. And take them ONCE a field: taken in every line of a row of knots, a steep change of light inside the row led a block over the hold and back, and it flickered. Only a long run of a still, noisy scene showed it (one block in 39 fields; .02 % of the picture, so averages say nothing).
+- A cheap running mean of the camera (**r32s** base) ran below 0 where the picture was exactly black for 100 pixels, and wrapped to white: a bright spot in black bars. The step comes a clock late. Adding 31/64 to the light in the difference cures it without a cell. No camera clip shows it: test with a picture that is exactly black beside something bright.
+
+### Waves on a grid of nodes, a spline in between
+**chorale** (sim + timing, 2026-12-26). Twelve plane waves in two families (4 to 12-fold symmetry) add up to a place `w` in a painted plane: rings by `|w|`, panes by the direction in which `|w|` rises. Rose windows, exact symmetry, no store. The waves are smooth, so they are worked out only at every 8th pixel of every 4th line (one multiplier, 32 clocks a node, 7,900 of the 8,800 clocks of four 1080 lines) and wait in 8 block RAM. Between the nodes runs a QUADRATIC SPLINE each way, by forward differences: two adders a number, no multiplier. 6,905 cells, 27 block RAM, 72 clocks deep.
+- Straight pieces between the nodes are not enough when the slope is drawn too: every spoke became a chain of facets. A quadratic spline has a continuous slope.
+- Take the direction uphill from the spline of `Q = |w|^2 / 2` itself, not from the slopes of the two parts put together: one quantity, no products.
+- "So many pixels wide" means a distance divided by how fast the painting moves past at this pixel. With both as logarithms that is a subtraction, and leading, hoops, stripes and eyes are the least of several such numbers.
+- Lay every estimate where its pixel is. Steps across lie between two nodes, slopes down lie at a node: half a cell apart, and rings of equal width got hoops on one side only. The mean of two neighbouring slopes cured it.
+- A wobble in wide, calm rings was the nodes' noise and not the angle's bits: a few more bits in cosine, phase and sums halved it for 12 cells.
+- Where a slowly changing number decides between two looks, its last bit draws a comb. If the looks differ in LIGHT only, let a chessboard of pixels go over to the other look two steps early: after the output's [1 2 1] that is an even half tone. For looks of different colour it fails, because Cb and Cr come from alternate pixels.
+- What will be subtracted is stored upside down: `a - b = a + not b + 1`, one cell a bit, no row of inverters.
+- What stays: where a ring is just being born on a ridge, its first line is a row of ragged specks (rows of nodes 4 lines apart).
+
+### Built-in light, SD and exact black: two faults of a shared shell
+Found in round 32's shell (2026-12-26).
+- The Osc's waves counted from the left edge at every size, but SD shows the 4:3 MIDDLE, so its lights lay 240 units elsewhere in the pattern than at HD. Start them 240 units in there. 23 programs of rounds 24 to 33 start theirs at 0 too (`o_vx <= (others => '0')`, not checked one by one; change them only on Ron's word).
+- The smooth camera ran below 0 on exact black, see ardabil above. Only this shell had it.
+
+Both are cured in `.r32_work/base/r32s2` (use that one for new programs). Put an exactly black area beside something bright, and an SD picture beside an HD one, into the first checks of any new shell.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
