@@ -109,6 +109,10 @@ Checked in simulation (the real circuit after synthesis, random data where a blo
   - Flicker, one frame of a clip held still with fresh camera noise on every field (720p; the picture's own motion is in it): share of the pixels whose light
     changes by more than 64 of 1023 from field to field: Init 1.0 %, Ember Crystal 2.1, Lapis Beads 5.3, Ice Twelvefold 1.2, Opal Eightfold 1.5,
     Face in Glass 0.9. Without a camera the program changes 0 to 20 % more from field to field than the shader does.
+  - All fifteen timings: the same picture, 72 clocks in every one
+  - The clock's wrap (after 18 minutes at 60 fields a second), in the processor's program at four settings: no number moves more than at any other moment
+  The stills, knobs, flicker, moving footage, power-up and wandering lines were looked at with the circuit before its last change, the three lines that move
+  the built-in lights at SD. HD is the same with them: 0 of 921,600 pixels differ at 720p. Not looked at: Drifting in motion (one still only), long runs.
 
 What only hardware can tell
   - Hue. The program works in Cb / Cr and swaps at the output, as every program on this shell does.
@@ -127,7 +131,7 @@ Build
     SD HDMI        78.86 MHz   6,950         30
     SD Dual        73.46 MHz   7,130         31
     SD Standalone  85.70 MHz   7,040         30
-  (HD needs 74.25 MHz, SD 27.) HD HDMI: HSYNC against the clock -1.29 ns at the builder's seed, one reading, not swept.
+  (HD needs 74.25 MHz, SD 27.) HD HDMI: HSYNC against the clock -1.29 ns at the builder's seed (seed 3 read -1.67 ns); not swept further.
   The same circuit without the three lines that move the built-in lights at SD, on HD Analog seeds 1 / 2 / 3: 89.6 / 76.6 / 90.3 MHz. The path that decides
   is the timing class into the row numbers, which stand still during a picture.
   One more block RAM would fit (SD Dual has 31 of 32); on HD Analog about 100 cells are left below 7,000.

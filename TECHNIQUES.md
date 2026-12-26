@@ -1503,12 +1503,13 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 - What will be subtracted is stored upside down: `a - b = a + not b + 1`, one cell a bit, no row of inverters.
 - What stays: where a ring is just being born on a ridge, its first line is a row of ragged specks (rows of nodes 4 lines apart).
 
-### Built-in light, SD and exact black: two faults of a shared shell
+### Built-in light, SD and exact black: faults of a shared shell
 Found in round 32's shell (2026-12-26).
 - The Osc's waves counted from the left edge at every size, but SD shows the 4:3 MIDDLE, so its lights lay 240 units elsewhere in the pattern than at HD. Start them 240 units in there. 23 programs of rounds 24 to 33 start theirs at 0 too (`o_vx <= (others => '0')`, not checked one by one; change them only on Ron's word).
 - The smooth camera ran below 0 on exact black, see ardabil above. Only this shell had it.
+- It also ran on into blanking behind the last pixel. Small (1 of 1023 in the last columns of ardabil), but it costs nothing to stop it: update the mean only while the pixel before was one.
 
-Both are cured in `.r32_work/base/r32s2` (use that one for new programs). Put an exactly black area beside something bright, and an SD picture beside an HD one, into the first checks of any new shell.
+All three are cured in `.r32_work/base/r32s2` (use that one for new programs). Put an exactly black area beside something bright, and an SD picture beside an HD one, into the first checks of any new shell.
 
 ## Verification & debugging methods
 

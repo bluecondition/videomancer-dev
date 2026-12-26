@@ -72,6 +72,8 @@ How it differs from the stills
   - The ring of colours never stands still, so a still shows a moment: the colours of Neon (Run) are the page's once in every round.
   - The overall light is within 3.5 % of the stills in all six.
   - Not on the page: two presets (Kilim, Big Knots) and the Osc's wandering lights.
+  - The smooth camera runs on into the first pixels of blanking at the right edge. Against a cured copy (a white field and three clips, 1080p, 720p, 480p, 480i) the
+    mean light of each of the last 12 columns differs by at most 1 of 1023, so it was left. The shell for new programs has it cured.
 
 Sizes
   1080p, 1080i and 720p give the same carpet over the whole range of Knot Size. SD shows the 4:3 middle, so the frame's left and right sides are outside the
