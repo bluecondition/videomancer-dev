@@ -1,0 +1,231 @@
+# Millefleur: an endless garden. Flowers between flowers between flowers, seven sizes deep; the view dives in for ever. See SUMMARY.md.
+[program]
+processing_delay_clks = 56
+program_id = "com.czartroniks.millefleur"
+program_name = "Millefleur"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Scene"]
+program_type = "processing"
+description = "An endless garden: flowers between flowers between flowers, seven sizes deep, and the view dives in without ever arriving."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Garden"
+value_labels = ["Mixed", "Simple", "Daisy", "Rose", "Lotus", "Dahlia", "Star", "Wild"]
+initial_value_label = "Mixed"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Density"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Drift"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 358
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Garden", "Rose", "Sunset", "Ocean", "Neon", "Gold", "Frost", "Night"]
+initial_value_label = "Garden"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Mirror"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Greenery"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Travel"
+value_labels = ["In", "Out"]
+initial_value_label = "In"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Invert"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Osc"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Bloom"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 767
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 64
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 358
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 64
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 767
+
+[[preset]]
+name = "Rose Window"
+rotary_potentiometer_1 = 448
+rotary_potentiometer_2 = 767
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 358
+rotary_potentiometer_5 = 192
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Night Lotus"
+rotary_potentiometer_1 = 576
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 153
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 960
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Dahlia Dive"
+rotary_potentiometer_1 = 704
+rotary_potentiometer_2 = 870
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 716
+rotary_potentiometer_5 = 320
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 818
+
+[[preset]]
+name = "Daisy Meadow"
+rotary_potentiometer_1 = 320
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 256
+rotary_potentiometer_5 = 64
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Frost Stars"
+rotary_potentiometer_1 = 832
+rotary_potentiometer_2 = 563
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 460
+rotary_potentiometer_5 = 832
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 665
+
+[[preset]]
+name = "Neon Wild"
+rotary_potentiometer_1 = 960
+rotary_potentiometer_2 = 716
+rotary_potentiometer_3 = 665
+rotary_potentiometer_4 = 563
+rotary_potentiometer_5 = 576
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 870
+
+[[preset]]
+name = "Camera Garden"
+rotary_potentiometer_1 = 64
+rotary_potentiometer_2 = 818
+rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 358
+rotary_potentiometer_5 = 704
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 767
