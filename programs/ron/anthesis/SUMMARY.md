@@ -1,5 +1,5 @@
 ANTHESIS (programs/ron root)
-v0.3.0 built 2026-12-27; v0.2.0 and v0.1.0 the same day. Ron, on Millefleur v0.4.0: "Let's also work on a separate version simultaneously that is a 'more extreme modulation
+v0.3.3 built 2026-12-27; v0.3.0, v0.2.0 and v0.1.0 the same day. Ron, on Millefleur v0.4.0: "Let's also work on a separate version simultaneously that is a 'more extreme modulation
 variant', something that gets into modulating the size of the flowers dramatically but also the internal petal parameters, etc, make it really
 dynamic" / "and also morphing between flower types and petal types" / "rather than parameters controlling speed, let's try to tie the
 parameters directly to changes in the flowers, growth, rotation, etc" / "and also extremities of color and palette are a must".
@@ -19,12 +19,31 @@ flowers 360 degrees, so that they are smoothly modulatable by internal waveforms
            from nothing. With Growth and Density at 100 % hardly any ground is left.
            All six knobs were in use, so one had to go: K5 was Colour (the hue turn). MY choice, not Ron's: the hue turn went
            into Palette (below), so that no colour function is cut. If Ron wants Colour back as a knob, another has to give way.
-  lines    not in the program: its sync and avid logic is v0.1.0's and Millefleur's, unchanged. v0.2.0's HD HDMI placement put
-           HSYNC 0.17 ns before the encoder's clock edge (it counts Cb / Cr from HSYNC, so an edge on the clock swaps the two on
-           single lines: red and blue lines). Built on seed 12 now, HSYNC 2.35 ns before the edge and all data 2.62 or more. See Build.
+  lines    v0.3.0 took them for a matter of the HD HDMI placement (where HSYNC lands against the encoder's clock) and changed
+           only the build's seed, to 12. That was wrong: the lines were still there. See v0.3.3 below.
   K1       the knob's whole travel is exactly one turn for EVERY flower (the small class no longer turns twice), shown as 0 to
            360 degrees, default 0. The knob is a circle: 1023 and 0 are one count apart, the slide and the lean that ride on it
            are periodic, and with Glide on the flowers follow a jump from the top to the bottom the short way round.
+Ron on v0.3.0: "Still has the red and blue lines". v0.3.3 (v0.3.1 and v0.3.2 were v0.3.0's circuit on two other seeds, built
+and kept, not handed over as the fix):
+  wrong before   twice I put the lines down to the placement: v0.2.0 on seed 1, v0.3.0 on seed 12, and both have them. The reading
+           I chose seeds by does not predict them. With every pin timed from the clock pad (the full path, not the last hop), the
+           two Anthesis builds with lines have HSYNC 3.31 and 1.54 ns after the clock; the four Millefleur builds, on which Ron
+           has not reported lines, 0.34, 3.20, 3.06 and 2.29. Millefleur has the same sync logic and the same output stage.
+  what differs   the picture. The largest change of colour from one pixel to the next at the output (after the [1 2 1], 1080p, in
+           codes of 1,023): Anthesis 236 and 402 (Cb, Cr) at Init, 473 in five of the eight presets, and at Carnival and Porcelain
+           2 to 4 % of all pixels change by more than 224. Millefleur's presets: 79 to 378, and never more than 0.07 % of the
+           pixels above 224. Light changes by about 300 at the most in both. On this hardware, large pixel-to-pixel steps in
+           motion are what brought bars and coloured lines on HD HDMI in other programs (Damier; Trapquant at about 224 a pixel
+           of colour; Wrinkle), and what stopped them there, tried on the hardware with a switch, was a wider smoothing of the
+           colour alone.
+  the change     at the HD timings (720p, 1080i, 1080p) colour goes through [1 2 2 2 2 2 2 2 1] / 16 where it had [1 2 1] / 4. A
+           step of colour is spread over eight pixels; the largest change is 119 a pixel whatever the picture. Light keeps its
+           [1 2 1], so every edge is as sharp as it was; colour is softer by about three pixels to each side. At the SD timings
+           nothing changes (not one sample). Latency 44 clocks (was 40). Nothing else is touched.
+  not known      whether that is the cause. It is the explanation that fits both builds, and the one cure that has worked on
+           this hardware; Ron's look decides. If the lines are still there: the two seed-only builds (below) are the test of
+           the placement, and after that the question is what else Anthesis puts out that Millefleur does not.
 
 What it does
   Millefleur's endless garden (flowers on seven grids, each grid twice as fine as the one before, every flower cut out along its own petals,
@@ -73,7 +92,7 @@ What it does not have that Millefleur has
   Stems, green plants and green tips, the shade that wanders over the garden, mirror; the knobs Garden, Drift and Speed and the
   eight named palettes. Travel (dive out) is gone too: the dive goes in only. All of it went to pay for the tables the processor writes.
 
-Engine (one latency in every mode: processing_delay_clks 40)
+Engine (one latency in every mode: processing_delay_clks 44)
   Millefleur v0.4.0's circuit (view, reach, choice, two flower pipelines with a third answer on a checkerboard, log radius and angle) with
   these differences:
   tribes     the reach test compares the square of the place in the cell with one of four thresholds (a tribe's radius squared), and
@@ -109,28 +128,49 @@ Engine (one latency in every mode: processing_delay_clks 40)
              register (five lobe shapes of 32 points, 16 kinds, four rows of eight keys). About 189,000 clocks a field, at the most
              190,500 (a field is 224,800 at 480i, the shortest: 13 % to spare after the view's own reads); the view's numbers are ready after 7,600. Table words wider than its accumulator's
              useful part are put together in the circuit from the accumulator and two side registers (the step; Cb and Cr)
+  output     light x 11/16 (white 767) and [1 2 1] on light and colour, as in Millefleur. Then, at the HD timings, colour goes
+             through [1 0 1 0 1 0 1] / 4 as well: six flip-flop stages of the [1 2 1] value and one sum of four (the value now and
+             2, 4 and 6 pixels ago), which with the [1 2 1] is [1 2 2 2 2 2 2 2 1] / 16. A line's first pixel loads all six stages,
+             so it is its own neighbours on the left; after the line the last pixel stays in the [1 2 1], so it is its own on
+             the right. Light waits four stages. At SD the fourth stage goes out instead of the sum: v0.3.0's picture, four
+             clocks later. 280 cells
   RAM        program 4, numbers 2, keys 1, camera ring 1, ring of the place 2, palette 1, ring to the chooser 1; for each of the two
              pipelines logarithm 2, angle 1, radius 1, outlines 2, kinds 1, one ring = 8. 28 in all
 
 Build
-  Stock LZX flow (router1), 8 of 8 configs, [firmware] seed = 12 (v0.3.0).
-  HD Analog 89.45 MHz, 6,878 cells, 28 block RAM; HD HDMI 92.17, 6,875, 28; HD Dual 83.89, 7,000, 29; HD Standalone 86.82, 6,881, 28.
-  SD Analog 84.27 MHz, 7,033, 29; SD HDMI 85.19, 6,927, 31; SD Dual 88.29, 7,103 cells and all 32 block RAM; SD Standalone 88.65, 7,008, 31.
-  Every config took 58 to 65 seconds, so none fell back to another seed (the builder does not print the seed it used; a stall
+  Stock LZX flow (router1), 8 of 8 configs on the default seed 1 (v0.3.3; the TOML has no [firmware] seed line any more).
+  HD Analog 93.98 MHz, 7,158 cells, 28 block RAM; HD HDMI 90.01, 7,157, 28; HD Dual 83.54, 7,281, 29; HD Standalone 88.29, 7,160, 28.
+  SD Analog 87.86 MHz, 7,296, 29; SD HDMI 83.85, 7,198, 31; SD Dual 84.27, 7,393 cells and all 32 block RAM; SD Standalone 93.68, 7,278, 31.
+  Every config took 64 to 75 seconds, so none fell back to another seed (the builder does not print the seed it used; a stall
   shows as 300 seconds more, as SD Standalone did in v0.2.0).
-  Why seed 12. Ron saw fine red and blue lines over the whole picture with v0.2.0 (seed 1, HSYNC -0.17 ns: the edge of HSYNC on the
-  HD HDMI encoder's clock edge). HD HDMI of v0.3.0 was routed on seeds 1 to 14 before the build; HSYNC against the clock, then the
-  data pins' range:
-    1 +0.24 (-2.04..-0.83)   2 +0.27 (-2.31..-0.41)   3 -0.11 (-2.08..-0.42)   4 -1.03 (-2.27..-0.98)   5 +0.59 (-2.68..-0.87)
-    6 +0.70 (-2.28..-0.38)   7 +0.14 (-2.85..-1.56)   8 -0.17 (-3.80..-1.78)   9 -1.53 (-4.52..-2.66)  10 -0.66 (-1.91..-0.47)
-   11 +0.19 (-2.78..-0.80)  12 -2.35 (-4.33..-2.62)  13 -0.91 (-3.20..-1.91)  14 +0.53 (-2.04..-0.87)
-  None reaches the window that has been clean before (+1.0 to +2.3 with data at -0.6 or lower). Seed 12 is the farthest from the
-  edge, with HSYNC and every data pin on the same side: the two builds on this core that Ron found clean with a negative reading
-  (invaders -2.42, impasto -2.60) looked like that. The reading is a weak predictor; the hardware decides. The build's HD HDMI has
-  the same 92.17 MHz as the route the reading was taken from.
-  There is no block RAM left on SD Dual and about 580 cells: a new feature has to take the place of an old one.
-  v0.2.0 was 6,838 cells on HD Analog at 85.08 MHz, all eight on seed 1 (SD Standalone on the stock fallback), HSYNC -0.17 ns.
-  v0.1.0 was 6,823 cells at 82.86 MHz, seed 1, HSYNC +0.26 ns.
+  The seed was not chosen by any reading this time: there is none that predicts the lines (below). HD Analog on seeds 1, 2
+  and 12 before the build: 93.98, 88.29, 90.53 MHz.
+  There is no block RAM left on SD Dual and about 290 cells: a new feature has to take the place of an old one.
+  The seeds and the lines, for the record (all v0.3.0's circuit unless said):
+    - v0.2.0, seed 1: lines. HSYNC's last hop against the clock's ("the reading", tools/hdmi_pin_skew.py) -0.17 ns.
+    - v0.3.0, seed 12: lines. Reading -2.35 ns, chosen as the farthest from the clock edge of seeds 1 to 14 (-2.35 to +0.70).
+    - Seeds 15 to 194 were then routed for HD HDMI as well: readings -2.95 to +1.41, five at +1.0 or more (41, 29, 68, 35, 53).
+      v0.3.1 = seed 68 (+1.33) and v0.3.2 = seed 53 (+1.30) were built, 8 of 8 each (HD 84.9 to 89.5 and 84.8 to 89.0 MHz), and are
+      kept as .anthesis_work/out/anthesis_v031_seed68.vmprog and anthesis_v032_seed53.vmprog. They are a test of the
+      placement only and were not handed over as the fix.
+    - The same pins timed in full from the clock pad (nextpnr --sdf, .anthesis_work/tools/fp_cal.sh; HSYNC after the clock,
+      then the data pins' range, ns): v0.2.0 s1 +3.31 (-0.07..+1.95) and v0.3.0 s12 +1.54 (-0.98..+0.73), the two with lines;
+      v0.1.0 s1 +1.58 (-2.01..-0.28); Millefleur v0.1.0 to v0.4.0, seed 1 each: +0.34 (-2.19..+0.25), +3.20 (-0.84..+0.82),
+      +3.06 (-0.79..+1.56), +2.29 (-0.77..+1.26). Seed 68 is +5.22 (+0.99..+2.75) and seed 53 +2.62 (-1.55..+0.16): the reading
+      and the full path do not even order the seeds alike. Results: .anthesis_work/skew/.
+  v0.3.0 was 6,878 cells on HD Analog at 89.45 MHz (seed 12), latency 40.
+  v0.2.0 was 6,838 cells on HD Analog at 85.08 MHz, all eight on seed 1 (SD Standalone on the stock fallback).
+  v0.1.0 was 6,823 cells at 82.86 MHz, seed 1.
+
+Checked in simulation (the real circuit, GHDL), v0.3.3
+  - Against v0.3.0 in the same simulator, 3 fields, Dive and Pan on: at 1080p (Init, Carnival), 1080i (Init) and 720p (Fireworks)
+    light is the same sample for sample, and colour is v0.3.0's colour put through [1 0 1 0 1 0 1] / 4 with the first pixel
+    repeated to the left: no sample differs from that, the first columns included (the last three columns, where the last pixel
+    is repeated, were looked at for steps only). Largest change of colour a pixel: 60 / 99 at Init, 119 at Carnival and Fireworks.
+  - At 480i, 576i, 480p and 576p (Init, Carnival) not one sample differs from v0.3.0.
+  - The colour steps of all eight presets of v0.3.0 and of Millefleur's eight at 1080p (.anthesis_work/tools/swing.py), and the
+    picture before and after on four presets (.anthesis_work/out/sheet_wide_chroma.png).
+  Not checked: the picture on hardware, and so whether the lines are gone.
 
 Checked in simulation (the real circuit, GHDL), v0.3.0
   - Growth at 0, 50, 100 %, Density at 0, 50, 100 %, both at 100 %, Growth 100 % with Density 0 % (720p).
@@ -170,6 +210,20 @@ Known
     with half a turn. A hue turn at one fixed strength of palette is gone.
   - Rotation's lean reverses at 90 and 270 degrees (a triangle): under a steady ramp the petals lean over and come back.
   - SD shows the 4:3 middle of the HD picture, with round flowers.
+  - At HD colour is softer than light by about three pixels to each side (v0.3.3): a thread or a spike two or three pixels wide
+    keeps its shape and loses part of its colour to what is beside it. At 720p the same three pixels are a larger part of the
+    picture than at 1080p. SD has the old sharp colour.
+
+Learned here (v0.3.3)
+  - Thin coloured lines on HD HDMI: look at the picture before the placement. Two seeds were spent on a reading (HSYNC's last
+    hop against the clock's) that leaves out most of both paths, and whose full form does not tell this program's builds with
+    lines from its sibling's without. What told the two programs apart in ten minutes was the largest pixel-to-pixel change
+    of colour at the output, taken from the simulator's frames for every preset.
+  - A palette made to clash puts steps of 900 codes of colour between neighbouring pixels; after [1 2 1] that is still 473 a
+    pixel. "Extremes of colour" and the HD HDMI output need the wide colour smoothing from the start.
+  - The wide smoothing is cheap after an existing [1 2 1]: [1 2 2 2 2 2 2 2 1] = [1 2 1] x [1 0 1 0 1 0 1], so it is six more
+    stages and one sum of four values, with the first pixel loading all the stages for the left edge. 280 cells with light's
+    four stages of waiting, and 4 clocks of latency (3 for the smoothing, 1 to keep the latency a multiple of 4).
 
 Learned here (v0.3.0)
   - A knob that a ramp drives has to be a circle in everything it sets, and the eased value has to take the short way round. Kept
@@ -182,8 +236,8 @@ Learned here (v0.3.0)
     that is the view's scale on the same control.
   - Program words came from loops written as branches: "add this once or twice" (dive, pan, the pan's step) is one multiply by 0,
     1 or 2 and reads its low word: 18 words back, which paid for a third of the new code.
-  - HSYNC readings of one netlist over 14 seeds ran from -2.35 to +0.70 ns and none reached +1.0: with a centre near zero the
-    choice is the seed farthest from the edge on either side, not the positive window.
+  - (Wrong, see v0.3.3.) HSYNC readings of one netlist over 14 seeds ran from -2.35 to +0.70 ns and none reached +1.0; I took
+    the seed farthest from the edge. The lines stayed.
 
 Learned here (v0.2.0: a morph, not a fade)
   - Blending two outlines point by point is a cross-fade of shapes: every feature stays where it is and only its height changes. For

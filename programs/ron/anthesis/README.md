@@ -38,7 +38,8 @@ Init, Seedlings, Full Bloom, Dahlias, Sea Urchins, Carnival, Fireworks, Porcelai
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 40 clocks (`processing_delay_clks`).
+- Input-to-output latency: 44 clocks (`processing_delay_clks`).
+- At the HD timings colour is smoothed a little wider than light (about three pixels to each side), which keeps large jumps of colour from one pixel to the next off the HDMI output. Edges stay as sharp as light draws them.
 - The same picture at 1080p, 1080i and 720p. SD shows its 4:3 middle, with round flowers.
 - The camera is used as light only; its colours are not.
 - Built and timed at the full 74.25 MHz HD pixel clock.

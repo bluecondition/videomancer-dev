@@ -1,9 +1,9 @@
 # Anthesis: Millefleur's garden with every knob a state of the flowers. See SUMMARY.md.
 [program]
-processing_delay_clks = 40
+processing_delay_clks = 44
 program_id = "com.czartroniks.anthesis"
 program_name = "Anthesis"
-program_version = "0.3.0"
+program_version = "0.3.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -239,9 +239,3 @@ toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 880
-
-[firmware]
-# placement seed for the stock build, one for all configs. v0.2.0 on seed 1 showed fine red and blue lines over the whole picture on
-# HD HDMI: its HSYNC reached the encoder 0.17 ns before the clock edge. Of seeds 1 to 14 none lands after the edge by a nanosecond
-# or more; on seed 12 HSYNC is 2.35 ns before it and every data pin 2.62 ns or more.
-seed = 12

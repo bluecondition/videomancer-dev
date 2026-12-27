@@ -46,7 +46,9 @@
 --             is in this file, in the lines that start with "--|"; the tables r_pm (program) and r_pd (numbers) below them are made
 --             from those lines (.anthesis_work/tools/cpu_an.py). It also has a table of its own to read, r_ky: five lobe shapes,
 --             16 kinds of flower, the rows of keys
---   p_out     luma x 11/16 of the range, [1 2 1] on Y, U and V, blanking gate, U / V swapped for the hardware
+--   p_out     luma x 11/16 of the range, [1 2 1] on Y, U and V; at the HD timings U and V are smoothed on to
+--             [1 2 2 2 2 2 2 2 1] / 16 (the largest step of colour from one pixel to the next: 473 -> 119 of 1023); blanking gate,
+--             U / V swapped for the hardware
 --
 -- "tN" = a register that holds a pixel N clocks after data_in carried it.
 --   t5  xa, ya, s5_y         t6 .. t10 squares, tests; t9, t10 hashes          t11 s_hit, h_c        t12 the flowers (r_*)
@@ -54,7 +56,7 @@
 --   t20 .. t22 angle and radius from the tables              t23 u_th1 the angle with the flower's turn; the depth -> t27
 --   t24 .. t28 petals        t29 e_p the place in the lattice, both kinds              t30 the flower chosen (x_*)
 --   t31 the whorl on top, the heart        t32 shade        t33 palette        t34 colour
---   C_E = t36  s_ey, s_eu, s_ev        C_E + 4 = data_out
+--   C_E = t36  s_ey, s_eu, s_ev        C_E + 8 = data_out
 -- The tables between "-- [[[" and "-- ]]]" and the processor's program are put in by .anthesis_work/build.py (the program's text is
 -- .anthesis_work/prog.s; the block RAMs' first contents are what the program writes at the Init settings).
 
@@ -71,7 +73,7 @@ use work.all;
 architecture anthesis of program_top is
 
     constant C_E   : natural := 36;            -- the picture's last stage
-    constant C_LAT : natural := C_E + 4;       -- data_in -> data_out, must be a multiple of 4 (TOML: processing_delay_clks)
+    constant C_LAT : natural := C_E + 8;       -- data_in -> data_out, must be a multiple of 4 (TOML: processing_delay_clks)
 
     ---------------------------------------------------------------------------
     -- Helpers
@@ -3416,6 +3418,12 @@ architecture anthesis of program_top is
     signal s_oy0, s_oy1, s_oy2, s_oyf : unsigned(9 downto 0) := (others => '0');
     signal s_ou0, s_ou1, s_ou2, s_ouf : signed(9 downto 0) := (others => '0');
     signal s_ov0, s_ov1, s_ov2, s_ovf : signed(9 downto 0) := (others => '0');
+    type t_cd is array (1 to 6) of signed(9 downto 0);
+    type t_yd is array (1 to 4) of unsigned(9 downto 0);
+    signal s_ud, s_vd : t_cd := (others => (others => '0'));         -- the colour's last six [1 2 1] values
+    signal s_uw, s_vw : signed(9 downto 0) := (others => '0');       -- the colour smoothed wide
+    signal s_yd   : t_yd := (others => (others => '0'));             -- light waits for it
+    signal s_wide : std_logic := '1';                                -- an HD timing (720p, 1080i, 1080p)
     signal s_out  : t_video_stream_yuv444_30b;
 
 begin
@@ -3446,6 +3454,11 @@ begin
                 when 11 | 3 | 9 | 7 | 13 | 15 => s_slow <= '1';                -- 24 .. 30 fields a second
                 when others                   => s_slow <= '0';
             end case;
+            if s_cls = "000" or s_cls = "001" or s_cls = "010" then
+                s_wide <= '1';
+            else
+                s_wide <= '0';
+            end if;
         end if;
     end process;
 
@@ -4828,12 +4841,13 @@ begin
     end process;
 
     ---------------------------------------------------------------------------
-    -- Output: luma x 11/16 of the range (white 767), [1 2 1] / 4, black / neutral outside the line
+    -- Output: luma x 11/16 of the range (white 767), [1 2 1] / 4, the colour smoothed wider at HD, black / neutral outside the line
     ---------------------------------------------------------------------------
     p_out : process(clk)
         variable v_y  : unsigned(13 downto 0);
         variable v_s  : unsigned(11 downto 0);
         variable v_c  : signed(11 downto 0);
+        variable v_w  : signed(11 downto 0);
     begin
         if rising_edge(clk) then
             -- C_E + 1
@@ -4863,11 +4877,42 @@ begin
                 s_ov2 <= s_ov1;
             end if;
 
-            -- C_E + 4 (inside the program U is Cb and V is Cr; the hardware has them the other way round)
+            -- C_E + 4 .. C_E + 7: the colour's wide smoothing. The [1 2 1] above and then [1 0 1 0 1 0 1] / 4 are together
+            -- [1 2 2 2 2 2 2 2 1] / 16: a step of colour is spread over eight pixels. Large steps of colour from one pixel to the
+            -- next, in motion, are what makes thin coloured lines and bars on HD HDMI; light keeps its [1 2 1] and waits.
+            if p_av(C_E + 3) = '1' and p_av(C_E + 4) = '0' then          -- a line's first pixel is its own neighbours on the left
+                for k in 1 to 6 loop
+                    s_ud(k) <= s_ouf;
+                    s_vd(k) <= s_ovf;
+                end loop;
+            else
+                for k in 2 to 6 loop
+                    s_ud(k) <= s_ud(k - 1);
+                    s_vd(k) <= s_vd(k - 1);
+                end loop;
+                s_ud(1) <= s_ouf;
+                s_vd(1) <= s_ovf;
+            end if;
+            v_w  := resize(s_ouf, 12) + resize(s_ud(2), 12) + resize(s_ud(4), 12) + resize(s_ud(6), 12) + 2;
+            s_uw <= v_w(11 downto 2);
+            v_w  := resize(s_ovf, 12) + resize(s_vd(2), 12) + resize(s_vd(4), 12) + resize(s_vd(6), 12) + 2;
+            s_vw <= v_w(11 downto 2);
+            s_yd(1) <= s_oyf;
+            for k in 2 to 4 loop
+                s_yd(k) <= s_yd(k - 1);
+            end loop;
+
+            -- C_E + 8 (inside the program U is Cb and V is Cr; the hardware has them the other way round). At SD the colour is
+            -- the [1 2 1] alone, at the same latency.
             if p_av(C_LAT - 1) = '1' then
-                s_out.y <= std_logic_vector(s_oyf + 64);
-                s_out.u <= (not s_ovf(9)) & std_logic_vector(s_ovf(8 downto 0));
-                s_out.v <= (not s_ouf(9)) & std_logic_vector(s_ouf(8 downto 0));
+                s_out.y <= std_logic_vector(s_yd(4) + 64);
+                if s_wide = '1' then
+                    s_out.u <= (not s_vw(9)) & std_logic_vector(s_vw(8 downto 0));
+                    s_out.v <= (not s_uw(9)) & std_logic_vector(s_uw(8 downto 0));
+                else
+                    s_out.u <= (not s_vd(4)(9)) & std_logic_vector(s_vd(4)(8 downto 0));
+                    s_out.v <= (not s_ud(4)(9)) & std_logic_vector(s_ud(4)(8 downto 0));
+                end if;
             else
                 s_out.y <= std_logic_vector(to_unsigned(64, 10));
                 s_out.u <= std_logic_vector(to_unsigned(512, 10));
