@@ -1402,6 +1402,8 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 
 ### Smoothing at the output: the edge pixel is its own neighbour
 **burst, contrail, regress** (sim, 2026-12-25). A [1 2 1] at the output that takes black from outside the line makes the first and the last column of the picture a quarter too dark. Hold the last pixel after the line, and let the first one stand in for its left neighbour (two multiplexers). The twenty programs of rounds 24 to 27 with the same stage were corrected on 2026-12-25 / 26 (old and new compared field by field in simulation: only the two outer columns differ), and so was the round 26 base. Programs with a smoothing of their own can still have it: Quartz measures 0.75 of its neighbours on both sides, Lightcone and Spar read the same way.
+- **harp, vidicon** (sim, 2026-12-27): the same with colours. Where Cb and Cr come by turns, one number a pixel, the first pixel's Cb is the mean of its two neighbours', and the left one lies before the line: up to 138 of 1023 wrong in the first two columns, a violet edge on red. Take the second pixel's alone (free: it fits into the LUT that is there). And a filter that looks 14 pixels to the left still held the end of the line before when Vidicon's output began.
+- Neither a flat picture nor six clips had shown it. Test the borders with a picture whose halves differ, left and right, then top and bottom, and compare the outermost columns with a straight line through the ones further in (`.vidicon_work/edge2.py`, `.r31_work/tools/ab_edge.py`).
 
 ### An endless garden: seven grids of things, the largest one owns the pixel
 **millefleur** (sim + timing, 2026-12-26). Flowers between flowers between flowers, with no picture memory and no list of flowers. Seven grids, each twice as fine as the one before; on every grid a hash of the cell says whether a flower stands on its corner and which. All seven are tested at once for whether their flower can reach the pixel (a disc), and only the largest few that can are worked out in full (v0.1.0 one, and the disc was the flower's edge: 6,395 logic cells and 25 block RAM on HD Analog; v0.2.0 three, see the next entry).
@@ -1531,6 +1533,49 @@ Found in round 32's shell (2026-12-26).
 - It also ran on into blanking behind the last pixel. Small (1 of 1023 in the last columns of ardabil), but it costs nothing to stop it: update the mean only while the pixel before was one.
 
 All three are cured in `.r32_work/base/r32s2` (use that one for new programs). Put an exactly black area beside something bright, and an SD picture beside an HD one, into the first checks of any new shell.
+
+### The nearest of many slanted lines, one addition a pixel
+**harp** (sim + timing, 2026-12-27). Up to 120 strings hang side by side, or fan out from a point, each in the middle of its own interval. On a line of the picture every interval is `S(y)` wide and the first one begins at `b(y)`, both straight lines down the picture. A pixel keeps how far the right border of its interval lies ahead: a step less every pixel, and below 0 the next interval's width is added. So it knows its nearest string without a search, at any lean, and a comb needs three numbers a line. A fan in even steps of the cotangent is the same thing (`S` = step x distance from the point); its flat part takes intervals four times as wide.
+- One word a string and line (its light, lean and swing, where its bead sits) is made a line ahead by a walker that goes along the comb, two clocks a string.
+- A string's word must stay right for all the clocks in which it is used. Strings four pixels apart came out dotted, because their brightness was taken seven clocks after their first pixel, when the next word was there already.
+- A thing wider than its interval is cut by the neighbours' strips, also by neighbours that are not lit: round beads became white dashes. "The nearest of three beads" (its own and the two beside it) is not the cure, it punches holes where beads stand side by side. A strip keeps its own bead while that is within 8 units of the line, and shows a neighbour's otherwise. The neighbour's place is one interval further along the same slope: no second multiplier.
+- The nearest line is not the brightest. A string that was just coming in, almost dark, still won over the bright ones behind it and drew a dark dotted line across them. The limit has to ask for the string, not for its light at this pixel: a swinging string is weaker in its middle, and with a limit on the light only loose pieces of it were left. Now the lowest of the seven steps in which a string comes in is not drawn, and from the second on it is there whole.
+- A colour that is read once for two pixels: if the first of the two is dark, take it for the second one. Otherwise a string's left edge has dashes in the colour of whatever stood there before.
+- Where strings stand closer than four pixels (a fan at its point) leave them out, and bring them in out of the dark over a few lines. A hard beginning shows as a horizontal edge.
+- Two combs can read one block RAM in turns if each reads a string ahead.
+
+### A string that feels its way through the picture
+**harp**. The picture is kept as 60 x 34 cells (light and two colours, straight lines between four of them), and a tracer goes along one string after the other, 8 units a step, 32 clocks. The first value inside the picture is the reference, which follows slowly (1/64 of the difference a step), so a gradual change stops nothing. When the difference passes the threshold it goes back one step and looks again in steps of 2 units.
+- The place a string found and the place the picture uses are two numbers. Between two pictures the used one glides a quarter of the way toward the find, and only if that is more than 4 units away: the beads follow a dancer in a tenth of a second and stand still on a noisy still scene (1 of 170 moved).
+- A hold by PLACE: the threshold is a little lower next to the stop in use and a little higher everywhere else.
+- A string that meets nothing needs a clear "no stop" number. With a stop just below the picture it lit the bottom edge.
+
+### Light in the air and on things: add amounts only, colour at the end
+**harp**. Two maps of 60 x 34 cells, air and scene, made row by row two rows ahead of the beam. Every string puts only HOW MUCH light it gives into the two columns it stands between; when a comb is through, each column's amount is multiplied by the comb's colour at that place. One small multiplier in place of twelve products a string.
+- What is the same for a whole field (camera strength, base light, gain) is folded into the row's last step, so the pixel does not have to.
+- The maps' outermost columns must repeat the inner ones. There are no strings outside the picture, and the haze faded at the sides.
+- `light = 1 - 2^-exposure`, for red, green and blue apart, burns a line white in its middle and keeps its rim in colour. As logarithms the products before it are sums.
+- One worker makes the words of the next line, the light and the traces. A long job posted just before a line ends stands in front of the next line's words, and a whole fan came out as dashes; never posting one behind another made the light late instead, as bright streaks. In the last third of a line the tracer now waits, and light is posted only behind the shortest jobs. Neither fault showed in the first fields: look at a second of a moving, noisy scene at SD.
+
+### What fades wants to be stored as a logarithm
+**vidicon** (sim + timing, 2026-12-27). The light that burns into a tube and drags a tail: 60 x 68 cells of 6 bits, a step 5/63 of an octave, 6 block RAM. Fading is an addition, getting weaker along the line is an addition, the brighter of two is a minimum, and six bits hold five octaves. But the smooth surface has to be drawn through the light itself; through the logarithms the cells show as stairs.
+- A store that loses less than one step a field: the four cells of every 2 x 2 take turns, two on a diagonal, half a step later the other two. Smooth reading alone does not hide the turns: a quadratic B-spline lets half the difference between even and odd columns through, and on a large light that faded stood a fine grid of dots. The cure is a reading that gives even and odd cells the same total weight: straight inside a cell, by half of `c(k+1) - c(k-1)`. It is the cheaper circuit too.
+- Sixteen turns (4 x 4 cells) make the fade finer in time and its texture coarser, and the texture is what one sees.
+- Look at a light that goes OUT. No still and no moving scene had shown the grid.
+- How a cell takes its light decides whether the cells show. The largest light in it: the edge of a tail is a staircase. The plain mean: a seam at every cell. By area, with full strength from four fifths on: neither.
+- What counts as a light is a question of blur. Seen through 20 units a cheekbone is no lamp; seen sharply, half the picture made tails.
+- A cell is read by the lines of three rows. Renew a row only after the last of them, or the picture tears.
+- 60 x 68 cells fit into 64 x 64 words: the last four rows live in the spare columns. An address beyond the last row lands in the first ones and needs a limit.
+- After power-up nothing may burn in until the knobs have been read (six fields). With the camera down, the camera's picture had stayed on the tube for five seconds.
+
+### A picture that has to match a still
+**vidicon**. Averages hide what is wrong. For a long time the tails had half the page's light in their middle, and too many small lights made up for it in the mean.
+- Put the light beside the still's place by place: along one tail, tone by tone (send grey bars through the finished circuit and read the curve off them), and colour against the still itself, not against the circuit's own red, green and blue.
+- Softness has to be measured at every size. A mean of four pixels is right at 720p and twice too crisp at 1080p. The line above, read 1 2 1 across its words, makes the picture softer along the line as well, for two adders and no delay.
+- Try a knob in steps of 15 %, not only at 0, 50 and 100. One passed the three-step sheet, and nothing could be seen below 55 %: a strength that moves a threshold on a logarithm doubles its effect with every step. Measure at ten places how much the knob changes the picture and bend its scale after that. The presets' numbers move along (40 % became 11 %), their pictures stay: the stills fix the pictures, not where the knob stands.
+- A law may be right on its six stills and still say nothing on the next scene. The colour wheel was "the distance of the three tubes + movement", which on a quiet scene is just the three tubes again. Now it is the smaller one of (that distance + 26) and the movement alone: what stands still is clean, a dancer comes apart as before.
+- One quantity that stands twice in a formula has to come from one place. `v - (t v)(1 - a n)` must be 0 on black, but the two `v` were taken three pixels apart, and the left of a black picture was up to 7 of 1023 too bright. Send exact black (64 / 512 / 512) through every new program.
+- The slowest path was a small question that many registers hang on (is this the last step of a cell?), not arithmetic. A register of its own for each of the two comparisons behind it: HD HDMI went from 71 .. 84 to 84 .. 90 MHz on four seeds.
 
 ## Verification & debugging methods
 
