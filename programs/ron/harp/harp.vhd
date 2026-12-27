@@ -3812,8 +3812,9 @@ begin
                 else
                     s_out.u <= (not v_c(10)) & std_logic_vector(v_c(9 downto 1));
                 end if;
-                if s_out.avid = '0' then                                  -- (the first pixel's Cr)
+                if s_out.avid = '0' then                                  -- (the first pixel: its own Cr, and the second one's Cb; there is nothing before the line)
                     s_out.u <= (not s_oc1(9)) & std_logic_vector(s_oc1(8 downto 0));
+                    s_out.v <= (not s_oc0(9)) & std_logic_vector(s_oc0(8 downto 0));
                 end if;
             else
                 s_out.y <= std_logic_vector(to_unsigned(64, 10));

@@ -1,5 +1,5 @@
 HARP (programs/ron root)
-v0.1.0 built 2026-12-27. Concept round 31, approved by Ron from six stills. The controls are the page's; the presets Pass Through and Few in Fog are
+v0.1.1 built 2026-12-27 (v0.1.0, an hour older, had a wrong blue in its first two columns). Concept round 31, approved by Ron from six stills. The controls are the page's; the presets Pass Through and Few in Fog are
 new, and so is what the slider's upper half does with Two Lamps.
 
 What it does
@@ -69,6 +69,9 @@ Learned here
     colour of whatever was drawn there before.
   - The built-in lights of the shared shell count from the left edge at every size, but SD shows the 4:3 middle. They start 256 units in at SD now (their
     light comes 8 pixels late, 16 units there), and the counter that also ends the line had to be told.
+  - Where Cb and Cr come by turns, one number a pixel, the first pixel's Cb is the mean of its two neighbours', and the left one lies before the line: the
+    first two columns were up to 138 of 1023 wrong in Cb, a violet edge on red. The first pixel takes the second one's alone now. No picture had shown it;
+    it was found by comparing the outermost columns with the ones further in.
 
 How it differs from the stills on the page
   - Light 86 to 105 % of the stills' (Icicles is the darkest), colour 87 to 100 % as strong (Red Leaning the palest). White is 767 of 1023, .8 of the
@@ -100,26 +103,28 @@ Sizes
 
 Build (stock, 8 of 8, [firmware] seed = 3)
   config          Fmax MHz   cells   RAM
-  HD Analog         85.70     7057    27
-  SD Analog         77.66     7202    28
-  HD HDMI           87.86     7041    27
-  SD HDMI           83.17     7093    30
-  HD Dual           77.85     7160    28
-  SD Dual           83.64     7289    31
-  HD Standalone     86.04     7049    27
-  SD Standalone     81.75     7190    30
-  Why seed 3: on seed 1 the router never finishes HD Standalone (stopped after 300 s; most likely the core's own sync generator, which does that on some
-  seeds), on seed 2 HD HDMI misses with 73.96 MHz. Seed 4 is good too (79.45 MHz or more, HSYNC +1.94 ns).
-  HSYNC against the clock at the HDMI encoder: +1.90 ns, data -3.15 .. -1.66 ns.
+  HD Analog         79.03     7054    27
+  SD Analog         82.99     7202    28
+  HD HDMI           85.93     7059    27
+  SD HDMI           86.18     7098    30
+  HD Dual           80.05     7162    28
+  SD Dual           82.07     7288    31
+  HD Standalone     80.37     7062    27
+  SD Standalone     72.21     7184    30
+  Why seed 3 (tried with v0.1.0): on seed 1 the router never finishes HD Standalone (stopped after 300 s; most likely the core's own sync generator,
+  which does that on some seeds), on seed 2 HD HDMI misses with 73.96 MHz. Seed 4 is good too (79.45 MHz or more, HSYNC +1.94 ns).
+  HSYNC against the clock at the HDMI encoder: +1.96 ns, data -2.81 .. -1.32 ns.
   The count jumps by up to 14 cells when lines change places without changing anything they do (the optimiser). 7,680 is full; SD Dual packs about 230
   more than HD Analog.
 
 Checked in simulation (the real circuit after synthesis, random data where a block RAM is read while it is written, codes in blanking)
-  With this version:
+  The last change, the first two columns' Cb, came after everything below. Old and new side by side, four looks at 1080p, 720p and 480p: nothing but the
+  colour of those two columns differs.
+  With v0.1.0, before that change:
   - the six looks of the page beside the approved stills, same clip and moment, at 1080p, at 1:1; Three Ways and Red Leaning with the slider at 60, 70 and
     85 %, Two Lamps at 25 %; Three Ways and White Strings with How Many at 100 %; Red Leaning at 720p, Three Ways at 480i
   - the slider moved slowly at 720p: a string comes in from its corner, or for one field (1/60 s) from where the tracer met it, and grows to its stop
-  - a flat grey or black picture and the first fields after power-up, 720p: the same as in the first version, pixel for pixel
+  - a flat grey or black picture and the first fields after power-up, 720p: the same as in the first build, pixel for pixel
   - bright shapes in an exactly black picture, 1080p, 720p and 480i: no spots and no beads in the black (a string that comes loose there carries its bead
     to the edge in about 8 fields)
   - a still scene with fresh camera noise on every field, 720p60: with Sway at 0 % the light changes by 2.2 of 1023 from field to
