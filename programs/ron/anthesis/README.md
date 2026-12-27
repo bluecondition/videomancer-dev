@@ -2,7 +2,9 @@
 
 A garden you play. It is Millefleur's endless garden (flowers between flowers between flowers, seven sizes deep, every one cut out along its own petals, the view diving in without ever arriving), but here no knob is a speed. Every knob is a state of the flowers themselves: how far they have grown, how far they have turned, what their petals are shaped like, which kinds they are, what their colours are. Turn a knob and the flowers change under your hand; let go and they stay.
 
-The flowers are of four tribes, and each tribe has its own size. Growth brings them up one after the other, so the garden's proportions change all the way along the slider. Flower makes one tribe after the other shrink to nothing and come back as other kinds.
+The flowers are of four tribes, and each tribe has its own size. Growth brings them up one after the other, so the garden's proportions change all the way along the slider.
+
+The shapes morph; nothing fades from one picture to another. Petal moves a petal's edges and sharpens or blunts its tip. Flower splits every petal down the middle: the two halves move apart until the flower has twice the petals, and then they split again, so a flower of three petals becomes one of six and of twelve while you watch. Half the garden runs up the knob and the other half down, so there are always flowers of few petals beside flowers of many.
 
 Nothing is stored. Every pixel works out which flowers reach it and where on their petals it lies; the petals' outlines, the kinds of flower and the colours are worked out anew from the knobs in every field.
 
@@ -13,8 +15,8 @@ Nothing is stored. Every pixel works out which flowers reach it and where on the
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Rotation | -100 to 100% | Turns every flower about its own middle, up to a whole turn either way (the smaller kinds two turns; half of all flowers the other way round). The odd whorls slide against the even ones and every petal leans over as it goes |
-| K2 | Petal | 0-100% | The petals' outline, morphed through eight shapes: round, heart, pointed, spike, ray and thread, some of them folded in two. Inner and outer whorls and flowers of few and many petals each take their own row of shapes |
-| K3 | Flower | 0-100% | The kinds of flower. Tribe after tribe shrinks to nothing and blooms again as four other kinds, each tribe four times over the knob's travel (32 kinds in all, 16 at a time) |
+| K2 | Petal | 0-100% | The petals' shape, through eight states: how sharp a petal is (blunt, round, pointed, edged, spiked) and how wide. Between two states the edges move and the tip sharpens. Inner and outer whorls take different shapes |
+| K3 | Flower | 0-100% | How many petals. Every petal splits in two and the halves move apart: 3 petals become 6, then 12. Half of the flowers run up the knob, the other half down |
 | K4 | Palette | 0-100% | From a garden's own colours to clashing rainbows: more colour, more contrast, and the hue runs along every petal |
 | K5 | Colour | 0-100% | Turns the whole palette once round the colour wheel, the ground with it |
 | K6 | Camera | 0-100% | How much the camera lights the garden. With the built-in light: how much darker the small flowers are than the large ones (depth) |
