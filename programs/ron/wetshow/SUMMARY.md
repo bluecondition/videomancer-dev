@@ -1,10 +1,70 @@
 WET SHOW (programs/ron root)
 v0.1.0 built 2026-12-23. Concept round 27, picked by Ron.
 
+v0.2.0 (2026-12-27): the bubbles go with the oil, grow, shrink and go away. Ron on v0.1.1: "Can we make the bubbles on Wetshow move with the
+shades of color like they're getting pushed around, rather than just falling down the screen" / "Move and grow/shrink/disappear".
+  before   the whole grid of bubbles rose, and every row of cells swayed as one.
+  now      the cells stand still. Each bubble is moved inside its cell by the push that the first oil has at that place: the field engine's
+           own number, kept at 16 x 16 places, 128 pixels apart across and 64 down (p_dv, one block RAM).
+           The oil itself only creeps: measured at Init, the push changes by 2 pixels a second on average, 4 with K4 at 100 %, and at full
+           Heat it is hundreds of pixels large. So a bubble takes it several times over, and only what is left of it round 32 pixels:
+             radius 4 .. 6 (small cells), 8 .. 12 (big cells)   5 pixels for the oil's 1, on round its cell
+             radius 8 .. 12 (small cells)                       2.7 for 1, on round its cell
+             radius 16 .. 24 (big cells)                        5 for 1, to and fro, up to 32 pixels from its place
+             radius 32 .. 48                                    2.7 for 1, to and fro, up to 16
+             radius 16 .. 24 (small cells)                      1.3 for 1, to and fro, up to 8
+           At Init the small ones drift at about 11 pixels a second on average, as fast as all of them rose before (12). The push grows
+           with Heat and its pace with K4, so both make the bubbles faster; at Heat 0 they stand.
+  size     a bubble is never larger than the room it has to the nearer wall of its cell (less 1.5 pixels in small cells, 3 in big ones). So
+           it shrinks to nothing as it goes out on one side and grows again from the other; the large ones shrink a little at the far ends
+           of their way. Every cell also gives its bubble a life of 512 counts of the bubbles' clock (about 11 s at Init, half with K4 at
+           100 %): it grows from nothing in the first eighth and shrinks to nothing in the last, and then the cell takes another bubble of
+           the table, with another place, size and tint.
+  K1       reaches 15 of 16 cells instead of 12.5 of 16, because a bubble is small or away for part of its time. Side by side on one frame
+           at the defaults, count and sizes are about those of v0.1.1 (by eye; a first size rule had left a third fewer and few large ones).
+  Not changed: the oils, rims, colours, the lamp, the picture underneath, every control's range, the presets, the latency of 80 clocks.
+  Mine, not asked for: the K1 scale, the multiples of the push, lives as the way to make bubbles come and go, only the first oil's push.
+  Known
+  - the bubbles of one place (128 x 64 pixels: two small cells and part of a big one) take the same push. They go the same way, each by its
+    own multiple.
+  - the push comes in steps of Heat / 512 pixels, so at full Heat the smallest bubbles go in steps of 2 pixels (half a pixel at Init).
+  - at Heat 0 no bubble moves. They still grow and shrink with their lives.
+  - a large bubble turns round where its way ends, at once. Its ways across and down end at different times.
+  - a strip of about 25 pixels at the left edge has no bubbles of the big cells (v0.1.1: up to 128 pixels, with the sway).
+  - SD: the oil's map has narrower cells across there, so for the same movement of the oil the bubbles go about a third further across than
+    down. Worked out from the cell sizes, not measured, not corrected.
+  Checked in simulation (the real circuit): the push at every place of the screen (all 15 x 17 places written and read, 720p); frames at
+  720p, 1080p, 1080i, 480i and 480p: bubbles round and whole, none cut by a cell wall; films at Init and at full Heat with full Speed, 200
+  and 110 fields, and six fields in a row at full Heat: bubbles glide, shrink away and grow, none pops at size; count against v0.1.1 on the
+  same frame. Latency still 80. The frames at 1080p, 1080i and SD were made before the last two changes (lives of 512 counts instead of
+  1,024, and two notes in the source), which don't touch how a bubble is drawn; the last film, 260 fields at Init, is of the final source.
+  Not looked at: 576i, 576p, 720p50, 1080p24 / 25 (same classes of timing as the ones above), the Osc source,
+  presets other than Init, K1 turned slowly, a run across the moment the bubbles' clock runs over (by construction it has no seam: a life
+  is 1/16 of the clock's round).
+  Build of 0.2.0 (stock LZX, [firmware] seed 6). Seed 5, kept from v0.1.1, also gave 8 of 8, but on it the HD HDMI input would catch the
+  colour pins on two different clocks; on seed 6 it catches HSYNC, DE and the colour pins exactly as v0.1.0 did, which was right on hardware
+  (tools/rx_capture, twelve seeds read; 3, 5, 6, 7 and 12 agree with v0.1.0 and 6 has its very numbers).
+    config           Fmax MHz   LC     RAM
+    HD Analog         83.01      7,098  28
+    HD HDMI           88.18      7,118  28
+    HD Dual           76.07      7,222  29
+    HD Standalone     82.91      7,087  28
+    SD Analog         83.52      7,250  29
+    SD HDMI           80.08      7,156  31
+    SD Dual           82.53      7,336  32
+    SD Standalone     82.17      7,226  31
+    SD Standalone took 377 to 382 s where the others took 52 to 75: seed 6 ran into the stock 300-s limit there and seed 7 passed (the
+    core's own Standalone stall; the stock build keeps no log, so this is read from the time). Built twice on seed 6, the second time from
+    the final source: the same eight numbers.
+    HD HDMI HSYNC pin skew +1.92 ns, data -2.69 .. -1.35 (good is above about -1.1).
+    Free: SD Dual has no block RAM left and about 340 logic cells; 92 words of the processor.
+  Only hardware can tell: how the drift reads beside real oil movement and a moving camera, whether 11 pixels a second at Init is enough,
+  and the camera's colours with this placement.
+
 v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
 which made the outermost column on each side a quarter too dark; now the edge pixel is its own neighbour (p_out). Nothing else in the picture
 changes: 0.1.0 and 0.1.1 compared in simulation, three presets at 720p60 and 480i, no other pixel differs.
-Build of 0.1.1 (stock LZX, seed 5; 0.1.0 had seed 1. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.0 did). Everything further down is of the versions before.
+Build of 0.1.1 (stock LZX, seed 5; 0.1.0 had seed 1. On it the HD HDMI input catches HSYNC, DE and the colour pins most nearly as 0.1.0 did). Everything further down is of v0.1.x, except where it says v0.2.0.
   config           Fmax MHz   LC     RAM
   HD Analog         86.41      6,730  27
   HD HDMI           87.05      6,734  27
@@ -24,7 +84,7 @@ What it does
   the arriving one, the oils come from a map of 80 x 45 cells of its brightness, one field old.
 
 Controls
-  K1 Bubbles     none .. one in most cells (default 60 %)
+  K1 Bubbles     none .. one in nearly every cell (default 60 %)
   K2 Currents    the size of the currents, 40 .. 130 pixels a point of the noise (default 50 %). The middle of the screen stays where it is
   K3 Scene       how strongly the picture shows underneath, 150 + 1213 K3 in steps of light: almost nothing .. all of it (default 60 %)
   K4 Speed       a tenth .. full speed of the currents (default 50 %)
@@ -51,12 +111,14 @@ Engine (one latency in every mode: processing_delay_clks 80)
   map cells  a finished cell replaces the stored one only if it differs by a step (1/256) or more: camera noise doesn't move an edge that lies
              in a flat place. The stored value is read in clocks in which the engine doesn't read.
   bubbles    two layers of cells, 128 and 64 pixels; one bubble in a cell, its place, size, tint and spot of light from a table of random
-             numbers; d x d - r x r by running sums, then / r. They rise, and a row of cells sways as one, in quarters of a pixel.
+             numbers; d x d - r x r by running sums, then / r. v0.1.x: they rise, and a row of cells sways as one, in quarters of a pixel.
+             v0.2.0: the cells stand, the oil's push moves each bubble in its cell, walls and its life set its size (see the top).
   light      rim, light line, lamp and picture add up as one logarithm; one table gives the soft shoulder for light and for colour.
   colours    a table of 256 places (how deep in dye 1, how deep in dye 2, inside a bubble with which tint) that the processor works out
              again and again from the four sets of dyes, so that a change of dyes is a fade.
   processor  505 instructions and 171 numbers in 1,024 words, with the bubbles' table in the last 256.
   Block RAM  27: map 8, processor 4, currents 3, fields 3, field engine 2, map making 2, rims 1, shoulder 1, colours 1, picture line 1, syncs 1.
+             v0.2.0: 28, with the oil's push for the bubbles.
 
 Learned here
   - Value / slope is a distance: rims, light lines and depth of colour all come from one number, and they stay as wide when the picture is
@@ -80,7 +142,8 @@ How it differs from the stills on the page
   - Where a picture is nearly flat, an edge can now and then smear into a soft dark patch (wetshow_full_neonoil.jpg, upper right). In the looks of
     the page it is as rare as on the stills: 0 to .03 % of the picture against 0 to .015 %.
   - The oils lie in the same places by and large, not the same in detail: the currents are a tile of 32 x 32 points of another noise.
-  - Bubbles sit in square cells and are 4 to 53 pixels in radius; they rise and sway by rows instead of wandering in the currents.
+  - Bubbles sit in square cells and are 4 to 53 pixels in radius; they rise and sway by rows instead of wandering in the currents. (v0.2.0:
+    they wander with the currents, each inside its own cell.)
   - The picture underneath has half the resolution across in its light; it is pushed aside by up to 24 pixels only.
   - K3 goes further both ways than on the page. K2 has a wider range and also changes the noise in the edges.
   - At K6 = 0 the scene is the one of S11 = Osc. At 50 % it already wins over a dark camera picture, because it has more contrast.

@@ -30,7 +30,8 @@
 --   p_rd      three rows of the fields blended for this line, a column at a time
 --   p_wk      along the line: value, slope across and slope down of both dyes by running sums (dye 1 on odd, dye 2 on even pixels)
 --   p_dst     value / slope = the distance to the edge, in quarters of a pixel of a 1080-line picture
---   p_bub     bubbles: one a cell in two sizes, d x d - r x r by running sums
+--   p_dv      the oil's push at 16 x 16 places, taken from the field engine, for the bubbles
+--   p_bub     bubbles: one a cell in two sizes, d x d - r x r by running sums; the oil's push moves them, walls and time shrink them
 --   p_col     rim, lamp and picture as one factor (added as logarithms), the colour from the table, one soft shoulder
 --   p_out     light to luma (white 767), [1 2 1] on Y, U and V, blanking gate, U / V swapped back
 --
@@ -259,6 +260,7 @@ architecture wetshow of program_top is
     signal r_pl  : t_r16  := (others => (others => '0'));   -- the colours: light 6, Cb 5, Cr 5 bits
     signal r_rm  : t_rim  := f_rim;
     signal r_tn  : t_r16  := f_tone;
+    signal r_dv  : t_r16  := (others => (others => '0'));   -- the oil's push at 16 x 16 places: down, across (half pixels of a 1080-line picture)
 
     ---------------------------------------------------------------------------
     -- The field engine's steps, one a clock, 72 for the two values of a cell; 120 .. 127 come once before every row. (.wetshow_work/tools/ucode.py)
@@ -405,7 +407,7 @@ architecture wetshow of program_top is
     --|         sub  one
     --|         jp   gl
     --|
-    --| ; time: the currents drift, the bubbles rise
+    --| ; time: the currents drift, the bubbles' lives pass
     --|         ld   e+3
     --|         mul  c88
     --|         add  c4
@@ -551,7 +553,7 @@ architecture wetshow of program_top is
     --| hb3:    ld   e
     --|         st   hb
     --| hb2:    ld   hb
-    --|         mul  c25
+    --|         mul  c32                 ; 0 .. 15 of 16 (a bubble is small or away for part of its time)
     --|         st   >nb
     --| ; which dyes: K5 has to be 8 counts inside a new quarter (kz = the middle of the one in use)
     --|         ld   <k5
@@ -1188,7 +1190,7 @@ architecture wetshow of program_top is
         x"010C",  -- 147 hb3    ld   e
         x"8172",  -- 148        st   hb
         x"0172",  -- 149 hb2    ld   hb
-        x"417C",  -- 150        mul  c25
+        x"417E",  -- 150        mul  c32                 ; 0 .. 15 of 16 (a bubble is small or away for part of its time)
         x"8248",  -- 151        st   >nb
         x"0204",  -- 152        ld   <k5
         x"3173",  -- 153        sub  kz
@@ -1719,12 +1721,12 @@ architecture wetshow of program_top is
     );
 
     -- the bubbles: 128 of them, two words each from 768 on in the processor's memory (which has read slots to spare), in 1/256 of their cell:
-    -- (middle across - 4) / 8, (middle down - 4) / 8, tint 1 .. 3, rank 0 .. 15;   (middle across ^ 2 - radius ^ 2) / 32, "00", the radius'
-    -- class: 16, 32, 64 (2 bits) x 1 or 1.5. The radius itself lies up to a tenth beside that. Each keeps clear of the border of its cell
+    -- (middle across - 4) / 8, (middle down - 4) / 8, the radius' class k: 16, 32, 64 (2 bits), rank 0 .. 15;   the radius (7 bits: the class
+    -- x 1 or 1.5, and up to an eighth beside that), five spare, tint 1 .. 3, two spare. At its own place each has the room to be whole
     function f_bub(p : t_pm) return t_pm is
         variable r : t_pm := p;
         variable g : natural := 977;
-        variable a, b, c, z, k, m, h, t, n, lo, hi : natural;
+        variable a, b, z, zu, k, m, h, t, n, lo, hi : natural;
         procedure rnd(x : natural; y : out natural) is                                   -- 0 .. x - 1
         begin
             g := (g * 1221 + 10007) mod 65536;
@@ -1740,18 +1742,18 @@ architecture wetshow of program_top is
             elsif h < 92 then k := 2; m := 0;
             else              k := 2; m := 1;
             end if;
-            z := (16 + 8 * m) * 2 ** k;
+            z  := (16 + 8 * m) * 2 ** k;
             rnd(z / 4, h);
             z  := z - z / 8 + h;
-            lo := (z + 9 + 3) / 8;                                             -- 8 lo + 4 >= z + 9
-            hi := (256 - 4 - 9 - z) / 8;
+            zu := (18 + 9 * m) * 2 ** k + 10;                                  -- (the largest radius of its kind and 10: room to be whole)
+            lo := (zu + 3) / 8;                                                -- 8 lo + 4 >= zu
+            hi := (251 - zu) / 8;                                              -- 8 hi + 4 <= 255 - zu
             rnd(hi - lo + 1, a); a := a + lo;
             rnd(hi - lo + 1, b); b := b + lo;
             rnd(3, t);  t := t + 1;
             rnd(16, n);
-            c := 8 * a + 4;
-            r(768 + 2 * i) := std_logic_vector(to_unsigned(a, 5)) & std_logic_vector(to_unsigned(b, 5)) & std_logic_vector(to_unsigned(t, 2)) & std_logic_vector(to_unsigned(n, 4));
-            r(769 + 2 * i) := std_logic_vector(to_unsigned((c * c - z * z) / 32, 11)) & "00" & std_logic_vector(to_unsigned(k, 2)) & std_logic_vector(to_unsigned(m, 1));
+            r(768 + 2 * i) := std_logic_vector(to_unsigned(a, 5)) & std_logic_vector(to_unsigned(b, 5)) & std_logic_vector(to_unsigned(k, 2)) & std_logic_vector(to_unsigned(n, 4));
+            r(769 + 2 * i) := std_logic_vector(to_unsigned(z, 7)) & "00000" & std_logic_vector(to_unsigned(t, 2)) & "00";
         end loop;
         return r;
     end function;
@@ -1770,6 +1772,7 @@ architecture wetshow of program_top is
     signal s_fdq  : std_logic_vector(11 downto 0) := (others => '0');
     signal s_plq, s_tnq, s_btq : std_logic_vector(15 downto 0) := (others => '0');
     signal s_rmq  : std_logic_vector(7 downto 0) := (others => '0');
+    signal s_dvq  : std_logic_vector(15 downto 0) := (others => '0');
 
     attribute no_rw_check : boolean;
     attribute no_rw_check of r_lv : signal is true;
@@ -1781,6 +1784,7 @@ architecture wetshow of program_top is
     attribute no_rw_check of r_fd : signal is true;
     attribute no_rw_check of r_pr : signal is true;
     attribute no_rw_check of r_pl : signal is true;
+    attribute no_rw_check of r_dv : signal is true;
 
     ---------------------------------------------------------------------------
     -- Timing class
@@ -2067,34 +2071,43 @@ architecture wetshow of program_top is
     -- bubbles
     signal s_hc   : unsigned(5 downto 0) := to_unsigned(16, 6);      -- a cell of the fields, lines of a 1080-line picture
     signal s_vst  : unsigned(5 downto 0) := to_unsigned(8, 6);       -- a line, in eighths of a pixel
-    signal s_by   : unsigned(12 downto 0) := (others => '0');        -- how far they have risen, quarters of a pixel
+    signal s_by   : unsigned(12 downto 0) := (others => '0');        -- time: the built-in picture's waves, the bubbles' lives
     signal s_nb   : unsigned(3 downto 0) := (others => '0');         -- how many of 16
+    signal u_vx, u_vy : std_logic_vector(7 downto 0) := (others => '0');             -- the oil's push in the cell the engine is at
+    signal u_cy, u_we, u_sr : std_logic := '0';
+    signal u_a    : unsigned(10 downto 0) := (others => '0');        -- lines of the picture above the row the engine makes (less one row and 1)
+    signal u_wa, u_ra : unsigned(7 downto 0) := (others => '0');
     signal q_x    : unsigned(12 downto 0) := (others => '0');
     signal q_y    : unsigned(13 downto 0) := (others => '0');
-    signal z      : std_logic_vector(9 downto 1) := (others => '0');
+    signal z      : std_logic_vector(14 downto 1) := (others => '0');
     signal z_ds   : signed(8 downto 0) := (others => '0');
     signal z_c1, z_c, q_s, q_s1, q_pl, q_w : signed(9 downto 0) := (others => '0');
     signal q_p    : signed(10 downto 0) := (others => '0');
-    signal z_l, z_ld, z_s : std_logic := '0';
+    signal z_l, z_ld, z_s, z_of : std_logic := '0';
     signal z_ix   : unsigned(6 downto 0) := (others => '0');
-    signal z_w0, z_w1 : std_logic_vector(15 downto 0) := (others => '0');
-    signal z_dy, z_a : signed(9 downto 0) := (others => '0');
+    signal z_w0, z_w1, z_d : std_logic_vector(15 downto 0) := (others => '0');
+    signal z_dy   : signed(9 downto 0) := (others => '0');
     signal z_rh   : unsigned(2 downto 0) := (others => '0');
     signal z_mm   : std_logic := '0';
     signal z_x    : unsigned(3 downto 0) := (others => '0');
     signal z_wx   : unsigned(8 downto 0) := (others => '0');
+    signal z_cx, z_cy, z_vr : unsigned(7 downto 0) := (others => '0');               -- its middle now; the spot's own number
     signal z_nb   : unsigned(3 downto 0) := (others => '0');
     signal z_p    : signed(13 downto 0) := (others => '0');
-    signal z_p1   : unsigned(7 downto 0) := (others => '0');
-    signal z_sq   : unsigned(12 downto 0) := (others => '0');
+    signal z_acc  : unsigned(15 downto 0) := (others => '0');
+    signal z_rm, z_tl : unsigned(6 downto 0) := (others => '0');     -- room; the time of a life's ends
+    signal z_r2   : unsigned(11 downto 0) := (others => '0');        -- r r / 4 as it is now
+    signal z_mr   : unsigned(6 downto 0) := (others => '0');         -- r as it is now
+    signal z_sh   : unsigned(2 downto 0) := (others => '0');
+    signal z_mu, z_ws : std_logic_vector(1 downto 0) := "00";
     signal z_m    : unsigned(10 downto 0) := (others => '0');
-    signal z_e0, z_e1, q_e, q_e1 : signed(15 downto 0) := (others => '0');
+    signal q_e, q_e1 : signed(15 downto 0) := (others => '0');
     signal z_i0, q_i, q_i1 : signed(11 downto 0) := (others => '0');
     signal q_ph   : std_logic := '0';
     signal q_on   : std_logic_vector(1 downto 0) := "00";
-    signal q_a0, q_a1, q_at, q_a2 : std_logic_vector(4 downto 0) := (others => '0');   -- radius 3 bits, tint 2
-    signal q_ab   : unsigned(12 downto 0) := (others => '0');
-    signal q_sh, q_ws : unsigned(1 downto 0) := "00";
+    signal q_a0, q_a1, q_at, q_a2 : std_logic_vector(8 downto 0) := (others => '0');   -- shift 3 bits, factor 2, the spot's shift 2, tint 2
+    signal q_ab   : unsigned(13 downto 0) := (others => '0');
+    signal q_ws   : unsigned(1 downto 0) := "00";
     signal q_in, q_i2, q_i3, q_o, q_o2, q_o3 : std_logic := '0';
     signal q_g, q_g3 : unsigned(6 downto 0) := (others => '0');
     signal n_g, k_mg : unsigned(5 downto 0) := (others => '0');
@@ -2735,7 +2748,7 @@ begin
     c_ad(1) <= c_ir(1) or (c_ir(11) and c_xr(1));
     c_ad(0) <= c_ir(0) or (c_ir(10) and c_xr(0));
     c_bz    <= '1' when c_ph = "10" or (c_ph = "00" and c_cnt = 0) else '0';
-    c_ra    <= "11" & z_ix & (z(3) or z(4)) when c_bz = '0' else c_ad when c_ph(1) = '1' else c_pc;    -- (free clocks: the bubbles)
+    c_ra    <= "11" & z_ix & (z(4) or z(5)) when c_bz = '0' else c_ad when c_ph(1) = '1' else c_pc;    -- (free clocks: the bubbles)
 
     p_cpu : process(clk)
         variable v_m : std_logic_vector(15 downto 0);
@@ -3062,6 +3075,14 @@ begin
             -- k + 2
             v_p  := resize(e_ph, 17) + resize(e_pl(15 downto 4), 17);
             e_xr <= e_xc + resize(v_p(16 downto 4), 14);
+            u_cy <= '0';                                                       -- for the bubbles: dye 1's two pushes as they are added to its map place,
+            if e_ru1 = '1' and s_ucq(11 downto 8) = "0011" and e_lc(5) = '1' then   -- in eighths of a pixel, round 32 pixels. Across (the list's
+                u_vx <= std_logic_vector(v_p(9 downto 2));                          -- word 57 is on its way into u1)
+            end if;
+            if e_ru1 = '1' and s_ucq(11 downto 8) = "0100" and e_lc(6) = '1' then   -- and down (word 67)
+                u_vy <= std_logic_vector(v_p(9 downto 2));
+                u_cy <= '1';
+            end if;
             e_x1 <= unsigned(e_xr(10 downto 0));
             e_x2 <= e_x1;
 
@@ -3408,104 +3429,320 @@ begin
     end process;
 
     ---------------------------------------------------------------------------
-    -- Bubbles. Two layers of square cells, 64 and 128 pixels of a 1080-line picture, one bubble a cell or none (f_bub, by the cell's number). All
-    -- lengths in u = 1/256 of a cell. Both layers share everything and take turns, a pixel each: (x x + y y - r r) / 4 runs along the line by two
-    -- sums from what it is at the cell's left edge; that is worked out in ten clocks after the edge (z). The big layer's edges lie 32 pixels off
-    -- the small one's. Each row of big cells sways by itself. Inside, a spot of light: a circle of half the radius, 0.375 r up and to the left.
+    -- The oil's push, for the bubbles. Dye 1's two pushes together (the product that is added to its place in the map: 1/64 of a cell of the
+    -- map, which is 3/8 of a pixel of a 1080-line picture; the bubbles take it as half a pixel, and kept are eight bits from a quarter of
+    -- that up, so the push round 32 of the bubbles' pixels) at 16 x 16 places, 128 pixels apart across and 64 down. The row of the
+    -- fields that stands for a row of places is the last one made before the picture reaches that row of bubbles, so no bubble's push changes
+    -- while it is drawn: with A = hc (r - 1) - 1 for row r (hc = a row's lines) it is the row at which A passes a multiple of 64. Of that row's
+    -- cells the last one in a place stays. Place 0 across is never written (it lies left of the picture).
+    ---------------------------------------------------------------------------
+    p_rdv : process(clk)
+    begin
+        if rising_edge(clk) then
+            if u_we = '1' then
+                r_dv(to_integer(u_wa)) <= u_vy & u_vx;
+            end if;
+            s_dvq <= r_dv(to_integer(u_ra));
+        end if;
+    end process;
+
+    p_dv : process(clk)
+        variable v_a : unsigned(10 downto 0);
+        variable v_e : unsigned(6 downto 0);
+    begin
+        if rising_edge(clk) then
+            v_a := u_a + resize(s_hc, 11);
+            if e_run = '1' and e_ru1 = '0' then                                -- a row begins
+                if e_clr = '1' then                                            -- (the first one, above the picture)
+                    u_a  <= "11111" & not s_hc;
+                    u_sr <= '0';
+                else
+                    u_a  <= v_a;
+                    u_sr <= (v_a(6) xor u_a(6)) and not v_a(10);               -- (bit 10: before the first place, or beyond the sixteenth)
+                end if;
+            end if;
+            v_e := e_col;
+            if s_vc = "01" then                                                -- (720p: the cells are 18 wide, not 16)
+                v_e := e_col + resize(e_col(6 downto 3), 7);
+            end if;
+            u_wa <= u_a(9 downto 6) & (v_e(6 downto 3) + 1);
+            u_we <= '0';
+            if u_cy = '1' and u_sr = '1' and v_e(6 downto 3) /= "1111" then
+                u_we <= '1';
+            end if;
+        end if;
+    end process;
+
+    ---------------------------------------------------------------------------
+    -- Bubbles. Two layers of square cells, 64 and 128 pixels of a 1080-line picture, one bubble a cell or none (f_bub, by the cell's number and
+    -- by how many lives the cell has had). All lengths in u = 1/256 of a cell. Both layers share everything and take turns, a pixel each:
+    -- E = (x x + y y - r r) / 4 runs along the line by two sums from what it is at the cell's left edge; that is worked out in fifteen
+    -- clocks after the edge (z(n) = n clocks after it). The big layer's edges lie 32 pixels off the small one's (16 clocks at SD).
+    --   where    its place in the cell (the table) less the oil's push at the place (p_dv), several times over: round the cell for the small
+    --            ones, to and fro for the large ones
+    --   how big  the table's radius, but never more than there is room to the nearer wall of the cell, and at the two ends of its life never
+    --            more than the time leaves. So it is nothing when it meets a wall and grows again from the other side, and nothing when its
+    --            life ends and the cell takes the next bubble of the table
+    --   E / r, the distance to its ring, is a shift and one of four factors, by what r r is now; the same for the spot of light, a circle of
+    --   half the radius, 0.375 r up and to the left
     ---------------------------------------------------------------------------
     p_bub : process(clk)
         variable v_n  : unsigned(12 downto 0);
-        variable v_l  : std_logic;
-        variable v_cx, v_cy : unsigned(6 downto 0);
-        variable v_fy : unsigned(7 downto 0);
-        variable v_dc, v_sx : unsigned(7 downto 0);
+        variable v_l, v_ed : std_logic;
+        variable v_cx, v_cy, v_s7, v_rv : unsigned(6 downto 0);
+        variable v_lc, v_lr : unsigned(3 downto 0);
+        variable v_ph : unsigned(9 downto 0);
+        variable v_tr : unsigned(8 downto 0);
+        variable v_hx, v_hy, v_px, v_py, v_fy, v_ay, v_ax, v_r : unsigned(7 downto 0);
         variable v_dy : signed(8 downto 0);
-        variable v_ay : unsigned(7 downto 0);
+        variable v_bx, v_by : unsigned(6 downto 0);
         variable v_x  : unsigned(3 downto 0);
+        variable v_t  : signed(7 downto 0);
+        variable v_lt : unsigned(6 downto 0);
+        variable v_op : unsigned(15 downto 0);
+        variable v_c4 : std_logic_vector(3 downto 0);
+        variable v_km : std_logic_vector(2 downto 0);
+        variable v_ws : unsigned(1 downto 0);
+        variable v_sc : std_logic_vector(1 downto 0);
+        variable v_fd : std_logic;
+        variable v_tx, v_ty : signed(6 downto 0);
         variable v_m  : unsigned(10 downto 0);
         variable v_ks, v_kb : signed(11 downto 0);
-        variable v_r  : unsigned(7 downto 0);
-        variable v_sh : unsigned(1 downto 0);
-        variable v_b  : unsigned(12 downto 0);
+        variable v_b  : unsigned(13 downto 0);
         variable v_i, v_k : signed(11 downto 0);
         variable v_s  : signed(9 downto 0);
         variable v_g  : unsigned(6 downto 0);
         variable v_w  : std_logic_vector(1 downto 0);
         variable v_wv : unsigned(8 downto 0);
-        variable v_t  : unsigned(8 downto 0);
-        variable v_u  : unsigned(7 downto 0);
     begin
         if rising_edge(clk) then
-            -- where: quarters of a pixel across, eighths down
-            v_n := q_x + resize(s_vstep & '0', 13);
-            z   <= z(8 downto 1) & '0';
-            v_l := z_l;
+            -- where: quarters of a pixel across, eighths down. The cells stand still
+            v_n  := q_x + resize(s_vstep & '0', 13);
+            z    <= z(13 downto 1) & '0';
+            v_l  := z_l;
+            v_ed := '0';
             if s_fld = '1' then
-                q_y <= s_by & '0';
+                q_y <= (others => '0');
             elsif s_av(5) = '1' and s_av(6) = '0' then
                 q_y <= q_y + resize(s_vst, 14);
             end if;
-            v_t := s_by(10 downto 2) + (q_y(10) & q_y(11) & q_y(12) & q_y(13) & "00000");
             if s_av(6) = '1' and s_av(7) = '0' then
-                v_u := v_t(7 downto 0) xor (7 downto 0 => v_t(8));
-                q_x <= "00000" & v_u;
+                q_x <= to_unsigned(252, 13);                                   -- (the small layer's first cell begins left of the picture, the big
+                                                                               -- layer's some 25 pixels in)
             else
                 q_x <= v_n;
                 if v_n(8) /= q_x(8) then
-                    z(1) <= '1';
+                    v_ed := '1';
                     v_l  := '1';
-                    z_rh <= v_n(2 downto 0);                                   -- how far beyond the edge this pixel lies, and whether the layer's turn
-                    z_mm <= not q_ph;                                          -- comes only a pixel later (ten clocks from here)
                 elsif v_n(8 downto 7) = "11" and q_x(8 downto 7) = "10" then
-                    z(1) <= '1';
+                    v_ed := '1';
                     v_l  := '0';
-                    z_rh <= v_n(2 downto 0);
-                    z_mm <= q_ph;
                 end if;
             end if;
             z_l <= v_l;
+            -- the cell's number; its place among the oil's pushes: the 128 pixels it lies in (a big cell: mostly in), the 64 lines (a big cell:
+            -- its upper ones), the last row twice
             if v_l = '1' then
                 v_cx := "10" & v_n(12 downto 8);
                 v_cy := "00" & q_y(13 downto 9);
+                v_lc := v_n(12 downto 9);
+                v_lr := q_y(12 downto 9);
+                if v_n(12 downto 9) = "0000" then
+                    v_lc := "0001";
+                end if;
             else
                 v_cx := "000" & v_n(12 downto 9);
                 v_cy := "000" & q_y(13 downto 10);
+                v_lc := v_n(12 downto 9) + 1;
+                v_lr := q_y(12 downto 10) & '0';
             end if;
-            if z(4 downto 1) = "0000" then
-                z_ix <= v_cx + v_cy + shift_left(v_cy, 3);
+            if q_y(13) = '1' then
+                v_lr := "1111";
             end if;
 
-            -- the bubble
-            c_bz1 <= c_bz;                                                     -- (its two words come from the processor's memory, each in the first free clock of two)
-            if (z(2) = '1' or z(3) = '1') and c_bz1 = '0' then z_w0 <= s_pmq; end if;
-            if (z(4) = '1' or z(5) = '1') and c_bz1 = '0' then z_w1 <= s_pmq; end if;
+            -- z(1): the cell's life, 512 counts of the bubbles' clock (about 11 s at Init). Time and the cell's number turned round: the upper
+            -- bits count its lives and three of them go into the number that picks the bubble, the lower nine are how far this life is; its
+            -- first and last eighth are its ends (z_tl: 127 at the very end)
+            if z(1) = '1' then
+                for i in 0 to 6 loop
+                    v_rv(i) := z_ix(6 - i);
+                end loop;
+                v_s7 := s_by(12 downto 6) + v_rv;
+                z_ix(6 downto 4) <= z_ix(6 downto 4) + v_s7(5 downto 3);
+                v_ph := v_s7(2 downto 0) & s_by(5 downto 0) & '0';
+                if v_ph(9) = '1' then
+                    v_tr := v_ph(8 downto 0);
+                else
+                    v_tr := not v_ph(8 downto 0);
+                end if;
+                if v_tr(8 downto 7) = "11" then
+                    z_tl <= v_tr(6 downto 0);
+                else
+                    z_tl <= (others => '0');
+                end if;
+            end if;
+            if v_ed = '1' then
+                z(1) <= '1';
+                z_rh <= v_n(2 downto 0);                                       -- how far beyond the edge this pixel lies, and whether the layer's turn
+                z_mm <= not (q_ph xor v_l);                                    -- comes only a pixel later (fifteen clocks from here)
+                z_ix <= v_cx + v_cy + shift_left(v_cy, 3);
+                u_ra <= v_lr & v_lc;
+            end if;
+
+            -- the bubble's two words (from the processor's memory, each in the first free clock of two) and the oil's push
+            c_bz1 <= c_bz;
+            if (z(3) = '1' or z(4) = '1') and c_bz1 = '0' then z_w0 <= s_pmq; end if;
+            if (z(5) = '1' or z(6) = '1') and c_bz1 = '0' then z_w1 <= s_pmq; end if;
+            if z(2) = '1' then z_d <= s_dvq; end if;
+
+            -- its middle: the table's less the push, round the cell. The push comes in eighths of a pixel and only as what is left of it
+            -- round 32 pixels (the oil creeps, and at full Heat by hundreds of pixels: a bubble takes it several times over). The small ones
+            -- go four pixels for each of the push, or two (5.3 or 2.7 times as far as the oil itself, see p_dv), and on round their cell:
+            -- the walls make them nothing on the way out and they grow again on the other side. The large ones have no room for that: for them the push is folded, so they go to and fro (up to 8, 16
+            -- or 32 pixels from their place) and never jump. From z(6)
+            v_hx := unsigned(z_w0(15 downto 11)) & "100";
+            v_hy := unsigned(z_w0(10 downto 6)) & "100";
+            v_km := z_l & z_w0(5 downto 4);
+            case v_km is                                                       -- small cells (u = a quarter pixel), then big ones (a half)
+                when "100"  => v_sc := "00";                                   --   radius  4 ..  6: x 4, round the cell
+                when "101"  => v_sc := "01";                                   --           8 .. 12: x 2, round the cell
+                when "000"  => v_sc := "01";                                   --           8 .. 12: x 4, round the cell
+                when "001"  => v_sc := "10";                                   --          16 .. 24: x 4, to and fro 32
+                when others => v_sc := "11";                                   --          16 .. 24 (small cells): to and fro 8; 32 .. 48: 16
+            end case;
+            v_fd := z_d(7) xor z_d(6);
+            v_tx := signed(z_d(7) & (z_d(5 downto 0) xor (5 downto 0 => v_fd)));
+            v_fd := z_d(15) xor z_d(14);
+            v_ty := signed(z_d(15) & (z_d(13 downto 8) xor (5 downto 0 => v_fd)));
+            case v_sc is
+                when "00"   => v_px := unsigned(z_d(6 downto 0)) & '0';        v_py := unsigned(z_d(14 downto 8)) & '0';
+                when "01"   => v_px := unsigned(z_d(7 downto 0));              v_py := unsigned(z_d(15 downto 8));
+                when "10"   => v_px := unsigned(resize(v_tx, 8));              v_py := unsigned(resize(v_ty, 8));
+                when others => v_px := unsigned(resize(v_tx(6 downto 1), 8));  v_py := unsigned(resize(v_ty(6 downto 1), 8));
+            end case;
+            z_cx <= v_hx - v_px;
+            z_cy <= v_hy - v_py;
+
+            -- its room: the way to the nearer wall. From z(7)
+            v_bx := z_cx(6 downto 0) xor (6 downto 0 => z_cx(7));
+            v_by := z_cy(6 downto 0) xor (6 downto 0 => z_cy(7));
+            if v_bx < v_by then
+                z_rm <= v_bx;
+            else
+                z_rm <= v_by;
+            end if;
+            -- how big: its own radius, or less: the room less 6 u, and at the ends of its life what the time leaves (all of it .. nothing over
+            -- an eighth of the life). From z(8)
+            v_t := f_s(z_rm) - 6;
+            if v_t(7) = '1' then
+                v_t := (others => '0');
+            end if;
+            v_lt := not z_tl;
+            case z_w0(5 downto 4) is
+                when "00"   => v_lt := "00" & v_lt(6 downto 2);
+                when "01"   => v_lt := '0' & v_lt(6 downto 1);
+                when others => null;
+            end case;
+            if unsigned(v_t(6 downto 0)) < v_lt then
+                v_lt := unsigned(v_t(6 downto 0));
+            end if;
+            if unsigned(z_w1(15 downto 9)) < v_lt then
+                v_lt := unsigned(z_w1(15 downto 9));
+            end if;
+            z_mr <= v_lt;
+            -- what r r / 4 is now (z_r2, from z(12)) says how to divide by r and where the spot lies: r = 16 u x 2^k x 1 .. 2, the 1 .. 2 in
+            -- four steps. Under 8 u it is no bubble. From z(13)
+            z_of <= '0';
+            if z_r2(11 downto 4) = "00000000" then
+                z_of <= '1';
+            end if;
+            if    z_r2(11) = '1' then v_c4 := "111" & z_r2(10);
+            elsif z_r2(10) = '1' then v_c4 := "110" & z_r2(9);
+            elsif z_r2(9)  = '1' then v_c4 := "101" & z_r2(8);
+            elsif z_r2(8)  = '1' then v_c4 := "100" & z_r2(7);
+            elsif z_r2(7)  = '1' then v_c4 := "011" & z_r2(6);
+            elsif z_r2(6)  = '1' then v_c4 := "010" & z_r2(5);
+            elsif z_r2(5)  = '1' then v_c4 := "001" & z_r2(4);
+            else                      v_c4 := "000" & z_r2(3);
+            end if;
+            z_mu <= v_c4(1 downto 0);
+            if z_l = '1' then                                                  -- (a small cell's u is a quarter pixel, a big one's a half)
+                z_sh <= resize(unsigned(v_c4(3 downto 2)), 3) + 1;
+            else
+                z_sh <= resize(unsigned(v_c4(3 downto 2)), 3);
+            end if;
+            case v_c4(3 downto 2) is
+                when "11"   => v_ws := "10";
+                when "10"   => v_ws := "01";
+                when others => v_ws := "00";
+            end case;
+            if z_l = '0' then
+                v_ws := v_ws + 1;
+            end if;
+            z_ws <= std_logic_vector(v_ws);
+            case v_c4 is                                                       -- the spot: 1.375 r + 15; none in the smallest
+                when "0100" => v_r := to_unsigned(39, 8);
+                when "0101" => v_r := to_unsigned(44, 8);
+                when "0110" => v_r := to_unsigned(50, 8);
+                when "0111" => v_r := to_unsigned(56, 8);
+                when "1000" => v_r := to_unsigned(64, 8);
+                when "1001" => v_r := to_unsigned(73, 8);
+                when "1010" => v_r := to_unsigned(84, 8);
+                when "1011" => v_r := to_unsigned(97, 8);
+                when "1100" => v_r := to_unsigned(113, 8);
+                when "1101" => v_r := to_unsigned(131, 8);
+                when "1110" => v_r := to_unsigned(153, 8);
+                when "1111" => v_r := to_unsigned(179, 8);
+                when others => v_r := to_unsigned(255, 8);
+            end case;
+            z_vr <= v_r;
+
+            -- down: this line in the cell, from its middle
             if z_l = '1' then v_fy := q_y(8 downto 1); else v_fy := q_y(9 downto 2); end if;
-            v_dc := unsigned(z_w0(10 downto 6)) & "100";
-            v_dy := f_s(v_fy) - f_s(v_dc);
+            v_dy := f_s(v_fy) - f_s(z_cy);
             v_ay := unsigned(v_dy(7 downto 0)) xor (7 downto 0 => v_dy(8));
-            -- across: X = where the first pixel lies in the cell, so that a row glides instead of stepping from pixel to pixel
+            z_ds <= v_dy;
+            -- across: X = where the first pixel lies in the cell, so that a bubble glides instead of stepping from pixel to pixel
             v_x  := resize(z_rh, 4);
             if z_mm = '1' then v_x := v_x + resize(s_vstep & '0', 4); end if;
             if z_l = '1' then z_x <= v_x; else z_x <= '0' & v_x(3 downto 1); end if;
-            v_sx := unsigned(z_w0(15 downto 11)) & "100";
-            z_wx <= resize(v_sx, 9) + resize(not z_x, 9);                      -- middle - X + 15
-            z_a  <= resize(f_s(v_sx & '0'), 10) - resize(f_s(z_x), 10);
-            z_ds <= v_dy;
-            if z(6) = '1' or z(7) = '1' then                                   -- y x y in two halves, then X (X - 2 middle)
-                z_dy <= z_a;
-                z_nb <= z_x;
-            else
+            z_wx <= resize(z_cx, 9) + resize(not z_x, 9);                      -- middle - X + 15
+            v_ax := z_cx - resize(z_x, 8);                                     -- middle - X
+            -- y x y, r x r, then (middle - X) squared, each in two halves round one multiplier: (y y + x x - r r) / 4 is there at z(14), and
+            -- r r / 4 by itself at z(12)
+            if z(6) = '1' then
                 z_dy <= signed("00" & v_ay);
-                if z(4) = '1' then z_nb <= v_ay(3 downto 0); else z_nb <= unsigned(z_dy(7 downto 4)); end if;
+                z_nb <= v_ay(3 downto 0);
+            elsif z(7) = '1' then
+                z_nb <= v_ay(7 downto 4);
+            elsif z(8) = '1' then
+                z_dy <= signed("000" & z_mr);
+                z_nb <= z_mr(3 downto 0);
+            elsif z(9) = '1' then
+                z_nb <= '0' & z_mr(6 downto 4);
+            elsif z(10) = '1' then
+                z_dy <= signed("00" & v_ax);
+                z_nb <= v_ax(3 downto 0);
+            elsif z(11) = '1' then
+                z_nb <= v_ax(7 downto 4);
             end if;
             z_p  <= f_mul(z_dy, z_nb);
-            z_p1 <= unsigned(z_p(11 downto 4));
-            z_sq <= resize(unsigned(z_p(11 downto 0)), 13) + resize(z_p1, 13); -- y x y / 16
-            if z(8) = '1' then
-                z_e0 <= signed(resize(z_sq & "00", 16) + resize(unsigned(z_w1(15 downto 5)) & "000", 16));
+            if z(8) = '1' or z(10) = '1' or z(12) = '1' then
+                v_op := resize(unsigned(z_p(11 downto 2)), 16);
+            else
+                v_op := "00" & unsigned(z_p(11 downto 0)) & "00";
             end if;
-            if z(9) = '1' then
-                z_e1 <= z_e0 - resize(z_p(13 downto 2), 16);
+            if z(7) = '1' then
+                z_acc <= (others => '0');
+            elsif z(10) = '1' or z(11) = '1' then
+                z_acc <= z_acc - v_op;
+            elsif z(8) = '1' or z(9) = '1' or z(12) = '1' or z(13) = '1' then
+                z_acc <= z_acc + v_op;
+            end if;
+            if z(10) = '1' then
+                z_r2 <= v_op(11 downto 0);
+            elsif z(11) = '1' then
+                z_r2 <= z_r2 + v_op(11 downto 0);
             end if;
             if s_vc(1) = '1' then v_m := z_wx & "00"; else v_m := '0' & z_wx & '0'; end if;
             if s_vc = "01" then v_m := v_m + z_wx; end if;
@@ -3524,23 +3761,15 @@ begin
             if unsigned(z_w0(3 downto 0)) < s_nb then
                 z_s <= '1';
             end if;
-            case z_w1(2 downto 0) is                                           -- the spot: y - middle across + 1.375 r
-                when "000"  => v_r := to_unsigned(37, 8);                      -- (15 more than 1.375 r)
-                when "001"  => v_r := to_unsigned(48, 8);
-                when "010"  => v_r := to_unsigned(59, 8);
-                when "011"  => v_r := to_unsigned(81, 8);
-                when "100"  => v_r := to_unsigned(103, 8);
-                when others => v_r := to_unsigned(147, 8);
-            end case;
-            z_c1 <= resize(z_ds, 10) - f_s(z_wx);
-            z_c  <= z_c1 + resize(f_s(v_r), 10);
+            z_c1 <= resize(z_ds, 10) - f_s(z_wx);                              -- the spot: y - middle across + 1.375 r
+            z_c  <= z_c1 + resize(f_s(z_vr), 10);
 
             -- along the line: the small layer in odd clocks, the big one in even ones
             q_ph <= not q_ph;
             if s_av(6) = '1' and s_av(7) = '0' then
                 q_ph <= '0';
             end if;
-            if z(9) = '1' then
+            if z(14) = '1' then
                 z_ld <= '1';
             elsif z_ld = '1' and q_ph = z_l then
                 z_ld <= '0';
@@ -3553,15 +3782,15 @@ begin
                 v_s := signed(resize(s_vstep & '0', 10));
             end if;
             if z_ld = '1' and q_ph = z_l then
-                q_e <= z_e1;
+                q_e <= signed(z_acc);
                 q_i <= z_i0;
                 q_s <= z_c;
                 if z_l = '1' then
-                    q_a1    <= z_w1(2 downto 0) & z_w0(5 downto 4);
-                    q_on(1) <= z_s;
+                    q_a1    <= std_logic_vector(z_sh) & z_mu & z_ws & z_w1(3 downto 2);
+                    q_on(1) <= z_s and not z_of;
                 else
-                    q_a0    <= z_w1(2 downto 0) & z_w0(5 downto 4);
-                    q_on(0) <= z_s;
+                    q_a0    <= std_logic_vector(z_sh) & z_mu & z_ws & z_w1(3 downto 2);
+                    q_on(0) <= z_s and not z_of;
                 end if;
             else
                 q_e <= q_e1 + resize(q_i1, 16);
@@ -3577,22 +3806,25 @@ begin
                 q_on <= "00";
             end if;
 
-            -- the distance to the ring in quarters of a pixel: e / r, r = 16, 32, 64 (x 1.5)
-            q_ab <= unsigned(q_e(14 downto 2)) xor (12 downto 0 => q_e(15));
+            -- the distance to the ring in quarters of a pixel: E / r as a shift, then a factor (7/8, 3/4, 5/8, 9/16)
+            q_ab <= unsigned(q_e(14 downto 1)) xor (13 downto 0 => q_e(15));
             q_in <= q_e(15);
             q_p  <= signed(resize(unsigned(q_s), 11) + resize(unsigned(q_s(8 downto 0)) & '0', 11));  -- the spot: 0.375 of (x + y + 1.375 r)
             if q_ph = '0' then                                                 -- q_e is the small layer's
                 q_at <= q_a1;
                 q_o  <= q_on(1);
-                v_sh := unsigned(q_a1(4 downto 3)) + 1;
             else
                 q_at <= q_a0;
                 q_o  <= q_on(0);
-                v_sh := unsigned(q_a0(4 downto 3));
             end if;
-            q_sh <= v_sh;
-            v_b  := shift_right(q_ab, to_integer(q_sh));
-            if v_b(12 downto 7) /= 0 then v_g := (others => '1'); else v_g := v_b(6 downto 0); end if;
+            case q_at(8 downto 6) is
+                when "000"  => v_b := q_ab;
+                when "001"  => v_b := shift_right(q_ab, 1);
+                when "010"  => v_b := shift_right(q_ab, 2);
+                when "011"  => v_b := shift_right(q_ab, 3);
+                when others => v_b := shift_right(q_ab, 4);
+            end case;
+            if v_b(13 downto 7) /= 0 then v_g := (others => '1'); else v_g := v_b(6 downto 0); end if;
             q_g  <= v_g;
             q_a2 <= q_at;
             q_i2 <= q_in;
@@ -3602,21 +3834,18 @@ begin
             else
                 q_pl <= resize(q_p(10 downto 2), 10);
             end if;
-            if q_a2(2) = '1' then
-                v_g := ('0' & q_g(6 downto 1)) + ("000" & q_g(6 downto 3));
-            else
-                v_g := q_g;
-            end if;
+            case q_a2(5 downto 4) is
+                when "00"   => v_g := q_g - ("000" & q_g(6 downto 3));
+                when "01"   => v_g := q_g - ("00" & q_g(6 downto 2));
+                when "10"   => v_g := ('0' & q_g(6 downto 1)) + ("000" & q_g(6 downto 3));
+                when others => v_g := ('0' & q_g(6 downto 1)) + ("0000" & q_g(6 downto 4));
+            end case;
             q_g3 <= v_g;
             q_i3 <= q_i2;
             q_o3 <= q_o2;
             q_t3 <= q_a2(1 downto 0);
             q_w  <= resize(f_s(v_g), 10) - q_pl;
-            if q_ph = '0' then                                                 -- (q_a2 is the small layer's)
-                q_ws <= unsigned(q_a2(4 downto 3));
-            else
-                q_ws <= unsigned(q_a2(4 downto 3)) + 1;
-            end if;
+            q_ws <= unsigned(q_a2(3 downto 2));
             v_wv := shift_right(unsigned(q_w(8 downto 0)), to_integer(q_ws));
             if q_w(9) = '1' then
                 v_w := "00";
