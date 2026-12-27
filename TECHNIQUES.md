@@ -1433,7 +1433,7 @@ Cost: 5,386 LC / 25 EBR on HD Analog, 12 clocks of latency, the busiest row's wa
 
 ### A place in an endless plane with one adder an axis
 **millefleur** (sim + timing, 2026-12-26). The place of the pixel in a zooming, turning, panning plane, 31 bits an axis, with no register for a row's start and no multiplier in the view. The adder takes the step at every pixel. After a line it takes a list of words from the once-a-field processor's memory (a line down, the line's width back); after the processor has finished, the adders are cleared and another list is added (the middle's place, half a width and half a height back). The processor only has to leave the numbers in its memory; a list's words go to the low or the high half of the adder by their address.
-- Mirror costs one bit: step backwards up to the middle of the line, then forwards, and take the list for "a line up" in the upper half of the picture. Left and right, top and bottom then agree to the pixel.
+- Mirror costs one bit and about 40 cells (millefleur had it up to v0.3.0): step backwards up to the middle of the line, then forwards, and take the list for "a line up" in the upper half of the picture. Left and right, top and bottom then agree to the pixel.
 - The processor stands still for the 16 clocks of a list, so its memory needs no second port.
 
 ### Log radius and angle without a divider

@@ -1,5 +1,5 @@
 MILLEFLEUR (programs/ron root)
-v0.3.0 built 2026-12-26. v0.1.0 (the same day) was Ron's request: "the most highly detailed, complex, high resolution, recursive, vibrant, random
+v0.4.0 built 2026-12-26. v0.1.0 (the same day) was Ron's request: "the most highly detailed, complex, high resolution, recursive, vibrant, random
 flower fractal generator - each piece should look like that of a flower and interlock with the others, but with fractalized zooming, panning and
 replication ... a variety of colors and style of flower ... an option of having green flowers, bulbs or stems".
 Ron on v0.1.0: "can the flowers not only have round circular edges, and be cut at the actual flowers themselves, that is really critical to the
@@ -7,6 +7,7 @@ look". v0.2.0 was that: every flower ends at its own petals, and what is behind 
 Ron on v0.2.0: "any chance that the shadows can be fixed so they're not full circles?" v0.3.0 is that: the built-in light (Source = Osc, the
 default) laid soft round patches of dark over the garden, and their edges ran across the flowers. Now every flower takes the light once, as a
 whole, so the shade is made of flowers and its outline is their petals.
+Ron on v0.3.0: "can we change S7 from mirror to a setting that makes the flowers spin or not". v0.4.0 is that: S7 = Spin, Mirror is gone.
   How "the shadows" was read: as the built-in light's dark patches. If Ron meant the dark round green plants among the flowers, that is a
   change to the table of designs and it is not made here.
 
@@ -24,11 +25,13 @@ Controls
   K2 Density   a place holds a flower with a chance of 16 % .. 100 % (default 80 % of the knob = 83 %)
   K3 Drift     the view pans by up to 180 pixels a second and turns once in 20 seconds at 100 %; nothing at 0 % (default 35 %)
   K4 Speed     the dive: the picture doubles in 1 second at 100 %, in 6.3 seconds at the default 40 %, stands at 0 % (speed = knob squared).
-               The flowers' own turn: once in 68 .. 5.5 seconds, half of them twice as fast, half of them the other way round; never still
+               The flowers' own turn: once in 68 .. 5.5 seconds, half of them twice as fast, half of them the other way round
+               (12.4 and 6.2 seconds at the default); S7 stops it
   K5 Palette   Garden / Rose / Sunset / Ocean / Neon / Gold / Frost / Night: six petal colours, a heart and a leaf colour each, eight shades of each
   K6 Camera    camera strength (default 100 %). The camera is light on the garden: full from a little over half the range up, down to a sixth at
                black. 0 %: the garden alone, evenly lit. With Osc it sets how deep the built-in shade is, the same way
-  S7 Mirror    Off / On: four mirrored quarters about the middle (default Off)
+  S7 Spin      On: every flower turns about its own middle, as fast as K4 says. Off: every flower stands as it is at that moment, and turns on
+               from there when it is switched on again (default On). The view's own turn (K3) goes on with it off
   S8 Greenery  On: a green tip between every two outer petals, one plant in four a green one (rosettes, clovers, agaves, umbels, all with
                lobes or points), a stem under the flowers of five sizes. Off: no green tips, no green plants, no stems (default On)
   S9 Travel    In / Out (default In)
@@ -38,9 +41,13 @@ Controls
                stay lit)
   P12 Bloom    the flowers' size: 19 % of their place at 0 % (small flowers on stems in a dark meadow), 73 % at the default 65 %, 89 % at 100 %,
                where they lie one over the other (headline)
-  Presets: Init, Rose Window (S7), Night Lotus, Dahlia Dive, Daisy Meadow (S9), Frost Stars (S7), Neon Wild (S9, S10), Camera Garden (Video).
+  Presets: Init, Rose Window, Night Lotus, Dahlia Dive, Daisy Meadow (S9), Frost Stars, Neon Wild (S9, S10), Camera Garden (Video); Spin on in all.
 
-What changed from v0.2.0
+What changed from v0.3.0
+  - S7 is Spin. With it on the picture is v0.3.0's with Mirror off, sample for sample.
+  - Mirror is gone from the circuit and from the processor's program. Rose Window and Frost Stars used it; they keep their other settings.
+
+What changed from v0.2.0 to v0.3.0
   - The built-in light only. It was three waves across the screen, taken at every pixel: soft round patches that stood still on the screen
     while the garden moved under them, each with an edge of its own across the flowers. Now two waves of shade lie in the garden itself and
     zoom, pan and turn with it, and every flower reads them at one point of its own. The largest flowers each have their own time; the
@@ -65,7 +72,7 @@ Engine (one latency in every mode: processing_delay_clks 40)
   Shell of Burst (timing, own avid, input, output with [1 2 1] on Y, U and V, white at 767). Everything is measured in units of a 1080-line picture.
   view       the place of a pixel in the garden, 31 bits an axis (8 of the largest grid's cell, 23 below). One adder an axis: a step a pixel; after a
              line a list of 16 words from the processor's memory (a line down, the width back); at the field's start the adders are cleared and the
-             field's list is added. No register holds a row's start. Mirror: steps backwards up to the middle, then forwards
+             field's list is added. No register holds a row's start
   reach      for all seven grids at once: the square of the place inside the cell from nested squares (the square of k bits gives that of k + 1),
              compared with the square of 1.05 x the flowers' radius, for both size classes (the second has half the area); seven hashes of seven
              cells (16 bits, three rounds of add / rotate / xor, the grid's number wired into the key) say whether a flower stands there and of
@@ -95,8 +102,8 @@ Engine (one latency in every mode: processing_delay_clks 40)
              long wave's shade shrinks to nothing while the short one's grows, and at the wrap the short wave is the next long one (the
              waves' time is doubled or halved there). Four bits ride beside each pipeline to the chooser, which takes the light of the
              flower it shows; ground and stems get full light
-  processor  4,706 clocks a field, 467 words of program: time, knobs (held, glided), the dive with its wrap (grids renumbered, the middle's place
-             doubled or halved), sine and cosine, steps and the three lists for the view, radii and their squares, the largest flower's drawing
+  processor  4,610 clocks a field, 447 words of program: time, knobs (held, glided), the dive with its wrap (grids renumbered, the middle's place
+             doubled or halved), sine and cosine, steps and the two lists for the view, radii and their squares, the largest flower's drawing
              back, the sprouts, turn, the waves' time and reach, the two labelled knobs with their power-up numbers
   RAM        processor 4, camera ring 1, ring of the place 2, palette 2, ring to the chooser 1; for each of the two pipelines logarithm 2, angle 1,
              radius 1, petal outlines 2, designs 1 and two rings = 9. 28 in all
@@ -159,6 +166,9 @@ Sizes
   With 480i, 576i and 1080i both fields draw the same lines (the hardware gives no field number).
 
 Checked in simulation (the real circuit after synthesis, random data where a block RAM is read while it is written, codes in blanking)
+  - v0.4.0 against v0.3.0, Spin on against Mirror off, the last of 4 to 12 fields at 1080p, 720p, 1080i, 480i and 576i: 0 samples differ. The
+    processor emulated for 400 fields in every timing class, both ways of travel: every output and both lists the same; with Spin off only
+    the turn differs, and it holds its value
   - v0.3.0, Init at 1080p with Camera at 100 % against Camera at 0 %: the light's map is whole flowers and nothing else; no round edge;
     23 % of the flower pixels in some shade in that still, mean light 90 %; in a 2 x enlargement no pattern from the half steps
   - the dive's wrap, In and Out, at Speed 100 % with the new light (720p, 50 fields each): the change from field to field shows no jump
@@ -167,7 +177,7 @@ Checked in simulation (the real circuit after synthesis, random data where a blo
   - all fifteen timings: latency 40 (39 on two of the four cases with wandering lines, as before), the same mean brightness and share of lit
     pixels on every one; K1 and K5 holding their label's number against the knob positions: 0 pixels differ
   - Video with a camera clip, Mirror: as before
-  The lines below are from v0.2.0; nothing they cover was touched.
+  The lines below are from v0.2.0; nothing they cover was touched, but Mirror is gone since v0.4.0.
   - v0.2.0 against the same circuit without the third flower, the same four settings: the flowers that were cut along a disc are whole, and
     nothing else moves except the borrowed pixels
   - Init, Density and Bloom at 100 % each and together, low Bloom, Greenery off, Mirror, the gardens, the palettes, the presets, four camera clips
@@ -188,20 +198,21 @@ What only hardware can tell
 
 Build
   Stock LZX build, router1, 8 of 8 configs on seed 1 (every config in the time of one route), 2026-12-26.
-    HD Analog      83.59 MHz   7,131 cells   28 block RAM
-    HD HDMI        82.72 MHz   7,134         28
-    HD Dual        85.95 MHz   7,242         29
-    HD Standalone  88.18 MHz   7,127         28
-    SD Analog      82.47 MHz   7,273         29
-    SD HDMI        90.02 MHz   7,168         31
-    SD Dual        87.05 MHz   7,348         32 (all of them)
-    SD Standalone  92.28 MHz   7,262         31
-  HD Analog routed on seeds 1 / 2 / 3 before the build: 83.6 / 88.2 / 87.4 MHz; SD Dual on seeds 1 / 2: 87.1 / 84.3.
-  HD HDMI seed 1: HSYNC against the clock +0.49 ns.
-  The chip is full: 96 % of the cells on SD Dual, every block RAM. The new light took 116 cells more than the old one (v0.2.0: 7,015 on
-  HD Analog, 7,244 on SD Dual). Nothing more goes in without something coming out.
-  Tried and left out for size: a finer light of 63 steps (two adders for a 2 x 2 dither), 7,173 cells on HD Analog.
+    HD Analog      93.98 MHz   7,089 cells   28 block RAM
+    HD HDMI        83.47 MHz   7,095         28
+    HD Dual        91.81 MHz   7,182         29
+    HD Standalone  86.11 MHz   7,071         28
+    SD Analog      88.29 MHz   7,225         29
+    SD HDMI        83.69 MHz   7,131         31
+    SD Dual        87.86 MHz   7,314         32 (all of them)
+    SD Standalone  83.19 MHz   7,224         31
+  HD Analog routed on seeds 1 / 2 / 3 before the build: 94.0 / 93.7 / 91.3 MHz.
+  HD HDMI seed 1: HSYNC against the clock -1.94 ns, data -4.47 .. -2.44 (v0.3.0: +0.49). One reading, seed kept: other programs that read
+  -2.4 and -2.6 were clean on the hardware. If thin lines show on HD HDMI, try another [firmware] seed first.
+  The chip is full: 95 % of the cells on SD Dual, every block RAM. Taking Mirror out gave back about 40 cells (v0.3.0: 7,131 on HD Analog,
+  7,348 on SD Dual). Nothing larger than that goes in without something coming out.
+  Tried and left out for size: a finer light of 63 steps (two adders for a 2 x 2 dither), 7,173 cells on HD Analog with Mirror still in.
   The same circuit without the third flower (v0.2.0): 6,894 cells on HD Analog, 7,116 on SD Dual (.millefleur_work/v020_two/).
   No reversed "integer - signed" sites, no sum of a number with itself, no block RAM collision logic.
   The camera's colour is not used (light only), so a wrong tint from the input pins' placement cannot show here.
-  Kept builds: .millefleur_work/v010/, v020/, v030/ (vmprog and source of each).
+  Kept builds: .millefleur_work/v010/, v020/, v030/ (the last with Mirror), v040/ (vmprog and source of each).

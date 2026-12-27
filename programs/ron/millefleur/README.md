@@ -1,6 +1,6 @@
 # Millefleur
 
-An endless garden. Flowers lie between flowers that lie between flowers, seven sizes deep, from one three quarters as tall as the screen down to buds of a dozen pixels. Every flower is cut out along its own petals: between its petals you see the flower behind it, and behind that one the stems and the dark ground. The view dives into the garden without ever arriving: the largest flowers draw back and the garden behind them comes through, while new buds sprout in the gaps. Every flower is its own: petal count, petal shape, number of whorls, colours and turn all differ, and each one slowly turns.
+An endless garden. Flowers lie between flowers that lie between flowers, seven sizes deep, from one three quarters as tall as the screen down to buds of a dozen pixels. Every flower is cut out along its own petals: between its petals you see the flower behind it, and behind that one the stems and the dark ground. The view dives into the garden without ever arriving: the largest flowers draw back and the garden behind them comes through, while new buds sprout in the gaps. Every flower is its own: petal count, petal shape, number of whorls, colours and turn all differ, and with Spin on each one slowly turns.
 
 Nothing is stored. Every pixel works out which flowers reach it and where on their petals it lies.
 
@@ -13,10 +13,10 @@ Nothing is stored. Every pixel works out which flowers reach it and where on the
 | K1 | Garden | Mixed, Simple, Daisy, Rose, Lotus, Dahlia, Star, Wild | Which sixteen kinds of flower grow |
 | K2 | Density | 0-100% | How many of the places hold a flower, from one in six to all |
 | K3 | Drift | 0-100% | How fast the view pans and turns |
-| K4 | Speed | 0-100% | How fast the view dives, and how fast the flowers turn |
+| K4 | Speed | 0-100% | How fast the view dives, and how fast the flowers spin |
 | K5 | Palette | Garden, Rose, Sunset, Ocean, Neon, Gold, Frost, Night | The set of colours |
 | K6 | Camera | 0-100% | How much the camera (or the built-in light) lights the garden: the flowers shine where the camera's picture is bright and dim where it is dark |
-| S7 | Mirror | Off / On | Four mirrored quarters about the middle of the screen |
+| S7 | Spin | Off / On | Every flower turns about its own middle, or stands still |
 | S8 | Greenery | Off / On | Green tips between the outer petals, green plants among the flowers, stems under them |
 | S9 | Travel | In / Out | Dive in, or pull back |
 | S10 | Invert | Off / On | Light and colours turned over |
