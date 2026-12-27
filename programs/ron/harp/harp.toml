@@ -1,0 +1,245 @@
+# Harp: a curtain of glowing strings that stop at whatever is in front of them, a bead of light at every end. See SUMMARY.md.
+[program]
+processing_delay_clks = 52
+program_id = "com.czartroniks.harp"
+program_name = "Harp"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Edges", "Material", "Camera"]
+program_type = "processing"
+description = "A curtain of glowing strings falls into the scene and stops at whatever is there, with a bead of light at every end."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "How Many"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Sway"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Haze"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Reach"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Colours"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 51
+display_min_value = 1
+display_max_value = 5
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Strings"
+value_labels = ["Stop", "Pass Through"]
+initial_value_label = "Stop"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "From"
+value_labels = ["Both Ends", "Above Only"]
+initial_value_label = "Both Ends"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Origin"
+value_labels = ["Curtain", "Two Lamps"]
+initial_value_label = "Curtain"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Picture"
+value_labels = ["Normal", "Negative"]
+initial_value_label = "Normal"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Strings"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 460
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 51
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Three Ways"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 51
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Icicles"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 716
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Two Lamps"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 51
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "White Strings"
+rotary_potentiometer_1 = 767
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 460
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Red Leaning"
+rotary_potentiometer_1 = 716
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 307
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Pass Through"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 51
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Few in Fog"
+rotary_potentiometer_1 = 205
+rotary_potentiometer_2 = 818
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 614
+rotary_potentiometer_5 = 716
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 460
+
+[firmware]
+# placement seed for the stock build, one for all configs. On seed 1 the route of HD Standalone does not end, on seed 2 HD HDMI misses timing
+# (73.96 MHz); on seed 3 every HD config is at 77.85 MHz or more and HSYNC on HD HDMI is +1.90 ns from the encoder's clock.
+seed = 3
