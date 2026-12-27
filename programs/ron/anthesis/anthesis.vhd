@@ -4879,7 +4879,8 @@ begin
 
             -- C_E + 4 .. C_E + 7: the colour's wide smoothing. The [1 2 1] above and then [1 0 1 0 1 0 1] / 4 are together
             -- [1 2 2 2 2 2 2 2 1] / 16: a step of colour is spread over eight pixels. Large steps of colour from one pixel to the
-            -- next, in motion, are what makes thin coloured lines and bars on HD HDMI; light keeps its [1 2 1] and waits.
+            -- next, in motion, brought bars on HD HDMI in other programs (not shown to be behind this program's thin red and
+            -- blue lines); light keeps its [1 2 1] and waits.
             if p_av(C_E + 3) = '1' and p_av(C_E + 4) = '0' then          -- a line's first pixel is its own neighbours on the left
                 for k in 1 to 6 loop
                     s_ud(k) <= s_ouf;

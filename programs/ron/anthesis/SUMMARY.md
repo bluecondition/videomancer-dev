@@ -30,7 +30,7 @@ and kept, not handed over as the fix):
            I chose seeds by does not predict them. With every pin timed from the clock pad (the full path, not the last hop), the
            two Anthesis builds with lines have HSYNC 3.31 and 1.54 ns after the clock; the four Millefleur builds, on which Ron
            has not reported lines, 0.34, 3.20, 3.06 and 2.29. Millefleur has the same sync logic and the same output stage.
-  what differs   the picture. The largest change of colour from one pixel to the next at the output (after the [1 2 1], 1080p, in
+  my reading     (Ron does not share it, see "on hardware".) What differs is the picture. The largest change of colour from one pixel to the next at the output (after the [1 2 1], 1080p, in
            codes of 1,023): Anthesis 236 and 402 (Cb, Cr) at Init, 473 in five of the eight presets, and at Carnival and Porcelain
            2 to 4 % of all pixels change by more than 224. Millefleur's presets: 79 to 378, and never more than 0.07 % of the
            pixels above 224. Light changes by about 300 at the most in both. On this hardware, large pixel-to-pixel steps in
@@ -41,9 +41,12 @@ and kept, not handed over as the fix):
            step of colour is spread over eight pixels; the largest change is 119 a pixel whatever the picture. Light keeps its
            [1 2 1], so every edge is as sharp as it was; colour is softer by about three pixels to each side. At the SD timings
            nothing changes (not one sample). Latency 44 clocks (was 40). Nothing else is touched.
-  not known      whether that is the cause. It is the explanation that fits both builds, and the one cure that has worked on
-           this hardware; Ron's look decides. If the lines are still there: the two seed-only builds (below) are the test of
-           the placement, and after that the question is what else Anthesis puts out that Millefleur does not.
+  on hardware    Ron on v0.3.3: "ok the latest doesn't have the lines", and then: "I don't think this is the color smoothing
+           problem, these lines are different than that. These are thin lines that go across the entire screen, and seem to
+           alternate red and blue". So the cause is NOT established. v0.3.3 differs from the builds with lines in three
+           things at once: the colour smoothing, the latency (40 -> 44) and the placement (another netlist). Any of them, or
+           chance, may be why this build is clean, and the lines may come back with any rebuild. The two seed-only builds
+           of v0.3.0's circuit (Build, below) would tell placement from circuit if Ron flashed them.
 
 What it does
   Millefleur's endless garden (flowers on seven grids, each grid twice as fine as the one before, every flower cut out along its own petals,
@@ -170,7 +173,7 @@ Checked in simulation (the real circuit, GHDL), v0.3.3
   - At 480i, 576i, 480p and 576p (Init, Carnival) not one sample differs from v0.3.0.
   - The colour steps of all eight presets of v0.3.0 and of Millefleur's eight at 1080p (.anthesis_work/tools/swing.py), and the
     picture before and after on four presets (.anthesis_work/out/sheet_wide_chroma.png).
-  Not checked: the picture on hardware, and so whether the lines are gone.
+  On hardware (HD HDMI): no lines (Ron, 2026-12-27). He has not said anything about the softer colour.
 
 Checked in simulation (the real circuit, GHDL), v0.3.0
   - Growth at 0, 50, 100 %, Density at 0, 50, 100 %, both at 100 %, Growth 100 % with Density 0 % (720p).
@@ -215,12 +218,15 @@ Known
     picture than at 1080p. SD has the old sharp colour.
 
 Learned here (v0.3.3)
-  - Thin coloured lines on HD HDMI: look at the picture before the placement. Two seeds were spent on a reading (HSYNC's last
-    hop against the clock's) that leaves out most of both paths, and whose full form does not tell this program's builds with
-    lines from its sibling's without. What told the two programs apart in ten minutes was the largest pixel-to-pixel change
-    of colour at the output, taken from the simulator's frames for every preset.
+  - I named a cause for the lines twice without a test that changes one thing: first the placement (a seed), then the colour
+    steps (the smoothing). The first was wrong on the hardware; the second came with a new placement and a new latency in the
+    same build, and Ron, who has seen both kinds of fault, says these lines are not the smoothing kind. A build that changes
+    three things proves none of them. The test that would have told them apart was at hand (the same circuit on another
+    seed, or the smoothing on a switch).
+  - The HSYNC readings do not predict these lines: neither the last-hop reading nor the full path from the clock pad tells
+    this program's two builds with lines from its sibling's four without.
   - A palette made to clash puts steps of 900 codes of colour between neighbouring pixels; after [1 2 1] that is still 473 a
-    pixel. "Extremes of colour" and the HD HDMI output need the wide colour smoothing from the start.
+    pixel, which is in the range where other programs showed bars. That is a reason for the wide smoothing by itself.
   - The wide smoothing is cheap after an existing [1 2 1]: [1 2 2 2 2 2 2 2 1] = [1 2 1] x [1 0 1 0 1 0 1], so it is six more
     stages and one sum of four values, with the first pixel loading all the stages for the left edge. 280 cells with light's
     four stages of waiting, and 4 clocks of latency (3 for the smoothing, 1 to keep the latency a multiple of 4).
