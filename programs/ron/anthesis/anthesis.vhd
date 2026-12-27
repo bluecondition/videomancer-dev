@@ -7,14 +7,18 @@
 -- Millefleur's endless garden, played: every knob is a state of the flowers, none is a speed. Flowers of seven sizes lie on seven grids,
 -- each grid half as wide as the one before; every flower is cut out along its own petals, and the view dives into the garden without
 -- end. The flowers are of four tribes (two size classes x the grid's number odd or even), each with a size of its own:
---   Growth (P12)    the tribes grow one after the other, from buds to their full size
---   Rotation (K1)   every flower's own turn, a whole turn either way; its odd whorls slide against the even ones and every petal leans
+--   Growth (P12)    the tribes grow one after the other, from buds to their full size (0.95 of half their cell), and the whole garden
+--                   swells with them to twice its size
+--   Rotation (K1)   every flower's own turn, once round over the knob, so its end is its beginning; its odd whorls slide against the
+--                   even ones (three petals' places a turn) and every petal leans to one side and to the other
 --   Petal (K2)      the petals' shape: how sharp a lobe is (blunt, round, point, edge, spike) and how wide, along a row of eight keys;
 --                   between two keys its edges move and its tip sharpens
 --   Flower (K3)     every petal splits into two lobes that move apart until the flower has twice the petals, and then again: 3
 --                   petals become 6 and 12. The flowers of the even grids run up the knob, those of the odd grids down
---   Palette (K4)    from a garden's colours to clashing rainbows: the hue runs along every petal, more colour, more contrast
---   Colour (K5)     the whole palette turned round the colour wheel
+--   Palette (K4)    a circle too: from a garden's colours to clashing rainbows (half way: the hue runs along every petal, more
+--                   colour, more contrast) and back, while the whole palette turns once round the colour wheel
+--   Density (K5)    how many of the garden's places hold a flower: an eighth of them to all. The places are in sixteen lots; the
+--                   flowers of the lot that the knob is filling grow from nothing
 --   Camera (K6)     Video: the camera lights the garden. Osc: the smaller a flower's grid, the darker it is (depth)
 -- Nothing but numbers is stored. Three things a flower is made of are tables in block RAM that the once-a-field processor writes anew
 -- in every field, from the knobs: the petals' outlines (64 points across a whole petal, even and odd whorls, for the flowers of the
@@ -28,7 +32,7 @@
 --             a pixel; between lines and at the field's start it adds lists of words from the processor's memory
 --   p_sq      the square of the place inside the cell, for all seven grids at once: nested squares of the low 4, 5 .. 11 bits; against
 --             the square of the tribe's radius (s_ttr; sprouts s_ts*, the largest grid s_tz*)
---   p_hash    seven hashes of seven cells: is there a flower, of which class; the hash is kept in full
+--   p_hash    seven hashes of seven cells: is there a flower (Density: its lot of sixteen), of which class; the hash is kept in full
 --   p_win     the largest flowers whose discs hold the pixel: the first (0), and for the second pipeline (1) the one behind it or, on
 --             every other pixel where three overlap, the third
 --   g_fr      one flower, built twice (c = 0, 1): the place seen from its middle, log radius and angle (two logarithms from a table, their
@@ -487,15 +491,15 @@ architecture anthesis of program_top is
     --|         ld   tvq[x]
     --|         st   vq
     --|
-    --| ; knobs: a held one (h) follows once it is 4 or more counts away; what is used (e) glides after it, or with Glide off is it
+    --| ; knobs: a held one (h) follows once it is 2 or more counts away; what is used (e) glides after it, or with Glide off is it
     --|         ld   c7
     --| hold:   st   xv
     --|         st   >x
     --|         ld   <k[x]
     --|         sub  h[x]
-    --|         sub  c128
+    --|         sub  c64
     --|         jp   ho1
-    --|         add  c256
+    --|         add  c127
     --|         jp   ho2
     --| ho1:    ld   <k[x]
     --|         st   h[x]
@@ -511,6 +515,19 @@ architecture anthesis of program_top is
     --|         ld   xv
     --|         sub  one
     --|         jp   hold
+    --| ; Rotation (K1) is a circle: what is used of it (e2, 65536 = once round) follows the held knob the short way round
+    --|         ld   h
+    --|         add  h
+    --|         sub  e2
+    --|         st   t
+    --|         ld   <s8
+    --|         jp   kr1
+    --|         ld   t
+    --|         shr  3
+    --|         st   t
+    --| kr1:    ld   t
+    --|         add  e2
+    --|         st   e2
     --|
     --| ; the dive: zf (-32768 .. 32767 = an octave from end to end) goes on by an octave in ten seconds; over the end the grids move on by one
     --| ; (ev) and the middle's place doubles (cyf = 1)
@@ -518,13 +535,9 @@ architecture anthesis of program_top is
     --|         st   t
     --|         ld   <s7
     --|         jp   zo1
-    --|         ld   cdv
-    --|         st   t
     --|         ld   <ft
-    --|         sub  c2
-    --|         jn   zo1
-    --|         ld   t
-    --|         add  t
+    --|         mul  cdv
+    --|         ld   <ql
     --|         st   t
     --| zo1:    ld   zf
     --|         add  t
@@ -547,8 +560,12 @@ architecture anthesis of program_top is
     --|         sub  cmin
     --|         shr  1
     --|         st   f15                 ; f, 32768 = 1
-    --| ; z = units a pixel of the 1080-line picture: 9709 x 2^-f
+    --| ; z = units a pixel of the 1080-line picture: 9709 x 2^-(f + Growth): at full Growth the whole garden is twice as large
     --|         shr  3
+    --|         st   t
+    --|         ld   e+7
+    --|         shr  3
+    --|         add  t
     --|         st   xx
     --|         ld   mone
     --|         st   rs
@@ -567,18 +584,10 @@ architecture anthesis of program_top is
     --|         ld   <ft
     --|         st   pn                  ; sixtieths that the view moves on by: 0, 1 or 2
     --| tu1:    ld   pn
-    --|         sub  one
-    --|         jn   tu2
-    --|         ld   ang
-    --|         add  ctu
+    --|         mul  ctu
+    --|         ld   <ql
+    --|         add  ang
     --|         st   ang
-    --|         ld   pn
-    --|         sub  c2
-    --|         jn   tu2
-    --|         ld   ang
-    --|         add  ctu
-    --|         st   ang
-    --| tu2:    ld   ang
     --|         st   an
     --|         add  c16384
     --|         st   an+1
@@ -643,16 +652,9 @@ architecture anthesis of program_top is
     --|         mulq cpn
     --|         st   t
     --|         ld   pn
-    --|         sub  one
-    --|         jp   pq0
-    --|         ld   zero
+    --|         mul  t
+    --|         ld   <ql
     --|         st   t
-    --| pq0:    sub  one
-    --|         jn   pq1
-    --|         ld   t
-    --|         add  t
-    --|         st   t
-    --| pq1:    ld   t
     --|         mulq sn+1
     --|         st   ax+4
     --|         ld   t
@@ -758,8 +760,8 @@ architecture anthesis of program_top is
     --|         jp   axl
     --|
     --| ; ---------------------------------------------------------------- the four tribes: size class (2) x the grid's number odd (1)
-    --| ; Growth (P12): w = 1 - P12, gw = w (0.55 + 0.45 w); tribe t is (1 + 0.4 t) gw octaves below its full size, class b half an octave more.
-    --| ; be = octaves below full size, 4096 an octave.
+    --| ; Growth (P12): w = 1 - P12, gw = w (0.55 + 0.45 w); tribe t is (1 + 0.4 t) gw octaves below its full size, class b a quarter of an
+    --| ; octave more. be = octaves below full size, 4096 an octave. Full size: a radius of 0.95 of half the cell (the test's disc reaches 0.9975).
     --|         ld   c7fff
     --|         sub  e+7
     --|         st   w
@@ -785,7 +787,7 @@ architecture anthesis of program_top is
     --|         st   bq[x]
     --|         shr  3
     --|         st   t
-    --|         ld   c5033
+    --|         ld   c5082
     --|         sub  t
     --|         st   lq[x]               ; 512 log2 of the radius in 1/2048 cell
     --|         ld   be
@@ -795,7 +797,7 @@ architecture anthesis of program_top is
     --|         st   rs
     --|         jmp  exp
     --| r1:     ld   r
-    --|         mulq c28531              ; the square of the radius and 5 % for the test
+    --|         mulq c32604              ; the square of the radius and 5 % for the test
     --|         st   t
     --|         ld   xv
     --|         st   >x
@@ -873,7 +875,7 @@ architecture anthesis of program_top is
     --|         st   rs
     --|         jmp  exp
     --| r3:     ld   r
-    --|         mulq c28531
+    --|         mulq c32604
     --|         st   v2
     --|         ld   v
     --|         shr  3
@@ -911,15 +913,40 @@ architecture anthesis of program_top is
     --|         sub  one
     --|         jp   sr1
     --|
-    --| ; Rotation (K1): every flower's own turn, a whole turn either way; Camera (K6)
-    --|         ld   e
-    --|         sub  c16384
-    --|         shr  1
-    --|         st   spn
+    --| ; Rotation (K1): every flower's own turn, once round over the knob (8192 = once round); Camera (K6)
+    --|         ld   e2
+    --|         shr  3
     --|         st   >sp
     --|         ld   e+5
     --|         mulq ckg
     --|         st   >kg
+    --| ; Density (K5): the garden's places are in sixteen lots. D = 2 .. 16 lots hold flowers (4096 a lot; dd = -D); the flowers of the lot
+    --| ; that is being filled grow from nothing: their log radius lacks 5 octaves x (what is left of the lot to fill) squared. The word:
+    --| ; the lot's number (4 bits) and what it lacks (12 bits, 512 an octave)
+    --|         ld   e+4
+    --|         mulq cdk
+    --|         st   t
+    --|         ld   cm8192
+    --|         sub  t
+    --|         sub  t
+    --|         st   dd
+    --|         mul  c16
+    --|         ld   <ql
+    --|         shr  1
+    --|         jp   dn1
+    --|         sub  cmin
+    --| dn1:    st   t                   ; what is left of the lot, 32768 = all of it
+    --|         mulq t
+    --|         mulq c2560
+    --|         st   v
+    --|         ld   c15
+    --|         st   >x
+    --|         ld   t
+    --|         shr  3
+    --|         sub  dd
+    --|         sub  c4096
+    --|         add  v
+    --|         st   >tb
     --| ; the built-in light: the smaller a flower's grid, the darker; 3 steps of 32 a grid, gliding with the dive. d0: grids 0 .. 2 (5 bits
     --| ; each), d1: grids 3 .. 5; the largest grid is always in full light
     --|         ld   f15
@@ -1038,13 +1065,23 @@ architecture anthesis of program_top is
     --|         sub  one
     --|         jp   de1
     --|
-    --| ; colours: 8 ramps (6 for petals, the heart's, the ground's) x 8 shades from a petal's base to its tip. Palette (K4) = x: from a garden's
-    --| ; hues to a colour wheel, the hue running along the petal (every other ramp the other way), more colour, more contrast. Colour (K5)
-    --| ; turns all of it round the wheel. 65536 = once round.
-    --|         ld   e+3
-    --|         mulq e+3
+    --| ; colours: 8 ramps (6 for petals, the heart's, the ground's) x 8 shades from a petal's base to its tip. Palette (K4) is a circle: x
+    --| ; goes from a garden's hues (0) to a colour wheel (half way: the hue running along the petal, every other ramp the other way, more
+    --| ; colour, more contrast) and back, while all of it turns once round the wheel (hu; none at the knob's first setting). 65536 = once round.
+    --|         ld   c7fff
+    --|         sub  e+3
+    --|         st   t
+    --|         sub  e+3
+    --|         jp   px1                 ; the knob is in its lower half
+    --|         ld   t
+    --|         jmp  px2
+    --| px1:    ld   e+3
+    --| px2:    st   t
+    --|         add  t
+    --|         st   px
+    --|         mulq px
     --|         st   t                   ; x squared
-    --|         add  e+3
+    --|         add  px
     --|         shr  1
     --|         st   xh                  ; about x^1.5
     --|         ld   t
@@ -1062,33 +1099,34 @@ architecture anthesis of program_top is
     --|         ld   zero
     --|         sub  gst
     --|         st   gst+1
-    --|         ld   e+4
-    --|         add  e+4
-    --|         st   hu
     --|         ld   e+3
+    --|         add  e+3
+    --|         sub  chu
+    --|         st   hu
+    --|         ld   px
     --|         mulq c5376
     --|         add  c4444
     --|         st   c1v                 ; 7168 (0.62 + 0.75 x)
     --|         ld   c6451
     --|         st   ya
-    --|         ld   e+3
+    --|         ld   px
     --|         mulq c5484
     --|         st   t
     --|         ld   ya
     --|         sub  t
     --|         st   ya                  ; the darkest shade: 0.20 - 0.17 x, 32256 = white
-    --|         ld   e+3
+    --|         ld   px
     --|         mulq c9999
     --|         add  c19354
     --|         st   dy                  ; and how far to the lightest: 0.60 + 0.31 x
     --|         ld   c7                  ; for every shade: where between the two (sk), how much colour (qk)
     --| ps1:    st   xv
     --|         st   >x
-    --|         ld   e+3
+    --|         ld   px
     --|         mulq sdq[x]
     --|         add  sl9[x]
     --|         st   sk[x]
-    --|         ld   e+3
+    --|         ld   px
     --|         shr  3
     --|         add  env[x]
     --|         st   qk[x]
@@ -1106,7 +1144,7 @@ architecture anthesis of program_top is
     --|         st   hh                  ; the first shade's hue
     --|         ld   gst[b]
     --|         st   stp
-    --|         ld   e+3
+    --|         ld   px
     --|         mulq sd[x]
     --|         add  sa[x]
     --|         st   t
@@ -1195,7 +1233,8 @@ architecture anthesis of program_top is
     --| ; their middles ps to the left and to the right of the petal's (Flower). Petal (K2) runs along a row of eight keys for each table;
     --| ; a key is how sharp a lobe is (five shapes from blunt to spike in the table of keys, 8192 from one to the next) and 2048 / its
     --| ; width, so between two keys the lobe's edges move and its tip sharpens. Rotation slides the odd whorls against the even ones
-    --| ; (3 petals a turn) and leans every lobe to one side (a quarter of its width at the knob's ends).
+    --| ; (3 petals' places a turn) and leans every lobe to one side and to the other (a quarter of its width at a quarter and at three
+    --| ; quarters of a turn, none at no turn and at half a turn), so the knob's end is its beginning.
     --|         ld   e+1
     --|         mul  c14
     --|         st   kq                  ; between which two keys of the row
@@ -1218,19 +1257,20 @@ architecture anthesis of program_top is
     --|         ld   zero
     --| ou2:    add  c7fff
     --|         st   fr                  ; and where between them, eased
-    --|         ld   spn
-    --|         add  spn
+    --|         ld   e2
+    --|         add  c16384
+    --|         st   t
+    --|         ld   t                   ; a quarter of a turn on, round the circle
+    --|         jp   ou3
+    --|         ld   zero
+    --|         sub  t
+    --| ou3:    sub  c16384
     --|         st   rln
-    --|         st   rln+3
-    --|         st   t
-    --|         add  t
-    --|         st   t
-    --|         add  t
-    --|         st   t                   ; 8 x the turn
-    --|         add  t
-    --|         st   v                   ; 16 x
-    --|         add  t
-    --|         st   v                   ; 24 x: the slide
+    --|         st   rln+3               ; the lean
+    --|         ld   e2
+    --|         add  e2
+    --|         add  e2
+    --|         st   v                   ; the slide
     --|         ld   pm
     --|         sub  one
     --|         jn   os1
@@ -1509,17 +1549,16 @@ architecture anthesis of program_top is
     --| c63:    63
     --| c64:    64
     --| c127:   127
-    --| c128:   128
+    --| c256:   256
     --| c160:   160
     --| c192:   192
-    --| c256:   256
     --| c281:   281
     --| c1023:  1023
     --| c1024:  1024
     --| c3072:  3072
     --| c4444:  4444
     --| c4915:  4915
-    --| c5033:  5033
+    --| c5082:  5082
     --| c5376:  5376
     --| c5484:  5484
     --| c5804:  5804
@@ -1532,7 +1571,7 @@ architecture anthesis of program_top is
     --| c13824: 13824
     --| c16384: 16384
     --| c19354: 19354
-    --| c28531: 28531
+    --| c32604: 32604
     --| c32704: 32704
     --| c045:   14746
     --| c055:   18022
@@ -1581,7 +1620,7 @@ architecture anthesis of program_top is
     --| zh:     0
     --| zl:     0
     --| ang:    2086
-    --| spn:    0
+    --| e2:     0
     --| src:    0
     --| dst:    0
     --| xh:     0
@@ -1622,19 +1661,25 @@ architecture anthesis of program_top is
     --| bq:     0, 0, 0, 0
     --| lq:     0, 0, 0, 0
     --| tgr:    4096, 5734, 7373, 9011
-    --| tcb:    0, 0, 2048, 2048
+    --| tcb:    0, 0, 1024, 1024
     --| sx:     1, 0, 3, 2
     --| rsh:    0, 0, 0, 0
     --| rln:    0, 0, 0, 0
     --| rds:    0, 0, 0, 0
     --| rpt:    0, -1, 0, -1
     --| .align 8
-    --| tw:     1920, 1920, 1280, 720, 720, 720, 720, 1920
-    --| th:     1080, 540, 720, 480, 240, 576, 288, 1080
-    --| thq:    16384, 16384, 24576, 32767, 32767, 32767, 32767, 16384
-    --| tvq:    7282, 14564, 10923, 16384, 32767, 13653, 27307, 7282
-    --| h:      16384, 1952, 0, 11456, 0, 32736, 0, 27840
-    --| e:      16384, 1952, 0, 11456, 0, 32736, 0, 27840
+    --| tw:     1920, 1920, 1280, 720, 720, 720, 720
+    --| cdk:    28672
+    --| th:     1080, 540, 720, 480, 240, 576, 288
+    --| cm8192: -8192
+    --| thq:    16384, 16384, 24576, 32767, 32767, 32767, 32767
+    --| c2560:  2560
+    --| tvq:    7282, 14564, 10923, 16384, 32767, 13653, 27307
+    --| c4096:  4096
+    --| ; [[ init
+    --| h:      0, 1952, 0, 5728, 28160, 32736, 0, 27840
+    --| e:      0, 1952, 0, 5728, 28160, 32736, 0, 27840
+    --| ; ]] init
     --| sk:     0, 0, 0, 0, 0, 0, 0, 0
     --| qk:     0, 0, 0, 0, 0, 0, 0, 0
     --| ; [[ pal
@@ -1649,7 +1694,11 @@ architecture anthesis of program_top is
     --| ; ]] pal
     --| .align 16
     --| pw:     8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0, 0
-    --| ax:     0, 0, 10103, 40, 0, 0, 0, 0, 0, 0, -12893, 99, 0, 0, 0, 0
+    --| ax:     0, 0, 10103, 40, 0, 0, 0
+    --| chu:    11456
+    --| ax8:    0, 0, -12893, 99, 0, 0, 0, 0
+    --| .alias px w
+    --| .alias dd u
     --| .align 32
     --| m0:     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     --| dm:     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
@@ -1659,39 +1708,39 @@ architecture anthesis of program_top is
     --| bl:     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     signal r_pm : t_pm := (                                                -- the program
         -- <<< made from the lines above
-        x"0039",  -- 000 start  ld   done
+        x"0038",  -- 000 start  ld   done
         x"3000",  -- 001        sub  one
         x"D006",  -- 002        jn   fl1                 ; they were not finished: the old ones once more
         x"0000",  -- 003        ld   one
-        x"303A",  -- 004        sub  bk
-        x"803A",  -- 005        st   bk
+        x"3039",  -- 004        sub  bk
+        x"8039",  -- 005        st   bk
         x"0004",  -- 006 fl1    ld   zero
-        x"8039",  -- 007        st   done
-        x"003A",  -- 008        ld   bk
+        x"8038",  -- 007        st   done
+        x"0039",  -- 008        ld   bk
         x"8241",  -- 009        st   >bk
         x"8310",  -- 010        st   >x
-        x"047A",  -- 011        ld   hbt[b]
-        x"803B",  -- 012        st   hb                  ; where the hidden tables begin
+        x"0478",  -- 011        ld   hbt[b]
+        x"803A",  -- 012        st   hb                  ; where the hidden tables begin
         x"0208",  -- 013        ld   <cls                ; the timing's numbers: width, lines a field, units a pixel and a line
         x"8310",  -- 014        st   >x
         x"0CB0",  -- 015        ld   tw[x]
-        x"804D",  -- 016        st   cw
+        x"804C",  -- 016        st   cw
         x"5002",  -- 017        shr  1
-        x"804E",  -- 018        st   cwh
+        x"804D",  -- 018        st   cwh
         x"0CB8",  -- 019        ld   th[x]
-        x"804F",  -- 020        st   ch
+        x"804E",  -- 020        st   ch
         x"0CC0",  -- 021        ld   thq[x]
-        x"8050",  -- 022        st   hq
+        x"804F",  -- 022        st   hq
         x"0CC8",  -- 023        ld   tvq[x]
-        x"8051",  -- 024        st   vq
+        x"8050",  -- 024        st   vq
         x"0009",  -- 025        ld   c7
-        x"803E",  -- 026 hold   st   xv
+        x"803D",  -- 026 hold   st   xv
         x"8310",  -- 027        st   >x
         x"0E00",  -- 028        ld   <k[x]
         x"3CD0",  -- 029        sub  h[x]
-        x"3016",  -- 030        sub  c128
+        x"3014",  -- 030        sub  c64
         x"E022",  -- 031        jp   ho1
-        x"1019",  -- 032        add  c256
+        x"1015",  -- 032        add  c127
         x"E024",  -- 033        jp   ho2
         x"0E00",  -- 034 ho1    ld   <k[x]
         x"8CD0",  -- 035        st   h[x]
@@ -1704,936 +1753,967 @@ architecture anthesis of program_top is
         x"C02C",  -- 042        jmp  ho4
         x"0CD0",  -- 043 ho3    ld   h[x]
         x"8CD8",  -- 044 ho4    st   e[x]
-        x"003E",  -- 045        ld   xv
+        x"003D",  -- 045        ld   xv
         x"3000",  -- 046        sub  one
         x"E01A",  -- 047        jp   hold
-        x"0004",  -- 048        ld   zero
-        x"8043",  -- 049        st   t
-        x"020A",  -- 050        ld   <s7
-        x"E03C",  -- 051        jp   zo1
-        x"0035",  -- 052        ld   cdv
-        x"8043",  -- 053        st   t
-        x"0209",  -- 054        ld   <ft
-        x"3005",  -- 055        sub  c2
-        x"D03C",  -- 056        jn   zo1
-        x"0043",  -- 057        ld   t
-        x"1043",  -- 058        add  t
-        x"8043",  -- 059        st   t
-        x"0052",  -- 060 zo1    ld   zf
-        x"1043",  -- 061        add  t
-        x"8052",  -- 062        st   zf
-        x"5002",  -- 063        shr  1
-        x"102B",  -- 064        add  c16384
-        x"501E",  -- 065        shr  15
-        x"8053",  -- 066        st   cyf
-        x"1054",  -- 067        add  ev
-        x"8054",  -- 068        st   ev
-        x"8242",  -- 069        st   >ee
-        x"5002",  -- 070        shr  1                   ; p0: is the grids' number odd
-        x"8043",  -- 071        st   t
-        x"1043",  -- 072        add  t
-        x"8043",  -- 073        st   t
-        x"0054",  -- 074        ld   ev
-        x"3043",  -- 075        sub  t
-        x"803C",  -- 076        st   p0
-        x"0052",  -- 077        ld   zf
-        x"3002",  -- 078        sub  cmin
-        x"5002",  -- 079        shr  1
-        x"8055",  -- 080        st   f15                 ; f, 32768 = 1
-        x"5006",  -- 081        shr  3
-        x"8056",  -- 082        st   xx
-        x"0001",  -- 083        ld   mone
-        x"8057",  -- 084        st   rs
-        x"C3B4",  -- 085        jmp  exp
-        x"0059",  -- 086 r0     ld   r
-        x"8043",  -- 087        st   t
-        x"6024",  -- 088        mulq c6068
-        x"1043",  -- 089        add  t
-        x"805A",  -- 090        st   z
-        x"0004",  -- 091        ld   zero
-        x"803D",  -- 092        st   pn
-        x"020B",  -- 093        ld   <s9
-        x"E061",  -- 094        jp   tu1
-        x"0209",  -- 095        ld   <ft
-        x"803D",  -- 096        st   pn                  ; sixtieths that the view moves on by: 0, 1 or 2
-        x"003D",  -- 097 tu1    ld   pn
-        x"3000",  -- 098        sub  one
-        x"D06D",  -- 099        jn   tu2
-        x"005D",  -- 100        ld   ang
-        x"1036",  -- 101        add  ctu
-        x"805D",  -- 102        st   ang
-        x"003D",  -- 103        ld   pn
-        x"3005",  -- 104        sub  c2
-        x"D06D",  -- 105        jn   tu2
-        x"005D",  -- 106        ld   ang
-        x"1036",  -- 107        add  ctu
-        x"805D",  -- 108        st   ang
-        x"005D",  -- 109 tu2    ld   ang
-        x"807C",  -- 110        st   an
-        x"102B",  -- 111        add  c16384
-        x"807D",  -- 112        st   an+1
-        x"0000",  -- 113        ld   one
-        x"803E",  -- 114 si1    st   xv
-        x"8310",  -- 115        st   >x
-        x"047C",  -- 116        ld   an[b]
-        x"D079",  -- 117        jn   si2
-        x"0003",  -- 118        ld   c7fff
-        x"347C",  -- 119        sub  an[b]
-        x"C07A",  -- 120        jmp  si3
-        x"3002",  -- 121 si2    sub  cmin
-        x"647C",  -- 122 si3    mulq an[b]
-        x"8043",  -- 123        st   t
-        x"1043",  -- 124        add  t
-        x"8043",  -- 125        st   t
-        x"1043",  -- 126        add  t
-        x"8043",  -- 127        st   t
-        x"E083",  -- 128        jp   si4
-        x"0001",  -- 129        ld   mone
-        x"3043",  -- 130        sub  t
-        x"6031",  -- 131 si4    mulq k225
-        x"1032",  -- 132        add  k774
-        x"6043",  -- 133        mulq t
-        x"847E",  -- 134        st   sn[b]
-        x"003E",  -- 135        ld   xv
-        x"3000",  -- 136        sub  one
-        x"E072",  -- 137        jp   si1
-        x"005A",  -- 138        ld   z
-        x"105A",  -- 139        add  z
-        x"6050",  -- 140        mulq hq
-        x"805B",  -- 141        st   zh
-        x"005A",  -- 142        ld   z
-        x"5004",  -- 143        shr  2
-        x"105A",  -- 144        add  z
-        x"105A",  -- 145        add  z
-        x"6051",  -- 146        mulq vq
-        x"805C",  -- 147        st   zl
-        x"005B",  -- 148        ld   zh
-        x"607F",  -- 149        mulq sn+1
-        x"8140",  -- 150        st   ax
-        x"8301",  -- 151        st   >dx
-        x"005B",  -- 152        ld   zh
-        x"607E",  -- 153        mulq sn
-        x"8148",  -- 154        st   ax+8
-        x"8304",  -- 155        st   >dy
-        x"005C",  -- 156        ld   zl
-        x"607E",  -- 157        mulq sn
-        x"8043",  -- 158        st   t
-        x"0004",  -- 159        ld   zero
-        x"3043",  -- 160        sub  t
-        x"8141",  -- 161        st   ax+1
-        x"005C",  -- 162        ld   zl
-        x"607F",  -- 163        mulq sn+1
-        x"8149",  -- 164        st   ax+9
-        x"005A",  -- 165        ld   z
-        x"5002",  -- 166        shr  1
-        x"105A",  -- 167        add  z
-        x"6037",  -- 168        mulq cpn
-        x"8043",  -- 169        st   t
-        x"003D",  -- 170        ld   pn
-        x"3000",  -- 171        sub  one
-        x"E0AF",  -- 172        jp   pq0
-        x"0004",  -- 173        ld   zero
-        x"8043",  -- 174        st   t
-        x"3000",  -- 175 pq0    sub  one
-        x"D0B4",  -- 176        jn   pq1
-        x"0043",  -- 177        ld   t
-        x"1043",  -- 178        add  t
-        x"8043",  -- 179        st   t
-        x"0043",  -- 180 pq1    ld   t
-        x"607F",  -- 181        mulq sn+1
-        x"8144",  -- 182        st   ax+4
-        x"0043",  -- 183        ld   t
-        x"607E",  -- 184        mulq sn
-        x"814C",  -- 185        st   ax+12
-        x"000A",  -- 186        ld   c8
-        x"803E",  -- 187 axl    st   xv
-        x"8310",  -- 188        st   >x
+        x"00D0",  -- 048        ld   h
+        x"10D0",  -- 049        add  h
+        x"305D",  -- 050        sub  e2
+        x"8042",  -- 051        st   t
+        x"020C",  -- 052        ld   <s8
+        x"E039",  -- 053        jp   kr1
+        x"0042",  -- 054        ld   t
+        x"5006",  -- 055        shr  3
+        x"8042",  -- 056        st   t
+        x"0042",  -- 057 kr1    ld   t
+        x"105D",  -- 058        add  e2
+        x"805D",  -- 059        st   e2
+        x"0004",  -- 060        ld   zero
+        x"8042",  -- 061        st   t
+        x"020A",  -- 062        ld   <s7
+        x"E044",  -- 063        jp   zo1
+        x"0209",  -- 064        ld   <ft
+        x"4034",  -- 065        mul  cdv
+        x"0206",  -- 066        ld   <ql
+        x"8042",  -- 067        st   t
+        x"0051",  -- 068 zo1    ld   zf
+        x"1042",  -- 069        add  t
+        x"8051",  -- 070        st   zf
+        x"5002",  -- 071        shr  1
+        x"102A",  -- 072        add  c16384
+        x"501E",  -- 073        shr  15
+        x"8052",  -- 074        st   cyf
+        x"1053",  -- 075        add  ev
+        x"8053",  -- 076        st   ev
+        x"8242",  -- 077        st   >ee
+        x"5002",  -- 078        shr  1                   ; p0: is the grids' number odd
+        x"8042",  -- 079        st   t
+        x"1042",  -- 080        add  t
+        x"8042",  -- 081        st   t
+        x"0053",  -- 082        ld   ev
+        x"3042",  -- 083        sub  t
+        x"803B",  -- 084        st   p0
+        x"0051",  -- 085        ld   zf
+        x"3002",  -- 086        sub  cmin
+        x"5002",  -- 087        shr  1
+        x"8054",  -- 088        st   f15                 ; f, 32768 = 1
+        x"5006",  -- 089        shr  3
+        x"8042",  -- 090        st   t
+        x"00DF",  -- 091        ld   e+7
+        x"5006",  -- 092        shr  3
+        x"1042",  -- 093        add  t
+        x"8055",  -- 094        st   xx
+        x"0001",  -- 095        ld   mone
+        x"8056",  -- 096        st   rs
+        x"C3D3",  -- 097        jmp  exp
+        x"0058",  -- 098 r0     ld   r
+        x"8042",  -- 099        st   t
+        x"6023",  -- 100        mulq c6068
+        x"1042",  -- 101        add  t
+        x"8059",  -- 102        st   z
+        x"0004",  -- 103        ld   zero
+        x"803C",  -- 104        st   pn
+        x"020B",  -- 105        ld   <s9
+        x"E06D",  -- 106        jp   tu1
+        x"0209",  -- 107        ld   <ft
+        x"803C",  -- 108        st   pn                  ; sixtieths that the view moves on by: 0, 1 or 2
+        x"003C",  -- 109 tu1    ld   pn
+        x"4035",  -- 110        mul  ctu
+        x"0206",  -- 111        ld   <ql
+        x"105C",  -- 112        add  ang
+        x"805C",  -- 113        st   ang
+        x"807A",  -- 114        st   an
+        x"102A",  -- 115        add  c16384
+        x"807B",  -- 116        st   an+1
+        x"0000",  -- 117        ld   one
+        x"803D",  -- 118 si1    st   xv
+        x"8310",  -- 119        st   >x
+        x"047A",  -- 120        ld   an[b]
+        x"D07D",  -- 121        jn   si2
+        x"0003",  -- 122        ld   c7fff
+        x"347A",  -- 123        sub  an[b]
+        x"C07E",  -- 124        jmp  si3
+        x"3002",  -- 125 si2    sub  cmin
+        x"647A",  -- 126 si3    mulq an[b]
+        x"8042",  -- 127        st   t
+        x"1042",  -- 128        add  t
+        x"8042",  -- 129        st   t
+        x"1042",  -- 130        add  t
+        x"8042",  -- 131        st   t
+        x"E087",  -- 132        jp   si4
+        x"0001",  -- 133        ld   mone
+        x"3042",  -- 134        sub  t
+        x"6030",  -- 135 si4    mulq k225
+        x"1031",  -- 136        add  k774
+        x"6042",  -- 137        mulq t
+        x"847C",  -- 138        st   sn[b]
+        x"003D",  -- 139        ld   xv
+        x"3000",  -- 140        sub  one
+        x"E076",  -- 141        jp   si1
+        x"0059",  -- 142        ld   z
+        x"1059",  -- 143        add  z
+        x"604F",  -- 144        mulq hq
+        x"805A",  -- 145        st   zh
+        x"0059",  -- 146        ld   z
+        x"5004",  -- 147        shr  2
+        x"1059",  -- 148        add  z
+        x"1059",  -- 149        add  z
+        x"6050",  -- 150        mulq vq
+        x"805B",  -- 151        st   zl
+        x"005A",  -- 152        ld   zh
+        x"607D",  -- 153        mulq sn+1
+        x"8140",  -- 154        st   ax
+        x"8301",  -- 155        st   >dx
+        x"005A",  -- 156        ld   zh
+        x"607C",  -- 157        mulq sn
+        x"8148",  -- 158        st   ax+8
+        x"8304",  -- 159        st   >dy
+        x"005B",  -- 160        ld   zl
+        x"607C",  -- 161        mulq sn
+        x"8042",  -- 162        st   t
+        x"0004",  -- 163        ld   zero
+        x"3042",  -- 164        sub  t
+        x"8141",  -- 165        st   ax+1
+        x"005B",  -- 166        ld   zl
+        x"607D",  -- 167        mulq sn+1
+        x"8149",  -- 168        st   ax+9
+        x"0059",  -- 169        ld   z
+        x"5002",  -- 170        shr  1
+        x"1059",  -- 171        add  z
+        x"6036",  -- 172        mulq cpn
+        x"8042",  -- 173        st   t
+        x"003C",  -- 174        ld   pn
+        x"4042",  -- 175        mul  t
+        x"0206",  -- 176        ld   <ql
+        x"8042",  -- 177        st   t
+        x"607D",  -- 178        mulq sn+1
+        x"8144",  -- 179        st   ax+4
+        x"0042",  -- 180        ld   t
+        x"607C",  -- 181        mulq sn
+        x"814C",  -- 182        st   ax+12
+        x"000A",  -- 183        ld   c8
+        x"803D",  -- 184 axl    st   xv
+        x"8310",  -- 185        st   >x
+        x"0004",  -- 186        ld   zero
+        x"3D40",  -- 187        sub  ax[y]
+        x"8D45",  -- 188        st   ax+5[y]
         x"0004",  -- 189        ld   zero
-        x"3D40",  -- 190        sub  ax[y]
-        x"8D45",  -- 191        st   ax+5[y]
-        x"0004",  -- 192        ld   zero
-        x"3D41",  -- 193        sub  ax+1[y]
-        x"8D46",  -- 194        st   ax+6[y]
-        x"0053",  -- 195        ld   cyf
-        x"D0D3",  -- 196        jn   ah
-        x"3000",  -- 197        sub  one
-        x"D0E5",  -- 198        jn   a2
-        x"0D42",  -- 199        ld   ax+2[y]             ; the place x 2
-        x"102B",  -- 200        add  c16384
-        x"501E",  -- 201        shr  15
-        x"8043",  -- 202        st   t
-        x"0D42",  -- 203        ld   ax+2[y]
-        x"1D42",  -- 204        add  ax+2[y]
-        x"8D42",  -- 205        st   ax+2[y]
-        x"0D43",  -- 206        ld   ax+3[y]
-        x"1D43",  -- 207        add  ax+3[y]
-        x"1043",  -- 208        add  t
-        x"8D43",  -- 209        st   ax+3[y]
-        x"C0E5",  -- 210        jmp  a2
-        x"0D43",  -- 211 ah     ld   ax+3[y]             ; the place / 2
-        x"5002",  -- 212        shr  1
-        x"8043",  -- 213        st   t
-        x"1043",  -- 214        add  t
-        x"3D43",  -- 215        sub  ax+3[y]
-        x"D0DC",  -- 216        jn   ah1
-        x"0D42",  -- 217        ld   ax+2[y]
+        x"3D41",  -- 190        sub  ax+1[y]
+        x"8D46",  -- 191        st   ax+6[y]
+        x"0052",  -- 192        ld   cyf
+        x"D0D0",  -- 193        jn   ah
+        x"3000",  -- 194        sub  one
+        x"D0E2",  -- 195        jn   a2
+        x"0D42",  -- 196        ld   ax+2[y]             ; the place x 2
+        x"102A",  -- 197        add  c16384
+        x"501E",  -- 198        shr  15
+        x"8042",  -- 199        st   t
+        x"0D42",  -- 200        ld   ax+2[y]
+        x"1D42",  -- 201        add  ax+2[y]
+        x"8D42",  -- 202        st   ax+2[y]
+        x"0D43",  -- 203        ld   ax+3[y]
+        x"1D43",  -- 204        add  ax+3[y]
+        x"1042",  -- 205        add  t
+        x"8D43",  -- 206        st   ax+3[y]
+        x"C0E2",  -- 207        jmp  a2
+        x"0D43",  -- 208 ah     ld   ax+3[y]             ; the place / 2
+        x"5002",  -- 209        shr  1
+        x"8042",  -- 210        st   t
+        x"1042",  -- 211        add  t
+        x"3D43",  -- 212        sub  ax+3[y]
+        x"D0D9",  -- 213        jn   ah1
+        x"0D42",  -- 214        ld   ax+2[y]
+        x"5002",  -- 215        shr  1
+        x"C0DC",  -- 216        jmp  ah2
+        x"0D42",  -- 217 ah1    ld   ax+2[y]
         x"5002",  -- 218        shr  1
-        x"C0DF",  -- 219        jmp  ah2
-        x"0D42",  -- 220 ah1    ld   ax+2[y]
+        x"3002",  -- 219        sub  cmin
+        x"8D42",  -- 220 ah2    st   ax+2[y]
         x"5002",  -- 221        shr  1
-        x"3002",  -- 222        sub  cmin
-        x"8D42",  -- 223 ah2    st   ax+2[y]
-        x"5002",  -- 224        shr  1
-        x"102B",  -- 225        add  c16384
-        x"501E",  -- 226        shr  15
-        x"1043",  -- 227        add  t
-        x"8D43",  -- 228        st   ax+3[y]
-        x"0D42",  -- 229 a2     ld   ax+2[y]             ; the pan, twice
-        x"1D44",  -- 230        add  ax+4[y]
-        x"8D42",  -- 231        st   ax+2[y]
-        x"5002",  -- 232        shr  1
-        x"102B",  -- 233        add  c16384
-        x"501E",  -- 234        shr  15
-        x"1D43",  -- 235        add  ax+3[y]
-        x"8D43",  -- 236        st   ax+3[y]
-        x"0D42",  -- 237        ld   ax+2[y]
-        x"1D44",  -- 238        add  ax+4[y]
-        x"8D42",  -- 239        st   ax+2[y]
-        x"5002",  -- 240        shr  1
-        x"102B",  -- 241        add  c16384
-        x"501E",  -- 242        shr  15
-        x"1D43",  -- 243        add  ax+3[y]
-        x"8D43",  -- 244        st   ax+3[y]
-        x"0D42",  -- 245        ld   ax+2[y]
-        x"8DE0",  -- 246        st   fl[y]
-        x"D0FA",  -- 247        jn   f1
-        x"0D43",  -- 248        ld   ax+3[y]
-        x"C0FC",  -- 249        jmp  f2
-        x"0D43",  -- 250 f1     ld   ax+3[y]
-        x"3000",  -- 251        sub  one
-        x"8DE1",  -- 252 f2     st   fl+1[y]
-        x"004E",  -- 253        ld   cwh
-        x"4D45",  -- 254        mul  ax+5[y]
-        x"8DE3",  -- 255        st   fl+3[y]
-        x"0206",  -- 256        ld   <ql
-        x"8DE2",  -- 257        st   fl+2[y]
-        x"004F",  -- 258        ld   ch
-        x"4D46",  -- 259        mul  ax+6[y]
-        x"8DE5",  -- 260        st   fl+5[y]
-        x"0206",  -- 261        ld   <ql
-        x"8DE4",  -- 262        st   fl+4[y]
-        x"0D41",  -- 263        ld   ax+1[y]
-        x"1D41",  -- 264        add  ax+1[y]
-        x"8DF0",  -- 265        st   bl[y]
-        x"D10D",  -- 266        jn   b2
-        x"0004",  -- 267        ld   zero
-        x"C10E",  -- 268        jmp  b3
-        x"0001",  -- 269 b2     ld   mone
-        x"8DF1",  -- 270 b3     st   bl+1[y]
-        x"004D",  -- 271        ld   cw
-        x"4D45",  -- 272        mul  ax+5[y]
-        x"8DF3",  -- 273        st   bl+3[y]
-        x"0206",  -- 274        ld   <ql
-        x"8DF2",  -- 275        st   bl+2[y]
-        x"003E",  -- 276        ld   xv
-        x"300A",  -- 277        sub  c8
-        x"E0BB",  -- 278        jp   axl
-        x"0003",  -- 279        ld   c7fff
-        x"30DF",  -- 280        sub  e+7
-        x"8048",  -- 281        st   w
-        x"602F",  -- 282        mulq c045
-        x"1030",  -- 283        add  c055
-        x"8043",  -- 284        st   t
-        x"0048",  -- 285        ld   w
-        x"6043",  -- 286        mulq t
-        x"8049",  -- 287        st   gw
-        x"0003",  -- 288        ld   c7fff
-        x"3055",  -- 289        sub  f15
-        x"8044",  -- 290        st   u                   ; 1 - f: what is left of the dive's octave
-        x"0055",  -- 291        ld   f15
-        x"6055",  -- 292        mulq f15
-        x"804C",  -- 293        st   fq
-        x"0006",  -- 294        ld   c3
-        x"803E",  -- 295 tr1    st   xv
-        x"8310",  -- 296        st   >x
-        x"0049",  -- 297        ld   gw
-        x"6C94",  -- 298        mulq tgr[x]
-        x"1C98",  -- 299        add  tcb[x]
-        x"804A",  -- 300        st   be
-        x"8C8C",  -- 301        st   bq[x]
-        x"5006",  -- 302        shr  3
-        x"8043",  -- 303        st   t
-        x"0020",  -- 304        ld   c5033
-        x"3043",  -- 305        sub  t
-        x"8C90",  -- 306        st   lq[x]               ; 512 log2 of the radius in 1/2048 cell
-        x"004A",  -- 307        ld   be
-        x"104A",  -- 308        add  be
-        x"8056",  -- 309        st   xx
-        x"0004",  -- 310        ld   zero
-        x"8057",  -- 311        st   rs
-        x"C3B4",  -- 312        jmp  exp
-        x"0059",  -- 313 r1     ld   r
-        x"602D",  -- 314        mulq c28531              ; the square of the radius and 5 % for the test
-        x"8043",  -- 315        st   t
-        x"003E",  -- 316        ld   xv
-        x"8310",  -- 317        st   >x
-        x"0C90",  -- 318        ld   lq[x]
-        x"8045",  -- 319        st   v
-        x"003E",  -- 320        ld   xv
-        x"100A",  -- 321        add  c8
-        x"8310",  -- 322        st   >x
-        x"0045",  -- 323        ld   v
-        x"8302",  -- 324        st   >tb                 ; the log radius, by tribe
-        x"003E",  -- 325        ld   xv
-        x"8310",  -- 326        st   >x
-        x"003C",  -- 327        ld   p0
-        x"3000",  -- 328        sub  one
-        x"D14C",  -- 329        jn   tr7
-        x"0C9C",  -- 330        ld   sx[x]
-        x"C14D",  -- 331        jmp  tr8
-        x"003E",  -- 332 tr7    ld   xv
-        x"8310",  -- 333 tr8    st   >x
-        x"0043",  -- 334        ld   t
-        x"8302",  -- 335        st   >tb                 ; the test's square, by class and whether the grid's place among the seven is odd
-        x"003E",  -- 336        ld   xv
-        x"3000",  -- 337        sub  one
-        x"E127",  -- 338        jp   tr1
-        x"0044",  -- 339        ld   u
-        x"5008",  -- 340        shr  4
-        x"8045",  -- 341        st   v
-        x"000B",  -- 342        ld   c12
-        x"8310",  -- 343        st   >x
-        x"0045",  -- 344        ld   v
-        x"8302",  -- 345        st   >tb
-        x"0000",  -- 346        ld   one
-        x"803E",  -- 347 sr1    st   xv
-        x"103E",  -- 348        add  xv
-        x"103C",  -- 349        add  p0
-        x"8310",  -- 350        st   >x
-        x"0C90",  -- 351        ld   lq[x]
-        x"804B",  -- 352        st   lr
-        x"0C8C",  -- 353        ld   bq[x]
-        x"804A",  -- 354        st   be
-        x"D195",  -- 355        jn   sr5
-        x"0044",  -- 356        ld   u
-        x"5002",  -- 357        shr  1
-        x"104A",  -- 358        add  be
-        x"3003",  -- 359        sub  c7fff
-        x"D16A",  -- 360        jn   sr2
-        x"0004",  -- 361        ld   zero
-        x"1003",  -- 362 sr2    add  c7fff
-        x"8043",  -- 363        st   t
-        x"1043",  -- 364        add  t
-        x"8056",  -- 365        st   xx
-        x"0000",  -- 366        ld   one
-        x"8057",  -- 367        st   rs
-        x"C3B4",  -- 368        jmp  exp
-        x"0059",  -- 369 r2     ld   r
-        x"6029",  -- 370        mulq c10977
-        x"1059",  -- 371        add  r
-        x"500C",  -- 372        shr  6
-        x"8043",  -- 373        st   t
-        x"5002",  -- 374        shr  1
-        x"1043",  -- 375        add  t
-        x"1005",  -- 376        add  c2
-        x"8046",  -- 377        st   v1                  ; the sprouts' test (half as much again and 2: nothing lies behind them)
-        x"0003",  -- 378        ld   c7fff
-        x"304A",  -- 379        sub  be
-        x"604C",  -- 380        mulq fq
-        x"8045",  -- 381        st   v
-        x"104A",  -- 382        add  be
-        x"8043",  -- 383        st   t
-        x"1043",  -- 384        add  t
-        x"8056",  -- 385        st   xx
-        x"0005",  -- 386        ld   c2
-        x"8057",  -- 387        st   rs
-        x"C3B4",  -- 388        jmp  exp
-        x"0059",  -- 389 r3     ld   r
-        x"602D",  -- 390        mulq c28531
-        x"8047",  -- 391        st   v2
-        x"0045",  -- 392        ld   v
-        x"5006",  -- 393        shr  3
-        x"8043",  -- 394        st   t
-        x"5004",  -- 395        shr  2
-        x"1043",  -- 396        add  t
-        x"8043",  -- 397        st   t
-        x"304B",  -- 398        sub  lr
-        x"1005",  -- 399        add  c2
-        x"D199",  -- 400        jn   sr6
-        x"004B",  -- 401        ld   lr
-        x"3005",  -- 402        sub  c2
-        x"8043",  -- 403        st   t
-        x"C199",  -- 404        jmp  sr6
-        x"0004",  -- 405 sr5    ld   zero
-        x"8046",  -- 406        st   v1
-        x"8047",  -- 407        st   v2
-        x"8043",  -- 408        st   t
-        x"003E",  -- 409 sr6    ld   xv
-        x"1007",  -- 410        add  c4
-        x"8310",  -- 411        st   >x
-        x"0046",  -- 412        ld   v1
-        x"8302",  -- 413        st   >tb
-        x"003E",  -- 414        ld   xv
-        x"1008",  -- 415        add  c6
-        x"8310",  -- 416        st   >x
-        x"0047",  -- 417        ld   v2
-        x"8302",  -- 418        st   >tb
-        x"003E",  -- 419        ld   xv
-        x"100C",  -- 420        add  c13
-        x"8310",  -- 421        st   >x
-        x"0043",  -- 422        ld   t
-        x"8302",  -- 423        st   >tb
-        x"003E",  -- 424        ld   xv
-        x"3000",  -- 425        sub  one
-        x"E15B",  -- 426        jp   sr1
-        x"00D8",  -- 427        ld   e
-        x"302B",  -- 428        sub  c16384
-        x"5002",  -- 429        shr  1
-        x"805E",  -- 430        st   spn
-        x"8248",  -- 431        st   >sp
-        x"00DD",  -- 432        ld   e+5
-        x"6038",  -- 433        mulq ckg
-        x"8224",  -- 434        st   >kg
-        x"0055",  -- 435        ld   f15
-        x"601D",  -- 436        mulq c3072
-        x"102A",  -- 437        add  c13824
-        x"8043",  -- 438        st   t
-        x"0000",  -- 439        ld   one
-        x"803E",  -- 440 dl1    st   xv
-        x"0043",  -- 441        ld   t
-        x"101D",  -- 442        add  c3072
-        x"5014",  -- 443        shr  10
-        x"8046",  -- 444        st   v1
-        x"0043",  -- 445        ld   t
-        x"5014",  -- 446        shr  10
-        x"8047",  -- 447        st   v2
-        x"0043",  -- 448        ld   t
-        x"1025",  -- 449        add  c6144
-        x"5014",  -- 450        shr  10
-        x"4012",  -- 451        mul  c32
-        x"0206",  -- 452        ld   <ql
-        x"1046",  -- 453        add  v1
-        x"4012",  -- 454        mul  c32
-        x"0206",  -- 455        ld   <ql
-        x"1047",  -- 456        add  v2
-        x"8045",  -- 457        st   v
-        x"0043",  -- 458        ld   t
-        x"1027",  -- 459        add  c9216
-        x"8043",  -- 460        st   t
-        x"003E",  -- 461        ld   xv
-        x"3000",  -- 462        sub  one
-        x"D1D4",  -- 463        jn   dl2
-        x"0045",  -- 464        ld   v
-        x"8281",  -- 465        st   >d0
-        x"0004",  -- 466        ld   zero
-        x"C1B8",  -- 467        jmp  dl1
-        x"0045",  -- 468 dl2    ld   v
-        x"8250",  -- 469        st   >d1
-        x"8308",  -- 470        st   >go                 ; the view's numbers are all there: the field's start is added up
-        x"0003",  -- 471        ld   c7fff
-        x"30DA",  -- 472        sub  e+2
-        x"8043",  -- 473        st   t
-        x"0000",  -- 474        ld   one
-        x"803E",  -- 475 fw1    st   xv
-        x"8310",  -- 476        st   >x
-        x"0004",  -- 477        ld   zero
-        x"8486",  -- 478        st   pm[b]
-        x"0043",  -- 479        ld   t
-        x"302B",  -- 480        sub  c16384
-        x"D1E5",  -- 481        jn   fw2
-        x"8043",  -- 482        st   t
-        x"0000",  -- 483        ld   one
-        x"8486",  -- 484        st   pm[b]
-        x"0043",  -- 485 fw2    ld   t
-        x"848A",  -- 486        st   ps[b]
-        x"1043",  -- 487        add  t
-        x"8488",  -- 488        st   pf[b]
-        x"00DA",  -- 489        ld   e+2
-        x"8043",  -- 490        st   t
-        x"003E",  -- 491        ld   xv
-        x"3000",  -- 492        sub  one
-        x"E1DB",  -- 493        jp   fw1
-        x"0006",  -- 494        ld   c3
-        x"803E",  -- 495 de1    st   xv
-        x"8310",  -- 496        st   >x
-        x"0486",  -- 497        ld   pm[b]
-        x"8073",  -- 498        st   pd
-        x"003E",  -- 499        ld   xv
-        x"103E",  -- 500        add  xv
-        x"8043",  -- 501        st   t
-        x"1043",  -- 502        add  t
-        x"8045",  -- 503        st   v
-        x"103B",  -- 504        add  hb
-        x"8060",  -- 505        st   dst
-        x"0045",  -- 506        ld   v
-        x"1045",  -- 507        add  v
-        x"1017",  -- 508        add  c160
-        x"805F",  -- 509        st   src
-        x"0006",  -- 510        ld   c3
-        x"803F",  -- 511 de3    st   i
-        x"103F",  -- 512        add  i
-        x"105F",  -- 513        add  src
-        x"8310",  -- 514        st   >x
-        x"020D",  -- 515        ld   <ky
-        x"8043",  -- 516        st   t
-        x"003F",  -- 517        ld   i
-        x"103F",  -- 518        add  i
-        x"105F",  -- 519        add  src
-        x"1000",  -- 520        add  one
-        x"8310",  -- 521        st   >x
-        x"020D",  -- 522        ld   <ky
-        x"8045",  -- 523        st   v
-        x"0073",  -- 524        ld   pd
-        x"3000",  -- 525        sub  one
-        x"D212",  -- 526        jn   de4
-        x"0045",  -- 527        ld   v
-        x"1045",  -- 528        add  v
-        x"8045",  -- 529        st   v
-        x"003F",  -- 530 de4    ld   i
-        x"1060",  -- 531        add  dst
-        x"8310",  -- 532        st   >x
-        x"0043",  -- 533        ld   t
-        x"1045",  -- 534        add  v
-        x"8284",  -- 535        st   >st
-        x"003F",  -- 536        ld   i
-        x"3000",  -- 537        sub  one
-        x"E1FF",  -- 538        jp   de3
-        x"003E",  -- 539        ld   xv
-        x"3000",  -- 540        sub  one
-        x"E1EF",  -- 541        jp   de1
-        x"00DB",  -- 542        ld   e+3
-        x"60DB",  -- 543        mulq e+3
-        x"8043",  -- 544        st   t                   ; x squared
-        x"10DB",  -- 545        add  e+3
-        x"5002",  -- 546        shr  1
-        x"8061",  -- 547        st   xh                  ; about x^1.5
-        x"0043",  -- 548        ld   t
-        x"6023",  -- 549        mulq c5804
-        x"101A",  -- 550        add  c281
-        x"8080",  -- 551        st   gst                 ; the hue's step from shade to shade: (0.03 + 0.62 x^2) / 7
-        x"601F",  -- 552        mulq c4915
-        x"1080",  -- 553        add  gst
-        x"1080",  -- 554        add  gst
-        x"1080",  -- 555        add  gst
-        x"8083",  -- 556        st   g45+1               ; and what the first shade is back by: 0.45 of the run
-        x"0004",  -- 557        ld   zero
-        x"3083",  -- 558        sub  g45+1
-        x"8082",  -- 559        st   g45
-        x"0004",  -- 560        ld   zero
-        x"3080",  -- 561        sub  gst
-        x"8081",  -- 562        st   gst+1
-        x"00DC",  -- 563        ld   e+4
-        x"10DC",  -- 564        add  e+4
-        x"8062",  -- 565        st   hu
-        x"00DB",  -- 566        ld   e+3
-        x"6021",  -- 567        mulq c5376
-        x"101E",  -- 568        add  c4444
-        x"8063",  -- 569        st   c1v                 ; 7168 (0.62 + 0.75 x)
-        x"0026",  -- 570        ld   c6451
-        x"8064",  -- 571        st   ya
-        x"00DB",  -- 572        ld   e+3
-        x"6022",  -- 573        mulq c5484
-        x"8043",  -- 574        st   t
-        x"0064",  -- 575        ld   ya
-        x"3043",  -- 576        sub  t
-        x"8064",  -- 577        st   ya                  ; the darkest shade: 0.20 - 0.17 x, 32256 = white
-        x"00DB",  -- 578        ld   e+3
-        x"6028",  -- 579        mulq c9999
-        x"102C",  -- 580        add  c19354
-        x"8065",  -- 581        st   dy                  ; and how far to the lightest: 0.60 + 0.31 x
-        x"0009",  -- 582        ld   c7                  ; for every shade: where between the two (sk), how much colour (qk)
-        x"803E",  -- 583 ps1    st   xv
-        x"8310",  -- 584        st   >x
-        x"00DB",  -- 585        ld   e+3
-        x"6D20",  -- 586        mulq sdq[x]
-        x"1D18",  -- 587        add  sl9[x]
-        x"8CE0",  -- 588        st   sk[x]
-        x"00DB",  -- 589        ld   e+3
-        x"5006",  -- 590        shr  3
-        x"1D28",  -- 591        add  env[x]
-        x"8CE8",  -- 592        st   qk[x]
-        x"003E",  -- 593        ld   xv
-        x"3000",  -- 594        sub  one
-        x"E247",  -- 595        jp   ps1
-        x"0009",  -- 596        ld   c7
-        x"8041",  -- 597 pa1    st   rw                  ; the ramp
-        x"8310",  -- 598        st   >x
-        x"0061",  -- 599        ld   xh
-        x"6CF8",  -- 600        mulq dw[x]
-        x"1CF0",  -- 601        add  nat[x]
-        x"1062",  -- 602        add  hu
-        x"1482",  -- 603        add  g45[b]
-        x"8066",  -- 604        st   hh                  ; the first shade's hue
-        x"0480",  -- 605        ld   gst[b]
-        x"8067",  -- 606        st   stp
-        x"00DB",  -- 607        ld   e+3
-        x"6D08",  -- 608        mulq sd[x]
-        x"1D00",  -- 609        add  sa[x]
-        x"8043",  -- 610        st   t
-        x"0063",  -- 611        ld   c1v
-        x"6043",  -- 612        mulq t
-        x"8068",  -- 613        st   sgr
-        x"0064",  -- 614        ld   ya
-        x"6D10",  -- 615        mulq yr[x]
-        x"8069",  -- 616        st   yar
-        x"0065",  -- 617        ld   dy
-        x"6D10",  -- 618        mulq yr[x]
-        x"806A",  -- 619        st   dyr
-        x"0041",  -- 620        ld   rw
-        x"1041",  -- 621        add  rw
-        x"8043",  -- 622        st   t
-        x"1043",  -- 623        add  t
-        x"8043",  -- 624        st   t
-        x"1043",  -- 625        add  t
-        x"103B",  -- 626        add  hb
-        x"8060",  -- 627        st   dst
-        x"0004",  -- 628        ld   zero
-        x"803F",  -- 629 pa2    st   i                   ; the shade
-        x"0066",  -- 630 pa2b   ld   hh
-        x"8084",  -- 631        st   hx
-        x"102B",  -- 632        add  c16384
-        x"8085",  -- 633        st   hx+1
-        x"0000",  -- 634        ld   one                 ; sine (0) and cosine (1) of the hue x the colour's strength -> Cr, Cb as 5 bits
-        x"803E",  -- 635 pa3    st   xv
-        x"8310",  -- 636        st   >x
-        x"0484",  -- 637        ld   hx[b]
-        x"D282",  -- 638        jn   pa4
-        x"0003",  -- 639        ld   c7fff
-        x"3484",  -- 640        sub  hx[b]
-        x"C283",  -- 641        jmp  pa5
-        x"3002",  -- 642 pa4    sub  cmin
-        x"6484",  -- 643 pa5    mulq hx[b]
-        x"8043",  -- 644        st   t
-        x"003F",  -- 645        ld   i
-        x"8310",  -- 646        st   >x
-        x"0068",  -- 647        ld   sgr
-        x"6CE8",  -- 648        mulq qk[x]
-        x"6043",  -- 649        mulq t
-        x"1012",  -- 650        add  c32
-        x"500C",  -- 651        shr  6
-        x"100E",  -- 652        add  c15
-        x"E28F",  -- 653        jp   pa6
-        x"0004",  -- 654        ld   zero
-        x"3010",  -- 655 pa6    sub  c30
-        x"D292",  -- 656        jn   pa7
-        x"0004",  -- 657        ld   zero
-        x"100E",  -- 658 pa7    add  c15                 ; -15 .. 15
-        x"8043",  -- 659        st   t
-        x"003E",  -- 660        ld   xv
-        x"3000",  -- 661        sub  one
-        x"D29B",  -- 662        jn   pa8
-        x"0043",  -- 663        ld   t
-        x"8244",  -- 664        st   >cu
-        x"0004",  -- 665        ld   zero
-        x"C27B",  -- 666        jmp  pa3
-        x"0043",  -- 667 pa8    ld   t
-        x"8230",  -- 668        st   >cv
-        x"006A",  -- 669        ld   dyr
-        x"6CE0",  -- 670        mulq sk[x]
-        x"1069",  -- 671        add  yar
-        x"1019",  -- 672        add  c256
-        x"5012",  -- 673        shr  9
-        x"8043",  -- 674        st   t
-        x"003F",  -- 675        ld   i
-        x"1060",  -- 676        add  dst
-        x"8310",  -- 677        st   >x
-        x"0043",  -- 678        ld   t
-        x"8282",  -- 679        st   >pl
-        x"0066",  -- 680        ld   hh
-        x"1067",  -- 681        add  stp
-        x"8066",  -- 682        st   hh
-        x"003F",  -- 683        ld   i
-        x"1000",  -- 684        add  one
-        x"803F",  -- 685        st   i
-        x"300A",  -- 686        sub  c8
-        x"D276",  -- 687        jn   pa2b
-        x"0041",  -- 688        ld   rw
-        x"3000",  -- 689        sub  one
-        x"E255",  -- 690        jp   pa1
-        x"00D9",  -- 691        ld   e+1
-        x"400D",  -- 692        mul  c14
-        x"806B",  -- 693        st   kq                  ; between which two keys of the row
-        x"0206",  -- 694        ld   <ql
-        x"5002",  -- 695        shr  1
-        x"E2BA",  -- 696        jp   ou1
-        x"3002",  -- 697        sub  cmin
-        x"806C",  -- 698 ou1    st   fr
-        x"606C",  -- 699        mulq fr
-        x"8043",  -- 700        st   t
-        x"606C",  -- 701        mulq fr
-        x"8045",  -- 702        st   v
-        x"0043",  -- 703        ld   t
-        x"1043",  -- 704        add  t
-        x"1043",  -- 705        add  t
-        x"3045",  -- 706        sub  v
-        x"3045",  -- 707        sub  v
-        x"3003",  -- 708        sub  c7fff
-        x"D2C7",  -- 709        jn   ou2
-        x"0004",  -- 710        ld   zero
-        x"1003",  -- 711 ou2    add  c7fff
-        x"806C",  -- 712        st   fr                  ; and where between them, eased
-        x"005E",  -- 713        ld   spn
-        x"105E",  -- 714        add  spn
-        x"80A4",  -- 715        st   rln
-        x"80A7",  -- 716        st   rln+3
-        x"8043",  -- 717        st   t
-        x"1043",  -- 718        add  t
-        x"8043",  -- 719        st   t
-        x"1043",  -- 720        add  t
-        x"8043",  -- 721        st   t                   ; 8 x the turn
-        x"1043",  -- 722        add  t
-        x"8045",  -- 723        st   v                   ; 16 x
-        x"1043",  -- 724        add  t
-        x"8045",  -- 725        st   v                   ; 24 x: the slide
-        x"0086",  -- 726        ld   pm
-        x"3000",  -- 727        sub  one
-        x"D2DC",  -- 728        jn   os1
-        x"0045",  -- 729        ld   v
-        x"1045",  -- 730        add  v
-        x"C2DD",  -- 731        jmp  os2
-        x"0045",  -- 732 os1    ld   v
-        x"1002",  -- 733 os2    add  cmin
-        x"308A",  -- 734        sub  ps
-        x"80A1",  -- 735        st   rsh+1               ; the odd whorls: half a petal on, less the split; the slide twice with twice the petals
-        x"0087",  -- 736        ld   pm+1
-        x"3000",  -- 737        sub  one
-        x"D2E6",  -- 738        jn   os3
-        x"0045",  -- 739        ld   v
-        x"1045",  -- 740        add  v
-        x"8045",  -- 741        st   v
-        x"0002",  -- 742 os3    ld   cmin
-        x"3045",  -- 743        sub  v
-        x"308B",  -- 744        sub  ps+1
-        x"80A3",  -- 745        st   rsh+3
-        x"0004",  -- 746        ld   zero
-        x"30A4",  -- 747        sub  rln
-        x"80A5",  -- 748        st   rln+1
-        x"80A6",  -- 749        st   rln+2
-        x"003B",  -- 750        ld   hb
-        x"80A8",  -- 751        st   rds
-        x"80A9",  -- 752        st   rds+1
-        x"1014",  -- 753        add  c64
-        x"80AA",  -- 754        st   rds+2
-        x"80AB",  -- 755        st   rds+3
-        x"0006",  -- 756        ld   c3
-        x"8041",  -- 757 ro1    st   rw
-        x"8310",  -- 758        st   >x
-        x"0CA0",  -- 759        ld   rsh[x]
-        x"806D",  -- 760        st   sh
-        x"0CA4",  -- 761        ld   rln[x]
-        x"806E",  -- 762        st   ln
-        x"0CA8",  -- 763        ld   rds[x]
-        x"8060",  -- 764        st   dst
-        x"0CAC",  -- 765        ld   rpt[x]
-        x"8042",  -- 766        st   rp
-        x"0041",  -- 767        ld   rw
-        x"5002",  -- 768        shr  1
-        x"8310",  -- 769        st   >x
-        x"048A",  -- 770        ld   ps[b]
-        x"8074",  -- 771        st   sq
-        x"0488",  -- 772        ld   pf[b]
-        x"8047",  -- 773        st   v2
-        x"0041",  -- 774        ld   rw
-        x"1041",  -- 775        add  rw
-        x"8043",  -- 776        st   t
-        x"1043",  -- 777        add  t
-        x"8043",  -- 778        st   t
-        x"1043",  -- 779        add  t
-        x"106B",  -- 780        add  kq
-        x"8043",  -- 781        st   t
-        x"1043",  -- 782        add  t
-        x"1018",  -- 783        add  c192
-        x"805F",  -- 784        st   src                 ; the row's keys: 16 rw + 2 kq
-        x"8310",  -- 785        st   >x
-        x"020D",  -- 786        ld   <ky
-        x"8045",  -- 787        st   v
-        x"005F",  -- 788        ld   src
-        x"1005",  -- 789        add  c2
-        x"8310",  -- 790        st   >x
-        x"020D",  -- 791        ld   <ky
-        x"3045",  -- 792        sub  v
-        x"8043",  -- 793        st   t
-        x"006C",  -- 794        ld   fr
-        x"6043",  -- 795        mulq t
-        x"1045",  -- 796        add  v
-        x"400A",  -- 797        mul  c8
-        x"8077",  -- 798        st   bs                  ; the blunter of the two shapes the row is between
-        x"0206",  -- 799        ld   <ql
-        x"5002",  -- 800        shr  1
-        x"E323",  -- 801        jp   ro2
-        x"3002",  -- 802        sub  cmin
-        x"8078",  -- 803 ro2    st   qf                  ; and how far towards the sharper one
-        x"0077",  -- 804        ld   bs
-        x"4012",  -- 805        mul  c32
-        x"0206",  -- 806        ld   <ql
-        x"8077",  -- 807        st   bs
-        x"005F",  -- 808        ld   src
-        x"1000",  -- 809        add  one
-        x"8310",  -- 810        st   >x
-        x"020D",  -- 811        ld   <ky
-        x"8045",  -- 812        st   v
-        x"005F",  -- 813        ld   src
-        x"1006",  -- 814        add  c3
-        x"8310",  -- 815        st   >x
-        x"020D",  -- 816        ld   <ky
-        x"3045",  -- 817        sub  v
-        x"8043",  -- 818        st   t
-        x"006C",  -- 819        ld   fr
-        x"6043",  -- 820        mulq t
-        x"1045",  -- 821        add  v
-        x"8076",  -- 822        st   kw
-        x"0047",  -- 823        ld   v2
-        x"6076",  -- 824        mulq kw
-        x"1076",  -- 825        add  kw
-        x"8076",  -- 826        st   kw                  ; 2048 / the lobe's width; a lobe narrows to half while the petal splits
-        x"002E",  -- 827        ld   c32704
-        x"806F",  -- 828        st   pv
-        x"0011",  -- 829        ld   c31
-        x"8040",  -- 830 mt1    st   jj
-        x"1077",  -- 831        add  bs
-        x"8310",  -- 832        st   >x
-        x"020D",  -- 833        ld   <ky
-        x"8043",  -- 834        st   t
-        x"0040",  -- 835        ld   jj
-        x"1077",  -- 836        add  bs
-        x"1012",  -- 837        add  c32
-        x"8310",  -- 838        st   >x
-        x"020D",  -- 839        ld   <ky
-        x"3043",  -- 840        sub  t
-        x"8045",  -- 841        st   v
-        x"0078",  -- 842        ld   qf
-        x"6045",  -- 843        mulq v
-        x"1043",  -- 844        add  t
-        x"8043",  -- 845        st   t
-        x"0040",  -- 846        ld   jj
-        x"8310",  -- 847        st   >x
-        x"0043",  -- 848        ld   t
-        x"8D60",  -- 849        st   m0[x]
-        x"006F",  -- 850        ld   pv
-        x"3043",  -- 851        sub  t
-        x"8D80",  -- 852        st   dm[x]
-        x"0043",  -- 853        ld   t
-        x"806F",  -- 854        st   pv
-        x"0040",  -- 855        ld   jj
-        x"3000",  -- 856        sub  one
-        x"E33E",  -- 857        jp   mt1
-        x"0002",  -- 858        ld   cmin
-        x"306D",  -- 859        sub  sh
-        x"8070",  -- 860        st   vv
-        x"0014",  -- 861        ld   c64
-        x"803F",  -- 862 pt1    st   i
-        x"0070",  -- 863        ld   vv
-        x"E363",  -- 864        jp   pt2
-        x"1074",  -- 865        add  sq
-        x"C364",  -- 866        jmp  pt3
-        x"3074",  -- 867 pt2    sub  sq
-        x"8075",  -- 868 pt3    st   av
-        x"E368",  -- 869        jp   lb1
-        x"0004",  -- 870        ld   zero
-        x"3075",  -- 871        sub  av
-        x"4076",  -- 872 lb1    mul  kw
-        x"301B",  -- 873        sub  c1023
-        x"D36C",  -- 874        jn   lb2
-        x"0004",  -- 875        ld   zero
-        x"101B",  -- 876 lb2    add  c1023
-        x"4012",  -- 877        mul  c32
-        x"0206",  -- 878        ld   <ql
-        x"8043",  -- 879        st   t
-        x"6043",  -- 880        mulq t
-        x"8045",  -- 881        st   v
-        x"0003",  -- 882        ld   c7fff
-        x"3045",  -- 883        sub  v
-        x"606E",  -- 884        mulq ln
-        x"8045",  -- 885        st   v
-        x"0075",  -- 886        ld   av
-        x"E37B",  -- 887        jp   lb3
-        x"0043",  -- 888        ld   t
-        x"1045",  -- 889        add  v
-        x"C37D",  -- 890        jmp  lb4
-        x"0043",  -- 891 lb3    ld   t
-        x"3045",  -- 892        sub  v
-        x"E381",  -- 893 lb4    jp   pt4
-        x"8045",  -- 894        st   v
-        x"0004",  -- 895        ld   zero
-        x"3045",  -- 896        sub  v
-        x"3003",  -- 897 pt4    sub  c7fff
-        x"D384",  -- 898        jn   pt5
-        x"0004",  -- 899        ld   zero
-        x"1003",  -- 900 pt5    add  c7fff
-        x"4014",  -- 901        mul  c64
-        x"8310",  -- 902        st   >x
-        x"0206",  -- 903        ld   <ql
-        x"5002",  -- 904        shr  1
-        x"E38B",  -- 905        jp   pt6
-        x"3002",  -- 906        sub  cmin
-        x"6D80",  -- 907 pt6    mulq dm[x]
-        x"1D60",  -- 908        add  m0[x]
-        x"8071",  -- 909        st   d                   ; the depth below the tip, 64 x
-        x"0072",  -- 910        ld   dn
-        x"3071",  -- 911        sub  d
-        x"500C",  -- 912        shr  6
-        x"1014",  -- 913        add  c64
-        x"E394",  -- 914        jp   pt7
-        x"0004",  -- 915        ld   zero
-        x"3015",  -- 916 pt7    sub  c127
-        x"D397",  -- 917        jn   pt8
-        x"0004",  -- 918        ld   zero
-        x"1013",  -- 919 pt8    add  c63
-        x"8230",  -- 920        st   >cv                 ; the step to the next point, -64 .. 63
-        x"003F",  -- 921        ld   i
-        x"3014",  -- 922        sub  c64
-        x"E3A6",  -- 923        jp   pt11                ; the point after the last: only for the step
-        x"003F",  -- 924        ld   i
-        x"1060",  -- 925        add  dst
-        x"8310",  -- 926        st   >x
-        x"0042",  -- 927        ld   rp
-        x"D3A4",  -- 928        jn   pt10
-        x"0071",  -- 929        ld   d
-        x"8290",  -- 930        st   >pf0
-        x"C3A6",  -- 931        jmp  pt11
-        x"0071",  -- 932 pt10   ld   d
-        x"8288",  -- 933        st   >pf1
-        x"0071",  -- 934 pt11   ld   d
-        x"8072",  -- 935        st   dn
-        x"0070",  -- 936        ld   vv
-        x"301C",  -- 937        sub  c1024
-        x"8070",  -- 938        st   vv
-        x"003F",  -- 939        ld   i
-        x"3000",  -- 940        sub  one
-        x"E35E",  -- 941        jp   pt1
-        x"0041",  -- 942        ld   rw
-        x"3000",  -- 943        sub  one
-        x"E2F5",  -- 944        jp   ro1
-        x"0000",  -- 945        ld   one
-        x"8039",  -- 946        st   done
-        x"C3B3",  -- 947 halt   jmp  halt
-        x"0056",  -- 948 exp    ld   xx
-        x"400F",  -- 949        mul  c16
-        x"8310",  -- 950        st   >x
-        x"0206",  -- 951        ld   <ql
-        x"5002",  -- 952        shr  1
-        x"E3BB",  -- 953        jp   ex1
-        x"3002",  -- 954        sub  cmin
-        x"8058",  -- 955 ex1    st   g
-        x"6034",  -- 956        mulq cb
-        x"8043",  -- 957        st   t
-        x"0033",  -- 958        ld   ca
-        x"3043",  -- 959        sub  t
-        x"8043",  -- 960        st   t
-        x"0058",  -- 961        ld   g
-        x"6043",  -- 962        mulq t
-        x"8043",  -- 963        st   t
-        x"0003",  -- 964        ld   c7fff
-        x"3043",  -- 965        sub  t
-        x"6D30",  -- 966        mulq pw[x]
-        x"8059",  -- 967        st   r
-        x"0057",  -- 968        ld   rs
-        x"D056",  -- 969        jn   r0
-        x"3000",  -- 970        sub  one
-        x"D139",  -- 971        jn   r1
-        x"3000",  -- 972        sub  one
-        x"D171",  -- 973        jn   r2
-        x"C185",  -- 974        jmp  r3
+        x"102A",  -- 222        add  c16384
+        x"501E",  -- 223        shr  15
+        x"1042",  -- 224        add  t
+        x"8D43",  -- 225        st   ax+3[y]
+        x"0D42",  -- 226 a2     ld   ax+2[y]             ; the pan, twice
+        x"1D44",  -- 227        add  ax+4[y]
+        x"8D42",  -- 228        st   ax+2[y]
+        x"5002",  -- 229        shr  1
+        x"102A",  -- 230        add  c16384
+        x"501E",  -- 231        shr  15
+        x"1D43",  -- 232        add  ax+3[y]
+        x"8D43",  -- 233        st   ax+3[y]
+        x"0D42",  -- 234        ld   ax+2[y]
+        x"1D44",  -- 235        add  ax+4[y]
+        x"8D42",  -- 236        st   ax+2[y]
+        x"5002",  -- 237        shr  1
+        x"102A",  -- 238        add  c16384
+        x"501E",  -- 239        shr  15
+        x"1D43",  -- 240        add  ax+3[y]
+        x"8D43",  -- 241        st   ax+3[y]
+        x"0D42",  -- 242        ld   ax+2[y]
+        x"8DE0",  -- 243        st   fl[y]
+        x"D0F7",  -- 244        jn   f1
+        x"0D43",  -- 245        ld   ax+3[y]
+        x"C0F9",  -- 246        jmp  f2
+        x"0D43",  -- 247 f1     ld   ax+3[y]
+        x"3000",  -- 248        sub  one
+        x"8DE1",  -- 249 f2     st   fl+1[y]
+        x"004D",  -- 250        ld   cwh
+        x"4D45",  -- 251        mul  ax+5[y]
+        x"8DE3",  -- 252        st   fl+3[y]
+        x"0206",  -- 253        ld   <ql
+        x"8DE2",  -- 254        st   fl+2[y]
+        x"004E",  -- 255        ld   ch
+        x"4D46",  -- 256        mul  ax+6[y]
+        x"8DE5",  -- 257        st   fl+5[y]
+        x"0206",  -- 258        ld   <ql
+        x"8DE4",  -- 259        st   fl+4[y]
+        x"0D41",  -- 260        ld   ax+1[y]
+        x"1D41",  -- 261        add  ax+1[y]
+        x"8DF0",  -- 262        st   bl[y]
+        x"D10A",  -- 263        jn   b2
+        x"0004",  -- 264        ld   zero
+        x"C10B",  -- 265        jmp  b3
+        x"0001",  -- 266 b2     ld   mone
+        x"8DF1",  -- 267 b3     st   bl+1[y]
+        x"004C",  -- 268        ld   cw
+        x"4D45",  -- 269        mul  ax+5[y]
+        x"8DF3",  -- 270        st   bl+3[y]
+        x"0206",  -- 271        ld   <ql
+        x"8DF2",  -- 272        st   bl+2[y]
+        x"003D",  -- 273        ld   xv
+        x"300A",  -- 274        sub  c8
+        x"E0B8",  -- 275        jp   axl
+        x"0003",  -- 276        ld   c7fff
+        x"30DF",  -- 277        sub  e+7
+        x"8047",  -- 278        st   w
+        x"602E",  -- 279        mulq c045
+        x"102F",  -- 280        add  c055
+        x"8042",  -- 281        st   t
+        x"0047",  -- 282        ld   w
+        x"6042",  -- 283        mulq t
+        x"8048",  -- 284        st   gw
+        x"0003",  -- 285        ld   c7fff
+        x"3054",  -- 286        sub  f15
+        x"8043",  -- 287        st   u                   ; 1 - f: what is left of the dive's octave
+        x"0054",  -- 288        ld   f15
+        x"6054",  -- 289        mulq f15
+        x"804B",  -- 290        st   fq
+        x"0006",  -- 291        ld   c3
+        x"803D",  -- 292 tr1    st   xv
+        x"8310",  -- 293        st   >x
+        x"0048",  -- 294        ld   gw
+        x"6C94",  -- 295        mulq tgr[x]
+        x"1C98",  -- 296        add  tcb[x]
+        x"8049",  -- 297        st   be
+        x"8C8C",  -- 298        st   bq[x]
+        x"5006",  -- 299        shr  3
+        x"8042",  -- 300        st   t
+        x"001F",  -- 301        ld   c5082
+        x"3042",  -- 302        sub  t
+        x"8C90",  -- 303        st   lq[x]               ; 512 log2 of the radius in 1/2048 cell
+        x"0049",  -- 304        ld   be
+        x"1049",  -- 305        add  be
+        x"8055",  -- 306        st   xx
+        x"0004",  -- 307        ld   zero
+        x"8056",  -- 308        st   rs
+        x"C3D3",  -- 309        jmp  exp
+        x"0058",  -- 310 r1     ld   r
+        x"602C",  -- 311        mulq c32604              ; the square of the radius and 5 % for the test
+        x"8042",  -- 312        st   t
+        x"003D",  -- 313        ld   xv
+        x"8310",  -- 314        st   >x
+        x"0C90",  -- 315        ld   lq[x]
+        x"8044",  -- 316        st   v
+        x"003D",  -- 317        ld   xv
+        x"100A",  -- 318        add  c8
+        x"8310",  -- 319        st   >x
+        x"0044",  -- 320        ld   v
+        x"8302",  -- 321        st   >tb                 ; the log radius, by tribe
+        x"003D",  -- 322        ld   xv
+        x"8310",  -- 323        st   >x
+        x"003B",  -- 324        ld   p0
+        x"3000",  -- 325        sub  one
+        x"D149",  -- 326        jn   tr7
+        x"0C9C",  -- 327        ld   sx[x]
+        x"C14A",  -- 328        jmp  tr8
+        x"003D",  -- 329 tr7    ld   xv
+        x"8310",  -- 330 tr8    st   >x
+        x"0042",  -- 331        ld   t
+        x"8302",  -- 332        st   >tb                 ; the test's square, by class and whether the grid's place among the seven is odd
+        x"003D",  -- 333        ld   xv
+        x"3000",  -- 334        sub  one
+        x"E124",  -- 335        jp   tr1
+        x"0043",  -- 336        ld   u
+        x"5008",  -- 337        shr  4
+        x"8044",  -- 338        st   v
+        x"000B",  -- 339        ld   c12
+        x"8310",  -- 340        st   >x
+        x"0044",  -- 341        ld   v
+        x"8302",  -- 342        st   >tb
+        x"0000",  -- 343        ld   one
+        x"803D",  -- 344 sr1    st   xv
+        x"103D",  -- 345        add  xv
+        x"103B",  -- 346        add  p0
+        x"8310",  -- 347        st   >x
+        x"0C90",  -- 348        ld   lq[x]
+        x"804A",  -- 349        st   lr
+        x"0C8C",  -- 350        ld   bq[x]
+        x"8049",  -- 351        st   be
+        x"D192",  -- 352        jn   sr5
+        x"0043",  -- 353        ld   u
+        x"5002",  -- 354        shr  1
+        x"1049",  -- 355        add  be
+        x"3003",  -- 356        sub  c7fff
+        x"D167",  -- 357        jn   sr2
+        x"0004",  -- 358        ld   zero
+        x"1003",  -- 359 sr2    add  c7fff
+        x"8042",  -- 360        st   t
+        x"1042",  -- 361        add  t
+        x"8055",  -- 362        st   xx
+        x"0000",  -- 363        ld   one
+        x"8056",  -- 364        st   rs
+        x"C3D3",  -- 365        jmp  exp
+        x"0058",  -- 366 r2     ld   r
+        x"6028",  -- 367        mulq c10977
+        x"1058",  -- 368        add  r
+        x"500C",  -- 369        shr  6
+        x"8042",  -- 370        st   t
+        x"5002",  -- 371        shr  1
+        x"1042",  -- 372        add  t
+        x"1005",  -- 373        add  c2
+        x"8045",  -- 374        st   v1                  ; the sprouts' test (half as much again and 2: nothing lies behind them)
+        x"0003",  -- 375        ld   c7fff
+        x"3049",  -- 376        sub  be
+        x"604B",  -- 377        mulq fq
+        x"8044",  -- 378        st   v
+        x"1049",  -- 379        add  be
+        x"8042",  -- 380        st   t
+        x"1042",  -- 381        add  t
+        x"8055",  -- 382        st   xx
+        x"0005",  -- 383        ld   c2
+        x"8056",  -- 384        st   rs
+        x"C3D3",  -- 385        jmp  exp
+        x"0058",  -- 386 r3     ld   r
+        x"602C",  -- 387        mulq c32604
+        x"8046",  -- 388        st   v2
+        x"0044",  -- 389        ld   v
+        x"5006",  -- 390        shr  3
+        x"8042",  -- 391        st   t
+        x"5004",  -- 392        shr  2
+        x"1042",  -- 393        add  t
+        x"8042",  -- 394        st   t
+        x"304A",  -- 395        sub  lr
+        x"1005",  -- 396        add  c2
+        x"D196",  -- 397        jn   sr6
+        x"004A",  -- 398        ld   lr
+        x"3005",  -- 399        sub  c2
+        x"8042",  -- 400        st   t
+        x"C196",  -- 401        jmp  sr6
+        x"0004",  -- 402 sr5    ld   zero
+        x"8045",  -- 403        st   v1
+        x"8046",  -- 404        st   v2
+        x"8042",  -- 405        st   t
+        x"003D",  -- 406 sr6    ld   xv
+        x"1007",  -- 407        add  c4
+        x"8310",  -- 408        st   >x
+        x"0045",  -- 409        ld   v1
+        x"8302",  -- 410        st   >tb
+        x"003D",  -- 411        ld   xv
+        x"1008",  -- 412        add  c6
+        x"8310",  -- 413        st   >x
+        x"0046",  -- 414        ld   v2
+        x"8302",  -- 415        st   >tb
+        x"003D",  -- 416        ld   xv
+        x"100C",  -- 417        add  c13
+        x"8310",  -- 418        st   >x
+        x"0042",  -- 419        ld   t
+        x"8302",  -- 420        st   >tb
+        x"003D",  -- 421        ld   xv
+        x"3000",  -- 422        sub  one
+        x"E158",  -- 423        jp   sr1
+        x"005D",  -- 424        ld   e2
+        x"5006",  -- 425        shr  3
+        x"8248",  -- 426        st   >sp
+        x"00DD",  -- 427        ld   e+5
+        x"6037",  -- 428        mulq ckg
+        x"8224",  -- 429        st   >kg
+        x"00DC",  -- 430        ld   e+4
+        x"60B7",  -- 431        mulq cdk
+        x"8042",  -- 432        st   t
+        x"00BF",  -- 433        ld   cm8192
+        x"3042",  -- 434        sub  t
+        x"3042",  -- 435        sub  t
+        x"8043",  -- 436        st   dd
+        x"400F",  -- 437        mul  c16
+        x"0206",  -- 438        ld   <ql
+        x"5002",  -- 439        shr  1
+        x"E1BA",  -- 440        jp   dn1
+        x"3002",  -- 441        sub  cmin
+        x"8042",  -- 442 dn1    st   t                   ; what is left of the lot, 32768 = all of it
+        x"6042",  -- 443        mulq t
+        x"60C7",  -- 444        mulq c2560
+        x"8044",  -- 445        st   v
+        x"000E",  -- 446        ld   c15
+        x"8310",  -- 447        st   >x
+        x"0042",  -- 448        ld   t
+        x"5006",  -- 449        shr  3
+        x"3043",  -- 450        sub  dd
+        x"30CF",  -- 451        sub  c4096
+        x"1044",  -- 452        add  v
+        x"8302",  -- 453        st   >tb
+        x"0054",  -- 454        ld   f15
+        x"601C",  -- 455        mulq c3072
+        x"1029",  -- 456        add  c13824
+        x"8042",  -- 457        st   t
+        x"0000",  -- 458        ld   one
+        x"803D",  -- 459 dl1    st   xv
+        x"0042",  -- 460        ld   t
+        x"101C",  -- 461        add  c3072
+        x"5014",  -- 462        shr  10
+        x"8045",  -- 463        st   v1
+        x"0042",  -- 464        ld   t
+        x"5014",  -- 465        shr  10
+        x"8046",  -- 466        st   v2
+        x"0042",  -- 467        ld   t
+        x"1024",  -- 468        add  c6144
+        x"5014",  -- 469        shr  10
+        x"4012",  -- 470        mul  c32
+        x"0206",  -- 471        ld   <ql
+        x"1045",  -- 472        add  v1
+        x"4012",  -- 473        mul  c32
+        x"0206",  -- 474        ld   <ql
+        x"1046",  -- 475        add  v2
+        x"8044",  -- 476        st   v
+        x"0042",  -- 477        ld   t
+        x"1026",  -- 478        add  c9216
+        x"8042",  -- 479        st   t
+        x"003D",  -- 480        ld   xv
+        x"3000",  -- 481        sub  one
+        x"D1E7",  -- 482        jn   dl2
+        x"0044",  -- 483        ld   v
+        x"8281",  -- 484        st   >d0
+        x"0004",  -- 485        ld   zero
+        x"C1CB",  -- 486        jmp  dl1
+        x"0044",  -- 487 dl2    ld   v
+        x"8250",  -- 488        st   >d1
+        x"8308",  -- 489        st   >go                 ; the view's numbers are all there: the field's start is added up
+        x"0003",  -- 490        ld   c7fff
+        x"30DA",  -- 491        sub  e+2
+        x"8042",  -- 492        st   t
+        x"0000",  -- 493        ld   one
+        x"803D",  -- 494 fw1    st   xv
+        x"8310",  -- 495        st   >x
+        x"0004",  -- 496        ld   zero
+        x"8484",  -- 497        st   pm[b]
+        x"0042",  -- 498        ld   t
+        x"302A",  -- 499        sub  c16384
+        x"D1F8",  -- 500        jn   fw2
+        x"8042",  -- 501        st   t
+        x"0000",  -- 502        ld   one
+        x"8484",  -- 503        st   pm[b]
+        x"0042",  -- 504 fw2    ld   t
+        x"8488",  -- 505        st   ps[b]
+        x"1042",  -- 506        add  t
+        x"8486",  -- 507        st   pf[b]
+        x"00DA",  -- 508        ld   e+2
+        x"8042",  -- 509        st   t
+        x"003D",  -- 510        ld   xv
+        x"3000",  -- 511        sub  one
+        x"E1EE",  -- 512        jp   fw1
+        x"0006",  -- 513        ld   c3
+        x"803D",  -- 514 de1    st   xv
+        x"8310",  -- 515        st   >x
+        x"0484",  -- 516        ld   pm[b]
+        x"8072",  -- 517        st   pd
+        x"003D",  -- 518        ld   xv
+        x"103D",  -- 519        add  xv
+        x"8042",  -- 520        st   t
+        x"1042",  -- 521        add  t
+        x"8044",  -- 522        st   v
+        x"103A",  -- 523        add  hb
+        x"805F",  -- 524        st   dst
+        x"0044",  -- 525        ld   v
+        x"1044",  -- 526        add  v
+        x"1017",  -- 527        add  c160
+        x"805E",  -- 528        st   src
+        x"0006",  -- 529        ld   c3
+        x"803E",  -- 530 de3    st   i
+        x"103E",  -- 531        add  i
+        x"105E",  -- 532        add  src
+        x"8310",  -- 533        st   >x
+        x"020D",  -- 534        ld   <ky
+        x"8042",  -- 535        st   t
+        x"003E",  -- 536        ld   i
+        x"103E",  -- 537        add  i
+        x"105E",  -- 538        add  src
+        x"1000",  -- 539        add  one
+        x"8310",  -- 540        st   >x
+        x"020D",  -- 541        ld   <ky
+        x"8044",  -- 542        st   v
+        x"0072",  -- 543        ld   pd
+        x"3000",  -- 544        sub  one
+        x"D225",  -- 545        jn   de4
+        x"0044",  -- 546        ld   v
+        x"1044",  -- 547        add  v
+        x"8044",  -- 548        st   v
+        x"003E",  -- 549 de4    ld   i
+        x"105F",  -- 550        add  dst
+        x"8310",  -- 551        st   >x
+        x"0042",  -- 552        ld   t
+        x"1044",  -- 553        add  v
+        x"8284",  -- 554        st   >st
+        x"003E",  -- 555        ld   i
+        x"3000",  -- 556        sub  one
+        x"E212",  -- 557        jp   de3
+        x"003D",  -- 558        ld   xv
+        x"3000",  -- 559        sub  one
+        x"E202",  -- 560        jp   de1
+        x"0003",  -- 561        ld   c7fff
+        x"30DB",  -- 562        sub  e+3
+        x"8042",  -- 563        st   t
+        x"30DB",  -- 564        sub  e+3
+        x"E238",  -- 565        jp   px1                 ; the knob is in its lower half
+        x"0042",  -- 566        ld   t
+        x"C239",  -- 567        jmp  px2
+        x"00DB",  -- 568 px1    ld   e+3
+        x"8042",  -- 569 px2    st   t
+        x"1042",  -- 570        add  t
+        x"8047",  -- 571        st   px
+        x"6047",  -- 572        mulq px
+        x"8042",  -- 573        st   t                   ; x squared
+        x"1047",  -- 574        add  px
+        x"5002",  -- 575        shr  1
+        x"8060",  -- 576        st   xh                  ; about x^1.5
+        x"0042",  -- 577        ld   t
+        x"6022",  -- 578        mulq c5804
+        x"1019",  -- 579        add  c281
+        x"807E",  -- 580        st   gst                 ; the hue's step from shade to shade: (0.03 + 0.62 x^2) / 7
+        x"601E",  -- 581        mulq c4915
+        x"107E",  -- 582        add  gst
+        x"107E",  -- 583        add  gst
+        x"107E",  -- 584        add  gst
+        x"8081",  -- 585        st   g45+1               ; and what the first shade is back by: 0.45 of the run
+        x"0004",  -- 586        ld   zero
+        x"3081",  -- 587        sub  g45+1
+        x"8080",  -- 588        st   g45
+        x"0004",  -- 589        ld   zero
+        x"307E",  -- 590        sub  gst
+        x"807F",  -- 591        st   gst+1
+        x"00DB",  -- 592        ld   e+3
+        x"10DB",  -- 593        add  e+3
+        x"3147",  -- 594        sub  chu
+        x"8061",  -- 595        st   hu
+        x"0047",  -- 596        ld   px
+        x"6020",  -- 597        mulq c5376
+        x"101D",  -- 598        add  c4444
+        x"8062",  -- 599        st   c1v                 ; 7168 (0.62 + 0.75 x)
+        x"0025",  -- 600        ld   c6451
+        x"8063",  -- 601        st   ya
+        x"0047",  -- 602        ld   px
+        x"6021",  -- 603        mulq c5484
+        x"8042",  -- 604        st   t
+        x"0063",  -- 605        ld   ya
+        x"3042",  -- 606        sub  t
+        x"8063",  -- 607        st   ya                  ; the darkest shade: 0.20 - 0.17 x, 32256 = white
+        x"0047",  -- 608        ld   px
+        x"6027",  -- 609        mulq c9999
+        x"102B",  -- 610        add  c19354
+        x"8064",  -- 611        st   dy                  ; and how far to the lightest: 0.60 + 0.31 x
+        x"0009",  -- 612        ld   c7                  ; for every shade: where between the two (sk), how much colour (qk)
+        x"803D",  -- 613 ps1    st   xv
+        x"8310",  -- 614        st   >x
+        x"0047",  -- 615        ld   px
+        x"6D20",  -- 616        mulq sdq[x]
+        x"1D18",  -- 617        add  sl9[x]
+        x"8CE0",  -- 618        st   sk[x]
+        x"0047",  -- 619        ld   px
+        x"5006",  -- 620        shr  3
+        x"1D28",  -- 621        add  env[x]
+        x"8CE8",  -- 622        st   qk[x]
+        x"003D",  -- 623        ld   xv
+        x"3000",  -- 624        sub  one
+        x"E265",  -- 625        jp   ps1
+        x"0009",  -- 626        ld   c7
+        x"8040",  -- 627 pa1    st   rw                  ; the ramp
+        x"8310",  -- 628        st   >x
+        x"0060",  -- 629        ld   xh
+        x"6CF8",  -- 630        mulq dw[x]
+        x"1CF0",  -- 631        add  nat[x]
+        x"1061",  -- 632        add  hu
+        x"1480",  -- 633        add  g45[b]
+        x"8065",  -- 634        st   hh                  ; the first shade's hue
+        x"047E",  -- 635        ld   gst[b]
+        x"8066",  -- 636        st   stp
+        x"0047",  -- 637        ld   px
+        x"6D08",  -- 638        mulq sd[x]
+        x"1D00",  -- 639        add  sa[x]
+        x"8042",  -- 640        st   t
+        x"0062",  -- 641        ld   c1v
+        x"6042",  -- 642        mulq t
+        x"8067",  -- 643        st   sgr
+        x"0063",  -- 644        ld   ya
+        x"6D10",  -- 645        mulq yr[x]
+        x"8068",  -- 646        st   yar
+        x"0064",  -- 647        ld   dy
+        x"6D10",  -- 648        mulq yr[x]
+        x"8069",  -- 649        st   dyr
+        x"0040",  -- 650        ld   rw
+        x"1040",  -- 651        add  rw
+        x"8042",  -- 652        st   t
+        x"1042",  -- 653        add  t
+        x"8042",  -- 654        st   t
+        x"1042",  -- 655        add  t
+        x"103A",  -- 656        add  hb
+        x"805F",  -- 657        st   dst
+        x"0004",  -- 658        ld   zero
+        x"803E",  -- 659 pa2    st   i                   ; the shade
+        x"0065",  -- 660 pa2b   ld   hh
+        x"8082",  -- 661        st   hx
+        x"102A",  -- 662        add  c16384
+        x"8083",  -- 663        st   hx+1
+        x"0000",  -- 664        ld   one                 ; sine (0) and cosine (1) of the hue x the colour's strength -> Cr, Cb as 5 bits
+        x"803D",  -- 665 pa3    st   xv
+        x"8310",  -- 666        st   >x
+        x"0482",  -- 667        ld   hx[b]
+        x"D2A0",  -- 668        jn   pa4
+        x"0003",  -- 669        ld   c7fff
+        x"3482",  -- 670        sub  hx[b]
+        x"C2A1",  -- 671        jmp  pa5
+        x"3002",  -- 672 pa4    sub  cmin
+        x"6482",  -- 673 pa5    mulq hx[b]
+        x"8042",  -- 674        st   t
+        x"003E",  -- 675        ld   i
+        x"8310",  -- 676        st   >x
+        x"0067",  -- 677        ld   sgr
+        x"6CE8",  -- 678        mulq qk[x]
+        x"6042",  -- 679        mulq t
+        x"1012",  -- 680        add  c32
+        x"500C",  -- 681        shr  6
+        x"100E",  -- 682        add  c15
+        x"E2AD",  -- 683        jp   pa6
+        x"0004",  -- 684        ld   zero
+        x"3010",  -- 685 pa6    sub  c30
+        x"D2B0",  -- 686        jn   pa7
+        x"0004",  -- 687        ld   zero
+        x"100E",  -- 688 pa7    add  c15                 ; -15 .. 15
+        x"8042",  -- 689        st   t
+        x"003D",  -- 690        ld   xv
+        x"3000",  -- 691        sub  one
+        x"D2B9",  -- 692        jn   pa8
+        x"0042",  -- 693        ld   t
+        x"8244",  -- 694        st   >cu
+        x"0004",  -- 695        ld   zero
+        x"C299",  -- 696        jmp  pa3
+        x"0042",  -- 697 pa8    ld   t
+        x"8230",  -- 698        st   >cv
+        x"0069",  -- 699        ld   dyr
+        x"6CE0",  -- 700        mulq sk[x]
+        x"1068",  -- 701        add  yar
+        x"1016",  -- 702        add  c256
+        x"5012",  -- 703        shr  9
+        x"8042",  -- 704        st   t
+        x"003E",  -- 705        ld   i
+        x"105F",  -- 706        add  dst
+        x"8310",  -- 707        st   >x
+        x"0042",  -- 708        ld   t
+        x"8282",  -- 709        st   >pl
+        x"0065",  -- 710        ld   hh
+        x"1066",  -- 711        add  stp
+        x"8065",  -- 712        st   hh
+        x"003E",  -- 713        ld   i
+        x"1000",  -- 714        add  one
+        x"803E",  -- 715        st   i
+        x"300A",  -- 716        sub  c8
+        x"D294",  -- 717        jn   pa2b
+        x"0040",  -- 718        ld   rw
+        x"3000",  -- 719        sub  one
+        x"E273",  -- 720        jp   pa1
+        x"00D9",  -- 721        ld   e+1
+        x"400D",  -- 722        mul  c14
+        x"806A",  -- 723        st   kq                  ; between which two keys of the row
+        x"0206",  -- 724        ld   <ql
+        x"5002",  -- 725        shr  1
+        x"E2D8",  -- 726        jp   ou1
+        x"3002",  -- 727        sub  cmin
+        x"806B",  -- 728 ou1    st   fr
+        x"606B",  -- 729        mulq fr
+        x"8042",  -- 730        st   t
+        x"606B",  -- 731        mulq fr
+        x"8044",  -- 732        st   v
+        x"0042",  -- 733        ld   t
+        x"1042",  -- 734        add  t
+        x"1042",  -- 735        add  t
+        x"3044",  -- 736        sub  v
+        x"3044",  -- 737        sub  v
+        x"3003",  -- 738        sub  c7fff
+        x"D2E5",  -- 739        jn   ou2
+        x"0004",  -- 740        ld   zero
+        x"1003",  -- 741 ou2    add  c7fff
+        x"806B",  -- 742        st   fr                  ; and where between them, eased
+        x"005D",  -- 743        ld   e2
+        x"102A",  -- 744        add  c16384
+        x"8042",  -- 745        st   t
+        x"0042",  -- 746        ld   t                   ; a quarter of a turn on, round the circle
+        x"E2EE",  -- 747        jp   ou3
+        x"0004",  -- 748        ld   zero
+        x"3042",  -- 749        sub  t
+        x"302A",  -- 750 ou3    sub  c16384
+        x"80A4",  -- 751        st   rln
+        x"80A7",  -- 752        st   rln+3               ; the lean
+        x"005D",  -- 753        ld   e2
+        x"105D",  -- 754        add  e2
+        x"105D",  -- 755        add  e2
+        x"8044",  -- 756        st   v                   ; the slide
+        x"0084",  -- 757        ld   pm
+        x"3000",  -- 758        sub  one
+        x"D2FB",  -- 759        jn   os1
+        x"0044",  -- 760        ld   v
+        x"1044",  -- 761        add  v
+        x"C2FC",  -- 762        jmp  os2
+        x"0044",  -- 763 os1    ld   v
+        x"1002",  -- 764 os2    add  cmin
+        x"3088",  -- 765        sub  ps
+        x"80A1",  -- 766        st   rsh+1               ; the odd whorls: half a petal on, less the split; the slide twice with twice the petals
+        x"0085",  -- 767        ld   pm+1
+        x"3000",  -- 768        sub  one
+        x"D305",  -- 769        jn   os3
+        x"0044",  -- 770        ld   v
+        x"1044",  -- 771        add  v
+        x"8044",  -- 772        st   v
+        x"0002",  -- 773 os3    ld   cmin
+        x"3044",  -- 774        sub  v
+        x"3089",  -- 775        sub  ps+1
+        x"80A3",  -- 776        st   rsh+3
+        x"0004",  -- 777        ld   zero
+        x"30A4",  -- 778        sub  rln
+        x"80A5",  -- 779        st   rln+1
+        x"80A6",  -- 780        st   rln+2
+        x"003A",  -- 781        ld   hb
+        x"80A8",  -- 782        st   rds
+        x"80A9",  -- 783        st   rds+1
+        x"1014",  -- 784        add  c64
+        x"80AA",  -- 785        st   rds+2
+        x"80AB",  -- 786        st   rds+3
+        x"0006",  -- 787        ld   c3
+        x"8040",  -- 788 ro1    st   rw
+        x"8310",  -- 789        st   >x
+        x"0CA0",  -- 790        ld   rsh[x]
+        x"806C",  -- 791        st   sh
+        x"0CA4",  -- 792        ld   rln[x]
+        x"806D",  -- 793        st   ln
+        x"0CA8",  -- 794        ld   rds[x]
+        x"805F",  -- 795        st   dst
+        x"0CAC",  -- 796        ld   rpt[x]
+        x"8041",  -- 797        st   rp
+        x"0040",  -- 798        ld   rw
+        x"5002",  -- 799        shr  1
+        x"8310",  -- 800        st   >x
+        x"0488",  -- 801        ld   ps[b]
+        x"8073",  -- 802        st   sq
+        x"0486",  -- 803        ld   pf[b]
+        x"8046",  -- 804        st   v2
+        x"0040",  -- 805        ld   rw
+        x"1040",  -- 806        add  rw
+        x"8042",  -- 807        st   t
+        x"1042",  -- 808        add  t
+        x"8042",  -- 809        st   t
+        x"1042",  -- 810        add  t
+        x"106A",  -- 811        add  kq
+        x"8042",  -- 812        st   t
+        x"1042",  -- 813        add  t
+        x"1018",  -- 814        add  c192
+        x"805E",  -- 815        st   src                 ; the row's keys: 16 rw + 2 kq
+        x"8310",  -- 816        st   >x
+        x"020D",  -- 817        ld   <ky
+        x"8044",  -- 818        st   v
+        x"005E",  -- 819        ld   src
+        x"1005",  -- 820        add  c2
+        x"8310",  -- 821        st   >x
+        x"020D",  -- 822        ld   <ky
+        x"3044",  -- 823        sub  v
+        x"8042",  -- 824        st   t
+        x"006B",  -- 825        ld   fr
+        x"6042",  -- 826        mulq t
+        x"1044",  -- 827        add  v
+        x"400A",  -- 828        mul  c8
+        x"8076",  -- 829        st   bs                  ; the blunter of the two shapes the row is between
+        x"0206",  -- 830        ld   <ql
+        x"5002",  -- 831        shr  1
+        x"E342",  -- 832        jp   ro2
+        x"3002",  -- 833        sub  cmin
+        x"8077",  -- 834 ro2    st   qf                  ; and how far towards the sharper one
+        x"0076",  -- 835        ld   bs
+        x"4012",  -- 836        mul  c32
+        x"0206",  -- 837        ld   <ql
+        x"8076",  -- 838        st   bs
+        x"005E",  -- 839        ld   src
+        x"1000",  -- 840        add  one
+        x"8310",  -- 841        st   >x
+        x"020D",  -- 842        ld   <ky
+        x"8044",  -- 843        st   v
+        x"005E",  -- 844        ld   src
+        x"1006",  -- 845        add  c3
+        x"8310",  -- 846        st   >x
+        x"020D",  -- 847        ld   <ky
+        x"3044",  -- 848        sub  v
+        x"8042",  -- 849        st   t
+        x"006B",  -- 850        ld   fr
+        x"6042",  -- 851        mulq t
+        x"1044",  -- 852        add  v
+        x"8075",  -- 853        st   kw
+        x"0046",  -- 854        ld   v2
+        x"6075",  -- 855        mulq kw
+        x"1075",  -- 856        add  kw
+        x"8075",  -- 857        st   kw                  ; 2048 / the lobe's width; a lobe narrows to half while the petal splits
+        x"002D",  -- 858        ld   c32704
+        x"806E",  -- 859        st   pv
+        x"0011",  -- 860        ld   c31
+        x"803F",  -- 861 mt1    st   jj
+        x"1076",  -- 862        add  bs
+        x"8310",  -- 863        st   >x
+        x"020D",  -- 864        ld   <ky
+        x"8042",  -- 865        st   t
+        x"003F",  -- 866        ld   jj
+        x"1076",  -- 867        add  bs
+        x"1012",  -- 868        add  c32
+        x"8310",  -- 869        st   >x
+        x"020D",  -- 870        ld   <ky
+        x"3042",  -- 871        sub  t
+        x"8044",  -- 872        st   v
+        x"0077",  -- 873        ld   qf
+        x"6044",  -- 874        mulq v
+        x"1042",  -- 875        add  t
+        x"8042",  -- 876        st   t
+        x"003F",  -- 877        ld   jj
+        x"8310",  -- 878        st   >x
+        x"0042",  -- 879        ld   t
+        x"8D60",  -- 880        st   m0[x]
+        x"006E",  -- 881        ld   pv
+        x"3042",  -- 882        sub  t
+        x"8D80",  -- 883        st   dm[x]
+        x"0042",  -- 884        ld   t
+        x"806E",  -- 885        st   pv
+        x"003F",  -- 886        ld   jj
+        x"3000",  -- 887        sub  one
+        x"E35D",  -- 888        jp   mt1
+        x"0002",  -- 889        ld   cmin
+        x"306C",  -- 890        sub  sh
+        x"806F",  -- 891        st   vv
+        x"0014",  -- 892        ld   c64
+        x"803E",  -- 893 pt1    st   i
+        x"006F",  -- 894        ld   vv
+        x"E382",  -- 895        jp   pt2
+        x"1073",  -- 896        add  sq
+        x"C383",  -- 897        jmp  pt3
+        x"3073",  -- 898 pt2    sub  sq
+        x"8074",  -- 899 pt3    st   av
+        x"E387",  -- 900        jp   lb1
+        x"0004",  -- 901        ld   zero
+        x"3074",  -- 902        sub  av
+        x"4075",  -- 903 lb1    mul  kw
+        x"301A",  -- 904        sub  c1023
+        x"D38B",  -- 905        jn   lb2
+        x"0004",  -- 906        ld   zero
+        x"101A",  -- 907 lb2    add  c1023
+        x"4012",  -- 908        mul  c32
+        x"0206",  -- 909        ld   <ql
+        x"8042",  -- 910        st   t
+        x"6042",  -- 911        mulq t
+        x"8044",  -- 912        st   v
+        x"0003",  -- 913        ld   c7fff
+        x"3044",  -- 914        sub  v
+        x"606D",  -- 915        mulq ln
+        x"8044",  -- 916        st   v
+        x"0074",  -- 917        ld   av
+        x"E39A",  -- 918        jp   lb3
+        x"0042",  -- 919        ld   t
+        x"1044",  -- 920        add  v
+        x"C39C",  -- 921        jmp  lb4
+        x"0042",  -- 922 lb3    ld   t
+        x"3044",  -- 923        sub  v
+        x"E3A0",  -- 924 lb4    jp   pt4
+        x"8044",  -- 925        st   v
+        x"0004",  -- 926        ld   zero
+        x"3044",  -- 927        sub  v
+        x"3003",  -- 928 pt4    sub  c7fff
+        x"D3A3",  -- 929        jn   pt5
+        x"0004",  -- 930        ld   zero
+        x"1003",  -- 931 pt5    add  c7fff
+        x"4014",  -- 932        mul  c64
+        x"8310",  -- 933        st   >x
+        x"0206",  -- 934        ld   <ql
+        x"5002",  -- 935        shr  1
+        x"E3AA",  -- 936        jp   pt6
+        x"3002",  -- 937        sub  cmin
+        x"6D80",  -- 938 pt6    mulq dm[x]
+        x"1D60",  -- 939        add  m0[x]
+        x"8070",  -- 940        st   d                   ; the depth below the tip, 64 x
+        x"0071",  -- 941        ld   dn
+        x"3070",  -- 942        sub  d
+        x"500C",  -- 943        shr  6
+        x"1014",  -- 944        add  c64
+        x"E3B3",  -- 945        jp   pt7
+        x"0004",  -- 946        ld   zero
+        x"3015",  -- 947 pt7    sub  c127
+        x"D3B6",  -- 948        jn   pt8
+        x"0004",  -- 949        ld   zero
+        x"1013",  -- 950 pt8    add  c63
+        x"8230",  -- 951        st   >cv                 ; the step to the next point, -64 .. 63
+        x"003E",  -- 952        ld   i
+        x"3014",  -- 953        sub  c64
+        x"E3C5",  -- 954        jp   pt11                ; the point after the last: only for the step
+        x"003E",  -- 955        ld   i
+        x"105F",  -- 956        add  dst
+        x"8310",  -- 957        st   >x
+        x"0041",  -- 958        ld   rp
+        x"D3C3",  -- 959        jn   pt10
+        x"0070",  -- 960        ld   d
+        x"8290",  -- 961        st   >pf0
+        x"C3C5",  -- 962        jmp  pt11
+        x"0070",  -- 963 pt10   ld   d
+        x"8288",  -- 964        st   >pf1
+        x"0070",  -- 965 pt11   ld   d
+        x"8071",  -- 966        st   dn
+        x"006F",  -- 967        ld   vv
+        x"301B",  -- 968        sub  c1024
+        x"806F",  -- 969        st   vv
+        x"003E",  -- 970        ld   i
+        x"3000",  -- 971        sub  one
+        x"E37D",  -- 972        jp   pt1
+        x"0040",  -- 973        ld   rw
+        x"3000",  -- 974        sub  one
+        x"E314",  -- 975        jp   ro1
+        x"0000",  -- 976        ld   one
+        x"8038",  -- 977        st   done
+        x"C3D2",  -- 978 halt   jmp  halt
+        x"0055",  -- 979 exp    ld   xx
+        x"400F",  -- 980        mul  c16
+        x"8310",  -- 981        st   >x
+        x"0206",  -- 982        ld   <ql
+        x"5002",  -- 983        shr  1
+        x"E3DA",  -- 984        jp   ex1
+        x"3002",  -- 985        sub  cmin
+        x"8057",  -- 986 ex1    st   g
+        x"6033",  -- 987        mulq cb
+        x"8042",  -- 988        st   t
+        x"0032",  -- 989        ld   ca
+        x"3042",  -- 990        sub  t
+        x"8042",  -- 991        st   t
+        x"0057",  -- 992        ld   g
+        x"6042",  -- 993        mulq t
+        x"8042",  -- 994        st   t
+        x"0003",  -- 995        ld   c7fff
+        x"3042",  -- 996        sub  t
+        x"6D30",  -- 997        mulq pw[x]
+        x"8058",  -- 998        st   r
+        x"0056",  -- 999        ld   rs
+        x"D062",  -- 1000        jn   r0
+        x"3000",  -- 1001        sub  one
+        x"D136",  -- 1002        jn   r1
+        x"3000",  -- 1003        sub  one
+        x"D16E",  -- 1004        jn   r2
+        x"C182",  -- 1005        jmp  r3
         others => x"0000"
         -- >>>
     );
@@ -2661,123 +2741,123 @@ architecture anthesis of program_top is
         x"003F",  -- 019 c63
         x"0040",  -- 020 c64
         x"007F",  -- 021 c127
-        x"0080",  -- 022 c128
+        x"0100",  -- 022 c256
         x"00A0",  -- 023 c160
         x"00C0",  -- 024 c192
-        x"0100",  -- 025 c256
-        x"0119",  -- 026 c281
-        x"03FF",  -- 027 c1023
-        x"0400",  -- 028 c1024
-        x"0C00",  -- 029 c3072
-        x"115C",  -- 030 c4444
-        x"1333",  -- 031 c4915
-        x"13A9",  -- 032 c5033
-        x"1500",  -- 033 c5376
-        x"156C",  -- 034 c5484
-        x"16AC",  -- 035 c5804
-        x"17B4",  -- 036 c6068
-        x"1800",  -- 037 c6144
-        x"1933",  -- 038 c6451
-        x"2400",  -- 039 c9216
-        x"270F",  -- 040 c9999
-        x"2AE1",  -- 041 c10977
-        x"3600",  -- 042 c13824
-        x"4000",  -- 043 c16384
-        x"4B9A",  -- 044 c19354
-        x"6F73",  -- 045 c28531
-        x"7FC0",  -- 046 c32704
-        x"399A",  -- 047 c045
-        x"4666",  -- 048 c055
-        x"1CCD",  -- 049 k225
-        x"6312",  -- 050 k774
-        x"55F7",  -- 051 ca
-        x"15F7",  -- 052 cb
-        x"006E",  -- 053 cdv
-        x"0013",  -- 054 ctu
-        x"2CC2",  -- 055 cpn
-        x"0038",  -- 056 ckg
-        x"0000",  -- 057 done
-        x"0000",  -- 058 bk
-        x"0080",  -- 059 hb
-        x"0000",  -- 060 p0
-        x"0000",  -- 061 pn
-        x"0000",  -- 062 xv
-        x"0000",  -- 063 i
-        x"0000",  -- 064 jj
-        x"0000",  -- 065 rw
-        x"0000",  -- 066 rp
-        x"0000",  -- 067 t
-        x"0000",  -- 068 u
-        x"0000",  -- 069 v
-        x"0000",  -- 070 v1
-        x"0000",  -- 071 v2
-        x"0000",  -- 072 w
-        x"0000",  -- 073 gw
-        x"0000",  -- 074 be
-        x"0000",  -- 075 lr
-        x"0000",  -- 076 fq
-        x"0780",  -- 077 cw
-        x"03C0",  -- 078 cwh
-        x"0438",  -- 079 ch
-        x"4000",  -- 080 hq
-        x"1C72",  -- 081 vq
-        x"0000",  -- 082 zf
-        x"0000",  -- 083 cyf
-        x"0003",  -- 084 ev
-        x"4000",  -- 085 f15
-        x"0000",  -- 086 xx
-        x"0000",  -- 087 rs
-        x"0000",  -- 088 g
-        x"0000",  -- 089 r
-        x"1AD2",  -- 090 z
-        x"0000",  -- 091 zh
-        x"0000",  -- 092 zl
-        x"0826",  -- 093 ang
-        x"0000",  -- 094 spn
-        x"0000",  -- 095 src
-        x"0000",  -- 096 dst
-        x"0000",  -- 097 xh
-        x"0000",  -- 098 hu
-        x"0000",  -- 099 c1v
-        x"0000",  -- 100 ya
-        x"0000",  -- 101 dy
-        x"0000",  -- 102 hh
-        x"0000",  -- 103 stp
-        x"0000",  -- 104 sgr
-        x"0000",  -- 105 yar
-        x"0000",  -- 106 dyr
-        x"0000",  -- 107 kq
-        x"0000",  -- 108 fr
-        x"0000",  -- 109 sh
-        x"0000",  -- 110 ln
-        x"0000",  -- 111 pv
-        x"0000",  -- 112 vv
-        x"0000",  -- 113 d
-        x"0000",  -- 114 dn
-        x"0000",  -- 115 pd
-        x"0000",  -- 116 sq
-        x"0000",  -- 117 av
-        x"0000",  -- 118 kw
-        x"0000",  -- 119 bs
-        x"0000",  -- 120 qf
+        x"0119",  -- 025 c281
+        x"03FF",  -- 026 c1023
+        x"0400",  -- 027 c1024
+        x"0C00",  -- 028 c3072
+        x"115C",  -- 029 c4444
+        x"1333",  -- 030 c4915
+        x"13DA",  -- 031 c5082
+        x"1500",  -- 032 c5376
+        x"156C",  -- 033 c5484
+        x"16AC",  -- 034 c5804
+        x"17B4",  -- 035 c6068
+        x"1800",  -- 036 c6144
+        x"1933",  -- 037 c6451
+        x"2400",  -- 038 c9216
+        x"270F",  -- 039 c9999
+        x"2AE1",  -- 040 c10977
+        x"3600",  -- 041 c13824
+        x"4000",  -- 042 c16384
+        x"4B9A",  -- 043 c19354
+        x"7F5C",  -- 044 c32604
+        x"7FC0",  -- 045 c32704
+        x"399A",  -- 046 c045
+        x"4666",  -- 047 c055
+        x"1CCD",  -- 048 k225
+        x"6312",  -- 049 k774
+        x"55F7",  -- 050 ca
+        x"15F7",  -- 051 cb
+        x"006E",  -- 052 cdv
+        x"0013",  -- 053 ctu
+        x"2CC2",  -- 054 cpn
+        x"0038",  -- 055 ckg
+        x"0000",  -- 056 done
+        x"0000",  -- 057 bk
+        x"0080",  -- 058 hb
+        x"0000",  -- 059 p0
+        x"0000",  -- 060 pn
+        x"0000",  -- 061 xv
+        x"0000",  -- 062 i
+        x"0000",  -- 063 jj
+        x"0000",  -- 064 rw
+        x"0000",  -- 065 rp
+        x"0000",  -- 066 t
+        x"0000",  -- 067 u,dd
+        x"0000",  -- 068 v
+        x"0000",  -- 069 v1
+        x"0000",  -- 070 v2
+        x"0000",  -- 071 w,px
+        x"0000",  -- 072 gw
+        x"0000",  -- 073 be
+        x"0000",  -- 074 lr
+        x"0000",  -- 075 fq
+        x"0780",  -- 076 cw
+        x"03C0",  -- 077 cwh
+        x"0438",  -- 078 ch
+        x"4000",  -- 079 hq
+        x"1C72",  -- 080 vq
+        x"0000",  -- 081 zf
+        x"0000",  -- 082 cyf
+        x"0003",  -- 083 ev
+        x"4000",  -- 084 f15
+        x"0000",  -- 085 xx
+        x"0000",  -- 086 rs
+        x"0000",  -- 087 g
+        x"0000",  -- 088 r
+        x"1AD2",  -- 089 z
+        x"0000",  -- 090 zh
+        x"0000",  -- 091 zl
+        x"0826",  -- 092 ang
+        x"0000",  -- 093 e2
+        x"0000",  -- 094 src
+        x"0000",  -- 095 dst
+        x"0000",  -- 096 xh
+        x"0000",  -- 097 hu
+        x"0000",  -- 098 c1v
+        x"0000",  -- 099 ya
+        x"0000",  -- 100 dy
+        x"0000",  -- 101 hh
+        x"0000",  -- 102 stp
+        x"0000",  -- 103 sgr
+        x"0000",  -- 104 yar
+        x"0000",  -- 105 dyr
+        x"0000",  -- 106 kq
+        x"0000",  -- 107 fr
+        x"0000",  -- 108 sh
+        x"0000",  -- 109 ln
+        x"0000",  -- 110 pv
+        x"0000",  -- 111 vv
+        x"0000",  -- 112 d
+        x"0000",  -- 113 dn
+        x"0000",  -- 114 pd
+        x"0000",  -- 115 sq
+        x"0000",  -- 116 av
+        x"0000",  -- 117 kw
+        x"0000",  -- 118 bs
+        x"0000",  -- 119 qf
+        x"0080",  -- 120 hbt
         x"0000",  -- 121 
-        x"0080",  -- 122 hbt
+        x"0000",  -- 122 an
         x"0000",  -- 123 
-        x"0000",  -- 124 an
+        x"0000",  -- 124 sn
         x"0000",  -- 125 
-        x"0000",  -- 126 sn
+        x"0000",  -- 126 gst
         x"0000",  -- 127 
-        x"0000",  -- 128 gst
+        x"0000",  -- 128 g45
         x"0000",  -- 129 
-        x"0000",  -- 130 g45
+        x"0000",  -- 130 hx
         x"0000",  -- 131 
-        x"0000",  -- 132 hx
+        x"0000",  -- 132 pm
         x"0000",  -- 133 
-        x"0000",  -- 134 pm
+        x"0000",  -- 134 pf
         x"0000",  -- 135 
-        x"0000",  -- 136 pf
+        x"0000",  -- 136 ps
         x"0000",  -- 137 
-        x"0000",  -- 138 ps
+        x"0000",  -- 138 
         x"0000",  -- 139 
         x"0000",  -- 140 bq
         x"0000",  -- 141 
@@ -2793,8 +2873,8 @@ architecture anthesis of program_top is
         x"2333",  -- 151 
         x"0000",  -- 152 tcb
         x"0000",  -- 153 
-        x"0800",  -- 154 
-        x"0800",  -- 155 
+        x"0400",  -- 154 
+        x"0400",  -- 155 
         x"0001",  -- 156 sx
         x"0000",  -- 157 
         x"0003",  -- 158 
@@ -2822,7 +2902,7 @@ architecture anthesis of program_top is
         x"02D0",  -- 180 
         x"02D0",  -- 181 
         x"02D0",  -- 182 
-        x"0780",  -- 183 
+        x"7000",  -- 183 cdk
         x"0438",  -- 184 th
         x"021C",  -- 185 
         x"02D0",  -- 186 
@@ -2830,7 +2910,7 @@ architecture anthesis of program_top is
         x"00F0",  -- 188 
         x"0240",  -- 189 
         x"0120",  -- 190 
-        x"0438",  -- 191 
+        x"E000",  -- 191 cm8192
         x"4000",  -- 192 thq
         x"4000",  -- 193 
         x"6000",  -- 194 
@@ -2838,7 +2918,7 @@ architecture anthesis of program_top is
         x"7FFF",  -- 196 
         x"7FFF",  -- 197 
         x"7FFF",  -- 198 
-        x"4000",  -- 199 
+        x"0A00",  -- 199 c2560
         x"1C72",  -- 200 tvq
         x"38E4",  -- 201 
         x"2AAB",  -- 202 
@@ -2846,20 +2926,20 @@ architecture anthesis of program_top is
         x"7FFF",  -- 204 
         x"3555",  -- 205 
         x"6AAB",  -- 206 
-        x"1C72",  -- 207 
-        x"4000",  -- 208 h
+        x"1000",  -- 207 c4096
+        x"0000",  -- 208 h
         x"07A0",  -- 209 
         x"0000",  -- 210 
-        x"2CC0",  -- 211 
-        x"0000",  -- 212 
+        x"1660",  -- 211 
+        x"6E00",  -- 212 
         x"7FE0",  -- 213 
         x"0000",  -- 214 
         x"6CC0",  -- 215 
-        x"4000",  -- 216 e
+        x"0000",  -- 216 e
         x"07A0",  -- 217 
         x"0000",  -- 218 
-        x"2CC0",  -- 219 
-        x"0000",  -- 220 
+        x"1660",  -- 219 
+        x"6E00",  -- 220 
         x"7FE0",  -- 221 
         x"0000",  -- 222 
         x"6CC0",  -- 223 
@@ -2966,8 +3046,8 @@ architecture anthesis of program_top is
         x"0000",  -- 324 
         x"0000",  -- 325 
         x"0000",  -- 326 
-        x"0000",  -- 327 
-        x"0000",  -- 328 
+        x"2CC0",  -- 327 chu
+        x"0000",  -- 328 ax8
         x"0000",  -- 329 
         x"CDA3",  -- 330 
         x"0063",  -- 331 
@@ -3325,7 +3405,8 @@ architecture anthesis of program_top is
     signal s_dla  : t_dla;
     signal s_dl0, s_dl1 : std_logic_vector(14 downto 0) := (others => '1');   -- the built-in light of the grids: 5 bits each (grids 0 .. 2, 3 .. 5; the largest has all of it)
     signal s_sp   : unsigned(12 downto 0) := (others => '0');
-    constant s_dn : unsigned(6 downto 0) := to_unsigned(51, 7);        -- four places of five hold a flower
+    signal s_dn   : unsigned(3 downto 0) := to_unsigned(13, 4);      -- Density: the places are in sixteen lots; lots 0 .. s_dn hold a flower,
+    signal s_gd   : unsigned(11 downto 0) := (others => '0');        -- and the flowers of lot s_dn are still growing: what their log radius lacks
     signal s_e    : unsigned(3 downto 0) := (others => '0');
     signal s_kg   : unsigned(5 downto 0) := (others => '0');
 
@@ -3678,7 +3759,7 @@ begin
     ---------------------------------------------------------------------------
     -- Seven hashes. The cell's number: 8 bits an axis, rounded (the flowers sit on the corners); the grid's number (s_al = octaves travelled
     -- + L, 4 bits) is the key. The place waits three stages, so that the hash's last round meets the disc tests: t9 key and first round,
-    -- t10, t11 the hash in full (h_c) and: a flower is there (four cells of five), and its disc holds the pixel (s_hit).
+    -- t10, t11 the hash in full (h_c) and: a flower is there (its lot of sixteen is one that Density fills), and its disc holds the pixel (s_hit).
     ---------------------------------------------------------------------------
     p_hash : process(clk)
         variable v_ix, v_iy : unsigned(7 downto 0);
@@ -3696,7 +3777,7 @@ begin
                 v_c     := f_rnd(h_v2(L), 6, 11);
                 h_c(L)  <= v_c;
                 v_p := '0';
-                if ('0' & v_c(5 downto 0)) < s_dn then
+                if v_c(5 downto 2) <= s_dn then
                     v_p := '1';
                 end if;
                 case L is
@@ -3789,8 +3870,9 @@ begin
     --   t19  their difference and its size, the longer side -> two tables (t20, t21): the angle inside an eighth of a turn (1024) and
     --        what the radius is more than the longer side, each with a slope; t22 slope x place in the step
     --   t22  the flower's log radius: its tribe's (s_lrr), less what a sprout or one of the largest lacks; its grid (d_lv)
-    --   t23  u_th1 the angle with the flower's own turn (Rotation: s_sp; the small class twice as far, every other ramp backwards);
-    --        the depth below the flower's edge goes into a chain of flip-flops (r_rq, out at t27)
+    --   t23  u_th1 the angle with the flower's own turn (Rotation: s_sp, 8192 = once round; every other ramp backwards);
+    --        the depth below the flower's edge goes into a chain of flip-flops (r_rq, out at t27); on its way a flower that is
+    --        still growing (Density) loses what it lacks (s_gd)
     --   t24  angle x petals a whorl; t25 the place across a petal (e_ph, 8192 = a petal); t26 .. t28 the outline's depth there for
     --        the even whorls (r_pfe) and the odd ones (r_pfo): tables of 64 points across a whole petal, with the step to the next
     --        point, written by the processor (a petal's one or two lobes, the odd ones' half petal on, their slide and both kinds'
@@ -3819,9 +3901,10 @@ begin
 
         signal n_lx, n_ly : signed(10 downto 0) := (others => '0');
         signal n_d    : unsigned(15 downto 0) := (others => '0');
-        signal n_cls, n_l0 : std_logic := '0';
+        signal n_cls, n_l0, n_gr : std_logic := '0';
         signal n_sh   : unsigned(2 downto 0) := "000";
         signal a_lr   : unsigned(12 downto 0) := (others => '0');
+        signal a_gr, a_gr2 : std_logic := '0';
         type t_lvq is array (22 to 29) of unsigned(2 downto 0);
         signal d_lv   : t_lvq := (others => "000");
         signal n_wa   : std_logic_vector(15 downto 0);
@@ -3898,6 +3981,10 @@ begin
                 end if;
                 n_d   <= f_rnd(r_c(c), 9, 15);
                 n_cls <= r_c(c)(8);
+                n_gr  <= '0';
+                if unsigned(r_c(c)(5 downto 2)) = s_dn then               -- its lot is the one Density is filling
+                    n_gr <= '1';
+                end if;
                 n_sh  <= r_sh(c);
                 if c = 0 then
                     n_l0 <= '0';
@@ -3907,9 +3994,9 @@ begin
             end if;
         end process;
 
-        -- into the ring: kind (2), ramp (3: six petal ramps), the flower's turn in eighths with the quarter the place is in already added (3),
-        -- that quarter's low bit, the grid (3: 0 the smallest), class, and in the second pipeline "three or more"
-        p_wa : process(n_d, n_lx, n_ly, n_cls, n_sh, n_l0)
+        -- into the ring: still growing, kind (2), ramp (3: six petal ramps), the flower's turn in eighths with the quarter the place is in
+        -- already added (3), that quarter's low bit, the grid (3: 0 the smallest), class, and in the second pipeline "three or more"
+        p_wa : process(n_d, n_lx, n_ly, n_cls, n_sh, n_l0, n_gr)
             variable v_q0 : std_logic;
             variable v_rot : unsigned(2 downto 0);
             variable v_cd  : std_logic_vector(2 downto 0);
@@ -3920,7 +4007,7 @@ begin
             if v_cd(2 downto 1) = "11" then
                 v_cd := "00" & v_cd(0);
             end if;
-            n_wa <= "00" & std_logic_vector(n_d(1 downto 0)) & v_cd & std_logic_vector(v_rot) & v_q0 & std_logic_vector(n_sh) & n_cls & n_l0;
+            n_wa <= n_gr & '0' & std_logic_vector(n_d(1 downto 0)) & v_cd & std_logic_vector(v_rot) & v_q0 & std_logic_vector(n_sh) & n_cls & n_l0;
         end process;
 
         p_rra : process(clk)
@@ -4102,16 +4189,13 @@ begin
                     end if;
                 end if;
                 a_lr <= v_lr - v_ld;
+                a_gr <= s_raq(15);                                         -- one of the lot that Density is filling: p_rrq
                 d_lv(22) <= unsigned(s_raq(4 downto 2));
                 for i in 23 to 29 loop
                     d_lv(i) <= d_lv(i - 1);
                 end loop;
-                -- the flower's own turn: an eighth of a turn x the hash, + the spin: the small class twice as fast, every other ramp
-                -- backwards
+                -- the flower's own turn: an eighth of a turn x the hash, + Rotation (8192 = once round), every other ramp backwards
                 v_s := s_sp;
-                if s_raq(1) = '1' then
-                    v_s := s_sp(11 downto 0) & '0';
-                end if;
                 if s_raq(9) = '1' then
                     v_s := not v_s;
                 end if;
@@ -4137,6 +4221,7 @@ begin
             variable v_k   : unsigned(12 downto 0);
             variable v_cor : unsigned(8 downto 0);
             variable v_q   : signed(13 downto 0);
+            variable v_g   : unsigned(11 downto 0);
         begin
             if rising_edge(clk) then
                 v_k := a_lr;
@@ -4146,7 +4231,14 @@ begin
                 end if;
                 v_q := signed('0' & v_k) - signed('0' & u_lh4) - signed(resize(v_cor, 14));
                 r_rq(0) <= std_logic_vector(v_q) & s_stq(7 downto 6);
-                r_rq(1) <= r_rq(0);
+                a_gr2   <= a_gr;
+                -- a flower of the lot that Density is filling is smaller by what it still lacks (s_gd): the pixel lies that much less
+                -- deep inside its edge (where it is outside already, nothing changes)
+                v_g := (others => '0');
+                if a_gr2 = '1' and r_rq(0)(15) = '0' then
+                    v_g := s_gd;
+                end if;
+                r_rq(1) <= std_logic_vector(signed(r_rq(0)(15 downto 2)) - signed(resize(v_g, 14))) & r_rq(0)(1 downto 0);
                 r_rq(2) <= r_rq(1);
                 r_rq(3) <= r_rq(2);
                 s_rqq   <= r_rq(3);
@@ -4724,7 +4816,8 @@ begin
                     when 12              => s_gs  <= unsigned(c_a(11 downto 0));
                     when 13              => s_gza <= unsigned(c_a(12 downto 0));
                     when 14              => s_gzb <= unsigned(c_a(12 downto 0));
-                    when others          => null;
+                    when others          => s_dn  <= unsigned(c_a(15 downto 12));
+                                            s_gd  <= unsigned(c_a(11 downto 0));
                 end case;
             end if;
             -- the grids' numbers

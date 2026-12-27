@@ -3,7 +3,7 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.anthesis"
 program_name = "Anthesis"
-program_version = "0.2.0"
+program_version = "0.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -19,10 +19,10 @@ name_label = "Rotation"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 512
-display_min_value = -100
-display_max_value = 100
-suffix_label = "%"
+initial_value = 0
+display_min_value = 0
+display_max_value = 360
+suffix_label = "°"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
@@ -52,18 +52,18 @@ name_label = "Palette"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 358
+initial_value = 179
 display_min_value = 0
 display_max_value = 100
 suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Colour"
+name_label = "Density"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 0
+initial_value = 880
 display_min_value = 0
 display_max_value = 100
 suffix_label = "%"
@@ -122,11 +122,11 @@ suffix_label = "%"
 
 [[preset]]
 name = "Init"
-rotary_potentiometer_1 = 512
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 61
 rotary_potentiometer_3 = 0
-rotary_potentiometer_4 = 358
-rotary_potentiometer_5 = 0
+rotary_potentiometer_4 = 179
+rotary_potentiometer_5 = 880
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -137,11 +137,11 @@ linear_potentiometer_12 = 870
 
 [[preset]]
 name = "Seedlings"
-rotary_potentiometer_1 = 512
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 61
 rotary_potentiometer_3 = 0
-rotary_potentiometer_4 = 300
-rotary_potentiometer_5 = 0
+rotary_potentiometer_4 = 150
+rotary_potentiometer_5 = 700
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -152,11 +152,11 @@ linear_potentiometer_12 = 140
 
 [[preset]]
 name = "Full Bloom"
-rotary_potentiometer_1 = 512
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 300
-rotary_potentiometer_4 = 520
-rotary_potentiometer_5 = 200
+rotary_potentiometer_4 = 260
+rotary_potentiometer_5 = 1023
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -167,11 +167,11 @@ linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Dahlias"
-rotary_potentiometer_1 = 512
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 180
 rotary_potentiometer_3 = 1023
-rotary_potentiometer_4 = 640
-rotary_potentiometer_5 = 520
+rotary_potentiometer_4 = 704
+rotary_potentiometer_5 = 900
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -182,11 +182,11 @@ linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Sea Urchins"
-rotary_potentiometer_1 = 980
+rotary_potentiometer_1 = 936
 rotary_potentiometer_2 = 585
 rotary_potentiometer_3 = 700
-rotary_potentiometer_4 = 450
-rotary_potentiometer_5 = 700
+rotary_potentiometer_4 = 799
+rotary_potentiometer_5 = 800
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -197,11 +197,11 @@ linear_potentiometer_12 = 960
 
 [[preset]]
 name = "Carnival"
-rotary_potentiometer_1 = 512
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 440
 rotary_potentiometer_3 = 512
-rotary_potentiometer_4 = 1023
-rotary_potentiometer_5 = 330
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 950
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -212,11 +212,11 @@ linear_potentiometer_12 = 930
 
 [[preset]]
 name = "Fireworks"
-rotary_potentiometer_1 = 120
+rotary_potentiometer_1 = 240
 rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 850
-rotary_potentiometer_4 = 780
-rotary_potentiometer_5 = 860
+rotary_potentiometer_4 = 630
+rotary_potentiometer_5 = 600
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -227,11 +227,11 @@ linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Porcelain"
-rotary_potentiometer_1 = 512
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 730
 rotary_potentiometer_3 = 420
-rotary_potentiometer_4 = 900
-rotary_potentiometer_5 = 600
+rotary_potentiometer_4 = 560
+rotary_potentiometer_5 = 880
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -239,3 +239,9 @@ toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 880
+
+[firmware]
+# placement seed for the stock build, one for all configs. v0.2.0 on seed 1 showed fine red and blue lines over the whole picture on
+# HD HDMI: its HSYNC reached the encoder 0.17 ns before the clock edge. Of seeds 1 to 14 none lands after the edge by a nanosecond
+# or more; on seed 12 HSYNC is 2.35 ns before it and every data pin 2.62 ns or more.
+seed = 12
