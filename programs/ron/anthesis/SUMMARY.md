@@ -1,5 +1,5 @@
 ANTHESIS (programs/ron root)
-v0.3.3 built 2026-12-27; v0.3.0, v0.2.0 and v0.1.0 the same day. Ron, on Millefleur v0.4.0: "Let's also work on a separate version simultaneously that is a 'more extreme modulation
+v0.4.0 built 2026-12-27; v0.3.3, v0.3.0, v0.2.0 and v0.1.0 the same day. Ron, on Millefleur v0.4.0: "Let's also work on a separate version simultaneously that is a 'more extreme modulation
 variant', something that gets into modulating the size of the flowers dramatically but also the internal petal parameters, etc, make it really
 dynamic" / "and also morphing between flower types and petal types" / "rather than parameters controlling speed, let's try to tie the
 parameters directly to changes in the flowers, growth, rotation, etc" / "and also extremities of color and palette are a must".
@@ -48,6 +48,24 @@ and kept, not handed over as the fix):
            chance, may be why this build is clean, and the lines may come back with any rebuild. The two seed-only builds
            of v0.3.0's circuit (Build, below) would tell placement from circuit if Ron flashed them.
 
+v0.4.0: Garden
+  Ron on v0.3.3: "this is looking better now but I feel like the flowers with long sharper, narrower petals are over-represented, I
+  think we need a setting like Garden back". (Millefleur has a Garden knob; Anthesis had none.)
+  why they were    two things. Petal's row of keys ran blunt, round, point, edge, spike with the wide shapes only at its very
+           beginning. And the flowers of the odd grids ran DOWN the Flower knob, so at Flower 0 (the default) half of all flowers
+           stood at two doublings: 12 to 32 narrow lobes each.
+  the change     K2 is Garden (it was Petal). Every control was in use; this is my choice, not Ron's. The knob still morphs the
+           petals along eight keys, but the keys are a new row from broad to fine: wide round petals at 0 %, daisies, dahlias
+           and points in the middle, long narrow sharp petals at 100 %. Garden also sets how far the flowers of the odd grids
+           are ahead in splitting: their stage is a triangle of Flower + Garden (0 -> two doublings -> 0), where it was
+           "two doublings minus Flower". At Garden 0 and Flower 0 every flower has its few broad petals; at Garden 100 % the
+           odd grids' flowers stand at 12 to 32 lobes as before. Default 25 %: mostly broad blooms, some pointed.
+           What v0.3.3 showed at its default is now near the top of Garden (about 80 to 100 %). Nothing else changes.
+           Presets keep their names; their Garden and Flower values are new (Sea Urchins 100 %, Fireworks 88 %, Full Bloom 6 %).
+  the build      only the contents of block RAM changed (the processor's program, 1,012 words of 1,024, the key table and
+           the tables' first contents). All eight bitstreams are v0.3.3's bit for bit in logic and routing (iceunpack, every
+           line outside the RAM data compared): the same placement as the build on which Ron saw no lines.
+
 What it does
   Millefleur's endless garden (flowers on seven grids, each grid twice as fine as the one before, every flower cut out along its own petals,
   the view diving in for ever), with every knob tied to a state of the flowers and none to a speed. A knob's position IS how far the flowers
@@ -61,14 +79,21 @@ Controls
                ramp's flowers the other way round. With it the odd whorls slide against the even ones (3 petals' places a turn) and
                every petal leans to one side and to the other (a quarter of its width at 90 and at 270 degrees, none at 0 and 180).
                A circle: the end is the beginning (1023 is one count before 0)
-  K2 Petal     the petals' shape, along a row of eight keys (default 6 %, between the first two). A key is two numbers: how sharp a lobe
-               is (0 blunt, 1 round, 2 point, 3 edge, 4 spike, and anything between) and how wide (0.5 .. 1 of its place). Between
-               two keys both numbers move: the lobe's edges travel, its tip sharpens. Four rows: even and odd whorls, for the flowers
-               of the even grids and those of the odd ones; where one whorl is narrow the other is mostly wide
+  K2 Garden    what the garden is made of, along a row of eight keys from broad to fine (default 25 %, at the third key). A key is
+               two numbers: how sharp a lobe is (0 blunt, 1 round, 2 point, 3 edge, 4 spike, and anything between) and how wide
+               (0.5 .. 1 of its place). Between two keys both numbers move: the lobe's edges travel, its tip sharpens. Four rows:
+               even and odd whorls, for the flowers of the even grids and those of the odd ones. The rows (sharpness, width):
+                 even grids, even whorls  1/1  1.5/1  2/1  1/.9  2.5/1  3/.9  2.5/.8  4/.8
+                 even grids, odd whorls   .5/1  1/.9  1/.85  2/1  1/.8  2/.75  3.5/.9  3/1
+                 odd grids, even whorls   1/1  .5/1  1.5/1  2/1  2/.9  3/1  3.5/.9  4/.75
+                 odd grids, odd whorls    0/.9  1/1  2/.9  1/.8  2.5/1  1.5/.7  3/.8  3.5/.9
+               It is also the start of the odd grids' flowers on Flower (below): none of their splitting at 0 %, all of it at 100 %
   K3 Flower    how many petals (default 0). Every petal splits into two lobes whose middles move apart until they stand like twice the
                petals; at that point the flower IS one of twice the petals (the same picture), and it splits again. 3 .. 8 petals
-               become 6 .. 16 and stand as 12 .. 32 lobes at the end. The flowers of the even grids run up the knob, those of the
-               odd grids down: at 0 % the first have 3 .. 6 petals and the others 12 .. 32 lobes, at 100 % the other way round
+               become 6 .. 16 and stand as 12 .. 32 lobes at the end. The flowers of the even grids run up the knob. Those of the
+               odd grids are at stage "Flower + Garden", folded back at the top (a triangle): they start where Garden has put
+               them, reach 12 .. 32 lobes where Flower + Garden = 100 % and come back down. Flower and Garden add; neither
+               scales the other, and each moves the picture at any setting of the other
   K4 Palette   a circle (default 17 %). "How far towards the colour wheel" goes 0 -> 1 -> 0 over the knob (a triangle): 0 a garden's
                colours, soft; 1 (at 50 %) clashing rainbows: the step in hue from shade to shade along a petal goes from 1.5 to 33
                degrees, saturation x 2.2, the darkest shade darker and the brightest brighter. Meanwhile all hues turn once round
@@ -141,6 +166,8 @@ Engine (one latency in every mode: processing_delay_clks 44)
              pipelines logarithm 2, angle 1, radius 1, outlines 2, kinds 1, one ring = 8. 28 in all
 
 Build
+  v0.4.0: the numbers below are v0.3.3's and v0.4.0's alike, config for config (speed, cells, block RAM); the build took 67 to
+  76 seconds a config. The bitstreams of v0.3.3 are kept in .anthesis_work/out/v033_bins/ for the comparison.
   Stock LZX flow (router1), 8 of 8 configs on the default seed 1 (v0.3.3; the TOML has no [firmware] seed line any more).
   HD Analog 93.98 MHz, 7,158 cells, 28 block RAM; HD HDMI 90.01, 7,157, 28; HD Dual 83.54, 7,281, 29; HD Standalone 88.29, 7,160, 28.
   SD Analog 87.86 MHz, 7,296, 29; SD HDMI 83.85, 7,198, 31; SD Dual 84.27, 7,393 cells and all 32 block RAM; SD Standalone 93.68, 7,278, 31.
@@ -164,6 +191,18 @@ Build
   v0.3.0 was 6,878 cells on HD Analog at 89.45 MHz (seed 12), latency 40.
   v0.2.0 was 6,838 cells on HD Analog at 85.08 MHz, all eight on seed 1 (SD Standalone on the stock fallback).
   v0.1.0 was 6,823 cells at 82.86 MHz, seed 1.
+
+Checked, v0.4.0
+  - The processor against the float model, 180 random settings over three runs: tribes 0.66, palette 0.51, outlines 1.93 of the
+    limits used since v0.2.0, the kinds exact; the longest field 190,516 clocks (the limit is 224,800 at 480i), the view's
+    numbers handed out by clock 7,560.
+  - Stills of Garden at eight positions (720p), of 25 and 33 % at 1080p, and of the eight presets.
+  - Garden swept end to end in 63 fields, and Flower end to end at Garden 0, 33 and 100 %: no field differs from the one before
+    by more than the fields beside it do (no jump at the triangle's turn, at a key or where the petals double).
+  - Not simulated again: 1080i and the SD timings, the camera. The circuit is v0.3.3's; only the numbers the processor works
+    out differ, and they do not depend on the timing.
+  - The build: every config's Fmax and cell count equal v0.3.3's, and the bitstreams differ from v0.3.3's in block RAM
+    contents only.
 
 Checked in simulation (the real circuit, GHDL), v0.3.3
   - Against v0.3.0 in the same simulator, 3 fields, Dive and Pan on: at 1080p (Init, Carnival), 1080i (Init) and 720p (Fireworks)
@@ -202,8 +241,12 @@ Known
   - Broad petals carry dark radial folds: where the whorl above has the gap between two of its petals, more of the petal below
     shows, down to its dark base.
   - With narrow or spiked petals the flowers cover less and the picture is darker: what shows between the lobes is the smaller,
-    dimmer flowers behind and the ground. Round petals at one end of Petal fill the picture most.
-  - Petal dwells at its eight keys (the way between two is eased), so the knob moves the shapes unevenly along its travel.
+    dimmer flowers behind and the ground. So the top of Garden is darker and emptier than the bottom (Sea Urchins, Fireworks).
+  - Garden dwells at its eight keys (the way between two is eased), so the knob moves the shapes unevenly along its travel.
+  - Garden does two things at once (the petals' shapes and the odd grids' lead in splitting); they cannot be set apart.
+    A garden of broad petals with many-petalled flowers among them takes Flower: both halves then move.
+  - With Flower + Garden above 100 % the odd grids' flowers are on their way back down: turning Flower up then gives them
+    fewer petals while the even grids' flowers get more.
   - At the point where Flower doubles the petals the outline goes from 32 table points a lobe to 64: a change of a pixel or less.
   - Growth moves the view as well as the flowers: everything swells away from the middle of the picture.
   - With Density at 100 % the flowers of one size stand on every corner of their grid; the eye can find the rows, more so with
@@ -216,6 +259,14 @@ Known
   - At HD colour is softer than light by about three pixels to each side (v0.3.3): a thread or a spike two or three pixels wide
     keeps its shape and loses part of its colour to what is beside it. At 720p the same three pixels are a larger part of the
     picture than at 1080p. SD has the old sharp colour.
+
+Learned here (v0.4.0)
+  - A change that is only numbers (the processor's program, a key table, a table's first contents) leaves the netlist alone,
+    and the stock build then gives the same placement and routing bit for bit: only the block RAM contents differ. That is
+    the way to change a look on a build whose placement must not move (here: the one build without the lines). Check it, do
+    not assume it: iceunpack both, drop the .ram_data blocks, diff.
+  - "Too many of one kind" had two sources, and only one was the knob that names shapes. The other was a law that put half
+    the garden at the far end of another knob at its default. Look at what the default of EVERY knob does to the mix.
 
 Learned here (v0.3.3)
   - I named a cause for the lines twice without a test that changes one thing: first the placement (a seed), then the colour

@@ -6,7 +6,7 @@ The flowers are of four tribes, and each tribe has its own size. Growth brings t
 
 Rotation and Palette are circles: the end of the knob is its beginning, so a ramp can drive either round and round without a jump.
 
-The shapes morph; nothing fades from one picture to another. Petal moves a petal's edges and sharpens or blunts its tip. Flower splits every petal down the middle: the two halves move apart until the flower has twice the petals, and then they split again, so a flower of three petals becomes one of six and of twelve while you watch. Half the garden runs up the knob and the other half down, so there are always flowers of few petals beside flowers of many.
+Garden chooses what the garden is made of, from broad round blooms at the bottom of the knob, through daisies and dahlias, to fine sharp stars and urchins at the top. The shapes morph; nothing fades from one picture to another: along Garden a petal's edges move and its tip sharpens or blunts. Flower splits every petal down the middle: the two halves move apart until the flower has twice the petals, and then they split again, so a flower of three petals becomes one of six and of twelve while you watch. Garden also sets how far half of the flowers are ahead of the other half in splitting, so low settings give a garden of few broad petals and high settings put many-petalled flowers beside few-petalled ones.
 
 Nothing is stored. Every pixel works out which flowers reach it and where on their petals it lies; the petals' outlines, the kinds of flower and the colours are worked out anew from the knobs in every field.
 
@@ -17,8 +17,8 @@ Nothing is stored. Every pixel works out which flowers reach it and where on the
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Rotation | 0 to 360° | Turns every flower once about its own middle (half of all flowers the other way round). The knob's end is its beginning. The odd whorls slide against the even ones and every petal leans to one side and then to the other as it goes |
-| K2 | Petal | 0-100% | The petals' shape, through eight states: how sharp a petal is (blunt, round, pointed, edged, spiked) and how wide. Between two states the edges move and the tip sharpens. Inner and outer whorls take different shapes |
-| K3 | Flower | 0-100% | How many petals. Every petal splits in two and the halves move apart: 3 petals become 6, then 12. Half of the flowers run up the knob, the other half down |
+| K2 | Garden | 0-100% | What the garden is made of. 0% = broad, round, overlapping petals everywhere; a quarter = mostly broad blooms with some pointed ones; half = daisies, dahlias and points; 100% = long, narrow, sharp petals, stars and urchins. Between two states the petals' edges move and the tips sharpen. It also puts half of the flowers ahead in splitting their petals: not at all at 0%, two doublings at 100% |
+| K3 | Flower | 0-100% | How many petals. Every petal splits in two and the halves move apart: 3 petals become 6, then 12. Half of the flowers start from where Garden has put them, run up to twelve and come back down |
 | K4 | Palette | 0-100% | A circle of colours: from a garden's own soft colours to clashing rainbows at half way (more colour, more contrast, the hue running along every petal) and back, while all hues turn once round the colour wheel, the ground with them. 100% is 0% again |
 | K5 | Density | 0-100% | How many flowers: from an eighth of the garden's places to every one. New flowers grow in from nothing, a sixteenth of the garden at a time |
 | K6 | Camera | 0-100% | How much the camera lights the garden. With the built-in light: how much darker the small flowers are than the large ones (depth) |

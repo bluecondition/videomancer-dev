@@ -965,6 +965,18 @@ Cost: +2 pipeline stages (widen the sync ring; same latency in every mode), ~150
 
 — **damier** v0.4.4-diag A/B (HW-confirmed), made permanent in v0.4.5.
 
+### A new look in block RAM contents only keeps the placement
+**Status:** build-verified (anthesis v0.4.0, 2026-12-27); the hardware look is Ron's.
+When a build's placement must not move (a placement that is clean of a fault whose cause is unknown, a camera-colour seed), change
+the look through numbers only: a processor's program ROM, a key or palette table, a RAM's first contents. The logic netlist is
+then the same, and the stock build gives the same placement and routing. Anthesis v0.4.0 changed 6 words of program, a 64-word
+key table and the tables' first contents: all eight configs came out with v0.3.3's Fmax and cell count, and the bitstreams
+differ in `.ram_data` only.
+- **Check, don't assume:** `iceunpack` both `.bin`, drop the `.ram_data` blocks (`awk '/^\.ram_data/{skip=1; next} /^\./{skip=0} !skip'`),
+  `diff`: 0 lines. A ROM that yosys turned into logic (small, or read in parallel) breaks this.
+- Keep the old bitstreams before the rebuild (`build/programs/<vendor>/<prog>/rev_b/bitstreams/*.bin`): the builder overwrites them.
+- It is one more reason to put a look's numbers into a once-a-field processor and tables, not into the pixel path.
+
 ### Wide colour smoothing added behind an existing [1 2 1]
 **Why it is in Anthesis, and what it did not prove.** Anthesis showed thin full-width lines, alternating red and blue, on HD HDMI on two build seeds. Its colour steps are large (`.anthesis_work/tools/swing.py <program dir> 7` prints, per preset, the largest pixel-to-pixel change of Y, U and V at the 1080p output and the share of pixels above 112 and 224 codes: up to 473 a pixel after the [1 2 1], against 79 to 378 for its sibling Millefleur), so I took the lines for the bars' relative and added the wide chroma filter. The build with it has no lines, but it is also a new placement, and Ron says these lines are not the colour smoothing problem. So the filter is recorded here as a way to build it, not as a cure for those lines.
 
