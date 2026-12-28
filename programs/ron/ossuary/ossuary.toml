@@ -1,0 +1,241 @@
+# Ossuary: Anthesis's garden with skulls and bones for petals. See SUMMARY.md.
+[program]
+processing_delay_clks = 52
+program_id = "com.czartroniks.ossuary"
+program_name = "Ossuary"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Pattern", "Scene"]
+program_type = "processing"
+description = "An endless garden whose petals are skulls and bones: grow it, turn it, morph skull into bone, open the jaws."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Rotation"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 360
+suffix_label = "°"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Bones"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 292
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Jaw"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Palette"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 51
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Density"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 880
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Dive"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Pan"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Invert"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Osc"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Growth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 870
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 292
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 51
+rotary_potentiometer_5 = 880
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 870
+
+[[preset]]
+name = "Catacomb"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 800
+
+[[preset]]
+name = "Day of the Dead"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 438
+rotary_potentiometer_3 = 160
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 900
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Boneyard"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 30
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Howl"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 940
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Femur Fireworks"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 877
+rotary_potentiometer_3 = 420
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 820
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "X-Ray"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 731
+rotary_potentiometer_3 = 120
+rotary_potentiometer_4 = 20
+rotary_potentiometer_5 = 880
+rotary_potentiometer_6 = 512
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 870
+
+[[preset]]
+name = "Reliquary"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 146
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 140
+rotary_potentiometer_5 = 900
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 900
