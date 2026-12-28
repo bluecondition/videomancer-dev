@@ -1,6 +1,32 @@
 REGRESS (programs/ron root)
 v0.1.0 built 2026-12-24. Concept round 29, approved by Ron from six stills. The controls are the page's.
 
+v0.1.1 built 2026-12-28: the left border mended (Ron: "Yes please find the fault and rebuild"; the fault was found while Recall was built on this engine).
+  The fault   The key of the live picture is the mean of four pixels, this one and the three before it. At a line's first three pixels those were
+              pixels from before the line, black. Where the scene at the left border was only just solid it was cut there: ticks three pixels wide
+              that show the layer behind, on rows that change with the noise.
+  The mend    The first pixel counts four times, the second and third take their own pair twice (a choice between flip-flops, as in Recall).
+              Nothing else is changed; the version is the only change in the TOML.
+  Measured    Old and new on the same input, 60 fields of a moving clip, the last 4 kept (.regress_work/edgefix, logs/cmp2.log). "Wrong rows" =
+              rows whose first column differs by more than 64 of 1,023 between the two; "ticks" = rows whose first column differs by more than 100
+              from the fifth, old -> new (a real thing at the border counts in both).
+                1080p  street, Init      wrong rows 182 .. 194 of 1,080 a field   ticks 104 .. 124 -> 0 .. 1
+                1080p  man, Init         33 .. 49                                 20 .. 28 -> 10 .. 13
+                720p   street, Init      99 .. 118 of 720                         53 .. 68 -> 2 .. 3
+                720p   street, Two Inks  198 .. 213                               160 .. 184 -> 39 .. 51 (flat inks: what is left are real edges)
+                1080i  street, Init      70 .. 96 of 540                          36 .. 51 -> 0
+                480i   street, Init      24 .. 34 of 240                          18 .. 25 -> 3 .. 6
+                480p   street, Init      56 .. 63 of 480                          39 .. 52 -> 10 .. 11
+              The two builds differ in columns 0 to 5 only (0 to 3 by the key, 4 and 5 through the output's smoothing and the colour pairs);
+              a flat picture is 499 in every column in both. Picture: .regress_work/edgefix/regress_left_border.jpg.
+  Seen too    In one of the runs (480i, man, P12 at 76 %) a patch of 16 x 4 pixels in the middle of the picture (rows 20 .. 23, columns 506 .. 521)
+              differs by up to 14 of 1,023 on about every second field. It is not the mend: the OLD build differs from itself there when only the
+              simulator's random numbers change (seed 7 against 11 and 23). So some value the tools treat as undefined reaches the screen there
+              (a block RAM read where it is written, or a value never set). Cause not looked into; not changed.
+  Not checked for v0.1.1: anything but the left border (the looks, knobs, sizes, noise and timings are v0.1.0's; the change cannot reach them),
+              576i / 576p. (Only Copies and Whirl, where the live picture is not in front: old and new are the same to the pixel.)
+  The v0.1.0 vmprog is kept as .regress_work/edgefix/regress_v0.1.0.vmprog.
+
 What it does
   Behind the picture is the picture, again and again. The dark parts of the scene are holes; through them it is seen again, smaller, turned a
   little and in another colour, and through its holes once more, up to twelve deep. All of it travels into the depth, toward a place that wanders
@@ -97,17 +123,18 @@ Only hardware can tell
   - thick HD HDMI bars: strong colours meet at hard edges that move. The output smoothing is in and light ends at 768.
   - how calm the edge of the live picture is with a real camera on hair, leaves and patterned clothes.
 
-Build (stock)
-  8 of 8 on seed 1, no timing miss.
+Build (stock), v0.1.1
+  8 of 8 on the default seed, no timing miss (.regress_work/build_v0.1.1.log).
   config           Fmax MHz   LC     RAM
-  HD Analog         92.40      6,683  27
-  HD HDMI           93.01      6,677  27
-  HD Dual           95.49      6,795  28
-  HD Standalone     79.13      6,626  27
-  SD Analog         86.27      6,839  28
-  SD HDMI           87.54      6,726  30
-  SD Dual           91.58      6,909  31
-  SD Standalone     90.70      6,753  30
-  HD Analog on seeds 1, 2 and 3 before the last three small changes: 92.7, 88.3, 88.6 MHz.
-  HD HDMI HSYNC pin skew +0.03 ns on seed 1 (data -2.33 .. -0.62).
-  Block RAM is full: SD Dual has one left. About 320 logic cells are free under the gate of 7,000; the processor has 93 words left.
+  HD Analog         91.40      6,710  27
+  HD HDMI           93.43      6,694  27
+  HD Dual           94.98      6,824  28
+  HD Standalone     86.34      6,655  27
+  SD Analog         99.00      6,850  28
+  SD HDMI           93.74      6,741  30
+  SD Dual           87.13      6,929  31
+  SD Standalone     94.23      6,788  30
+  HD HDMI HSYNC pin reading on seed 1 (93.43 MHz, the stock build's placement): HSYNC 0.82 ns after the clock, data 2.22 to 0.37 ns before it (one reading).
+  v0.1.0 was: HD Analog 92.40 / 6,683, HD HDMI 93.01 / 6,677, HD Dual 95.49 / 6,795, HD Standalone 79.13 / 6,626, SD Analog 86.27 / 6,839,
+  SD HDMI 87.54 / 6,726, SD Dual 91.58 / 6,909, SD Standalone 90.70 / 6,753; HSYNC +0.03 ns on seed 1 (data -2.33 .. -0.62).
+  Block RAM is full: SD Dual has one left. About 290 logic cells are free under the gate of 7,000; the processor has 93 words left.

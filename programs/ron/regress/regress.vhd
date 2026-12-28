@@ -2478,6 +2478,7 @@ architecture regress of program_top is
     signal k25_f, k25_m : signed(9 downto 0) := (others => '0');
     signal k26_p  : signed(14 downto 0) := (others => '0');
     signal k27_c  : unsigned(4 downto 0) := (others => '0');
+    signal k_e    : std_logic_vector(2 downto 0) := "000";
 
     -- output
     signal s_ey   : unsigned(9 downto 0) := (others => '0');         -- the picture's light, 0 .. 703
@@ -4247,7 +4248,16 @@ begin
             k23_a <= resize(l0_y, 11) + resize(unsigned(s_lvq(31 downto 22)), 11);       -- (the second one with its black: 16 of 512 in the mean)
             k24_a <= k23_a;
             k25_a <= k24_a;
-            k24_b <= resize(k23_a, 12) + resize(k25_a, 12);
+            -- no pixel from before the line goes into the mean (black there would cut the picture's first columns): the first pixel
+            -- counts four times (l0_y is that pixel then; 128 = the black the pairs carry), the second and third take their own pair twice
+            k_e   <= k_e(1 downto 0) & s_lvq(2);
+            if k_e(0) = '1' then
+                k24_b <= (l0_y(9 downto 5) + 1) & l0_y(4 downto 0) & "00";
+            elsif k_e(2 downto 1) /= "00" then
+                k24_b <= k23_a & '0';
+            else
+                k24_b <= resize(k23_a, 12) + resize(k25_a, 12);
+            end if;
             k25_f <= f_s(k24_b(11 downto 3)) - f_s(d_t(11 downto 3));
             k25_m <= f_s(d_t(11 downto 3)) - f_s(s_kt);
             k26_p <= f_mac(resize(k25_m & "0000", 15), k25_f, s_cam(6 downto 3));

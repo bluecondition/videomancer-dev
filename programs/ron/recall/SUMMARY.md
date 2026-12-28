@@ -66,7 +66,7 @@ Learned here
   - A change of the processor's program alone keeps the placement: the stock build's HD Analog is pack.sh's to the cell and the MHz.
   - The key's mean of four pixels took black from before the line into a line's first three pixels: where the picture at the left border was
     only just above the line, three columns were cut on rows that changed with the noise. The MEAN of the first columns did not show it; count
-    the rows whose first column is under half of the fifth (tools/edge.py). Regress has the same and was not touched.
+    the rows whose first column is under half of the fifth (tools/edge.py). Regress had the same; mended there in v0.1.1 (2026-12-28).
   - Put a choice between flip-flops, not on a block RAM's output in front of an adder: the first version of that fix cost 6 MHz.
   - Nothing copied: a keeping that only moves a number costs no clocks and no cells, and the layers' small pictures are a subtraction.
   - Look at the small pictures themselves at every timing class (S10 = Moments puts "now" on the screen), not only at the finished look: the

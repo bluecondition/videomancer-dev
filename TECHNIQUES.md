@@ -1706,7 +1706,7 @@ All three are cured in `.r32_work/base/r32s2` (use that one for new programs). P
 - A border where the height is half AT the border eats thin bright things at the picture's edge. Keep the last cell whole up to the border and fall beyond it.
 - At SD a cell has 9 clocks and a pass's steps run on into the next cell: a value loaded once a cell is the NEXT cell's by the time a late step reads it. Keep it in a register of its own (480p / 576p showed upright stripes two cells apart).
 - Look at the small pictures themselves at every timing class (a switch that puts "now" on the screen), not only at the finished look: the live picture in front hid two faults until the last sheet of sizes.
-- A key that is the mean of four pixels takes black from before the line into a line's first three pixels; the MEAN of the first columns does not show it. Count the rows whose first column is under half of the fifth. Regress has the same and is untouched.
+- A key that is the mean of four pixels takes black from before the line into a line's first three pixels; the MEAN of the first columns does not show it. Count the rows whose first column is under half of the fifth, or better, run old and new on the same input and count the rows that differ: Regress v0.1.0 had 180 to 190 of 1,080 rows a field wrong on a street scene where the first count showed 1 or 2 (mended in v0.1.1, 2026-12-28; the first pixel counts four times, the next two take their own pair twice).
 - Put a choice between flip-flops, not on a block RAM's output in front of an adder: the first version of one fix cost 6 MHz.
 
 ## Verification & debugging methods
