@@ -1685,6 +1685,17 @@ All three are cured in `.r32_work/base/r32s2` (use that one for new programs). P
 - A count that grows by a constant needs its register checked at the knob's top (the stroke's base thickness no longer fitted 3 bits at Pen 100 %).
 - A counter that starts somewhere else at one timing takes its tests with it: the border's counter began 240 units in at SD while the tests for the left side stayed at 0. SD had no left border through every check until one SD size was opened at full size. A picture's four edges need numbers, at an SD size too.
 
+### Smoke that rises from bright things, seen through a curtain of strands
+**updraft** (sim + timing, 2026-12-28). From everything bright a column of coloured smoke rises, leans and fades; it is seen through long upright strands that waver and fork. 6,720 cells, no cut.
+- Smoke that rises needs a memory, and a coarse one is enough: 60 x 34 cells of three planes, renewed row by row as the beam passes, each cell from the cell below it (read a part of a cell to the side for the sway) plus what is bright at its own place. No work in the vertical blanking, no tear, and a moving light trails its smoke.
+- Long upright strands: give the fold number a slope across the picture and let the noise only bend it. Noise alone gives rings like wood grain. The noise is one table of 64 x 32 bytes read at two heights that slide upwards at two speeds. What it cannot do: curl and break off as a real wisp does.
+- A fold number that goes round must go round late: with 8 folds a turn the surfaces' short way broke at 80 to 100 % of the strength (knots); 16 holds.
+- "Bright" must be measured against the scene: with a fixed ramp the smoke on a dark clip was half the sketch's. The range comes from the darkest and brightest cell, the steepness from a small servo in the processor instead of a division.
+- A number that lies near the end of its range needs a hold. The base's smooth surface across runs up to 8 past its columns where they bend sharply (most at 720p); full smoke is 510 of 511, so it wrapped to nothing for 1 to 3 pixels: thin dark marks with strong colour.
+- Marks 1 to 3 pixels wide do not show in a range check. A search for narrow columns that differ from a 5-pixel median found them.
+- Gel as "light minus smoke" gave illegal colours on black. The same sum on the negative keeps the colour inside the light.
+- The first field after power-up had 7 wrong pixels whatever the program did (the base does not know the line's length in its first lines). The processor's first run shuts camera and veil: the first field is black. A change of the processor's words only kept every cell and every Fmax.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
