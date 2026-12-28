@@ -1661,6 +1661,19 @@ All three are cured in `.r32_work/base/r32s2` (use that one for new programs). P
 - A switch that only takes a grain away is dead to the eye. Glass with the live scene got a look of its own (light squared, half the colour).
 - Size on paper against measured: the two new heavy stages came out twice their paper size (pixel 1,161 LUT / 805 FF, column 1,000 / 580). The plan's ledger of measured parts of the parents had the margin: 6,808 cells, no restructure, no cut.
 
+### Shafts of light through dust: one row of beams in a frame that leans
+**nave** (sim + timing, 2026-12-28). Coloured light that comes down from windows at the sun's angle. The first design (a march along the light for every pixel, and the stone, floor and dust as logic) was 9,449 cells, then 8,156 and 7,745 with every cut; the second round fits at 7,003 with the shafts coloured.
+- One row of 128 beams of 16 units, light and two colours in 14 bits, in a frame that leans with the sun: the processor gives every line how far the frame has leaned. A beam is renewed in place when the first pixel of its 16 units comes by; a pixel reads two beams and mixes them in 8 steps, x a cloud of dust (three waves from one table).
+- Fading and strength without a multiplier: on a share of the lines a beam takes the glass on, on another share it fades by one fixed step. Which lines is a count read backwards (bit-reversed), so they lie evenly.
+- A row renewed in place needs its renewals a few clocks apart. The first cell of a line can be one pixel wide (the frame leans), so its renewal and the next began a clock apart and one beam's numbers went into the other: dark teeth along the left edge. Renew the first beam after the line.
+- Beams beyond the picture must not be empty: light that leans in starts there. Empty ones gave a dark wedge once a beam at the edge. Copies of the outermost beam inside behave as if the glass went on.
+- Everything that follows from one number comes from one table in block RAM: the distance to the glass's edge gives the soft edge, the lit rim, the pillar's shade and the light on the floor. With a wave from a table, three numbers shifted through one register instead of chosen by a switch, and a constant output factor moved into the table before it: about 290 cells, the picture unchanged.
+- A sum out of block RAM, limited, compared with the old number and written back in one clock was the slowest path on four of nine routes (69.7 to 75.8 MHz). In two clocks the same netlist routes at 82 to 85 MHz, bit for bit the same picture.
+- A cell's colour rounded down made everything half a step too green. Round to the nearest step.
+- A glided knob is not there after 12 fields: a run that short showed a shadow that was only the sun still moving.
+- The paper sum was 6,650 for a design that came to 9,449 (shafts 1,589 for 700 planned). For a design full of compares, real cells are LUT + FF, not less: a compare takes a cell without a LUT.
+- The fast simulator keeps one build per program NAME: variants in other folders with the same name share it and give the same picture.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
