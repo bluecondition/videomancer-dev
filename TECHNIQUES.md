@@ -1696,6 +1696,19 @@ All three are cured in `.r32_work/base/r32s2` (use that one for new programs). P
 - Gel as "light minus smoke" gave illegal colours on black. The same sum on the negative keeps the colour inside the light.
 - The first field after power-up had 7 wrong pixels whatever the program did (the base does not know the line's length in its first lines). The processor's first run shuts camera and veil: the first field is black. A change of the processor's words only kept every cell and every Fmax.
 
+### Kept moments in a ring of small pictures: nothing copied, two take turns as "now"
+**recall** (sim + timing, 2026-12-28). Regress's engine with a ring of eight small pictures where its map was: the dark parts of the scene are holes onto the scene of a moment ago, and that one's holes onto the moment before, six deep. 6,845 cells and 27 block RAM, no cut.
+- Eight pictures of 40 x 23 cells in four bits fit the map's eight block RAM. A keeping copies nothing: the ring's number moves on by one picture, the one just filled stays behind as the newest moment, and a layer's picture is a subtraction. No clocks, no cells.
+- Four-bit cells rewritten in place tear (whole levels change at once, and a layer that reads the picture being written shows cuts and stairs on what moves). Two pictures take turns: one is written while the other, whole, is read as now. It costs one moment and eighteen words of the processor.
+- A small store made from a finer map must take MEANS. Every second cell of every second row drew an edge up to 7 units to one side by where it lay in the coarse grid; it read as a shift but no offset cured it.
+- A mean of two rows through two one-pole steps lags. Give the steps down a step whose lag is exactly one row (2 (64 / step - 1) = 1, step 42): the mean is centred on the coarse row and no reader needs an offset (0.6 across, 0.7 down after).
+- An eight-bit map that goes part of the way to its new value every pass cannot be cut to four bits as it is: a quarter of the way moves a four-bit cell only when it is two steps off (1080i came out 14 % darker than 1080p). Hold a cell until the new value is 5/8 of a step from its middle, then take it whole, at every timing; the flicker did not rise.
+- A border where the height is half AT the border eats thin bright things at the picture's edge. Keep the last cell whole up to the border and fall beyond it.
+- At SD a cell has 9 clocks and a pass's steps run on into the next cell: a value loaded once a cell is the NEXT cell's by the time a late step reads it. Keep it in a register of its own (480p / 576p showed upright stripes two cells apart).
+- Look at the small pictures themselves at every timing class (a switch that puts "now" on the screen), not only at the finished look: the live picture in front hid two faults until the last sheet of sizes.
+- A key that is the mean of four pixels takes black from before the line into a line's first three pixels; the MEAN of the first columns does not show it. Count the rows whose first column is under half of the fifth. Regress has the same and is untouched.
+- Put a choice between flip-flops, not on a block RAM's output in front of an adder: the first version of one fix cost 6 MHz.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.

@@ -1,0 +1,210 @@
+# Recall: the dark parts of the scene are holes, and in them stands the scene of a moment ago, and in its holes the moment before.
+[program]
+processing_delay_clks = 32
+program_id = "com.czartroniks.recall"
+program_name = "Recall"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Time", "Mix", "Color"]
+program_type = "processing"
+description = "The dark parts of the scene open onto the moments before, each smaller and in its own colour, going back into the depth."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Distance"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 235
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Twist"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = -100
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Shading"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 419
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Colours"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 102
+display_min_value = 1
+display_max_value = 5
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Endless"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Holes"
+value_labels = ["Dark", "Bright"]
+initial_value_label = "Dark"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Travel"
+value_labels = ["Moving", "Held"]
+initial_value_label = "Moving"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Front"
+value_labels = ["Moments", "Real Picture"]
+initial_value_label = "Real Picture"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Opening"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 532
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 235
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 419
+rotary_potentiometer_5 = 102
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 532
+
+[[preset]]
+name = "Two Inks"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 419
+rotary_potentiometer_5 = 716
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Whirl"
+rotary_potentiometer_1 = 123
+rotary_potentiometer_2 = 870
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 563
+rotary_potentiometer_5 = 102
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 634
+
+[[preset]]
+name = "Bones"
+rotary_potentiometer_1 = 205
+rotary_potentiometer_2 = 471
+rotary_potentiometer_3 = 634
+rotary_potentiometer_4 = 419
+rotary_potentiometer_5 = 307
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Only Moments"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 460
+rotary_potentiometer_4 = 419
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Slow Light"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 123
+rotary_potentiometer_5 = 102
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 870
