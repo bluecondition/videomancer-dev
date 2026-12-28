@@ -1,0 +1,210 @@
+# Ink Rain: a manga page in the rain. See SUMMARY.md.
+[program]
+processing_delay_clks = 52
+program_id = "com.czartroniks.inkrain"
+program_name = "Ink Rain"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Print", "Edges", "Scene"]
+program_type = "processing"
+description = "A manga page in the rain: pen strokes fall until the scene stops them and splash there."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "How Many"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Slant"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 757
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Pen"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Ink"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 102
+display_min_value = 1
+display_max_value = 5
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Strokes"
+value_labels = ["Stop", "Fall Through"]
+initial_value_label = "Stop"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Tone"
+value_labels = ["Dots", "None"]
+initial_value_label = "Dots"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Print"
+value_labels = ["Positive", "Negative"]
+initial_value_label = "Positive"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Paper"
+value_labels = ["White", "Newsprint"]
+initial_value_label = "White"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Rain"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 757
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 102
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Drizzle"
+rotary_potentiometer_1 = 205
+rotary_potentiometer_2 = 573
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 256
+rotary_potentiometer_5 = 102
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 82
+
+[[preset]]
+name = "Cloudburst"
+rotary_potentiometer_1 = 921
+rotary_potentiometer_2 = 900
+rotary_potentiometer_3 = 665
+rotary_potentiometer_4 = 818
+rotary_potentiometer_5 = 102
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Blueprint"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 307
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Red Rain"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 757
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 563
+rotary_potentiometer_5 = 921
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Empty Page"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 460
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
