@@ -1767,6 +1767,19 @@ All three are cured in `.r32_work/base/r32s2` (use that one for new programs). P
 - `x + x / 8` of a signed number puts the sign on both inputs of the top cell (router trap, `dupin.py` shows it as a doubled LUT input). Clear the top bit of both terms: modulo 2^n the result is the same and the top bit is the carry alone.
 - Weak: a running average only looks back, so strokes run down and to one side of an edge, never both ways.
 
+### An ocean without a march a pixel: every scan line is one step
+**pelagic** (sim + timing, 2026-12-29). afl_ext's "very fast procedural ocean" (12 steps and 36 waves a pixel) at full HD with no frame store and no DSP: 16 waves, height and both slopes, sky, mirror and sun. 5,889 cells and 27 block RAM on HD Analog, no restructure, HD 83.7 to 93.6 MHz.
+- **Going down the screen is going along the ray.** Keep one line of heights. Where this line meets the flat sea (eye / slope) is moved by the height the line above had, and the new height is the mean of the two: the crests lean over the troughs and hide them, for one table and one product.
+- **Limit that shift far off** (rho x height). Past the limit a steep wave overshoots: one line high, the next low, seen as combs. Lower waves do not cure it.
+- **Columns of 4 pixels, straight lines between them.** Four units x four clocks = 16 waves a column. The glitter still looks fine, and the lines are the output filter (largest light step 155 of 1,023).
+- **Only additions along a line:** a wave's phase is start + column x step. Start, step and weights for the next line are worked out beside the running one: one divider for 1 / slope, two serial multipliers, 670 clocks (SD has 858).
+- **Fade a wave by the logarithm of the distance:** (its constant - log2 rho) x 16, cut to 0 .. 16, is its share. Later for waves that run along the view.
+- **One formula for sky and water:** own colour + (other - own) x share. Water: clear sky at the mirrored height, water's colour, Fresnel. Sky: clear sky at this height, cloud or camera, cover. Then once more toward the sun.
+- **The mirror needs little of the sky:** only the DIFFERENCE from the clear sky, in 16 x 32 cells, read at four dithered places. The sun is worked out from the mirrored ray, so the glitter stays sharp. A camera put in as the sky is mirrored by the same cells.
+- **Constant tables the processor needs once a field** can stand in the unused part of a table memory the picture reads, and be fetched between the pictures (an address mux and one more input: about 25 cells for 160 words).
+- **A processor that waits for gaps between lines must be timed at 480i:** 78 clocks a gap there, so a loop of 102 clocks a word gets one word a line and may never finish its field. Work the run out for every timing, or the last words are missing at SD only.
+- **Morning to night with four colour keys:** a straight blend from sunset to midnight is brown for hours. Let the night key rule the middle half of the night. When sun and moon change sides, both must be fully down and the glow gone.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.

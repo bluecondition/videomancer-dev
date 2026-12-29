@@ -1,0 +1,236 @@
+# Pelagic: an ocean without end, from calm to storm, under a sun and a moon that go round. After a shader by afl_ext (MIT). See SUMMARY.md.
+[program]
+processing_delay_clks = 60
+program_id = "com.czartroniks.pelagic"
+program_name = "Pelagic"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Scene", "Mirror"]
+program_type = "processing"
+description = "An ocean without end, calm to storm, at any hour. The camera can stand on the horizon, mirrored in the waves."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Heading"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 360
+suffix_label = "deg"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Hour"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 195
+display_min_value = 0
+display_max_value = 24
+suffix_label = "h"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "View"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Palette"
+value_labels = ["Natural", "Tropic", "Arctic", "Ember", "Ultraviolet", "Jade", "Gold", "Silver"]
+initial_value_label = "Natural"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Day"
+value_labels = ["Held", "Passing"]
+initial_value_label = "Held"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Glide"
+value_labels = ["Off", "On"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Sun"
+value_labels = ["Small", "Large"]
+initial_value_label = "Small"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Water"
+value_labels = ["Sea", "Mercury"]
+initial_value_label = "Sea"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Osc"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Sea"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 195
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Golden Hour"
+rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 452
+rotary_potentiometer_3 = 400
+rotary_potentiometer_4 = 400
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 360
+
+[[preset]]
+name = "Moonlight"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 768
+rotary_potentiometer_3 = 440
+rotary_potentiometer_4 = 380
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 640
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 210
+
+[[preset]]
+name = "Storm"
+rotary_potentiometer_1 = 120
+rotary_potentiometer_2 = 490
+rotary_potentiometer_3 = 160
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Ultraviolet"
+rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 462
+rotary_potentiometer_3 = 420
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 576
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Quicksilver"
+rotary_potentiometer_1 = 520
+rotary_potentiometer_2 = 110
+rotary_potentiometer_3 = 600
+rotary_potentiometer_4 = 420
+rotary_potentiometer_5 = 960
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 420
+
+[[preset]]
+name = "Passing Day"
+rotary_potentiometer_1 = 840
+rotary_potentiometer_2 = 20
+rotary_potentiometer_3 = 440
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 560
+
+[[preset]]
+name = "Camera Horizon"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 440
+rotary_potentiometer_3 = 170
+rotary_potentiometer_4 = 440
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 330
