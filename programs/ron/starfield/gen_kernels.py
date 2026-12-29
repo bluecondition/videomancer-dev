@@ -1,32 +1,35 @@
 #!/usr/bin/env python3
-"""Generate starfield_rom_pkg.vhd: per-layer glow-kernel ROMs, shimmer
-palette, palette luma dims, nebula texture and the P12 speed curve.
+"""Generate starfield_rom_pkg.vhd: per-layer star-kernel ROMs, tone curve,
+shimmer palette, palette luma dims, nebula texture and the P12 speed curve.
 
-Kernel ROM layout:
-    far layers 0..5  (16 px cells): 256 x 8-bit, one EBR
-        address = {glow_level(2b), shape(2b), |dy|(2b), |dx|(2b)}
-    near layers 6..7 (32 px cells): 1024 x 8-bit, two EBR
-        address = {glow_level(2b), shape(2b), |dy|(3b), |dx|(3b)}
+The star (v3.2.0, after Ron's reference shader, an "Art of Code" starfield):
+    light(x, y) = (G / d  +  rays  +  diagonal rays) * window(d)
+    rays          = ray  * max(0, 1 - |x * y| / c1)          (long thin arms)
+    diagonal rays = diag * max(0, 1 - |x^2 - y^2| / 2 / c2)  (the 45 deg set)
+A 1/d glow has a needle-sharp core and a long faint skirt, so a star is a
+point of light and not a disc; G (pixels) is the radius of full light.
 
-Shapes:
-    0 = gaussian round glow
-    1 = soft-edged square (superellipse)
-    2 = diffraction spike (gauss core + axis arms)
-    3 = point + faint halo
+Weights are stored as 255 * sqrt(light / HDR), HDR = 16 times full light:
+the square root gives the faint skirts fine steps, and the headroom keeps
+a hot point in the middle of a star that twinkle, fade or Glow has dimmed.
+The tone ROM turns the composited weight into luma + chroma scale.
 
-Glow level 0..3 selects kernel size (sigma). Depth fade is baked into
-each layer's ROM (layer 0 dimmest ... layer 7 full brightness).
+Kernel ROM layout, one ROM per layer, cells double from layer to layer:
+    0, 1  16 px cells, reach  4:  256 = {level(2b), shape(2b), |dy|(2b), |dx|(2b)}
+    2, 3  32 px cells, reach  8:  256 = {shape(2b), |dy|(3b), |dx|(3b)}
+    4, 5  64 px cells, reach 16: 1024 = {shape(2b), |dy|(4b), |dx|(4b)}
+    6    128 px cells, reach 32: 1024 = {shape(1b), major(5b), minor code(4b)}
+    7    256 px cells, reach 64: 1024 = {shape(1b), major code(5b), minor code(4b)}
+major / minor = max / min of |dx|, |dy| (the star is symmetric about its
+diagonals). The codes are exact near the core and coarser further out:
+    major code: 0..15 exact, 16..31 in twos, 32..63 in fours
+    minor code: exact while major < 16, else MINOR_LO (fine by the arm)
+Layers 2..7 take the glow level as a gain on the twinkle/fade envelope
+(LEVEL_GAIN / 16, in VHDL); layers 0, 1 have it in the ROM.
 
-Cell-safe kernels (warpfield's HW-confirmed fix): a star's kernel must
-be zero before it reaches its cell edge, because the neighbouring cell
-draws only its own star (v3.0's 7.2-unit window with offsets 2..13 in a
-16-unit cell sliced big stars flat). Two size classes:
-  SMALL (far layers, 16-unit cells, offsets 4..11): zero from r = 4, so
-      |d| <= 3 holds every non-zero weight -> 256-entry ROM.
-  BIG (near layers, 32-unit cells, offsets 8..23): v3.0's full-size
-      kernels (window to 7.2 < 8) -> 1024-entry ROM.
-The near pair is where big stars belong anyway: nearer = bigger, sparser,
-faster, brighter.
+Cell-safe (warpfield's HW-confirmed fix): a star's kernel is zero before it
+reaches its cell edge, because the neighbouring cell draws only its own
+star. Offsets lie in the middle half of a cell, the reach is a quarter.
 
 SPEED table: 256 x 16-bit, the P12 slider's speed curve in 1/64 px/frame
 (front layer): a slow-drift floor at 0, quadratic up to ~40 px/frame.
@@ -38,33 +41,35 @@ import math
 import os
 
 NUM_LAYERS = 8
-FIRST_BIG = 6                                        # layers 6, 7 = near pair
-DEPTH_FADE = [64, 96, 128, 160, 192, 224, 240, 255]  # /255 per layer
-
-SPIKE_AMP = 0.75                           # arm peak vs core peak
-SPIKE_WIDTH = 0.40                         # arm perpendicular sigma
-HALO_AMP = 0.30
-
-# Per size class, per glow level 0..3. window = radial cos-roll start/end;
-# reach = |d| values stored per axis.
-SMALL = dict(                              # invisible beyond 4 units
-    gauss=[0.60, 0.90, 1.30, 1.80],        # shape 0 sigma
-    square=[0.80, 1.20, 1.65, 2.20],       # shape 1 superellipse radius
-    spike_core=[0.60, 0.75, 0.95, 1.15],   # shape 2 core sigma
-    spike_lambda=[0.80, 1.10, 1.50, 2.00], # shape 2 arm decay
-    halo=[0.50, 0.65, 0.80, 1.00],         # shape 3 halo sigma
-    window=(2.5, 4.0), reach=4)
-BIG = dict(                                # v3.0's sizes, zero beyond 7.2
-    gauss=[0.70, 1.15, 1.80, 2.80],
-    square=[0.90, 1.40, 2.10, 2.90],
-    spike_core=[0.70, 0.90, 1.15, 1.45],
-    spike_lambda=[1.00, 1.50, 2.30, 3.20],
-    halo=[0.55, 0.75, 0.95, 1.20],
-    window=(4.5, 7.2), reach=8)
+HDR = 16.0
+LEVEL_GAIN = [8, 12, 14, 16]      # /16 on the stored (square-root) weight
 
 
-def kset(layer):
-    return BIG if layer >= FIRST_BIG else SMALL
+def P(G, ray=0.0, diag=0.0, c1=6.0, c2=6.0):
+    return dict(G=G, ray=ray, diag=diag, c1=c1, c2=c2)
+
+
+# reach, depth fade (on the stored weight), one star per shape page
+LAYERS = [
+    dict(reach=4, fade=0.60, pages=[P(1.3), P(1.0), P(1.6), P(1.2, 0.5, 0, 1.2)]),
+    dict(reach=4, fade=0.72, pages=[P(1.5), P(1.1), P(1.9), P(1.4, 0.6, 0, 1.2)]),
+    dict(reach=8, fade=0.80, pages=[P(2.2), P(1.5), P(2.0, 0.9, 0, 2.5), P(3.0)]),
+    dict(reach=8, fade=0.90, pages=[P(2.8), P(1.9), P(2.6, 1.1, 0, 3.0), P(3.8)]),
+    dict(reach=16, fade=0.95, pages=[P(4.0), P(2.8), P(4.0, 1.3, 0.4, 8, 6), P(5.5, 0.6, 0, 8)]),
+    dict(reach=16, fade=1.00, pages=[P(5.0), P(3.4), P(5.0, 1.6, 0.5, 10, 7), P(7.0, 0.9, 0, 10)]),
+    dict(reach=32, fade=1.00, pages=[P(8.0, 1.8, 0.5, 24, 14), P(11.0, 0.9, 0, 20)]),
+    dict(reach=64, fade=1.00, pages=[P(15.0, 2.2, 0.8, 60, 40), P(20.0, 1.4, 0, 70)]),
+]
+# lower bound of each minor code when major >= 16 (must match f_minor in VHDL)
+MINOR_LO = [0, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 56, 64]
+MAJOR_LO = list(range(16)) + [16 + 2 * i for i in range(8)] + [32 + 4 * i for i in range(8)] + [64]
+
+# Tone curve: light below 1 is coloured light (luma TONE_KNEE at 1, chroma
+# in proportion, so a halo fades to black instead of staying a flat colour
+# disc); from 1 to TONE_HOT it burns out to white at luma 768.
+TONE_KNEE = 0.42
+TONE_HOT = 6.0
+TONE_RANGE = 704       # 768 - 64
 
 # Shimmer palette ROM: {shim_phase(4b), palette(3b), entry(2b)} -> U,V.
 # Warpfield's HW-approved set (2026-10-07). Entries are authored as sRGB
@@ -83,8 +88,8 @@ def _hue(rgb, mag):
     return (int(round(512 + cr)), int(round(512 + cb)))
 
 # Each entry: (sRGB hue, chroma magnitude, luma dim) -- dim 0 = x1,
-# 1 = x7/8, 2 = x3/4, 3 = x1/2, applied to the brightness operand for star
-# pixels only (entry 0 must stay dim 0: it also rides under the nebula).
+# 1 = x15/16, 2 = x7/8, 3 = x3/4 of the stored weight (= 7/8, 3/4, 9/16 of
+# the light), applied to the brightness operand.
 W = ((255, 255, 255), 0, 0)
 PALETTES = [
     # Silver -- white, silver, blue, ice blue
@@ -120,74 +125,71 @@ NEB_SEED = 0x5EED
 NEB_MAX = 200          # peak texture value (weight domain, pre-scale)
 
 
-def window(r, k):
-    w0, w1 = k["window"]
-    if r <= w0:
-        return 1.0
-    if r >= w1:
-        return 0.0
-    t = (r - w0) / (w1 - w0)
-    return 0.5 * (1.0 + math.cos(math.pi * t))
+def smoothstep(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3.0 - 2.0 * t)
 
 
-def shape_value(shape, level, dx, dy, k):
-    r2 = dx * dx + dy * dy
-    r = math.sqrt(r2)
-    if shape == 0:  # gaussian
-        s = k["gauss"][level]
-        w = math.exp(-r2 / (2.0 * s * s))
-    elif shape == 1:  # soft superellipse square
-        r4 = (dx ** 4 + dy ** 4) ** 0.25
-        R = k["square"][level]
-        w = math.exp(-((r4 / R) ** 4))
-    elif shape == 2:  # diffraction spike
-        s = k["spike_core"][level]
-        core = math.exp(-r2 / (2.0 * s * s))
-        lam = k["spike_lambda"][level]
-        pw2 = 2.0 * SPIKE_WIDTH * SPIKE_WIDTH
-        arm_x = SPIKE_AMP * math.exp(-dx / lam) * math.exp(-(dy * dy) / pw2)
-        arm_y = SPIKE_AMP * math.exp(-dy / lam) * math.exp(-(dx * dx) / pw2)
-        w = max(core, arm_x, arm_y)
-    else:  # point + faint halo
-        s = k["halo"][level]
-        halo = HALO_AMP * math.exp(-r2 / (2.0 * s * s))
-        w = 1.0 if (dx == 0 and dy == 0) else halo
-    return w * window(r, k)
+def light(x, y, reach, p):
+    d = math.hypot(x, y)
+    v = p["G"] / max(d, 0.5)
+    v += p["ray"] * max(0.0, 1.0 - abs(x * y) / p["c1"])
+    v += (p["diag"] * max(0.0, 1.0 - abs(x * x - y * y) / 2.0 / p["c2"])
+          * smoothstep(reach * 0.55, reach * 0.2, d))
+    return v * smoothstep(reach - 0.1, (reach - 0.1) * 0.25, d)
+
+
+def encode(v):
+    q = int(round(255.0 * math.sqrt(min(v, HDR) / HDR)))
+    return 0 if q < 3 else q
 
 
 def build_kernel(layer):
-    fade = DEPTH_FADE[layer]
-    k = kset(layer)
-    reach = k["reach"]
+    spec = LAYERS[layer]
+    reach, g = spec["reach"], spec["fade"] ** 2
     rom = []
-    for level in range(4):
-        for shape in range(4):
-            for ady in range(9):
-                for adx in range(9):
-                    w = shape_value(shape, level, adx, ady, k)
-                    q = int(round(w * fade))
-                    q = max(0, min(255, q))
-                    if q < 2:
-                        q = 0
-                    if adx >= reach or ady >= reach:
-                        # cell-safe: nothing may survive outside the reach
-                        assert q == 0, (layer, level, shape, adx, ady, q)
-                        continue
-                    rom.append(q)
-    assert len(rom) == 16 * reach * reach
+    if reach == 4:
+        for lg in LEVEL_GAIN:
+            for p in spec["pages"]:
+                for ady in range(4):
+                    for adx in range(4):
+                        rom.append(encode(light(adx, ady, reach, p) * g * (lg / 16.0) ** 2))
+    elif reach <= 16:
+        for p in spec["pages"]:
+            for ady in range(reach):
+                for adx in range(reach):
+                    rom.append(encode(light(adx, ady, reach, p) * g))
+    else:
+        # octant ROM: each entry is the mean over its address cell
+        major = list(range(33)) if reach == 32 else MAJOR_LO
+        for p in spec["pages"]:
+            for a in range(32):
+                for b in range(16):
+                    exact = major[a] < 16
+                    lo = b if exact else MINOR_LO[b]
+                    hi = b + 1 if exact else MINOR_LO[b + 1]
+                    v = [light(x, y, reach, p) for x in range(major[a], major[a + 1])
+                         for y in range(lo, hi) if y <= x]
+                    rom.append(encode(sum(v) / len(v) * g) if v else 0)
+    # cell-safe: nothing may be lit at the reach itself
+    assert all(encode(light(reach, y, reach, p) * g) == 0
+               for p in spec["pages"] for y in range(reach))
+    assert len(rom) in (256, 1024), len(rom)
     return rom
 
 
-def ascii_preview(level, shape, k):
-    ramp = " .:-=+*#%@"
-    reach = k["reach"]
-    print(f"shape {shape} level {level} (reach {reach}):")
-    for dy in range(reach - 1, -1, -1):
-        row = ""
-        for dx in range(-(reach - 1), reach):
-            v = shape_value(shape, level, abs(dx), dy, k) * 255
-            row += ramp[min(9, int(v) * 10 // 256)]
-        print("   " + row)
+def build_tone():
+    """256 x 16: {luma 64..768 (10b), chroma scale 0..63 (6b)}."""
+    rom = []
+    for w in range(256):
+        t = HDR * (w / 255.0) ** 2
+        if t < 1.0:
+            y, c = TONE_KNEE * t, t
+        else:
+            u = min(1.0, (t - 1.0) / (TONE_HOT - 1.0))
+            y, c = TONE_KNEE + (1.0 - TONE_KNEE) * u ** 0.7, (1.0 - u) ** 1.2
+        rom.append((64 + int(round(TONE_RANGE * y)), int(round(63 * c))))
+    return rom
 
 
 def build_shimpal():
@@ -272,9 +274,9 @@ def build_speed():
 def emit_vhdl(path):
     lines = []
     lines.append("-- Auto-generated by gen_kernels.py -- DO NOT EDIT BY HAND")
-    lines.append("-- Per-layer glow-kernel ROMs: {level(2b),shape(2b),|dy|,|dx|} -> weight")
-    lines.append("-- (2-bit |d| far layers 0..5, 3-bit |d| near layers 6..7),")
-    lines.append("-- shimmer palette, palette luma dims, nebula texture, P12 speed curve.")
+    lines.append("-- Per-layer star-kernel ROMs (address layouts: see gen_kernels.py),")
+    lines.append("-- tone curve, shimmer palette, palette luma dims, nebula texture,")
+    lines.append("-- P12 speed curve.")
     lines.append("library ieee;")
     lines.append("use ieee.std_logic_1164.all;")
     lines.append("")
@@ -290,9 +292,9 @@ def emit_vhdl(path):
     # ROMs cleanly (same pattern as inferno's C_PAL).
     for layer in range(NUM_LAYERS):
         rom = build_kernel(layer)
-        big = layer >= FIRST_BIG
-        lines.append(f"    -- layer {layer} (depth fade {DEPTH_FADE[layer]}/255, "
-                     f"{'32 px cells, v3.0 sizes' if big else '16 px cells'})")
+        big = len(rom) == 1024
+        lines.append(f"    -- layer {layer}: {LAYERS[layer]['reach'] * 4} px cells, "
+                     f"reach {LAYERS[layer]['reach']} px")
         lines.append(f"    constant C_KERNEL_L{layer} : "
                      f"{'t_kern_big_rom' if big else 't_kern_rom'} := (")
         n = len(rom)
@@ -302,19 +304,31 @@ def emit_vhdl(path):
             lines.append(f"        {chunk}{sep}")
         lines.append("    );")
         lines.append("")
+    lines.append("    -- Tone curve: stored weight -> luma 64..768 (15:6) & chroma")
+    lines.append("    -- scale 0..63 (5:0)")
+    lines.append("    type t_tone_rom is array (0 to 255) of std_logic_vector(15 downto 0);")
+    lines.append("    constant C_TONE : t_tone_rom := (")
+    tone = build_tone()
+    for base in range(0, 256, 8):
+        chunk = ", ".join(f'x"{(y << 6) | c:04X}"' for y, c in tone[base:base + 8])
+        sep = "," if base + 8 < 256 else ""
+        lines.append(f"        {chunk}{sep}")
+    lines.append("    );")
+    lines.append("")
     lines.append("    -- Shimmer palette: {shim_phase(4b), palette(3b), entry(2b)}")
-    lines.append("    -- -> U(19:10) & V(9:0), hardware U/V convention.")
+    lines.append("    -- -> U(19:10) & V(9:0) as SIGNED offsets from neutral, hardware")
+    lines.append("    -- U/V convention.")
     lines.append("    type t_shim_rom is array (0 to 511) of std_logic_vector(19 downto 0);")
     lines.append("    constant C_SHIMPAL : t_shim_rom := (")
     shim = build_shimpal()
     for base in range(0, 512, 4):
-        chunk = ", ".join(f'x"{(u << 10) | v:05X}"' for u, v in shim[base:base + 4])
+        chunk = ", ".join(f'x"{(((u - 512) & 1023) << 10) | ((v - 512) & 1023):05X}"' for u, v in shim[base:base + 4])
         sep = "," if base + 4 < 512 else ""
         lines.append(f"        {chunk}{sep}")
     lines.append("    );")
     lines.append("")
-    lines.append("    -- Per-entry luma dim {palette(3b), entry(2b)} -> 0 = x1, 1 = x7/8,")
-    lines.append("    -- 2 = x3/4, 3 = x1/2 (star pixels only)")
+    lines.append("    -- Per-entry luma dim {palette(3b), entry(2b)} -> 0 = x1, 1 = x15/16,")
+    lines.append("    -- 2 = x7/8, 3 = x3/4 of the stored weight")
     lines.append("    type t_dim_rom is array (0 to 31) of std_logic_vector(1 downto 0);")
     lines.append("    constant C_PALDIM : t_dim_rom := (")
     dims = [f'"{PALETTES[pal][e][2]:02b}"' for pal in range(8) for e in range(4)]
@@ -352,7 +366,4 @@ def emit_vhdl(path):
 
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
-    for k in (SMALL, BIG):
-        for shp in (0, 2):
-            ascii_preview(3, shp, k)
     emit_vhdl(os.path.join(here, "starfield_rom_pkg.vhd"))

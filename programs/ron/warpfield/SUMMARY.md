@@ -3,54 +3,54 @@
 ## What it does
 Starfield's radial sibling. Instead of 8 sideways parallax layers, 6 zoom
 *shells* stream stars out of (or into) a vanishing point: each star spawns
-far — small and dim — grows through the four glow-kernel levels as its
-shell approaches, and sweeps radially outward with speed proportional to
-its distance from centre, the classic warp/hyperspace field. Star shapes,
-twinkle, the four shimmer palettes, B&W mode, the Deep Space nebula
-background and Luma Mode (video brightness → star density and size) are
-inherited from starfield. The vanishing point can wander in a slow
-Lissajous (K6 Drift), scaled to the measured picture so it never leaves
-the frame. Direction reverses the flow: stars recede and vanish into the
-deep.
+far, a pinpoint, and grows eightfold into a big flare as its shell
+approaches, sweeping radially outward with speed proportional to its distance
+from centre, the classic warp/hyperspace field. The stars themselves (a
+white-hot point in a coloured glow, long thin rays), twinkle, the shimmer
+palettes, B&W mode, the Deep Space nebula background and Luma Mode (video
+brightness → star density and size) are shared with starfield. The vanishing
+point can wander in a slow Lissajous (K6 Drift), scaled to the measured
+picture so it never leaves the frame. Direction reverses the flow: stars
+recede and vanish into the deep.
 
 ## How it works
 Per shell, scaled coordinates S = BIAS + (pixel − centre)·k are pure
-accumulators (+k per pixel, +k per active line); k is a 4.12 zoom step
-swept one octave (4096 → 2048) per cycle from a 256-entry exp2 EBR table
-(linearly interpolated via the shared multiplier — raw 256-step zoom
-would judder ~2 px radially at slow warp),
-so cells are 16–32 px on screen and the kernel magnifies 1×–2× for free.
-Shell phases sit ⅙ apart on a global 24-bit phase accumulator; bits 19:16
-of the per-shell sum form a re-seed epoch XOR-folded into the hash seed,
-so a wrapping shell respawns a fresh population exactly while its fade
-envelope passes through zero. Depth drives the glow level (with per-star
-dither between adjacent levels; a brightness ramp per level is baked into
-the kernel ROM — all 6 ROMs are identical since depth rotates).
-Twinkle × shell-fade form the existing 8×5 envelope multiply; no new
-per-pixel multipliers. All frame set-up (quadratic Warp speed curve,
-Lissajous parabola-sine, amplitude and half-dimension scaling, centre×k
-line origins) runs through ONE shared 13×13 multiplier in a ~256-step
-vblank sequencer (power-of-2 slot layout). Raster width/height are
-measured cascade-style (avid run / active-line count). Pipeline
-LATENCY = 17.
+accumulators (+k per pixel, +k per active line); k is a 1.15 zoom step swept
+three octaves (1 → 1/8) per cycle from a 256-entry one-octave exp2 EBR table
+(linearly interpolated via the shared multiplier — raw 256-step zoom would
+judder ~2 px radially at slow warp — then shifted by the octave), so cells are
+32–256 px on screen and the kernel magnifies 1×–8× for free. Shell phases sit
+⅙ apart on a global 24-bit phase accumulator; bits 19:16 of the per-shell sum
+form a re-seed epoch XOR-folded into the hash seed, so a wrapping shell
+respawns a fresh population exactly while its fade envelope passes through
+zero. Each shell has its own look (six kernel ROMs); a star gets brighter with
+depth through the envelope. Twinkle × shell-fade × size gain form the
+envelope multiply; the tail (max tree, Brightness, tone ROM, palette) is
+starfield's. All frame set-up (quadratic Warp speed curve, Lissajous
+parabola-sine, amplitude and half-dimension scaling, centre×k line origins)
+runs through ONE shared serial 13×16 multiplier in a 256-step vblank sequencer
+(8 clocks a step, power-of-2 slot layout). Raster width/height are measured
+cascade-style (avid run / active-line count). Total latency 20 clocks.
 
-EBR: 12 kernel + 2 shimmer + 8 nebula + 1 exp2 ≈ 23/32. Six shells
-(not starfield's 8) is the HX4K fit budget: 8 shells synthesized to 115%.
+Six shells (not starfield's 8) is the HX4K fit budget: 8 shells synthesized to
+115%.
 
 ## Controls
 - **K1 Layers** — 1..6 active zoom shells
 - **K2 Density** — star density (in Luma Mode: the luma → density gain, 0..7.5×)
-- **K3 Brightness** — output brightness (linear multiply)
+- **K3 Brightness** — works like an exposure: less light = smaller cores and shorter halos
 - **K4 Palette** — 8 colour sets (Ron's spec 2026-10-07): Silver (white, silver, blue), Candle (white with yellow/orange), Twilight (blue/purple/pink), Neon (green and magenta), Ember (red/pink/orange), Honey (all yellow hues), Rainbow (R/G/B, ±45° shimmer), B&W. Entries carry a per-entry luma dim (×1, 7/8, 3/4, 1/2) for silver/gold/amber, applied to star pixels only.
-- **K5 Size** — adds 0..3 glow levels (×3/4 scaled; dithered, smooth growth)
+- **K5 Size** — how far the stars shine: a gain on the star's light, 0..3 levels, dithered per star
 - **K6 Drift** — vanishing-point Lissajous amplitude (0 = locked centre)
 - **T7 Direction** — Toward / Away
-- **T8 Video** — Off / On: stars composited OVER the input picture (alpha 'over', not additive): alpha from the brightest star's kernel weight in 5 bands (>=160 opaque, 3/4, 1/2, 1/4, 0 for the glow edges), out = video + (star − video)·a by shift-adds, no clamps needed (convex). Deep Space = faint blue-violet cast on the video. Lively mood rides the Warp slider at >= 50%.
+- **T8 Video** — Off / On: the stars shine over the input picture: their luma is added, the video's colour under them is hidden by the star's weight (a quarter from weight 24, all from 64), so a star keeps its own colour. Deep Space = faint blue-violet cast on the video. Lively mood rides the Warp slider at >= 50%.
 - **T9 Luma Mode** — video luma → star density, and a gentle size boost: luma adds up to one dithered glow level (~+40% at white, ~+20% mid grey; was +2 whole levels)
 - **T10 Background** — Off / Deep Space (nebula + gradient)
 - **T11 Gate** — Luma Mode: steeper luma-to-density map ((luma−256)×2); manual mode: thins the field to the two bold magnitude classes
-- **Slider Warp** — flow speed, quadratic: ~30 s/cycle at 10 %, ~1 s at
-  50 %, ~0.3 s hyperspace at full — the headline performance control
+- **Slider Warp** — flow speed, quadratic: a shell takes ~73 s from far to
+  near at 10 %, ~2.8 s at 50 %, ~0.7 s at full (three octaves of zoom; the
+  outward speed on screen is within 13 % of v1.1's) — the headline
+  performance control
 
 ## Presets
 - Cruise
@@ -173,3 +173,31 @@ Silver). K1 below 6 and K4 with bits 9:3 = 0 are now taken as the label.
   84.35 / 7130. 26/32 EBR, 93% LC. (v1.1.2 in this SDK, same router/seed: 75.87 / 6979, 82.30 /
   6987, 78.78 / 6985; 79.11 / 6999, 79.59 / 6991, 84.09 / 7002 -- 91%; the
   chip is no longer full since the v1.1.2 serial multiplier.)
+
+## v1.2.0 (2026-12-29) — shiny stars
+Ron sent a Shadertoy starfield ("extract some of the techniques to incorporate
+into my starfield and warpfield programs - these stars look a lot nicer and
+shinier than mine"). Taken from it: the 1/d glow, the |x*y| rays, the weaker
+45-degree set (two of the six looks), and the long zoom from pinpoint to
+flare. Not taken: its mirror fold. Controls, palettes, presets and defaults
+are unchanged. The star, the tone ROM and the video overlay are starfield
+v3.2.0's; see its SUMMARY and TECHNIQUES "Shiny stars".
+- Three octaves of zoom instead of one: stars grow eightfold (was twofold).
+- Offsets: along a row the star used only 2 of 16 places, and side-by-side
+  twins (same height and colour) were common. Each place bit is now an xor of
+  up to three hash bits, picked by a search over all shells and epochs.
+- Motion checked on a film of one shell at full Warp: each field is the last
+  one 1.050 times larger (1.0498 expected), over the octave changes too; the
+  shell is empty for two fields where it starts again.
+- The shared multiplier went from 13x13 to 13x16. One slice of the old width
+  was left in it, and the first simulation showed specks one line high; mended
+  (0 wrong of 20,000 random products).
+- Build (stock LZX flow, seed 1, 8 of 8): HD Analog 90.96 MHz / 6882 LC, HD
+  HDMI 84.80 / 6880, HD Dual 89.98 / 6992, HD Standalone 84.98 / 6699; SD
+  Analog 90.38 / 7038, SD HDMI 85.82 / 6979, SD Dual 84.80 / 7135, SD
+  Standalone 79.85 / 6880. 27 EBR on HD Analog, 31 on SD Dual (one left). HD
+  HDMI pin reading: HSYNC 2.37 ns before the clock.
+- Final code seen in simulation at 1080p; the film, nebula and video frames are
+  from earlier passes of this version (the later change: star places). SD,
+  1080i, Luma Mode, Away and Drift were not simulated. Hardware verdict
+  pending.

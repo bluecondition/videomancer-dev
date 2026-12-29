@@ -1,8 +1,8 @@
 # Warpfield
 
-A radial starfield: 6 zoom shells stream stars out of (or into) a vanishing point that can wander, growing through four glow levels as they approach, in 8 shimmer palettes. Optional Deep Space nebula, video brightness driving star density and size, and stars laid over the live video.
+A radial starfield: 6 zoom shells stream stars out of (or into) a vanishing point that can wander, each one a white-hot point in a coloured glow, growing eightfold from a pinpoint to a big flare with long thin rays as it approaches, in 8 shimmer palettes. Optional Deep Space nebula, video brightness driving star density and size, and stars laid over the live video.
 
-**P12 (Warp):** Flow speed on a quadratic curve: ~30 s per cycle at 10%, ~1 s at 50%, hyperspace streaks at full. Above 50% the stars also get livelier.
+**P12 (Warp):** Flow speed on a quadratic curve: a slow cruise at 10%, hyperspace at full. Above 50% the stars also get livelier.
 
 ## Controls
 
@@ -12,10 +12,10 @@ A radial starfield: 6 zoom shells stream stars out of (or into) a vanishing poin
 | K2 | Density | 0–100% | Star density (in Luma Mode, how strongly brightness adds stars) |
 | K3 | Brightness | 0–100% | Star brightness |
 | K4 | Palette | Silver / Candle / Twilight / Neon / Ember / Honey / Rainbow / B&W | One of 8 star colour sets |
-| K5 | Size | 0–100% | Bigger, glowier stars |
+| K5 | Size | 0–100% | How far the stars shine: small sharp points to big flares |
 | K6 | Drift | 0–100% | How far the vanishing point wanders (0 = locked centre) |
 | S7 | Direction | Toward / Away | Stars fly toward you or recede into the distance |
-| S8 | Video | Off / On | Stars laid over the live video |
+| S8 | Video | Off / On | Stars shine over the live video and keep their own colour |
 | S9 | Luma Mode | Off / On | Video brightness sets star density and adds a little size |
 | S10 | Background | Off / Deep Space | Black, or a faint nebula and gradient |
 | S11 | Gate | Off / On | Luma Mode: steeper brightness-to-density; otherwise only the bold stars |
