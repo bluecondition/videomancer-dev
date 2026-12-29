@@ -1,0 +1,240 @@
+# Graphite: the live picture as a pencil drawing. See SUMMARY.md.
+[program]
+processing_delay_clks = 76
+program_id = "com.czartroniks.graphite"
+program_name = "Graphite"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Print", "Edges"]
+program_type = "processing"
+description = "The live picture as a pencil drawing: bent strokes in three directions run on past every edge."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Pressure"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Slant"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Bend"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 410
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Shading"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 480
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Pencils"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Hand"
+value_labels = ["Moving", "Still"]
+initial_value_label = "Moving"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Squares"
+value_labels = ["On", "Off"]
+initial_value_label = "On"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Ground"
+value_labels = ["Paper", "Board"]
+initial_value_label = "Paper"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Green"
+value_labels = ["Drawn", "Left Out"]
+initial_value_label = "Drawn"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Stroke Length"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 430
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 410
+rotary_potentiometer_4 = 480
+rotary_potentiometer_5 = 64
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 430
+
+[[preset]]
+name = "Lead Pencil"
+rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 470
+rotary_potentiometer_3 = 330
+rotary_potentiometer_4 = 620
+rotary_potentiometer_5 = 192
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 330
+
+[[preset]]
+name = "Blackboard"
+rotary_potentiometer_1 = 760
+rotary_potentiometer_2 = 560
+rotary_potentiometer_3 = 460
+rotary_potentiometer_4 = 520
+rotary_potentiometer_5 = 192
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 480
+
+[[preset]]
+name = "Three Pencils"
+rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 560
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 704
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 560
+
+[[preset]]
+name = "Red Chalk"
+rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 400
+rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 576
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 400
+
+[[preset]]
+name = "Crayons"
+rotary_potentiometer_1 = 430
+rotary_potentiometer_2 = 620
+rotary_potentiometer_3 = 640
+rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 960
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 300
+
+[[preset]]
+name = "Neon Board"
+rotary_potentiometer_1 = 820
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 720
+rotary_potentiometer_4 = 420
+rotary_potentiometer_5 = 832
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Long Hair"
+rotary_potentiometer_1 = 420
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 360
+rotary_potentiometer_5 = 64
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 940
