@@ -1753,6 +1753,20 @@ All three are cured in `.r32_work/base/r32s2` (use that one for new programs). P
 - **Wide fire:** |x| - half width, plus three slow waves along x for the tongues' height AND for the phase of the next wave; in step, a wide fire is a zigzag wallpaper. Keep the flame's depth inside the range that is looked at, or the floor goes dark.
 - **Two banks of wave tables written by the processor in its spare time** make the amplitude and the wave's shape free controls (cut-off parabolas = burning glass).
 
+### Running ink: long bent strokes without a picture store (pencil drawing)
+**graphite** (sim + timing, 2026-12-29). After the look of flockaroo's hand-drawing shader (96 looks a pixel along bent strokes into the stored picture). Here nothing is looked up along a stroke: the ink runs. 6,405 cells and 27 block RAM on HD Analog, HD 90.4 to 93.2 MHz, no restructure.
+- **A stroke is a running average down a leaning column.** One word of ink a column in block RAM, address = column - lean gathered so far. On an edge of that direction the ink goes half the way to black at once, elsewhere it fades by a m / 64. The length of a stroke is only the number m, so 8 and 169 lines cost the same. Changing the lean a little every line (a triangle wave) bends the strokes.
+- **Strokes nearer level than 45 degrees** run along the line instead, and hand their ink one line down through a boundary RAM whenever their own lean has gathered a line.
+- **Pencil shading from the same columns:** light against a FIXED grain gives 0 or 1; averaged down the columns every column becomes one streak of the pencil. Smear the colour down one direction's columns too, or it lies beside the strokes.
+- **Dither m**, or slow fades stop short (8 bits: a m / 64 rounds to nothing). Dither from position only: with the same input every field must be identical.
+- **Two-step averages** (landing, then a second one) take the hard start off a stroke.
+- **Length brings ink:** let weight fall and the edge threshold rise with the length, or the longest setting is mud.
+- **Moving waves: redraw every 6 fields, not every field.** At 60 Hz the strokes shimmer; at 10 Hz it is a hand that draws again.
+- **Borders:** a column that leans in from outside starts empty (ask "was this column outside on the line before", not a fixed margin). The last columns are still in the pipe when the line ends: let the column counter run on, or the last pixels go dark and the colour freezes.
+- Steps of colour of 250 to 320 a pixel (a colour for each direction) came down to 80 with the nine-tap filter on U / V; the light keeps [1 2 1].
+- `x + x / 8` of a signed number puts the sign on both inputs of the top cell (router trap, `dupin.py` shows it as a doubled LUT input). Clear the top bit of both terms: modulo 2^n the result is the same and the top bit is the carry alone.
+- Weak: a running average only looks back, so strokes run down and to one side of an edge, never both ways.
+
 ## Verification & debugging methods
 
 - **Compiled simulator + "same input every field" test** (round 24, 2026-12-22): `.r24_work/tools/vsim.py` compiles the RTL (GHDL, yosys, Verilator) with real raster timings, random blanking codes and random block-RAM collisions, ~0.5 s a 1080p field against 20 s+ in the GHDL image tester. `.r24_work/tools/same.py <program dir> k5=0` feeds one field over and over with motion stopped: every output field must be identical. It showed random colour at the left end of 350 lines in sheer (a delay line read one sample into blanking) that a percent-of-picture flicker figure hid. One simulation script at a time: two at once ran the machine out of memory.
