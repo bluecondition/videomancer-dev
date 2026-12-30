@@ -273,7 +273,7 @@ class Run:
         R.prev = {}
         sw = {"s_rb": "s8", "s_li": "s7", "s_sdv": None}
         R.ext = {"s_%s" % k: (1 if g[k] else 0) for k in ("s7", "s8", "s9", "s10", "s11")}
-        R.ext.update({"s_sd": int(emu.LINES[tid][1] >= 3), "s_md": int(emu.LINES[tid][1] == 2), "s_sdv": int(emu.LINES[tid][1] >= 3), "s_rb": int(g["s8"] != 0), "s_li": int(g["s7"] != 0)})
+        R.ext.update({"s_sd": int(emu.LINES[tid][1] >= 3), "s_md": int(emu.LINES[tid][1] == 2), "s_sdv": int(emu.LINES[tid][1] >= 3), "s_mdv": int(emu.LINES[tid][1] == 2), "s_rb": int(g["s8"] != 0), "s_li": int(g["s7"] != 0)})
         R.ext.update(getattr(R.m, "EXT", {}))
         R.ext.update(ext or {})
         R.ly = R.lk = None
@@ -287,6 +287,7 @@ class Run:
             R.lk[0, :, 1:N + 1] = y.reshape(H, N, z).sum(2) // z
             for i in (0, 1):
                 R.lk[1 + i, :, 1:N + 1] = c.reshape(H, N, z)[:, :, i::2].sum(2) // (z // 2)
+            R.lk[:, :, 0], R.lk[:, :, N + 1] = R.lk[:, :, 1], R.lk[:, :, N]
         elif (R.ports["cam"] != 16).any():                                 # the store holds what comes out of the mixer
             q = R.blocks({"y": R.b.wy, "c": R.b.wc})
             f = np.empty(q["y"].shape + (3,), np.int64)
@@ -299,6 +300,9 @@ class Run:
         """the tables the processor writes, as they are at every line (one copy when they are only written before the first)"""
         T, mk = {}, R.e.marks
         tabs = [n for n in R.P.nodes if n.kind == "tabl"]
+        step = {}
+        for n in tabs:
+            if n.auto: step.setdefault(n.port, []).append(n.name + "_d")
         for n in tabs:
             t = np.zeros(4096, np.int64)
             a, k, per = 0, 0, []
@@ -312,6 +316,7 @@ class Run:
                 elif p == n.name + "_d":
                     if t[a] != v & 0xFFFF: chg = True
                     t[a] = v & 0xFFFF
+                if p in step.get(n.port, ()): a = (a + 1) & (n.size - 1)
             while len(per) < R.lines:
                 per.append(t.copy() if chg or not per else per[-1]); chg = False
             same = all(q is per[0] for q in per)

@@ -446,10 +446,12 @@ class Pipe:
             return s._leaf(nb, x)
         return s._leaf(na, x), second
 
-    def table(s, name, addr, w=16, fields=None, port=None):
+    def table(s, name, addr, w=16, fields=None, port=None, auto=False):
         """block RAM written by the processor: port <name>_a (address, kept), then <name>_d (word). Write only right after wait(), before the pixels
-        of the line come. Read like a rom (2 clocks). port: another table's address port, used by both. fields: [(bits, f, signed), ..] from the top: the word in parts"""
+        of the line come. Read like a rom (2 clocks). port: another table's address port, used by both. fields: [(bits, f, signed), ..] from the top: the word in parts.
+        auto: the address goes on by one after this table's word"""
         n = Node(s.nm(name), "tabl", 2)
+        n.auto = auto
         n.size = 1 << addr.w
         n.addr = addr
         s._refs(addr, n, 2, set())
@@ -915,7 +917,8 @@ class Pipe:
                 D.append("signal q_%s : unsigned(%d downto 0) := (others => '0');" % (m, n.w - 1))
                 if n.port == m:
                     D.append("signal a_%s : unsigned(%d downto 0) := (others => '0');" % (m, aw - 1))
-                    C.append("if o_%s_a = '1' then a_%s <= f_put(c_a, %d, 0); end if;" % (m, m, aw))
+                    step = [q.name for q in s.nodes if q.kind == "tabl" and q.port == m and q.auto]
+                    C.append("if o_%s_a = '1' then a_%s <= f_put(c_a, %d, 0); %send if;" % (m, m, aw, "elsif o_%s_d = '1' then a_%s <= a_%s + 1; " % (step[0], m, m) if step else ""))
                 C.append("if o_%s_d = '1' then r_%s(to_integer(a_%s)) <= std_logic_vector(c_a(%d downto 0)); end if;" % (m, m, n.port, n.w - 1))
                 C.append("q_%s <= unsigned(r_%s(to_integer(%s)));" % (m, m, ref(n.addr, n.t - 2)))
                 C.append("%s <= q_%s;" % (b, m))

@@ -670,7 +670,7 @@ LINE_D = """
     signal l_ka   : unsigned(8 downto 0) := to_unsigned(1, 9);
     signal l_kd   : std_logic_vector(23 downto 0) := (others => '0');
     signal s_l0   : unsigned(0 downto 0) := "1";                          -- first line of the field: there is no line before it
-    signal s_sdv  : unsigned(0 downto 0) := "0";
+    signal s_sdv, s_mdv : unsigned(0 downto 0) := "0";
 """
 
 LINE_B = """
@@ -678,6 +678,7 @@ LINE_B = """
     -- The two lines
     ---------------------------------------------------------------------------
     s_sdv(0) <= s_sd;
+    s_mdv(0) <= s_md;
 
     p_lw : process(clk)
         variable v_g : std_logic;
@@ -720,8 +721,9 @@ LINE_B = """
         if rising_edge(clk) then
             if l_w0 = '1' then r_l0(to_integer(l_wa)) <= l_wd; end if;
             if l_w1 = '1' then r_l1(to_integer(l_wa)) <= l_wd; end if;
-            if l_kw = '1' and l_ka(0) = '0' then r_k0(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(@KW@ downto 0); end if;
-            if l_kw = '1' and l_ka(0) = '1' then r_k1(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(@KW@ downto 0); end if;
+            -- (an even group also goes to the place after it, group 1 also to place 0: so the first and the last group stand twice)
+            if l_kw = '1' and (l_ka(0) = '0' or l_ka(8 downto 1) = 0) then r_k0(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(@KW@ downto 0); end if;
+            if l_kw = '1' then r_k1(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(@KW@ downto 0); end if;
             q_l0 <= r_l0(to_integer(not s_lp & a_l0));
             q_l1 <= r_l1(to_integer(not s_lp & a_l1));
             q_k0 <= r_k0(to_integer(not s_lp & a_k0));

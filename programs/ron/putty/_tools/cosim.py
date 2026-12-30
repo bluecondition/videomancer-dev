@@ -82,7 +82,7 @@ def main():
             for n, _, ck, tk in f:
                 if tk and ck < t[2]:                            # clocks left between a word and the first pixel (two left of the picture) that needs it
                     room[n] = min(room.get(n, 999), t[2] - t[0] - (lat - 4) + due.get(n, 0) - 7 - ck)
-        w = sorted(room, key=room.get)
+        w = sorted([n for n in room if n not in getattr(m, "LATE", ())], key=room.get)           # (LATE: words of tables with two halves, written while the other half is read)
         print("%-16s tid %d: %d differences in %d words; latest words: %s" % (m.PRESETS[pre][0], tid, bad, len(em) * 3, ", ".join("%s %+d" % (n, room[n]) for n in w[:5])))
 
 
