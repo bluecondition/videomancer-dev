@@ -71,7 +71,7 @@ def readme():
     print("README: %d of 20 built" % k)
 
 
-TOOLS = "pipe.py cpu38.py base38.py polar.py make.py notes.py ship.py emu.py cosim.py cosim.cpp p38.py pack.sh hs.sh".split()
+TOOLS = "pipe.py cpu38.py base38.py polar.py make.py notes.py ship.py emu.py cosim.py cosim.cpp p38.py pack.sh hs.sh where.py".split()
 
 
 def tools():
@@ -94,7 +94,7 @@ Copies of the working files in `.putty_work/` (not in git). Each program's `.vhd
 | `make.py` | `prog/<name>.py` to `programs/ron/putty/<name>/<name>.vhd` and `.toml` |
 | `emu.py`, `cosim.py`, `cosim.cpp` | the processor alone: clocks and overflows; the VHDL processor against the emulator, word by word, with the room each word has before it is needed |
 | `p38.py` | pictures of a program in the fast simulator, beside its sketch |
-| `pack.sh`, `hs.sh` | cells of HD Analog; HD HDMI pin reading |
+| `pack.sh`, `where.py`, `hs.sh` | cells of HD Analog; the same signal by signal; HD HDMI pin reading |
 | `notes.py`, `ship.py` | README and SUMMARY, this copy |
 
 They expect to live in `.putty_work/tools` and `.putty_work/prog` at the repo root.

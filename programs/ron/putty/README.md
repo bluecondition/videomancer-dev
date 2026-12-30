@@ -3,7 +3,7 @@
 Warps. Every program in this folder bends the live picture itself: the camera is the material, and the program is what is done to it. Named after the
 putty that lifts a print off a newspaper and lets you stretch it.
 
-**State (2026-12-30): 3 of 20 built.** Concept round 38 was a page of thirty live sketches; Ron approved eighteen, marked two "maybe" (safecracker,
+**State (2026-12-30): 4 of 20 built.** Concept round 38 was a page of thirty live sketches; Ron approved eighteen, marked two "maybe" (safecracker,
 wobbulator) and passed on ten (chesterfield, foolscap, highwater, maelstrom, undertow, nonpareil, fondue, swell, swivel, starry). "Build the approved
 and maybe" (2026-12-30) makes twenty. A folder here means the program is built; its SUMMARY.md says how, and what differs from the sketch.
 
@@ -61,7 +61,7 @@ Cells (of 7,680) and block RAMs (of 32) are those of HD Analog; the speed is tha
 | Program | The warp | Slider | Store | Built | Cells / RAM | Slowest |
 |---|---|---|---|---|---|---|
 | `planetoid` | The camera lifts off and looks down, until the picture is the whole surface of a small world. | Lift Off | copy | not yet | |  |
-| `siphon` | The picture pours out of one point and into another, copy after copy. | Pull | copy | not yet | |  |
+| [siphon](siphon/) | The picture pours out of one point and into another, copy after copy. | Pull | copy | v0.1.0 | 6,760 / 26 | 80.3 MHz |
 | `wormhole` | A bending tunnel with walls made of the picture, and the live picture at the far end. | Plunge | copy | not yet | |  |
 | [rotogravure](rotogravure/) | The picture runs over printing cylinders that lie across the screen. | Curl | copy | v0.1.0 | 3,968 / 27 | 83.1 MHz |
 | `safecracker` | The picture is cut into dial rings. They turn to their stops, click, and now and then come home. | Scramble | copy | not yet | |  |

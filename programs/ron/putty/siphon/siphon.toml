@@ -1,0 +1,186 @@
+# Siphon - putty set, concept round 38, 2026-12-30 (v0.1.0).  The picture pours out of one point and into another, copy after copy.  See siphon.vhd.
+
+[program]
+processing_delay_clks = 56
+program_id = "com.czartroniks.siphon"
+program_name = "Siphon"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Feedback", "Pattern"]
+program_type = "processing"
+description = "The picture pours out of one point and into another, copy after copy."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how many copies fit round a point: one to four
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Copies"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the picture pours
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Flow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 327
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the lines of force wind up into spirals
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Spiral"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# every copy in its own colour; how strong, and which
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour Drift"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the frame round every copy, none to very thick
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Frames"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 389
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the light point gives and the dark one takes, or the other way round
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Direction"
+value_labels = ["Onwards", "Other Way"]
+initial_value_label = "Onwards"
+
+# the two points go round each other
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Points"
+value_labels = ["Stand Still", "Circle"]
+initial_value_label = "Stand Still"
+
+# the colour of the frames
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Frame Colour"
+value_labels = ["White", "Black"]
+initial_value_label = "White"
+
+# every other copy is a negative
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Copies"
+value_labels = ["All Alike", "Negative"]
+initial_value_label = "All Alike"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# from the straight picture to two whirlpools close together
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Pull"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 757
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Spiral Stair"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 818
+rotary_potentiometer_4 = 460
+rotary_potentiometer_5 = 460
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Dipole"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 716
+rotary_potentiometer_5 = 307
+toggle_switch_8 = 1
+linear_potentiometer_12 = 839
+
+[[preset]]
+name = "Black Frames"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 389
+rotary_potentiometer_3 = 460
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 818
+toggle_switch_7 = 1
+toggle_switch_9 = 1
+linear_potentiometer_12 = 941
+
+[[preset]]
+name = "Every Second"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 307
+toggle_switch_10 = 1
+linear_potentiometer_12 = 859
+
+[[preset]]
+name = "Leaning In"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 256
+linear_potentiometer_12 = 246
