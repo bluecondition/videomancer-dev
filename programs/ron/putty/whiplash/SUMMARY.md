@@ -1,7 +1,10 @@
 WHIPLASH (programs/ron/putty)
-v0.1.0 built 2026-12-30. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
+v0.1.1 built 2026-12-30. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
 The idea, the controls and the six looks are the page's sketch (made by the builder, seen and marked by Ron). How they are done here, and everything under
 "Differs from the sketch", are the builder's own decisions.
+
+v0.1.1 (the same day): the last pixel column took a quarter of the left edge's brightness and colour, because the pixel counter went back to 0 too
+early. Nothing else changed.
 
 What it does
   The picture cracked like a whip. The hand at its top jerks to one side, again and again, and the bend runs down the picture as a wave that swings
@@ -42,15 +45,15 @@ Learned here
 
 Sizes and speed (stock build, default seed, 8 of 8 configs)
                  MHz    cells   block RAM
-  HD Analog     105.27    3,806   20
-  SD Analog     104.16    3,979   21
-  HD HDMI       110.10    3,800   20
-  SD HDMI       103.59    3,858   23
-  HD Dual       101.36    3,920   21
-  SD Dual       101.29    4,051   24
-  HD Standalone 106.29    3,727   20
-  SD Standalone  96.46    3,895   23
-  HD HDMI pin reading: HSYNC 1.17 ns before the clock, data 2.16 ns before to 0.64 ns before it (one reading, no sweep).
+  HD Analog     104.43    3,803   20
+  SD Analog     112.84    3,978   21
+  HD HDMI       103.00    3,807   20
+  SD HDMI       102.26    3,869   23
+  HD Dual       100.79    3,929   21
+  SD Dual        97.68    4,069   24
+  HD Standalone  97.65    3,730   20
+  SD Standalone 102.26    3,893   23
+  HD HDMI pin reading: HSYNC 0.86 ns after the clock, data 2.73 ns before to 1.11 ns before it (one reading, no sweep).
 
 Timings
   The same picture at all of them; every size is a share of the picture's height.

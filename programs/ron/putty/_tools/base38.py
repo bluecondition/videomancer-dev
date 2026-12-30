@@ -825,7 +825,7 @@ PAINT_B = """
     -- The painter: the line is emptied (255 = nothing), then strip after strip is painted over what is there. The processor starts it (port go: which half)
     ---------------------------------------------------------------------------
     p_paint : process(clk)
-        variable v_n : unsigned(@IB@ + 1 downto 0);
+        variable v_n : unsigned(@IB@ + 2 downto 0);
     begin
         if rising_edge(clk) then
             if o_go = '1' then
@@ -922,7 +922,7 @@ class Base:
         b.lp = P.ext("s_lp", 0, 1)
         b.live_ram = False
         b.tw = None
-        b.lined, b.coarse_y, b.painted = False, False, False
+        b.lined, b.coarse_y, b.painted, b._late = False, False, False, None
 
     @property
     def odd(b):
@@ -1150,29 +1150,56 @@ class Base:
         P = b.P
         b.painted = True
 
-        def emit(t, q):
+        def emit(t, q):                                 # (the two pixels on either side take the number of the picture's first and last one: the output's filter looks there)
             return [], ["if p_av(%d) = '1' then p_pcn <= p_pcn + 1; else p_pcn <= (others => '0'); end if;" % (t - 2), "p_psl <= p_pcn(2 downto 0);",
-                        "if p_av(%d) = '1' then %s <= q_p(to_integer(p_psl)); else %s <= (others => '1'); end if;" % (t - 1, q, q)], ["p_pra <= s_lp & p_pcn(10 downto 3);"]
-        x = P.gen("id", 0, 255, 0, emit, 8, num=lambda E: np.where((E.x >= 0) & (E.x < E.W), E.bank[E.lines][:, E.x[0].clip(0, 2047)], 255), early=True)
-        x.a[0].tmin = 2
+                        "if p_av(%d) = '1' or p_ax(%d) = '0' then %s <= q_p(to_integer(p_psl)); end if;" % (t - 1, t - 1, q)], ["p_pra <= s_lp & p_pcn(10 downto 3);"]
+        x = P.gen("id", 0, 255, 0, emit, 8, num=lambda E: E.bank[E.lines][:, E.x[0].clip(0, E.W - 1)])
+        x.a[0].tmin = 4
         return x
 
-    def strip(b, x0, x1, ident, at):
-        """hands a strip to the painter: covers the pixels x0 .. x1 (whole signed numbers); at: in which of the strip's clocks these are ready"""
+    def pixel(b, name="xp"):
+        """the number of the pixel, -2 .. W + 1"""
+        return b.P.gen(name, -2, 1921, 0, lambda t, q: ([], ["if p_ax(%d) = '1' then %s <= %s + 1; else %s <= (0 => '0', others => '1'); end if;" % (t, q, q, q)], []), 12, num=lambda E: E.x.clip(-2, E.W + 1))
+
+    def late(b, new=False):
+        """the strip's clock and number once more, for the end of its pipeline: a second pair of counters that starts when the run gets there (instead of long delays). new: a pair of its own"""
+        if b._late is None or new:
+            keep = b._late
+            Q, sb, ib, step = b.Q, b.slot.w, b.item.w, b.order
+            lg = step.bit_length() - 1
+
+            def emit(t, q, r="r"):
+                i, k = "%s(%d downto %d)" % (q, sb + ib - 1, sb), "%s(%d downto 0)" % (q, sb - 1)
+                nx = ["%s <= %s + %d;" % (i, i, step)] if step == 1 else [
+                    'if ("00" & %s) + %d < ("00" & p_nit) then' % (i, step), "    %s <= %s + %d;" % (i, i, step), "else",
+                    "    %s <= to_unsigned(0, %d) & (%s(%d downto %d) + 1);" % (i, ib - lg, q, sb + lg - 1, sb), "end if;"]
+                return ["signal %s_r : std_logic := '0';" % q], ["%s_r <= %s(0);" % (q, r), "if %s_r = '0' then" % q, "    %s <= (others => '0');" % q, "elsif %s = p_pit then" % k,
+                                                                 "    %s <= (others => '0');" % k] + ["    " + l for l in nx] + ["else", "    %s <= %s + 1;" % (k, k), "end if;"], []
+            x = Q.gen("late", 0, (1 << (sb + ib)) - 1, 0, emit, sb + ib, dict(r=b.run), 1, num=lambda E: (E.inp["i_item"] << sb) + E.inp["i_slot"])
+            b._late = (x[sb - 1, 0], x[sb + ib - 1, sb])
+            if new:
+                r, b._late = b._late, keep
+                return r
+        return b._late
+
+    def strip(b, x0, x1, at, ident=None):
+        """hands a strip to the painter: covers the pixels x0 .. x1 (whole signed numbers); at: in which of the strip's clocks these are ready; ident: its number (as it stands: the item)"""
         Q = b.Q
-        for n, x in (("sx0", x0.lim(-4096, 4095).wide(13)), ("sx1", x1.lim(-4096, 4095).wide(13)), ("sid", ident.wide(8)), ("go", eq(b.slot, at) & b.run)):
+        k, i = b.late()
+        for n, x in (("sx0", x0.lim(-4096, 4095).wide(13)), ("sx1", x1.lim(-4096, 4095).wide(13)), ("sid", (i if ident is None else ident).wide(8)), ("go", eq(k, at) & b.run)):
             r = Q.reg(x, n)
             Q.sinks.append((r.a[0], 0))
-            assert r.a[0].name == n
+            assert r.a[0].name == n, n
 
     def give(b, name, word, at, w=16):
         """a word of the strip for the table P.given(name, cat(b.lp, number), w)"""
         Q = b.Q
-        assert word.w <= w
-        for n, x in (("wd", X(Q, "ext", (word,), word.lo, word.hi, word.f, w, word.s) if word.w < w else word), ("wa", cat(b.half, b.ident)), ("we", eq(b.slot, at) & b.run)):
+        k, i = b.late()
+        assert word.w <= w and name in b.P.names, name
+        for n, x in (("wd", X(Q, "ext", (word,), word.lo, word.hi, word.f, w, word.s) if word.w < w else word), ("wa", cat(b.half, i)), ("we", eq(k, at) & b.run)):
             r = Q.reg(x, name + "_" + n)
             Q.sinks.append((r.a[0], 0))
-            assert r.a[0].name == name + "_" + n
+            assert r.a[0].name == name + "_" + n, name
 
     # ---- the live picture at any time of the pipeline (block RAM ring of one line's pixels)
     def live(b):

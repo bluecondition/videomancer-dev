@@ -30,6 +30,7 @@ class Env:
         cr, cb = (f[..., 1] - 512) >> 2, (f[..., 2] - 512) >> 2
         E.iy = y[:, k]
         E.ic = np.where(E.x & 1, cb[:, k], cr[:, k])
+        E.inp = {"i3_y": E.iy, "i3_c": E.ic}
         E.memo, E.ab = {}, {}
 
     # ---- what the sources ask for
@@ -176,7 +177,7 @@ class Env:
 
     def _node(E, n):
         if n.kind == "inp":
-            return {"i3_y": E.iy, "i3_c": E.ic}[n.name]
+            return E.inp[n.name]
         if n.kind == "reg":
             if getattr(n, "held", False):                                  # follows where enabled (or outside the picture), else keeps the pixel's before
                 en = np.broadcast_to(E.raw(n.e.a[0]) & 1, (len(E.lines), E.x.shape[1]))
@@ -223,6 +224,18 @@ class Env:
             v = s[r * 2 + i, c * 2 + j] if g == "st" else np.where(E.raw(n.sel) & 1, s[1][r * 2 + i, c * 2 + j], s[0][r * 2 + i, c * 2 + j])
             return v
         raise SystemExit("no numbers for a node of kind " + n.kind)
+
+
+class QEnv(Env):
+    """the painter's pipeline: x = the clocks since its start, one row a line"""
+    def __init__(E, Q, tid, ports, inp, lines, X):
+        E.P, E.W, E.tid, E.ports, E.lines, E.M = Q, X, tid, ports, lines, 0
+        E.x = np.arange(X, dtype=np.int64)[None, :]
+        E.n = E.x
+        E.inp, E.sx, E.memo, E.ab, E.tabs = inp, sx, {}, {}, {}
+        c = emu.LINES[tid][1]
+        E.sd, E.md, E.hd, E.cls = c >= 3, c == 2, c < 2, c
+        E.drop = {c[1]: c[3] for c in Q.code if c[0] == "par"}
 
 
 def store(f, W, H):
@@ -277,6 +290,9 @@ class Run:
         R.ext.update(getattr(R.m, "EXT", {}))
         R.ext.update(ext or {})
         R.ly = R.lk = None
+        R.bank = None
+        if R.P.Q:
+            R.paint()
         if R.b.lined:                                                      # two lines of what comes out of the mixer
             q = R.blocks({"y": R.b.wy, "c": R.b.wc})
             y, c, H = q["y"] & 255, q["c"], R.lines
@@ -299,7 +315,7 @@ class Run:
     def tables(R):
         """the tables the processor writes, as they are at every line (one copy when they are only written before the first)"""
         T, mk = {}, R.e.marks
-        tabs = [n for n in R.P.nodes if n.kind == "tabl"]
+        tabs = [n for n in R.P.nodes if n.kind == "tabl" and not getattr(n, "given", False)]
         step = {}
         for n in tabs:
             if n.auto: step.setdefault(n.port, []).append(n.name + "_d")
@@ -323,6 +339,40 @@ class Run:
             T[n.name] = per[-1] if same else np.stack(per[:R.lines])
         return T
 
+    def paint(R):
+        """what the painter does: every line's strips from the numbers sent while the line before was shown, painted in their order; and the tables it fills"""
+        Q, b, H, m = R.P.Q, R.b, R.lines, R.m
+        first = dict(R.e.order[:R.e.marks[0]])
+        base = dict(R.o[0])
+        ports = {p: np.array([first.get(p, base.get(p, 0))] + [R.o[i].get(p, 0) for i in range(H - 1)], np.int64) for p in Q.ports}
+        assert (ports["pit"] == ports["pit"][0]).all() and (ports["nit"] == ports["nit"][0]).all()
+        pit, nit, step = int(ports["pit"][0]) + 1, int(ports["nit"][0]), getattr(m, "ORDER", 1)
+        order = [i for k in range(step) for i in range(k, nit, step)]
+        X = pit * nit
+        E = R.QE = QEnv(Q, R.tid, ports, dict(i_slot=np.tile(np.arange(pit), nit)[None, :], i_item=np.repeat(np.array(order, np.int64), pit)[None, :], i_run=np.ones((1, X), np.int64)), np.arange(H), X)
+        E.ext = {**R.ext, "i_half": lambda E: E.lines & 1}
+        q = {n.name: n for n in Q.nodes}
+        full = lambda n: E.node(q[n])
+        bank = np.full((H, 2048), 255, np.int64)
+        x0, x1, ident, go = full("sx0"), full("sx1"), full("sid"), full("go")
+        px = np.arange(2048)[None, :]
+        for x in np.flatnonzero(go[0] & 1):
+            a, z = x0[:, x, None], x1[:, x, None]
+            bank = np.where((px >= a) & (px <= z), ident[:, x, None], bank)
+        R.bank, R.pitch, R.order = bank, pit, order
+        for n in R.P.nodes:
+            if n.kind == "tabl" and getattr(n, "given", False):
+                t = np.zeros((H, 4096), np.int64)
+                we, wa, wd = full(n.name + "_we"), full(n.name + "_wa"), full(n.name + "_wd")
+                for x in np.flatnonzero(we[0] & 1):
+                    t[np.arange(H), wa[:, x] & (n.size - 1)] = wd[:, x] & ((1 << n.w) - 1)
+                R.tabs[n.name] = t
+
+    def strip(R, name, at):
+        """real values of a node of the painter's pipeline: lines x strips (in the painter's order), in the strips' clock at"""
+        n = [n for n in R.P.Q.nodes if n.name == name][0]
+        return R.QE.node(n)[:, at::R.pitch] / 2.0 ** n.x.f
+
     def blocks(R, want, step=24, rows=None):
         """want: {key: node or expression} -> {key: array}"""
         out = {k: [] for k in want}
@@ -331,7 +381,7 @@ class Run:
         for i in range(0, len(lines), step):
             E = Env(R.P, R.W, R.tid, R.ports, R.f, R.store, R.tabs, lines[i:i + step], R.prev)
             E.drop = {c[1]: c[3] for c in R.P.code if c[0] == "par"}
-            E.ly, E.lk = R.ly, R.lk
+            E.ly, E.lk, E.bank = R.ly, R.lk, R.bank
             E.ext = R.ext
             E.close()
             for k, x in want.items():

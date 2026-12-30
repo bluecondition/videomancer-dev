@@ -1,0 +1,187 @@
+# Streamer - putty set, concept round 38, 2026-12-30 (v0.1.0).  The picture cut into hanging strips that twist in the wind: each one turns about its own middle and shows a foil back.  See streamer.vhd.
+
+[program]
+processing_delay_clks = 40
+program_id = "com.czartroniks.streamer"
+program_name = "Streamer"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Geometric", "Pattern"]
+program_type = "processing"
+description = "The picture cut into hanging strips that twist in the wind: each one turns about its own middle and shows a foil back."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# seven wide ones to fifty-two narrow ones
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Strips"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the wind turns them
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Wind Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 358
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# they only turn, or they also swing to the side and lie over each other
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Sway"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the colour of the back: a darker print, then foil of every hue
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Foil"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 123
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the flash of light on a strip as it turns
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Shine"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# what is on the back: coloured foil, or the picture's negative
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Back"
+value_labels = ["Foil", "Negative"]
+initial_value_label = "Foil"
+
+# every other strip shows its back and turns the other way
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Every Other"
+value_labels = ["Alike", "Turned"]
+initial_value_label = "Alike"
+
+# they hang from above, or are also held below
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Held"
+value_labels = ["Above", "Both Ends"]
+initial_value_label = "Above"
+
+# dark behind the strips, or the still picture
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Behind"
+value_labels = ["Dark", "Picture"]
+initial_value_label = "Dark"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far the wind turns them
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Twist"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 430
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Tinsel"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 143
+rotary_potentiometer_5 = 1023
+toggle_switch_8 = 1
+linear_potentiometer_12 = 798
+
+[[preset]]
+name = "Three Metres"
+rotary_potentiometer_1 = 82
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 593
+rotary_potentiometer_5 = 563
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Negative Back"
+rotary_potentiometer_1 = 430
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 256
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Held Both Ends"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 818
+rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 614
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Just a Draught"
+rotary_potentiometer_1 = 634
+rotary_potentiometer_2 = 256
+rotary_potentiometer_3 = 358
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 409
+linear_potentiometer_12 = 164

@@ -82,7 +82,15 @@ def main():
             for n, _, ck, tk in f:
                 if tk and ck < t[2]:                            # clocks left between a word and the first pixel (two left of the picture) that needs it
                     room[n] = min(room.get(n, 999), t[2] - t[0] - (lat - 4) + due.get(n, 0) - 7 - ck)
-        w = sorted([n for n in room if n not in getattr(m, "LATE", ())], key=room.get)           # (LATE: words of tables with two halves, written while the other half is read)
+        late = list(getattr(m, "LATE", ())) + (P.Q.ports + ["go"] if P.Q else [])
+        if P.Q:                                                         # the painter: from go on it empties the line and paints; all of it before the next line starts
+            st = {}
+            for n, v in e.order:
+                if n in ("pit", "nit"): st[n] = v
+            need = t[0] // 8 + (st["pit"] + 1) * st["nit"] + P.Q.T + (st["pit"] + 1) + 6
+            go = max(ck for f in hw for n, _, ck, tk in f if n == "go" and tk)
+            print("   painter: starts at clock %d at the latest, needs %d, %d left of the line's %d" % (go, need, t[2] - go - need, t[2]))
+        w = sorted([n for n in room if n not in late], key=room.get)           # (LATE: words of tables with two halves, written while the other half is read)
         print("%-16s tid %d: %d differences in %d words; latest words: %s" % (m.PRESETS[pre][0], tid, bad, len(em) * 3, ", ".join("%s %+d" % (n, room[n]) for n in w[:5])))
 
 

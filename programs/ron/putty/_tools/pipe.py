@@ -472,6 +472,7 @@ class Pipe:
 
     def given(s, name, addr, w=16, fields=None):
         """block RAM written by the frame around the pipeline: signals k_<name>_we (1 bit), k_<name>_wa, k_<name>_wd. Read like a rom (2 clocks)"""
+        assert name not in s.names, ("name taken", name)
         n = Node(s.nm(name), "tabl", 2)
         n.auto, n.given, n.size, n.addr, n.port = False, True, 1 << addr.w, addr, name
         s._refs(addr, n, 2, set())

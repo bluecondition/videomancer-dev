@@ -56,26 +56,31 @@ def load(name):
     return m
 
 
-def build(m, name, quiet=False):
+def pipes(m):
+    """the program's pipelines, placed in time -> (P, b, T, Q). P.all: every port of the processor; P.Q: the painter's own pipeline or None"""
     P = pipe.Pipe()
     b = base38.Base(P, getattr(m, "SHEET_LINE", 16))
     m.pipe(P, b)
     T = P.solve(T4=4)
-    lat = T + 4
     Q, extra = None, []
-    if b.painted:                                                           # the painter's own pipeline
+    if b.painted:
         Q = b.Q = pipe.Pipe(pre="k_", wp="v")
         sb, ib = getattr(m, "SLOT_BITS", 6), getattr(m, "ITEM_BITS", 7)
         b.slot, b.item, b.run, b.half = Q.inp("i_slot", sb, 0), Q.inp("i_item", ib, 0), Q.inp("i_run", 1, 0), Q.ext("i_half", 0, 1)
         Q.par("pit", 0, 2 ** sb - 1)
         Q.par("nit", 0, 2 ** ib - 1)
-        b.ident = b.item
+        b.order = getattr(m, "ORDER", 1)
         m.items(Q, b)
         Q.solve(wav=.5)
         assert not set(Q.ports) & set(P.ports), ("ports of both pipelines", set(Q.ports) & set(P.ports))
         extra = Q.ports + ["go"]
-        P.Q = Q
-    P.all = P.ports + extra
+    P.Q, P.all = Q, P.ports + extra
+    return P, b, T, Q
+
+
+def build(m, name, quiet=False):
+    P, b, T, Q = pipes(m)
+    lat = T + 4
     assert T < 128, "the sync counters have 7 bits"
     c = cpu38.Comp(m.CPU, P.all, getattr(m, "CONST", None), getattr(m, "INIT", None), getattr(m, "WORDS", 512), small=getattr(m, "SMALL", False), xbits=getattr(m, "XBITS", 6))
     D, C, Wr = P.vhdl()

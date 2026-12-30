@@ -491,7 +491,7 @@ architecture whiplash of program_top is
     signal l_ka   : unsigned(8 downto 0) := to_unsigned(1, 9);
     signal l_kd   : std_logic_vector(23 downto 0) := (others => '0');
     signal s_l0   : unsigned(0 downto 0) := "1";                          -- first line of the field: there is no line before it
-    signal s_sdv  : unsigned(0 downto 0) := "0";
+    signal s_sdv, s_mdv : unsigned(0 downto 0) := "0";
 
     -- how much moves in the picture: means of 16 pixels in 20 to 30 places on 6 to 8 lines, against those of two fields before
     type t_mv is array (0 to 511) of std_logic_vector(7 downto 0);
@@ -631,7 +631,7 @@ architecture whiplash of program_top is
     signal n_x_mc : unsigned(12 downto 0) := (others => '0');
     signal w56 : unsigned(3 downto 0);
     signal w57 : unsigned(12 downto 0);
-    signal n_xp : unsigned(10 downto 0) := (others => '0');
+    signal n_xp : unsigned(11 downto 0) := (others => '0');
     signal n_po : unsigned(13 downto 0) := (others => '0');
     signal w58 : unsigned(0 downto 0);
     signal w59 : unsigned(13 downto 0);
@@ -649,7 +649,7 @@ architecture whiplash of program_top is
     signal r_u : unsigned(15 downto 0) := (others => '0');
     signal r_u_l : std_logic := '0';
     signal n_ua : unsigned(14 downto 0) := (others => '0');
-    signal w68 : unsigned(12 downto 0);
+    signal w68 : unsigned(13 downto 0);
     signal w69 : unsigned(14 downto 0);
     signal n_x_wy : unsigned(7 downto 0) := (others => '0');
     signal w70 : unsigned(9 downto 0);
@@ -1267,6 +1267,7 @@ begin
     -- The two lines
     ---------------------------------------------------------------------------
     s_sdv(0) <= s_sd;
+    s_mdv(0) <= s_md;
 
     p_lw : process(clk)
         variable v_g : std_logic;
@@ -1309,8 +1310,9 @@ begin
         if rising_edge(clk) then
             if l_w0 = '1' then r_l0(to_integer(l_wa)) <= l_wd; end if;
             if l_w1 = '1' then r_l1(to_integer(l_wa)) <= l_wd; end if;
-            if l_kw = '1' and l_ka(0) = '0' then r_k0(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(23 downto 0); end if;
-            if l_kw = '1' and l_ka(0) = '1' then r_k1(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(23 downto 0); end if;
+            -- (an even group also goes to the place after it, group 1 also to place 0: so the first and the last group stand twice)
+            if l_kw = '1' and (l_ka(0) = '0' or l_ka(8 downto 1) = 0) then r_k0(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(23 downto 0); end if;
+            if l_kw = '1' then r_k1(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(23 downto 0); end if;
             q_l0 <= r_l0(to_integer(not s_lp & a_l0));
             q_l1 <= r_l1(to_integer(not s_lp & a_l1));
             q_k0 <= r_k0(to_integer(not s_lp & a_k0));
@@ -1431,7 +1433,7 @@ begin
     w66 <= w64 when w65(0) = '1' else n_x_mc;
     w67 <= w66(12 downto 4);
     w68 <= n_xp & "00";
-    w69 <= f_zx(w68, 15) + f_sx(n_po, 15);
+    w69 <= f_sx(w68, 15) + f_sx(n_po, 15);
     w70 <= f_zx(n_s_y_d3, 10) + f_sx(n_x_ty, 10);
     w71 <= w70(7 downto 0);
     w72 <= f_sx(n_s_c_d3, 9) + n_x_tc;
@@ -1703,7 +1705,7 @@ begin
             end if;
             n_x_my <= w55;
             n_x_mc <= w57;
-            if p_av(4) = '1' then n_xp <= n_xp + 1; else n_xp <= (others => '0'); end if;
+            if p_ax(4) = '1' then n_xp <= n_xp + 1; else n_xp <= (0 => '0', others => '1'); end if;
             n_po <= w59;
             n_x_ty <= w63;
             n_x_tc <= w67;

@@ -1,7 +1,7 @@
 """WHIPLASH: somebody cracks the picture like a whip"""
 from pipe import *
 import base38, make, cpu38
-TITLE, VERSION = "Whiplash", "0.1.0"
+TITLE, VERSION = "Whiplash", "0.1.1"
 DESC = "Somebody cracks the picture like a whip: the wave runs down it line by line, swings and dies away."
 CATS = ["Warp", "Rhythmic", "Glitch"]
 ABOUT = """
@@ -31,6 +31,7 @@ PRESETS = [("Init", {}),
            ("From Below", dict(k1=48, k2=74, k3=42, k4=85, k5=45, s7=1, p12=96)),
            ("Loose Film", dict(k1=30, k2=35, k3=70, k4=25, k5=50, s10=1, p12=14))]
 NOTES = dict(mark="Approve",
+    history="v0.1.1 (the same day): the last pixel column took a quarter of the left edge's brightness and colour, because the pixel counter went back to 0 too early. Nothing else changed.",
     what="""The picture cracked like a whip. The hand at its top jerks to one side, again and again, and the bend runs down the picture as a wave that swings and dies away. Red and blue run down at speeds of their own, the bend catches the light, and every other band of the picture can swing the other way. Every line keeps its full sharpness: it is only moved sideways.""",
     law=dict(K1="0.24 to 2.2 cracks a second, square law; each one to a side and with a strength (62 to 100 %) of its own", K2="the wave runs down at 0.42 to 3.2 picture heights a second, square law",
              K3="1.3 to 4.8 swings a second; the swing dies away with a time of 0.19 to 0.9 s", K4="red runs up to 16 % slower than the rest, blue is read as far to the other side",
@@ -61,7 +62,7 @@ def pipe(P, b):
     u = P.dda("u", 13, 3, 3, signed=True)
     y = b.sharp(b.fold(u, "fu"))
     # red (even pixels) and blue (odd ones) at places of their own
-    x = P.gen("xp", 0, 2047, 0, lambda t, q: ([], ["if p_av(%d) = '1' then %s <= %s + 1; else %s <= (others => '0'); end if;" % (t, q, q, q)], []), 11, num=lambda E: E.x.clip(0, E.W - 1), early=True)
+    x = b.pixel()
     o = P.reg(mux(b.odd[0], P.par("pb", -2047, 2047, 2), P.par("pr", -2047, 2047, 2)), "po")
     c, yc = b.groups(b.fold(P.reg(x + o, "ua").lim(-1920, 3839).up(3), "fa"), True, True)
     e = P.reg(yc - y, "ce")

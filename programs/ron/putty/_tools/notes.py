@@ -50,7 +50,7 @@ def main(name):
     open(R + "/programs/ron/putty/%s/README.md" % name, "w").write("\n".join(r))
     s = ["%s (programs/ron/putty)" % m.TITLE.upper(), "v%s built %s. Concept round 38 (thirty warps). Ron marked it %s on 2026-12-30 and wrote \"Build the approved and maybe\"." % (m.VERSION, N.get("date", "2026-12-30"), N["mark"]),
          "The idea, the controls and the six looks are the page's sketch (made by the builder, seen and marked by Ron). How they are done here, and everything under", "\"Differs from the sketch\", are the builder's own decisions.", "",
-         "What it does", fill(N["what"]), "", "Controls"]
+         *([fill(N["history"])[2:].replace("\n  ", "\n"), ""] if N.get("history") else []), "What it does", fill(N["what"]), "", "Controls"]
     rows = [("K%d %s" % (i + 1, k[0]), k[2], k[1]) for i, k in enumerate(m.KNOBS)] + [("K6 Camera", "the camera over the printed test sheet, in 16 steps", 100)] + [("S%d %s" % (i + 7, k[0]), "%s / %s: %s" % (k[1], k[2], k[3]), None) for i, k in enumerate(m.SWITCHES)]
     rows += [("S11 Source", "Video / Osc (the test sheet)", None), ("P12 " + m.SLIDER[0], m.SLIDER[2], m.SLIDER[1])]
     for a, t, d in rows:
