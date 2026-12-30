@@ -3,8 +3,9 @@
 Warps. Every program in this folder bends the live picture itself: the camera is the material, and the program is what is done to it. Named after the
 putty that lifts a print off a newspaper and lets you stretch it.
 
-**State (2026-12-30): thirty concepts, nothing built.** Twenty of them are to be chosen (concept round 38, a page of live sketches). A concept gets its
-folder here, `putty/<name>/`, when it is approved.
+**State (2026-12-30): 2 of 20 built.** Concept round 38 was a page of thirty live sketches; Ron approved eighteen, marked two "maybe" (safecracker,
+wobbulator) and passed on ten (chesterfield, foolscap, highwater, maelstrom, undertow, nonpareil, fondue, swell, swivel, starry). "Build the approved
+and maybe" (2026-12-30) makes twenty. A folder here means the program is built; its SUMMARY.md says how, and what differs from the sketch.
 
 ## The panel they share
 
@@ -18,71 +19,62 @@ folder here, `putty/<name>/`, when it is approved.
 
 ## Where the bent picture comes from
 
-The chip has 32 block RAMs and no room for a frame, so each warp is drawn from one of three stores. The sketches keep to them too.
+The chip has 32 block RAMs and no room for a frame, so each warp is drawn from one of three stores.
 
 | Store | What it holds | What it allows |
 |---|---|---|
-| line | the line being drawn | moves sideways only, at full sharpness |
-| ring | the last 34 or so lines of a 480 x 360 picture, 4-bit brightness | moves of up to about 48 HD lines up or down, nearly full sharpness |
-| copy | the last picture at 160 x 90, 4-bit brightness, colour at 64 x 36 | reads from anywhere, one read a pixel, softer |
+| line | the line before the one being drawn | moves sideways only, at full sharpness |
+| ring | the last 32 or so lines of a small picture, 4-bit brightness | moves of up to about 48 HD lines up or down, nearly full sharpness |
+| copy | the last picture at 128 x 128 points, 4-bit brightness, colour at 64 x 32 | reads from anywhere, one read a pixel, softer |
 
-## The thirty
+## The twenty
 
-Fit is a guess made from the sketch. Nothing has been sized.
+Cells (of 7,680) and block RAMs (of 32) are those of HD Analog; the speed is that of the slowest of the eight builds (74.25 MHz needed).
 
 ### Cloth, paper and rubber
 
-| Concept | The warp | Slider | Store | Fit |
-|---|---|---|---|---|
-| `wringer` | The picture is wrapped round square columns and wrung like a wet towel. | Wring | line | likely |
-| `streamer` | A curtain of strips hangs from a rail. The wind twists them, and their coloured backs flash. | Twist | line | likely |
-| `foolscap` | Sheets of paper with the picture on them roll up from their edges, and roll back. | Roll up | line | likely |
-| `banner` | The picture is heavy cloth in the wind. Folds run from the pole to the free end. | Wind | ring | tight |
-| `chesterfield` | The picture becomes a padded sofa, puffed up between deep buttons. The cushions breathe. | Stuffing | ring | likely |
-| `latex` | The picture is printed on a rubber sheet. Fingers take hold of it, pull, and let go. | Pull | copy + live | tight |
+| Program | The warp | Slider | Store | Built | Cells / RAM | Slowest |
+|---|---|---|---|---|---|---|
+| `wringer` | The picture is wrapped round square columns and wrung like a wet towel. | Wring | line | not yet | |  |
+| `streamer` | A curtain of strips hangs from a rail. The wind twists them, and their coloured backs flash. | Twist | line | not yet | |  |
+| `banner` | The picture is heavy cloth in the wind. Folds run from the pole to the free end. | Wind | ring | not yet | |  |
+| `latex` | The picture is printed on a rubber sheet. Fingers take hold of it, pull, and let go. | Pull | copy | not yet | |  |
 
 ### Liquid
 
-| Concept | The warp | Slider | Store | Fit |
-|---|---|---|---|---|
-| `highwater` | The picture floods. Above the line it is dry; below, it lies on the water upside down, or sinks. | Water level | copy + live | tight |
-| `maelstrom` | The picture goes down the drain in a spiral, with light on the ridges and foam on top. | Pull | copy | tight |
-| `undertow` | Slow currents carry the picture about in big folds, with lines of equal depth drawn on top. | Strength | copy | tight |
-| `nonpareil` | Marbled paper. The picture is flat inks floating on water, and combs are drawn through it. | Combed | copy | likely |
-| `fondue` | Thick drips run down over the picture and carry its colours along. | Heat | copy + live | tight |
-| `globule` | Clear blobs rise as in a lava lamp, touch and join, and bend everything behind them. | Size | copy + live | hard |
+| Program | The warp | Slider | Store | Built | Cells / RAM | Slowest |
+|---|---|---|---|---|---|---|
+| `globule` | Clear blobs rise as in a lava lamp, touch and join, and bend everything behind them. | Size | copy | not yet | |  |
 
 ### Glass, mirrors and shock
 
-| Concept | The warp | Slider | Store | Fit |
-|---|---|---|---|---|
-| `glazier` | Patterned glass slides past in front of the picture. Eight kinds: ribbed, hammered, pyramids, bullseye, raindrops, basket weave, wavy and cracked. | Thickness | ring | tight |
-| `funhouse` | A row of bent mirrors. Each one pulls the picture wide in one place and narrow in another. | Bend | line | likely |
-| `compound` | The eye of a fly. Each lens takes in more and more, until every one holds the whole picture. | Zoom out | copy | likely |
-| `shockwave` | Blasts run out through the picture and throw everything aside as they pass. | Force | copy + live | tight |
-| `aura` | Waves run along the shapes in the picture, from light to dark, and bend it as they go. | Strength | ring | tight |
-| `swell` | The picture in rows of flat dots, blown up from behind by moving balls, like an op-art print. | Swell | copy | tight |
+| Program | The warp | Slider | Store | Built | Cells / RAM | Slowest |
+|---|---|---|---|---|---|---|
+| `glazier` | Patterned glass slides past in front of the picture. Eight kinds: ribbed, hammered, pyramids, bullseye, raindrops, basket weave, wavy and cracked. | Thickness | ring | not yet | |  |
+| `funhouse` | A row of bent mirrors. Each one pulls the picture wide in one place and narrow in another. | Bend | line | not yet | |  |
+| `compound` | The eye of a fly. Each lens takes in more and more, until every one holds the whole picture. | Zoom Out | copy | not yet | |  |
+| `shockwave` | Blasts run out through the picture and throw everything aside as they pass. | Force | copy | not yet | |  |
+| `aura` | Waves run along the shapes in the picture, from light to dark, and bend it as they go. | Strength | ring | not yet | |  |
 
 ### Space and machines
 
-| Concept | The warp | Slider | Store | Fit |
-|---|---|---|---|---|
-| `planetoid` | The camera lifts off and looks down, until the picture is the whole surface of a small world. | Lift off | copy | hard |
-| `siphon` | The picture pours out of one point and into another, copy after copy. | Pull | copy | tight |
-| `wormhole` | A bending tunnel with walls made of the picture, and the live picture at the far end. | Plunge | copy + live | hard |
-| `rotogravure` | The picture runs over printing cylinders that lie across the screen. | Curl | copy | likely |
-| `safecracker` | The picture is cut into dial rings. They turn to their stops, click, and now and then come home. | Scramble | copy | tight |
-| `swivel` | Squares hinged at their corners turn against each other. The sheet opens and shows what is behind it. | Open | copy | tight |
+| Program | The warp | Slider | Store | Built | Cells / RAM | Slowest |
+|---|---|---|---|---|---|---|
+| `planetoid` | The camera lifts off and looks down, until the picture is the whole surface of a small world. | Lift Off | copy | not yet | |  |
+| `siphon` | The picture pours out of one point and into another, copy after copy. | Pull | copy | not yet | |  |
+| `wormhole` | A bending tunnel with walls made of the picture, and the live picture at the far end. | Plunge | copy | not yet | |  |
+| [rotogravure](rotogravure/) | The picture runs over printing cylinders that lie across the screen. | Curl | copy | v0.1.0 | 3,968 / 27 | 83.1 MHz |
+| `safecracker` | The picture is cut into dial rings. They turn to their stops, click, and now and then come home. | Scramble | copy | not yet | |  |
 
-### Strings, strokes and scans
+### Strings and scans
 
-| Concept | The warp | Slider | Store | Fit |
-|---|---|---|---|---|
-| `zither` | The picture is strung on strings. Whatever moves in it plucks them, and a hand strums across. | Pluck | line | tight |
-| `barley` | The picture is printed on a field of stalks, and the wind goes over it. | Wind | line | tight |
-| `starry` | The picture is stirred into a field of eddies and painted along them in thick strokes. | Stir | copy | hard |
-| `whiplash` | Someone cracks the picture like a whip, and the wave runs down it line by line. | Crack | line | likely |
-| `propeller` | A camera that reads line by line while the picture swings, so every line is caught at another angle. | Swing | copy | likely |
-| `wobbulator` | The picture on an old tube while someone holds magnets to it. The beam's lines show how it bends. | Curl into a ring | copy | tight |
+| Program | The warp | Slider | Store | Built | Cells / RAM | Slowest |
+|---|---|---|---|---|---|---|
+| `zither` | The picture is strung on strings. Whatever moves in it plucks them, and a hand strums across. | Pluck | line | not yet | |  |
+| `barley` | The picture is printed on a field of stalks, and the wind goes over it. | Wind | line | not yet | |  |
+| `whiplash` | Someone cracks the picture like a whip, and the wave runs down it line by line. | Crack | line | not yet | |  |
+| [propeller](propeller/) | A camera that reads line by line while the picture swings, so every line is caught at another angle. | Swing | copy | v0.1.0 | 6,770 / 27 | 79.3 MHz |
+| `wobbulator` | The picture on an old tube while someone holds magnets to it. The beam's lines show how it bends. | Curl | copy | not yet | |  |
 
-Build one, once it exists: `./build_set.sh putty <name>` → `out/rev_b/ron/putty/<name>.vmprog`
+Build one: `./build_set.sh putty <name>` from the repo root → `out/rev_b/ron/putty/<name>.vmprog`.
+The VHDL is generated from small Python files, see [_tools](_tools/). It is plain VHDL and builds without them.

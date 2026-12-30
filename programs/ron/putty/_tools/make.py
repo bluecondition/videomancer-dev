@@ -1,0 +1,150 @@
+"""make.py <name>: prog/<name>.py -> programs/ron/putty/<name>/<name>.vhd and .toml (out=<dir>: somewhere else)
+
+A program file holds
+    TITLE, VERSION, DESC, CATS, ABOUT (the text at the head of the VHDL), COPY (True: the stored picture)
+    KNOBS = [(label, default %, what it does, value labels or None)] * 5,  SWITCHES = [(label, off, on, what it does)] * 4,  SLIDER = (label, default %, what it does)
+    PRESETS = [(name, {k1: %, .. s7: 0/1, p12: %})]      the first is Init
+    pipe(P, b)    builds the pipeline and ends with b.out(y, c)
+    CPU           the processor's program (cpu38.py), CONST: its named numbers
+    EXTRA_D, EXTRA_B: more VHDL"""
+import importlib.util, os, re, sys, textwrap
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import base38, cpu38, pipe
+R = "/home/ron/videomancer-dev"
+W = R + "/.putty_work"
+
+CIN = {"k1": "'0' & unsigned(registers_in(0)) & \"00000\"", "k2": "'0' & unsigned(registers_in(1)) & \"00000\"", "k3": "'0' & unsigned(registers_in(2)) & \"00000\"", "k4": "'0' & unsigned(registers_in(3)) & \"00000\"",
+       "k5": "'0' & unsigned(registers_in(4)) & \"00000\"", "k6": "'0' & unsigned(registers_in(5)) & \"00000\"", "p12": "'0' & unsigned(registers_in(7)) & \"00000\"", "fs": "\"0\" & s_fs & x\"00\"",
+       "s7": "registers_in(6)(0) & (14 downto 0 => '0')", "s8": "registers_in(6)(1) & (14 downto 0 => '0')", "s9": "registers_in(6)(2) & (14 downto 0 => '0')", "s10": "registers_in(6)(3) & (14 downto 0 => '0')",
+       "s11": "registers_in(6)(4) & (14 downto 0 => '0')", "tc": "(15 downto 3 => '0') & s_cls", "rnd": "s_rnd", "ext": "s_ext"}
+
+# what every processor program starts with: the clock of the line, the camera and the test sheet. y: the line from the middle in 1/32 units (-17280 .. 17280), lp: units a line, x 128
+CPU_HEAD = '''
+lpt = [128, 256, 192, 288, 576, 240, 480]
+x0t = [28920, 28920, 28980, 16380, 16380, 16380, 16380]
+i = tc
+lp = lpt[i]
+x0 = x0t[i]
+cam = 0
+if s11 >= 0:
+    cam = ((k6 >> 1) + 400) >> 10
+sht = sht - (fs >> 6)
+srt = srt - (fs >> 9)
+'''
+CPU_PRE = "sqv = y * y + x0 + srt"                      # before wait()
+CPU_OUT = "sy = y\nsh = y + sht\nsq = sqv"              # after it
+
+
+def ind(t, n=1):
+    return "\n".join("    " * n + l for l in t.strip("\n").split("\n"))
+
+
+def glide(*names, k=3):
+    """names like "k3": g3 follows the knob, an eighth of the way a field"""
+    return "\n".join("g%s = g%s + ((%s - g%s) >> %d)" % (n[1:], n[1:], n, n[1:], k) for n in names)
+
+
+def hold(n, by=160):
+    """h1 follows knob k1 once it has moved by more than 5 counts (for knobs that choose)"""
+    return "if abs(%s - h%s) >= %d:\n    h%s = %s" % (n, n[1:], by, n[1:], n)
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, W + "/prog/%s.py" % name)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def build(m, name, quiet=False):
+    P = pipe.Pipe()
+    b = base38.Base(P, getattr(m, "SHEET_LINE", 16))
+    m.pipe(P, b)
+    T = P.solve(T4=4)
+    lat = T + 4
+    c = cpu38.Comp(m.CPU, P.ports, getattr(m, "CONST", None), getattr(m, "INIT", None), getattr(m, "WORDS", 512), small=getattr(m, "SMALL", False))
+    D, C, Wr = P.vhdl()
+    used = sorted({a[1] for op, a, *_ in c.code if a and a[0] == "in"})
+    cin = "\n".join("                when %d => c_in <= %s;  -- %s" % (i, CIN[cpu38.INPUTS[i]], cpu38.INPUTS[i]) for i in used)
+    ca = (c.words - 1).bit_length() - 1
+    tw = b.wy.a[0].t if hasattr(b, "wy") else 0
+    copy = getattr(m, "COPY", True)
+    rams = ([] if getattr(m, "SYNC_FF", False) else ["r_sy"]) + ["r_cm"] + (["r_s00", "r_s01", "r_s10", "r_s11", "r_c00", "r_c01", "r_c10", "r_c11", "r_wb"] if copy else []) + list(getattr(m, "RAMS", []))
+    h = ["Copyright (C) 2026 czartroniks", "SPDX-License-Identifier: GPL-3.0-only", "", "Program Name:        " + m.TITLE, "Author:              czartroniks", ""]
+    h += m.ABOUT.strip("\n").split("\n")
+    h += ["", "Latency: %d clocks in every mode. processing_delay_clks = %d." % (lat, lat), "", "Controls:"]
+    for i, k in enumerate(m.KNOBS):
+        h.append("  registers_in(%d)     K%d  %-13s %s" % (i, i + 1, k[0], k[2]))
+    h.append("  registers_in(5)     K6  Camera        strength of the camera over the printed test sheet")
+    for i, k in enumerate(m.SWITCHES):
+        h.append("  registers_in(6)(%d)  S%-2d %-13s %s / %s: %s" % (i, i + 7, k[0], k[1], k[2], k[3]))
+    h.append("  registers_in(6)(4)  S11 Source        Video / Osc: the test sheet alone")
+    h.append("  registers_in(7)     P12 %-13s %s" % (m.SLIDER[0], m.SLIDER[2]))
+    h.append("  registers_in(8)     timing ID (3 downto 0)")
+    h += ["", "This file is written by a small compiler (programs/ron/putty/_tools): the pixel pipeline (signals n_*, one register a clock; _dN = N clocks",
+          "later) from a list of formulas, the table r_cm from the program of the little processor, which is printed in front of it."]
+    head = "\n".join(("-- " + l).rstrip() for l in h) + "\n\n"
+    src = "\n".join("    --| " + l if l.strip() else "    --|" for l in c.src.strip("\n").split("\n"))
+    v = head + base38.LIB + "\narchitecture %s of program_top is\n\n" % name
+    v += "    constant C_PROCESSING_DELAY_CLKS : natural := %d;\n    constant C_T  : natural := %d;    -- the pipeline's last clock\n    constant C_TW : natural := %d;    -- where the picture goes into the stores\n    constant C_CM : natural := %d;\n" % (lat, T, tw, c.words)
+    ff = getattr(m, "SYNC_FF", False)
+    v += pipe.HELP + (base38.FRAME_D.replace(base38.SYNC_RAM_D, base38.SYNC_FF_D) if ff else base38.FRAME_D)
+    v += "\n    -- The processor's program (Python's way of writing; a * b = a b / 32768; it runs once in vertical blanking, then once a line):\n" + src + "\n"
+    v += base38.CPU_D.replace("@CM@", c.vhdl()).replace("@CA@", str(ca))
+    if copy:
+        v += base38.COPY_D
+    v += getattr(m, "EXTRA_D", "")
+    v += "\n    attribute no_rw_check : boolean;\n" + "".join("    attribute no_rw_check of %s : signal is true;\n" % r for r in rams)
+    v += "\n    -- outputs of the processor\n    signal o_x : std_logic;\n" + "".join("    signal o_%s : std_logic;\n" % p for p in P.ports)
+    v += "\n    -- the pixel pipeline\n" + "".join("    %s\n" % d for d in D)
+    v += "\nbegin\n" + (base38.FRAME_B.replace(base38.SYNC_RAM_B, base38.SYNC_FF_B) if ff else base38.FRAME_B) + base38.CPU_B.replace("@CIN@", cin).replace("@CA@", str(ca))
+    v += "\n" + "".join("    o_%s <= c_ow and c_ir(%d) and c_ir(%d);\n" % (p, *c.ports[p]) for p in ["x"] + P.ports)
+    if copy:
+        v += base38.COPY_B
+    v += getattr(m, "EXTRA_B", "")
+    v += "\n    ---------------------------------------------------------------------------\n    -- The pixel pipeline\n    ---------------------------------------------------------------------------\n" + "".join("    %s\n" % w for w in Wr)
+    v += "\n    p_pipe : process(clk)\n    begin\n        if rising_edge(clk) then\n" + "".join("            %s\n" % x for x in C) + "        end if;\n    end process;\n"
+    v += (base38.SYNC_FF_T if ff else "") + base38.TAIL_B + "\nend architecture %s;\n" % name
+    if not quiet:
+        print("%s: latency %d, %s" % (name, lat, P.report()))
+        print("  processor: " + c.report())
+    return v, lat, P, c, b
+
+
+def toml(m, name, lat):
+    q = lambda p: int(round(p * 10.23))
+    L = ["# %s - putty set, concept round 38, 2026-12-30 (v%s).  %s  See %s.vhd." % (m.TITLE, m.VERSION, m.DESC, name), "", "[program]", "processing_delay_clks = %d" % lat, 'program_id = "com.czartroniks.%s"' % name,
+         'program_name = "%s"' % m.TITLE, 'program_version = "%s"' % m.VERSION, 'abi_version = ">=1.0,<2.0"', 'author = "czartroniks"', 'license = "GPL-3.0"', "categories = [%s]" % ", ".join('"%s"' % c for c in m.CATS),
+         'program_type = "processing"', 'description = "%s"' % m.DESC, 'hardware_compatibility = ["rev_b"]', 'core = "yuv444_30b"']
+    if getattr(m, "SEED", None):
+        L += ["", "[firmware]", "seed = %d" % m.SEED]
+    assert len(m.DESC.encode()) <= 127, len(m.DESC)
+    kn = list(m.KNOBS) + [("Camera", 100, "strength of the camera over the printed test sheet", None)]
+    for i, k in enumerate(kn):
+        L += ["", "# " + k[2], "[[parameter]]", 'parameter_id = "rotary_potentiometer_%d"' % (i + 1), 'name_label = "%s"' % k[0]]
+        if len(k) > 3 and k[3]:
+            L += ["value_labels = [%s]" % ", ".join('"%s"' % v for v in k[3]), 'initial_value_label = "%s"' % k[3][k[1]]]
+        else:
+            L += ['control_mode = "linear"', "min_value = 0", "max_value = 1023", "initial_value = %d" % q(k[1]), "display_min_value = 0", "display_max_value = 100", 'suffix_label = "%"']
+    for i, k in enumerate(list(m.SWITCHES) + [("Source", "Video", "Osc", "the camera, or the test sheet alone")]):
+        L += ["", "# " + k[3], "[[parameter]]", 'parameter_id = "toggle_switch_%d"' % (i + 7), 'name_label = "%s"' % k[0], 'value_labels = ["%s", "%s"]' % (k[1], k[2]), 'initial_value_label = "%s"' % k[1]]
+    L += ["", "# " + m.SLIDER[2], "[[parameter]]", 'parameter_id = "linear_potentiometer_12"', 'name_label = "%s"' % m.SLIDER[0], 'control_mode = "linear"', "min_value = 0", "max_value = 1023", "initial_value = %d" % q(m.SLIDER[1]),
+          "display_min_value = 0", "display_max_value = 100", 'suffix_label = "%"']
+    ID = {**{"k%d" % i: "rotary_potentiometer_%d" % i for i in range(1, 7)}, **{"s%d" % i: "toggle_switch_%d" % i for i in range(7, 12)}, "p12": "linear_potentiometer_12"}
+    for n, d in m.PRESETS:
+        assert len(n) <= 15, n
+        L += ["", "[[preset]]", 'name = "%s"' % n]
+        for k, v in d.items():
+            lab = m.KNOBS[int(k[1]) - 1][3] if k[0] == "k" and k != "k6" and len(m.KNOBS[int(k[1]) - 1]) > 3 else None
+            L.append("%s = %d" % (ID[k], v if k[0] == "s" else (2 * v + 1) * 512 // len(lab) if lab else q(v)))
+    return "\n".join(L) + "\n"
+
+
+if __name__ == "__main__":
+    for name in [a for a in sys.argv[1:] if "=" not in a]:
+        m = load(name)
+        v, lat, *_ = build(m, name)
+        out = next((a[4:] for a in sys.argv if a.startswith("out=")), R + "/programs/ron/putty") + "/" + name
+        os.makedirs(out, exist_ok=True)
+        open(out + "/%s.vhd" % name, "w").write(v)
+        open(out + "/%s.toml" % name, "w").write(toml(m, name, lat))

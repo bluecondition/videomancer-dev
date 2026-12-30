@@ -1,0 +1,20 @@
+# How the putty programs are made
+
+Copies of the working files in `.putty_work/` (not in git). Each program's `.vhd` and `.toml` are generated from one Python file, `prog/<name>.py`.
+
+| File | What it does |
+|---|---|
+| `pipe.py` | compiler for the pixel path: expressions with known ranges in, VHDL with the registers placed by a linear program out |
+| `cpu38.py` | the small processor of every program (512 to 1,024 words of 16 bits, 18-bit accumulator, 2 clocks an instruction): compiler for a small Python-like language, and an emulator |
+| `base38.py` | what all programs share: input, sync, picture store, test sheet, output |
+| `polar.py` | logarithms and angles per pixel |
+| `make.py` | `prog/<name>.py` to `programs/ron/putty/<name>/<name>.vhd` and `.toml` |
+| `emu.py`, `cosim.py`, `cosim.cpp` | the processor alone: clocks and overflows; the VHDL processor against the emulator, word by word, with the room each word has before it is needed |
+| `p38.py` | pictures of a program in the fast simulator, beside its sketch |
+| `pack.sh`, `hs.sh` | cells of HD Analog; HD HDMI pin reading |
+| `notes.py`, `ship.py` | README and SUMMARY, this copy |
+
+They expect to live in `.putty_work/tools` and `.putty_work/prog` at the repo root.
+
+The tools grew while the programs were built, so a program's `.vhd` is what the tools of its day made of its source. Making an old one again with
+these files can give different (not worse) VHDL: check and build it like a new one. The `.vhd` in the program's folder is the one that was built.

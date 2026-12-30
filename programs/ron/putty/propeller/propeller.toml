@@ -1,0 +1,186 @@
+# Propeller - putty set, concept round 38, 2026-12-30 (v0.1.0).  A camera that reads line by line while the picture swings, so every line is caught at another angle.  See propeller.vhd.
+
+[program]
+processing_delay_clks = 60
+program_id = "com.czartroniks.propeller"
+program_name = "Propeller"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Glitch", "Pattern"]
+program_type = "processing"
+description = "A camera that reads line by line while the picture swings, so every line is caught at another angle."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how far the colours are read after one another
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Colour Lag"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the picture swings
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the pivot, from the left to the right
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Centre"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# from far to near
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Zoom"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the lines the camera reads, thin to coarse; their thickness is the brightness
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Scan Lines"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 256
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the picture swings to and fro, or spins right round
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Motion"
+value_labels = ["Swing", "Spin"]
+initial_value_label = "Swing"
+
+# the camera reads line by line, or column by column
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Read"
+value_labels = ["Downwards", "Sideways"]
+initial_value_label = "Downwards"
+
+# from one side to the other, or from both ends to the middle
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Order"
+value_labels = ["Through", "Bow Tie"]
+initial_value_label = "Through"
+
+# the angle changes with every line, or in eighteen steps
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Blades"
+value_labels = ["Smooth", "Eighteen"]
+initial_value_label = "Smooth"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# from a loose tripod to a propeller: how far it turns, and how much of it while one picture is read
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Swing"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 430
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Helicopter"
+rotary_potentiometer_1 = 358
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 614
+rotary_potentiometer_5 = 0
+toggle_switch_7 = 1
+linear_potentiometer_12 = 675
+
+[[preset]]
+name = "Bow Tie"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 368
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 460
+toggle_switch_9 = 1
+linear_potentiometer_12 = 737
+
+[[preset]]
+name = "Eighteen Blades"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 348
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 563
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
+linear_potentiometer_12 = 818
+
+[[preset]]
+name = "Sideways"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 430
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 460
+toggle_switch_8 = 1
+linear_potentiometer_12 = 532
+
+[[preset]]
+name = "Loose Tripod"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 205
+linear_potentiometer_12 = 102

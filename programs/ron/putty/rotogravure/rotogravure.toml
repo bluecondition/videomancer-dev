@@ -1,0 +1,186 @@
+# Rotogravure - putty set, concept round 38, 2026-12-30 (v0.1.0).  The picture runs over printing cylinders that lie across the screen, one above the other.  See rotogravure.vhd.
+
+[program]
+processing_delay_clks = 28
+program_id = "com.czartroniks.rotogravure"
+program_name = "Rotogravure"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Material", "Pattern"]
+program_type = "processing"
+description = "The picture runs over printing cylinders that lie across the screen, one above the other."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# one drum to eight thin rollers
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Cylinders"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 450
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the paper runs
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 348
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how much further away the nips are than the crowns
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Perspective"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# all alike to thick and thin
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Uneven Sizes"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the long shine and the dark in between
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Chrome"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 563
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the paper runs over the cylinders, or inside hollow ones
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Side"
+value_labels = ["Outside", "Hollow"]
+initial_value_label = "Outside"
+
+# every other cylinder turns the other way
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Direction"
+value_labels = ["All Alike", "Alternate"]
+initial_value_label = "All Alike"
+
+# each cylinder at its own speed
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Gears"
+value_labels = ["One Speed", "Own Speeds"]
+initial_value_label = "One Speed"
+
+# neighbouring cylinders slide apart sideways
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Shift"
+value_labels = ["Straight", "Sideways"]
+initial_value_label = "Straight"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# from a nearly flat sheet rolling by to paper wrapped halfway round every cylinder
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Curl"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 675
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Newspaper Run"
+rotary_potentiometer_1 = 532
+rotary_potentiometer_2 = 593
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 716
+rotary_potentiometer_5 = 614
+toggle_switch_8 = 1
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Single Drum"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 368
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 818
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Corrugated"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 512
+toggle_switch_7 = 1
+linear_potentiometer_12 = 634
+
+[[preset]]
+name = "Out of Step"
+rotary_potentiometer_1 = 675
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 870
+rotary_potentiometer_5 = 767
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+linear_potentiometer_12 = 941
+
+[[preset]]
+name = "Rolling Flat"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 512
+linear_potentiometer_12 = 143
