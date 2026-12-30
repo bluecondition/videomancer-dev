@@ -26,7 +26,7 @@ FRAME_D = """
     signal g_pc   : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal g_rsr  : std_logic_vector(2 downto 0) := (others => '0');
     signal g_cnt  : unsigned(10 downto 0) := (others => '0');
-    signal p_av   : std_logic_vector(0 to C_T) := (others => '0');      -- p_av(t): the pixel at time t of the pipeline lies in the picture
+    signal p_av   : std_logic_vector(0 to C_T + 1) := (others => '0');  -- p_av(t): the pixel at time t of the pipeline lies in the picture
     signal p_ax   : std_logic_vector(3 to C_T) := (others => '0');      -- the same with two more pixels on either side
     signal p_axq  : std_logic := '0';
 
@@ -122,9 +122,10 @@ FRAME_B = """
                     p_av(0) <= '0';
                 end if;
             end if;
-            p_av(1 to C_T) <= p_av(0 to C_T - 1);
-            p_ax(3)        <= p_av(0) or p_av(2) or p_av(4);
-            p_ax(4 to C_T) <= p_ax(3 to C_T - 1);
+            p_av(1 to C_T + 1) <= p_av(0 to C_T);
+            for i in 3 to C_T loop
+                p_ax(i) <= p_av(i - 3) or p_av(i - 1) or p_av(i + 1);
+            end loop;
         end if;
     end process;
 
@@ -200,12 +201,29 @@ SYNC_RAM_B = """            s_wp <= s_wp + 1;
             q_sy  <= r_sy(to_integer(s_rp));
             s_syo <= q_sy;
 """
-SYNC_FF_D = """    -- the syncs wait in flip-flops (block RAM is short here)
-    type t_sy is array (0 to C_T + 2) of std_logic_vector(2 downto 0);
-    signal r_sy   : t_sy := (others => (others => '1'));
-    signal s_syo  : std_logic_vector(2 downto 0);
+SYNC_FF_D = """    -- the syncs: every edge waits on a counter of its own (the same edge of a sync never comes twice within the latency). field_n is not used by the
+    -- encoders and goes straight through
+    type t_ec is array (0 to 3) of std_logic_vector(7 downto 0);
+    signal e_c    : t_ec := (others => (others => '0'));                   -- 0, 1: hsync, vsync going down; 2, 3: going up
+    signal e_p    : std_logic_vector(3 downto 0) := (others => '0');
+    signal i2_s   : std_logic_vector(1 downto 0) := (others => '1');
+    signal s_syo  : std_logic_vector(2 downto 0) := (others => '1');
 """
-SYNC_FF_B = """            r_sy <= i1_s & r_sy(0 to C_T + 1);
+SYNC_FF_B = """            i2_s <= i1_s(1 downto 0);
+            for i in 0 to 1 loop
+                for j in 0 to 1 loop
+                    e_p(2 * j + i) <= e_c(2 * j + i)(7);
+                    if (j = 1 and i1_s(i) = '1' and i2_s(i) = '0') or (j = 0 and i1_s(i) = '0' and i2_s(i) = '1') then
+                        e_c(2 * j + i) <= std_logic_vector(to_unsigned(255 - C_T, 8));
+                    elsif e_c(2 * j + i)(7) = '1' then
+                        e_c(2 * j + i) <= std_logic_vector(unsigned(e_c(2 * j + i)) + 1);
+                    end if;
+                    if e_p(2 * j + i) = '1' and e_c(2 * j + i)(7) = '0' then
+                        if j = 1 then s_syo(i) <= '1'; else s_syo(i) <= '0'; end if;
+                    end if;
+                end loop;
+            end loop;
+            s_syo(2) <= i1_s(2);
 """
 
 CPU_D = """
@@ -220,7 +238,7 @@ CPU_D = """
     signal c_in, c_m : unsigned(15 downto 0) := (others => '0');
     signal c_a    : unsigned(17 downto 0) := (others => '0');
     signal c_mq   : unsigned(15 downto 0) := (others => '0');
-    signal c_x    : unsigned(5 downto 0) := (others => '0');
+    signal c_x    : unsigned(@XB@ downto 0) := (others => '0');
     signal c_mc   : unsigned(2 downto 0) := (others => '0');
     signal c_on, c_ph, c_n, c_mu, c_go, c_we, c_ow, c_pend, c_take, c_ng : std_logic := '0';      -- c_on: it stands still until the first field starts
 """
@@ -241,7 +259,7 @@ CPU_B = """
             c_ra <= c_pcs;
         else
             c_ra <= c_q(@CA@ downto 0);
-            for i in 0 to 5 loop
+            for i in 0 to @XB@ loop
                 c_ra(i) <= c_q(i) or (c_q(10) and c_x(i));
             end loop;
         end if;
@@ -350,7 +368,7 @@ CPU_B = """
             end if;
 
             if o_x = '1' then
-                c_x <= c_a(5 downto 0);
+                c_x <= c_a(@XB@ downto 0);
             end if;
         end if;
     end process;
@@ -632,6 +650,146 @@ COPY_B = """
     end process;
 """
 
+LINE_D = """
+    -- two lines of the picture: the one that arrives is written, the one before it is read. Brightness of every pixel (even and odd ones apart), and the
+    -- means of four pixels (SD: two) of brightness, Cr and Cb (even and odd groups apart; the first group is number 1)
+    type t_ly is array (0 to 2047) of std_logic_vector(7 downto 0);
+    type t_lk is array (0 to 511) of std_logic_vector(@KW@ downto 0);
+    signal r_l0, r_l1 : t_ly := (others => (others => '0'));
+    signal r_k0, r_k1 : t_lk := (others => (others => '0'));
+    signal q_l0, q_l1 : std_logic_vector(7 downto 0) := (others => '0');
+    signal q_k0, q_k1 : std_logic_vector(@KW@ downto 0) := (others => '0');
+    signal a_l0, a_l1 : unsigned(9 downto 0);
+    signal a_k0, a_k1 : unsigned(7 downto 0);
+    signal l_x    : unsigned(10 downto 0) := (others => '0');
+    signal l_wa   : unsigned(10 downto 0) := (others => '0');
+    signal l_wd   : std_logic_vector(7 downto 0) := (others => '0');
+    signal l_w0, l_w1, l_ge, l_kw : std_logic := '0';
+    signal l_sy   : unsigned(9 downto 0) := (others => '0');
+    signal l_su, l_sv : signed(8 downto 0) := (others => '0');
+    signal l_ka   : unsigned(8 downto 0) := to_unsigned(1, 9);
+    signal l_kd   : std_logic_vector(23 downto 0) := (others => '0');
+    signal s_l0   : unsigned(0 downto 0) := "1";                          -- first line of the field: there is no line before it
+    signal s_sdv  : unsigned(0 downto 0) := "0";
+"""
+
+LINE_B = """
+    ---------------------------------------------------------------------------
+    -- The two lines
+    ---------------------------------------------------------------------------
+    s_sdv(0) <= s_sd;
+
+    p_lw : process(clk)
+        variable v_g : std_logic;
+    begin
+        if rising_edge(clk) then
+            if p_av(C_TW) = '1' then l_x <= l_x + 1; else l_x <= (others => '0'); end if;
+            l_wa <= s_lp & l_x(10 downto 1);
+            l_wd <= std_logic_vector(n_x_wy);
+            l_w0 <= p_av(C_TW) and not l_x(0);
+            l_w1 <= p_av(C_TW) and l_x(0);
+            v_g := s_sd or not l_x(1);                                      -- first pair of a group
+            if l_x(0) = '0' then
+                if v_g = '1' then l_su <= resize(signed(n_x_wc), 9); else l_su <= l_su + signed(n_x_wc); end if;
+            else
+                if v_g = '1' then l_sv <= resize(signed(n_x_wc), 9); else l_sv <= l_sv + signed(n_x_wc); end if;
+            end if;
+            if l_x(0) = '0' and v_g = '1' then l_sy <= "00" & n_x_wy; else l_sy <= l_sy + n_x_wy; end if;
+            l_ge <= p_av(C_TW) and l_x(0) and (s_sd or l_x(1));
+            l_kw <= l_ge;
+            if s_sd = '1' then
+                l_kd <= std_logic_vector(l_sy(8 downto 1)) & std_logic_vector(l_su(7 downto 0)) & std_logic_vector(l_sv(7 downto 0));
+            else
+                l_kd <= std_logic_vector(l_sy(9 downto 2)) & std_logic_vector(l_su(8 downto 1)) & std_logic_vector(l_sv(8 downto 1));
+            end if;
+            if s_tick = '1' then
+                l_ka <= to_unsigned(1, 9);
+            elsif l_kw = '1' then
+                l_ka <= l_ka + 1;
+            end if;
+            if s_fld = '1' then
+                s_l0 <= "1";
+            elsif s_tick = '1' then
+                s_l0 <= "0";
+            end if;
+        end if;
+    end process;
+
+    p_lm : process(clk)
+    begin
+        if rising_edge(clk) then
+            if l_w0 = '1' then r_l0(to_integer(l_wa)) <= l_wd; end if;
+            if l_w1 = '1' then r_l1(to_integer(l_wa)) <= l_wd; end if;
+            if l_kw = '1' and l_ka(0) = '0' then r_k0(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(@KW@ downto 0); end if;
+            if l_kw = '1' and l_ka(0) = '1' then r_k1(to_integer(s_lp & l_ka(8 downto 1))) <= l_kd(@KW@ downto 0); end if;
+            q_l0 <= r_l0(to_integer(not s_lp & a_l0));
+            q_l1 <= r_l1(to_integer(not s_lp & a_l1));
+            q_k0 <= r_k0(to_integer(not s_lp & a_k0));
+            q_k1 <= r_k1(to_integer(not s_lp & a_k1));
+        end if;
+    end process;
+"""
+
+MOVE_D = """
+    -- how much moves in the picture: means of 16 pixels in 20 to 30 places on 6 to 8 lines, against those of two fields before
+    type t_mv is array (0 to 511) of std_logic_vector(7 downto 0);
+    signal r_mv   : t_mv := (others => (others => '0'));
+    signal q_mv   : std_logic_vector(7 downto 0) := (others => '0');
+    signal m_ad, m_a1 : unsigned(8 downto 0) := (others => '0');
+    signal m_sum  : unsigned(11 downto 0) := (others => '0');
+    signal m_new, m_old : unsigned(7 downto 0) := (others => '0');
+    signal m_d    : signed(8 downto 0) := (others => '0');
+    signal m_m    : unsigned(5 downto 0) := (others => '0');
+    signal m_acc  : unsigned(13 downto 0) := (others => '0');
+    signal m_f, m_go, m_e0, m_e1, m_e2, m_e3 : std_logic := '0';
+    signal m_ln   : unsigned(10 downto 0) := (others => '0');
+    signal m_row  : unsigned(3 downto 0) := (others => '0');
+    signal s_ext  : unsigned(15 downto 0) := (others => '0');
+"""
+
+MOVE_B = """
+    ---------------------------------------------------------------------------
+    -- Movement
+    ---------------------------------------------------------------------------
+    p_mv : process(clk)
+        variable v_d : signed(8 downto 0);
+    begin
+        if rising_edge(clk) then
+            if s_fld = '1' then m_ln <= (others => '0'); elsif s_tick = '1' then m_ln <= m_ln + 1; end if;
+            m_go <= '0';
+            case to_integer(s_cls) is                                       -- a line every 128 / 64 / 32
+                when 0 | 2     => m_row <= m_ln(10 downto 7); if m_ln(6 downto 0) = 64 then m_go <= '1'; end if;
+                when 1 | 3 | 5 => m_row <= m_ln(9 downto 6); if m_ln(5 downto 0) = 32 then m_go <= '1'; end if;
+                when others    => m_row <= m_ln(8 downto 5); if m_ln(4 downto 0) = 16 then m_go <= '1'; end if;
+            end case;
+            if s_sd = '1' then m_ad <= m_f & m_row(2 downto 0) & l_x(9 downto 5); else m_ad <= m_f & m_row(2 downto 0) & l_x(10 downto 6); end if;
+            if l_x(3 downto 0) = 0 then m_sum <= "0000" & n_x_wy; else m_sum <= m_sum + n_x_wy; end if;
+            m_e0 <= '0';
+            if p_av(C_TW) = '1' and l_x(4 downto 0) = 15 and (s_sd = '1' or l_x(5) = '0') then m_e0 <= m_go and not m_row(3); end if;
+            q_mv <= r_mv(to_integer(m_ad));
+            m_e1 <= m_e0;
+            if m_e0 = '1' then
+                m_new <= m_sum(11 downto 4);
+                m_old <= unsigned(q_mv);
+                m_a1  <= m_ad;
+            end if;
+            if m_e1 = '1' then r_mv(to_integer(m_a1)) <= std_logic_vector(m_new); end if;
+            m_e2 <= m_e1;
+            m_d  <= signed('0' & m_new) - signed('0' & m_old);
+            v_d  := (m_d xor (8 downto 0 => m_d(8))) - 3;                       -- noise does not count
+            if v_d < 0 then m_m <= (others => '0'); elsif v_d > 63 then m_m <= (others => '1'); else m_m <= unsigned(v_d(5 downto 0)); end if;
+            m_e3 <= m_e2;
+            if s_fld = '1' then
+                m_f   <= not m_f;
+                if m_acc(13 downto 12) = 0 then s_ext <= "00" & m_acc(11 downto 0) & "00"; else s_ext <= x"3FFF"; end if;
+                m_acc <= (others => '0');
+            elsif m_e3 = '1' then
+                m_acc <= m_acc + m_m;
+            end if;
+        end if;
+    end process;
+"""
+
 TAIL_B = """
     data_out.y       <= std_logic_vector(n_oy);
     data_out.u       <= std_logic_vector(n_ou);
@@ -641,7 +799,7 @@ TAIL_B = """
     data_out.vsync_n <= s_syo(1);
     data_out.hsync_n <= s_syo(0);
 """
-SYNC_FF_T = "    s_syo <= r_sy(C_T + 2);\n"
+SYNC_FF_T = ""
 
 
 # ---------------------------------------------------------------------------------------------------------------- pipeline pieces
@@ -655,6 +813,7 @@ class Base:
         b.lp = P.ext("s_lp", 0, 1)
         b.live_ram = False
         b.tw = None
+        b.lined, b.coarse_y = False, False
 
     @property
     def odd(b):
@@ -667,17 +826,17 @@ class Base:
         P = b.P
         W = 13
 
-        def emit(t, q):                                 # units / 2 from the middle of the picture, first pixel: -2
-            return [], ["if p_ax(%d) = '1' then" % t,
+        def emit(t, q):                                 # units / 2 from the middle of the picture, first pixel: 0
+            return [], ["if p_av(%d) = '1' then" % t,
                         "    if s_sd = '1' then %s <= %s + 4; elsif s_md = '1' then %s <= %s + 3; else %s <= %s + 2; end if;" % ((q,) * 6),
-                        "elsif s_sd = '1' then %s <= to_unsigned(8192 - 1448, 13); else %s <= to_unsigned(8192 - 1924, 13);" % (q, q), "end if;"], []
-        xc = P.gen("sx", -2048, 2047, 1, emit, W)
+                        "elsif s_sd = '1' then %s <= to_unsigned(8192 - 1440, 13); else %s <= to_unsigned(8192 - 1920, 13);" % (q, q), "end if;"], []
+        xc = P.gen("sx", -2048, 2047, 1, emit, W, num=lambda E: (-1440 if E.sd else -1920) + E.x.clip(0) * (4 if E.sd else 3 if E.md else 2), early=True)
         b.sh = P.par("sh", 0, 2047, 0, drop=5)
         b.sy = P.par("sy", -540, 540, 0, drop=5)
         q = b.rings()
         h = (xc.q(0) + b.sh.q(0)).wrap(11)
         # hue: Cr and Cb are the same zigzag a quarter apart; brightness falls where Cb rises
-        o = b.odd[0]
+        o = P.xbits(1, "xs", early=True)
         zz = P.reg(cat(h[9] ^ o, h[8, 3]).flip(h[10] ^ (h[9] & o)), "s_z")            # 0 .. 127
         lz = P.reg(cat(~h[9], h[8, 3]).flip(~(h[10] ^ h[9])), "s_zl")
         bar = P.reg(xc[9], "s_bar")
@@ -698,15 +857,19 @@ class Base:
         def emit(t, q):
             d = ["signal r_sq : unsigned(11 downto 0) := (others => '0');", "signal %s_d : unsigned(14 downto 0) := (others => '0');" % q]
             c = ["if o_sq = '1' then r_sq <= c_a(11 downto 0); end if;",
-                 "if p_ax(%d) = '1' then" % t,
+                 "if p_av(%d) = '1' then" % t,
                  "    %s <= %s + f_sx(%s_d, 19);" % (q, q, q),
                  "    if s_sd = '1' then %s_d <= %s_d + 32; elsif s_md = '1' then %s_d <= %s_d + 18; else %s_d <= %s_d + 8; end if;" % ((q,) * 6),
                  "else", "    %s <= r_sq & \"0000000\";" % q,
-                 "    if s_sd = '1' or s_md = '1' then %s_d <= to_unsigned(32768 - 11568, 15); else %s_d <= to_unsigned(32768 - 7692, 15); end if;" % (q, q),
+                 "    if s_sd = '1' or s_md = '1' then %s_d <= to_unsigned(32768 - 11520, 15); else %s_d <= to_unsigned(32768 - 7676, 15); end if;" % (q, q),
                  "end if;"]
             return d, c, []
         P.ports.append("sq")
-        q = P.gen("sq", 0, (1 << 19) - 1, 0, emit, 19)
+
+        def num(E):
+            d, x = 32 if E.sd else 18 if E.md else 8, E.x.clip(0)
+            return E.put("sq", 12, 0) * 128 - (7676 if E.hd else 11520) * x + d * (x * (x - 1) // 2)
+        q = P.gen("sq", 0, (1 << 19) - 1, 0, emit, 19, num=num, early=True)
         return eq(q[18, 17], 0)
 
     def mix(b, cam=None):
@@ -787,7 +950,7 @@ class Base:
         def emit(t, q):
             return [], ["if p_ax(%d) = '1' then" % t, "    if s_sd = '1' then %s <= %s + 4; elsif s_md = '1' then %s <= %s + 3; else %s <= %s + 2; end if;" % ((q,) * 6),
                         "elsif s_sd = '1' then %s <= to_unsigned(4096 - 1448, 12); else %s <= to_unsigned(4096 - 1924, 12);" % (q, q), "end if;"], []
-        return b.P.gen(name, -1924, 1925, 1, emit, 12)
+        return b.P.gen(name, -1924, 1925, 1, emit, 12, num=lambda E: (-1448 if E.sd else -1924) + E.n * (4 if E.sd else 3 if E.md else 2))
 
     # ---- a number carried from the line above
     def above(b, name, w, f=0):
@@ -808,7 +971,7 @@ class Base:
                  "if p_ax(%(t)d) = '1' then %(r)s_x <= %(r)s_v; elsif p_ax(%(e)d) = '0' then %(r)s_x <= %(r)s_m(%(h)d downto 0) & \"0000\"; end if;",
                  "if p_ax(%(t)d) = '0' then %(r)s_s <= (others => '0'); elsif %(r)s_c = 0 then %(r)s_s <= (\"0\" & %(r)s_m(%(h)d downto 0)) - (\"0\" & %(r)s_v(%(x)d downto 4)); end if;"]
             return [z % v for z in d], [z % v for z in c], ["%(r)s_v <= %(r)s_x + f_sx(%(r)s_s, %(w4)d);" % v, "%(q)s <= %(r)s_x(%(x)d downto 4);" % v]
-        x = P.gen(name, 0, (1 << w) - 1, f, emit, w)
+        x = P.gen(name, 0, (1 << w) - 1, f, emit, w, num=lambda E: E.above(name, w))
         x.a[0].tmin = 8
 
         def found(y):
@@ -820,8 +983,57 @@ class Base:
                     "if p_ax(%(t)d) = '1' then %(r)s_k <= %(r)s_k + 1; else %(r)s_k <= \"1110\"; end if;" % v,
                     "if p_ax(%(t)d) = '0' then %(r)s_w <= (others => '0'); elsif %(r)s_k = 0 then %(r)s_w <= %(r)s_w + 1; end if;" % v,
                     "if %(r)s_k = 0 then %(r)s(to_integer(%(r)s_0 & %(r)s_w)) <= std_logic_vector(f_zx(%(z)s, 16)); end if;" % v], []
-            P.gen(name + "_w", 0, 1, 0, emit, 1, dict(z=y))
+            P.found = getattr(P, "found", {})
+            P.found[name] = y
+            P.gen(name + "_w", 0, 1, 0, emit, 1, dict(z=y), num=lambda E: E.x * 0)
         return x, found
+
+    # ---- the line before, read anywhere
+    def fold(b, u, n="fo"):
+        """a place in pixels (3 fraction bits, between one picture width to the left and one to the right) folded back into the picture at its ends, 2 clocks"""
+        P = b.P
+        wm = P.ext("s_wm1", 0, 1919)
+        d = P.reg(wm.add(u.flip(~u.neg) if u.s else ~u, ~u.neg if u.s else P.c(1)), n + "_d").lim(-1921, 1919.99)          # W - 1 - |u|
+        b.fd = d
+        return P.reg(wm.add(d.flip(~d.neg), ~d.neg).lim(0, 1919), n + "_r").u().f_(u.f)
+
+    def _pair(b, i, fr, n):
+        """entry number i (whole), fraction fr -> addresses in the even and in the odd bank, the fraction towards the odd one with half a step more"""
+        P = b.P
+        e = P.reg((i[i.w - 1, 1] + i[0]).wrap(i.w - 1).u(), n + "e")
+        o = P.reg(i[i.w - 1, 1], n + "o")
+        return e, o, P.reg(cat(fr.u().flip(i[0]), P.c(1)), n + "f").f_(fr.w + 1)
+
+    def _mix2(b, q0, q1, f, n, lo, hi):
+        P = b.P
+        m = P.mul(P.reg(q1 - q0, n + "_d"), f, n + "_m", f=0, rows=2 if f.w == 4 else 3)
+        return P.reg((q0 + m).lim(lo, hi), n)
+
+    def sharp(b, r, n="ly"):
+        """brightness of the line before at the place r (0 .. W - 1, folded, 3 fraction bits)"""
+        P = b.P
+        b.lined = P.lined = True
+        r = r.u()
+        e, o, f = b._pair(r[13, 3], r[2, 0], n)
+        q0, q1 = [P.cells(n + "q%d" % i, "unsigned(q_l%d)" % i, {"a_l%d" % i: a}, 8) for i, a in enumerate((e, o))]
+        return b._mix2(q0, q1, f, n, 0, 255)
+
+    def groups(b, r, colour=True, bright=False):
+        """the same line from the means of four pixels (SD: two): colour (even pixels Cr, odd ones Cb) and brightness"""
+        P = b.P
+        b.lined = P.lined = True
+        sd = P.ext("s_sdv", 0, 1)
+        t = P.reg((mux(sd, r.up(3).u().f_(2), r.q(2).u().f_(2)) + mux(sd, P.c(3, 2), P.c(2.5, 2))).lim(0, 2047), "lc_t").u()          # (first group: number 1, its middle at 1.5 (SD: 0.5) pixels)
+        e, o, f = b._pair(t[12, 4], t[3, 0], "lc")
+        out = []
+        if colour:
+            q = [P.cells("lc%d" % i, ("unsigned(q_k%d(15 downto 8))" % i, "unsigned(q_k%d(7 downto 0))" % i)[::-1], {"a_k%d" % i: a}, 8, signed=True, sel=b.odd[0]) for i, a in enumerate((e, o))]
+            out.append(b._mix2(q[0], q[1], f, "lc", -128, 127))
+        if bright:
+            b.coarse_y = True
+            q = [P.cells("lk%d" % i, "unsigned(q_k%d(23 downto 16))" % i, {"a_k%d" % i: a}, 8) for i, a in enumerate((e, o))]
+            out.append(b._mix2(q[0], q[1], f, "lk", 0, 255))
+        return out if len(out) > 1 else out[0]
 
     # ---- the live picture at any time of the pipeline (block RAM ring of one line's pixels)
     def live(b):
@@ -835,7 +1047,7 @@ class Base:
                  "q_lr <= r_lr(to_integer(s_lr));", "if p_av(%d) = '1' then s_lr <= s_lr + 1; end if;" % (t - 2),
                  "if p_av(%d) = '1' or p_av(%d) = '1' then %s <= unsigned(q_lr); end if;" % (t - 3, t - 1, q)]
             return d, c, []
-        x = P.gen("lv", 0, 65535, 0, emit, 16)
+        x = P.gen("lv", 0, 65535, 0, emit, 16, num=lambda E: ((E.val(b.wy) & 255) << 8) + (E.val(b.wc) & 255))
         P.after.append((x.a[0], b.wy.a[0], 8))
         return x[15, 8], X(P, "bits", (x, 7, 0), -128, 127, 0)
 
@@ -855,14 +1067,15 @@ class Base:
         s = P.reg(a + (y << 1), "z_s") >> 2                                  # f = 2
         s3 = P.reg((s << 1) + s, "z_3")
         s0 = P.reg(s.q(1), "z_0")
-        oy = P.reg(mux(P.av, (s3 + (s0 >> 2) + 64).q(0), P.c(64)), "oy")     # 64 + y * 13 / 4
+        vis = P.av & ~P.ext("s_l0", 0, 1) if b.lined else P.av               # (the line store has nothing for a field's first line)
+        oy = P.reg(mux(vis, (s3 + (s0 >> 2) + 64).q(0), P.c(64)), "oy")      # 64 + y * 13 / 4
         ca = P.reg(c.px(-2) + c.px(2), "z_ca")
         cs = P.reg(((ca + (c << 1)) >> 2).q(0).wide(8), "z_c")
         odd = b.odd[0]
         cu = mux(odd, cs.px(1), cs).wide(8)
         cv = mux(odd, cs, cs.px(-1)).wide(8)
-        ou = P.reg(mux(P.av, cat(~cu[7], cu[6, 0], P.k(0), P.k(0)), P.c(512)), "ou")
-        ov = P.reg(mux(P.av, cat(~cv[7], cv[6, 0], P.k(0), P.k(0)), P.c(512)), "ov")
+        ou = P.reg(mux(vis, cat(~cu[7], cu[6, 0], P.k(0), P.k(0)), P.c(512)), "ou")
+        ov = P.reg(mux(vis, cat(~cv[7], cv[6, 0], P.k(0), P.k(0)), P.c(512)), "ov")
         for n in (oy, ou, ov):
             assert n.w == 10, n.w
             P.sinks.append((n.a[0], 0))

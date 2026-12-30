@@ -35,7 +35,7 @@ def main():
         r = emu.regs(m, pre, tid, ov)
         reg = [r["k%d" % (i + 1)] >> 5 for i in range(6)] + [sum((1 << i) for i in range(5) if r["s%d" % (i + 7)]), r["p12"] >> 5, tid]
         t = vsim.TIMING[tid]
-        out = subprocess.run([exe] + [str(q) for q in t[:5]] + ["3"] + [str(q) for q in reg] + (["mem"] if "mem" in kw0 else []), capture_output=True, text=True).stdout.split("\n")
+        out = subprocess.run([exe] + [str(q) for q in t[:5]] + ["3"] + [str(q) for q in reg] + [str(lat)] + (["mem"] if "mem" in kw0 else []), capture_output=True, text=True).stdout.split("\n")
         hw, ticks = [], 0
         if kw0:
             M, on = [], False
@@ -58,6 +58,8 @@ def main():
                 ticks = 0
             elif l[:1] == "T":
                 ticks = 1
+            elif l[:1] == "S" and l[2:] != "0 0 0":
+                print("   syncs and avid against the input %d clocks before: %s clocks differ (hsync, vsync, avid)" % (lat, l[2:]))
             elif l[:1] == "O" and hw:
                 _, mk, val, ck = l.split()
                 n = inv.get(int(mk), "?%s" % mk)

@@ -1,6 +1,6 @@
 """cpu38.py: the little processor of the putty programs: compiler (a small part of Python), emulator.
 
-Machine: 512 (or 1024) words of 16 bits hold program and numbers. Accumulator a (18 bits signed), index register x (6 bits), 2 clocks an instruction, mul 10.
+Machine: 512 (or 1024) words of 16 bits hold program and numbers. Accumulator a (18 bits signed), index register x (6 bits; 8 with xbits=8, for tables up to 256 words), 2 clocks an instruction, mul 10.
     ld m  a = m      add m  a += m      sub m  a -= m      mul m  a = a(15..0) * m >> 15 (both signed)      st m  m = a(15..0)
     jmp l   jn l (a < 0)   jp l (a >= 0)      wait (until the line that is being drawn has ended; the first wait of a field passes at once)
     m: a word, a word with x OR-ed into its address, an input, or a itself (add a: twice, mul a: the square). st also writes the outputs (ports) and x.
@@ -31,8 +31,8 @@ def pairs(names):
 
 
 class Comp:
-    def __init__(s, src, ports=(), consts=None, init=None, words=512, ext=(), small=False):
-        s.words, s.consts, s.init, s.small = words, dict(consts or {}), dict(init or {}), small
+    def __init__(s, src, ports=(), consts=None, init=None, words=512, ext=(), small=False, xbits=6):
+        s.words, s.consts, s.init, s.small, s.xbits = words, dict(consts or {}), dict(init or {}), small, xbits
         s.ports = pairs(ports)
         s.code = []                # [op, operand, source line]; operand: ("v", name) ("lit", n) ("arr", name, off, x?) ("lab", name) ("in", n) ("out", name) None
         s.arr, s.vars, s.funs, s.lab = {}, {}, {}, {}
@@ -632,7 +632,7 @@ class Emu:
         out, cur, clk, t0, waits = [], {}, 0, 0, 0
         s.over = getattr(s, "over", {})                 # places where a number was too big for 16 bits: {address: worst}
         s.clocks = []
-        s.order, s.stores = [], []
+        s.order, s.stores, s.marks = [], [], []            # marks: how many port writes there were at each wait()
         inp = [int(inp.get(n, 0)) & 0xFFFF for n in INPUTS]
         while True:
             w = m[pc]
@@ -663,7 +663,7 @@ class Emu:
             elif op == ST:
                 if w & IO:
                     k = s.inv[w & 511]
-                    if k == "x": s.x = s.a & 63
+                    if k == "x": s.x = s.a & ((1 << c.xbits) - 1)
                     else:
                         cur[k] = s.a
                         s.order.append((k, s.a))
@@ -673,6 +673,7 @@ class Emu:
                     s.stores.append((pc - 1, adr, s.a & 0xFFFF))
             elif op == WAIT:
                 waits += 1
+                s.marks.append(len(s.order))
                 if len(out) >= lines:                       # the pass after the last line: never shown, but what it counts stays
                     s.over = keep
                     return out
@@ -714,6 +715,23 @@ def sin(p):
     return (p * r) << 1
 '''
 # (sin(pi/2 x) = 2 x (.785313 - x2 (.321615 - x2 .036355)); p = 32768: half a turn; the result 32768 = 1)
+
+DIV = '''
+def div(a, b):
+    q = 0
+    i = 15
+    while i > 0:
+        q = q + q
+        t = a + a - b
+        if t >= 0:
+            a = t
+            q = q + 1
+        else:
+            a = a + a
+        i = i - 1
+    return q
+'''
+# (a / b x 32768 for 0 <= a < b, about 400 clocks)
 
 if __name__ == "__main__":
     import math

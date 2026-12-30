@@ -57,7 +57,7 @@ def exp2(P, e, lo, f, n="ex"):
     """2 to the power of e (10 fraction bits, unsigned) for e = lo .. lo + 7.999, with f fraction bits. 2^x = 1 + x - 5/16 (1/4 - (x - 1/2)^2): good to 0.6 %, without steps.
     No block RAM, 6 clocks"""
     x = e.u()[9, 0]
-    q = P.sq(P.reg(x[8, 3].flip(~x[9]), n + "_q"), n + "_s").u().f_(12)            # (x - 1/2)^2, 0 .. 1/4
+    q = P.sq(P.reg(x[8, 3].flip(~x[9]), n + "_q"), n + "_s").u().f_(14)            # (x - 1/2)^2, 0 .. 1/4
     t = P.reg((q + (q << 2)).q(6), n + "_t") >> 4                                  # x 5/16
     m = P.reg(P.reg(P.reg(x, n + "_r").f_(10) + P.c(1 - 5 / 64, 10), n + "_b") + t, n + "_m").lim(1, 2 - 2 ** -10).u()
     k = P.reg((e.u()[e.w - 1, 10] + ((-lo) & 7)).wrap(3).u(), n + "_k")
@@ -65,6 +65,19 @@ def exp2(P, e, lo, f, n="ex"):
     a = mux(k[2], up(m, 4), m)
     a = P.reg(mux(k[1], up(a, 2), a), n + "_a")
     return P.reg(mux(k[0], up(a, 1), a).u().f_(10 - lo).q(f), n)
+
+
+def pow2(P, e, n="pw"):
+    """2 to the power of e (10 fraction bits, 0 .. 11.999), a whole number of 12 bits (rounded down): the same curve as exp2, shifted down in four steps. No block RAM, 6 clocks"""
+    x = e.u()[9, 0]
+    q = P.sq(P.reg(x[8, 3].flip(~x[9]), n + "_q"), n + "_s").u().f_(14)            # (x - 1/2)^2, 0 .. 1/4
+    t = P.reg((q + (q << 2)).q(6), n + "_t") >> 4                                  # x 5/16
+    m = P.reg(P.reg(P.reg(x, n + "_r").f_(10) + P.c(1 - 5 / 64, 10), n + "_b") + t, n + "_m").lim(1, 2 - 2 ** -10).u()
+    k = P.reg((P.k(11) - e.u()[e.w - 1, 10]).wrap(4).u(), n + "_k")
+    r = cat(m, P.k(0))
+    dn = lambda r, c, z: mux(c, r[11, z].wide(12), r).u()
+    r = P.reg(dn(dn(r, k[3], 8), k[2], 4), n + "_a")
+    return P.reg(dn(dn(r, k[1], 2), k[0], 1), n)
 
 
 def angle(P, t, xn, yn, n="an", x=0):

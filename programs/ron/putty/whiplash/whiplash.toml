@@ -1,0 +1,186 @@
+# Whiplash - putty set, concept round 38, 2026-12-30 (v0.1.0).  Somebody cracks the picture like a whip: the wave runs down it line by line, swings and dies away.  See whiplash.vhd.
+
+[program]
+processing_delay_clks = 32
+program_id = "com.czartroniks.whiplash"
+program_name = "Whiplash"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Rhythmic", "Glitch"]
+program_type = "processing"
+description = "Somebody cracks the picture like a whip: the wave runs down it line by line, swings and dies away."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how often it is cracked
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Tempo"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 593
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# a slow wave that winds down the picture, or a stiff one that is through in a moment
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Wave Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 573
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# one soft swing, or a fast one that goes on and on
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Ringing"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# red and blue run down slower and faster than the rest
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour Split"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# held alike everywhere, or loose at the far end
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Loose End"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# where the hand is
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Hand"
+value_labels = ["Above", "Below"]
+initial_value_label = "Above"
+
+# every other band of the picture swings the other way
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Bands"
+value_labels = ["One Strip", "Crosswise"]
+initial_value_label = "One Strip"
+
+# whatever moves in the picture shakes the hand
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Follow"
+value_labels = ["Cracks Only", "Movement"]
+initial_value_label = "Cracks Only"
+
+# small ripples run down all the time
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Shiver"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how hard it is cracked
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Crack"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 532
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Bullwhip"
+rotary_potentiometer_1 = 532
+rotary_potentiometer_2 = 675
+rotary_potentiometer_3 = 225
+rotary_potentiometer_4 = 716
+rotary_potentiometer_5 = 1023
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Torn Apart"
+rotary_potentiometer_1 = 634
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 460
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 102
+toggle_switch_8 = 1
+linear_potentiometer_12 = 634
+
+[[preset]]
+name = "Jelly"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 737
+rotary_potentiometer_4 = 460
+rotary_potentiometer_5 = 0
+toggle_switch_10 = 1
+linear_potentiometer_12 = 675
+
+[[preset]]
+name = "From Below"
+rotary_potentiometer_1 = 491
+rotary_potentiometer_2 = 757
+rotary_potentiometer_3 = 430
+rotary_potentiometer_4 = 870
+rotary_potentiometer_5 = 460
+toggle_switch_7 = 1
+linear_potentiometer_12 = 982
+
+[[preset]]
+name = "Loose Film"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 256
+rotary_potentiometer_5 = 512
+toggle_switch_10 = 1
+linear_potentiometer_12 = 143

@@ -21,7 +21,7 @@ CIN = {"k1": "'0' & unsigned(registers_in(0)) & \"00000\"", "k2": "'0' & unsigne
 # what every processor program starts with: the clock of the line, the camera and the test sheet. y: the line from the middle in 1/32 units (-17280 .. 17280), lp: units a line, x 128
 CPU_HEAD = '''
 lpt = [128, 256, 192, 288, 576, 240, 480]
-x0t = [28920, 28920, 28980, 16380, 16380, 16380, 16380]
+x0t = [28800, 28800, 28800, 16200, 16200, 16200, 16200]
 i = tc
 lp = lpt[i]
 x0 = x0t[i]
@@ -62,14 +62,16 @@ def build(m, name, quiet=False):
     m.pipe(P, b)
     T = P.solve(T4=4)
     lat = T + 4
-    c = cpu38.Comp(m.CPU, P.ports, getattr(m, "CONST", None), getattr(m, "INIT", None), getattr(m, "WORDS", 512), small=getattr(m, "SMALL", False))
+    assert T < 128, "the sync counters have 7 bits"
+    c = cpu38.Comp(m.CPU, P.ports, getattr(m, "CONST", None), getattr(m, "INIT", None), getattr(m, "WORDS", 512), small=getattr(m, "SMALL", False), xbits=getattr(m, "XBITS", 6))
     D, C, Wr = P.vhdl()
     used = sorted({a[1] for op, a, *_ in c.code if a and a[0] == "in"})
     cin = "\n".join("                when %d => c_in <= %s;  -- %s" % (i, CIN[cpu38.INPUTS[i]], cpu38.INPUTS[i]) for i in used)
     ca = (c.words - 1).bit_length() - 1
     tw = b.wy.a[0].t if hasattr(b, "wy") else 0
-    copy = getattr(m, "COPY", True)
-    rams = ([] if getattr(m, "SYNC_FF", False) else ["r_sy"]) + ["r_cm"] + (["r_s00", "r_s01", "r_s10", "r_s11", "r_c00", "r_c01", "r_c10", "r_c11", "r_wb"] if copy else []) + list(getattr(m, "RAMS", []))
+    copy = getattr(m, "COPY", not b.lined)
+    kw = "23" if b.coarse_y else "15"
+    rams = ([] if getattr(m, "SYNC_FF", False) else ["r_sy"]) + ["r_cm"] + (["r_s00", "r_s01", "r_s10", "r_s11", "r_c00", "r_c01", "r_c10", "r_c11", "r_wb"] if copy else []) + (["r_l0", "r_l1", "r_k0", "r_k1"] if b.lined else []) + list(getattr(m, "RAMS", []))
     h = ["Copyright (C) 2026 czartroniks", "SPDX-License-Identifier: GPL-3.0-only", "", "Program Name:        " + m.TITLE, "Author:              czartroniks", ""]
     h += m.ABOUT.strip("\n").split("\n")
     h += ["", "Latency: %d clocks in every mode. processing_delay_clks = %d." % (lat, lat), "", "Controls:"]
@@ -90,17 +92,21 @@ def build(m, name, quiet=False):
     ff = getattr(m, "SYNC_FF", False)
     v += pipe.helpers("".join(C + Wr)) + (base38.FRAME_D.replace(base38.SYNC_RAM_D, base38.SYNC_FF_D) if ff else base38.FRAME_D)
     v += "\n    -- The processor's program (Python's way of writing; a * b = a b / 32768; it runs once in vertical blanking, then once a line):\n" + src + "\n"
-    v += base38.CPU_D.replace("@CM@", c.vhdl()).replace("@CA@", str(ca))
+    v += base38.CPU_D.replace("@CM@", c.vhdl()).replace("@CA@", str(ca)).replace("@XB@", str(c.xbits - 1))
     if copy:
         v += base38.COPY_D
+    if b.lined:
+        v += base38.LINE_D.replace("@KW@", kw)
     v += getattr(m, "EXTRA_D", "")
     v += "\n    attribute no_rw_check : boolean;\n" + "".join("    attribute no_rw_check of %s : signal is true;\n" % r for r in rams)
     v += "\n    -- outputs of the processor\n    signal o_x : std_logic;\n" + "".join("    signal o_%s : std_logic;\n" % p for p in P.ports)
     v += "\n    -- the pixel pipeline\n" + "".join("    %s\n" % d for d in D)
-    v += "\nbegin\n" + (base38.FRAME_B.replace(base38.SYNC_RAM_B, base38.SYNC_FF_B) if ff else base38.FRAME_B) + base38.CPU_B.replace("@CIN@", cin).replace("@CA@", str(ca))
+    v += "\nbegin\n" + (base38.FRAME_B.replace(base38.SYNC_RAM_B, base38.SYNC_FF_B) if ff else base38.FRAME_B) + base38.CPU_B.replace("@CIN@", cin).replace("@CA@", str(ca)).replace("@XB@", str(c.xbits - 1))
     v += "\n" + "".join("    o_%s <= c_ow and c_ir(%d) and c_ir(%d);\n" % (p, *c.ports[p]) for p in ["x"] + P.ports)
     if copy:
         v += base38.COPY_B
+    if b.lined:
+        v += base38.LINE_B.replace("@KW@", kw)
     v += getattr(m, "EXTRA_B", "")
     v += "\n    ---------------------------------------------------------------------------\n    -- The pixel pipeline\n    ---------------------------------------------------------------------------\n" + "".join("    %s\n" % w for w in Wr)
     v += "\n    p_pipe : process(clk)\n    begin\n        if rising_edge(clk) then\n" + "".join("            %s\n" % x for x in C) + "        end if;\n    end process;\n"

@@ -387,11 +387,12 @@ class Pipe:
         lo, hi = (-(1 << (w - 1)), (1 << (w - 1)) - 1) if signed else (0, (1 << w) - 1)
         return X(s, "reg", (n, 0), lo, hi, f, w, signed)
 
-    def gen(s, name, lo, hi, f, emit, w=None, uses=None, lat=1):
+    def gen(s, name, lo, hi, f, emit, w=None, uses=None, lat=1, num=None, early=False):
         """a source that can stand at any time: emit(t, signal name) -> (declarations, statements inside the clocked process, other code).
         uses: {name: expression} from the pipeline, handed to emit by these names as they are at time t - lat"""
         n = Node(s.nm(name), "gen", lat)
-        n.emit, n.uses = emit, uses or {}
+        n.emit, n.uses, n.num = emit, uses or {}, num              # num(E): the same source as an array of lines x pixels (num.py)
+        n.early = early                                             # started by p_av (its first value stays before the first pixel), so it can stand at time 0
         for x in n.uses.values():
             s._refs(x, n, lat, set())
         s.nodes.append(n)
@@ -572,7 +573,7 @@ class Pipe:
             return d, c, []
         s.ports += [name + "_0", name + "_s"]
         lo, hi = (-(1 << (W - 1)), (1 << (W - 1)) - 1) if signed else (0, (1 << W) - 1)
-        return s.gen(name, lo, hi, f, emit2 if still else emit, W)
+        return s.gen(name, lo, hi, f, emit2 if still else emit, W, num=lambda E: E.put(name + "_0", W, f - f0) + E.put(name + "_s", W, f - fs) * E.n)
 
     def again(s, x):
         """the same counter once more, at another time of the pipeline: a second accumulator with the first one's start and step (still counters only)"""
@@ -581,7 +582,7 @@ class Pipe:
         def emit(t, q):
             r = "r_" + n0.name
             return ["signal %s_r : unsigned(%d downto 0) := (others => '0');" % (q, n0.w - 1)][:0], ["if p_ax(%d) = '1' then %s <= %s + %s; else %s <= %s0; end if;" % (t, q, q, r, q, r)], []
-        return s.gen(n0.name + "g", x.lo, x.hi, x.f, emit, n0.w)
+        return s.gen(n0.name + "g", x.lo, x.hi, x.f, emit, n0.w, num=n0.num)
 
     def acc(s, name, ibits, f, f0, up, dn, sbits):
         """a number that goes up by a step where up is 1 and down by it where dn is 1, from pixel to pixel (2 cells a bit). Ports: <name>_0, its value two pixels before the picture
@@ -602,8 +603,9 @@ class Pipe:
     def quad(s, name, ibits, f, f0, dbits, df, d0f, dd, signed=False):
         """a sum of the second order along the line: value += step, step += dd, from two pixels before the picture on. Ports, both for every line (they go straight into the sums):
         <name>_0 the value (f0 fraction bits), <name>_d its first step (d0f). The value has ibits + f bits, the step dbits with df fraction bits.
-        dd: the second step, the name of a signal of the frame with dbits bits"""
+        dd: the second step, the name of a signal of the frame with dbits bits, or (a parameter's name, how many bits its last one lies above the step's last)"""
         W = ibits + f
+        ddn, dd = dd, dd if isinstance(dd, str) else "f_sx(p_%s%s, %d)" % (dd[0], ' & "%s"' % ("0" * dd[1]) if dd[1] else "", dbits)
 
         def emit(t, q):
             sh = df - f
@@ -613,13 +615,20 @@ class Pipe:
                 "if o_%s_d = '1' then %s <= f_put(c_a, %d, %d); elsif p_ax(%d) = '1' then %s <= %s + %s; end if;" % (name, r, dbits, df - d0f, t, r, r, dd)], []
         s.ports += [name + "_0", name + "_d"]
         lo, hi = (-(1 << (W - 1)), (1 << (W - 1)) - 1) if signed else (0, (1 << W) - 1)
-        return s.gen(name, lo, hi, f, emit, W)
+        def num(E):
+            r = E.sx(E.put(name + "_d", dbits, df - d0f) + (E.sig(dd) if isinstance(ddn, str) else E.par(ddn[0]) << ddn[1]) * E.n, dbits) >> (df - f)
+            c = np.cumsum(r, 1)
+            c = np.concatenate([np.zeros_like(c[:, :1]), c[:, :-1]], 1)
+            c = c - c[:, E.M - 2:E.M - 1]                           # (the first step counts from pixel -2 on)
+            c[:, :E.M - 2] = 0
+            return E.put(name + "_0", W, f - f0) + c
+        return s.gen(name, lo, hi, f, emit, W, num=num)
 
-    def xbits(s, n=2, name=None):
-        """the low bits of the pixel number"""
+    def xbits(s, n=2, name=None, early=False):
+        """the low bits of the pixel number. early: 0 before the first pixel, so it can stand at time 0"""
         def emit(t, q):
-            return [], ["if p_ax(%d) = '1' then" % t, "    %s <= %s + 1;" % (q, q), "else", "    %s <= to_unsigned(%d, %d);" % (q, (-2) & ((1 << n) - 1), n), "end if;"], []
-        return s.gen(name or "xb%d" % len(s.nodes), 0, (1 << n) - 1, 0, emit, n)
+            return [], ["if p_a%s(%d) = '1' then" % ("v" if early else "x", t), "    %s <= %s + 1;" % (q, q), "else", "    %s <= to_unsigned(%d, %d);" % (q, 0 if early else (-2) & ((1 << n) - 1), n), "end if;"], []
+        return s.gen(name or "xb%d" % len(s.nodes), 0, (1 << n) - 1, 0, emit, n, num=lambda E: (E.x.clip(0) if early else E.x) & ((1 << n) - 1), early=early)
 
     # ---- placing in time
     def solve(s, wav=1.0, T4=None):
@@ -673,7 +682,7 @@ class Pipe:
             cost[len(s.nodes) + N[n]] = n.w + .01
             cost[N[n]] = 1e-5
         cost[T] = wav
-        bd = [((n.fix, n.fix) if n.fix is not None else (max(n.tmin, 3 if n.kind == "gen" else 0), None)) for n in s.nodes] + [(0, None)] * len(s.nodes) + [(Tfix, Tfix) if Tfix else (0, None)]
+        bd = [((n.fix, n.fix) if n.fix is not None else (max(n.tmin, 3 if n.kind == "gen" and not n.early else 0), None)) for n in s.nodes] + [(0, None)] * len(s.nodes) + [(Tfix, Tfix) if Tfix else (0, None)]
         q = linprog(cost, A_ub=coo_matrix((v, (r, c)), shape=(len(b), nv)).tocsr(), b_ub=b, bounds=bd, method="highs-ds")
         assert q.status == 0, q.message
         for n in s.nodes:
