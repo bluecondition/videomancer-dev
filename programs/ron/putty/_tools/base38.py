@@ -400,6 +400,7 @@ COPY_D = """
     signal w_rw   : unsigned(6 downto 0) := (others => '0');
     signal w_crw  : unsigned(4 downto 0) := (others => '0');
     signal w_v4   : unsigned(3 downto 0) := (others => '0');
+    signal w_vc   : signed(8 downto 0) := (others => '0');
     signal st_we, sc_we : std_logic_vector(3 downto 0) := (others => '0');
     signal st_wa  : unsigned(11 downto 0) := (others => '0');
     signal st_wd  : unsigned(3 downto 0) := (others => '0');
@@ -427,7 +428,6 @@ COPY_B = """
         variable v_k  : unsigned(13 downto 0);
         variable v_d  : unsigned(3 downto 0);
         variable v_s  : signed(11 downto 0);
-        variable v_c  : signed(8 downto 0);
         variable v_4  : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
@@ -567,10 +567,10 @@ COPY_B = """
             end if;
 
             -- colour: steps of 32 (of 1024), 16 of them
-            v_c := resize(signed(w_old), 9) + signed'("000000" & (w_cc(0) xor w_crw(0)) & w_crw(0) & '1');
-            if v_c > 63 then v_4 := "0111"; elsif v_c < -64 then v_4 := "1000"; else v_4 := unsigned(v_c(6 downto 3)); end if;
+            w_vc <= resize(signed(w_old), 9) + signed'("000000" & (w_cc(0) xor w_crw(0)) & w_crw(0) & '1');
+            if w_vc > 63 then v_4 := "0111"; elsif w_vc < -64 then v_4 := "1000"; else v_4 := unsigned(w_vc(6 downto 3)); end if;
             sc_we <= (others => '0');
-            if w_e3 = '1' and w_nc = '1' then
+            if w_e4 = '1' and w_nc = '1' then
                 if k_col(0) = '1' then
                     w_v4 <= v_4;
                 elsif k_col /= 0 then
@@ -670,7 +670,7 @@ class Base:
         def emit(t, q):                                 # units / 2 from the middle of the picture, first pixel: -2
             return [], ["if p_ax(%d) = '1' then" % t,
                         "    if s_sd = '1' then %s <= %s + 4; elsif s_md = '1' then %s <= %s + 3; else %s <= %s + 2; end if;" % ((q,) * 6),
-                        "elsif s_sd = '1' then %s <= to_unsigned(8192 - 1448, 13); elsif s_md = '1' then %s <= to_unsigned(8192 - 1926, 13); else %s <= to_unsigned(8192 - 1924, 13);" % (q, q, q), "end if;"], []
+                        "elsif s_sd = '1' then %s <= to_unsigned(8192 - 1448, 13); else %s <= to_unsigned(8192 - 1924, 13);" % (q, q), "end if;"], []
         xc = P.gen("sx", -2048, 2047, 1, emit, W)
         b.sh = P.par("sh", 0, 2047, 0, drop=5)
         b.sy = P.par("sy", -540, 540, 0, drop=5)
@@ -702,7 +702,7 @@ class Base:
                  "    %s <= %s + f_sx(%s_d, 19);" % (q, q, q),
                  "    if s_sd = '1' then %s_d <= %s_d + 32; elsif s_md = '1' then %s_d <= %s_d + 18; else %s_d <= %s_d + 8; end if;" % ((q,) * 6),
                  "else", "    %s <= r_sq & \"0000000\";" % q,
-                 "    if s_sd = '1' then %s_d <= to_unsigned(32768 - 11568, 15); elsif s_md = '1' then %s_d <= to_unsigned(32768 - 11547, 15); else %s_d <= to_unsigned(32768 - 7692, 15); end if;" % (q, q, q),
+                 "    if s_sd = '1' or s_md = '1' then %s_d <= to_unsigned(32768 - 11568, 15); else %s_d <= to_unsigned(32768 - 7692, 15); end if;" % (q, q),
                  "end if;"]
             return d, c, []
         P.ports.append("sq")
@@ -781,6 +781,47 @@ class Base:
         m = P.mul(d, fv, "l_%sg" % nm, f=4, rows=3)
         e = h[0] + m
         return P.reg(X(P, "bits", (e, 7, 0), -128 if c else 0, 127 if c else 255, 4), "l_" + nm).f_(1 if c else 0)
+
+    def across(b, name="xx"):
+        """units from the middle of the picture, in halves: a counter (12 bits), first pixel -2"""
+        def emit(t, q):
+            return [], ["if p_ax(%d) = '1' then" % t, "    if s_sd = '1' then %s <= %s + 4; elsif s_md = '1' then %s <= %s + 3; else %s <= %s + 2; end if;" % ((q,) * 6),
+                        "elsif s_sd = '1' then %s <= to_unsigned(4096 - 1448, 12); else %s <= to_unsigned(4096 - 1924, 12);" % (q, q), "end if;"], []
+        return b.P.gen(name, -1924, 1925, 1, emit, 12)
+
+    # ---- a number carried from the line above
+    def above(b, name, w, f=0):
+        """what the pipeline found for the same pixel on the line above, unsigned, w bits (f of them a fraction): kept for every 16th pixel, straight lines in between (one block RAM).
+        -> (the number, a function that takes what is found on this line and closes the loop). The first line of a field takes over from the first line of the field before"""
+        P, r = b.P, "r_" + name
+
+        def emit(t, q):
+            v = dict(r=r, n=name, h=w - 1, t=t, e=t - 5, q=q, x=w + 3, w4=w + 4, w1=w)
+            d = ["type t_%(n)s is array (0 to 255) of std_logic_vector(15 downto 0);", "signal %(r)s : t_%(n)s := (others => (others => '0'));", "attribute no_rw_check of %(r)s : signal is true;",
+                 "signal %(r)s_q, %(r)s_m : unsigned(15 downto 0) := (others => '0');", "signal %(r)s_a : unsigned(6 downto 0) := (others => '0');", "signal %(r)s_c : unsigned(3 downto 0) := (others => '0');",
+                 "signal %(r)s_x : unsigned(%(x)d downto 0) := (others => '0');", "signal %(r)s_v : unsigned(%(x)d downto 0);", "signal %(r)s_s : unsigned(%(w1)d downto 0) := (others => '0');", "signal %(r)s_0, %(r)s_1, %(r)s_t : std_logic := '1';      -- first / second line of the field"]
+            c = ["if s_fld = '1' then %(r)s_0 <= '1'; %(r)s_1 <= '0'; elsif s_tick = '1' then %(r)s_1 <= %(r)s_0; %(r)s_0 <= '0'; end if;",
+                 "%(r)s_t <= %(r)s_0 or %(r)s_1;",
+                 "%(r)s_q <= unsigned(%(r)s(to_integer(%(r)s_t & %(r)s_a)));", "%(r)s_m <= %(r)s_q;",
+                 "if p_ax(%(e)d) = '0' then %(r)s_a <= \"0000000\"; elsif p_ax(%(t)d) = '0' then %(r)s_a <= \"0000001\"; elsif %(r)s_c = 2 then %(r)s_a <= %(r)s_a + 1; end if;",
+                 "if p_ax(%(t)d) = '1' then %(r)s_c <= %(r)s_c + 1; else %(r)s_c <= \"1110\"; end if;",
+                 "if p_ax(%(t)d) = '1' then %(r)s_x <= %(r)s_v; elsif p_ax(%(e)d) = '0' then %(r)s_x <= %(r)s_m(%(h)d downto 0) & \"0000\"; end if;",
+                 "if p_ax(%(t)d) = '0' then %(r)s_s <= (others => '0'); elsif %(r)s_c = 0 then %(r)s_s <= (\"0\" & %(r)s_m(%(h)d downto 0)) - (\"0\" & %(r)s_v(%(x)d downto 4)); end if;"]
+            return [z % v for z in d], [z % v for z in c], ["%(r)s_v <= %(r)s_x + f_sx(%(r)s_s, %(w4)d);" % v, "%(q)s <= %(r)s_x(%(x)d downto 4);" % v]
+        x = P.gen(name, 0, (1 << w) - 1, f, emit, w)
+        x.a[0].tmin = 8
+
+        def found(y):
+            assert not y.s and y.w <= w, ("above", y.w, w)
+
+            def emit(t, q, z="z"):
+                v = dict(r=r, t=t - 1, z=z)
+                return ["signal %(r)s_k : unsigned(3 downto 0) := (others => '0');" % v, "signal %(r)s_w : unsigned(6 downto 0) := (others => '0');" % v], [
+                    "if p_ax(%(t)d) = '1' then %(r)s_k <= %(r)s_k + 1; else %(r)s_k <= \"1110\"; end if;" % v,
+                    "if p_ax(%(t)d) = '0' then %(r)s_w <= (others => '0'); elsif %(r)s_k = 0 then %(r)s_w <= %(r)s_w + 1; end if;" % v,
+                    "if %(r)s_k = 0 then %(r)s(to_integer(%(r)s_0 & %(r)s_w)) <= std_logic_vector(f_zx(%(z)s, 16)); end if;" % v], []
+            P.gen(name + "_w", 0, 1, 0, emit, 1, dict(z=y))
+        return x, found
 
     # ---- the live picture at any time of the pipeline (block RAM ring of one line's pixels)
     def live(b):

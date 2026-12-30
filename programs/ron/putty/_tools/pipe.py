@@ -289,13 +289,13 @@ def _twins(x):
 
 class Node:
     def __init__(s, name, kind, lat=1):
-        s.name, s.kind, s.lat, s.refs, s.t, s.D, s.fix = name, kind, lat, [], None, 0, None
+        s.name, s.kind, s.lat, s.refs, s.t, s.D, s.fix, s.tmin = name, kind, lat, [], None, 0, None, 0
 
 
 class Pipe:
     def __init__(s, late=0):
         s.nodes, s.names, s.pars, s.ports, s.roms, s.code, s.decl, s.outs = [], set(), {}, [], [], [], [], []
-        s.sinks, s.same, s.after = [], [], []
+        s.sinks, s.same, s.after, s.pairs = [], [], [], []
 
     # ---- constants, parameters
     def k(s, v, f=0):
@@ -421,6 +421,29 @@ class Pipe:
         s._refs(addr, n, 2, set())
         s.nodes.append(n)
         return s._leaf(n, x)
+
+    def rom2a(s, table, a, name=None, w=None):
+        """one table in block RAM read twice for each pair of pixels (odd pixel p and the even one after it) -> (result a, a function that takes the second address b and gives its result).
+        Both addresses are looked at on odd pixels, at times an odd number of clocks apart (the solver sees to that); both results stay for the pixels p and p + 1. b may depend on result a"""
+        nm = s.nm(name, "rom")
+        t = [int(v) for v in table]
+        x = X(s, "const", (0,), min(t), max(t), 0, w)
+
+        def node(q, y):
+            n = Node(s.nm(nm + "_" + q), "rom2", 2)
+            assert y.w <= int(math.ceil(math.log2(len(t)))) and not y.s, ("rom2 address", y.w)
+            n.table, n.addr, n.base, n.first = t, y, nm, q == "a"
+            s._refs(y, n, 2, set())
+            s.nodes.append(n)
+            return n
+        na = node("a", a)
+
+        def second(y):
+            nb = node("b", y)
+            s.pairs.append((na, nb))
+            na.other = nb
+            return s._leaf(nb, x)
+        return s._leaf(na, x), second
 
     def table(s, name, addr, w=16, fields=None, port=None):
         """block RAM written by the processor: port <name>_a (address, kept), then <name>_d (word). Write only right after wait(), before the pixels
@@ -601,9 +624,18 @@ class Pipe:
     # ---- placing in time
     def solve(s, wav=1.0, T4=None):
         t = s._solve(wav, None)
-        if T4 is not None and (t + T4) % 4:
-            t = s._solve(wav, t + 4 - (t + T4) % 4)
-        return t
+        fix = None
+        for k in range(12):
+            if T4 is not None and (t + T4) % 4:
+                fix = t + 4 - (t + T4) % 4
+                t = s._solve(wav, fix)
+            bad = [(a, b) for a, b in s.pairs if (b.t - a.t) % 2 == 0]           # two readers of one table must come at different clocks
+            if not bad:
+                return t
+            a, b = bad[0]
+            s.after.append((b, a, b.t - a.t + 1))
+            t = s._solve(wav, fix)
+        raise SystemExit("no places for the tables with two readers")
 
     def _solve(s, wav, Tfix):
         from scipy.optimize import linprog
@@ -641,7 +673,7 @@ class Pipe:
             cost[len(s.nodes) + N[n]] = n.w + .01
             cost[N[n]] = 1e-5
         cost[T] = wav
-        bd = [((n.fix, n.fix) if n.fix is not None else (3 if n.kind == "gen" else 0, None)) for n in s.nodes] + [(0, None)] * len(s.nodes) + [(Tfix, Tfix) if Tfix else (0, None)]
+        bd = [((n.fix, n.fix) if n.fix is not None else (max(n.tmin, 3 if n.kind == "gen" else 0), None)) for n in s.nodes] + [(0, None)] * len(s.nodes) + [(Tfix, Tfix) if Tfix else (0, None)]
         q = linprog(cost, A_ub=coo_matrix((v, (r, c)), shape=(len(b), nv)).tocsr(), b_ub=b, bounds=bd, method="highs-ds")
         assert q.status == 0, q.message
         for n in s.nodes:
@@ -685,7 +717,7 @@ class Pipe:
                 for p in s.ports:
                     if "o_%s " % p in txt or "p_%s;" % p in txt or "p_%s " % p in txt:
                         put(p, n.t)
-            elif n.kind in ("ram", "rom", "tabl"):
+            elif n.kind in ("ram", "rom", "tabl", "rom2"):
                 for x in (n.addr.values() if isinstance(n.addr, dict) else [n.addr]):
                     walk(x, n.t - 2, set())
                 if n.kind == "tabl":
@@ -849,6 +881,23 @@ class Pipe:
                 D.append("signal q_%s : unsigned(%d downto 0) := (others => '0');" % (n.name, n.w - 1))
                 C.append("q_%s <= unsigned(C_%s(to_integer(%s)));" % (n.name, n.name, ref(n.addr, n.t - 2)))
                 C.append("%s <= q_%s;" % (b, n.name))
+            elif n.kind == "rom2":
+                if n.first:
+                    m, o_ = len(n.table), n.other
+                    size, g = 1 << int(math.ceil(math.log2(m))), n.base
+                    D.append("type t_%s is array (0 to %d) of std_logic_vector(%d downto 0);" % (g, size - 1, n.w - 1))
+                    f = lambda v: '"%s"' % format(v & ((1 << n.w) - 1), "0%db" % n.w)
+                    L = [f(v) for v in n.table + [0] * (size - m)]
+                    per = max(1, 120 // (n.w + 4))
+                    D.append("constant C_%s : t_%s := (\n        %s);" % (g, g, ",\n        ".join(", ".join(L[i:i + per]) for i in range(0, size, per))))
+                    D.append("signal q_%s : unsigned(%d downto 0) := (others => '0');" % (g, n.w - 1))
+                    D.append("signal g_%s, h_%s : std_logic := '0';" % (g, g))
+                    aw = size.bit_length() - 1
+                    pa = wire("%s when g_%s = '1' else %s" % (ex(n.addr, aw, n.t - 2), g, ex(o_.addr, aw, o_.t - 2)), aw)
+                    C.append("if p_ax(%d) = '1' then g_%s <= not g_%s; else g_%s <= '0'; end if;" % (n.t - 2, g, g, g))
+                    C.append("h_%s <= g_%s;" % (g, g))
+                    C.append("q_%s <= unsigned(C_%s(to_integer(%s)));" % (g, g, pa))
+                    C.append("if h_%s = '1' then %s <= q_%s; else n_%s <= q_%s; end if;" % (g, b, g, o_.name, g))
             elif n.kind == "tabl":
                 m, aw = n.name, n.size.bit_length() - 1
                 D.append("type t_%s is array (0 to %d) of std_logic_vector(%d downto 0);" % (m, n.size - 1, n.w - 1))

@@ -67,6 +67,6 @@ Checked in simulation
   Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; one full-size 1080p picture (Black
   Frames); the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences). Not checked: flicker from
   camera noise, long runs.
-Waiting for the hardware
+What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - How restless the tiny copies next to the two points are on a live camera.

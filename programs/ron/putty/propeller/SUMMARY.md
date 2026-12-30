@@ -67,7 +67,7 @@ Checked in simulation
   Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; one full-size 1080p picture of
   Sideways; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences); no overflow in any preset.
   Not checked: flicker from camera noise, long runs.
-Waiting for the hardware
+What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - Scan Lines at high settings on a camera picture: crisp lines that move are what bars on HD HDMI came from in other programs (the output is
     smoothed and held under white here).

@@ -67,7 +67,7 @@ def main(name):
         s.append("  HD HDMI pin reading: HSYNC %s the clock, data %s to %s it (one reading, no sweep)." % (w(a), w(b), w(c)))
     if N.get("seed"):
         s += [fill(N["seed"])]
-    s += ["", "Timings", fill(N.get("formats", "The same picture at all of them; every size is a share of the picture's height.")), "", "Differs from the sketch", bullets(N["sketch"]), "", "Checked in simulation", fill(N["checked"]), "Waiting for the hardware", bullets(N.get("open", []) or ["the hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI"])]
+    s += ["", "Timings", fill(N.get("formats", "The same picture at all of them; every size is a share of the picture's height.")), "", "Differs from the sketch", bullets(N["sketch"]), "", "Checked in simulation", fill(N["checked"]), "What only the hardware can show", bullets(N.get("open", []) or ["the hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI"])]
     if N.get("weak"):
         s += ["Weak", bullets(N["weak"])]
     open(R + "/programs/ron/putty/%s/SUMMARY.md" % name, "w").write("\n".join(s) + "\n")

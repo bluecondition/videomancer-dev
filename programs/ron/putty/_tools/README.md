@@ -12,7 +12,7 @@ Copies of the working files in `.putty_work/` (not in git). Each program's `.vhd
 | `emu.py`, `cosim.py`, `cosim.cpp` | the processor alone: clocks and overflows; the VHDL processor against the emulator, word by word, with the room each word has before it is needed |
 | `peek.py` | one field on the emulator, then the values of named variables and ports |
 | `p38.py`, `sk.py` | pictures of a program in the fast simulator, beside its sketch; the six sketch stills on one sheet |
-| `pack.sh`, `where.py`, `hs.sh` | cells of HD Analog; the same signal by signal; HD HDMI pin reading |
+| `pack.sh`, `where.py`, `crit.sh`, `hs.sh` | cells of HD Analog; the same signal by signal; the slowest path, hop by hop; HD HDMI pin reading |
 | `notes.py`, `ship.py` | README and SUMMARY, this copy |
 
 They expect to live in `.putty_work/tools` and `.putty_work/prog` at the repo root.

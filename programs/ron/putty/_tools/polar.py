@@ -42,6 +42,31 @@ def turned(P, L, o, n="dl"):
     return P.reg(d.flip(o), n)
 
 
+def hyp(P, t, n="hy"):
+    """t: the difference of the logs of two sides (signed, 10 fraction bits) -> what has to be added to the longer side's log to get the hypotenuse's: log2 sqrt(1 + 4 ** -|t|), 0 .. 0.5.
+    No block RAM, 4 clocks"""
+    h = lambda z: 512 * math.log2(1 + 4 ** -z)
+    a = P.reg(clamp(t.mag.q(9), 0, 4 - 2 ** -9), n + "_a").u()                       # 5 bits: an eighth of an octave, 6 bits between
+    v = P.lut([round(h(i / 8)) for i in range(32)], a[10, 6], n + "_v")
+    s = P.lut([round(h(i / 8)) - round(h((i + 1) / 8)) for i in range(32)], a[10, 6], n + "_s")
+    m = P.mul(P.reg(a[5, 0], n + "_f").f_(6), s, n + "_m", f=0)
+    return P.reg((v - m).lim(0, 512), n).f_(10)
+
+
+def exp2(P, e, lo, f, n="ex"):
+    """2 to the power of e (10 fraction bits, unsigned) for e = lo .. lo + 7.999, with f fraction bits. 2^x = 1 + x - 5/16 (1/4 - (x - 1/2)^2): good to 0.6 %, without steps.
+    No block RAM, 6 clocks"""
+    x = e.u()[9, 0]
+    q = P.sq(P.reg(x[8, 3].flip(~x[9]), n + "_q"), n + "_s").u().f_(12)            # (x - 1/2)^2, 0 .. 1/4
+    t = P.reg((q + (q << 2)).q(6), n + "_t") >> 4                                  # x 5/16
+    m = P.reg(P.reg(P.reg(x, n + "_r").f_(10) + P.c(1 - 5 / 64, 10), n + "_b") + t, n + "_m").lim(1, 2 - 2 ** -10).u()
+    k = P.reg((e.u()[e.w - 1, 10] + ((-lo) & 7)).wrap(3).u(), n + "_k")
+    up = lambda x, z: x.up(x.f + z).u().f_(x.f)
+    a = mux(k[2], up(m, 4), m)
+    a = P.reg(mux(k[1], up(a, 2), a), n + "_a")
+    return P.reg(mux(k[0], up(a, 1), a).u().f_(10 - lo).q(f), n)
+
+
 def angle(P, t, xn, yn, n="an", x=0):
     """t: signed, 10 fraction bits. xn, yn: x / y is negative. x: more bits below the 14 (the table's straight lines go on between its steps)"""
     a = P.reg(clamp(t.mag, 0, 8 - 2 ** -t.f), n + "_m").u()              # 0 .. 8 octaves

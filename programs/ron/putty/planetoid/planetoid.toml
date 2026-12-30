@@ -1,0 +1,186 @@
+# Planetoid - putty set, concept round 38, 2026-12-30 (v0.1.0).  The camera lifts off and looks down, until the picture is the whole surface of a small world with a sky around it.  See planetoid.vhd.
+
+[program]
+processing_delay_clks = 60
+program_id = "com.czartroniks.planetoid"
+program_name = "Planetoid"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Space", "Psychedelic"]
+program_type = "processing"
+description = "The camera lifts off and looks down, until the picture is the whole surface of a small world with a sky around it."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how many times the picture goes round the world, one to five (each time with its mirror image)
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Copies"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the world turns
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Spin"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 327
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# from a small world far away to one that fills the screen
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Closeness"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 634
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# colour of the sky and the glow of the horizon. At 0 a pale grey-blue
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Sky"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 563
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how high the picture reaches up into the sky
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Height"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the world below, or a tunnel with the sky at its end
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "View"
+value_labels = ["Look Down", "Look Up"]
+initial_value_label = "Look Down"
+
+# the camera sways and rolls
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Tumble"
+value_labels = ["Steady", "Tumble"]
+initial_value_label = "Steady"
+
+# the world is wound up like a screw
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Corkscrew"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# daylight everywhere, or a sun that goes round
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Sun"
+value_labels = ["Day", "Night Side"]
+initial_value_label = "Day"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# from a hand's width above the picture to high over the world
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Lift Off"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 921
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Tunnel of Trees"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 634
+rotary_potentiometer_4 = 286
+rotary_potentiometer_5 = 716
+toggle_switch_7 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Night Side"
+rotary_potentiometer_1 = 491
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 614
+rotary_potentiometer_5 = 614
+toggle_switch_10 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Corkscrew World"
+rotary_potentiometer_1 = 665
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 737
+rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 818
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Taking Off"
+rotary_potentiometer_1 = 205
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 460
+rotary_potentiometer_4 = 532
+rotary_potentiometer_5 = 409
+linear_potentiometer_12 = 532
+
+[[preset]]
+name = "Two Feet Up"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 286
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 614
+rotary_potentiometer_5 = 460
+linear_potentiometer_12 = 143
