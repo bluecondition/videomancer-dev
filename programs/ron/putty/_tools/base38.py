@@ -792,6 +792,113 @@ MOVE_B = """
     end process;
 """
 
+PAINT_D = """
+    -- the painter: works out one strip after the other for the next line (a pipeline of its own, signals k_*; a strip has C_PITCH clocks or more) and writes its
+    -- number over the pixels it covers, eight pixels a clock. Two lines: one is painted while the other is shown
+    type t_sp is array (0 to 511) of std_logic_vector(7 downto 0);
+    signal r_p0, r_p1, r_p2, r_p3, r_p4, r_p5, r_p6, r_p7 : t_sp := (others => (others => '1'));
+    type t_sq is array (0 to 7) of unsigned(7 downto 0);
+    signal q_p    : t_sq := (others => (others => '0'));
+    signal p_pwe  : std_logic_vector(7 downto 0) := (others => '0');
+    signal p_pwa  : unsigned(8 downto 0) := (others => '0');
+    signal p_pwd  : std_logic_vector(7 downto 0) := (others => '1');
+    signal p_pra  : unsigned(8 downto 0);
+    signal p_pcn  : unsigned(10 downto 0) := (others => '0');
+    signal p_psl  : unsigned(2 downto 0) := (others => '0');
+    signal i_half : unsigned(0 downto 0) := "0";
+    signal p_clr, p_cl0 : std_logic := '0';
+    signal p_cw   : unsigned(7 downto 0) := (others => '0');
+    signal i_slot : unsigned(@SB@ downto 0) := (others => '0');
+    signal i_item : unsigned(@IB@ downto 0) := (others => '0');
+    signal i_run  : unsigned(0 downto 0) := "0";
+    signal p_a, p_b : unsigned(10 downto 0) := (others => '0');
+    signal p_new, p_bsy, p_fst : std_logic := '0';
+    signal p_id   : std_logic_vector(7 downto 0) := (others => '0');
+    signal p_wd, p_wl : unsigned(7 downto 0) := (others => '0');
+    signal p_ml, p_mh : std_logic_vector(7 downto 0) := (others => '0');
+    signal p_eql  : std_logic;
+    signal p_idb  : std_logic_vector(7 downto 0) := (others => '0');
+"""
+
+PAINT_B = """
+    ---------------------------------------------------------------------------
+    -- The painter: the line is emptied (255 = nothing), then strip after strip is painted over what is there. The processor starts it (port go: which half)
+    ---------------------------------------------------------------------------
+    p_paint : process(clk)
+        variable v_n : unsigned(@IB@ + 1 downto 0);
+    begin
+        if rising_edge(clk) then
+            if o_go = '1' then
+                i_half <= c_a(0 downto 0);
+                p_clr  <= '1';
+                p_cw   <= (others => '0');
+                i_run  <= "0";
+            elsif p_clr = '1' then
+                p_cw <= p_cw + 1;
+                if p_cw = s_wm1(10 downto 3) then
+                    p_clr  <= '0';
+                    i_run  <= "1";
+                    i_slot <= (others => '0');
+                    i_item <= (others => '0');
+                end if;
+            elsif i_run = 1 then
+                if i_slot = p_pit then
+                    i_slot <= (others => '0');
+                    @NEXT@
+                else
+                    i_slot <= i_slot + 1;
+                end if;
+            end if;
+            p_cl0 <= p_clr;
+
+            -- the strip's ends, cut at the edges of the store
+            p_new <= '0';
+            if k_go(0) = '1' and k_sx1(12) = '0' and (k_sx0(12) = '1' or k_sx0(11) = '0') then
+                p_new <= '1';
+                if k_sx0(12) = '1' then p_a <= (others => '0'); else p_a <= k_sx0(10 downto 0); end if;
+                if k_sx1(11) = '1' then p_b <= (others => '1'); else p_b <= k_sx1(10 downto 0); end if;
+                p_id <= std_logic_vector(k_sid);
+            end if;
+            p_pwe <= (others => '0');
+            if p_clr = '1' then
+                p_pwe <= (others => '1');
+                p_pwa <= i_half & p_cw;
+                p_pwd <= (others => '1');
+            elsif p_bsy = '1' then
+                for i in 0 to 7 loop
+                    p_pwe(i) <= (p_ml(i) or not p_fst) and (p_mh(i) or not p_eql);
+                end loop;
+                p_pwa <= i_half & p_wd;
+                p_pwd <= p_idb;
+            end if;
+            p_fst <= '0';
+            if p_new = '1' then
+                p_bsy <= '1';
+                p_fst <= '1';
+                p_wd  <= p_a(10 downto 3);
+                p_wl  <= p_b(10 downto 3);
+                p_idb <= p_id;
+                for i in 0 to 7 loop
+                    if i >= to_integer(p_a(2 downto 0)) then p_ml(i) <= '1'; else p_ml(i) <= '0'; end if;
+                    if i <= to_integer(p_b(2 downto 0)) then p_mh(i) <= '1'; else p_mh(i) <= '0'; end if;
+                end loop;
+            elsif p_eql = '1' then
+                p_bsy <= '0';
+            else
+                p_wd <= p_wd + 1;
+            end if;
+        end if;
+    end process;
+    p_eql <= '1' when p_wd = p_wl else '0';
+
+    p_pmem : process(clk)
+    begin
+        if rising_edge(clk) then
+@PMEM@
+        end if;
+    end process;
+"""
+
 TAIL_B = """
     data_out.y       <= std_logic_vector(n_oy);
     data_out.u       <= std_logic_vector(n_ou);
@@ -815,7 +922,7 @@ class Base:
         b.lp = P.ext("s_lp", 0, 1)
         b.live_ram = False
         b.tw = None
-        b.lined, b.coarse_y = False, False
+        b.lined, b.coarse_y, b.painted = False, False, False
 
     @property
     def odd(b):
@@ -1036,6 +1143,36 @@ class Base:
             q = [P.cells("lk%d" % i, "unsigned(q_k%d(23 downto 16))" % i, {"a_k%d" % i: a}, 8) for i, a in enumerate((e, o))]
             out.append(b._mix2(q[0], q[1], f, "lk", 0, 255))
         return out if len(out) > 1 else out[0]
+
+    # ---- strips: painted for this line while the line before was shown (items(Q, b) of the program works them out)
+    def strips(b, bits=8):
+        """the number of the strip that lies on top at the pixel, 255: none. The low bits bits are looked at"""
+        P = b.P
+        b.painted = True
+
+        def emit(t, q):
+            return [], ["if p_av(%d) = '1' then p_pcn <= p_pcn + 1; else p_pcn <= (others => '0'); end if;" % (t - 2), "p_psl <= p_pcn(2 downto 0);",
+                        "if p_av(%d) = '1' then %s <= q_p(to_integer(p_psl)); else %s <= (others => '1'); end if;" % (t - 1, q, q)], ["p_pra <= s_lp & p_pcn(10 downto 3);"]
+        x = P.gen("id", 0, 255, 0, emit, 8, num=lambda E: np.where((E.x >= 0) & (E.x < E.W), E.bank[E.lines][:, E.x[0].clip(0, 2047)], 255), early=True)
+        x.a[0].tmin = 2
+        return x
+
+    def strip(b, x0, x1, ident, at):
+        """hands a strip to the painter: covers the pixels x0 .. x1 (whole signed numbers); at: in which of the strip's clocks these are ready"""
+        Q = b.Q
+        for n, x in (("sx0", x0.lim(-4096, 4095).wide(13)), ("sx1", x1.lim(-4096, 4095).wide(13)), ("sid", ident.wide(8)), ("go", eq(b.slot, at) & b.run)):
+            r = Q.reg(x, n)
+            Q.sinks.append((r.a[0], 0))
+            assert r.a[0].name == n
+
+    def give(b, name, word, at, w=16):
+        """a word of the strip for the table P.given(name, cat(b.lp, number), w)"""
+        Q = b.Q
+        assert word.w <= w
+        for n, x in (("wd", X(Q, "ext", (word,), word.lo, word.hi, word.f, w, word.s) if word.w < w else word), ("wa", cat(b.half, b.ident)), ("we", eq(b.slot, at) & b.run)):
+            r = Q.reg(x, name + "_" + n)
+            Q.sinks.append((r.a[0], 0))
+            assert r.a[0].name == name + "_" + n
 
     # ---- the live picture at any time of the pipeline (block RAM ring of one line's pixels)
     def live(b):

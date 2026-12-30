@@ -62,16 +62,31 @@ def build(m, name, quiet=False):
     m.pipe(P, b)
     T = P.solve(T4=4)
     lat = T + 4
+    Q, extra = None, []
+    if b.painted:                                                           # the painter's own pipeline
+        Q = b.Q = pipe.Pipe(pre="k_", wp="v")
+        sb, ib = getattr(m, "SLOT_BITS", 6), getattr(m, "ITEM_BITS", 7)
+        b.slot, b.item, b.run, b.half = Q.inp("i_slot", sb, 0), Q.inp("i_item", ib, 0), Q.inp("i_run", 1, 0), Q.ext("i_half", 0, 1)
+        Q.par("pit", 0, 2 ** sb - 1)
+        Q.par("nit", 0, 2 ** ib - 1)
+        b.ident = b.item
+        m.items(Q, b)
+        Q.solve(wav=.5)
+        assert not set(Q.ports) & set(P.ports), ("ports of both pipelines", set(Q.ports) & set(P.ports))
+        extra = Q.ports + ["go"]
+        P.Q = Q
+    P.all = P.ports + extra
     assert T < 128, "the sync counters have 7 bits"
-    c = cpu38.Comp(m.CPU, P.ports, getattr(m, "CONST", None), getattr(m, "INIT", None), getattr(m, "WORDS", 512), small=getattr(m, "SMALL", False), xbits=getattr(m, "XBITS", 6))
+    c = cpu38.Comp(m.CPU, P.all, getattr(m, "CONST", None), getattr(m, "INIT", None), getattr(m, "WORDS", 512), small=getattr(m, "SMALL", False), xbits=getattr(m, "XBITS", 6))
     D, C, Wr = P.vhdl()
+    D2, C2, W2 = Q.vhdl() if Q else ([], [], [])
     used = sorted({a[1] for op, a, *_ in c.code if a and a[0] == "in"})
     cin = "\n".join("                when %d => c_in <= %s;  -- %s" % (i, CIN[cpu38.INPUTS[i]], cpu38.INPUTS[i]) for i in used)
     ca = (c.words - 1).bit_length() - 1
     tw = b.wy.a[0].t if hasattr(b, "wy") else 0
     copy = getattr(m, "COPY", not b.lined)
     kw = "23" if b.coarse_y else "15"
-    rams = ([] if getattr(m, "SYNC_FF", False) else ["r_sy"]) + ["r_cm"] + (["r_s00", "r_s01", "r_s10", "r_s11", "r_c00", "r_c01", "r_c10", "r_c11", "r_wb"] if copy else []) + (["r_l0", "r_l1", "r_k0", "r_k1"] if b.lined else []) + list(getattr(m, "RAMS", []))
+    rams = ([] if getattr(m, "SYNC_FF", False) else ["r_sy"]) + ["r_cm"] + (["r_s00", "r_s01", "r_s10", "r_s11", "r_c00", "r_c01", "r_c10", "r_c11", "r_wb"] if copy else []) + (["r_l0", "r_l1", "r_k0", "r_k1"] if b.lined else []) + (["r_p%d" % i for i in range(8)] if Q else []) + list(getattr(m, "RAMS", []))
     h = ["Copyright (C) 2026 czartroniks", "SPDX-License-Identifier: GPL-3.0-only", "", "Program Name:        " + m.TITLE, "Author:              czartroniks", ""]
     h += m.ABOUT.strip("\n").split("\n")
     h += ["", "Latency: %d clocks in every mode. processing_delay_clks = %d." % (lat, lat), "", "Controls:"]
@@ -90,29 +105,50 @@ def build(m, name, quiet=False):
     v = head + base38.LIB + "\narchitecture %s of program_top is\n\n" % name
     v += "    constant C_PROCESSING_DELAY_CLKS : natural := %d;\n    constant C_T  : natural := %d;    -- the pipeline's last clock\n    constant C_TW : natural := %d;    -- where the picture goes into the stores\n    constant C_CM : natural := %d;\n" % (lat, T, tw, c.words)
     ff = getattr(m, "SYNC_FF", False)
-    v += pipe.helpers("".join(C + Wr)) + (base38.FRAME_D.replace(base38.SYNC_RAM_D, base38.SYNC_FF_D) if ff else base38.FRAME_D)
+    v += pipe.helpers("".join(C + Wr + C2 + W2)) + (base38.FRAME_D.replace(base38.SYNC_RAM_D, base38.SYNC_FF_D) if ff else base38.FRAME_D)
     v += "\n    -- The processor's program (Python's way of writing; a * b = a b / 32768; it runs once in vertical blanking, then once a line):\n" + src + "\n"
     v += base38.CPU_D.replace("@CM@", c.vhdl()).replace("@CA@", str(ca)).replace("@XB@", str(c.xbits - 1))
     if copy:
         v += base38.COPY_D
     if b.lined:
         v += base38.LINE_D.replace("@KW@", kw)
+    if Q:
+        ib, step = getattr(m, "ITEM_BITS", 7), getattr(m, "ORDER", 1)       # ORDER 2: the even strips first, then the odd ones over them; 4: likewise
+        v += base38.PAINT_D.replace("@SB@", str(getattr(m, "SLOT_BITS", 6) - 1)).replace("@IB@", str(ib - 1))
+        nx = """v_n := ("00" & i_item) + %d;
+                    if v_n < ("00" & p_nit) then
+                        i_item <= v_n(%d downto 0);
+                    %selse
+                        i_run <= "0";
+                    end if;""" % (step, ib - 1, "" if step == 1 else """elsif i_item(%d downto 0) /= %d then
+                        i_item <= to_unsigned(0, %d) & (i_item(%d downto 0) + 1);
+                    """ % (step.bit_length() - 2, step - 1, ib - step.bit_length() + 1, step.bit_length() - 2))
     v += getattr(m, "EXTRA_D", "")
     v += "\n    attribute no_rw_check : boolean;\n" + "".join("    attribute no_rw_check of %s : signal is true;\n" % r for r in rams)
-    v += "\n    -- outputs of the processor\n    signal o_x : std_logic;\n" + "".join("    signal o_%s : std_logic;\n" % p for p in P.ports)
+    v += "\n    -- outputs of the processor\n    signal o_x : std_logic;\n" + "".join("    signal o_%s : std_logic;\n" % p for p in P.all)
     v += "\n    -- the pixel pipeline\n" + "".join("    %s\n" % d for d in D)
+    if Q:
+        v += "\n    -- the strips' pipeline\n" + "".join("    %s\n" % d for d in D2)
     v += "\nbegin\n" + (base38.FRAME_B.replace(base38.SYNC_RAM_B, base38.SYNC_FF_B) if ff else base38.FRAME_B) + base38.CPU_B.replace("@CIN@", cin).replace("@CA@", str(ca)).replace("@XB@", str(c.xbits - 1))
-    v += "\n" + "".join("    o_%s <= c_ow and c_ir(%d) and c_ir(%d);\n" % (p, *c.ports[p]) for p in ["x"] + P.ports)
+    v += "\n" + "".join("    o_%s <= c_ow and c_ir(%d) and c_ir(%d);\n" % (p, *c.ports[p]) for p in ["x"] + P.all)
     if copy:
         v += base38.COPY_B
     if b.lined:
         v += base38.LINE_B.replace("@KW@", kw)
+    if Q:
+        v += base38.PAINT_B.replace("@IB@", str(ib - 1)).replace("@NEXT@", nx).replace("@PMEM@", "\n".join(
+            """            if p_pwe(%d) = '1' then r_p%d(to_integer(p_pwa)) <= p_pwd; end if;
+            q_p(%d) <= unsigned(r_p%d(to_integer(p_pra)));""" % (i, i, i, i) for i in range(8)))
+        v += "\n" + "".join("    %s\n" % w for w in W2)
+        v += "\n    p_item : process(clk)\n    begin\n        if rising_edge(clk) then\n" + "".join("            %s\n" % x for x in C2) + "        end if;\n    end process;\n"
     v += getattr(m, "EXTRA_B", "")
     v += "\n    ---------------------------------------------------------------------------\n    -- The pixel pipeline\n    ---------------------------------------------------------------------------\n" + "".join("    %s\n" % w for w in Wr)
     v += "\n    p_pipe : process(clk)\n    begin\n        if rising_edge(clk) then\n" + "".join("            %s\n" % x for x in C) + "        end if;\n    end process;\n"
     v += (base38.SYNC_FF_T if ff else "") + base38.TAIL_B + "\nend architecture %s;\n" % name
     if not quiet:
         print("%s: latency %d, %s" % (name, lat, P.report()))
+        if Q:
+            print("  strips: " + Q.report())
         print("  processor: " + c.report())
     return v, lat, P, c, b
 

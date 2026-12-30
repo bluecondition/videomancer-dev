@@ -293,7 +293,9 @@ class Node:
 
 
 class Pipe:
-    def __init__(s, late=0):
+    def __init__(s, late=0, pre="n_", wp="w"):
+        """pre, wp: how the names of its registers and wires start (a second pipeline beside the first needs others)"""
+        s.pre, s.wp = pre, wp
         s.nodes, s.names, s.pars, s.ports, s.roms, s.code, s.decl, s.outs = [], set(), {}, [], [], [], [], []
         s.sinks, s.same, s.after, s.pairs = [], [], [], []
 
@@ -340,7 +342,7 @@ class Pipe:
         """follows x where en is 1, else keeps what it had one pixel to the left. It also follows x on the two pixels before the picture"""
         r = s.reg(x, name)
         n = r.a[0]
-        n.e = mux(en | ~s.av, x, r.px(1))
+        n.e = mux(en | ~s.av if s.pre == "n_" else en, x, r.px(1))
         n.held = True
         n.refs = []
         s._refs(n.e, n, 1, set())
@@ -461,6 +463,23 @@ class Pipe:
         r = s._leaf(n, X(s, "const", (0,), 0, (1 << w) - 1, 0, w))
         if fields is None:
             return r
+        out, hi = [], w
+        for b, f, sg in fields:
+            x = r[hi - 1, hi - b]
+            out.append(x.s_(f) if sg else x.f_(f))
+            hi -= b
+        return out
+
+    def given(s, name, addr, w=16, fields=None):
+        """block RAM written by the frame around the pipeline: signals k_<name>_we (1 bit), k_<name>_wa, k_<name>_wd. Read like a rom (2 clocks)"""
+        n = Node(s.nm(name), "tabl", 2)
+        n.auto, n.given, n.size, n.addr, n.port = False, True, 1 << addr.w, addr, name
+        s._refs(addr, n, 2, set())
+        s.nodes.append(n)
+        r = s._leaf(n, X(s, "const", (0,), 0, (1 << w) - 1, 0, w))
+        return r if fields is None else s._fields(r, w, fields)
+
+    def _fields(s, r, w, fields):
         out, hi = [], w
         for b, f, sg in fields:
             x = r[hi - 1, hi - b]
@@ -724,14 +743,14 @@ class Pipe:
             if n.kind == "reg":
                 walk(n.e, n.t, set())
             elif n.kind == "gen":
-                txt = " ".join(" ".join(q) for q in n.emit(n.t, "n_" + n.name, **{k: "zz" for k in n.uses}))
+                txt = " ".join(" ".join(q) for q in n.emit(n.t, s.pre + n.name, **{k: "zz" for k in n.uses}))
                 for p in s.ports:
                     if "o_%s " % p in txt or "p_%s;" % p in txt or "p_%s " % p in txt:
                         put(p, n.t)
             elif n.kind in ("ram", "rom", "tabl", "rom2"):
                 for x in (n.addr.values() if isinstance(n.addr, dict) else [n.addr]):
                     walk(x, n.t - 2, set())
-                if n.kind == "tabl":
+                if n.kind == "tabl" and not getattr(n, "given", False):
                     put(n.name + "_d", n.t - 1)
                     put(n.port + "_a", n.t - 1)
         return d
@@ -744,7 +763,7 @@ class Pipe:
         s.nw = 0
 
         def wire(txt, w):
-            n = "w%d" % s.nw
+            n = "%s%d" % (s.wp, s.nw)
             s.nw += 1
             D.append("signal %s : unsigned(%d downto 0);" % (n, w - 1))
             W.append("%s <= %s;" % (n, txt))
@@ -774,7 +793,7 @@ class Pipe:
             if k == "reg":
                 d = t - a[0].t + a[1]
                 assert 0 <= d <= a[0].D, (a[0].name, d, a[0].D)
-                b = a[0].name if a[0].kind == "inp" else "n_" + a[0].name
+                b = a[0].name if a[0].kind == "inp" else s.pre + a[0].name
                 return b if d == 0 else "%s_d%d" % (b, d)
             if k == "av":
                 return wire("(0 => p_av(%d))" % (t + a[1]), 1)
@@ -848,7 +867,7 @@ class Pipe:
             if k == "tab":
                 y, tb = a
                 q = 'with %s select __ <= ' % ref(y, t)
-                n = "w%d" % s.nw
+                n = "%s%d" % (s.wp, s.nw)
                 s.nw += 1
                 D.append("signal %s : unsigned(%d downto 0);" % (n, x.w - 1))
                 f = lambda v: '"%s"' % format(v & ((1 << x.w) - 1), "0%db" % x.w)
@@ -859,7 +878,7 @@ class Pipe:
         for p in s.code:
             C += ["if o_%s = '1' then p_%s <= f_put(%s, %d, 0); end if;" % (p[1], p[1], "c_a(17 downto %d)" % p[3] if p[3] else "c_a", p[2])]
         for n in sorted(s.nodes, key=lambda q: q.t):
-            b = n.name if n.kind == "inp" else "n_" + n.name
+            b = n.name if n.kind == "inp" else s.pre + n.name
             if n.kind != "inp":
                 D.append("signal %s : unsigned(%d downto 0) := (others => '0');" % (b, n.w - 1))
             if n.kind == "reg":
@@ -908,13 +927,21 @@ class Pipe:
                     C.append("if p_ax(%d) = '1' then g_%s <= not g_%s; else g_%s <= '0'; end if;" % (n.t - 2, g, g, g))
                     C.append("h_%s <= g_%s;" % (g, g))
                     C.append("q_%s <= unsigned(C_%s(to_integer(%s)));" % (g, g, pa))
-                    C.append("if h_%s = '1' then %s <= q_%s; else n_%s <= q_%s; end if;" % (g, b, g, o_.name, g))
+                    C.append("if h_%s = '1' then %s <= q_%s; else %s <= q_%s; end if;" % (g, b, g, s.pre + o_.name, g))
             elif n.kind == "tabl":
                 m, aw = n.name, n.size.bit_length() - 1
                 D.append("type t_%s is array (0 to %d) of std_logic_vector(%d downto 0);" % (m, n.size - 1, n.w - 1))
                 D.append("signal r_%s : t_%s := (others => (others => '0'));" % (m, m))
                 D.append("attribute no_rw_check of r_%s : signal is true;" % m)
                 D.append("signal q_%s : unsigned(%d downto 0) := (others => '0');" % (m, n.w - 1))
+                if getattr(n, "given", False):
+                    C.append("if k_%s_we(0) = '1' then r_%s(to_integer(k_%s_wa)) <= std_logic_vector(k_%s_wd); end if;" % (m, m, m, m))
+                    C.append("q_%s <= unsigned(r_%s(to_integer(%s)));" % (m, m, ref(n.addr, n.t - 2)))
+                    C.append("%s <= q_%s;" % (b, m))
+                    for i in range(1, n.D + 1):
+                        D.append("signal %s_d%d : unsigned(%d downto 0) := (others => '0');" % (b, i, n.w - 1))
+                        C.append("%s_d%d <= %s;" % (b, i, b if i == 1 else "%s_d%d" % (b, i - 1)))
+                    continue
                 if n.port == m:
                     D.append("signal a_%s : unsigned(%d downto 0) := (others => '0');" % (m, aw - 1))
                     step = [q.name for q in s.nodes if q.kind == "tabl" and q.port == m and q.auto]

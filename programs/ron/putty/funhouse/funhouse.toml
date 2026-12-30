@@ -1,0 +1,187 @@
+# Funhouse - putty set, concept round 38, 2026-12-30 (v0.1.0).  A row of bent mirrors: every one of them pulls the picture wide in one place and narrow in another, and never stands still.  See funhouse.vhd.
+
+[program]
+processing_delay_clks = 64
+program_id = "com.czartroniks.funhouse"
+program_name = "Funhouse"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Geometric", "Distortion"]
+program_type = "processing"
+description = "A row of bent mirrors: every one of them pulls the picture wide in one place and narrow in another, and never stands still."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# one to six of them
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Mirrors"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the bends wander
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Wobble Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 327
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# half a bend from top to bottom, or three
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Curves"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 327
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# clear glass, or coloured glass: another colour for every mirror, the knob turns them
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Tints"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# light and shade on the bends
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Sheen"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 563
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# every mirror shows its own part of the picture, or the whole of it
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Each Shows"
+value_labels = ["Its Part", "All"]
+initial_value_label = "Its Part"
+
+# every other mirror shows left and right the other way round
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Every Other"
+value_labels = ["Alike", "Reversed"]
+initial_value_label = "Alike"
+
+# gilt frames
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Frames"
+value_labels = ["Plain", "Gilt"]
+initial_value_label = "Plain"
+
+# every mirror also bulges in the middle
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Middle"
+value_labels = ["Flat", "Bulging"]
+initial_value_label = "Flat"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how much the mirrors are bent
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Bend"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 491
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Hall of Mirrors"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 460
+rotary_potentiometer_5 = 665
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+linear_potentiometer_12 = 634
+
+[[preset]]
+name = "One Big Mirror"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 256
+rotary_potentiometer_3 = 409
+rotary_potentiometer_5 = 716
+toggle_switch_9 = 1
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Coloured Glass"
+rotary_potentiometer_1 = 593
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 614
+toggle_switch_7 = 1
+linear_potentiometer_12 = 563
+
+[[preset]]
+name = "Melted"
+rotary_potentiometer_1 = 225
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_5 = 818
+toggle_switch_8 = 1
+toggle_switch_10 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Nearly Flat"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 153
+rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 512
+toggle_switch_9 = 1
+linear_potentiometer_12 = 153

@@ -3,7 +3,7 @@
 Warps. Every program in this folder bends the live picture itself: the camera is the material, and the program is what is done to it. Named after the
 putty that lifts a print off a newspaper and lets you stretch it.
 
-**State (2026-12-30): 8 of 20 built.** Concept round 38 was a page of thirty live sketches; Ron approved eighteen, marked two "maybe" (safecracker,
+**State (2026-12-30): 9 of 20 built.** Concept round 38 was a page of thirty live sketches; Ron approved eighteen, marked two "maybe" (safecracker,
 wobbulator) and passed on ten (chesterfield, foolscap, highwater, maelstrom, undertow, nonpareil, fondue, swell, swivel, starry). "Build the approved
 and maybe" (2026-12-30) makes twenty. A folder here means the program is built; its SUMMARY.md says how, and what differs from the sketch.
 
@@ -51,7 +51,7 @@ Cells (of 7,680) and block RAMs (of 32) are those of HD Analog; the speed is tha
 | Program | The warp | Slider | Store | Built | Cells / RAM | Slowest |
 |---|---|---|---|---|---|---|
 | `glazier` | Patterned glass slides past in front of the picture. Eight kinds: ribbed, hammered, pyramids, bullseye, raindrops, basket weave, wavy and cracked. | Thickness | ring | not yet | |  |
-| `funhouse` | A row of bent mirrors. Each one pulls the picture wide in one place and narrow in another. | Bend | line | not yet | |  |
+| [funhouse](funhouse/) | A row of bent mirrors. Each one pulls the picture wide in one place and narrow in another. | Bend | line | v0.1.0 | 6,318 / 26 | 84.9 MHz |
 | [compound](compound/) | The eye of a fly. Each lens takes in more and more, until every one holds the whole picture. | Zoom Out | copy | v0.1.0 | 6,864 / 27 | 80.4 MHz |
 | `shockwave` | Blasts run out through the picture and throw everything aside as they pass. | Force | copy | not yet | |  |
 | `aura` | Waves run along the shapes in the picture, from light to dark, and bend it as they go. | Strength | ring | not yet | |  |
