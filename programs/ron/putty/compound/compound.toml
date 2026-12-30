@@ -1,0 +1,185 @@
+# Compound - putty set, concept round 38, 2026-12-30 (v0.1.0).  The eye of a fly. Each lens takes in more and more, until every one of them holds the whole picture.  See compound.vhd.
+
+[program]
+processing_delay_clks = 52
+program_id = "com.czartroniks.compound"
+program_name = "Compound"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Pattern", "Mirror"]
+program_type = "processing"
+description = "The eye of a fly. Each lens takes in more and more, until every one of them holds the whole picture."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# from four rows of big lenses to twenty-two rows of small ones
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Lenses"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 389
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how much the wave of zooming that runs over the eye changes the lenses
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Wave"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 358
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# flat glass to fisheyes
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Lens Curve"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the shimmer of a beetle's back
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Beetle Colours"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how thick the rims are, how round the light makes the lenses, how bright their spot is
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Rims"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# a honeycomb, or a wall of squares
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Lens Shape"
+value_labels = ["Six-Sided", "Square"]
+initial_value_label = "Six-Sided"
+
+# as real lenses show it: upside down
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Picture"
+value_labels = ["Upright", "Upside Down"]
+initial_value_label = "Upright"
+
+# every lens is one of three strengths, thrown together
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Strengths"
+value_labels = ["All Alike", "Three"]
+initial_value_label = "All Alike"
+
+# dark rims or a silver net
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Rim"
+value_labels = ["Black", "Silver"]
+initial_value_label = "Black"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# from a picture that only shows the rims of the lenses to the whole picture in every lens
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Zoom Out"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Beetle"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 614
+linear_potentiometer_12 = 798
+
+[[preset]]
+name = "Whole Picture"
+rotary_potentiometer_1 = 225
+rotary_potentiometer_2 = 205
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 409
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Television Wall"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 205
+toggle_switch_7 = 1
+toggle_switch_9 = 1
+linear_potentiometer_12 = 941
+
+[[preset]]
+name = "Silver Net"
+rotary_potentiometer_1 = 716
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 460
+rotary_potentiometer_5 = 716
+toggle_switch_10 = 1
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "First Facets"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 818
+rotary_potentiometer_4 = 205
+rotary_potentiometer_5 = 358
+linear_potentiometer_12 = 143

@@ -88,7 +88,7 @@ def build(m, name, quiet=False):
     v = head + base38.LIB + "\narchitecture %s of program_top is\n\n" % name
     v += "    constant C_PROCESSING_DELAY_CLKS : natural := %d;\n    constant C_T  : natural := %d;    -- the pipeline's last clock\n    constant C_TW : natural := %d;    -- where the picture goes into the stores\n    constant C_CM : natural := %d;\n" % (lat, T, tw, c.words)
     ff = getattr(m, "SYNC_FF", False)
-    v += pipe.HELP + (base38.FRAME_D.replace(base38.SYNC_RAM_D, base38.SYNC_FF_D) if ff else base38.FRAME_D)
+    v += pipe.helpers("".join(C + Wr)) + (base38.FRAME_D.replace(base38.SYNC_RAM_D, base38.SYNC_FF_D) if ff else base38.FRAME_D)
     v += "\n    -- The processor's program (Python's way of writing; a * b = a b / 32768; it runs once in vertical blanking, then once a line):\n" + src + "\n"
     v += base38.CPU_D.replace("@CM@", c.vhdl()).replace("@CA@", str(ca))
     if copy:

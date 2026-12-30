@@ -232,6 +232,61 @@ def clamp(x, lo, hi):
     return X(P, "cut", (r,), max(l, x.lo), min(h, x.hi), x.f)
 
 
+def net(x, i, memo={}):
+    """a name for the wire that carries bit i of x: (register, pixels to the left, bit), "0" / "1", or something of its own. Registers that only hand a bit on do not
+    count: the synthesis merges them. Above the top: the sign bit, or 0"""
+    if i >= x.w:
+        if not x.s:
+            return "0"
+        i = x.w - 1
+    key = (id(x), i)
+    if key in memo and memo[key][1] is x:
+        return memo[key][0]
+    k, a = x.k, x.a
+    if k == "const":
+        r = str((a[0] >> i) & 1)
+    elif k == "reg":
+        n, d = a
+        r = (n.name, d, i)
+        if n.kind == "reg" and getattr(n, "e", None) is not None and not getattr(n, "held", False):
+            q = net(n.e, i)
+            r = q if isinstance(q, str) else (q[0], q[1] + d, q[2]) if len(q) == 3 else r
+    elif k == "par":
+        r = (a[0], 0, i, "par")
+    elif k in ("same", "cut", "ext"):
+        r = net(a[0], i)
+    elif k == "pad":
+        r = "0" if i < a[1] else net(a[0], i - a[1])
+    elif k == "bits":
+        r = net(a[0], a[2] + i)
+    elif k == "cat":
+        j = i
+        for y in reversed(a):
+            if j < y.w:
+                r = net(y, j)
+                break
+            j -= y.w
+    elif k == "add" and _twins(x) is not None and i > _twins(x):
+        r = net(a[0], a[0].w)
+    else:
+        r = (id(x), 0, i, "x")
+    memo[key] = (r, x)
+    return r
+
+
+def _twins(x):
+    """a sum of two signed numbers with the same sign wire: the place from which on both hold only that wire (None: no such thing). Any other wire that
+    stands on both sides at the same place would send the stock router round in circles for ever: stop here"""
+    a, b = x.a[:2]
+    A, B = [net(a, i) for i in range(x.w)], [net(b, i) for i in range(x.w)]
+    d = [i for i in range(x.w) if A[i] == B[i] and not isinstance(A[i], str)]
+    if not d:
+        return None
+    m = d[0]
+    assert d == list(range(m, x.w)) and len(set(A[m:])) == 1 and m > 0, ("one wire on both sides of an adder", d, x.w, A[d[0]])
+    return m
+
+
 class Node:
     def __init__(s, name, kind, lat=1):
         s.name, s.kind, s.lat, s.refs, s.t, s.D, s.fix = name, kind, lat, [], None, 0, None
@@ -286,6 +341,7 @@ class Pipe:
         r = s.reg(x, name)
         n = r.a[0]
         n.e = mux(en | ~s.av, x, r.px(1))
+        n.held = True
         n.refs = []
         s._refs(n.e, n, 1, set())
         return r
@@ -394,6 +450,8 @@ class Pipe:
             return s.cmul(b if a.k == "const" else a, a if a.k == "const" else b, name, f)
         if b.w > a.w:
             a, b = b, a
+        if a.w == b.w and all(net(a, i) == net(b, i) for i in range(a.w)) and not (a.s or b.s):
+            return s.sq(a, name, f)
         name = s.nm(name, "m")
         s.names.discard(name)
         fp = a.f + b.f
@@ -423,6 +481,21 @@ class Pipe:
             part = nx
         r = part[0]
         return r if f is None or f >= r.f else r.q(f)
+
+    def sq(s, a, name=None, f=None):
+        """the square of an unsigned number: every pair of its bits once (half the rows of a product), 2 clocks (8 bits at most: 4 rows each)"""
+        assert not a.s and a.w <= 10, "square"
+        name, w = s.nm(name, "sq"), a.w
+        s.names.discard(name)
+        full = lambda l, m, v: sum((1 << 2 * (i - l)) * (1 + sum((v >> j & 1) << (j - i + 1) for j in range(i + 1, w))) for i in range(l, m) if v >> i & 1)
+        c = min(4, w)
+        top = (1 << w) - 1
+        g = [(0, c)] + ([(c, w)] if w > c else [])
+        P = [s.reg(X(s, "sqr", (a, l, m - 1), 0, full(l, m, top), 2 * a.f - 2 * l), name + "_%d" % i) for i, (l, m) in enumerate(g)]
+        e = P[0] if len(P) == 1 else P[0] + P[1]
+        e = X(s, "same", (e,), a.lo * a.lo, min(e.hi, a.hi * a.hi), e.f, e.w, False)
+        e = e if f is None or f >= e.f else e.q(f)
+        return s.reg(e, name)
 
     def cmul(s, a, c, name=None, f=None):
         """times a constant: shifted adds (signed digits), three terms a clock"""
@@ -647,6 +720,11 @@ class Pipe:
                 g = "%s(%d downto %d)" % (ref(y, t), hh, lo)
                 return wire("f_%sx(%s, %d)" % ("s" if y.s and hh == y.w - 1 else "z", g, x.w), x.w)
             if k == "add":
+                m = _twins(x)
+                if m is not None:                       # the same sign on both sides: the sum's bit m is the carry, everything above is the sign
+                    lo = lambda y: "%s(%d downto 0)" % (ref(y, t), m - 1) if y.w >= m else ex(y, m, t)
+                    q = wire('("0" & %s) + ("0" & %s)' % (lo(a[0]), lo(a[1])), m + 1)
+                    return q if x.w == m + 1 else wire("(%d downto 0 => %s(%d)) & %s" % (x.w - m - 2, ref(a[0], t), a[0].w - 1, q), x.w)
                 return wire("%s + %s" % (ex(a[0], x.w, t), ex(a[1], x.w, t)), x.w)
             if k == "sub":
                 return wire("%s - %s" % (ex(a[0], x.w, t), ex(a[1], x.w, t)), x.w)
@@ -687,6 +765,8 @@ class Pipe:
             if k == "row":
                 y, b = a
                 return wire("f_row(%s, '%d', %s, '%d', %d)" % (ref(y, t), y.s, ref(b, t), b.s, x.w), x.w)
+            if k == "sqr":
+                return wire("f_sqr(%s, %d, %d, %d)" % (ref(a[0], t), a[1], a[2], x.w), x.w)
             if k == "tab":
                 y, tb = a
                 q = 'with %s select __ <= ' % ref(y, t)
@@ -823,4 +903,28 @@ HELP = """
         p(k + m - 2 downto m - 1) := acc;
         return f_sx(unsigned(p), n);
     end function;
+@SQR@"""
+
+
+SQR = """    -- rows l .. m of a's square (each pair of bits once), n bits from bit 2 l on
+    function f_sqr(a : unsigned; l, m, n : natural) return unsigned is
+        variable av : unsigned(a'length - 1 downto 0);
+        variable s, r : unsigned(n - 1 downto 0);
+    begin
+        av := a;
+        s := (others => '0');
+        for i in l to m loop
+            r := (others => '0');
+            r(2 * (i - l)) := '1';
+            for j in i + 1 to a'length - 1 loop
+                if i + j + 1 - 2 * l < n then r(i + j + 1 - 2 * l) := av(j); end if;
+            end loop;
+            if av(i) = '1' then s(n - 1 downto 2 * (i - l)) := s(n - 1 downto 2 * (i - l)) + r(n - 1 downto 2 * (i - l)); end if;
+        end loop;
+        return s;
+    end function;
 """
+
+
+def helpers(code):
+    return HELP.replace("@SQR@", SQR if "f_sqr(" in code else "")
