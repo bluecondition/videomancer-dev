@@ -387,10 +387,13 @@ class Pipe:
         lo, hi = (-(1 << (w - 1)), (1 << (w - 1)) - 1) if signed else (0, (1 << w) - 1)
         return X(s, "reg", (n, 0), lo, hi, f, w, signed)
 
-    def gen(s, name, lo, hi, f, emit, w=None):
-        """a source that can stand at any time: emit(t, signal name) -> (declarations, statements inside the clocked process, other code)"""
-        n = Node(s.nm(name), "gen")
-        n.emit = emit
+    def gen(s, name, lo, hi, f, emit, w=None, uses=None, lat=1):
+        """a source that can stand at any time: emit(t, signal name) -> (declarations, statements inside the clocked process, other code).
+        uses: {name: expression} from the pipeline, handed to emit by these names as they are at time t - lat"""
+        n = Node(s.nm(name), "gen", lat)
+        n.emit, n.uses = emit, uses or {}
+        for x in n.uses.values():
+            s._refs(x, n, lat, set())
         s.nodes.append(n)
         x = X(s, "const", (0,), lo, hi, f, w)
         return s._leaf(n, x)
@@ -557,6 +560,38 @@ class Pipe:
             return ["signal %s_r : unsigned(%d downto 0) := (others => '0');" % (q, n0.w - 1)][:0], ["if p_ax(%d) = '1' then %s <= %s + %s; else %s <= %s0; end if;" % (t, q, q, r, q, r)], []
         return s.gen(n0.name + "g", x.lo, x.hi, x.f, emit, n0.w)
 
+    def acc(s, name, ibits, f, f0, up, dn, sbits):
+        """a number that goes up by a step where up is 1 and down by it where dn is 1, from pixel to pixel (2 cells a bit). Ports: <name>_0, its value two pixels before the picture
+        (f0 fraction bits, for every line), and <name>_s, the step (f fraction bits, sbits bits, stays)"""
+        W, r = ibits + f, "r_" + name
+
+        def emit(t, q, up="u", dn="d"):
+            d = ["signal %s_s : unsigned(%d downto 0) := (others => '0');" % (r, sbits - 1), "signal %s_i : unsigned(%d downto 0) := (others => '0');" % (r, W - 1),
+                 "signal %s_v : unsigned(%d downto 0);" % (r, W), "signal %s_e, %s_c, %s_l : std_logic := '0';" % (r, r, r)]
+            c = ["if o_%s_s = '1' then %s_s <= f_put(c_a, %d, 0); end if;" % (name, r, sbits), "%s_l <= o_%s_0;" % (r, name),
+                 "%s_e <= %s(0) or %s(0);" % (r, up, dn), "%s_c <= %s(0);" % (r, dn),
+                 "if o_%s_0 = '1' then %s_i <= f_put(c_a, %d, %d); else %s_i <= f_zx(%s_s, %d) xor (%d downto 0 => %s(0)); end if;" % (name, r, W, f - f0, r, r, W, W - 1, dn),
+                 "if o_%s_0 = '1' then %s <= (others => '0'); elsif %s_l = '1' or %s_e = '1' then %s <= %s_v(%d downto 1); end if;" % (name, q, r, r, q, r, W)]
+            return d, c, ["%s_v <= (%s & \"1\") + (%s_i & %s_c);" % (r, q, r, r)]
+        s.ports += [name + "_0", name + "_s"]
+        return s.gen(name, 0, (1 << W) - 1, f, emit, W, dict(up=up, dn=dn), 2)
+
+    def quad(s, name, ibits, f, f0, dbits, df, d0f, dd, signed=False):
+        """a sum of the second order along the line: value += step, step += dd, from two pixels before the picture on. Ports, both for every line (they go straight into the sums):
+        <name>_0 the value (f0 fraction bits), <name>_d its first step (d0f). The value has ibits + f bits, the step dbits with df fraction bits.
+        dd: the second step, the name of a signal of the frame with dbits bits"""
+        W = ibits + f
+
+        def emit(t, q):
+            sh = df - f
+            r = "r_%s" % name
+            return ["signal %s : unsigned(%d downto 0) := (others => '0');" % (r, dbits - 1)], [
+                "if o_%s_0 = '1' then %s <= f_put(c_a, %d, %d); elsif p_ax(%d) = '1' then %s <= %s + f_sx(%s, %d); end if;" % (name, q, W, f - f0, t, q, q, "%s(%d downto %d)" % (r, dbits - 1, sh), W),
+                "if o_%s_d = '1' then %s <= f_put(c_a, %d, %d); elsif p_ax(%d) = '1' then %s <= %s + %s; end if;" % (name, r, dbits, df - d0f, t, r, r, dd)], []
+        s.ports += [name + "_0", name + "_d"]
+        lo, hi = (-(1 << (W - 1)), (1 << (W - 1)) - 1) if signed else (0, (1 << W) - 1)
+        return s.gen(name, lo, hi, f, emit, W)
+
     def xbits(s, n=2, name=None):
         """the low bits of the pixel number"""
         def emit(t, q):
@@ -646,7 +681,7 @@ class Pipe:
             if n.kind == "reg":
                 walk(n.e, n.t, set())
             elif n.kind == "gen":
-                txt = " ".join(" ".join(q) for q in n.emit(n.t, "n_" + n.name))
+                txt = " ".join(" ".join(q) for q in n.emit(n.t, "n_" + n.name, **{k: "zz" for k in n.uses}))
                 for p in s.ports:
                     if "o_%s " % p in txt or "p_%s;" % p in txt or "p_%s " % p in txt:
                         put(p, n.t)
@@ -787,7 +822,7 @@ class Pipe:
             if n.kind == "reg":
                 C.append("%s <= %s;" % (b, ex(n.e, n.w, n.t - 1)))
             elif n.kind == "gen":
-                d, c, w = n.emit(n.t, b)
+                d, c, w = n.emit(n.t, b, **{k: ref(x, n.t - n.lat) for k, x in n.uses.items()})
                 D += d
                 C += c
                 W += w

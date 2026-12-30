@@ -1,7 +1,7 @@
 """polar.py: logarithms and angles for the pixel pipeline.
 
 log2(P, x, n)      base-2 logarithm of an unsigned whole number: 10 fraction bits (error 0.0005 rms, 0.002 at most), a constant left out (only differences
-                   count: log2(x) + 32 - w). About 5 clocks, no block RAM
+                   count: log2(x) + 32 - w for w = 17 .. 32 bits, log2(x) + 16 - w for w = 9 .. 16). About 5 clocks, no block RAM
 turned(L, odd)     two numbers by turns through one log unit (even pixels a, odd pixels b): log a - log b on every pixel
 angle(P, t, xn, yn)  atan2 from t = log2 |y| - log2 |x| and the two signs, 14 bits = a full turn. One block RAM"""
 import math
@@ -42,23 +42,24 @@ def turned(P, L, o, n="dl"):
     return P.reg(d.flip(o), n)
 
 
-def angle(P, t, xn, yn, n="an"):
-    """t: signed, 10 fraction bits. xn, yn: x / y is negative"""
+def angle(P, t, xn, yn, n="an", x=0):
+    """t: signed, 10 fraction bits. xn, yn: x / y is negative. x: more bits below the 14 (the table's straight lines go on between its steps)"""
     a = P.reg(clamp(t.mag, 0, 8 - 2 ** -t.f), n + "_m").u()              # 0 .. 8 octaves
     lo = t.f - 5
     f = lambda i: math.atan(2 ** (i / 32)) / (2 * math.pi) * 16384      # 2048 .. 4096
     tab = [(min(2047, round(f(i)) - 2048) << 5) + min(31, round(f(i + 1) - f(i))) for i in range(256)]
     r = P.rom(tab, a[a.w - 1, lo], n + "_r", w=16)
     m = P.reg(X(P, "row", (r[4, 0], a[lo - 1, 0]), 0, 31 * ((1 << lo) - 1), lo), n + "_i")
-    v = P.reg((r[15, 5] + m.q(0)).lim(0, 2048).wide(12), n + "_q").u()
-    q = cat(P.k(0), v[11], ~v[11], v[10, 0])                             # 2048 more
-    return _quad(P, X(P, "same", (q,), 2048, 4096, 0, 14, False), t.neg, xn, yn, n)
+    v = P.reg((r[15, 5].up(x) + m.q(x)).lim(0, 2048).wide(12 + x), n + "_q").u()
+    k = v.w - 1
+    q = cat(P.k(0), v[k], ~v[k], v[k - 1, 0])                            # 2048 more
+    return _quad(P, X(P, "same", (q,), 2048 << x, 4096 << x, 0, 14 + x, False), t.neg, xn, yn, n, x)
 
 
-def _quad(P, q, low, xn, yn, n):
-    th = P.reg(mux(low, P.k(4096) - q, q).lim(0, 4096), n + "_t").wide(14).u()                       # atan |y| / |x|
+def _quad(P, q, low, xn, yn, n, x=0):
+    th = P.reg(mux(low, P.k(4096 << x) - q, q).lim(0, 4096 << x), n + "_t").wide(14 + x).u()             # atan |y| / |x|
     z = th.flip(xn)
-    z = cat(z[13] ^ xn, z[12, 0])                                    # 180 degrees less the angle
+    z = cat(z[13 + x] ^ xn, z[12 + x, 0])                            # 180 degrees less the angle
     return P.reg(z.flip(yn), n)
 
 
@@ -73,30 +74,25 @@ def sine(P, x, n="sn", F=10):
 
 
 def tracker(P, name="trk"):
-    """the circle followed pixel by pixel (all in pixels): the distance r from the middle of the picture (it changes by one at most from pixel to pixel), the ring it lies in
-    (rings of wm + 1 pixels) and how far from the ring's inner edge. No multiplication, no root.
-    From the processor for every line, for the pixel two before the first: r0 (whole part of the distance), e0 (distance squared - r0 squared), ri (ring), re (place in the ring)"""
-    e0, r0, re, ri, wm = P.par("e0", 0, 4095), P.par("r0", 0, 2047), P.par("re", 0, 1023), P.par("ri", 0, 31), P.par("wm", 0, 1023)
+    """the circle followed pixel by pixel: -> (up, down), 1 where the distance from the middle of the picture is one pixel more / less than at the pixel to the left (it never changes by
+    more). No multiplication, no root. Whatever depends on the distance is counted with it: P.acc(.., up, down, ..).
+    From the processor for every line, for the pixel two before the first: r0, a whole number, and e0 = distance squared - r0 squared - r0, with 0 <= e0 < 2 r0 + 2
+    (so the true distance is r0 + 0.5 .. r0 + 1.5)"""
+    P.par("e0", 0, 4095), P.par("r0", 0, 2047)
 
     def emit(t, q):
-        D = ["signal tk_e, tk_s, tk_u, tk_n : signed(13 downto 0) := (others => '0');   -- distance squared - r squared; with the next pixel's step; one ring further; one nearer",
-             "signal tk_d : signed(12 downto 0) := (others => '0');                   -- by how much the distance squared grows",
-             "signal tk_r, tk_m, tk_q : unsigned(10 downto 0) := (others => '0');       -- r, r - 1; r a clock later", "signal tk_up, tk_dn : std_logic := '0';",
-             "signal tk_i : unsigned(4 downto 0) := (others => '0');", "signal tk_a : unsigned(9 downto 0) := (others => '0');"]
-        C = ["tk_up <= '0'; tk_dn <= '0';", "if p_ax(%d) = '1' then" % (t - 1), "    tk_d <= tk_d + 2;",
-             "    if tk_s(13) = '1' then tk_e <= tk_n; tk_r <= tk_r - 1; tk_m <= tk_m - 1; tk_dn <= '1';",
-             "    elsif tk_u(13) = '0' then tk_e <= tk_u; tk_r <= tk_r + 1; tk_m <= tk_m + 1; tk_up <= '1';",
-             "    else tk_e <= tk_s; end if;",
-             "else", "    tk_e <= signed(\"00\" & p_e0); tk_r <= p_r0; tk_m <= p_r0 - 1;",
-             "    if s_sd = '1' then tk_d <= to_signed(-722, 13); elsif s_md = '1' then tk_d <= to_signed(-1282, 13); else tk_d <= to_signed(-1922, 13); end if;", "end if;",
-             "tk_q <= tk_r;", "if p_ax(%d) = '1' then" % t,
-             "    if tk_up = '1' then", "        if tk_a = p_wm then tk_a <= (others => '0'); tk_i <= tk_i + 1; else tk_a <= tk_a + 1; end if;",
-             "    elsif tk_dn = '1' then", "        if tk_a = 0 then tk_a <= p_wm; tk_i <= tk_i - 1; else tk_a <= tk_a - 1; end if;", "    end if;",
-             "else", "    tk_a <= p_re; tk_i <= p_ri;", "end if;"]
-        W = ["tk_s <= tk_e + tk_d;", "tk_u <= tk_s - signed(\"00\" & tk_r & \"1\");", "tk_n <= tk_s + signed(\"00\" & tk_m & \"1\");", "%s <= tk_q & tk_i & tk_a;" % q]
+        D = ["signal tk_e, tk_s, tk_v : signed(13 downto 0) := (others => '0');   -- distance squared - r squared - r; with the next pixel's step; with r moved by one as well",
+             "signal tk_w : unsigned(10 downto 0);", "signal tk_d : signed(12 downto 0) := (others => '0');                   -- by how much the distance squared grows",
+             "signal tk_r : unsigned(10 downto 0) := (others => '0');", "signal tk_dn : std_logic;"]
+        C = ["%s <= \"00\";" % q, "if p_ax(%d) = '1' then" % t, "    tk_d <= tk_d + 2;", "    if tk_s(13) = '1' or tk_v(13) = '0' then tk_e <= tk_v; else tk_e <= tk_s; end if;",
+             "    if tk_dn = '1' then tk_r <= tk_r - 1; elsif tk_v(13) = '0' then tk_r <= tk_r + 1; end if;",
+             "    %s <= (not tk_s(13) and not tk_v(13)) & tk_dn;" % q,
+             "else", "    tk_e <= signed(\"00\" & p_e0); tk_r <= p_r0;",
+             "    if s_sd = '1' then tk_d <= to_signed(-722, 13); elsif s_md = '1' then tk_d <= to_signed(-1282, 13); else tk_d <= to_signed(-1922, 13); end if;", "end if;"]
+        W = ["tk_s <= tk_e + tk_d;", "tk_dn <= '1' when tk_s(13) = '1' and tk_r /= 0 else '0';                  -- never below 0 (the start is a little rounded)", "tk_w <= tk_r when tk_s(13) = '1' else not tk_r;", "tk_v <= tk_s + signed((1 downto 0 => not tk_s(13)) & tk_w & \"0\");"]
         return D, C, W
-    x = P.gen(name, 0, (1 << 26) - 1, 0, emit, 26)
-    return x[25, 15], x[14, 10], x[9, 0]
+    x = P.gen(name, 0, 3, 0, emit, 2)
+    return x[1], x[0]
 
 
 # what the processor needs for the tracker, for the seven timings (1080p 1080i 720p 480p 480i 576p 576i): units a pixel, units a line
@@ -104,11 +100,12 @@ DU, LI = [1, 1, 1.5, 2, 2, 2, 2], [1, 2, 1.5, 2.25, 4.5, 1.875, 3.75]
 
 
 def start():
-    """RH_, E_: distance of the first line's start (whole part; 8 x the rest of its square). D_: the square grows by (y + half a line) x D_ from line to line (8 x). Y_: twice the line's
+    """RH_, E_: the first line's r0 and 8 x e0. D_: the square grows by (y + half a line) x D_ from line to line (8 x). Y_: twice the line's
     distance from the middle in pixels = |y| x Y_"""
     r = []
     for u, l in zip(DU, LI):
         x, y = -(1920 if u < 1.4 else 1280 if u < 1.9 else 720) / 2 + .5 - 2, (-540 + l / 2) / u
         s = x * x + y * y
-        r.append((int(math.sqrt(s)), round(8 * (s - int(math.sqrt(s)) ** 2)), min(32767, round(32768 * l / (2 * u * u))), round(32768 / (16 * u))))
+        h = int(math.sqrt(s + .25) - .5)
+        r.append((h, round(8 * (s - h * h - h)), min(32767, round(32768 * l / (2 * u * u))), round(32768 / (16 * u))))
     return dict(RH_=[q[0] for q in r], E_=[q[1] for q in r], D_=[q[2] for q in r], Y_=[q[3] for q in r])
