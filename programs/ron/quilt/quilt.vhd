@@ -6,6 +6,11 @@
 --
 -- quilt.vhd  (v1.0 — per-pixel recursive-subdivision improv quilt)
 --
+-- v1.1.0 (2026-12-31): the cell hash uses the whole width and height (the right
+-- side no longer repeats the left); K4 Threshold cuts at 0..62 % brightness;
+-- the last step of K5 dyes the patches with the camera's colours (p_cam_rd);
+-- Evolve runs at the same speed in every video format.
+--
 -- v1.0.2 (2026-10-17): resolution scaling.  The picture column/row counters
 -- (and the luma map's source column) run in virtual 1080-line units stepped
 -- from the video timing ID (registers_in(8)): 1.0 per pixel/line at 1080p,
@@ -57,7 +62,8 @@
 -- (BIPOLAR — centre freezes the quilt as it stands, right = pieces change in
 -- scattered order, left = the change snakes from piece to piece), K4 Threshold
 -- (Luma Mod: fully off at 0, then input luma drives per-cell piecing density
--- and hides cells darker than the threshold -> black), K5 Palette Tint, K6
+-- and hides cells darker than the threshold -> black), K5 Palette Tint
+-- (last step: Camera), K6
 -- Texture Scale, S7 Seams, S8 Relief (Soft / Deep emboss), S9 Grid (Square /
 -- Not-Square off-grid overlap), S10 Piecing (Crazy = random split axis / Log
 -- Cabin = alternating axis, concentric frames), S11 Palette (Fabric/Rainbow),
@@ -65,9 +71,9 @@
 --
 -- Output contracts: the program makes its own avid (hsync-parity locked, see
 -- p_gavid) and blanks to neutral outside it; drawn luma stays in 64..880.
--- program_top latency is C_PROCESSING_DELAY_CLKS = 28 (a multiple of 4, as the
--- SDK requires): the 24 pixel stages, three IO-align pad stages (after S10b)
--- and the s_io register.
+-- program_top latency is 32 (a multiple of 4, as the SDK requires): the 24 pixel
+-- stages, three IO-align pad stages (after S10b), the s_io register, and the 4
+-- clocks the generated avid opens after the source's.
 --
 -- Author: czartroniks
 
@@ -212,7 +218,10 @@ architecture quilt of program_top is
         return unsigned is
         variable h : unsigned(15 downto 0);
     begin
-        h := comp xor (x0(9 downto 2) & y0(9 downto 2));
+        -- cell origins are multiples of 32, so bits 4:2 carry little; bit 10 of
+        -- each axis is what keeps the right side (x >= 1024) and the bottom
+        -- strip from repeating the left side and the top.
+        h := comp xor (x0(9 downto 3) & x0(10) & y0(9 downto 3) & y0(10));
         h := h xor shift_left (h, 5);
         h := h xor shift_right(h, 7);
         h := h xor shift_left (h, 3);
@@ -373,6 +382,7 @@ architecture quilt of program_top is
     signal s_cmaskh : unsigned(8 downto 0)  := to_unsigned(127, 9);  -- cell mask, half units
     signal s_xcol   : std_logic := '1';     -- this pixel is the first of a cell column
     signal s_yfst   : std_logic := '1';     -- this line is the first of a 32-unit block row
+    signal s_yfstc  : std_logic := '1';     -- ... of a 64-unit colour block row
     signal prev_hsync_n     : std_logic := '1';
     signal prev_vsync_n     : std_logic := '1';
 
@@ -393,6 +403,7 @@ architecture quilt of program_top is
     constant C_JIT_MODE : unsigned(1 downto 0) := to_unsigned(2, 2);
     signal s_lum_thr    : unsigned(7 downto 0) := to_unsigned(128, 8);  -- K4: Luma Mod hide threshold
     signal s_tint       : unsigned(3 downto 0) := (others => '0');
+    signal s_cam        : std_logic := '0';     -- K5 last step: camera-coloured patches
     signal s_tex_shift  : integer range 3 to 6 := 5;
     -- Both layout seeds now come from the single K2 Seed knob (composition and
     -- sub-piecing used to be K2/K3; K3 is the Evolve Rate).
@@ -466,6 +477,9 @@ architecture quilt of program_top is
     -- whole ring (no dead stretch).  The path changes every lap (s_hdir/s_hst*).
     type t_u4_3 is array (0 to 2) of unsigned(3 downto 0);
     signal s_evo_rate   : unsigned(27 downto 0) := (others => '0');
+    -- s_evo_rate in this format's step per field, so the change runs at the
+    -- same speed in every format (1080p30 takes the rate as it is).
+    signal s_evo_step   : unsigned(27 downto 0) := (others => '0');
     signal s_evo_ph     : unsigned(27 downto 0) := (others => '0');
     signal s_evo_pos    : unsigned(15 downto 0) := (others => '0');
     signal s_evo_g      : t_u4_3 := (others => (others => '0'));
@@ -538,22 +552,53 @@ architecture quilt of program_top is
     attribute no_rw_check : boolean;
     attribute no_rw_check of map_ram : signal is true;
 
-    -- per-block-column running line average (IIR state, 4 fraction bits)
-    type t_est is array (0 to 63) of unsigned(15 downto 0);
+    -- Camera colours (K5 last step): a leaf takes the block under its centre.
+    -- Its brightness comes from a second copy of the luma map (own read port,
+    -- addressed at pixel rate), its colour from a map of 64x64-unit blocks,
+    -- U and V in one word: row*30 + column, 512 per bank.  Same two banks.
+    signal cam_ram  : t_map := (others => to_unsigned(64, 8));
+    type t_cmap is array (0 to 1023) of std_logic_vector(15 downto 0);
+    signal chr_ram  : t_cmap := (others => x"8080");
+    attribute no_rw_check of cam_ram : signal is true;
+    attribute no_rw_check of chr_ram : signal is true;
+    signal cl_u, cl_v : unsigned(7 downto 0) := (others => '0');
+    signal cl_we    : std_logic := '0';
+    signal cl_wa    : unsigned(9 downto 0) := (others => '0');
+    signal rb_c     : unsigned(8 downto 0) := (others => '0');
+    signal c1_col, c2_col : unsigned(5 downto 0) := (others => '0');
+    signal c1_row   : unsigned(5 downto 0) := (others => '0');
+    signal c2_by    : unsigned(10 downto 0) := (others => '0');
+    signal c2_bc    : unsigned(8 downto 0) := (others => '0');
+    signal c3_ay    : unsigned(11 downto 0) := (others => '0');
+    signal c3_ac    : unsigned(9 downto 0) := (others => '0');
+    signal c4_y, c5_y : unsigned(7 downto 0) := (others => '0');
+    signal c4_c, c5_c : std_logic_vector(15 downto 0) := (others => '0');
+    signal c6_y, c7_y, c6_u, c7_u, c6_v, c7_v : unsigned(9 downto 0) := (others => '0');
+
+    -- per-block-column running line averages (IIR state): 0-63 luma (4 fraction
+    -- bits), 64-95 U and 128-159 V (up to 6 fraction bits)
+    type t_est is array (0 to 255) of unsigned(15 downto 0);
     signal est_ram  : t_est := (others => (others => '0'));
     signal est_rd   : unsigned(15 downto 0) := (others => '0');
-    -- one RMW per 32 pixels; a column's write lands 4 clocks after its read
+    -- three RMWs (Y, U, V) per 32-unit block, on consecutive clocks and three
+    -- different words; a word's write lands 4 clocks after its read and it is
+    -- not read again for at least a block (16 clocks)
     attribute no_rw_check of est_ram : signal is true;
 
     -- write side: block box sums and the RMW pipeline E0..E4
-    signal s_hsum   : unsigned(14 downto 0) := (others => '0');   -- step-weighted box sum
+    signal s_hsum, s_usum, s_vsum : unsigned(14 downto 0) := (others => '0');   -- step-weighted box sums
+    signal eb_go, ec_go : std_logic := '0';                       -- U and V wait their turn
+    signal eb_u, eb_v : unsigned(7 downto 0) := (others => '0');
+    signal eb_fc    : std_logic := '0';
     signal e0_go, e1_go, e2_go, e3_go, e4_go : std_logic := '0';
     signal e0_first, e1_first, e2_first     : std_logic := '0';
+    signal e0_ch, e1_ch, e2_ch, e3_ch, e4_ch : unsigned(1 downto 0) := (others => '0');  -- 0 Y, 1 U, 2 V
     signal e0_col, e1_col, e2_col, e3_col, e4_col : unsigned(5 downto 0) := (others => '0');
     signal e0_avg, e1_avg, e2_avg : unsigned(7 downto 0) := (others => '0');
     signal e2_widx, e3_widx, e4_widx : unsigned(10 downto 0) := (others => '0');
-    signal est_q, est_t, est_w : unsigned(11 downto 0) := (others => '0');
-    signal e3_add   : unsigned(11 downto 0) := (others => '0');
+    signal est_q, est_t, est_w : unsigned(13 downto 0) := (others => '0');
+    signal e3_add   : unsigned(13 downto 0) := (others => '0');
+    signal e0_adr, e4_adr : unsigned(7 downto 0);
 
     -- read side: per-line row bases + per-column prefetch of the next column's
     -- own-row and up-row cells.  Per-frame block geometry for the grid scale:
@@ -736,6 +781,14 @@ begin
                 s_thyt <= s_thy;
             end if;
 
+            -- evolve step per field: 60 fields 4/8, 50 5/8, 30 8/8, 24/25 10/8
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13          => s_evo_step <= s_evo_rate;
+                when 1 | 5 | 8 | 12  => s_evo_step <= shift_right(s_evo_rate, 1) + shift_right(s_evo_rate, 3);
+                when 3 | 9 | 11      => s_evo_step <= s_evo_rate + shift_right(s_evo_rate, 2);
+                when others          => s_evo_step <= shift_right(s_evo_rate, 1);
+            end case;
+
             v_h_edge := '0'; v_v_edge := '0';
             if data_in.hsync_n = '0' and prev_hsync_n = '1' then v_h_edge := '1'; end if;
             if data_in.vsync_n = '0' and prev_vsync_n = '1' then v_v_edge := '1'; end if;
@@ -778,11 +831,13 @@ begin
             if v_v_edge = '1' then
                 pixel_ya <= (others => '0');
                 s_yfst   <= '1';
+                s_yfstc  <= '1';
                 s_yarm   <= '1';
             elsif v_h_edge = '1' and s_yarm = '0' then
                 v_ny     := pixel_ya + s_ys;
                 pixel_ya <= v_ny;
                 s_yfst   <= v_ny(13) xor pixel_ya(13);
+                s_yfstc  <= v_ny(14) xor pixel_ya(14);
             end if;
 
             -- Once per field — guarded, because analog vsync serrates into
@@ -795,7 +850,7 @@ begin
             if v_v_edge = '1' and s_saw_active = '1' then
                 s_saw_active <= '0';
                 s_fpub       <= '1';
-                s_evo_ph     <= s_evo_ph + s_evo_rate;
+                s_evo_ph     <= s_evo_ph + s_evo_step;
                 s_bank       <= not s_bank;
                 s_hlast      <= s_ylast;
                 g_wm1        <= s_wline - 1;
@@ -886,10 +941,18 @@ begin
                 -- luma modulation off entirely, anything above the deadband turns
                 -- it on and sets the hide cut point.  The deadband (16/1023) keeps
                 -- pot ADC noise from flickering the mode at the bottom of travel.
-                s_lum_thr   <= unsigned(registers_in(3)(9 downto 2));
+                -- The cut runs 0..158 of 255 (K4/8 + K4/32), so full scale cuts
+                -- at about 62 % brightness and the brightest areas keep their
+                -- patches over the whole travel.
+                s_lum_thr   <= resize(unsigned(registers_in(3)(9 downto 3)), 8)
+                             + resize(unsigned(registers_in(3)(9 downto 5)), 8);
                 if registers_in(3)(9 downto 4) = "000000" then s_lumamod <= '0';
                 else                                           s_lumamod <= '1'; end if;
+                -- K5: 15 palette shuffles, and the last step dyes the patches
+                -- with the camera's own colours.
                 s_tint      <= unsigned(registers_in(4)(9 downto 6));
+                if registers_in(4)(9 downto 6) = "1111" then s_cam <= '1';
+                else                                         s_cam <= '0'; end if;
 
                 -- K6 Texture Scale: Fine / Small / Medium / Coarse.  Periods are
                 -- coarse (16/32/64/128 px) so textures read as fabric weave at full
@@ -973,63 +1036,112 @@ begin
     -- each pixel's luma is weighted by its step (2/3/4 half units), so a block
     -- sums to ~64x its mean at every resolution (1080p: exactly 2x the old
     -- 32-pixel sum, so the average is bit-identical).
+    -- The block's U and V averages follow on the next two clocks through the same
+    -- pipeline, into 64-unit blocks (two events a line; the decay is 1/64, 1/16
+    -- on the few lines of an SD block).
     p_lmap_w : process(clk)
-        variable v_y8  : unsigned(7 downto 0);
-        variable v_yw  : unsigned(14 downto 0);
-        variable v_sum : unsigned(14 downto 0);
+        function f_wt(c : std_logic_vector(9 downto 0); xs : unsigned(2 downto 0)) return unsigned is
+            variable y : unsigned(14 downto 0);
+        begin
+            y := resize(unsigned(c(9 downto 2)), 15);
+            case to_integer(xs) is
+                when 3      => return shift_left(y, 1) + y;
+                when 4      => return shift_left(y, 2);
+                when others => return shift_left(y, 1);
+            end case;
+        end function;
+        function f_avg(s : unsigned(14 downto 0)) return unsigned is
+        begin
+            if s(14) = '1' then return to_unsigned(255, 8);      -- 720p 22-px block
+            else                return s(13 downto 6); end if;
+        end function;
+        variable v_ys, v_us, v_vs : unsigned(14 downto 0);
         variable v_end : unsigned(6 downto 0);
     begin
         if rising_edge(clk) then
-            v_y8  := unsigned(data_in.y(9 downto 2));
-            case to_integer(s_xs) is
-                when 3      => v_yw := shift_left(resize(v_y8, 15), 1) + resize(v_y8, 15);
-                when 4      => v_yw := shift_left(resize(v_y8, 15), 2);
-                when others => v_yw := shift_left(resize(v_y8, 15), 1);
-            end case;
             v_end := resize(s_vxa(5 downto 0), 7) + resize(s_xs, 7);   -- bit 6: last pixel of the block
             e0_go <= '0';
+            eb_go <= '0';
+            ec_go <= eb_go;
             if data_in.avid = '1' then
-                if s_vxa(5 downto 0) < resize(s_xs, 6) then v_sum := v_yw;
-                else                                         v_sum := s_hsum + v_yw; end if;
-                s_hsum <= v_sum;
-                if v_end(6) = '1' then
-                    e0_go  <= '1';
-                    if v_sum(14) = '1' then e0_avg <= (others => '1');   -- 720p 22-px block
-                    else                    e0_avg <= v_sum(13 downto 6); end if;
-                    e0_col <= s_vxa(11 downto 6);
-                    e0_first <= s_yfst;
+                v_ys := f_wt(data_in.y, s_xs);
+                v_us := f_wt(data_in.u, s_xs);
+                v_vs := f_wt(data_in.v, s_xs);
+                if s_vxa(5 downto 0) >= resize(s_xs, 6) then
+                    v_ys := v_ys + s_hsum;
+                    v_us := v_us + s_usum;
+                    v_vs := v_vs + s_vsum;
                 end if;
+                s_hsum <= v_ys;
+                s_usum <= v_us;
+                s_vsum <= v_vs;
+                if v_end(6) = '1' then
+                    e0_go    <= '1';
+                    eb_go    <= '1';
+                    e0_ch    <= "00";
+                    e0_avg   <= f_avg(v_ys);
+                    eb_u     <= f_avg(v_us);
+                    eb_v     <= f_avg(v_vs);
+                    e0_col   <= s_vxa(11 downto 6);
+                    e0_first <= s_yfst;
+                    eb_fc    <= s_yfstc and not s_vxa(6);     -- left half of a colour block
+                end if;
+            end if;
+            if eb_go = '1' then
+                e0_go <= '1'; e0_ch <= "01"; e0_avg <= eb_u; e0_first <= eb_fc;
+            elsif ec_go = '1' then
+                e0_go <= '1'; e0_ch <= "10"; e0_avg <= eb_v; e0_first <= eb_fc;
             end if;
 
             -- E1: est RAM read in flight
-            e1_go <= e0_go; e1_first <= e0_first; e1_col <= e0_col; e1_avg <= e0_avg;
+            e1_go <= e0_go; e1_first <= e0_first; e1_col <= e0_col; e1_avg <= e0_avg; e1_ch <= e0_ch;
 
             -- E2: fabric register of the EBR read; map write index
-            e2_go <= e1_go; e2_first <= e1_first; e2_col <= e1_col; e2_avg <= e1_avg;
-            est_q   <= est_rd(11 downto 0);
-            e2_widx <= rb_w + e1_col;
+            e2_go <= e1_go; e2_first <= e1_first; e2_col <= e1_col; e2_avg <= e1_avg; e2_ch <= e1_ch;
+            est_q <= est_rd(13 downto 0);
+            if e1_ch = 0 then e2_widx <= rb_w + e1_col;
+            else              e2_widx <= resize(rb_c, 11) + e1_col(5 downto 1); end if;
 
             -- E3: decay, or restart on the block row's first line
-            e3_go <= e2_go; e3_col <= e2_col; e3_widx <= e2_widx;
-            if e2_first = '1' then
-                est_t  <= (others => '0');
-                e3_add <= shift_left(resize(e2_avg, 12), 4);
+            e3_go <= e2_go; e3_col <= e2_col; e3_widx <= e2_widx; e3_ch <= e2_ch;
+            if e2_ch = 0 or s_xs(2) = '1' then
+                est_t  <= est_q - resize(est_q(11 downto 4), 14);
+                e3_add <= resize(e2_avg, 14);
+                if e2_first = '1' then
+                    est_t  <= (others => '0');
+                    e3_add <= shift_left(resize(e2_avg, 14), 4);
+                end if;
             else
-                est_t  <= est_q - resize(est_q(11 downto 4), 12);
-                e3_add <= resize(e2_avg, 12);
+                est_t  <= est_q - resize(est_q(13 downto 6), 14);
+                e3_add <= resize(e2_avg, 14);
+                if e2_first = '1' then
+                    est_t  <= (others => '0');
+                    e3_add <= shift_left(resize(e2_avg, 14), 6);
+                end if;
             end if;
 
-            -- E4: steady state is 16x the block mean
-            e4_go <= e3_go; e4_col <= e3_col; e4_widx <= e3_widx;
+            -- E4: steady state is 16x (colour 64x) the block mean
+            e4_go <= e3_go; e4_col <= e3_col; e4_widx <= e3_widx; e4_ch <= e3_ch;
             est_w <= est_t + e3_add;
+
+            -- colour map word: hold U, write both when V arrives
+            cl_we <= '0';
+            if s_xs(2) = '1' then cl_v <= est_w(11 downto 4);
+            else                  cl_v <= est_w(13 downto 6); end if;
+            cl_u  <= cl_v;
+            cl_wa <= s_bank & e4_widx(8 downto 0);
+            if e4_go = '1' and e4_ch = 2 then cl_we <= '1'; end if;
         end if;
     end process p_lmap_w;
+
+    e0_adr <= e0_ch & e0_col when e0_ch = 0 else e0_ch & '0' & e0_col(5 downto 1);
+    e4_adr <= e4_ch & e4_col when e4_ch = 0 else e4_ch & '0' & e4_col(5 downto 1);
 
     p_est_wr : process(clk)
     begin
         if rising_edge(clk) then
             if e4_go = '1' then
-                est_ram(to_integer(e4_col)) <= resize(est_w, 16);
+                est_ram(to_integer(e4_adr)) <= resize(est_w, 16);
             end if;
         end if;
     end process p_est_wr;
@@ -1037,18 +1149,86 @@ begin
     p_est_rd : process(clk)
     begin
         if rising_edge(clk) then
-            est_rd <= est_ram(to_integer(e0_col));
+            est_rd <= est_ram(to_integer(e0_adr));
         end if;
     end process p_est_rd;
 
     p_map_wr : process(clk)
     begin
         if rising_edge(clk) then
-            if e4_go = '1' then
+            if e4_go = '1' and e4_ch = 0 then
                 map_ram(to_integer(s_bank & e4_widx)) <= est_w(11 downto 4);
+                cam_ram(to_integer(s_bank & e4_widx)) <= est_w(11 downto 4);
+            end if;
+            if cl_we = '1' then
+                chr_ram(to_integer(cl_wa)) <= std_logic_vector(cl_u) & std_logic_vector(cl_v);
             end if;
         end if;
     end process p_map_wr;
+
+    --------------------------------------------------------------------------
+    -- Camera colours, read side: the leaf's doubled centre (s10a_sx/sy) to a
+    -- block address, one op per clock, then the two RAMs and a fabric register.
+    -- c7_* sit beside s10_pad(2), so S11 picks them like a palette entry.
+    --------------------------------------------------------------------------
+    p_cam_rd : process(clk)
+        -- chroma byte to 10 bits, x2 about the centre when dbl = '1'
+        function f_sat(c : std_logic_vector(7 downto 0); dbl : std_logic) return unsigned is
+            variable r : unsigned(9 downto 0);
+        begin
+            if dbl = '0' then
+                r := unsigned(c) & "00";
+            elsif c(7 downto 6) = "00" then
+                r := (others => '0');
+            elsif c(7 downto 6) = "11" then
+                r := (others => '1');
+            else
+                r := (not c(6)) & unsigned(c(5 downto 0)) & "000";
+            end if;
+            return r;
+        end function;
+        function f_lim(c : unsigned(9 downto 0)) return unsigned is
+        begin
+            if c(9 downto 6) = "0000" then    return to_unsigned(64, 10);
+            elsif c(9 downto 6) = "1111" then return to_unsigned(960, 10);
+            else                              return c; end if;
+        end function;
+        variable v_c, v_r : unsigned(6 downto 0);
+        variable v_cm     : unsigned(6 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- c1: block column / row, held inside the picture
+            v_c := s10a_sx(12 downto 6);
+            v_r := s10a_sy(12 downto 6);
+            if s_xs(2) = '1' then v_cm := to_unsigned(44, 7);     -- SD is 1440 units wide
+            else                  v_cm := to_unsigned(59, 7); end if;
+            if v_c > v_cm then c1_col <= v_cm(5 downto 0);
+            else               c1_col <= v_c(5 downto 0); end if;
+            if v_r > resize(s_hlast(10 downto 5), 7) then c1_row <= s_hlast(10 downto 5);
+            else                                          c1_row <= v_r(5 downto 0); end if;
+            -- c2: row bases (row * 60, colour row * 30)
+            c2_col <= c1_col;
+            c2_by  <= shift_left(resize(c1_row, 11), 6) - shift_left(resize(c1_row, 11), 2);
+            c2_bc  <= shift_left(resize(c1_row(5 downto 1), 9), 5) - shift_left(resize(c1_row(5 downto 1), 9), 1);
+            -- c3: addresses in the bank that was written last frame
+            c3_ay  <= (not s_bank) & (c2_by + c2_col);
+            c3_ac  <= (not s_bank) & (c2_bc + c2_col(5 downto 1));
+            -- c4, c5: RAM and fabric register
+            c4_y   <= cam_ram(to_integer(c3_ay));
+            c4_c   <= chr_ram(to_integer(c3_ac));
+            c5_y   <= c4_y;
+            c5_c   <= c4_c;
+            -- c6, c7: on the 10-bit scale.  Brightness 7/8 + 64, so the weave
+            -- still shows on dark patches; S11 Rainbow doubles the colour
+            -- strength; chroma held inside 64..960.
+            c6_y   <= (c5_y & "00") - ("000" & c5_y(7 downto 1));
+            c6_u   <= f_sat(c5_c(15 downto 8), s_palmode);
+            c6_v   <= f_sat(c5_c(7 downto 0), s_palmode);
+            c7_y   <= c6_y + 64;
+            c7_u   <= f_lim(c6_u);
+            c7_v   <= f_lim(c6_v);
+        end if;
+    end process p_cam_rd;
 
     p_map_rd : process(clk)
     begin
@@ -1098,6 +1278,8 @@ begin
                            - shift_left(resize(unsigned(r_up(6 downto 0)), 11), 2);
                     rb_w  <= shift_left(resize(pixel_y(10 downto 5), 11), 6)
                            - shift_left(resize(pixel_y(10 downto 5), 11), 2);
+                    rb_c  <= shift_left(resize(pixel_y(10 downto 6), 9), 5)
+                           - shift_left(resize(pixel_y(10 downto 6), 9), 1);
                     r_st  <= to_unsigned(5, 3);
                 when 5 =>
                     pf_go <= '1';                           -- prefetch column 0
@@ -1705,6 +1887,10 @@ begin
                 ty := FAB_Y(pidx); tu := FAB_U(pidx); tv := FAB_V(pidx);
             else
                 ty := RNB_Y(pidx); tu := RNB_U(pidx); tv := RNB_V(pidx);
+            end if;
+            -- K5 last step: the picture's own colour under the patch instead
+            if s_cam = '1' then
+                ty := c7_y; tu := c7_u; tv := c7_v;
             end if;
             s11_y <= ty; s11_u <= tu; s11_v <= tv;
             -- Emboss + puff as one signed luma delta, so S12 is a single add.

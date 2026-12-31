@@ -12,6 +12,47 @@ grid cell → optional off-grid overlap → 4 levels of hash-driven BSP splits �
 leaf colour + embossed texture). No per-pixel multiply. Full history in the
 Claude memory file `quilt_milestone.md`.
 
+## v1.1.0, 2026-12-31 — approved changes of the published-set review
+
+* **The right half is no longer a copy of the left** (`init_seed`). The cell
+  hash read bits 9..2 of each origin, so x + 1024 gave the same cell. It now
+  reads 9..3 and 10. Origins are multiples of 32, so on the square grid every
+  cell left of x 1024 and above line 1024 keeps its hash: 0 pixels changed
+  there at 1080p (power-up, Log Cabin, a third layout). The halves matched in
+  100 % of pixels, now in 3 to 17 %, the same as any two places. Off-Grid
+  changes a few rectangles at the left edge as well.
+* **K4 Threshold cuts at 0..62 % brightness** (`s_lum_thr` = K4/8 + K4/32,
+  0..158 of 255; was K4/4). Preset Luma Mod moved from 512 to 824, the same
+  cut (128).
+* **K5's last step is Camera**: every patch takes the colour of the picture
+  under its centre; weave, seams and relief stay (`p_cam_rd`, S11). K5 is now a
+  named knob (0..14, Camera), so the old step 15 of the tint is gone.
+  * Brightness: a second copy of the luma map (`cam_ram`, 4096x8, 32-unit
+    blocks) with its own read port, addressed by the leaf's centre
+    (`s10a_sx/sy`). Colour: `chr_ram`, 1024x16, U and V of 64-unit blocks.
+  * The three channel averages share the one line-average pipeline (E0..E4) on
+    consecutive clocks; `est_ram` is 256 words (Y 0..63, U 64.., V 128..).
+    Colour blocks take two events a line and decay by 1/64 (1/16 at SD).
+  * Brightness is drawn as 7/8 + 64 so the weave shows on dark patches.
+    S11 Rainbow doubles the colour strength there (else the switch would be
+    dead in this mode); my choice.
+  * No added latency: the read runs beside S10h..S10b and the pads.
+  * `no_rw_check`: `cam_ram` and `chr_ram` read the bank `not s_bank` and write
+    `s_bank`; `est_ram` never reads a word again for at least 16 clocks and its
+    write lands 4 clocks after the read, other channels use other words.
+* **Preset Snake** has its own quilt: small grid, seed 900, log-cabin piecing,
+  rainbow colours (K3 stays 260).
+* **Evolve runs at one speed** in every format (`s_evo_step`: 1080p30 as before,
+  60 fields half steps, 50 5/8, 24/25 10/8).
+
+Checks: 1080p30 left of x 1024 and above line 1024 unchanged bit for bit
+(power-up, evolving and snake layouts, 0 pixels); at 60 fields the new
+program after 60 fields shows the old one after 30; latency 32, HSYNC in
+step. HD Analog 6,780 cells, 21 block RAMs, 85.2 MHz on seed 1 (79.1 on
+seed 2); HD Dual 6,893 cells, 84.3 MHz on seed 1 (79.3 on seed 2).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 85.24, SD Analog 82.90, HD HDMI 87.11, SD HDMI 81.03, HD Dual 84.33, SD Dual 79.99, HD Standalone 79.99, SD Standalone 85.23; HD HDMI HSYNC -1.33 ns.
+
 ## v1.0.3 (2026-10-18) — fit for the stock SDK SD Standalone (bit-exact; built, not flashed)
 
 v1.0.2 packed the stock SDK's SD Standalone config (whose core is ~600 LC
@@ -100,14 +141,14 @@ Build (router1, **seed 1 on all 6 configs**), 6949–6962/7680 LC (90.6%,
 | K1 | Grid Scale | Large / Big / Medium / Small (256 / 128 / 64 / 32 px cells at 1080p; scale with screen height) |
 | K2 | Seed | re-randomises the whole layout |
 | K3 | Evolve | bipolar: centre freezes the quilt as it stands; right = one random piece at a time changes colour OR texture; left = the change snakes from piece to touching piece along a Hilbert path (new path each lap) |
-| K4 | Threshold | Luma Mod: 0 = off; above, input luma drives piecing density and cells darker than the threshold go black. Needs a video input |
-| K5 | Palette Tint | xor-permutes the palette (0–15) |
+| K4 | Threshold | Luma Mod: 0 = off; above, input luma drives piecing density and cells darker than the threshold (0..62 % brightness) go black. Needs a video input |
+| K5 | Palette Tint | 0–14 xor-permute the palette; last step = Camera (patches take the picture's colours) |
 | K6 | Texture Scale | Fine / Small / Medium / Coarse (16–128 px periods at 1080p) |
 | S7 | Seams | black seam lines on / off |
 | S8 | Relief | Flat (soft emboss) / Puffed (deep emboss + patches shaded darker toward their seams) |
 | S9 | Grid | Square / Not Square (jittered, overlapping, 1–2 cell rectangles) |
 | S10 | Piecing | Crazy (random split axis) / Log Cabin (alternating, concentric frames) |
-| S11 | Palette | Fabric / Rainbow |
+| S11 | Palette | Fabric / Rainbow (Camera: natural / doubled colour strength) |
 | P12 | Density | master recursion control |
 
 ## v0.6.0 (2026-10-11) — Snake walks piece to piece; Puff
