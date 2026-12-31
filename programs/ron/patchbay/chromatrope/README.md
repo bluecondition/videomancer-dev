@@ -11,9 +11,9 @@ Two painted glass discs turned against each other by a crank: the paints mix lik
 | K1 | Disc A | Spokes / Petals / Rings / Waves / Star / Chequer / Spiral / Log Spiral | The pattern painted on the first disc: Spokes, Petals, Rings, Waves, Star, Chequer, Spiral or Log Spiral. |
 | K2 | Disc B | Spokes / Petals / Rings / Waves / Star / Chequer / Spiral / Log Spiral | The pattern painted on the second disc, from the same eight choices. |
 | K3 | Scale | 0–100% | Size of both discs' bands, from a few broad bands to many fine ones. |
-| K4 | Paint | Primary / Victorian / Jewel / Sepia | The set of glass paints: Primary, Victorian, Jewel (with opaque black bands) or Sepia. |
+| K4 | Paint | Primary / Victorian / Jewel / Sepia / Neon / Ocean / Sunset / Black + White | The set of glass paints: Primary, Victorian, Jewel (with opaque black bands), Sepia, Neon (bright tubes on black), Ocean (deep blues to foam), Sunset (gold to dusk violet) or Black + White. |
 | K5 | Crank | -100–100 | Turns the crank that rotates the two discs against each other, one way or the other. Stopped at the centre, faster towards the ends; the slide keeps its slow turn either way. |
-| K6 | Camera | 0–100% | How strongly the picture cuts into the slide: dark areas show both discs, mid tones one disc, light areas clear glass, and the bands bend round the subject. At 0 the plain slide. |
+| K6 | Camera | 0–100% | How strongly the picture cuts into the slide: dark areas show both discs, mid tones the first disc, light areas the second disc, and only the brightest parts are clear glass. The bands bend round the subject. At 0 the plain slide. |
 | S7 | Lines | Fine / Bold | Width of the black leading lines between the bands: Fine or Bold. |
 | S8 | Discs | Pair / Single | Pair shows both discs; Single shows the first disc alone. |
 | S9 | Light | Gel / Glow | Gel multiplies the paints like stacked coloured glass. Glow adds them like two overlapping lanterns, softer and lighter. |

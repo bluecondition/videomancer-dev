@@ -1,14 +1,14 @@
-# Chromatrope - Patchbay (v0.1.0, 2026-12-06): the Victorian magic-lantern slide of two painted glass discs that a
+# Chromatrope - Patchbay (v1.1.0, 2026-12-31): the Victorian magic-lantern slide of two painted glass discs that a
 # crank turns against each other.  A polar module (one shared CORDIC + log2) gives each disc its angle and radius;
 # two band shapers paint them from one colour table (Gel multiplies the paints, Glow adds them), a {class, age}
 # keyer draws even black leading along every band edge, and the camera cuts the slide like a stencil (dark = both
-# discs, mid = disc A, light = clear glass) and pushes its bands.  See chromatrope.vhd and chromatrope.py.
+# discs, mid = disc A, light = disc B, brightest = clear glass) and pushes its bands.  See chromatrope.vhd and chromatrope.py.
 
 [program]
 processing_delay_clks = 84
 program_id = "com.czartroniks.chromatrope"
 program_name = "Chromatrope"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -43,7 +43,7 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
 name_label = "Paint"
-value_labels = ["Primary", "Victorian", "Jewel", "Sepia"]
+value_labels = ["Primary", "Victorian", "Jewel", "Sepia", "Neon", "Ocean", "Sunset", "Black + White"]
 initial_value_label = "Primary"
 
 [[parameter]]
@@ -141,7 +141,7 @@ name = "Jewel Star"
 rotary_potentiometer_1 = 704
 rotary_potentiometer_2 = 576
 rotary_potentiometer_3 = 512
-rotary_potentiometer_4 = 640
+rotary_potentiometer_4 = 320
 rotary_potentiometer_5 = 672
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
@@ -171,7 +171,7 @@ name = "Two Lanterns"
 rotary_potentiometer_1 = 704
 rotary_potentiometer_2 = 192
 rotary_potentiometer_3 = 512
-rotary_potentiometer_4 = 640
+rotary_potentiometer_4 = 320
 rotary_potentiometer_5 = 672
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
@@ -186,7 +186,7 @@ name = "Log Spiral"
 rotary_potentiometer_1 = 960
 rotary_potentiometer_2 = 146
 rotary_potentiometer_3 = 512
-rotary_potentiometer_4 = 384
+rotary_potentiometer_4 = 192
 rotary_potentiometer_5 = 672
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
@@ -201,7 +201,7 @@ name = "Leading"
 rotary_potentiometer_1 = 320
 rotary_potentiometer_2 = 448
 rotary_potentiometer_3 = 512
-rotary_potentiometer_4 = 896
+rotary_potentiometer_4 = 448
 rotary_potentiometer_5 = 672
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1

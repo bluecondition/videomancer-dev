@@ -2,6 +2,26 @@ Chromatrope - the Victorian magic-lantern slide: two painted glass discs that a 
 
 v0.1.0 built 2026-12-06, not flashed. Patchbay, concept round 4 (approved by Ron from the concept renders).
 
+v1.1.0, 2026-12-31 (approved changes of the published-set review)
+- Star lines: the star's table is 512 steps of 1/2048 a half arm (was 128 of 1/256). Upper half of C_CT_SHP, now 16 bits
+  wide: the even step's ten bits and how much less the odd one is (stage 58, p58_f); q x f in three partials (59, 60),
+  with the interpolator's two finer bits of q (p58_qs, star only). Same size and form; the other seven patterns are
+  bit-exact. 512 x 16 per disc = 1 block RAM more each.
+- Pattern in light areas: four camera levels (p_cam: 92, 143, 199 of 255). Level 2 = disc B's paint over the clear glass,
+  level 3 = plain glass (p_pix, stage 64). S8 Single keeps level 2 plain. Plain glass on the dance clip: about a third of
+  what it was.
+- K4 Paint: eight sets (Neon, Ocean, Sunset, Black + White added; PAINT and LAMPS in chromatrope.py). The first four are
+  unchanged. Colour table 1024 x 32 (8 block RAMs, was 4). K4 through f_step8; presets moved to the new zone middles
+  (Victorian 192, Jewel 320, Sepia 448): same pictures.
+- Outer columns: the first and the last pixel are their own neighbours in the luma [1 2 1] (p_out, s_yd(4) and s_yd(6)).
+- Top edge: on the field's first line the camera's one-pole loads its input and the pixel side takes the cells just
+  measured (k_fl, p_cam). Carry-over from the last field's bottom: 39 rows -> 1 row plus traces of the black line under it.
+- Same speed: crank, slow turn, disc B's breathing and the Osc drift carry three fraction bits and step by 4, 5, 8 or 10
+  eighths a field (60, 50, 30, 24 / 25 fields; m_f8, sequencer slots 127 and 128). 1080p30 is bit-exact.
+- Chip (HD Analog, LZX's current core): 6,704 cells, 23 block RAMs (SD Dual 27), 0 transparency cells; seed 1 82.8 MHz,
+  seed 2 90.7 MHz. Latency 84, unchanged.
+- Left out: nothing.
+
 THE PATCH
 - Polar module (zoetrope's): virtual 1080-line X and Y about the screen centre -> one vectoring CORDIC every 16th
   pixel -> angle theta (16-bit turns) and radius M; interpolated back to every pixel (theta the short way round).
@@ -15,13 +35,13 @@ THE PATCH
 - Two band shapers (K1, K2) -> band index + 2-bit class per disc: arm count n x theta, one shape ROM read (petal |sin|,
   wave sin, star f), radial phase q = R + camera push; alternate-sector bands for petals / rings / waves / star,
   chequer = ring + sector, spokes = sector, spirals = q + n theta, log spiral = 3.96 ln (1 + q / 0.6).
-- Paint (K4) -> one 512 x 32 colour table: (paint set, Gel / Glow, A paint, B paint) -> Y U V. Gel = lamp x A x B
+- Paint (K4) -> one 1024 x 32 colour table: (paint set, Gel / Glow, A paint, B paint) -> Y U V. Gel = lamp x A x B
   per channel (stacked gels); Glow = 1 - exp (-1.25 x 0.62 (A + B)) (two lanterns adding).
 - Leading -> {class, age} keyer (cleave's): class = {A class, B class, camera level}; horizontal run from a class
   history, vertical run from a line buffer of {class, age}; a distance table per timing class turns the two runs
   into an even-width black line on every band edge of both discs. Black hub (the crank's axle) over the centre.
 - Camera (kikuchi's filter-then-quantise) -> 8-pixel cells, vertical one-pole, two horizontal one-poles, x K6 ->
-  three tone levels (stencil: dark = both discs, mid = disc A only, light = clear warm glass) and a push added to
+  four tone levels (stencil: dark = both discs, mid = disc A only, light = disc B only, brightest = clear glass) and a push added to
   both discs' radial phase (the bands bend round the subject). The levels join the keyer's class, so every cut gets
   its own black line.
 - Lantern (S10) -> round mask of 0.47 screen height from the unbent radius, vignette 1 - 0.35 (r / R)^4.
@@ -40,7 +60,8 @@ K1 Disc A    band shaper A                 Spokes, Petals, Rings, Waves, Star, C
                                            end exceptions, label-index default decode). Default Spokes.
 K2 Disc B    band shaper B                 The same eight for disc B. Default Petals.
 K3 Scale     band pitch (exponential)      Both discs' band size over 3 octaves: a few broad bands to many fine ones.
-K4 Paint     colour table                  Primary, Victorian, Jewel (opaque black bands), Sepia. Default Primary.
+K4 Paint     colour table                  Primary, Victorian, Jewel (opaque black bands), Sepia, Neon, Ocean, Sunset,
+                                           Black + White. Default Primary.
 K5 Crank     crank motor                   Bipolar with a +-24 deadband, log speed: the discs turn against each other
                                            one way or the other. Centre = crank stopped (the slide's turn and disc
                                            B's breathing carry on). Default 672 = the concept's slow crank.
@@ -56,8 +77,8 @@ P12 Twist    wind (opposite on each disc)  0 % straight spokes over petals, 50 %
 
 VIDEO
 The camera reads luma on a stream 51 clocks behind data_in, in 8-pixel cells: a one-pole of 1/8 down the screen
-(state in a cell store), two one-poles of 1/8 across, x the K6 gain. The filtered tone picks a level (0.36, 0.56):
-dark areas show both discs, mid areas disc A only, light areas clear warm glass, and adds 3.5 x tone to both discs'
+(state in a cell store), two one-poles of 1/8 across, x the K6 gain. The filtered tone picks a level (0.36, 0.56, 0.78):
+dark areas show both discs, mid areas disc A only, light areas disc B only, the brightest clear glass, and adds 3.5 x tone to both discs'
 radial phase (1.25 x on B), so the bands bend round the subject. The picture is made only of the slide's own
 paint. S11 Osc puts two slowly drifting triangle oscillators (x and y, summed: a diamond lattice) in the camera's
 place. A black input (or K6 0 %) gives the plain slide.
@@ -118,3 +139,6 @@ CUT / DEVIATIONS
 - The lantern vignette is exact in luma (32nds) and coarser in chroma (eighths).
 - Scale has no visible effect with Spokes on both discs at Twist 0 (no radial structure to scale).
 - K3 has no glide (+-1 count hold), K5 no glide; P12 glides 1/16 per field (no hold).
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 82.84, SD Analog 83.44, HD HDMI 96.01, SD HDMI 77.39, HD Dual 83.68, SD Dual 74.17, HD Standalone 94.54, SD Standalone 91.21; HD HDMI HSYNC -1.23 ns.

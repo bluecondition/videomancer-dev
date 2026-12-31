@@ -4,13 +4,15 @@
 """CHROMATROPE build hook: generates chromatrope_pkg.vhd (the paint table, the band-shape table, the keyer's
 distance table and the log2 correction table).
 
-Paint table C_CT_COL (512 x 32, block RAM): address = set (2) & glow (1) & disc A code (3) & disc B code (3).
+Paint table C_CT_COL (1024 x 32, block RAM): address = set (3) & glow (1) & disc A code (3) & disc B code (3).
   A code 0 .. 5 = the set's disc-A paints, 6 / 7 = clear warm glass (the camera's light tone);
   B code 0 .. 5 = the set's disc-B paints, 6 / 7 = clear glass (S8 Single, the camera's mid and light tones).
-  Gel: lamp x A x B per channel; Glow: 1 - exp(-1.25 x 0.62 (A + B)).  Stored as Y, U, V (10 bits each, the
+  Gel: lamp x A x B per channel; Glow: 1 - exp(-1.25 x 0.62 (A + B)).  Lamp and warm glass per set (LAMPS).  Stored as Y, U, V (10 bits each, the
   HARDWARE convention: U carries Cr, V carries Cb) and two spare bits.
-Shape table C_CT_SHP (512 x 8): kind (2) & folded angle (7): kind 0 petal 0.55 |sin(pi a)| (Q.8 band),
-  1 wave 0.40 sin(2 pi a) (Q.8, magnitude; the sign is the angle's top bit), 2 star f(a) x 255 (six points).
+Shape table C_CT_SHP (512 x 16): kind (2) & folded angle (7): kind 0 petal 0.55 |sin(pi a)| (Q.8 band),
+  1 wave 0.40 sin(2 pi a) (Q.8, magnitude; the sign is the angle's top bit); upper half = the star f(a) (six
+  points), folded angle (8): the even one of two half steps, f x 2040 - 1024 (10 bits), and how much less the odd
+  one is (4 bits): 512 steps of 1/2048 per half arm.
 Distance table C_CT_DST (2048 x 2): timing class (3) & dh (4) & dv (4) -> (bold ink, fine ink): ink where
   1 / sqrt(1 / dh'^2 + 1 / dv'^2) < w, dh' = (dh + 0.5) sx, dv' = (dv + 0.5) sy virtual px, a count of 15 = far.
 Log correction C_CT_LOGC (512 x 8): 1024 log2(1 + m) - 1024 m at the centre of each 1/512.
@@ -41,7 +43,8 @@ except ImportError:
 # paints (transmissions, 0 .. 1), from the approved concept
 # ---------------------------------------------------------------------------------------------------------------
 Yc, Mc, Cc, Wc = (1.00, 0.90, 0.14), (0.96, 0.26, 0.62), (0.14, 0.72, 0.96), (1.00, 0.98, 0.92)
-PAINT = [  # (disc A paints, disc B paints) for Primary, Victorian, Jewel, Sepia
+K = (0.03, 0.02, 0.03)     # opaque black
+PAINT = [  # (disc A paints, disc B paints) for Primary, Victorian, Jewel, Sepia, Neon, Ocean, Sunset, Black + White
     ([Yc, Mc, Cc, Wc], [Cc, Wc, Yc, Mc]),
     ([(0.97, 0.80, 0.10), (0.90, 0.18, 0.22), (0.20, 0.72, 0.92), (0.98, 0.95, 0.85), (0.30, 0.78, 0.30),
       (0.95, 0.45, 0.10)],
@@ -54,9 +57,29 @@ PAINT = [  # (disc A paints, disc B paints) for Primary, Victorian, Jewel, Sepia
       (0.98, 0.95, 0.88)],
      [(0.90, 0.70, 0.45), (0.98, 0.92, 0.78), (0.70, 0.48, 0.28), (0.96, 0.84, 0.62), (0.82, 0.62, 0.40),
       (0.99, 0.97, 0.90)]),
+    # Neon: tubes on black (disc A: colour, black, colour, black ..; disc B light tints that keep them pure)
+    ([(1.00, 0.10, 0.62), K, (0.08, 0.95, 1.00), (0.45, 1.00, 0.12), K, (1.00, 0.50, 0.08)],
+     [(1.00, 1.00, 1.00), K, (0.55, 0.62, 1.00), (1.00, 0.70, 1.00), (1.00, 1.00, 0.45), (0.60, 1.00, 1.00)]),
+    # Ocean: deep blues, teal, aqua, foam
+    ([(0.05, 0.30, 0.62), (0.30, 0.88, 0.86), (0.04, 0.12, 0.36), (0.86, 0.98, 0.96), (0.08, 0.58, 0.70),
+      (0.20, 0.48, 0.92)],
+     [(0.72, 0.98, 1.00), (0.20, 0.62, 0.90), (0.94, 1.00, 0.96), (0.36, 0.90, 0.78), (0.10, 0.34, 0.70),
+      (0.60, 0.80, 1.00)]),
+    # Sunset: gold, orange, red, rose, violet, dusk
+    ([(1.00, 0.76, 0.18), (0.88, 0.16, 0.22), (0.36, 0.10, 0.42), (1.00, 0.48, 0.12), (0.96, 0.36, 0.50),
+      (0.20, 0.08, 0.30)],
+     [(1.00, 0.88, 0.62), (0.98, 0.48, 0.34), (0.92, 0.62, 0.86), (0.52, 0.22, 0.56), (1.00, 0.72, 0.30),
+      (1.00, 0.94, 0.86)]),
+    # Black + White
+    ([(1.00, 1.00, 1.00), (0.02, 0.02, 0.02), (0.55, 0.55, 0.55), (0.02, 0.02, 0.02), (1.00, 1.00, 1.00),
+      (0.22, 0.22, 0.22)],
+     [(1.00, 1.00, 1.00), (0.60, 0.60, 0.60), (1.00, 1.00, 1.00), (0.02, 0.02, 0.02), (1.00, 1.00, 1.00),
+      (0.30, 0.30, 0.30)]),
 ]
-LAMP = np.array([1.0, 0.96, 0.86])
-WARM = np.array([0.98, 0.94, 0.84])
+OLD = ((1.0, 0.96, 0.86), (0.98, 0.94, 0.84))
+LAMPS = [OLD, OLD, OLD, OLD,                                           # (lamp, the camera's clear glass) per set
+         ((1.0, 1.0, 1.0), (0.90, 0.94, 1.00)), ((0.94, 1.0, 1.0), (0.88, 0.99, 0.97)),
+         ((1.0, 0.96, 0.88), (1.00, 0.90, 0.70)), ((1.0, 1.0, 1.0), (0.96, 0.96, 0.96))]
 CLEAR = np.array([1.0, 1.0, 1.0])
 
 
@@ -70,6 +93,7 @@ def hw10(rgb):
 
 def col_rgb(s, glow, a, b):
     pa, pb = PAINT[s]
+    LAMP, WARM = np.array(LAMPS[s][0]), np.array(LAMPS[s][1])
     ca = np.array(pa[a]) if a < len(pa) else (WARM if a >= 6 else np.array(pa[a % len(pa)]))
     cb = np.array(pb[b]) if b < len(pb) else (CLEAR if b >= 6 else np.array(pb[b % len(pb)]))
     if glow:
@@ -79,7 +103,7 @@ def col_rgb(s, glow, a, b):
 
 def col_rom():
     out = []
-    for i in range(512):
+    for i in range(1024):
         s, glow, a, b = i >> 7, (i >> 6) & 1, (i >> 3) & 7, i & 7
         y, u, v = hw10(col_rgb(s, glow, a, b))
         out.append((y << 22) | (u << 12) | (v << 2))
@@ -89,23 +113,23 @@ def col_rom():
 # ---------------------------------------------------------------------------------------------------------------
 # band shapes
 # ---------------------------------------------------------------------------------------------------------------
+def star(i):
+    fa = (i + 0.5) / 1024.0
+    n = 6
+    al = (2 * math.pi / n) * (fa - 0.5)
+    return int(round(2040 * math.cos(math.pi / n) / math.cos(al) * (0.58 + 0.42 * abs(2 * fa - 1))))
+
+
 def shp_rom():
     out = []
-    for k in range(4):
-        for i in range(128):
-            fa = (i + 0.5) / 256.0
-            if k == 0:
-                v = 0.55 * abs(math.sin(math.pi * fa)) * 256
-            elif k == 1:
-                v = 0.40 * math.sin(2 * math.pi * fa) * 256
-            elif k == 2:
-                n = 6
-                al = (2 * math.pi / n) * (fa - 0.5)
-                f = math.cos(math.pi / n) / math.cos(al) * (0.58 + 0.42 * abs(2 * fa - 1))
-                v = f * 255
-            else:
-                v = 0
-            out.append(int(round(min(max(v, 0), 255))))
+    for i in range(128):
+        out.append(int(round(0.55 * abs(math.sin(math.pi * (i + 0.5) / 256.0)) * 256)))
+    for i in range(128):
+        out.append(int(round(0.40 * math.sin(2 * math.pi * (i + 0.5) / 256.0) * 256)))
+    for i in range(256):
+        a, b = star(2 * i), star(2 * i + 1)
+        assert 1024 <= a < 2048 and 0 <= a - b < 16
+        out.append(((a - b) << 10) | (a - 1024))
     return out
 
 
@@ -157,8 +181,8 @@ def main():
     parts = ["-- Generated by chromatrope.py -- DO NOT EDIT.",
              "library ieee;", "use ieee.std_logic_1164.all;", "use ieee.numeric_std.all;", "",
              "package chromatrope_pkg is",
-             vhd_table("C_CT_COL", 512, 32, col_rom(), "std_logic_vector"),
-             vhd_table("C_CT_SHP", 512, 8, shp_rom(), "std_logic_vector"),
+             vhd_table("C_CT_COL", 1024, 32, col_rom(), "std_logic_vector"),
+             vhd_table("C_CT_SHP", 512, 16, shp_rom(), "std_logic_vector"),
              vhd_table("C_CT_DST", 2048, 2, dst_rom(), "std_logic_vector"),
              vhd_table("C_CT_LOGC", 512, 8, LOGC, "std_logic_vector"),
              vhd_table("C_CT_VIG", 128, 4, VIG),
