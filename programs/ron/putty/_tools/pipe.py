@@ -760,6 +760,10 @@ class Pipe:
                 if n.kind == "tabl" and not getattr(n, "given", False):
                     put(n.name + "_d", n.t - 1)
                     put(n.port + "_a", n.t - 1)
+        R = getattr(s, "rings", [])
+        for r in R:                                                     # (a ring starts to turn that much earlier than its words are looked at)
+            for p in r.ports:
+                d[p] = d[getattr(s, "alias", {}).get(p, p)] = min(z.t for q in R for z in q.taps) - 2 * r.N
         return d
 
     # ---- VHDL

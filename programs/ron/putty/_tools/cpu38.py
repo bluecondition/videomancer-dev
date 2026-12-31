@@ -31,9 +31,13 @@ def pairs(names):
 
 
 class Comp:
-    def __init__(s, src, ports=(), consts=None, init=None, words=512, ext=(), small=False, xbits=6):
+    def __init__(s, src, ports=(), consts=None, init=None, words=512, ext=(), small=False, xbits=6, alias=None):
         s.words, s.consts, s.init, s.small, s.xbits = words, dict(consts or {}), dict(init or {}), small, xbits
-        s.ports = pairs(ports)
+        s.alias = dict(alias or {})        # words that go through one output, always in the order of their names: {name: output} (elem.Ring, serial)
+        s.hw = list(dict.fromkeys(s.alias.get(n, n) for n in ports))
+        hw = pairs(s.hw)
+        s.ports = {**{n: hw[s.alias.get(n, n)] for n in ["x"] + list(ports)}, **{n: hw[n] for n in s.hw}}       # (a ring's entry may also be written by its own name, the words in their order)
+        s.group = {h: [n for n in ports if s.alias.get(n) == h] for h in set(s.alias.values())}
         s.code = []                # [op, operand, source line]; operand: ("v", name) ("lit", n) ("arr", name, off, x?) ("lab", name) ("in", n) ("out", name) None
         s.arr, s.vars, s.funs, s.lab = {}, {}, {}, {}
         s.nl, s.fn, s.loc, s.nt, s.xv, s.line = 0, "", set(), 0, None, ""
@@ -621,7 +625,6 @@ class Emu:
     """runs a compiled program. field(inputs, lines) -> list of {port: value} a line; clocks of the field part and of every line"""
     def __init__(s, c):
         s.c, s.m = c, list(c.mem)
-        s.inv = {(1 << p[0] | 1 << p[1]): n for n, p in c.ports.items()}
         s.a, s.x = 0, 0
 
     def get(s, n):
@@ -662,7 +665,14 @@ class Emu:
                     clk += 8
             elif op == ST:
                 if w & IO:
-                    k = s.inv[w & 511]
+                    k = c.code[pc - 1][1][1]
+                    h = c.alias.get(k, k)
+                    if h in c.group:                    # (words of a ring: the emulator sees to it that they come in their order)
+                        r = s.__dict__.setdefault("turn", {})
+                        n = c.group[h][r.get(h, 0)]
+                        assert k in (n, h), "%s out of turn" % k
+                        r[h] = (r.get(h, 0) + 1) % len(c.group[h])
+                        k = n
                     if k == "x": s.x = s.a & ((1 << c.xbits) - 1)
                     else:
                         cur[k] = s.a

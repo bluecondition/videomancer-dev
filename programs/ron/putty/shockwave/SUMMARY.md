@@ -67,7 +67,7 @@ Differs from the sketch
 
 Checked in simulation
   Six presets beside the sketch's looks, every control at 0 / 50 / 100 %, nine extreme settings and six sizes from 1080p to NTSC and PAL in numbers;
-  the numbers against the exact simulation of the chip, four whole pictures at 1080p, 720p, 1080i and 480p: the same but for 1 to 2 pixels in a
+  the numbers against the exact simulation of the chip, seven whole pictures at 1080p, 720p, 1080i and 480p: the same but for 1 to 6 pixels in a
   thousand, on the lines where the store is being written (there a point that is read and written at once is taken from its neighbour, on purpose);
   the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences). Not checked: flicker from camera
   noise, long runs.

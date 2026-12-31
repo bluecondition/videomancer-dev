@@ -73,7 +73,7 @@ def main():
             e.field(r, emu.LINES[tid][0])
             em = [q for q in e.order]
             for i, (q, h) in enumerate(zip(em, hw[f] if f < len(hw) else [])):
-                if q[0] != h[0] or cpu38.sx(q[1], 16) != cpu38.sx(h[1], 16):
+                if c.alias.get(q[0], q[0]) != c.alias.get(h[0], h[0]) or cpu38.sx(q[1], 16) != cpu38.sx(h[1], 16):
                     bad += 1
                     if bad <= 6:
                         print("   field %d word %d: emulator %s, chip %s" % (f, i, q, h))

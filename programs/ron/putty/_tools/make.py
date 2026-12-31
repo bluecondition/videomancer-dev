@@ -87,7 +87,7 @@ def build(m, name, quiet=False):
     P, b, T, Q = pipes(m)
     lat = T + 4
     assert T < 128, "the sync counters have 7 bits"
-    c = cpu38.Comp(m.CPU, P.all, getattr(m, "CONST", None), getattr(m, "INIT", None), getattr(m, "WORDS", 512), small=getattr(m, "SMALL", False), xbits=getattr(m, "XBITS", 6))
+    c = cpu38.Comp(m.CPU, P.all, getattr(m, "CONST", None), getattr(m, "INIT", None), getattr(m, "WORDS", 512), small=getattr(m, "SMALL", False), xbits=getattr(m, "XBITS", 6), alias=getattr(P, "alias", None))
     D, C, Wr = P.vhdl()
     D2, C2, W2 = Q.vhdl() if Q else ([], [], [])
     used = sorted({a[1] for op, a, *_ in c.code if a and a[0] == "in"})
@@ -135,12 +135,12 @@ def build(m, name, quiet=False):
                     """ % (step.bit_length() - 2, step - 1, ib - step.bit_length() + 1, step.bit_length() - 2))
     v += getattr(m, "EXTRA_D", "")
     v += "\n    attribute no_rw_check : boolean;\n" + "".join("    attribute no_rw_check of %s : signal is true;\n" % r for r in rams)
-    v += "\n    -- outputs of the processor\n    signal o_x : std_logic;\n" + "".join("    signal o_%s : std_logic;\n" % p for p in P.all)
+    v += "\n    -- outputs of the processor\n    signal o_x : std_logic;\n" + "".join("    signal o_%s : std_logic;\n" % p for p in c.hw)
     v += "\n    -- the pixel pipeline\n" + "".join("    %s\n" % d for d in D)
     if Q:
         v += "\n    -- the strips' pipeline\n" + "".join("    %s\n" % d for d in D2)
     v += "\nbegin\n" + (base38.FRAME_B.replace(base38.SYNC_RAM_B, base38.SYNC_FF_B) if ff else base38.FRAME_B) + base38.CPU_B.replace("@CIN@", cin).replace("@CA@", str(ca)).replace("@XB@", str(c.xbits - 1))
-    v += "\n" + "".join("    o_%s <= c_ow and c_ir(%d) and c_ir(%d);\n" % (p, *c.ports[p]) for p in ["x"] + P.all)
+    v += "\n" + "".join("    o_%s <= c_ow and c_ir(%d) and c_ir(%d);\n" % (h, *c.ports[next(n for n in ["x"] + P.all if c.alias.get(n, n) == h)]) for h in ["x"] + c.hw)
     if copy:
         v += base38.COPY_B
     if b.lined:

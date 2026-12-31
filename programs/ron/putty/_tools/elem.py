@@ -48,10 +48,15 @@ def count(P, N, name, ib, f, step):
 
 class Ring:
     """a word (w bits, processor ports) for each of N things, in N registers that go round while the line is drawn: at every place in the pipeline one of the N registers holds the word of the thing
-    whose turn it is there, so a second reader costs nothing. All rings of a program turn together, a whole number of rounds a line. tap(hi, lo, name) -> these bits"""
-    def __init__(s, P, ports, w):
-        s.P, s.ports, s.w, s.N, s.taps = P, list(ports), w, len(ports), []
+    whose turn it is there, so a second reader costs nothing. All rings of a program turn together, a whole number of rounds a line. tap(hi, lo, name) -> these bits.
+    serial: the words come in through one entry, always all N of them and in their order, and the ring turns by one with each: one enable for all its registers instead of N (small groups of
+    registers with an enable of their own are what the placer finds hardest)"""
+    def __init__(s, P, ports, w, serial=False):
+        s.P, s.ports, s.w, s.N, s.taps, s.one = P, list(ports), w, len(ports), [], None
         P.ports += s.ports
+        if serial:
+            s.one = s.ports[0].rstrip("0123456789") + "_in"
+            P.alias = {**getattr(P, "alias", {}), **{p: s.one for p in s.ports}}
         P.rings = getattr(P, "rings", []) + [s]
 
     def tap(s, hi, lo, name, f=0, signed=False):
@@ -68,6 +73,9 @@ class Ring:
             if me == 0:
                 D = ["signal %s : unsigned(%d downto 0) := (others => '0');" % (reg(k), s.w - 1) for k in range(N)]
                 C = ["if o_%s = '1' then %s <= f_put(c_a, %d, 0); elsif p_ax(%d) = '1' or p_ax(%d) = '1' then %s <= %s; end if;" % (p, reg(k), s.w, a - L, b, reg(k), reg((k + 1) % N)) for k, p in enumerate(s.ports)]
+                if s.one:
+                    C = ["if o_%s = '1' or p_ax(%d) = '1' or p_ax(%d) = '1' then" % (s.one, a - L, b)] + ["    %s <= %s;" % (reg(k), reg(k + 1)) for k in range(N - 1)] + [
+                         "    if o_%s = '1' then %s <= f_put(c_a, %d, 0); else %s <= %s; end if;" % (s.one, reg(N - 1), s.w, reg(N - 1), reg(0)), "end if;"]
             return D, C, ["%s <= %s(%d downto %d);" % (q, reg((a - t) % N), hi, lo)]
 
         def num(E):

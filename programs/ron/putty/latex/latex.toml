@@ -1,0 +1,185 @@
+# Latex - putty set, concept round 38, 2026-12-30 (v0.1.0).  The picture is printed on a rubber sheet. Fingers take hold of it, pull, and let go.  See latex.vhd.
+
+[program]
+processing_delay_clks = 76
+program_id = "com.czartroniks.latex"
+program_name = "Latex"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Material"]
+program_type = "processing"
+description = "The picture is printed on a rubber sheet. Fingers take hold of it, pull, and let go."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# one finger to five; the next one comes in little by little
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Fingers"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 737
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast they pull and let go
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 358
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# a grid printed on the sheet: none, fine, broad
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Printed Grid"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 563
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 0 %: clear rubber. Then once round the colour wheel
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Rubber Colour"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 102
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how much of the sheet a finger takes along
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Reach"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# they pull the sheet along, or press into it from behind
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Touch"
+value_labels = ["Pull", "Poke"]
+initial_value_label = "Pull"
+
+# the sheet snaps back and trembles, or goes back slowly
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Let Go"
+value_labels = ["Snap", "Slowly"]
+initial_value_label = "Snap"
+
+# the ink of the grid and the rings
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Grid Ink"
+value_labels = ["White", "Black"]
+initial_value_label = "White"
+
+# a line for every step the sheet has been moved, like on a map
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Stretch Rings"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far the fingers pull
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Pull"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 900
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Balloon Skin"
+rotary_potentiometer_1 = 634
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 982
+rotary_potentiometer_5 = 634
+toggle_switch_7 = 1
+linear_potentiometer_12 = 941
+
+[[preset]]
+name = "Chewing Gum"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 941
+rotary_potentiometer_5 = 460
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Graph Paper"
+rotary_potentiometer_1 = 818
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 593
+rotary_potentiometer_5 = 460
+toggle_switch_9 = 1
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Slow Hands"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 153
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 123
+rotary_potentiometer_5 = 921
+toggle_switch_8 = 1
+linear_potentiometer_12 = 767
+
+[[preset]]
+name = "All Fingers"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 338
+rotary_potentiometer_5 = 389
+linear_potentiometer_12 = 1023
