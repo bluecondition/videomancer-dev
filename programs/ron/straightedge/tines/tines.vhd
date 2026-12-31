@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Tines v0.1.1 -- Straightedge.  A row of long needle triangles hanging from the top edge and a row standing on
+-- Tines v1.1.0 -- Straightedge.  A row of long needle triangles hanging from the top edge and a row standing on
 -- the bottom edge, half a pitch apart, interleaving: the points of a backgammon board, saw blades, the teeth of
 -- a zip, Bridget Riley's black and white triangles.  Every edge on the screen is a straight line.
 --
@@ -25,7 +25,7 @@
 --                    half its taper, and a clear line of 1/8 pitch at least stays between it and its
 --                    neighbour.  Black = the clean figure; mid tones = the light rows fat; highlights = both.
 --
---   K1  X       slides the top (and left) row against the others, +-3/8 pitch
+--   K1  X       slides the top (and left) row against the others, +-1/2 pitch: the travel is one whole needle
 --   K2  Y       the balance: one pair of rows lengthens as the other shortens (x 1/8 .. 15/8)
 --   K3  Scale   the pitch, 32 .. 479 virtual px (60 .. 4 teeth across), exponential
 --   K4  Skew    where the apex sits on the base: 0 .. 1/2 (centre) .. 1 (right-angle saw teeth); the rows lean
@@ -94,6 +94,16 @@ architecture tines of program_top is
             when 0 | 4 | 8 | 12 => return to_unsigned(4, 3);
             when 5 | 6 | 14     => return to_unsigned(3, 3);
             when others         => return to_unsigned(2, 3);
+        end case;
+    end function;
+    -- fields per second -> 0 60, 1 50, 2 30, 3 24 / 25: all motion keeps the speed it has at 1080p30
+    function f_rate(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return "00";
+            when 1 | 5 | 8 | 12          => return "01";
+            when 3 | 9 | 11              => return "11";
+            when others                  => return "10";
         end case;
     end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
@@ -218,6 +228,7 @@ architecture tines of program_top is
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_mi   : unsigned(1 downto 0) := (others => '0');             -- 0 1080-line, 1 720p, 2 SD
+    signal s_rate : unsigned(1 downto 0) := "10";                         -- the field rate (f_rate)
     signal s_idle : unsigned(9 downto 0) := (others => '0');
     signal s_zone, s_zone_d, s_zgo, q_go : std_logic := '0';
     signal s_avq  : std_logic := '0';
@@ -273,6 +284,8 @@ architecture tines of program_top is
     signal m_p    : unsigned(48 downto 0) := (others => '0');
     signal m_sgn  : std_logic := '0';
     signal d_r    : unsigned(26 downto 0) := (others => '0');
+    signal d_t    : unsigned(27 downto 0) := (others => '0');              -- the divider's trial difference
+    signal d_2    : std_logic := '0';                                      -- its second clock
     signal e_oe, e_done : std_logic := '0';
     signal e_oa   : unsigned(5 downto 0) := (others => '0');
 
@@ -350,7 +363,8 @@ architecture tines of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; 128 and 96 a field close after 2048
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -458,6 +472,7 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ysr <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            s_rate <= f_rate(s_tid);
 
             -- vblank zone: no avid for 1024 clocks (hblank is 138 .. 830: 1080p24)
             if data_in.avid = '1' then
@@ -521,7 +536,7 @@ begin
     -- [C] FIELD ENGINE.  One instruction = DEC (the word is in pg_q: latch it,
     -- issue the register-file / ROM read, prefetch the next word) [, M1 (block
     -- RAM read), M2 (fabric copy)], EX (one adder; shifts 4 bits a clock,
-    -- multiplies 16 steps, divides 45).  Ops and program: tines.py.  It starts
+    -- multiplies 16 steps, divides 45 steps of two clocks).  Ops and program: tines.py.  It starts
     -- at every field start from word 0, whatever state it was in.
     ---------------------------------------------------------------------------
     p_eng : process(clk)
@@ -555,6 +570,7 @@ begin
                     case to_integer(pg_q(10 downto 8)) is
                         when 1      => v_sel := s_mi;
                         when 2      => v_sel := '0' & s_glide;
+                        when 3      => v_sel := s_rate;
                         when others => v_sel := "00";
                     end case;
                     e_op <= v_op; e_a <= v_a; e_x <= pg_q(10 downto 8);
@@ -657,7 +673,7 @@ begin
                             e_s <= E_NORM;
                         when 24 =>                                                                 -- DIV
                             m_a <= unsigned(rf_d);
-                            d_r <= (others => '0');
+                            d_r <= (others => '0'); d_2 <= '0';
                             e_cnt <= to_unsigned(45, 6);
                             e_s <= E_DIV;
                         when 22 =>                                                                 -- OUT
@@ -696,15 +712,14 @@ begin
                     end if;
                 when E_DIV =>                     -- restoring: [d_r | acc] shifts left, the quotient enters acc
                     v_t := d_r(25 downto 0) & e_acc(31);
-                    if v_t >= m_a(26 downto 0) then
-                        d_r <= v_t - m_a(26 downto 0);
-                        e_acc <= e_acc(30 downto 0) & '1';
-                    else
-                        d_r <= v_t;
-                        e_acc <= e_acc(30 downto 0) & '0';
+                    d_t <= resize(v_t, 28) - resize(m_a(26 downto 0), 28);         -- clock 1: the trial difference
+                    d_2 <= not d_2;
+                    if d_2 = '1' then                                              -- clock 2: take it, or not
+                        if d_t(27) = '0' then d_r <= d_t(26 downto 0); else d_r <= v_t; end if;
+                        e_acc <= e_acc(30 downto 0) & not d_t(27);
+                        e_cnt <= e_cnt - 1;
+                        if e_cnt = 1 then e_s <= E_DEC; end if;
                     end if;
-                    e_cnt <= e_cnt - 1;
-                    if e_cnt = 1 then e_s <= E_DEC; end if;
             end case;
 
             -- the serial multiplier: m_p = [partial product | multiplier], add at bit 16, shift right (16 steps)
@@ -1057,14 +1072,20 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 a field
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- 96 a field
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            case to_integer(s_rate) is
+                when 0      => s_ospd <= to_unsigned(4, 4);
+                when 1      => s_ospd <= to_unsigned(5, 4);
+                when 2      => s_ospd <= to_unsigned(8, 4);
+                when others => s_ospd <= to_unsigned(10, 4);
+            end case;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 

@@ -8,11 +8,11 @@ Rows of needle triangles from the edges, interleaving and sliding. The slider is
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | X | -100–100% | Slides one row of needles sideways against the other. |
+| K1 | X | -100–100% | Slides one row of needles sideways against the other, by exactly one needle over the whole travel: both ends show the same picture, so a ramp on this knob slides for ever. |
 | K2 | Y | -100–100% | Balance between the two rows: one row grows as the other shrinks, so the line where the tips meet moves up or down. |
 | K3 | Scale | 0–100% | Needle spacing, from about 60 teeth across the screen to 4. |
 | K4 | Skew | -100–100% | Where each needle's point sits on its base, from a right-angled saw tooth through a symmetric needle to a saw tooth leaning the other way. |
-| K5 | Drift | -100–100% | Speed and direction at which the rows slide against each other. Still at the centre; faster towards either end. |
+| K5 | Drift | -100–100% | Speed and direction at which the rows slide against each other. Still at the centre; faster towards either end, at the same speed in every video format. |
 | K6 | Camera | 0–100% | How strongly the picture fattens the needles: mid tones and highlights make the teeth fatter and longer, so the subject appears as thin teeth among fat ones. At 0 the pattern is clean. |
 | S7 | Glide | Off / On | On eases the knobs smoothly to new settings. Off follows them directly. |
 | S8 | Rows | Jaws / Cross | Jaws grows rows from the top and bottom edges. Cross adds rows from the left and right edges, crossing them. |
@@ -23,12 +23,12 @@ Rows of needle triangles from the edges, interleaving and sliding. The slider is
 
 ## Presets
 
-Tines, Backgammon, Saw Blades, Zip, Lattice, Wireframe.
+Init, Backgammon, Saw Blades, Zip, Lattice, Wireframe, Portrait Weave, Ink Portrait. The last two use fine needles, so faces can be read: Portrait Weave crosses four grey rows, Ink Portrait is pure black and white.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 16 clocks (`processing_delay_clks`).
+- Input-to-output latency: 20 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

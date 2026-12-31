@@ -1,4 +1,4 @@
-# Tines - Straightedge (v0.1.1, 2026-11-17).  Rows of long needle triangles from the top and the bottom edge,
+# Tines - Straightedge (v1.1.0, 2026-12-31).  Rows of long needle triangles from the top and the bottom edge,
 # interleaving like backgammon points; Cross adds rows from the left and right.  Grey films or black and white;
 # the slider is the reach, Drift slides the rows against each other, the camera fattens the teeth block by block.
 # See tines.vhd and tines.py.
@@ -7,7 +7,7 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.tines"
 program_name = "Tines"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -118,7 +118,7 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[preset]]
-name = "Tines"
+name = "Init"
 rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 640
@@ -206,3 +206,33 @@ toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 0
 linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Portrait Weave"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 150
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 560
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 700
+
+[[preset]]
+name = "Ink Portrait"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 150
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 560
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023

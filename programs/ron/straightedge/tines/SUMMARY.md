@@ -1,5 +1,25 @@
 # Tines (Straightedge)
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **x-not-a-full-turn**: K1's travel is one whole needle (was 3/4). `tines.py`: X offset `(G_X - 4096) << 15`. Its glide gap is taken
+  modulo one turn (register-file word `B_W` = 19 for channel 5, 0 for the others: `<< 19 >> 19` = 13 signed bits), so 1023 -> 0 eases one
+  count forward. K1 at the centre, and so every preset, is unchanged.
+- **no-portrait-preset**: presets Portrait Weave (Cross, Scale 15 %) and Ink Portrait (Ink, Scale 15 %, Reach 100 %).
+- **init-preset**: with the two new ones the list is full (eight). The first preset, "Tines", held exactly the power-up values, so it is
+  now called Init instead of adding a ninth.
+- **same-speed**: Drift and the Osc source keep their 1080p30 speed in every format. The four phases are Q21 (three more fraction bits),
+  their steps times 4 / 5 / 8 / 10 eighths (CT word `SPD`, new selector 3 = field rate, `f_rate`); `s_ot` counts eighths. 720p60 and
+  480i now drift half as fast as v1.0.0. The Drift knob's own easing still counts fields.
+- **speed-margin**: the slowest path was the field engine's divider (compare, subtract and select in one clock). Each step now takes two
+  clocks (`d_t`, `d_2`): four divisions a field, 180 clocks more.
+- Regression at 1080p30: power-up and all six published presets d = 0.00.
+- hd_analog 6,763 cells, 17 RAM, 93.9 MHz (seed 1), 93.5 (2); hd_dual 6,866 cells, 85.8 / 83.9 / 90.2 (seeds 1 / 2 / 3; 77.3 / 76.5 / 78.5
+  before the divider change); hd_hdmi 93.5 / 89.6. lat.sh PASS, declared 20.
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 93.89, SD Analog 81.98, HD HDMI 93.48, SD HDMI 87.29, HD Dual 85.77, SD Dual 86.32, HD Standalone 81.61, SD Standalone 84.88; HD HDMI HSYNC +0.39 ns.
+
 **v0.1.1 built 2026-11-17, not flashed.** Flash `out/rev_b/ron/straightedge/tines.vmprog`.
 
 ## What it draws

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-TINES v0.1.1 (Straightedge) - build hook.  Writes tines_pkg.vhd next to this file (pure python: the builder runs
+TINES v1.1.0 (Straightedge) - build hook.  Writes tines_pkg.vhd next to this file (pure python: the builder runs
 it with the system python3).  The integer model imports this file and
 executes the same microcode, so the per-field constants of model and RTL are identical by construction.
 
@@ -16,9 +16,9 @@ Package contents:
 The field engine (a 32-bit accumulator, a 256 x 32 register file, one serial 32 x 16 multiplier, a divider):
   END LDC LD ST ADD SUB RSUB ADDC KNB SRA SHL SRAV SHLV MULR MULC MRD EXR MAXC ABS NORM OUT LOOP DIV TST LDF MINC
   SETK MAXR MINR
-  x: LDC / ADDC / MULC / MAXC / MINC: the CT selector (0 none, 1 video mode, 2 Glide);  LD / ST: 1 = the knob
+  x: LDC / ADDC / MULC / MAXC / MINC: the CT selector (0 none, 1 video mode, 2 Glide, 3 field rate);  LD / ST: 1 = the knob
   bank (128 + 16 tk + a);  MRD: the product's right shift (0, 4, 12);  TST: 0 set, 1 or-negative, 2 and.
-  video mode = 0 1080-line, 1 720p, 2 SD.
+  video mode = 0 1080-line, 1 720p, 2 SD.  field rate = 0 60 fields, 1 50, 2 30, 3 24 / 25.
 """
 import os
 
@@ -28,8 +28,8 @@ OPS = ["END", "LDC", "LD", "ST", "ADD", "SUB", "RSUB", "ADDC", "KNB", "SRA", "SH
        "MULC", "MRD", "EXR", "MAXC", "MAXR", "MINR", "ABS", "NORM", "OUT", "LOOP", "DIV", "TST", "LDF", "MINC",
        "SETK"]
 OP = {n: i for i, n in enumerate(OPS)}
-SEL = {None: 0, "mode": 1, "glide": 2}
-SELN = {0: 1, 1: 3, 2: 2}
+SEL = {None: 0, "mode": 1, "glide": 2, "rate": 3}
+SELN = {0: 1, 1: 3, 2: 2, 3: 4}
 MRDX = {0: 0, 4: 1, 12: 2}
 TSTX = {"set": 0, "orneg": 1, "and": 2}
 CT0 = 264                                     # ROM index of the first CT word
@@ -38,7 +38,8 @@ KNOB_REG = {6: 4, 5: 0, 4: 1, 3: 2, 2: 3, 1: 5, 0: 7}         # registers_in ind
 KNOB_DEF = {6: 700, 5: 512, 4: 512, 3: 640, 2: 512, 1: 1023, 0: 800}
 GLIDED = {"G_X": 128 + 16 * 5 + 8, "G_Y": 128 + 16 * 4 + 8, "G_S": 128 + 16 * 3 + 8, "G_K": 128 + 16 * 2 + 8,
           "G_C": 128 + 16 * 1 + 8, "G_P": 128 + 8, "H_V": 128 + 16 * 6 + 9}
-BANK = {"B_G": 8, "B_H": 9}
+BANK = {"B_G": 8, "B_H": 9, "B_W": 10}
+WRAP = {5: 19}                                # B_W: the gap is taken modulo 2^(32 - this): X is one turn (8192)
 RF_FIXED = {"VGS": 0, "TH_T": 1, "TH_B": 2, "TH_L": 3, "TH_R": 4}
 # the line engine reads these 13 words (register file 33 .. 45) after every line, in this order
 LINE_RF = ["L_SLT", "L_SRT", "L_SLB", "L_SRB", "L_DPSI", "L_PHT0", "L_PHB0", "L_ALL0", "L_ARL0", "L_ALR0", "L_ARR0",
@@ -59,6 +60,7 @@ MTAB = [8, 7, 6, 6, 5, 5, 4, 4]               # round(8 / (1 + (f + 1/2) / 8))
 CT = {
     "GSH":  ("glide", [0, 3]),
     "GL01": ("glide", [0, 1]),
+    "SPD":  ("rate", [4, 5, 8, 10]),              # eighths of a drift step per field (1080p30 = 8)
     "XS":   ("mode", [2, 3, 4]),                  # h (half virtual px) per pixel
     "X0Q":  ("mode", [14, 21, 988]),              # pixel 0's centre, Q2 virtual px (screen column 3; SD + 240)
     "X1Q":  ("mode", [7666, 7659, 6692]),         # 1920 - that
@@ -115,6 +117,8 @@ def program():
     C("LDC", 1022); I("SUB", "GR"); I("TST", 0, "orneg")
     I("LD", "HT"); I("LDF", "GR"); I("ST", "B_H", "bank")
     I("SHL", 3); I("SUB", "GT"); I("ST", "GD")
+    # X (channel 5) is an angle: its gap is taken the short way round (13 signed bits); the others shift by 0
+    I("LD", "B_W", "bank"); I("ST", "T1"); I("LD", "GD"); I("SHLV", "T1"); I("SRAV", "T1"); I("ST", "GD")
     C("ADDC", 128); I("TST", 0, "set")
     C("LDC", 127); I("SUB", "GD"); I("TST", 0, "and")
     I("LD", "GD"); I("SRA", 4); I("ST", "T1")
@@ -124,7 +128,8 @@ def program():
     I("ADD", "GT"); I("ST", "B_G", "bank")
     I("LOOP", ("l", "GLIDE"))
     # ---- Drift (the Hypnos law): the speed glides 1/8 of the gap (Glide On); |v| < 24 still; 2^-12 .. 2^-4 pitch
-    # per field (Q18).  The four rows' phases advance by 1, -3/4, 21/32, -1/2 of it and wrap one pitch.
+    # per field of 1080p30 (Q18).  The four rows' phases (Q21) advance by 1, -3/4, 21/32, -1/2 of it, times the
+    # field rate's eighths, and wrap one pitch.
     C("LDC", "GSH"); I("ST", "GSH")
     I("LD", "H_V"); C("ADDC", -512); I("SHL", 6); I("ST", "VTG")
     I("SUB", "VGS"); I("SRAV", "GSH"); I("ADD", "VGS"); I("ST", "VGS")
@@ -137,11 +142,11 @@ def program():
     I("LD", "U0"); I("TST", 0, "set"); C("LDC", 0); I("LDF", "SP"); I("ST", "SP")
     # signed speed
     I("LD", "V"); I("TST", 0, "set"); C("LDC", 0); I("SUB", "SP"); I("LDF", "SP"); I("ST", "SV")
-    I("ADD", "TH_T"); I("ST", "TH_T")
-    I("LD", "SV"); I("SRA", 2); I("RSUB", "SV"); I("RSUB", "TH_B"); I("ST", "TH_B")
-    I("LD", "SV"); I("SRA", 1); I("ST", "T1"); I("RSUB", "TH_R"); I("ST", "TH_R")
+    C("MULC", "SPD"); MRD(); I("ADD", "TH_T"); I("ST", "TH_T")
+    I("LD", "SV"); I("SRA", 2); I("RSUB", "SV"); C("MULC", "SPD"); MRD(); I("RSUB", "TH_B"); I("ST", "TH_B")
+    I("LD", "SV"); I("SRA", 1); I("ST", "T1"); C("MULC", "SPD"); MRD(); I("RSUB", "TH_R"); I("ST", "TH_R")
     I("LD", "SV"); I("SRA", 3); I("ADD", "T1"); I("ST", "T1"); I("LD", "SV"); I("SRA", 5); I("ADD", "T1")
-    I("ADD", "TH_L"); I("ST", "TH_L")
+    C("MULC", "SPD"); MRD(); I("ADD", "TH_L"); I("ST", "TH_L")
     # ---- Scale: oct = 0 .. 999 (1/256 octave);  P = 32 * 2^(oct/256) virtual px (Q5);  1 / P = M 2^(-20 - sh)
     I("LD", "G_S"); C("MULC", 125); MRD(); I("SRA", 10); I("ST", "OCT")
     I("SRA", 8); I("ST", "IO"); I("SHL", 8); I("RSUB", "OCT"); I("EXR"); I("SHLV", "IO"); I("SRA", 5)
@@ -189,18 +194,18 @@ def program():
         I("LD", g); I("SRA", 1); I("ST", "T1"); I("LD", g); I("SRA", 4); I("ADD", "T1"); I("ST", "GS")
         C("MULC", "XS"); MRD(); I("SRA", 5); I("ST", d); I("SRA", 4); I("OUT", ("o", d))
         I("LD", "GS"); C("MULC", xq); MRD(4); I("SRA", 6); I("ST", "L_" + a0)
-    # ---- the rows' phases at pixel 0 / line 0: X slides the top (and left) row +-3/8 pitch; the bottom and
-    # right rows sit half a pitch off; each row has its own drift phase (Q18)
-    I("LD", "G_X"); C("ADDC", -4096); I("ST", "T1"); I("SHL", 14); I("ST", "T2"); I("LD", "T1"); I("SHL", 13)
-    I("ADD", "T2"); I("ST", "XK")
+    # ---- the rows' phases at pixel 0 / line 0: X slides the top (and left) row +-1/2 pitch (its
+    # travel is exactly one needle); the bottom and right rows sit half a pitch off; each row has its own drift
+    # phase (Q21)
+    I("LD", "G_X"); C("ADDC", -4096); I("SHL", 15); I("ST", "XK")
     C("LDC", 1); I("SHL", 27); I("ST", "HALF")
-    I("LD", "TH_T"); I("SHL", 10); I("ST", "T1"); I("LD", "PX0"); I("SUB", "XK"); I("SUB", "T1")
+    I("LD", "TH_T"); I("SHL", 7); I("ST", "T1"); I("LD", "PX0"); I("SUB", "XK"); I("SUB", "T1")
     I("ST", "L_PHT0"); I("ST", "PT0")
-    I("LD", "TH_B"); I("SHL", 10); I("ST", "T1"); I("LD", "PX0"); I("ADD", "HALF"); I("SUB", "T1")
+    I("LD", "TH_B"); I("SHL", 7); I("ST", "T1"); I("LD", "PX0"); I("ADD", "HALF"); I("SUB", "T1")
     I("ST", "L_PHB0"); I("ST", "PB0")
-    I("LD", "TH_L"); I("SHL", 10); I("ST", "T1"); I("LD", "PY0"); I("SUB", "XK"); I("SUB", "T1")
+    I("LD", "TH_L"); I("SHL", 7); I("ST", "T1"); I("LD", "PY0"); I("SUB", "XK"); I("SUB", "T1")
     I("ST", "PL0"); I("SUB", "DPSI"); I("OUT", ("o", "PSL0P"))
-    I("LD", "TH_R"); I("SHL", 10); I("ST", "T1"); I("LD", "PY0"); I("ADD", "HALF"); I("SUB", "T1")
+    I("LD", "TH_R"); I("SHL", 7); I("ST", "T1"); I("LD", "PY0"); I("ADD", "HALF"); I("SUB", "T1")
     I("ST", "PR0"); I("SUB", "DPSI"); I("OUT", ("o", "PSR0P"))
     # ---- the camera anchors: the first cell's quarter point (Q5 virtual px) = centre of pixel 0 / line 0
     # - frac(phase) P + P / 4
@@ -252,6 +257,8 @@ def rf_init():
     for tk, v in KNOB_DEF.items():
         r[128 + 16 * tk + 8] = v * 8
         r[128 + 16 * tk + 9] = v
+    for tk, v in WRAP.items():
+        r[128 + 16 * tk + BANK["B_W"]] = v
     return r
 
 
