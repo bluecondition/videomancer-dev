@@ -1,4 +1,17 @@
-# Revenant — "Ghost in the Signal" (v1.0.0)
+# Revenant — "Ghost in the Signal" (v1.1.0)
+
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+- **K4 names match the colours:** Blue, Green, Coral, Purple (were Violet, Cyan, Amber, Green). The four palettes are untouched.
+- **K4 Neon, a fifth position:** `p_class` averages the camera's chroma over four pixels and turns it into four bits (sign of Cr, sign of Cb, which is larger, grey), carried to stage 7, where they pick one of eight neon chroma pairs (`NEO_U` / `NEO_V`); luma stays `PAL_Y`. Grey is held between 20 and 28 codes, so noise doesn't make a stroke flicker. No raw chroma goes down the pipe.
+- **P12 above 880 (86 %) tears the picture:** `p_tear`. Bands of 24-80 virtual rows (`C_BAND`) slide by two triangle waves each, up to 320 pixels at 1080p. A torn band reads the previous line from a 2048 x 14 line store (luma and colour class, 7 block RAMs) at x + offset, held at the line's ends; every other line takes the live pixel, so below 880 nothing changes.
+  - `no_rw_check` is safe: offsets are even and the read address leads both write addresses by an odd number, so they never meet; a read clamped to the line's last address comes after the last pixel that is shown.
+- **Dark outer columns gone:** past the end of a line its last pixel stays (`s_yin`), the first pixel is its own left neighbour (`s_ypr`), and the content gate opens one clock later (`av_d(NSTG+2)`).
+- **K4's bottom:** the label index counts only until the knob has moved once (`s_k4_live`); K4 at 0-4 is Blue, no longer Green.
+- **Same speed in every format:** `s_rate` (eighths of the 1080p30 step per field) scales the drift (`s_drstep`, three fraction bits in `drift`), the tear clock and the odds of a glitch frame. The glitch walk and the grain are new noise in every picture and stay as they were.
+- **Presets:** Init, Clean Portrait, Possessed, Negative, Green Wireframe, Blue Eyes, Neon Ghost. Blue Eyes got wider strokes and more glow than proposed (K2 300, K6 640): with 600 / 500 it looked like Clean Portrait.
+- **Checks:** 1080p30 power-up and the three old presets' values are bit for bit the same except in the two outer columns and the few columns whose colour fringe reads them. At 720p60, 80 fields give the old picture after 40 (mean difference 2.9 of 1023; 315 against the old one after 80). `lat.sh` PASS (32 / 32).
+- **Size:** HD Analog 5724 cells / 7 block RAMs, HD Dual 5839 / 8. **`[firmware] seed = 3`** (was 2, which now stalls on HD Standalone): HD Analog 89.17, HD HDMI 97.51, HD Dual 80.39, HD Standalone 96.37 MHz.
+- Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 89.17, SD Analog 99.31, HD HDMI 97.51, SD HDMI 94.08, HD Dual 80.39, SD Dual 98.25, HD Standalone 96.37, SD Standalone 94.80; HD HDMI HSYNC -1.48 ns.
 
 **STATUS: FINAL except presets — signed off by Ron 2026-10-10** ("let's finalize").
 v1.0.0 = the v0.6 bitstreams repacked with the version bump (bitstreams
@@ -12,8 +25,8 @@ swarms of electric contour strokes that hug the volume, dark parts fall into
 true black, the eyes blow out into a solid icy fill, and the whole image
 frays / fringes / jitters under the P12 master "signal decay" fader.
 
-Forked from the triangulator engine. **Streaming pixel pipeline, no frame buffer
-and no BRAM** — every effect is computed per pixel in the coordinate + luma
+Forked from the triangulator engine. **Streaming pixel pipeline, no frame buffer**
+(one line store since v1.1.0) — every effect is computed per pixel in the coordinate + luma
 domain.
 
 ## v1.0.3 (2026-10-17) — resolution scaling

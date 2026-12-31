@@ -4,7 +4,7 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- revenant.vhd  (v1.0.0 — "Ghost in the Signal": analog luma-contour glitch)
+-- revenant.vhd  (v1.1.0 — "Ghost in the Signal": analog luma-contour glitch)
 --
 -- v1.0.3 (2026-10-17): resolution scaling.  The stroke pitch and the wobble
 -- follow the screen height in every mode: the x phase DDA step is scaled by
@@ -20,8 +20,9 @@
 -- brightest cores (eyes) blow out into a solid icy fill, and the whole thing
 -- frays / fringes / jitters under a master "signal decay" fader.
 --
--- This is a STREAMING pipeline (no frame buffer, no BRAM): every effect is
--- computed per pixel in the coordinate + luma domain.  The strokes are iso-lines
+-- This is a STREAMING pipeline (no frame buffer; one line store, for the tear
+-- at the top of P12): every effect is computed per pixel in the coordinate +
+-- luma domain.  The strokes are iso-lines
 -- of a phase field = (x phase DDA) + (luma * bend gain) + per-line offset; px
 -- dominates, so they run vertically and bow left/right around the form.  Stroke
 -- presence is gated by a luma key, so the silhouette frays into the black exactly
@@ -47,9 +48,11 @@
 --   K2 Line Density (CONTINUOUS stroke pitch, 48 px .. 4.9 px at 1080p --
 --                    follows the screen height in every mode -- phase-DDA)
 --   K3 Contrast     (black-point crush, fixed x1.5 gain; high = more falls to black)
---   K4 Hue Rotate   (spin the violet/cyan/white tritone in 90-deg steps)
+--   K4 Hue Rotate   (Blue / Green / Coral / Purple: the tritone in 90-deg
+--                    steps; Neon: each stroke takes the neon colour nearest to
+--                    the camera's own there, white on greys)
 --   K5 Drift Speed  (0 = frozen; up = a constant ONE-WAY scroll of the contour
---                    phase, ~1 stroke every 4 s at mid travel to ~7/s wide open)
+--                    phase, ~1 stroke every 3 s at mid travel to ~3.6/s wide open)
 --   K6 Eye Glow     (0 = off; up = more of the brightest raw highlights flip to a
 --                    solid icy fill -- raw-luma threshold 960 -> 642 -- with a
 --                    halo of icy strokes in the 64 codes below it)
@@ -61,7 +64,9 @@
 --   S11 Bypass      (SDK passthrough of the raw input)
 --   P12 Signal Decay (HERO fader, all CONTINUOUS: warp bend, ripple, row jitter,
 --                     glitch walk + rate, chroma fringe, grain and line bloom.
---                     0 = nearly clean stable portrait; 1 = fully possessed.)
+--                     0 = nearly clean stable portrait; 1 = fully possessed.
+--                     Above 86 % the face itself tears: bands of the picture
+--                     slide sideways, at the top by up to a sixth of the width.)
 --
 -- Author: czartroniks
 
@@ -76,9 +81,9 @@ use work.video_stream_pkg.all;
 use work.video_timing_pkg.all;
 
 architecture revenant of program_top is
-    -- data_in -> data_out latency is 28 clocks, already a multiple of 4 as the
+    -- data_in -> data_out latency is 32 clocks, already a multiple of 4 as the
     -- SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 28;
+    constant C_PROCESSING_DELAY_CLKS : natural := 32;
 
     -- Total datapath latency: 11 assembly stages + CHR_MAX chroma-delay taps.
     constant CHR_MAX : natural := 16;
@@ -106,6 +111,15 @@ architecture revenant of program_top is
     constant PAL_V : t_pal8 := (   -- = Cb
         to_unsigned(600,10), to_unsigned(684,10), to_unsigned(720,10), to_unsigned(760,10),
         to_unsigned(700,10), to_unsigned(640,10), to_unsigned(600,10), to_unsigned(520,10));
+
+    -- K4 Neon: chroma by the camera's hue, eight sectors.  Index = Cr < 512,
+    -- Cb < 512, |Cr| > |Cb|.  Luma stays the zone's (PAL_Y).
+    constant NEO_U : t_pal8 := (   -- = Cr: violet, magenta, amber, red,
+        to_unsigned(597,10), to_unsigned(844,10), to_unsigned(710,10), to_unsigned(884,10),
+        to_unsigned(330,10), to_unsigned( 94,10), to_unsigned(488,10), to_unsigned(111,10));
+    constant NEO_V : t_pal8 := (   -- = Cb: azure, cyan, lime, green
+        to_unsigned(807,10), to_unsigned(666,10), to_unsigned(163,10), to_unsigned(420,10),
+        to_unsigned(814,10), to_unsigned(686,10), to_unsigned( 97,10), to_unsigned(373,10));
 
     -- Eye solid-key colour (icy blue-white, kept clear of RGB clipping) and the
     -- halo: STROKES (never a fill -- a halo fill flooded lit areas) recoloured a
@@ -233,9 +247,13 @@ architecture revenant of program_top is
     signal row_ph    : unsigned(15 downto 0) := (others => '0');  -- per-line phase offset
     -- Smooth drift: a constant one-way scroll of the contour phase.  The field is
     -- periodic in phase, so the 16-bit wrap is exactly one stroke pitch.
-    signal drift     : unsigned(15 downto 0) := (others => '0');
+    signal drift     : unsigned(18 downto 0) := (others => '0');  -- 3 fraction bits
     signal s_drinc   : unsigned(12 downto 0) := (others => '0');  -- phase per frame (K5)
     signal s_smooth  : std_logic := '1';                         -- S9: smooth / glitch
+    -- Same speed in every format: eighths of the 1080p30 step per field.
+    signal s_rate    : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_drstep  : unsigned(16 downto 0) := (others => '0');  -- s_drinc * s_rate
+    signal s_glitchr : unsigned(9 downto 0) := to_unsigned(32, 10);  -- s_glitchp * s_rate / 8
 
     -- Free-running per-line offset chain.  py and noise_walk change only at
     -- hsync, so every term settles a few clocks into the line and the sum is
@@ -256,12 +274,14 @@ architecture revenant of program_top is
     signal s_key     : unsigned(9 downto 0) := to_unsigned(300,10);-- luma key (stroke start)
     signal s_step_b  : unsigned(13 downto 0) := to_unsigned(4096, 14); -- step at 1080p
     signal s_step    : unsigned(14 downto 0) := to_unsigned(4096, 15); -- phase step / px
-    signal s_hue     : unsigned(1 downto 0) := (others => '0');   -- hue rotation (x90)
+    signal s_hue     : unsigned(2 downto 0) := (others => '0');   -- hue rotation (x90), 4 = Neon
     -- K4 label decode, free-running.  Labelled default: at program load the
     -- firmware writes the initial_value_label's INDEX (0..3) into the
-    -- register, not a 0..1023 position, so a raw value below 4 is the label
-    -- index itself (the deadband would otherwise snap it to 0 = Violet).
-    signal s_k4_idx  : unsigned(1 downto 0) := (others => '0');
+    -- register, not a 0..1023 position, so a raw value below 5 is the label
+    -- index itself -- until the knob has moved once (s_k4_live); from then on
+    -- the bottom of its travel is Blue.
+    signal s_k4_idx  : unsigned(2 downto 0) := (others => '0');
+    signal s_k4_live : std_logic := '0';
     signal s_eyek    : unsigned(9 downto 0) := to_unsigned(898,10);-- eye raw-luma threshold
     signal s_halok   : unsigned(9 downto 0) := to_unsigned(834,10);-- halo raw-luma threshold
     signal s_eye_en  : std_logic := '1';
@@ -292,13 +312,70 @@ architecture revenant of program_top is
     --------------------------------------------------------------------------
     signal hs_d, vs_d, fl_d : std_logic_vector(0 to LATENCY - 1) := (others => '1');
     signal gv_d             : std_logic_vector(0 to LATENCY - 1) := (others => '0');
-    -- source avid for the content gate: 3 extra taps cover the luma pre-filter
-    signal av_d             : std_logic_vector(0 to NSTG + 1)    := (others => '0');
+    -- source avid for the content gate: 4 extra taps cover the luma pre-filter
+    signal av_d             : std_logic_vector(0 to NSTG + 2)    := (others => '0');
+
+    --------------------------------------------------------------------------
+    -- Tear (P12 above 880): bands of 24..80 rows slide sideways.  The line
+    -- store holds the previous line's luma and colour class; a torn band reads
+    -- it at x + tr_off instead of taking the live pixel.  Offsets are EVEN, and
+    -- both write addresses trail the read address by an odd number, so a moving
+    -- read never meets the address being written (no_rw_check).
+    --------------------------------------------------------------------------
+    type t_lby is array(0 to 2047) of std_logic_vector(9 downto 0);
+    type t_lbc is array(0 to 2047) of std_logic_vector(3 downto 0);
+    signal lb_y      : t_lby := (others => (others => '0'));
+    signal lb_c      : t_lbc := (others => (others => '0'));
+    attribute no_rw_check : boolean;
+    attribute no_rw_check of lb_y : signal is true;
+    attribute no_rw_check of lb_c : signal is true;
+    signal lb_yq, lb_yd : std_logic_vector(9 downto 0) := (others => '0');
+    signal lb_cq, lb_cd : std_logic_vector(3 downto 0) := (others => '0');
+    signal lb_wa, lb_ra : unsigned(10 downto 0) := (others => '0');
+    signal lb_ca, cw    : unsigned(10 downto 0) := (others => '0');
+    signal lb_wy     : std_logic_vector(9 downto 0) := (others => '0');
+    signal lb_wc     : std_logic_vector(3 downto 0) := (others => '0');
+    signal lb_we, lb_ce : std_logic := '0';
+    signal rx        : signed(12 downto 0) := (others => '0');       -- read x, three pixels ahead
+    signal rx_lo, rx_lo2 : std_logic := '0';                         -- left of the picture
+    signal e_y       : std_logic_vector(9 downto 0) := (others => '0');   -- the line's first pixel
+    signal e_c       : std_logic_vector(3 downto 0) := (others => '0');
+    -- band table: height 24 + 8 h (15:13), phases (12:7) (6:2), speeds (1:0)
+    type t_band is array(0 to 31) of std_logic_vector(15 downto 0);
+    constant C_BAND : t_band := (
+        x"A9E4", x"370D", x"05EF", x"2F17", x"07B8", x"CE09", x"9AA4", x"8B99",
+        x"A610", x"7FEE", x"F74D", x"4F96", x"F5F2", x"27E9", x"BF68", x"3456",
+        x"FD10", x"840E", x"F262", x"1DD9", x"23B6", x"4FE7", x"E52B", x"D1A3",
+        x"9ADB", x"6995", x"4EB8", x"E027", x"B420", x"F967", x"C6FB", x"0C11");
+    signal b_id      : unsigned(4 downto 0) := (others => '0');
+    signal b_end     : unsigned(10 downto 0) := (others => '0');
+    signal b_rom, b_cur : std_logic_vector(15 downto 0) := (others => '0');
+    signal t_tear    : unsigned(15 downto 0) := (others => '0');     -- clock, 240 a second
+    signal s_tamt    : unsigned(7 downto 0) := (others => '0');      -- P12 above 880
+    signal tr_p1, tr_p2 : unsigned(10 downto 0) := (others => '0');
+    signal tr_w1, tr_w2 : signed(10 downto 0) := (others => '0');
+    signal tr_w      : signed(10 downto 0) := (others => '0');
+    signal tr_prod   : signed(19 downto 0) := (others => '0');
+    signal tr_off    : signed(11 downto 0) := (others => '0');       -- pixels, even
+    signal tr_on     : std_logic := '0';
+    -- camera colour class (K4 Neon): Cr < 512, Cb < 512, |Cr| > |Cb|, grey
+    signal ch_u, ch_v : unsigned(7 downto 0) := x"80";
+    signal ch_u1, ch_v1 : unsigned(7 downto 0) := x"80";
+    signal cu_p, cu_p1, cu_p2, cv_p, cv_p1, cv_p2 : unsigned(8 downto 0) := (others => '0');
+    signal cu_b, cv_b : unsigned(7 downto 0) := x"80";
+    signal ca_u, ca_v, cm : unsigned(6 downto 0) := (others => '0');
+    signal cs_u, cs_v, cs_u1, cs_v1, cgt, cgrey : std_logic := '0';
+    signal cls       : std_logic_vector(3 downto 0) := (others => '0');
+    type t_cls_d is array(0 to 6) of std_logic_vector(3 downto 0);
+    signal cls_t     : t_cls_d := (others => (others => '0'));       -- the torn band's class
+    signal r5_cls, r6_cls : std_logic_vector(3 downto 0) := (others => '0');
 
     --------------------------------------------------------------------------
     -- Datapath stage registers.
     --------------------------------------------------------------------------
     -- s0: luma pre-filter (4-tap horizontal box) + raw-luma taps for the eye key
+    signal s_yin     : unsigned(9 downto 0);                     -- live or torn, held past the line's end
+    signal s_ypr     : unsigned(9 downto 0);                     -- its left neighbour
     signal y_d1, y_d2, y_d3 : unsigned(9 downto 0) := (others => '0');
     signal f_p, f_p1, f_p2  : unsigned(10 downto 0) := (others => '0');  -- pair sums
     signal f_box     : unsigned(9 downto 0) := (others => '0');
@@ -382,6 +459,8 @@ begin
         variable v_cs    : unsigned(4 downto 0);
         variable v_c11   : unsigned(8 downto 0);
         variable v_x1, v_x2 : unsigned(31 downto 0);
+        variable v_gr    : unsigned(13 downto 0);
+        variable v_k5l   : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
             prev_hsync_n <= data_in.hsync_n;
@@ -394,6 +473,15 @@ begin
             -- runs, so free-running registers are enough)
             s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_rate <= to_unsigned(4, 4);    -- 60 fields
+                when 1 | 5 | 8 | 12          => s_rate <= to_unsigned(5, 4);    -- 50
+                when 3 | 9 | 11              => s_rate <= to_unsigned(10, 4);   -- 24, 25
+                when others                  => s_rate <= to_unsigned(8, 4);    -- 30
+            end case;
+            s_drstep  <= resize(s_drinc * s_rate, 17);
+            v_gr      := to_unsigned(s_glitchp, 10) * s_rate;
+            s_glitchr <= v_gr(12 downto 3);
             -- stroke pitch follows the screen height: the per-pixel phase step
             -- grows with the virtual x step (1080p: unchanged)
             case s_xs is
@@ -411,10 +499,12 @@ begin
                 reg_q(i) <= unsigned(registers_in(i)(9 downto 0));
             end loop;
             db_k4_n <= db_upd(db_k4, reg_q(3));
-            if reg_q(3) < 4 then
-                s_k4_idx <= reg_q(3)(1 downto 0);
+            if reg_q(3) >= 5 then s_k4_live <= '1'; end if;
+            v_k5l := shift_left(resize(db_k4, 13), 2) + resize(db_k4, 13);     -- five steps
+            if s_k4_live = '0' then
+                s_k4_idx <= reg_q(3)(2 downto 0);
             else
-                s_k4_idx <= db_k4(9 downto 8);
+                s_k4_idx <= v_k5l(12 downto 10);
             end if;
             db_k5_n <= db_upd(db_k5, reg_q(4));
 
@@ -459,7 +549,7 @@ begin
                 if px > max_px then max_px <= px; end if;
                 px   <= (others => '0');
                 xacc <= (others => '0');
-                row_ph <= fw_sum + drift;
+                row_ph <= fw_sum + drift(18 downto 3);
                 -- deadbanded zone decodes, refreshed once per line
                 db_k4 <= db_k4_n;
                 db_k5 <= db_k5_n;
@@ -510,12 +600,13 @@ begin
                     -- SMOOTH drift: one constant-velocity scroll of the whole contour
                     -- phase, K5 sets the rate.  It runs in BOTH motion modes, so K5
                     -- is never dead (S9 Glitch only ADDS the tearing walk on top).
-                    drift <= drift + resize(s_drinc, 16);
+                    drift  <= drift + s_drstep;
+                    t_tear <= t_tear + s_rate;
 
                     -- GLITCH motion (S9): some frames get the tearing random walk
                     -- (1 in 32 at P12 = 0, ~28% at full); calm frames settle back.
                     if s_smooth = '0'
-                       and to_integer(xs(31 downto 22)) < s_glitchp then
+                       and xs(31 downto 22) < s_glitchr then
                         s_glitchframe <= '1';
                     else
                         s_glitchframe <= '0';
@@ -596,6 +687,8 @@ begin
                 s_noisem  <= resize(p12_f(9 downto 5), 6);                  -- grain 0..31
                 s_glitchp <= 32 + to_integer(p12_f(9 downto 2));            -- 32..287 /1024
                 s_bright  <= resize(p12_f(9 downto 2), 10);                 -- bloom 0..255
+                if p12_f > 880 then s_tamt <= resize(p12_f - 880, 8);       -- tear 0..143
+                else                s_tamt <= (others => '0'); end if;
 
             elsif data_in.avid = '1' and frame_act = '0' then
                 frame_act <= '1';
@@ -611,6 +704,137 @@ begin
     end process p_position;
 
     py <= pya(18 downto 8);
+
+    --------------------------------------------------------------------------
+    -- Tear: which band this line is in, and how far that band has slid.  The
+    -- slide is two triangle waves of different speed (a full swing takes 1.4 to
+    -- 4 s), so a band glides one way and back and never jumps.
+    --------------------------------------------------------------------------
+    p_tear : process(clk)
+        variable v_p : signed(19 downto 0);
+        variable v_o : signed(19 downto 0);
+        variable v_rx : signed(12 downto 0);
+        function f_tri(p : unsigned(10 downto 0)) return signed is      -- -512..511
+            variable q : unsigned(9 downto 0);
+        begin
+            if p(10) = '1' then q := not p(9 downto 0); else q := p(9 downto 0); end if;
+            return resize(signed((not q(9)) & q(8 downto 0)), 11);
+        end function;
+    begin
+        if rising_edge(clk) then
+            b_rom <= C_BAND(to_integer(b_id));
+            if (data_in.vsync_n = '0' and prev_vsync_n = '1') or (data_in.avid = '1' and frame_act = '0') then
+                b_id  <= (others => '0');
+                b_end <= (others => '0');
+            elsif data_in.hsync_n = '0' and prev_hsync_n = '1' and py >= b_end then
+                b_cur <= b_rom;
+                b_id  <= b_id + 1;
+                b_end <= b_end + 24 + (unsigned(b_rom(15 downto 13)) & "000");
+            end if;
+            -- free-running, settled long before the next line
+            if b_cur(0) = '1' then tr_p1 <= t_tear(9 downto 0) & '0' ;
+            else                   tr_p1 <= t_tear(10 downto 0); end if;
+            if b_cur(1) = '1' then tr_p2 <= t_tear(9 downto 0) & '0';
+            else                   tr_p2 <= (t_tear(9 downto 0) & '0') + t_tear(10 downto 0); end if;
+            tr_w1 <= f_tri(tr_p1 + (unsigned(b_cur(12 downto 7)) & "00000"));
+            tr_w2 <= f_tri(tr_p2 + (unsigned(b_cur(6 downto 2)) & "000000"));
+            tr_w  <= tr_w1 + shift_right(tr_w2, 1);                       -- +-768
+            tr_prod <= resize(tr_w * signed('0' & s_tamt), 20);
+            -- 1080-line pixels: 3/1024 of the product (+-320), in this format's pixels
+            v_p := tr_prod;
+            case s_xs is
+                when "011"  => v_o := shift_right(v_p, 9);
+                when "100"  => v_o := shift_right(v_p, 10) + shift_right(v_p, 11);
+                when others => v_o := shift_right(v_p, 9) + shift_right(v_p, 10);
+            end case;
+            tr_off <= v_o(11 downto 1) & '0';
+
+            -- read address: three pixels ahead of data_in, clamped to the line
+            if data_in.hsync_n = '0' and prev_hsync_n = '1' then
+                rx <= resize(tr_off, 13) + 3;
+                if tr_off /= 0 then tr_on <= '1'; else tr_on <= '0'; end if;
+            elsif data_in.avid = '1' then
+                rx <= rx + 1;
+            end if;
+            v_rx := rx;
+            rx_lo <= v_rx(12);
+            if v_rx > signed('0' & g_wm1) then lb_ra <= g_wm1(10 downto 0);
+            else                               lb_ra <= unsigned(v_rx(10 downto 0)); end if;
+            rx_lo2 <= rx_lo;
+            if rx_lo2 = '1' then lb_yd <= e_y;   lb_cd <= e_c;
+            else                 lb_yd <= lb_yq; lb_cd <= lb_cq; end if;
+
+            -- write: this line's luma as it comes in, its class eight clocks later
+            lb_wa <= px(10 downto 0);
+            lb_wy <= data_in.y;
+            lb_we <= data_in.avid;
+            if data_in.avid = '1' and px = 0 then e_y <= data_in.y; end if;
+            if data_in.hsync_n = '0' and prev_hsync_n = '1' then
+                cw <= (others => '0');
+            elsif av_d(7) = '1' then
+                cw <= cw + 1;
+            end if;
+            lb_ca <= cw;
+            lb_wc <= cls;
+            lb_ce <= av_d(7);
+            if av_d(7) = '1' and cw = 0 then e_c <= cls; end if;
+        end if;
+    end process p_tear;
+
+    p_lby : process(clk)
+    begin
+        if rising_edge(clk) then
+            if lb_we = '1' then lb_y(to_integer(lb_wa)) <= lb_wy; end if;
+            lb_yq <= lb_y(to_integer(lb_ra));
+        end if;
+    end process p_lby;
+    p_lbc : process(clk)
+    begin
+        if rising_edge(clk) then
+            if lb_ce = '1' then lb_c(to_integer(lb_ca)) <= lb_wc; end if;
+            lb_cq <= lb_c(to_integer(lb_ra));
+        end if;
+    end process p_lbc;
+
+    --------------------------------------------------------------------------
+    -- Camera colour class, for K4 Neon: the chroma averaged like the luma (4
+    -- pixels), then four bits.  No raw chroma goes further down the pipe (it
+    -- has gone green on HD HDMI).  Grey under about 24 codes, held between 20
+    -- and 28 so that noise doesn't make a stroke flicker.
+    --------------------------------------------------------------------------
+    p_class : process(clk)
+        variable v_b : unsigned(9 downto 0);
+    begin
+        if rising_edge(clk) then
+            if data_in.avid = '1' then                       -- held past the line's end
+                ch_u <= unsigned(data_in.u(9 downto 2));
+                ch_v <= unsigned(data_in.v(9 downto 2));
+            end if;
+            ch_u1 <= ch_u; ch_v1 <= ch_v;
+            cu_p <= resize(ch_u, 9) + resize(ch_u1, 9); cu_p1 <= cu_p; cu_p2 <= cu_p1;
+            cv_p <= resize(ch_v, 9) + resize(ch_v1, 9); cv_p1 <= cv_p; cv_p2 <= cv_p1;
+            v_b := resize(cu_p, 10) + resize(cu_p2, 10); cu_b <= v_b(9 downto 2);
+            v_b := resize(cv_p, 10) + resize(cv_p2, 10); cv_b <= v_b(9 downto 2);
+            cs_u <= not cu_b(7); cs_v <= not cv_b(7);
+            if cu_b(7) = '1' then ca_u <= cu_b(6 downto 0); else ca_u <= not cu_b(6 downto 0); end if;
+            if cv_b(7) = '1' then ca_v <= cv_b(6 downto 0); else ca_v <= not cv_b(6 downto 0); end if;
+            cs_u1 <= cs_u; cs_v1 <= cs_v;
+            if ca_u > ca_v then cgt <= '1'; cm <= ca_u; else cgt <= '0'; cm <= ca_v; end if;
+            if cm < 5 then    cgrey <= '1'; cls(0) <= '1';
+            elsif cm > 6 then cgrey <= '0'; cls(0) <= '0';
+            else              cls(0) <= cgrey; end if;
+            cls(3 downto 1) <= cs_u1 & cs_v1 & cgt;
+            cls_t(0) <= lb_cd;
+            for i in 1 to 6 loop cls_t(i) <= cls_t(i - 1); end loop;
+        end if;
+    end process p_class;
+
+    -- the luma the picture is made of: past the end of the line its last pixel
+    -- stays, and the first pixel is its own left neighbour (no dark outer column)
+    s_yin <= y_d1            when data_in.avid = '0' else
+             unsigned(lb_yd) when tr_on = '1' else
+             unsigned(data_in.y);
+    s_ypr <= s_yin when av_d(0) = '0' else y_d1;
 
     --------------------------------------------------------------------------
     -- Clean avid (cubist/aurora/glitchscape recipe).  The encoders get no
@@ -686,9 +910,9 @@ begin
                 gv_d(i) <= gv_d(i - 1);
             end loop;
             -- source avid for the content gate (s11).  r1 holds the pixel 3 clocks
-            -- behind data_in (luma pre-filter), so the gate reads 3 taps deeper.
+            -- behind data_in (luma pre-filter), so the gate reads that much deeper.
             av_d(0) <= data_in.avid;
-            for i in 1 to NSTG + 1 loop av_d(i) <= av_d(i - 1); end loop;
+            for i in 1 to NSTG + 2 loop av_d(i) <= av_d(i - 1); end loop;
 
             -----------------------------------------------------------------
             -- s0: luma pre-filter.  Analog source noise is amplified x1.5 by the
@@ -697,10 +921,10 @@ begin
             -- Box = pixels t-1..t-4 of the s1 sample; the 1.5 px whole-picture
             -- shift is invisible (the stroke DDA phase is arbitrary).
             -----------------------------------------------------------------
-            y_d1  <= unsigned(data_in.y);
+            y_d1  <= s_yin;
             y_d2  <= y_d1;
             y_d3  <= y_d2;
-            f_p   <= resize(unsigned(data_in.y), 11) + resize(y_d1, 11);
+            f_p   <= resize(s_yin, 11) + resize(s_ypr, 11);
             f_p1  <= f_p;
             f_p2  <= f_p1;
             v_box := resize(f_p, 12) + resize(f_p2, 12);
@@ -766,6 +990,7 @@ begin
             else
                 r5_idx <= r4_lc(9 downto 7);
             end if;
+            if tr_on = '1' then r5_cls <= cls_t(6); else r5_cls <= cls; end if;
 
             -----------------------------------------------------------------
             -- s6: stroke decision.  Field = x phase + bend + line offset; px
@@ -783,13 +1008,22 @@ begin
                 end if;
             end if;
             r6_idx <= r5_idx;
+            r6_cls <= r5_cls;
 
             -----------------------------------------------------------------
             -- s7: palette lookup (stroke colour by luma zone).
             -----------------------------------------------------------------
             r7_paly <= PAL_Y(to_integer(r6_idx));
-            r7_pu   <= PAL_U(to_integer(r6_idx));
-            r7_pv   <= PAL_V(to_integer(r6_idx));
+            if s_hue(2) = '0' then
+                r7_pu <= PAL_U(to_integer(r6_idx));
+                r7_pv <= PAL_V(to_integer(r6_idx));
+            elsif r6_cls(0) = '1' then
+                r7_pu <= C_MID;                                     -- grey: white strokes
+                r7_pv <= C_MID;
+            else
+                r7_pu <= NEO_U(to_integer(unsigned(r6_cls(3 downto 1))));
+                r7_pv <= NEO_V(to_integer(unsigned(r6_cls(3 downto 1))));
+            end if;
             if r6_idx = 7 then r7_top <= '1'; else r7_top <= '0'; end if;
             r7_line <= r6_line; r7_eye <= r6_eye; r7_halo <= r6_halo;
 
@@ -845,11 +1079,12 @@ begin
             r10_u <= r9_u; r10_v <= r9_v;
 
             -----------------------------------------------------------------
-            -- s11: content gate (source avid) -> 4:2:2 pair averages -> chroma-
+            -- s11: content gate (source avid, two clocks late: the box is centred
+            -- there, and it covers the whole output window) -> 4:2:2 pair averages -> chroma-
             -- separation delay lines.  Outside the source line the fringe taps
             -- pull neutral.
             -----------------------------------------------------------------
-            if av_d(NSTG + 1) = '1' then
+            if av_d(NSTG + 2) = '1' then
                 v_gy := r10_y; v_gu := r10_u; v_gv := r10_v;
             else
                 v_gy := C_BLACK; v_gu := C_MID; v_gv := C_MID;
