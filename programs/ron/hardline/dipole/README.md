@@ -2,7 +2,7 @@
 
 A bipolar checkerboard: the lines of force between two charges in black and white; they stream, video bends them.
 
-**P12 (Gap):** the distance between the two poles. At 0% they almost touch and the pattern is a tight flower of circles; around 60% it shows two eyes; at 100% the eyes sit just outside the two edges and a wide net of lines hangs between them.
+**P12 (Gap):** the distance between the two poles. At 0% they almost touch and the pattern is a tight flower of circles; around 60% it shows two eyes; around 95% the eyes sit at the two edges and a wide net of lines hangs between them; at 100% they are far outside and the lines run across as an even field.
 
 ## Controls
 
@@ -19,7 +19,7 @@ A bipolar checkerboard: the lines of force between two charges in black and whit
 | S9 | Charge | Opposite / Like | Opposite: a source and a sink, the lines flowing from one pole to the other. Like: two sources pushing apart across a saddle, ringed by oval bands. |
 | S10 | Weight | Bold / Fine | Bold: equal black and white bands. Fine: thin lines (a net of both families in Checker). |
 | S11 | Source | Video / Osc | Video: the input picture bends the net. Osc: a built-in drifting diamond pattern does instead. |
-| P12 | Gap | 0–100% | Distance between the poles, from a tight flower at 0% through two eyes around 60% to a wide net between two far eyes at 100%. |
+| P12 | Gap | 0–100% | Distance between the poles, from a tight flower at 0% through two eyes around 60% and a wide net around 95% to an even field at 100%. |
 
 ## Presets
 

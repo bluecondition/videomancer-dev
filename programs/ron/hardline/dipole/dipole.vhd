@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- dipole.vhd  (Hardline, v1.1.0) -- lines of force between two charges / a bipolar checkerboard
+-- dipole.vhd  (Hardline, v1.1.1) -- lines of force between two charges / a bipolar checkerboard
 --
 -- Art reference: Faraday's lines of force between two charges, and the bipolar coordinate chart (one
 -- family of circles through both poles, a second family of circles round each pole, meeting everywhere
@@ -36,7 +36,7 @@
 --   S9  Charge   Opposite (source and sink) / Like (two sources: a saddle, Cassini ovals)
 --   S10 Weight   Bold (equal bands) / Fine (1/6 lines on the integer levels)
 --   S11 Source   Video / Osc (a slow triangle lattice in the camera's place, at 2 x its level)
---   P12 GAP      the separation 2a: 128 .. 2428 virtual px, exponential
+--   P12 GAP      the separation 2a: 128 .. 2030 virtual px up to 94 %, exponential, then faster to 3720 (the even field)
 --
 -- Chassis: hypnos.vhd v1.1.0 / hardline multipole v0.2.0 (timing, generated avid, knob rings, log-polar
 -- engine, box-filter AA, output conditioning) with the source field of kinetic riley.  Luma only:
@@ -134,6 +134,8 @@ architecture dipole of program_top is
     signal s_lgn    : signed(8 downto 0) := (others => '0');           -- log2(N / 2 pi), Q6
     signal s_cx, s_cy : signed(13 downto 0) := (others => '0');
     signal s_La     : unsigned(17 downto 0) := to_unsigned(98304, 18); -- log2 a (real px), Q14
+    signal s_L0     : unsigned(17 downto 0) := to_unsigned(98304, 18); -- its part that GAP / its top end and the format set
+    signal s_L0go   : std_logic := '0';
     signal s_aq4    : unsigned(14 downto 0) := (others => '0');        -- a, Q4
     signal s_axq, s_ayq : signed(20 downto 0) := (others => '0');      -- a cos t, a sin t, Q8
     signal s_kx     : signed(17 downto 0) := (others => '0');          -- a cos t, Q4
@@ -551,7 +553,6 @@ begin
         variable v_idle : boolean;
         variable v_rr   : unsigned(14 downto 0);
         variable v_ix   : unsigned(8 downto 0);
-        variable v_La   : unsigned(17 downto 0);
         variable v_cg   : signed(19 downto 0);
 
         procedure mac(a : integer; b : integer; pz : std_logic; ng : std_logic) is
@@ -571,6 +572,22 @@ begin
             s_vs_d       <= s_vs_pulse;
             mc_go <= '0';
             kw_we <= '0';
+            -- GAP's top end (P12 960 up, glided): 2.5 times the rest on top; then the format's x step
+            s_L0go <= '0';
+            if kw_we = '1' and kw_a = x"D" then
+                s_L0go <= '1';
+                if kw_d(15 downto 12) = "1111" then
+                    s_L0 <= resize(unsigned(kw_d(11 downto 0)) & '0', 18) + resize(unsigned(kw_d(11 downto 1)), 18);
+                else
+                    s_L0 <= (others => '0');
+                end if;
+            elsif s_L0go = '1' then
+                case s_mcls is
+                    when "10"   => s_L0 <= s_L0 + 81920;
+                    when "01"   => s_L0 <= s_L0 + 88719;
+                    when others => s_L0 <= s_L0 + 98304;
+                end case;
+            end if;
             if data_in.avid = '1' then s_saw_avid <= '1'; end if;
             v_idle := mc_go = '0' and mc_n = 0;
 
@@ -740,14 +757,10 @@ begin
                         mac(A_KN, B_3H, P_ZERO, '0'); kb_ra <= x"D";     -- P12
                     when 105 =>
                         s_cy <= signed(resize(s_H(11 downto 1), 14)) + resize(shift_right(mc_acc, 14), 14);
-                        -- GAP: log2 a = 6 + P12 4.246 / 1023 - log2(x step)  (Q14; a = 64 .. 1214 virtual px)
+                        -- GAP: log2 a = 6 + P12 4.246 / 1023 - log2(x step)  (Q14; a = 64 .. 1013 virtual px at P12 960,
+                        -- then 3.35 times as steep, .. 1860: the even field)
                         kb_ra <= x"A";                                   -- K4
-                        v_La := to_unsigned(98304, 18) + resize(s_g, 18) + resize(s_g(15 downto 4), 18);
-                        case s_mcls is
-                            when "10"   => s_La <= v_La - 16384;
-                            when "01"   => s_La <= v_La - 9585;
-                            when others => s_La <= v_La;
-                        end case;
+                        s_La <= s_L0 + resize(s_g, 18) + resize(s_g(15 downto 4), 18);
                     when 104 =>
                         tr_mode <= '0'; tr_st <= "0001";               -- mantissa of a = 2^frac
                     when 103 =>

@@ -1,5 +1,15 @@
 # DIPOLE (Hardline)
 
+## v1.1.1, 2026-12-31 (Ron: the even field back in Uniform Field)
+
+- **The last 6 % of Gap** (P12 960 up) opens further, 3.35 times as fast: half gap 1,013 virtual px at 94 %, 1,860 at 100 % (published: 1,851 in
+  this preset). Up to 960 the picture is bit for bit v1.1.0's. In code: s_L0 = 2.5 x (glided P12 - 960) plus the format's part of log2 a, summed right
+  after the knob's word is written; state 105 then has two terms left instead of three.
+- Preset **Uniform Field**: Gap 1022, the nearest count to the published separation. Against v1.0.0 with a black input: d 9 at 1080p30.
+- With the default controls 100 % shows large squares again, as the published version did.
+- All other presets and power-up d 0.00. 7,132 cells, 17 RAM. Seed 2: HD Analog 84.1 MHz, HD HDMI 81.7. Latency check PASS, 44.
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 84.09, SD Analog 99.12, HD HDMI 81.73, SD HDMI 77.01, HD Dual 82.45, SD Dual 94.72, HD Standalone 78.20, SD Standalone 88.33; HD HDMI HSYNC -0.22 ns.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **Soft edges in HD** (`dipole.vhd`, vertical filter, s_ksh): the camera is smoothed over about the same height in every format: 1/16 per
@@ -50,7 +60,7 @@ Art reference: Faraday's lines-of-force drawings and the bipolar coordinate char
 - Like: two sources; the lines repel across a saddle at the midpoint and the outer tau bands are
   Cassini ovals (the lemniscate through the saddle is a band edge).
 - P12 Gap is the headline: from a tight two-lobed flower of circles (poles 128 virtual px apart) through
-  two eyes to a wide net between two eyes just outside the screen (poles 1.26 screens apart).
+  two eyes to a wide net between two eyes at the edges and, at the very top, an even field (poles 1.9 screens apart).
 
 ## Controls
 
@@ -67,7 +77,7 @@ Art reference: Faraday's lines-of-force drawings and the bipolar coordinate char
 | S9 | Charge | Opposite (a source and a sink) / Like (two sources: a saddle, Cassini ovals). Default Opposite |
 | S10 | Weight | Bold: equal bands. Fine: 1/6-duty lines on the integer levels (with Checker a net of both families); lines never thinner than ~2 px, they fade to grey first. Default Bold |
 | S11 | Source | Video / Osc (the shell's drifting triangle lattice at 2 x the camera level). Default Video |
-| P12 | Gap | the separation 2a, 128 .. 2428 virtual px, exponential. 0 % a tight flower, 60 % two eyes, 100 % a wide net between two far eyes. Default 655 |
+| P12 | Gap | the separation 2a, 128 .. 2030 virtual px up to 94 %, exponential, then faster to 3720. 0 % a tight flower, 60 % two eyes, 94 % a wide net between two far eyes, 100 % an even field. Default 655 |
 
 Every knob has a +-1-count hold against pot jitter (latched unconditionally on the first field).
 
