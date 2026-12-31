@@ -1,5 +1,28 @@
 # Hexbloom (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **The camera sets each cell's ring weight** (Video only; `hexbloom.vhd` p_ctrl zc 291, 292, p_pix stages 13 .. 17, p_blend stage 18):
+  half weight = 1024 - 1.125 x gain + 1.5 x held term, of 2048 (gain and term at K6 100 %: 638, 0 .. 1091 for white), held between one
+  pixel's worth and full. Black = thin rings (307, 15 %), mid grey about half, white nearly solid. Lines uses half of both terms
+  round its own 512. Light grounds (palettes 1, 2, 13, 14, read from the ground luma's top bit) turn it round, so bright stays bright.
+  1.125 / 1.5 instead of the work order's 1 / 1: the faces read clearly better and black still shows rings.
+  K6 0 is bit for bit the old picture (street, 480i, K4 centre: d 0.00 at K1 735 and 300 and at Flip Tiles' K1 675 / P12 0).
+- **The ring phase takes a quarter of the held term** (stage 14, Video only): up to 2.5 rings from black to white instead of 9.9, so
+  neighbouring cells stay related. Osc keeps its law and its equal rings (d 0.00).
+- **P12 starts lower on small cells** (zc 249 slot 9, 265, 266): under a 64-px cell (K1 below about 256) up to one octave comes off the
+  start and goes on to the range. K1 0: 1 ring (whole cells flip) .. 2.7; before 2 .. 2.7. The top is the same (d 0.00 at P12 1023), K1 256 and up untouched.
+- **K5 Colour at the very bottom** (p_lbl): 0 .. 15 is read as the loaded label number only until the knob or a preset has been at 16
+  or more; then it is Ink again (it showed Vega).
+- **Same speed in every format** (s_rk, s_ospd): the wave's rate constant and the Osc drift are stepped in eighths of the 1080p30 step
+  (60 fields/s 4, 50 5, 30 8, 24 / 25 10). 1080p30 is unchanged; 720p60 and SD ran twice as fast before.
+- Done before this pass: HSYNC / VSYNC wait four clocks (latency 44), 11-bit Osc counter (14 bits now), all presets store twelve controls.
+- Regression: every preset changes with the camera on, on purpose; with K6 0 or Osc d 0.00.
+- Size: 6,912 cells, 10 RAM (HD Analog). Fmax HD Analog 98.0 / 97.5 MHz (seeds 1 / 2). Latency check PASS, 44.
+- Motion stepped once per field: c_ph (wave phase, zc 20) and s_ot (Osc lattice drift), both by the eighths above.
+- Older sections below describe the state of their date.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 98.01, SD Analog 100.92, HD HDMI 98.62, SD HDMI 93.70, HD Dual 95.81, SD Dual 102.81, HD Standalone 91.37, SD Standalone 99.48; HD HDMI HSYNC -2.42 ns.
+
 **v0.1.0 built 2026-11-14, not flashed.** Flash `out/rev_b/ron/kinetic/hexbloom.vmprog`.
 
 ## What it draws
@@ -36,13 +59,13 @@ max(T1, T2) is also the distance to the cell edge, which draws the grout.
 | K3 | Depth | how far the rings pump, 0 .. 4 rings, square law (default 0.74 ring) |
 | K4 | Rate | wave travel, bipolar, centre = still; exponential, 60 s per cycle just off the dead band to 2 cycles per second at either end |
 | K5 | Colour | the 16 shared Kinetic palettes (ground, ring A, ring B, grout = accent), with hysteresis; default Vega (was K6 until v0.1.1) |
-| K6 | Camera | camera strength 0 .. 100 %, default 50 %: gain k / 256 on the held luma (0 = as with a black input, 25 % = the v0.1.0 strength, 50 % = twice it, 100 % = four times); scales Osc too. Spread (K5 until v0.1.1) is fixed at 560 (0.15 cycle per cell) |
+| K6 | Camera | camera strength 0 .. 100 %, default 100 %: how much the held luma sets each cell's ring weight (dark thin, bright nearly solid; light grounds the other way round) and, a little, its ring phase; Osc: ring phase only. 0 = as with a black input before v1.1.0. Spread (K5 until v0.1.1) is fixed at 560 (0.15 cycle per cell) |
 | S7 | Wave | Smooth (sine) / Snap (3/4 of the cycle dwells at the extremes, eased flips between) |
 | S8 | Field | Linear (the wave crosses the lattice; cells along one lattice axis move together) / Radial (the wave radiates from the centre cell in hexagonal rings of cells) |
 | S9 | Rings | Bands (filled half-period rings) / Lines (thin outline rings on the ground) |
 | S10 | Grout | On (an accent-colour line between cells, 3/64 of the pitch wide) / Off (cells butt together with a soft seam) |
 | S11 | Source | Video / Osc |
-| P12 | BLOOM | the headline: ring density, exponential, from 2 rings per cell (one hexagon in a frame, flipping colour as the wave passes) to one ring every 12 virtual px (at the default scale about 20 rings per cell: fine nests shimmering as they pump). The top of the range follows the cell size, so 100 % is always the finest rings that still hold their colour |
+| P12 | BLOOM | the headline: ring density, exponential, from 2 rings per cell (one hexagon in a frame, flipping colour as the wave passes; cells under 64 px start lower, one ring at K1 0) to one ring every 12 virtual px (at the default scale about 20 rings per cell: fine nests shimmering as they pump). The top of the range follows the cell size, so 100 % is always the finest rings that still hold their colour |
 
 ## Video
 

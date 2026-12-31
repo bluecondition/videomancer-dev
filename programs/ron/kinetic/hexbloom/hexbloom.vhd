@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Hexbloom v0.1.0 -- Kinetic.  Honeycomb op-art: every cell of a hexagonal lattice holds a nest of
+-- Hexbloom v1.1.0 -- Kinetic.  Honeycomb op-art: every cell of a hexagonal lattice holds a nest of
 -- concentric hexagons (or hexagrams, or triangles) that pumps outwards and back on a travelling wave.
 --
 -- Element: a hexagonal cell.  State: the ring phase of its nest.
@@ -12,7 +12,9 @@
 --   d         = T1 + g D       g = alpha where D >= 0, beta where D < 0      (Shape: hexagram (0, 1) ..
 --                                                                             hexagon (1, 0) .. triangle (0, 0))
 --   PHI       = d * K - state        ring = floor(PHI); rings alternate colour A / colour B on the ground
---   state     = Depth * wave(phase + Spread * index) + luma held per cell
+--   state     = Depth * wave(phase + Spread * index) + luma held per cell (Video: up to 2.5 rings)
+--   weight    = how thick the cell's rings are: 1/2, or by the held luma (Video: black thin, white nearly solid,
+--               the other way round on light grounds)
 --   index     = (h + j) / 2 (Linear: lock-step along one lattice axis) / the hexagonal distance from the
 --               centre cell (Radial)
 --
@@ -20,14 +22,15 @@
 --   K2  Shape    hexagram .. hexagon (centre) .. triangle
 --   K3  Depth    how far the rings pump, 0 .. 4 rings (square law)
 --   K4  Rate     wave travel, bipolar, centre = still (60 s per cycle .. 2 cycles per second)
---   K5  Spread   phase step per cell, 0 .. 1/2 cycle (square law)
---   K6  Colour   the 16 shared Kinetic palettes (hysteresis)
+--   K5  Colour   the 16 shared Kinetic palettes (hysteresis); Spread is fixed at 560
+--   K6  Camera   how much the held luma sets the ring weight and the ring phase, 0 = not at all
 --   S7  Wave     Smooth (sine) / Snap (3/4 of the cycle dwells at the extremes, eased flips)
 --   S8  Field    Linear / Radial
 --   S9  Rings    Bands (half-period rings) / Lines (thin outline rings on the ground)
 --   S10 Grout    On (accent line between cells) / Off
 --   S11 Source   Video / Osc
---   P12 BLOOM    ring density: 2 rings per cell .. one ring every 12 virtual px
+--   P12 BLOOM    ring density: 2 rings per cell (cells under 64 px start lower, one ring at K1 0) .. one ring
+--                every 12 virtual px
 --
 -- The pixel path has one multiplier (d * K, 11 x 11, in two halves).  The cell coordinate is one beam accumulator whose
 -- integer part is the cell column; the wave index rides a second accumulator that steps when the first one
@@ -89,6 +92,7 @@ architecture hexbloom of program_top is
         return v;
     end function;
     signal s_lbl4 : unsigned(9 downto 0) := (others => '0');   -- K5, label number -> zone middle
+    signal s_live : std_logic := '0';                          -- K5 holds positions, not the loaded label number
     constant C_KFIX_5 : std_logic_vector(9 downto 0) := std_logic_vector(to_unsigned(560, 10));   -- K6 camera pass: fixed knob
     constant C_LAT : integer := 40;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
     constant C_SIM_SNAP : boolean := false;   -- sim-only copies set this: the K6 camera glide jumps straight to the knob
@@ -218,6 +222,8 @@ architecture hexbloom of program_top is
     signal z_oct  : signed(11 downto 0) := (others => '0');       -- octaves above a 64-px cell, Q8: -255 .. 768
     signal z_sh   : signed(3 downto 0) := (others => '0');
     signal z_sh4  : unsigned(2 downto 0) := (others => '0');
+    signal z_ek   : unsigned(10 downto 0) := (others => '0');
+    signal z_kh   : unsigned(9 downto 0) := (others => '0');
 
     -- [C] per-field constants
     signal c_invp  : unsigned(17 downto 0) := (others => '0');      -- cells per h, Q24
@@ -296,7 +302,10 @@ architecture hexbloom of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(15 downto 0) := to_unsigned(9321, 16);    -- the wave's rate constant x that / 8
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -325,6 +334,10 @@ architecture hexbloom of program_top is
     -- [E] coverage and blend
     signal s17_af : unsigned(11 downto 0) := (others => '0');
     signal s18_d  : signed(12 downto 0) := (others => '0');
+    signal c_db, c_dt : signed(12 downto 0) := to_signed(1024, 13);        -- ring half weight: the field's base, the ceiling
+    signal s13_lw : unsigned(11 downto 0) := (others => '0');              -- the held term x 1.5
+    signal s14_le : signed(12 downto 0) := (others => '0');                -- the cell's part of it (light ground: inverted)
+    signal s15_dh, s16_dh, s17_dh : signed(12 downto 0) := to_signed(1024, 13);
     signal s19_e  : signed(14 downto 0) := (others => '0');
     type t_dv13 is array (0 to 4) of unsigned(12 downto 0);
     signal dv_r : t_dv13 := (others => (others => '0'));
@@ -357,7 +370,10 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl4 <= f_lbl16(unsigned(registers_in(4)));
+            -- once the knob or a preset has been at 16 or more, 0 .. 15 is a position again (Ink)
+            if unsigned(registers_in(4)) >= 16 then s_live <= '1'; end if;
+            if s_live = '1' then s_lbl4 <= unsigned(registers_in(4));
+            else s_lbl4 <= f_lbl16(unsigned(registers_in(4))); end if;
         end if;
     end process;
 
@@ -426,12 +442,20 @@ begin
         variable v_r  : unsigned(27 downto 0);
         variable v_pi : unsigned(3 downto 0);
         variable v_n7 : signed(7 downto 0);
-        variable v_kk : unsigned(20 downto 0);
+        variable v_kk : unsigned(21 downto 0);
+        variable v_kh : unsigned(9 downto 0);
+        variable v_o  : unsigned(8 downto 0);
     begin
         if rising_edge(clk) then
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13     => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(9321, 16);
+                when 3 | 9 | 11 => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(11651, 16);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4); s_rk <= to_unsigned(5826, 16);
+                when others     => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(4660, 16);
+            end case;
             s_xsr <= f_vstep_x(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
@@ -571,11 +595,13 @@ begin
                     when 8  =>                                                                           -- Sh * -j0
                         z_fa <= resize(c_Sh, 40);
                         z_fb <= resize(unsigned(-c_W0(21 downto 16)), 16);
-                    when 9  => z_fa <= resize(s_gp, 40);    z_fb <= unsigned(resize(z_oct, 16) + to_signed(362, 16));   -- ring-density octaves (107 .. 1130)
+                    when 9  => z_fa <= resize(s_gp, 40);                                                 -- ring-density octaves (362 .. 1130)
+                        if z_oct(11) = '1' then z_fb <= to_unsigned(362, 16);
+                        else z_fb <= unsigned(resize(z_oct, 16) + to_signed(362, 16)); end if;
                     when 10 => z_fa <= resize(c_ustep, 40); z_fb <= resize(c_K, 16);                     -- rings per pixel
                     when 11 => z_fa <= resize(s_g3, 40);    z_fb <= resize(s_g3, 16);                    -- depth^2
                     when 12 => z_fa <= resize(s_vm, 40);    z_fb <= to_unsigned(897, 16);                -- rate exponent
-                    when others => z_fa <= resize(r_exf, 40); z_fb <= to_unsigned(9321, 16);             -- rate step
+                    when others => z_fa <= resize(r_exf, 40); z_fb <= s_rk;             -- rate step
                 end case;
             end if;
             if z_ld = '1' then
@@ -643,17 +669,32 @@ begin
                         if c_US1(21) = '1' then c_AH0 <= c_AH1 + signed(resize(c_Sh, 18));
                         else c_AH0 <= c_AH1 - signed(resize(c_Sh, 18)); end if;
                     when 242 => c_AJ0 <= -signed(f_acc(17 downto 0));
-                    when 266 => r_ex_a <= '0' & f_acc(20 downto 13); z_sh4 <= f_acc(23 downto 21);
+                    -- rings per cell = 2^(1 + e), e = P12 x range - o.  Cells under 64 px start lower: o = -z_oct (one
+                    -- octave at K1 0: one ring) goes off the start and on to the range, so the top stays.  z_ek = e + 1 octave
+                    when 265 =>
+                        if z_oct(11) = '1' then v_o := '0' & unsigned(z_oct(7 downto 0)); else v_o := to_unsigned(256, 9); end if;
+                        z_ek <= f_acc(23 downto 13) + v_o;
+                    when 266 => r_ex_a <= '0' & z_ek(7 downto 0); z_sh4 <= z_ek(10 downto 8);
                     when 269 =>
-                        v_kk := shift_left(resize(r_exf, 21), to_integer(z_sh4));
-                        c_K <= v_kk(19 downto 9);
+                        v_kk := shift_left(resize(r_exf, 22), to_integer(z_sh4));
+                        c_K <= v_kk(20 downto 10);
                     when 290 => c_w <= f_acc(27 downto 15);
                     when 291 =>
+                        z_kh <= c_kh + c_kh(9 downto 3);
                         c_wh <= shift_right(c_w, 1) + shift_right(c_w, 5);
                         if c_w(12 downto 10) /= "000" then c_dh <= to_unsigned(1024, 11);
                         elsif s_lines = '1' and c_w(9) = '0' then c_dh <= to_unsigned(512, 11);
                         elsif s_lines = '1' then c_dh <= resize(c_w(9 downto 0), 11);
                         else c_dh <= to_unsigned(1024, 11); end if;
+                    -- the picture also sets each cell's ring weight: half weight = c_dh - 1.125 gain + 1.5 x the held term
+                    -- (Lines: half of both), at K6 100 % black 307 of 2048 = thin rings, white nearly solid; light grounds
+                    -- the other way round, so bright cells stay bright.  Osc and K6 0: c_dh for every cell
+                    when 292 =>
+                        if s_lines = '1' then v_kh := '0' & z_kh(9 downto 1); else v_kh := z_kh; end if;
+                        if s_src = '1' then c_db <= signed(resize(c_dh, 13));
+                        elsif c_gy(9) = '1' then c_db <= signed(resize(c_dh, 13)) + signed(resize(v_kh, 13)) + 1;
+                        else c_db <= signed(resize(c_dh, 13)) - signed(resize(v_kh, 13)); end if;
+                        c_dt <= to_signed(2048, 13) - signed(c_w);
                     when 314 => c_F <= '0' & f_acc(25 downto 15);
                     when 338 => r_ex_a <= '0' & f_acc(15 downto 8); z_sh4 <= f_acc(18 downto 16);
                     when 362 =>
@@ -837,6 +878,8 @@ begin
         variable v_q   : unsigned(9 downto 0);
         variable v_fw  : unsigned(21 downto 0);
         variable v_src : unsigned(15 downto 0);
+        variable v_le  : unsigned(11 downto 0);
+        variable v_le13 : unsigned(12 downto 0);
         variable v_m18 : unsigned(17 downto 0);
     begin
         if rising_edge(clk) then
@@ -944,9 +987,20 @@ begin
             -- 14: minus the held luma
             -- (the held source is 10 bits since the K6 camera gain: 256 = the shipped 1x; PHI wraps mod 16 rings)
             -- (2026-11-15: 11 bits, 0 .. 1271; Osc's top bit drops out of the 16-ring modulus: an exact wrap)
-            if s_src = '1' then v_src := s_ld(13)(9 downto 0) & "000000"; else v_src := s_ld(13) & "00000"; end if;
+            -- (v1.1.0: Video at a quarter, "000": up to 2.5 rings; the ring weight carries the picture now)
+            if s_src = '1' then v_src := s_ld(13)(9 downto 0) & "000000"; else v_src := "00" & s_ld(13) & "000"; end if;
             s14_pp <= s13_pr(19 downto 4) - v_src;
             s14_lo <= fl_q; s14_hi <= fh_q;
+            -- 14 .. 17: the cell's ring half weight, held inside c_w .. 2048 - c_w
+            s13_lw <= resize(s_ld(12), 12) + s_ld(12)(10 downto 1);           -- held term x 1.5 (0 .. 1906)
+            if s_lines = '1' then v_le := '0' & s13_lw(11 downto 1); else v_le := s13_lw; end if;
+            v_le13 := '0' & v_le;
+            if s_src = '1' then s14_le <= (others => '0');
+            elsif c_gy(9) = '1' then s14_le <= signed(not v_le13);
+            else s14_le <= signed(v_le13); end if;
+            s15_dh <= c_db + s14_le;
+            if s15_dh < signed(c_w) then s16_dh <= signed(c_w); else s16_dh <= s15_dh; end if;
+            if s16_dh > c_dt then s17_dh <= c_dt; else s17_dh <= s16_dh; end if;
             -- 15: the displacement (rings, Q12)
             s15_pp <= s14_pp;
             v_fw := resize(s14_lo, 22) + (s14_hi & "000000");
@@ -982,11 +1036,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1042,7 +1096,7 @@ begin
             s_idx(17) <= s16_phi(12);
             for i in 18 to 25 loop s_idx(i) <= s_idx(i - 1); end loop;
             -- 18
-            s18_d <= signed(resize(c_dh, 13)) - signed(resize(s17_af, 13));
+            s18_d <= s17_dh - signed(resize(s17_af, 13));
             -- 19
             s19_e <= resize(s18_d, 15) + signed(resize(c_wh, 15));
             -- 20: range tests; 21 .. 24: four quotient bits
