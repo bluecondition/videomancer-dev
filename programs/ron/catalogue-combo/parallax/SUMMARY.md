@@ -1,10 +1,32 @@
 # Parallax — summary
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **Depth from a smoothed copy** (`p_addr` stages 3 to 45, always on, for S7 Luma and Sat alike). Four pixels make a cell; each cell
+  runs through a column average (`r_col`, 10.6, 1/16 a line at 1080p and 720p, 1/8 at 480p and 1080i, 1/4 in SD fields), then a running mean of 16, 8 or 4
+  cells (64, 32, 16 px at 1080, 720p, SD), stepped every pixel so that it ramps between cells. It starts anew on every line, so no
+  error can stay; the first cell stands in for those before the line, the last one for those behind it. The first line of a field has no memory. All three
+  lengths are centred on the same pixel, and the picture waits for them: latency 16 to 56 clocks. The column part looks back only, so depth sits about 15
+  lines low. Tried first: 32 px (jackets and faces still broke up). Depth has two fraction bits now. 2 EBR; `no_rw_check` is safe: a cell is written while the
+  read is at the next one. The read bank stands still until the delayed line is out (`s_rbh`), because HSYNC comes first at SD.
+- **S11 Fill is now Mirror** (`wrapit`): reads outside the line are mirrored 12 px inside it. The largest shift (766 px with Offset and
+  Split) is under half a line, so one reflection is enough.
+- **U>Y, Y<>V, Rotate, Rotate Back**: luma = 512 + 4 (c - 512), held in 64 to 940, bit slices only (`s_flat10`). Brightness spread on
+  a test clip 21 to 32 before, 76 to 106 now (10-bit codes).
+- **S8 Dark turns K3 round** (`v_kf`), so the switch changes what moves. Bright is unchanged. Preset Rotated: K3 400 to 623, the same focus.
+- **Presets** have the values they were made with (own colours for Relief Map and Colour Ghost).
+- **Sway at one speed in every format**: the phase has three fraction bits and steps in eighths of the 1080p30 step (`s_rate`, `s_step`).
+  1080p30 is as before; 60-field formats swayed twice as fast and now match it.
+- **Outer columns**: outside the line the output's [1 2 1] holds the last pixel, and the first pixel is its own left neighbour.
+- HD Analog: 4,680 cells, 20 EBR, 103.8 MHz (seed 1), 102.2 MHz (seed 2).
+
 Catalogue combo #38 (seed 20260918): depth-from-luma parallax + colour
 channel swap / offset. v0.1.0 was flashed and liked on 2026-09-12 ("paralax
 is good"). v0.1.2 (2026-09-13) added the edge-clamp fill, which has not been
 seen on hardware. v0.2.0 (2026-10-12) is the finalizing pass, built from a
 review of v0.1.2. It is **not flashed yet**.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 103.82, SD Analog 100.32, HD HDMI 102.04, SD HDMI 101.25, HD Dual 102.32, SD Dual 93.19, HD Standalone 99.07, SD Standalone 97.61; HD HDMI HSYNC -2.04 ns.
 
 ## Controls (v0.2.0)
 

@@ -5,10 +5,10 @@
 # set the interaction.  See parallax.vhd.
 
 [program]
-processing_delay_clks = 16
+processing_delay_clks = 56
 program_id = "com.czartroniks.parallax"
 program_name = "Parallax"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -101,8 +101,8 @@ initial_value_label = "Glide"
 [[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Edges"
-value_labels = ["Fill", "Wrap"]
-initial_value_label = "Fill"
+value_labels = ["Mirror", "Wrap"]
+initial_value_label = "Mirror"
 
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
@@ -134,8 +134,8 @@ name = "Relief Map"
 rotary_potentiometer_1 = 700
 rotary_potentiometer_2 = 250
 rotary_potentiometer_3 = 500
-rotary_potentiometer_4 = 1023
-rotary_potentiometer_5 = 933
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 512
 rotary_potentiometer_6 = 0
 toggle_switch_7 = 0
 toggle_switch_8 = 0
@@ -147,9 +147,9 @@ linear_potentiometer_12 = 700
 [[preset]]
 name = "Colour Ghost"
 rotary_potentiometer_1 = 500
-rotary_potentiometer_2 = 641
-rotary_potentiometer_3 = 808
-rotary_potentiometer_4 = 1023
+rotary_potentiometer_2 = 384
+rotary_potentiometer_3 = 400
+rotary_potentiometer_4 = 64
 rotary_potentiometer_5 = 800
 rotary_potentiometer_6 = 300
 toggle_switch_7 = 0
@@ -162,8 +162,8 @@ linear_potentiometer_12 = 300
 [[preset]]
 name = "Rotated"
 rotary_potentiometer_1 = 300
-rotary_potentiometer_2 = 641
-rotary_potentiometer_3 = 808
+rotary_potentiometer_2 = 384
+rotary_potentiometer_3 = 623
 rotary_potentiometer_4 = 700
 rotary_potentiometer_5 = 300
 rotary_potentiometer_6 = 0
