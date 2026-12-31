@@ -4,13 +4,14 @@
 # triangles) instead of square pixels.  Each triangle is flat-filled with a
 # colour sampled from the incoming live video.  The P12 slider gives a very
 # smooth size scale; optional grid lines, a luma lift/gate and colorization let
-# the look be dialled in.  Forked from the mondrian / c64 cell-counter +
+# the look be dialled in, and Detail Split breaks a triangle into four where the
+# picture under it has detail.  Forked from the mondrian / c64 cell-counter +
 # line-buffer engines.
 
 [program]
 processing_delay_clks = 12
 program_id = "com.czartroniks.triangulator"
-program_version = "1.1.0"
+program_version = "1.2.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Triangulator"
 author = "czartroniks"
@@ -109,7 +110,8 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_11"
-name_label = "Bypass"
+name_label = "Detail Split"
+# On: a triangle breaks into four small ones where the picture under it has detail.
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 

@@ -1,4 +1,33 @@
-# Triangulator — triangle pixelation (v1.1.0)
+# Triangulator — triangle pixelation (v1.2.0)
+
+## v1.2.0, 2026-12-31 (second round of the published-set review)
+
+- **idea-split: S11 Detail Split, in place of Bypass** (Ron's answer). Off is v1.1.0 bit for bit (checked at 720p60, 1080p30 and 480i, power-up, all
+  presets, and sizes 8 / 15 / 129 / 256 with gate, wireframe and Faceted). On: a triangle breaks into four where the picture under it has detail.
+  - **Geometry.** A half-size lattice shares every edge with the big one. It runs in half units with the big cell's own numbers (half cell = Wc x H half
+    units): `subx` / `subx_h` count beside `cellx_la`, `suby` / `suby_h` are derived per line. Its diagonal is "/" where `subx_h xor suby_h`. In a half
+    cell the big diagonal runs through (`h0_own`) the big side is taken, so no pixel of a small triangle falls outside its big one.
+  - **Colours.** Windows half as long as the big ones, on the small triangles' axes, into `sbuf` (2 half-row banks x 512). The lower half row is
+    sampled on the last line of the upper one (`mid_last`). Screen edges take the big lattice's first / last block. Bit 30 of the big colour word is the
+    split flag; St1 picks the word, so latency stays 12.
+  - **Detail measure.** On every line each small window's average goes to the big triangle it stands in; `mm` holds the lowest and highest per
+    column. A row's first line reads the finished pair, moves the split state and starts the new pair. The screen's edge columns take the flag of the
+    nearest whole column.
+  - **Threshold** (10-bit luma): 96 + 2 Wc (158 at the power-up size, at most 416), so large triangles need more contrast and the big sizes stay
+    mixed. From 3/2 of it a triangle splits at once, from the threshold itself after 6 fields in a row; it closes after 8 in a row below 3/4 of it
+    (4 and 5 fields at 24 / 25 / 30 a second). Below Wc = 16 (the slider's last 3 %): 168 / 96 without counting, a borderline triangle may change in
+    one field of 16 only.
+  - **State** `st`: 64 rows x 128 columns x 4 bits, counted from the screen centre (columns and rows now count from there, `an_xcol` / `an_yrow`), so
+    states stay with their triangles while P12 zooms. Below Wc = 16 one bit per triangle, picked by the quarter of the lattice.
+  - **Lines** inside a split triangle are about half as wide as its outline (`n_lwin`, `n_mid2`), never thinner than a sample.
+  - **Grain.** Still scene, grain that never repeats, 400 fields (model of the rule, 720p60; the RTL agrees over 60 fields), last 200: at the power-up size
+    0.03 of 1,180 triangles open and none close per field (grain of 16 codes), 0.06 at 29 codes; at Wc 18 0.07 of 3,570 (0.29); at Wc 15 0.5 of 5,250 (5 at
+    the strong grain). The share of split triangles stays put (0.42 -> 0.44). A first rule (split on one field over the threshold, close at 5/8)
+    did not flicker either, but grain opened triangle after triangle that never closed again (0.42 -> 0.61 in 7 s, 0.96 at the strong grain); the looping
+    `noisy` clip hides that, so test holds with grain that does not repeat.
+- 5847 cells, 21 RAM on HD Analog (SD Dual 6072 / 25), HD Analog 92.1 MHz (seed 1), 81.6 (seed 2), HD Dual 85.8 (seed 1).
+- Limits: colour detail without a luma step does not split a triangle. At the very finest sizes the split is hard to see (small triangles of 4 px).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 92.11, SD Analog 85.31, HD HDMI 91.25, SD HDMI 87.14, HD Dual 85.78, SD Dual 84.60, HD Standalone 90.13, SD Standalone 89.87; HD HDMI HSYNC -0.57 ns.
 
 ## v1.1.0, 2026-12-31 (approved changes of the published-set review)
 
@@ -55,7 +84,7 @@ There's no frame buffer and no per-pixel multiply in the geometry.
 | S8 Luma Gate | Show only triangles at or above K3 |
 | S9 Fill Mode | Faceted (right half of each triangle a quarter darker) / Flat (one colour per triangle) |
 | S10 Wireframe | Edges only. With the gate off, edges take the live video colour |
-| S11 Bypass | 1-cycle raw passthrough (identical to SDK passthru) |
+| S11 Detail Split | A triangle with detail under it breaks into four small ones (v1.2.0; Bypass before that) |
 | P12 Triangle Size | 8..256 px, with hysteresis |
 
 ## v0.2.0 (2026-10-10) — finalization pass

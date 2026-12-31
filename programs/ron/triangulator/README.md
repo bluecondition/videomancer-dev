@@ -1,8 +1,10 @@
 # Triangulator
 
-Triangle pixelation: the video is rebuilt from a lattice of flat-coloured upright and upside-down triangles, each filled with the average colour of the picture at its place. The slider sweeps from a fine triangle mosaic to a few giant shards; grid lines, a luma lift/gate, a wireframe mesh and four colour modes shape the look.
+Triangle pixelation: the video is rebuilt from a lattice of flat-coloured upright and upside-down triangles, each filled with the average colour of the picture at its place. The slider sweeps from a fine triangle mosaic to a few giant shards; grid lines, a luma lift/gate, a wireframe mesh and four colour modes shape the look, and with Detail Split the triangles break into smaller ones wherever the picture has detail.
 
 **P12 (Triangle Size):** Smooth 8-256 px triangle size (with hysteresis so pot noise can't shake the lattice): from a fine triangle mosaic that still reads as the picture to a few giant abstract shards. The triangles grow evenly outwards from the middle of the screen, so a ramp on the slider pulses in place. Larger triangles take their colour from a longer strip of the picture, so they stay calm on a grainy camera.
+
+**S11 (Detail Split):** Faces, hands and edges are drawn in small triangles, walls and sky stay in large calm ones, and the pattern re-tiles as things move. A triangle splits at once when detail arrives and closes again a moment after it has gone, so the pattern stays steady on a grainy camera. It works at every Triangle Size; the larger the triangles, the more contrast it takes to split one. The small triangles follow every other control: Faceted folds each of them, the Luma Gate shows or hides each by its own brightness, and Grid Lines and Wireframe draw the lines inside a split triangle thinner than its outline.
 
 ## Controls
 
@@ -18,7 +20,7 @@ Triangle pixelation: the video is rebuilt from a lattice of flat-coloured uprigh
 | S8 | Luma Gate | Off / On | Show only triangles at or above the K3 level |
 | S9 | Fill Mode | Faceted / Flat | Faceted: every triangle is folded down its middle, the right half a quarter darker, like cut gems; Flat: one colour per triangle |
 | S10 | Wireframe | Off / On | Edges only; with the gate off they take the live video colour |
-| S11 | Bypass | Off / On | Clean input passthrough |
+| S11 | Detail Split | Off / On | On: a triangle breaks into four small ones where the picture under it has detail; Off: all triangles have one size |
 | P12 | Triangle Size | 8–256px | Triangle size, from a fine mosaic to a few giant shards |
 
 ## Presets
