@@ -6,6 +6,10 @@
 --
 -- hypnos.vhd  (v1.0 -- razor-sharp op-art rings: circle / square / hexagon / flower)
 --
+-- v1.2.0 (2026-12-31): Period and Warp glide in steps sixteen times finer and
+-- land exactly; the centre knobs leave their resting zone without a jump; the
+-- rings travel at the 1080p30 speed in every format.
+--
 -- v1.1.0 (2026-11-15): GLIDE switch on S7; Invert is gone.  S7 Glide On keeps
 -- the 1/32-per-frame glide on Center X/Y, Period and Warp and the 1/8 ease on
 -- Speed; Off snaps all five to the values latched at this frame's vsync (the
@@ -71,7 +75,7 @@ architecture hypnos of program_top is
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- Synthesis program: processing_delay_clks is declared 0 in the TOML (the SDK
     -- allows 0 for synthesis programs, and it saves the IO-align pad registers).
-    -- The true data_in -> data_out sync latency is 46 clocks.
+    -- The true data_in -> data_out sync latency is 50 clocks.
     constant C_PROCESSING_DELAY_CLKS : natural := 0;
 
     constant C_MID   : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -626,15 +630,19 @@ architecture hypnos of program_top is
     signal s_pgs   : unsigned(14 downto 0) := to_unsigned(64 * 64, 15);  -- warp p glide, Q12
     signal s_vgs   : signed(16 downto 0) := (others => '0');        -- speed glide, Q6
     signal s_lf    : signed(11 downto 0) := to_signed(-469, 12);    -- log2 cycles/px, Q6
-    signal s_m     : unsigned(8 downto 0) := to_unsigned(256, 9);   -- freq mantissa Q8
+    signal s_m     : unsigned(12 downto 0) := to_unsigned(4096, 13); -- freq mantissa Q12
+    signal s_m0    : unsigned(8 downto 0) := to_unsigned(256, 9);   -- its table entry (Q8),
+    signal s_dm    : unsigned(2 downto 0) := (others => '0');       -- step to the next entry
+    signal s_dmf   : unsigned(6 downto 0) := (others => '0');       -- and the part of it to add
     signal s_kc    : integer range -16 to 0 := -11;                 -- Li - 4 (phase shift base)
-    signal s_p     : unsigned(6 downto 0) := to_unsigned(64, 7);    -- warp exponent Q6
+    signal s_p     : unsigned(10 downto 0) := to_unsigned(1024, 11); -- warp exponent Q10
     signal s_a0    : signed(11 downto 0) := (others => '0');        -- log2 radial grad base, Q6
     signal s_arms  : signed(4 downto 0) := (others => '0');
     signal s_armv  : std_logic := '0';                              -- arms /= 0
     signal s_larm  : signed(11 downto 0) := (others => '0');        -- log2 angular grad base
     signal s_D     : unsigned(17 downto 0) := to_unsigned(131072, 18);   -- duty, Q18
-    signal s_anim  : unsigned(20 downto 0) := (others => '0');      -- travel phase, Q18
+    signal s_anim  : unsigned(23 downto 0) := (others => '0');      -- travel phase, Q21
+    signal s_sp8, s_sp5 : std_logic := '0';                         -- field-rate scale, see p_measure
     signal s_animd : unsigned(20 downto 0) := (others => '0');      -- travel - D/2
     signal s_u, s_av : unsigned(9 downto 0) := (others => '0');
     signal s_vneg, s_vzero : std_logic := '1';
@@ -647,6 +655,7 @@ architecture hypnos of program_top is
     signal s_lt  : signed(17 downto 0) := (others => '0');
     signal s_ptg : unsigned(14 downto 0) := to_unsigned(64 * 64, 15);
     signal s_vtg : signed(16 downto 0) := (others => '0');
+    signal s_gl  : signed(17 downto 0) := (others => '0');          -- period / warp: way left to go
 
     -- one shared EXP8 ROM read for the sequencer
     signal s_e8a   : unsigned(5 downto 0) := (others => '0');
@@ -769,7 +778,7 @@ architecture hypnos of program_top is
     -- S22..S25: warp
     signal s22_vlu : signed(20 downto 0) := (others => '0');
     signal s23_ph  : signed(25 downto 0) := (others => '0');
-    signal s23_pl  : signed(24 downto 0) := (others => '0');
+    signal s23_pl  : signed(28 downto 0) := (others => '0');
     signal s23_vlu : signed(20 downto 0) := (others => '0');
     signal s24_pe  : signed(21 downto 0) := (others => '0');
     signal s24_vlu : signed(20 downto 0) := (others => '0');
@@ -786,9 +795,9 @@ architecture hypnos of program_top is
     signal s29_ep  : unsigned(13 downto 0) := (others => '0');
     signal s29_m   : unsigned(15 downto 0) := (others => '0');
     signal s30_mt  : unsigned(15 downto 0) := (others => '0');
-    signal s31_ph  : unsigned(16 downto 0) := (others => '0');
-    signal s31_pl  : unsigned(16 downto 0) := (others => '0');
-    signal s32_pr  : unsigned(24 downto 0) := (others => '0');
+    signal s31_ph  : unsigned(20 downto 0) := (others => '0');
+    signal s31_pl  : unsigned(20 downto 0) := (others => '0');
+    signal s32_pr  : unsigned(28 downto 0) := (others => '0');
     signal s33_phr : unsigned(20 downto 0) := (others => '0');
 
     -- gradient combine (S27..S35):  Lg = max(a,b) + 0.5 log2(1+2^-2|a-b|)
@@ -847,6 +856,26 @@ architecture hypnos of program_top is
             return to_unsigned(2**w - 1, w);
         end if;
         return resize(x, w);
+    end function;
+
+    -- Centre knobs: 0 inside the detent, and from its edge on without a step
+    function f_centre(k : signed(10 downto 0)) return signed is
+        variable v : signed(10 downto 0);
+    begin
+        if    k >= C_DB  then v := k - C_DB;
+        elsif k <= -C_DB then v := k + C_DB;
+        else                  v := (others => '0'); end if;
+        return v;
+    end function;
+
+    -- One glide step of the 1/32 filter: never less than one count, so it
+    -- arrives exactly from both sides
+    function f_ease(d : signed(17 downto 0)) return signed is
+        variable v : signed(17 downto 0);
+    begin
+        v := shift_right(d, C_GL);
+        if d(17 downto C_GL) = 0 and d(C_GL - 1 downto 0) /= 0 then v(0) := '1'; end if;
+        return v;
     end function;
 
     -- Exact signed product a * m, radix-4 Booth on m: ceil(len(m)/2)
@@ -937,6 +966,14 @@ begin
                 when 1 | 2 | 10 => s_ystp <= to_unsigned(512, 10); s_mcls <= "00";  -- 1080i
                 when others     => s_ystp <= to_unsigned(256, 10); s_mcls <= "00";  -- 1080p
             end case;
+            -- ring travel per field so that every format moves like 1080p30:
+            -- 4 eighths at 60 fields (others), 5 at 50, 8 at 30, 10 at 24 / 25
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 1 | 5 | 8 | 12 => s_sp8 <= '0'; s_sp5 <= '1';
+                when 7 | 13         => s_sp8 <= '1'; s_sp5 <= '0';
+                when 3 | 9 | 11     => s_sp8 <= '1'; s_sp5 <= '1';
+                when others         => s_sp8 <= '0'; s_sp5 <= '0';
+            end case;
             -- log2(s): SD 1 octave, 720p log2(1.5) = 0.585 (Q14 9585, Q6 37)
             case s_mcls is
                 when "10"   => s_lref <= to_signed(C_LREF - 16384, 20); s_ls6 <= to_unsigned(64, 7);
@@ -1008,7 +1045,7 @@ begin
         variable v_a    : integer range 0 to 8;
         variable v_v    : signed(10 downto 0);
         variable v_av   : unsigned(9 downto 0);
-        variable v_pl   : unsigned(6 downto 0);
+        variable v_an   : unsigned(23 downto 0);
         variable v_sh   : integer;
         variable v_sp   : unsigned(24 downto 0);
         variable v_gc, v_gdl : signed(21 downto 0);
@@ -1018,6 +1055,21 @@ begin
             s_vs_pulse   <= '0';
             sm_go <= '0';
             s_e8q <= C_EXP8(to_integer(s_e8a));
+            -- PALETTE (ink over paper), BT.601 limited, U/V swapped; free-running
+            -- (s_pal only changes at the frame tick)
+            case s_pal is
+                when "00" =>                              -- B/W
+                    s_pyb <= to_unsigned(0, 10);   s_pub <= C_MID; s_pvb <= C_MID;
+                    s_pdy <= to_signed(1023, 11);  s_pua <= C_MID; s_pva <= C_MID;
+                when "01" =>                              -- rainbow ink (per pixel) on black
+                    s_pyb <= to_unsigned(0, 10);   s_pub <= C_MID; s_pvb <= C_MID;
+                when "10" =>                              -- duo: white on blue
+                    s_pyb <= to_unsigned(164, 10); s_pub <= to_unsigned(439, 10); s_pvb <= to_unsigned(960, 10);
+                    s_pdy <= to_signed(940 - 164, 11); s_pua <= C_MID; s_pva <= C_MID;
+                when others =>                            -- complementary: red on turquoise
+                    s_pyb <= to_unsigned(663, 10); s_pub <= to_unsigned(235, 10); s_pvb <= to_unsigned(579, 10);
+                    s_pdy <= to_signed(326 - 663, 11); s_pua <= to_unsigned(960, 10); s_pva <= to_unsigned(361, 10);
+            end case;
             if data_in.avid = '1' then s_saw_avid <= '1'; end if;
 
             if data_in.vsync_n = '0' and s_prev_vsync = '1' and s_saw_avid = '1' then
@@ -1026,8 +1078,6 @@ begin
 
                 v_kx := signed('0' & registers_in(0)) - to_signed(512, 11);
                 v_ky := signed('0' & registers_in(1)) - to_signed(512, 11);
-                if abs(v_kx) < C_DB then v_kx := (others => '0'); end if;
-                if abs(v_ky) < C_DB then v_ky := (others => '0'); end if;
                 s_cx_k <= v_kx;
                 s_cy_k <= v_ky;
                 s_per_k  <= unsigned(registers_in(2));
@@ -1042,7 +1092,7 @@ begin
                 s_pal    <= registers_in(6)(4 downto 3);   -- S11 Paper, S10 Ink
                 s_Wl     <= s_W;
 
-                s_seq <= to_unsigned(52, 6);
+                s_seq <= to_unsigned(53, 6);
 
             elsif s_ssh /= 0 then                     -- speed = mantissa << octave, 1 bit per clock
                 s_spd <= shift_left(s_spd, 1);
@@ -1053,10 +1103,13 @@ begin
                 if s_seq(5) = '1' then v_gc := s_cxs; else v_gc := s_cys; end if;   -- 35..37 vs 19..21
                 case to_integer(s_seq) is
 
-                    -- centre X: cx = W/2 + (K1-512)*W/256, glided
-                    -- centre: target = W/2 + (K1-512)*W/256 (serial multiply), then
+                    -- centre: target = W/2 + k*W/256 (serial multiply) with k =
+                    -- K1-512 less the detent (all of it inside, 14 outside), then
                     -- glide: ease, never slower than 1 px/frame, land exactly.
                     -- One op per state (vblank cones are timed at the pixel clock).
+                    when 53 =>
+                        s_cx_k <= f_centre(s_cx_k);
+                        s_cy_k <= f_centre(s_cy_k);
                     when 52 => sm_k <= s_cx_k; sm_w <= s_W; sm_go <= '1';
                     when 38 =>
                         s_tg <= shift_left(resize(signed('0' & s_W(11 downto 1)), 22), 8) + resize(sm_acc, 22);
@@ -1081,15 +1134,18 @@ begin
                     -- PERIOD: log2 cycles/px = -11 + K3*9/1024 octaves (Q12 glide)
                     when 34 => s_lt <= to_signed(-45056, 18) + signed(resize(s_per_k * to_unsigned(36, 6), 18));
                     when 33 =>
-                        if s_glide = '1' then s_lfs <= s_lfs + shift_right(s_lt - s_lfs, C_GL);
-                        else                  s_lfs <= s_lt; end if;
-                    -- WARP exponent p = K4/512 (Q6), glided; detent = exactly flat
-                    when 32 =>
+                        s_gl <= s_lt - s_lfs;
+                    -- WARP exponent p = K4/512 (steps of 1/64, glided in Q12);
+                    -- detent = exactly flat
                         if s_flat_t = '1' then s_ptg <= to_unsigned(64 * 64, 15);
                         elsif s_warp_k < 8 then s_ptg <= to_unsigned(64, 15);
                         else s_ptg <= shift_left(resize(shift_right(s_warp_k, 3), 15), 6); end if;
+                    when 32 =>
+                        if s_glide = '1' then s_lfs <= s_lfs + f_ease(s_gl);
+                        else                  s_lfs <= s_lt; end if;
+                        s_gl <= signed(resize(s_ptg, 18)) - signed(resize(s_pgs, 18));
                     when 31 =>
-                        if s_glide = '1' then s_pgs <= unsigned(signed(s_pgs) + shift_right(signed(s_ptg) - signed(s_pgs), C_GL));
+                        if s_glide = '1' then s_pgs <= unsigned(signed(s_pgs) + resize(f_ease(s_gl), 15));
                         else                  s_pgs <= s_ptg; end if;
                     -- SPEED (P12, bipolar) glide, Q6
                     when 30 => s_vtg <= shift_left(resize(signed('0' & s_spd_k) - 512, 17), 6);
@@ -1106,32 +1162,37 @@ begin
                         if s_arms /= 0 then s_armv <= '1'; else s_armv <= '0'; end if;
                         v_a := to_integer(abs(s_arms));
                         s_larm <= resize(C_LARM(v_a), 12);
-                    -- freq = m/256 * 2^Li ; phase shift base kc = Li - 4
+                    -- freq = m/4096 * 2^Li ; phase shift base kc = Li - 4.
+                    -- m = the table entry + the next 4 bits' share of the step to
+                    -- the following one (the low bits alone give the step: it is
+                    -- under 8, and entry 0 stands for 512 after the last one)
                     when 12 =>
                         s_e8a <= unsigned(s_lf(5 downto 0));
                         v_sh := to_integer(shift_right(s_lf, 6)) - 4;
                         if v_sh < -16 then v_sh := -16; elsif v_sh > 0 then v_sh := 0; end if;
                         s_kc <= v_sh;
                     when 11 =>
-                        v_pl := resize(shift_right(s_pgs, 6), 7);
-                        if v_pl = 0 then v_pl := to_unsigned(1, 7); end if;
-                        s_p <= v_pl;
+                        s_e8a <= s_e8a + 1;
+                        s_p   <= s_pgs(12 downto 2);
                     when 10 =>
-                        s_m  <= s_e8q;
-                        s_a0 <= s_lf + resize(C_LOG2P(to_integer(s_p(6 downto 2))), 12);
+                        s_m0 <= s_e8q;
+                        s_a0 <= s_lf + resize(C_LOG2P(to_integer(s_p(10 downto 6))), 12);
 
                     -- SPEED decode: |v| < 24 still; else 2^-12 .. 2^-2 cycle/frame
                     when 9 =>
+                        s_dm <= s_e8q(2 downto 0) - s_m0(2 downto 0);
                         v_v := resize(shift_right(s_vgs, 6), 11);
                         s_vneg <= v_v(10);
                         s_av <= unsigned(resize(abs(v_v), 10));
                     when 8 =>
+                        s_dmf <= s_dm * unsigned(s_lfs(5 downto 2));
                         -- RESOLUTION: radial gradient per pixel = per 1080-line
                         -- unit + log2(s)
                         s_a0 <= s_a0 + signed(resize(s_ls6, 12));
                         if s_av < 24 then s_vzero <= '1'; s_u <= (others => '0');
                         else              s_vzero <= '0'; s_u <= s_av - 24; end if;
                     when 7 =>
+                        s_m  <= (s_m0 & "0000") + resize(s_dmf, 13);
                         s_ls <= s_u + shift_right(s_u, 2) + shift_right(s_u, 4);
                     when 6 =>
                         s_e8a <= s_ls(5 downto 0);
@@ -1139,32 +1200,21 @@ begin
                         if s_vzero = '1' then s_spd <= (others => '0');
                         else                  s_spd <= resize(shift_right(s_e8q, 2), 17); end if;
                         s_ssh <= s_ls(9 downto 6);
-                    when 3 =>
-                        if s_vneg = '1' then s_anim <= s_anim - resize(s_spd, 21);
-                        else                 s_anim <= s_anim + resize(s_spd, 21); end if;
+                    -- travel: 4 or 8 eighths of the step, then 1 or 2 more
+                    when 3 | 2 =>
+                        if    s_seq(0) = '1' then v_an := resize(s_spd & "00", 24);
+                        elsif s_sp5 = '1'    then v_an := resize(s_spd, 24);
+                        else                      v_an := (others => '0'); end if;
+                        if s_sp8 = '1' then v_an := shift_left(v_an, 1); end if;
+                        if s_vneg = '1' then s_anim <= s_anim - v_an;
+                        else                 s_anim <= s_anim + v_an; end if;
                     when 5 =>
                         s_D <= shift_left(resize(to_unsigned(13, 9)
                                + resize(shift_right(s_duty_k(9 downto 2) * to_unsigned(230, 8), 8), 9), 18), 10);
-                    when 2 =>
-                        s_animd <= s_anim - resize(shift_right(s_D, 1), 21);
+                    when 1 =>
+                        s_animd <= s_anim(23 downto 3) - resize(shift_right(s_D, 1), 21);
                         s_cx <= resize(shift_right(s_cxs, 8), 14);
                         s_cy <= resize(shift_right(s_cys, 8), 14);
-
-                    -- PALETTE (ink over paper), BT.601 limited, U/V swapped
-                    when 1 =>
-                        case s_pal is
-                            when "00" =>                              -- B/W
-                                s_pyb <= to_unsigned(0, 10);   s_pub <= C_MID; s_pvb <= C_MID;
-                                s_pdy <= to_signed(1023, 11);  s_pua <= C_MID; s_pva <= C_MID;
-                            when "01" =>                              -- rainbow ink (per pixel) on black
-                                s_pyb <= to_unsigned(0, 10);   s_pub <= C_MID; s_pvb <= C_MID;
-                            when "10" =>                              -- duo: white on blue
-                                s_pyb <= to_unsigned(164, 10); s_pub <= to_unsigned(439, 10); s_pvb <= to_unsigned(960, 10);
-                                s_pdy <= to_signed(940 - 164, 11); s_pua <= C_MID; s_pva <= C_MID;
-                            when others =>                            -- complementary: red on turquoise
-                                s_pyb <= to_unsigned(663, 10); s_pub <= to_unsigned(235, 10); s_pvb <= to_unsigned(579, 10);
-                                s_pdy <= to_signed(326 - 663, 11); s_pua <= to_unsigned(960, 10); s_pva <= to_unsigned(361, 10);
-                        end case;
 
                     when others => null;
                 end case;
@@ -1417,11 +1467,11 @@ begin
             if s_shape(1) = '1' then s22_vlu <= resize(signed(dll_q), 21) + resize(s21_sv, 21);
             else                     s22_vlu <= resize(signed(dll_q), 21); end if;
             -- S23
-            s23_ph  <= bmul(s22_vlu, signed(resize(s_p(6 downto 3), 5)));
-            s23_pl  <= bmul(s22_vlu, signed(resize(s_p(2 downto 0), 4)));
+            s23_ph  <= bmul(s22_vlu, signed(resize(s_p(10 downto 7), 5)));
+            s23_pl  <= bmul(s22_vlu, signed(resize(s_p(6 downto 0), 8)));
             s23_vlu <= s22_vlu;
             -- S24
-            s24_pe  <= resize(shift_right(shift_left(resize(s23_ph, 28), 3) + resize(s23_pl, 28), 6), 22);
+            s24_pe  <= resize(shift_right(s23_ph + resize(s23_pl(28 downto 7), 26), 3), 22);
             s24_vlu <= s23_vlu;
             -- S25: exponent ; (p-1)*(log2 d - LREF) for the gradient
             s25_e  <= resize(s24_pe, 23) + C_LREF;
@@ -1458,12 +1508,12 @@ begin
             -- S30
             s30_mt <= s29_m + resize(shift_right(s29_ep, 6), 16);
             s30_k  <= s29_k;
-            -- S31: mantissa (Q14) x freq mantissa (Q8), split on the wide operand
+            -- S31: mantissa (Q14) x freq mantissa (Q12), split on the wide operand
             s31_ph <= bmul_u(s30_mt(15 downto 8), s_m);
             s31_pl <= bmul_u(s30_mt(7 downto 0), s_m);
             s31_k  <= s30_k;
             -- S32
-            s32_pr <= shift_left(resize(s31_ph, 25), 8) + resize(s31_pl, 25);
+            s32_pr <= shift_left(resize(s31_ph, 29), 8) + resize(s31_pl, 29);
             s32_k  <= s31_k;
             -- S33: phase (Q18, 3 integer bits) = product * 2^k
             -- one left shift by k+17 and a 21-bit window (= << k for k >= 0,
@@ -1472,7 +1522,7 @@ begin
             if s32_k <= -17 then
                 s33_phr <= (others => '0');
             else
-                s33_phr <= vw(37 downto 17);
+                s33_phr <= vw(41 downto 21);
             end if;
         end if;
     end process p_exp;

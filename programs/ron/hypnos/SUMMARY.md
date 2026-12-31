@@ -10,8 +10,8 @@ moiré. Four shapes, four palettes, a bipolar speed slider, a Glide switch (v1.1
 
 | Phys | Control | Range / detent |
 |---|---|---|
-| K1 | **Center X** | ±2 screens; detent = frame centre |
-| K2 | **Center Y** | ±2 screens; detent = frame centre |
+| K1 | **Center X** | ±1.94 screens; detent = frame centre, no step at its edge |
+| K2 | **Center Y** | ±1.94 screens; detent = frame centre, no step at its edge |
 | K3 | **Period** | exponential, 2048 px → 4 px ring period (glided) |
 | K4 | **Warp** | detent = flat; CCW tunnel, CW dome (`p = K4/512` gamma, glided) |
 | K5 | **Spiral** | whole arms −8…+8, ~64 knob units per arm, centre = plain rings |
@@ -21,7 +21,7 @@ moiré. Four shapes, four palettes, a bipolar speed slider, a Glide switch (v1.1
 | S9 | **Six-fold** | Off / On  → Round+Off **circle**, Round+On **flower** (6 petals), Angular+Off **square**, Angular+On **hexagon** |
 | S10 | **Ink** | White / Colour |
 | S11 | **Paper** | Black / Colour → **B/W**, **Rainbow** (colour ink on black: hue travels outward with the rings), **Duo** (white on blue), **Complementary** (red on turquoise) |
-| P12 | **Speed** | bipolar: centre = still, up = rings stream outward, down = inward; exponential, 1 cycle / ~68 s → ¼ cycle per frame (“warp speed” at the top) |
+| P12 | **Speed** | bipolar: centre = still, up = rings stream outward, down = inward; exponential, 1 cycle / ~137 s → 7.5 cycles / s (“warp speed” at the top), the same in every format |
 
 Removed from v0.x: Catch-Up (lives on in Cascade), Zoom (K3 Period covers ring
 scale), Key/Gradient output (sharpness is the point).  v1.1.0 (2026-11-15)
@@ -31,6 +31,37 @@ through anyway.  The power-up Duty moved 448 → 581 to keep the old Invert-on
 ink fraction (143/256); no preset used Invert, and the presets' switches were
 shifted up one place.  **HW-validated 2026-11-15** (Ron: "looks and works right"),
 router1 seed 1 on all 6 configs.
+
+## v1.2.0, 2026-12-31: approved changes of the published-set review
+
+- **Smooth zoom** (sequencer states 34-31 and 12-7, stages S23 / S24 and
+  S31 / S32): the Period mantissa has 12 fraction bits instead of 8 (the
+  64-step table is interpolated with the next 4 bits of the glide) and the Warp
+  exponent 10 instead of 6. Both glides now arrive exactly (they move at least
+  one count per field; before, they stopped up to 31 counts short from below,
+  so Warp never came back to quite flat). Measured at
+  480p with everything else still, frames 20-39 after a small turn: Period
+  655 to 690 stood still in 14 of 19 frames and jumped by 267-321 in the rest,
+  now every frame moves by 33-84; Warp 612 to 650 had one jump of 224, now 17
+  steps of 14.
+  With Period between two table steps the rings now have the size the knob asks
+  for, up to 1.1 % off the old picture.
+- **Centre knobs without a jump** (`f_centre`, state 53): the value counts from
+  the edge of the resting zone, not from its middle. Power-up (466, 541) and
+  Riley Stripes (994, 106) were moved by the 14 counts, so they stand where
+  they did. The ends reach 1.94 screens.
+- **Same speed in every format** (`s_sp8`, `s_sp5`, states 3 and 2; `s_anim` has
+  3 more bits): 4 / 5 / 8 / 10 eighths per field by the timing ID; 1080p30 is
+  unchanged. The Speed glide itself is not scaled.
+- The palette registers run freely now instead of in a sequencer state (its
+  decode was the slowest path on HD Dual).
+- Checks: at 1080p30 Warp Speed is identical to 1.1.0 (d 0.00; its Period sits on a
+  table step); power-up and the other presets show the same picture with rings up
+  to 1 % larger or smaller, so the outer ones stand a little shifted. Center X
+  525 to 527 no longer jumps; 480i seen; 720p after 18 fields stands where 1080p30 stands after 9.
+- Size and speed: HD Analog 7068 cells, 23 RAM, 82.84 MHz (seed 13); HD Dual 7162
+  cells, 80.53 MHz (seed 13).
+- Build (stock LZX flow on core 1.0.3, seed 13, 8 of 8): MHz HD Analog 82.84, SD Analog 91.93, HD HDMI 81.68, SD HDMI 82.53, HD Dual 80.53, SD Dual 84.33, HD Standalone 83.61, SD Standalone 84.38; HD HDMI HSYNC -0.37 ns.
 
 ## Renderer (streaming, no frame buffer, 22 EBR)
 

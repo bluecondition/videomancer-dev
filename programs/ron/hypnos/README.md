@@ -2,14 +2,14 @@
 
 Razor-sharp op-art rings: circle/square/hex/flower, off-screen centre, Vertigo spiral, warp, palettes, bipolar speed
 
-**P12 (Speed):** sets the rings moving. At the centre they stand still; push up and they stream outward, pull down and they flow inward, faster towards each end, up to warp speed at the top.
+**P12 (Speed):** sets the rings moving. At the centre they stand still; push up and they stream outward, pull down and they flow inward, faster towards each end, up to warp speed at the top. The speed is the same in every video format.
 
 ## Controls
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | Center X | -100–100% | Moves the rings' centre left and right, up to two screens off the frame. |
-| K2 | Center Y | -100–100% | Moves the rings' centre up and down, up to two screens off the frame. |
+| K1 | Center X | -100–100% | Moves the rings' centre left and right, up to almost two screens off the frame. A small zone at the middle of the knob holds it exactly centred, and it moves on from there without a jump. |
+| K2 | Center Y | -100–100% | Moves the rings' centre up and down, up to almost two screens off the frame, with the same resting zone in the middle. |
 | K3 | Period | 0–100% | Ring spacing, from wide bands to fine rings a few pixels apart. |
 | K4 | Warp | -100–100% | Bends the ring spacing: one way the rings bunch toward the centre like a tunnel, the other way toward the edges like a dome. Even spacing at the centre. |
 | K5 | Spiral | -8–8x | Turns the rings into a Vertigo spiral with up to eight arms, winding either way. Plain rings at the centre. |

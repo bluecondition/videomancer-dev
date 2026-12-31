@@ -14,7 +14,7 @@
 [program]
 processing_delay_clks = 0
 program_id = "com.czartroniks.hypnos"
-program_version = "1.1.0"
+program_version = "1.2.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Hypnos"
 author = "czartroniks"
@@ -33,7 +33,7 @@ parameter_id = "rotary_potentiometer_1"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 480            # detent = frame centre; ends = 2 screens off
+initial_value = 466            # detent = frame centre; ends = 2 screens off
 display_min_value = -100
 display_max_value = 100
 name_label = "Center X"
@@ -44,7 +44,7 @@ parameter_id = "rotary_potentiometer_2"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 527
+initial_value = 541
 display_min_value = -100
 display_max_value = 100
 name_label = "Center Y"
@@ -173,8 +173,8 @@ linear_potentiometer_12 = 620
 
 [[preset]]
 name = "Riley Stripes"
-rotary_potentiometer_1 = 980
-rotary_potentiometer_2 = 120
+rotary_potentiometer_1 = 994
+rotary_potentiometer_2 = 106
 rotary_potentiometer_3 = 330
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 512
