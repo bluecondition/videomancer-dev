@@ -4,7 +4,7 @@
 -- File: fray.vhd - edge-launched scanline filaments
 -- License: GNU General Public License v3.0
 --
--- FRAY v0.4.2 -- every scanline frays to the right of its edges.
+-- FRAY v1.1.0 -- every scanline frays to the right of its edges.
 --
 -- v0.4.5 (2026-10-17): resolution scaling.  Geometry runs in virtual
 -- 1080-line units stepped from the video timing ID (registers_in(8)):
@@ -28,6 +28,11 @@
 -- what the filament is made of -- including the video colour sampled at the
 -- edge (pixel-stretch), boosted or inverted live video, and palettes.
 --
+-- P12 Length: up to the middle every new edge cuts off the filament before it
+-- (S10 Restart); from there up more and more filaments run through the edges
+-- they meet, all of them at 100 %.  Heat cools with the distance from the
+-- edge; Rainbow starts one hue further every 64 virtual lines.
+--
 -- The edges themselves are never drawn; they are only where filaments
 -- begin.  Streaming pipeline: filaments can only extend to the RIGHT.
 --
@@ -44,7 +49,8 @@
 --   8  run state machine (launch / count / phase)
 --   9  pattern -> ink + intensity + palette index; tail taper level;
 --      glow/negative video
---  10  intensity = min(pattern, taper); Heat palette index from it
+--  10  intensity = min(pattern, taper); Heat palette index from it and the
+--      distance from the edge
 --  11  base colour select + ground select
 --  12  base - ground (signed)
 --  13  x intensity, hi/lo partial products (multiplies alone)
@@ -208,13 +214,14 @@ architecture fray of program_top is
     signal s_thr     : unsigned(7 downto 0) := (others => '0');  -- K2 threshold
     signal s_thr_r   : unsigned(7 downto 0) := (others => '0');  -- K2 raw, registered
     signal s_col     : unsigned(2 downto 0) := (others => '0');  -- K3 colour
+    signal s_k1_live, s_k3_live : std_logic := '0';  -- knob moved since the program load
     signal s_step    : unsigned(15 downto 0) := (others => '0'); -- K4 phase step
     signal s_step_x  : unsigned(16 downto 0) := (others => '0'); -- step x x step
     signal s_step_v  : unsigned(15 downto 0) := (others => '0'); -- per pixel, 2-px floor
     signal s_csh     : unsigned(2 downto 0) := (others => '0');  -- K5 bundle shift
     signal s_dens    : unsigned(7 downto 0) := (others => '0');  -- K6 density
     signal s_gnd_vid : std_logic := '0';   -- S7  ground = video
-    signal s_boil    : std_logic := '0';   -- S8  reseed hash every 4th field
+    signal s_boil    : std_logic := '0';   -- S8  reseed hash 7.5 times a second
     signal s_fall    : std_logic := '0';   -- S9  falling edges only
     signal s_hold    : std_logic := '0';   -- S10 hold run through edges
     signal s_neg     : std_logic := '0';   -- S11 negative output
@@ -227,6 +234,9 @@ architecture fray of program_top is
     signal s_p12_g   : unsigned(12 downto 0) := (others => '0'); -- P12 glided 10.3
     signal s_lm_prod : unsigned(20 downto 0) := (others => '0');
     signal s_len_max : unsigned(11 downto 0) := to_unsigned(8, 12);
+    signal s_kt      : unsigned(5 downto 0) := (others => '0');  -- P12 above the middle, 0..32
+    signal s_ksq     : unsigned(11 downto 0) := (others => '0');
+    signal s_keep    : unsigned(8 downto 0) := (others => '0');  -- limit for the draw that lets a run cross edges
 
     -- Valid chain: av(i) = data_in.avid delayed i clocks
     signal av : std_logic_vector(1 to C_LAT - 1) := (others => '0');
@@ -248,10 +258,13 @@ architecture fray of program_top is
     signal s_ya       : unsigned(18 downto 0) := (others => '0');      -- virtual line, Q.8
     signal s_wv       : unsigned(10 downto 0) := to_unsigned(720, 11); -- virtual width
     signal s_lg       : unsigned(11 downto 0) := (others => '0'); -- line group
+    signal s_hue      : unsigned(2 downto 0) := (others => '0');  -- Rainbow start hue 0..6, one step every 64 virtual lines
+    signal s_fl6_d    : std_logic := '0';
     signal cx0        : unsigned(10 downto 0) := (others => '0'); -- column of data_in
     signal xa1        : unsigned(11 downto 0) := to_unsigned(2, 12); -- virtual x of cx0 + 1, Q.1 (hash look-ahead)
     signal s_width    : unsigned(10 downto 0) := to_unsigned(720, 11);
-    signal s_fcnt     : unsigned(1 downto 0) := (others => '0');
+    signal s_fcnt     : unsigned(4 downto 0) := (others => '0');  -- Boil clock, eighths of a 1/30 s field
+    signal s_fst      : unsigned(3 downto 0) := to_unsigned(8, 4); -- its step per field
     signal s_seed     : unsigned(15 downto 0) := C_SEED;
     signal s_lfsr     : std_logic_vector(15 downto 0);
     signal s_lfsr_act : std_logic_vector(15 downto 0) := x"A5C3";
@@ -300,6 +313,8 @@ architecture fray of program_top is
     signal r_rem  : unsigned(12 downto 0) := (others => '0');  -- virtual units, Q.1
     signal r_ph   : unsigned(15 downto 0) := (others => '0');
     signal r_seg  : unsigned(2 downto 0) := (others => '0');
+    signal r_keep : std_logic := '0';   -- this run passes the edges it meets
+    signal r_age  : unsigned(9 downto 0) := (others => '0');  -- Heat: distance from the edge, Q.1
     signal r_sl   : unsigned(15 downto 0) := (others => '0');
     signal r_hold : std_logic_vector(29 downto 0) := (others => '0');
     signal r_pol  : std_logic := '0';
@@ -315,6 +330,7 @@ architecture fray of program_top is
     signal glow9  : std_logic_vector(29 downto 0) := (others => '0');
     signal neg9   : std_logic_vector(29 downto 0) := (others => '0');
     signal p_tap  : unsigned(8 downto 0) := (others => '0');
+    signal p_heat : unsigned(2 downto 0) := (others => '0');  -- Heat: pattern level, capped by distance
 
     -- Taper stage (10)
     signal t_ink  : std_logic := '0';
@@ -356,13 +372,21 @@ begin
     -- Controls: decoded free-running, every value registered
     ----------------------------------------------------------------------------
     p_ctl : process(clk)
+        variable v_kp : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             -- Labelled defaults (K1 Pattern, K3 Colour): at program load the
             -- firmware writes the initial_value_label's INDEX (0..7) into the
             -- register, not a 0..1023 position, so a value below 8 is the
-            -- label index itself.
-            if unsigned(registers_in(0)) < 8 then
+            -- label index itself -- until the knob first reads a position;
+            -- from then on 0..7 is the bottom of its travel (first choice).
+            if unsigned(registers_in(0)) >= 8 then
+                s_k1_live <= '1';
+            end if;
+            if unsigned(registers_in(2)) >= 8 then
+                s_k3_live <= '1';
+            end if;
+            if s_k1_live = '0' and unsigned(registers_in(0)) < 8 then
                 s_pat <= unsigned(registers_in(0)(2 downto 0));
             else
                 s_pat <= unsigned(registers_in(0)(9 downto 7));
@@ -371,7 +395,7 @@ begin
             -- nothing fired any more); thr = raw8/2 + raw8/8, max 158
             s_thr_r <= unsigned(registers_in(1)(9 downto 2));
             s_thr   <= shift_right(s_thr_r, 1) + shift_right(s_thr_r, 3);
-            if unsigned(registers_in(2)) < 8 then
+            if s_k3_live = '0' and unsigned(registers_in(2)) < 8 then
                 s_col <= unsigned(registers_in(2)(2 downto 0));
             else
                 s_col <= unsigned(registers_in(2)(9 downto 7));
@@ -406,6 +430,17 @@ begin
                 when others => s_wv <= s_width;
             end case;
             s_lm_prod <= s_p12_g(12 downto 3) * s_wv;
+            -- upper half of the slider: 0 at the middle, 256 at the top, as a
+            -- square; a run is kept when two draws of 0..255 both fall below
+            -- it (steep, because one kept run hides many short ones)
+            if s_p12_g(12) = '1' then
+                v_kp := resize(s_p12_g(11 downto 3), 10) + 15;
+                s_kt <= v_kp(9 downto 4);
+            else
+                s_kt <= (others => '0');
+            end if;
+            s_ksq  <= s_kt * s_kt;
+            s_keep <= s_ksq(10 downto 2);
             -- phase step per pixel = per virtual unit x the x step, so the
             -- pattern period is the same fraction of the screen in every mode;
             -- floored at a 2-px period (Nyquist: K4's 2.8-px bottom end would
@@ -465,6 +500,17 @@ begin
             s_fl <= '0' & s_ya(18 downto 8);
             -- line group for the hash (barrel by K5, quasi-static)
             s_lg <= shift_right(s_fl, to_integer(s_csh));
+            -- Rainbow: the hue a run starts with, one further every 64 lines
+            s_fl6_d <= s_fl(6);
+            if s_nav(11) = '1' then
+                s_hue <= (others => '0');
+            elsif s_fl(6) /= s_fl6_d then
+                if s_hue = 6 then
+                    s_hue <= (others => '0');
+                else
+                    s_hue <= s_hue + 1;
+                end if;
+            end if;
 
             -- S1: 8-bit luma, present line-buffer read, column of data_in
             if data_in.avid = '1' then
@@ -559,6 +605,14 @@ begin
             elsif s_nav(11) = '0' then
                 s_nav <= s_nav + 1;
             end if;
+            -- the same boil speed in every format: 60 fields count 4 of 32,
+            -- 50 5, 30 8, 24 and 25 10
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_fst <= to_unsigned(4, 4);
+                when 1 | 5 | 8 | 12          => s_fst <= to_unsigned(5, 4);
+                when 3 | 9 | 11              => s_fst <= to_unsigned(10, 4);
+                when others                  => s_fst <= to_unsigned(8, 4);
+            end case;
             s_nav11_d <= s_nav(11);
             s_fev     <= s_nav(11) and not s_nav11_d;
             if s_fev = '1' then
@@ -566,8 +620,8 @@ begin
                 s_ya    <= (others => '0');
                 s_xs    <= f_vstep_x(s_tid);
                 s_ys    <= f_vstep_y(s_tid);
-                s_fcnt  <= s_fcnt + 1;
-                if s_boil = '1' and s_fcnt = 0 then
+                s_fcnt  <= s_fcnt + s_fst;
+                if s_boil = '1' and s_fcnt < s_fst then   -- first field after the wrap
                     s_seed <= unsigned(s_lfsr_act);
                 end if;
             end if;
@@ -687,13 +741,15 @@ begin
     ----------------------------------------------------------------------------
     -- Run state machine (stage 8): one filament per scanline at a time.
     -- Launch on a fired edge (always in Restart mode, only when idle in
-    -- Hold mode); count down the hashed length; advance the pattern phase;
+    -- Hold mode, and in Restart mode for the share of the runs that P12's
+    -- upper half lets run on); count down the hashed length; advance the pattern phase;
     -- step the run's own seed at each phase wrap (Morse: xorshift,
     -- Bits: rotate); Stutter re-samples the held video colour each wrap.
     ----------------------------------------------------------------------------
     p_run : process(clk)
         variable v_launch : std_logic;
         variable v_sum    : unsigned(16 downto 0);
+        variable v_age    : unsigned(10 downto 0);
         variable v_len    : unsigned(11 downto 0);
         variable v_x      : unsigned(15 downto 0);
         variable v_tk     : unsigned(3 downto 0);
@@ -704,7 +760,7 @@ begin
                 r_rem  <= (others => '0');
                 r_wrap <= '0';
             elsif av(7) = '1' then
-                v_launch := e7 and fire7 and (s_hold nand r_act);
+                v_launch := e7 and fire7 and not (r_act and (s_hold or r_keep));
                 v_sum    := ('0' & r_ph) + ('0' & s_step_v);
                 v_len    := lp7(19 downto 8);
                 if v_len < 2 then
@@ -726,7 +782,16 @@ begin
                 if v_launch = '1' then
                     r_act  <= '1';
                     r_rem  <= v_len & '0';
-                    r_seg  <= (others => '0');
+                    r_seg  <= s_hue;
+                    r_age  <= (others => '0');
+                    -- two independent draws: the share is the fourth power
+                    -- of the slider's way up
+                    if s_hold = '0' and resize(rhash7(15 downto 8), 9) < s_keep
+                       and resize(rhash7(7 downto 0), 9) < s_keep then
+                        r_keep <= '1';
+                    else
+                        r_keep <= '0';
+                    end if;
                     r_sl   <= rhash7;
                     -- Hold colour: over video, the object side (left, so a
                     -- falling edge streams its bright side into the dark);
@@ -753,6 +818,12 @@ begin
                         r_rem <= (others => '0');
                     else
                         r_rem <= r_rem - s_xs;
+                    end if;
+                    v_age := ('0' & r_age) + s_xs;
+                    if v_age(10) = '1' then
+                        r_age <= (others => '1');
+                    else
+                        r_age <= v_age(9 downto 0);
                     end if;
                     r_ph   <= v_sum(15 downto 0);
                     r_wrap <= v_sum(16);
@@ -791,6 +862,8 @@ begin
     p_pattern : process(clk)
         variable v_ink  : std_logic;
         variable v_int  : unsigned(8 downto 0);
+        variable v_heat : unsigned(2 downto 0);
+        variable v_src  : std_logic_vector(29 downto 0);
         variable v_y    : unsigned(10 downto 0);
         variable v_c    : signed(11 downto 0);
     begin
@@ -839,26 +912,50 @@ begin
                 when others => p_pidx <= "00" & r_tint;      -- Tint (Heat: stage 10)
             end case;
 
+            -- Heat cools with the distance from the edge, one colour per
+            -- doubling: white to 8 units, yellow to 16 and 32, orange to 64
+            -- and 128, red to 256, dark red from there to the tail
+            if    r_age(9 downto 4) = 0 then v_heat := to_unsigned(7, 3);
+            elsif r_age(9 downto 5) = 0 then v_heat := to_unsigned(6, 3);
+            elsif r_age(9 downto 6) = 0 then v_heat := to_unsigned(5, 3);
+            elsif r_age(9 downto 7) = 0 then v_heat := to_unsigned(4, 3);
+            elsif r_age(9 downto 8) = 0 then v_heat := to_unsigned(3, 3);
+            elsif r_age(9) = '0' then        v_heat := to_unsigned(2, 3);
+            else                             v_heat := to_unsigned(1, 3);
+            end if;
+            if v_int(8) = '1' or v_int(7 downto 5) > v_heat then
+                p_heat <= v_heat;
+            else
+                p_heat <= v_int(7 downto 5);
+            end if;
+
             p_ink <= v_ink;
             p_int <= v_int;
             p_tap <= f_taper(r_rem(12 downto 1), r_tk);
             hold9 <= r_hold;
 
+            -- the video under the line; a line that runs through edges keeps
+            -- the colour of its own edge instead, so it shows as a streak
+            if r_keep = '1' then
+                v_src := r_hold;
+            else
+                v_src := vr8;
+            end if;
             -- Glow: luma +192 (cap 768: full-scale luma kills chroma on
             -- the hardware), chroma x2 about 512 (clamp 64..960)
-            v_y := resize(unsigned(vr8(29 downto 20)), 11) + to_unsigned(192, 11);
+            v_y := resize(unsigned(v_src(29 downto 20)), 11) + to_unsigned(192, 11);
             if v_y > 768 then
                 v_y := to_unsigned(768, 11);
             end if;
             glow9(29 downto 20) <= std_logic_vector(v_y(9 downto 0));
-            v_c := shift_left(signed(resize(unsigned(vr8(19 downto 10)), 12)) - to_signed(512, 12), 1);
+            v_c := shift_left(signed(resize(unsigned(v_src(19 downto 10)), 12)) - to_signed(512, 12), 1);
             if v_c > 448 then
                 v_c := to_signed(448, 12);
             elsif v_c < -448 then
                 v_c := to_signed(-448, 12);
             end if;
             glow9(19 downto 10) <= std_logic_vector(resize(v_c + to_signed(512, 12), 10));
-            v_c := shift_left(signed(resize(unsigned(vr8(9 downto 0)), 12)) - to_signed(512, 12), 1);
+            v_c := shift_left(signed(resize(unsigned(v_src(9 downto 0)), 12)) - to_signed(512, 12), 1);
             if v_c > 448 then
                 v_c := to_signed(448, 12);
             elsif v_c < -448 then
@@ -867,16 +964,17 @@ begin
             glow9(9 downto 0) <= std_logic_vector(resize(v_c + to_signed(512, 12), 10));
 
             -- Negative
-            neg9(29 downto 20) <= std_logic_vector(to_unsigned(1023, 10) - unsigned(vr8(29 downto 20)));
-            neg9(19 downto 10) <= std_logic_vector(to_unsigned(1023, 10) - unsigned(vr8(19 downto 10)));
-            neg9(9 downto 0)   <= std_logic_vector(to_unsigned(1023, 10) - unsigned(vr8(9 downto 0)));
+            neg9(29 downto 20) <= std_logic_vector(to_unsigned(1023, 10) - unsigned(v_src(29 downto 20)));
+            neg9(19 downto 10) <= std_logic_vector(to_unsigned(1023, 10) - unsigned(v_src(19 downto 10)));
+            neg9(9 downto 0)   <= std_logic_vector(to_unsigned(1023, 10) - unsigned(v_src(9 downto 0)));
         end if;
     end process p_pattern;
 
     ----------------------------------------------------------------------------
     -- Taper stage (10): every filament fades out over its tail.  Heat takes
-    -- its palette index from the combined level, so it runs black -> red ->
-    -- yellow -> white along every pattern (not just the graded ones).
+    -- its palette index from the lowest of pattern level, distance from the
+    -- edge and tail, so a line leaves its edge white-hot, cools to dark red
+    -- and goes out.
     ----------------------------------------------------------------------------
     p_taper_stage : process(clk)
         variable v_c : unsigned(8 downto 0);
@@ -888,10 +986,10 @@ begin
                 v_c := p_int;
             end if;
             if s_col = 6 then
-                if v_c(8) = '1' then
-                    t_pidx <= "01111";
+                if p_tap(8) = '1' or p_tap(7 downto 5) > p_heat then
+                    t_pidx <= "01" & p_heat;
                 else
-                    t_pidx <= "01" & v_c(7 downto 5);
+                    t_pidx <= "01" & p_tap(7 downto 5);
                 end if;
                 t_int <= to_unsigned(256, 9);      -- Heat: colour carries the fade
             else

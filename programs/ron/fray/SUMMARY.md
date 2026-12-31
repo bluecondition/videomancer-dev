@@ -9,6 +9,34 @@ line-reversal buffer — see prism notes).
 Status: **v0.4.2 FINAL except presets** (Ron signed off 2026-10-03). The cross-program colour bars are
 not a Fray bug (downstream of FPGA logic) and are tracked separately.
 
+## v1.1.0, 2026-12-31 — approved changes from the published-set review
+
+- **P12 Length has a climax.** Above the middle a run launched in Restart mode may be *kept*
+  (`r_keep`, launch branch of p_run): it ignores the edges it meets until its hashed length is over.
+  Two independent bytes of the run hash must both fall below `s_keep` = (P12 - 512)^2 scaled to
+  0..256 (p_ctl), so the share is the 4th power of the way up: one kept run hides many short ones,
+  a linear share was at its end by 60 %. In Glow and Negative a kept run is made from the colour of
+  its own edge instead of the video under it, otherwise it would not show as a streak. Below 512
+  and with S10 Hold nothing changes.
+- **K3 Heat cools with distance**: `r_age` counts virtual units from the launch, one colour per
+  doubling (white to 8, yellow to 32, orange to 128, red to 256, dark red to the tail); the palette
+  index is the lowest of that, the pattern level (both in `p_heat`, stage 9) and the tail taper.
+  **Rainbow** starts one hue further every 64 virtual lines (`s_hue`, 0..6), then steps once a period
+  as before.
+- **K1 / K3 bottom end**: values 0..7 count as the label index only until the knob first reads 8 or
+  more (`s_k1_live`, `s_k3_live`); after that they are the first choice (Dash, Hold).
+- **Same speed in every format** (1080p30 is the reference): the Boil clock `s_fcnt` counts eighths
+  (60 fields 4, 50 5, 30 8, 24 and 25 10 of 32): a new throw 7.5 times a second everywhere.
+- **Presets**: Pixel Stretch Period 847 -> 1023 (it smears now); Etching Length 700 -> 560 (keeps its
+  picture: with 700 kept lines would hide it). Init first. New:
+  Rainbow Fall (short Rainbow dashes, the hues in bands down the picture), Comet Silk (long comets in
+  the picture's own colours, Hold), Bead Curtain (red and cyan beads by edge direction).
+- Left out: the HD HDMI bar cure (Ron: maybe, later).
+- Numbers: 5063 cells, 10 block RAMs, HD Analog 95.9 MHz (seed 1) / 93.3 (seed 2), latency 20 in every
+  mode. Against v1.0.1 in the fast model: power-up, Data Burst and P12 up to 512 bit-identical at 1080p,
+  720p and 480i; Boil bit-identical at 1080p30, a new throw every 8 fields at 720p60 (4 before).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 95.94, SD Analog 89.12, HD HDMI 86.48, SD HDMI 92.64, HD Dual 90.36, SD Dual 90.93, HD Standalone 93.19, SD Standalone 92.76; HD HDMI HSYNC -0.94 ns.
+
 ## v0.4.5 (2026-10-17) — resolution scaling (not flashed)
 
 Geometry now runs in virtual 1080-line units from the timing ID (registers_in(8);
