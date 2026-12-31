@@ -313,6 +313,70 @@ A per-line DDA that accumulates a shear is unbounded by construction: even 1 px/
 ### Line-average edge fill for displacement overshoot
 Latch a 64-px line average (window starting past column 8 — capture sources carry black blanking-edge columns) at hsync; paint it for reads within ~6 px of either border. Trigger on reads of columns < C_EDGE, not just off-screen reads — that's what kills the seam; gate on displacement ≠ 0 or dry lines paint their own edges. — **lagoon** (HW-validated), redshift (taffy used it in v0.3, moved to the address clamp below in v0.4). Per-side variant (2026-09-13, the nine catalogue-combo warp programs mirage/halation/tremor/etchwarp/impasto/parallax/flutter/hueflutter/trapquant): sum columns 8..71 and width-72..width-9 separately, latch both averages at the avid fall, and re-latch them into the fetch stage on the delayed avid (`s_avid_sr(K-1)='1' and s_avid_sr(K)='0'`, K just past the fetch stage) so the colour swaps between lines, not mid-line; a side flag (`addr >= width`) pipelined with the bg flag picks left or right. ~60 FFs + six 16-bit adders, off the pixel critical path. SUPERSEDED the same day after a hardware look: the black blanking columns at the line ends still showed as a seam between picture and fill (and filter windows, pixel cells and keystone scaling widen it). What worked: an address CLAMP, `f_edge_addr` -- any read < C_EDGE (12) or > width-1-C_EDGE is redirected to that inset column, so the fill is the line's own edge pixel (no accumulators, no fill mux) and the blanking columns never reach the screen; windowed filters (impasto box sums, halation blur cascade) additionally hold the last active luma through blanking and re-sync their running sums to hold*N so the edge pixel itself is not darkened. Timing trap in the clamp: never compare the mirrored / wrapped address (it sits behind a negate or ±width adder) -- flutter fell 80 -> 67 MHz. Compare the SOURCE value against per-line registered bounds (-w_edge, 2w-1-C_EDGE, w+C_EDGE, C_EDGE-w, w+w_edge) in parallel with the adder, and let the final mux be the only serial step: back to 78-79 MHz.
 
+## Whole-picture warps without a frame store (putty set, 2026-12)
+
+Twenty programs in `programs/ron/putty/` that bend the live camera. All built 8 of 8 on the stock flow. In eleven of them whole pictures of the simulated chip were compared with a numeric model pixel by pixel; the first nine were judged by pictures only. Their generators and tools are in `programs/ron/putty/_tools/` (`pipe.py` pixel pipeline compiler, `base38.py` stores and output, `cpu38.py` line processor, `num.py` / `same.py` / `probe.py` the numeric twin). 1 unit = 1 line of a 1080-line picture.
+
+### Three stores to bend from: line, ring, copy
+**line**: two lines at full width, one written while the other is read anywhere; sideways moves only, sharp; 8 EBR + 4..6 for colour. The picture's top line has nothing before it and stays black. **ring**: the last 32 rows of a 480 x 360 picture at 4 bits, colour 60 x 30 for the whole picture; any distance sideways, about 13 rows (40 units) up or down; the picture stands 15 rows lower. **copy**: the last picture at 128 x 128 points, 4 bits, sharpened and dithered when written, colour 64 x 32; reads from anywhere, softer. Ring and copy take 22 EBR each, so a program has about 6 left for its processor (2 to 4) and tables. Four neighbours are read at once and joined by straight lines. — **funhouse / streamer / barley / zither / wringer / whiplash** (line), **banner / glazier / aura** (ring), the other eleven (copy).
+
+### Syncs on counters instead of a delay line
+A latency of 70 clocks costs three 70-stage shift registers (over 200 FF). Each sync edge can start a counter instead: about 45 cells for all of them, and the latency can grow for nothing. It let **wormhole** place on SD Dual with all 32 EBR in use (7,362 cells failed, 7,228 fitted).
+
+### Distance from a point by counting (no root, no multiply)
+Along a line the distance r to a fixed point changes by -1, 0 or +1 a pixel. Keep the running remainder of r^2 and let it say which. Anything that depends on r alone (which ring, how far into it, points of the stored picture) is a second sum that goes up and down with it. It replaced a square root and three products in **safecracker**: 8,053 → 6,690 cells. Rounding in a number carried from line to line adds up to a streak: give it a guard bit and a floor at zero.
+
+### A raster bent round a circle: CORDIC at every 16th pixel, straight lines between
+A smooth bend does not need its angle at every pixel. One unit of shifts and sums (one step a clock, 15 steps, 16 pixels) turns each knot onto an axis; the length left over is the distance, the turning is the way round. Store the 15 angles **already multiplied by the radius** and both come out in points of the picture, from a radius of 611 units to a nearly flat 32,800 (there the steps start at 1/16). Two running sums draw the lines between knots. — **wobbulator**: 9,307 cells with logs, root and arc tangent per pixel, 6,868 this way; the raster is about half a point off the exact one at most, except close to the ring's middle. The unit's first step reads its angle two clocks early: set the table's address before the start strobe or the first 16 columns bend wrongly.
+
+### Run a sum a second time instead of delaying it
+A number that is a running sum or a counter and is needed again k clocks later can be produced by a second copy that starts k clocks later. **wobbulator**: 39 bits needed 14 clocks later = 70 cells instead of 546 FF; **compound** and **streamer** saved about 250 each. A number that is steady over a whole element needs neither: hold it until the later counter reaches the next element (**funhouse**).
+
+### Conformal maps from differences of logarithms
+log((z + a) / (z - a)), the field between a source and a sink, needs no division and no root: squared distances are running sums, their logs are subtracted, the angle comes from the log of two sides through one arc tangent table. Share one log unit between even and odd pixels. Ten fraction bits: with eight the edges of big copies are serrated by 3 to 6 pixels. — **siphon**.
+
+### Little planet: count from the pole
+Stereographic projection keeps circles round, so with the pole's place on the screen as the origin a tilted ball needs no turning in space: pitch only moves the pole. Distance squared and "how far ahead of the pole" are two second-order sums along the line. — **planetoid**. The sum that is zero at the pole needs an offset, or it wraps and draws a dot there.
+
+### Depth from the line above (a bending tunnel)
+In a tunnel that bends, the middle depends on the depth and the depth on the middle. Start each pixel from the depth found for it on the line above (one EBR, every 16th pixel, straight lines between): it settles within two lines, because the middle never moves as fast as the tunnel narrows. — **wormhole**. The sketch looped five times a pixel and still had a kink.
+
+### A picture that turns while it is scanned
+Brightness, Cr, brightness, Cb take turns in one rotation unit (four products, about 1,300 cells), each with its own angle: the 4:2:2 output needs a colour place on every other pixel only. An angle that changes along the line shows as steps with 10 bits; two more bits, dithered over 2 x 2 pixels, hide them. Scan lines must be a whole number of raster lines or they beat. — **propeller**.
+
+### Paint element numbers for the next line (overlapping strips, stalks, strings, sides)
+While one line is shown, a second pipeline works out one element after the other for the next one and writes its **number** between its two ends, eight pixels a clock, into a bank of two lines (8 EBR). Each pixel then looks up the words of the number it finds. The logic does not grow with the number of elements, only the time does; NTSC's 858 clocks are the limit (212 stalks at 3 clocks each). Painting order is the depth order: in passes for a tangle (**barley**), from both ends towards the hand so that the loudest strings lie on top without a sort (**zither**). Where two elements reach into each other, order alone gives square steps; cut between them on a straight line that moves with the depth of the two corners (**wringer**).
+
+### A wave that runs down the picture is the history of its source
+No wave equation: keep the last 128 places of the hand at 30 samples a second and read them at an age that grows with the distance, through a quadratic B-spline whose slope also gives the light. The speed knob only changes how fast the lines go back in time. — **whiplash**.
+
+### Knots of one table read by turns
+Values that the processor works out for every element and every 4th line belong in a table as knots; the pixel path reads two of them by turns and goes from one to the other in four steps (about 150 cells). Doing the same sums in the processor cost 170 words and a third of its line. — **funhouse**.
+
+### Many bodies seen by turns, joined by ramps
+Blobs, blasts or fingers that act on the whole picture: every pixel looks at **one** of N bodies, the N findings of a block are added up, and from block to block the sum goes on a straight line. N = 4, 8 or 10 (every raster width is a multiple of ten) at about the logic of one. The bodies' numbers turn in rings of N registers, one word a pixel, so any later stage that needs one finds it in some register of the ring. Load a ring through **one** entry with **one** enable: twenty registers with an enable each stalled the placer on all three seeds (7,097 cells; 52 s after the change). The place counters run ahead by the block's delay. — **shockwave**, **globule**, **latex**.
+
+### Weighted means without a divider
+When the next step is a table anyway, put 1/f into it: lens strength over the sum of weights, times the unnormalised sum of places. One table with three fillings gives lens, mirror and rainbow. — **globule**. Look for the sum's range in the worst case (eight big blobs in a row reached 8.4, not 6), or a hole opens.
+
+### A bell curve is two factors in any two axes
+e^-(x^2 + y^2) = e^-x^2 times e^-y^2 also in axes turned along the light. Then the slope along the light, all that shading needs, comes for nothing. — **latex**. Round glass likewise needs no root: slope = way to the middle x F(distance squared), F from a table (**glazier**).
+
+### The nearest of 16 scattered points with two distances a pixel
+A map of 32 x 32 places (1 to 2 EBR) names the two points that can be nearest there; the pixel measures those two. 0.18 % of the pixels take the wrong one, all where three cracks meet. — **glazier**.
+
+### The picture as a landscape
+A map of 40 x 24 cell means, eased from field to field. For each line one multiplier mixes three rows of it ahead of time; along the line two running sums make a quadratic B-spline, whose slopes across and down come free. Three EBR and about 700 cells for a height field that follows the camera. — **aura**. Use at least 12 bits a cell. The camera's white is 219 on that scale, not 255.
+
+### Cloth light from a table the processor writes
+A sine and its slope share a 16-bit word: the slope serves the interpolation and the light. The light for each slope comes from the exact formula, one Newton step an entry for the length of the normal, 96 of 256 entries a field. Glints along folds come from the cross slope putting the shine out. — **banner**.
+
+### Two numbers on one pipe by pixel parity: what goes wrong at the edges
+Sharing a stage between even and odd pixels halves the logic, but the output's [1 2 1] also uses the pixel before the first and after the last one, and there the partner is missing. **safecracker, planetoid, wormhole** v0.1.0 had a wrong outermost column. `base38.out(edge=True)` repeats the edge pixel before the smoothing (20 cells). Two more traps of the kind: a table read twice for each pair must go on taking turns after the line has ended (wormhole's last 16 columns), and a hold that follows its input outside the picture must not when the number is found on pairs (`hold(strict=True)`).
+
+### Fine drawn lines: fade to their mean, and one gain for Cr and Cb
+Lines closer than two or three pixels alias. The step of the pattern's phase from one pixel to the next says how close they are: beyond an eighth of a line on half of the pixels, beyond a quarter on all of them, show the pattern's mean (40 cells). And multiply Cr and Cb of a pair by the **same** pattern value: neighbours see different parts of the pattern, and the picture breaks into red and blue specks. — **wobbulator**.
+
 ## Accumulator & DDA engines
 
 ### Virtual 1080-line coordinates (one picture at SD / 720p / 1080p)
@@ -1800,6 +1864,9 @@ All three are cured in `.r32_work/base/r32s2` (use that one for new programs). P
 - **Netlist before hand-CSE**: yosys may have already merged the shared term — pyro's line-rate pre-composites gained nothing.
 - **Hardware bisection by palette slots**: when only hardware shows a content-triggered glitch, build ONE config with the other palette/table slots replaced by single-property variants of the culprit (exact copy, chroma halved, mono, black lifted, luma squeezed...) — one knob sweep answers six questions. A switch repurposed as an A/B toggle for a candidate fix (here a luma low-pass) is the decisive follow-up. — **ribbon** v0.3.3.
 - **The recurring ~10 px HDMI bars (CGA, Fray, Ribbon): what is now KNOWN NOT to be the cause.** (a) Picture content per se: a luma 1-2-1 low-pass seemed to clear them on one build and did not hold on the next. (b) Ground bounce from the 20 same-bank data pins onto the fabric-forwarded TX clock: measured (clock edge 1-2 ns after the data burst) but DISPROVED — an invisible 511/512 strip flipping 18 pins the same way every clock, in the worst-margin placement, never barred. (c) Placement alone: v0.3.3's placement barred only with Flow on. What holds: static pictures never bar; bars need the pattern to crawl (Flow), more at faster Flow; the rate drifts over days. Best remaining lead = a marginal downstream link (cable / sink / ADV7513) reacting to particular pixel-value sequences. Untested: cable and display swap. — **ribbon** v1.0.0; method entry above (palette-slot bisection + a switch as fix A/B) is still the way to attack it.
+
+### A numeric twin of the pixel path, proven against the simulated chip
+Write the pipeline once as expressions (`programs/ron/putty/_tools/pipe.py`); the same expressions give VHDL and a whole-number model in numpy. A 1080p picture of the model takes seconds instead of minutes, so looks, knob sweeps and all formats are judged on the model, and a handful of exact chip pictures prove that the two are equal (typically all but 0 to 6 pixels in a thousand: the lines being written). `probe.py` prints any register of the chip beside the model's. — the **putty** set. What it found that no picture showed: outermost columns a quarter wrong, a cell sum overwritten two clocks early in SD only, a table word left over from the line before, a slope at half its size, colour pairs swapped at the edge. A fault of the *idea* (range too small, wrong constant) is in both and has to be looked for against the exact formula.
 
 ## Cross-library notes (2026-07 analysis)
 
