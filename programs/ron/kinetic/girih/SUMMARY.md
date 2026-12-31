@@ -1,6 +1,32 @@
 # Girih (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Camera centred on mid grey** (Video only; `girih.vhd` zc 13, 14, 84 and stages 16, 17): the gain s_cm is halved (<= 239) and
+  c_mid = 7 x s_cm (the term of held luma 112) goes back on to the base angle. Dark = up to 37 degrees sharper than P12's star, mid
+  grey = P12's star, white = up to 35 degrees more open (before: white 147 degrees, folding twice). The sum is held inside 0 .. 1/4
+  turn before the wave, so no tone folds back. The small squares subtract c_mid, so they stay at the slider's star. Osc keeps its
+  law; K6 0 is the old picture (d 0.3 .. 3.5, from the +-4 glide rest and the rounded P12 values). With a black input the pattern is now the sharp end.
+- **P12 = one period** (zc 82, 83): angle = 3712 - 8 x P12, folded into 0 .. 4096: sharp stars at 0 %, octagons at 45 %, the same sharp
+  stars at 100 %. The fold (instead of a negative angle) lets the camera mean the same on both halves; the second half replays the first.
+  The glide takes the short way round (state "01": gap modulo 8192), checked 1015 -> 8. Old value v = 9 v / 16: default 256 -> 144,
+  presets 300 -> 169, 420 -> 236, 200 -> 113, 512 -> 288, 100 -> 56.
+- **Echo lines** (Filled; stages 25 .. 27, table rows 32 .. 63 filled at zc 72): lines of the ground colour 1.5 virtual px wide, 12 px past the
+  strap's edge in every star and tile and 28 px in the stars only (the kites between the stars are too small: the second line broke
+  up there). SD: the 12 px line only, 2.5 px. They sit 64 quarter px apart, so the distance to the nearest is the folded low
+  bits of |d| - w + 16. No extra stage. Lines has the ground on both sides of a strap and stays as it was.
+- **Same speed in every format** (s_rk, s_ospd): the wave's rate constant and the Osc drift are stepped in eighths of the 1080p30 step
+  (60 fields/s 4, 50 5, 30 8, 24 / 25 10). 1080p30 is unchanged; 720p60 and SD ran twice as fast before.
+- Done before this pass: HSYNC / VSYNC wait four clocks (latency 40), 11-bit Osc counter (14 bits now), all presets store twelve controls.
+- Regression against v1.0.0 (720p, street): the camera law changes every scene on purpose (power-up d 155, presets d 40 .. 192). Osc in
+  Filled was d 0.00 before the echo lines went in.
+- Size: 6,211 cells, 15 RAM (HD Analog). Fmax HD Analog 91.5 / 89.3 MHz (seeds 1 / 2). Latency check PASS, 40.
+- Motion stepped once per field: c_ph (wave phase, zc 20) and s_ot (Osc lattice drift), both by the eighths above.
+- Older sections below describe the state of their date (P12's range, the camera's direction and gain).
+
 v0.1.0 built 2026-11-14, all six configs, not flashed. **v0.1.1 (K6 camera pass, 2026-11-15) built, not flashed**: see the last section.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 91.54, SD Analog 104.23, HD HDMI 90.56, SD HDMI 97.74, HD Dual 99.24, SD Dual 95.51, HD Standalone 102.36, SD Standalone 99.79; HD HDMI HSYNC -0.62 ns.
 
 ## What it draws
 
@@ -35,15 +61,15 @@ the tiles, so the stars on one side of the screen are sharp while those on the o
 | K3 | Depth | angle swing 0 .. +-90 degrees, square law (default about +-20 degrees) |
 | K4 | Rate | bipolar, centre = still (+-8 deadband); 60 s per cycle .. 2 cycles per second, exponential |
 | K5 | Colour | the 16 shared palettes with hysteresis (was K6 until the K6 camera pass; the old K5 Spread, the phase step per tile, is fixed at its default 330) |
-| K6 | Camera | how far the picture (or the Osc) closes each tile's angle, linear: 0 % = none (the black-input picture), 25 % = v0.1.0's fixed x6 (white = 29 degrees), 50 % (default) = twice it, 100 % = four times. See "K6 camera pass" |
+| K6 | Camera | how far the picture (or the Osc) turns each tile's angle, linear, default 100 %: 0 % = none; mid grey = P12's star, dark = sharper, bright = more open (v1.1.0) |
 | S7 | Wave | Smooth / Snap (tiles dwell and flip quickly) |
 | S8 | Field | Linear (diagonal sweep) / Radial (rings from the centre) |
 | S9 | Lattice | Square (four-pointed stars and crosses) / Octagon (4.8.8: eight-pointed stars); default Octagon |
-| S10 | Look | Lines (straps in colour A on the ground) / Filled (stars A, field B, straps accent); default Filled |
+| S10 | Look | Lines (straps in colour A on the ground) / Filled (stars A, field B, straps accent, echo lines in the ground colour); default Filled |
 | S11 | Source | Video / Osc |
-| P12 | Angle | base contact angle, glided: 0 % = 81.6 degrees from the tile edge (thin sharp stars with long crossing straps) .. 80 % = 0 (the straps lie along the tile edges) .. 100 % = folded back to 19.6 degrees (fat rosettes) |
+| P12 | Angle | base contact angle, one period of the pattern over the travel, glided the short way round: 0 % = 81.6 degrees from the tile edge (thin sharp stars with long crossing straps) .. 45 % = 0 (the straps lie along the tile edges) .. 100 % = 81.6 degrees again |
 
-Presets: Eight Stars (defaults), Lattice Lines, Ripple Rosette, Snap Tiles, Hairline Screen, Picture Stars.
+Presets: Init (= the defaults), Eight Stars (the same), Lattice Lines, Ripple Rosette, Snap Tiles, Hairline Screen, Picture Stars.
 
 ## Video
 

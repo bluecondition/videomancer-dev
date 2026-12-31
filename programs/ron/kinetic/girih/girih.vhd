@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Girih v0.1.0 -- Kinetic.
+-- Girih v1.1.0 -- Kinetic.
 --
 -- Islamic star patterns by Hankin's "polygons in contact" method: from the midpoint of every tile edge two rays
 -- leave at the contact angle; where rays meet they form stars.  The contact angle is each tile's state, so the
@@ -24,16 +24,18 @@
 --   K4  Rate     bipolar, centre = still; 60 s per cycle .. 2 cycles per second
 --   K5  Colour   the 16 shared palettes  [K6 camera pass: was K6; the old K5 Spread, the phase step per tile
 --                (square law, 0 .. 1/2 cycle), is fixed at its default 330]
---   K6  Camera   how far the held source closes each tile's angle: linear gain, 0 = none (the black-input
---                picture), 20 % = the v0.1.0 strength (Video x6, white = 29 degrees), 100 % = five times
---                (2026-11-15 +25 %; Osc keeps its 16 / 6 of the camera's gain).  Glided per field, applied to
---                the smeared sample by one 8 x 11 multiply (8 x 5 and 8 x 6 halves, then their sum) before the hold RAM
+--   K6  Camera   how far the held source turns each tile's angle: linear gain, 0 = none, glided per field, applied to
+--                the smeared sample by one 8 x 11 multiply (8 x 5 and 8 x 6 halves, then their sum) before the hold RAM.
+--                Video: mid grey = P12's star, dark up to 37 degrees sharper, white up to 35 degrees more open, held
+--                inside 0 .. 1/4 turn.  Osc: closes the angle only, up to about a turn
 --   S7  Wave     Smooth / Snap
 --   S8  Field    Linear / Radial
 --   S9  Lattice  Square / Octagon
---   S10 Look     Lines (straps in A on the ground) / Filled (stars A, field B, straps accent)
+--   S10 Look     Lines (straps in A on the ground) / Filled (stars A, field B, straps accent, thin echo
+--                lines of the ground colour along the straps)
 --   S11 Source   Video / Osc  (luma held per tile -> contact angle)
---   P12 ANGLE    base contact angle: 81.6 degrees (thin sharp stars) .. 0 .. folding back to 19.6 degrees
+--   P12 ANGLE    base contact angle, one period over the travel: 81.6 degrees (thin sharp stars) at 0 %, 0 (octagons)
+--                at 45 %, 81.6 degrees again at 100 %; glided the short way round
 --
 -- Built on the Louver chassis:
 --   [A] timing ID -> virtual-1080 steps, vblank zone, width, knob glides, per-field sequencer (serial multiplier)
@@ -137,7 +139,7 @@ architecture girih of program_top is
     signal tt_ra, tt_wa : unsigned(7 downto 0) := (others => '0');
     signal tt_q, tt_wd  : std_logic_vector(31 downto 0) := (others => '0');
     signal tt_we : std_logic := '0';
-    signal t_run, t_side : std_logic := '0';
+    signal t_run, t_side, t_echo : std_logic := '0';   -- t_echo: table 32 .. 63, the echo lines
     signal t_k   : unsigned(3 downto 0) := (others => '0');
     signal t_ey  : signed(13 downto 0) := (others => '0');
     type t_s12 is array (1 to 2) of signed(11 downto 0);
@@ -163,7 +165,7 @@ architecture girih of program_top is
 
     -- knobs: glided (Q3), raw rate, switches, palette
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(650 * 8, 13);
-    signal s_gp : unsigned(12 downto 0) := to_unsigned(256 * 8, 13);
+    signal s_gp : unsigned(12 downto 0) := to_unsigned(144 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
     -- K6 Camera: its own glide (Q3, 1/8 of the gap per field, +-4 deadband) and the source gain (x / 16)
     signal s_gk6 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
@@ -199,11 +201,14 @@ architecture girih of program_top is
     signal c_p    : unsigned(16 downto 0);
     signal c_ph2  : unsigned(9 downto 0);                               -- pitch / 2, Q2
     signal c_w    : unsigned(8 downto 0) := to_unsigned(40, 9);        -- strap half-width, Q2
+    signal c_wx   : signed(9 downto 0) := (others => '0');              -- c_w - 16 (echo lines)
     signal c_pd   : unsigned(10 downto 0) := to_unsigned(600, 11);     -- pitch / sqrt 2, Q2
     signal c_d    : unsigned(7 downto 0) := (others => '0');           -- depth, 255 = 1/4 turn
     signal c_s    : unsigned(22 downto 0) := (others => '0');          -- spread per tile, Q24 cycles
     signal c_hsp, c_hsn : signed(19 downto 0) := (others => '0');      -- +- half a tile's spread, Q14
     signal c_bang : unsigned(13 downto 0) := to_unsigned(2560, 14);    -- base contact angle, 14 bits per turn
+    signal c_ang  : unsigned(12 downto 0) := to_unsigned(2560, 13);    -- P12's angle, folded into 0 .. 1/4 turn
+    signal c_mid  : unsigned(10 downto 0) := (others => '0');          -- Video: the held value of mid grey (112) at K6's gain
     signal c_xst  : unsigned(9 downto 0) := to_unsigned(256, 10);      -- x step per pixel, Q8
     signal c_yst  : unsigned(11 downto 0) := to_unsigned(256, 12);     -- y step per line, Q8
     signal c_xmp, c_x2mp, c_ymp : signed(18 downto 0) := (others => '0');
@@ -233,7 +238,10 @@ architecture girih of program_top is
 
     -- [C] source
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(23 downto 0) := to_unsigned(1193046, 24);    -- the wave's rate constant x that / 8
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_sv  : unsigned(7 downto 0) := (others => '0');
@@ -294,8 +302,11 @@ architecture girih of program_top is
     signal q23_pa, q23_pb : unsigned(17 downto 0) := (others => '0');
     signal q24_d  : signed(10 downto 0) := (others => '0');
     signal q25_e  : signed(11 downto 0) := (others => '0');
+    signal q25_x  : signed(12 downto 0) := (others => '0');            -- q25_e + 16 for the echo lines
     signal q25_sd, q26_sd : std_logic := '0';
     signal q26_cov : unsigned(3 downto 0) := (others => '0');
+    signal q26_ek  : unsigned(3 downto 0) := (others => '0');          -- echo lines: 1 .. 8 = ground .. side colour
+    signal q26_ec  : std_logic := '0';
     signal q29_y  : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal q29_c  : t_u8 := (others => to_unsigned(128, 8));
 
@@ -372,7 +383,6 @@ begin
         variable v_l  : signed(18 downto 0);
         variable v_b  : unsigned(25 downto 0);
         variable v_a27 : unsigned(26 downto 0);
-        variable v_g9 : unsigned(16 downto 0);
         variable v_a16 : unsigned(15 downto 0);
         variable v_sy, v_0y, v_1y : unsigned(9 downto 0);
         variable v_sc, v_0c, v_1c : t_u8;
@@ -380,6 +390,12 @@ begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13     => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(1193046, 24);
+                when 3 | 9 | 11 => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(1491308, 24);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4); s_rk <= to_unsigned(745654, 24);
+                when others     => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(596523, 24);
+            end case;
             s_xsr <= f_vstep_x(s_tid);
 
             -- vblank zone: no avid for 1024 clocks
@@ -452,14 +468,19 @@ begin
                         s_gd <= signed(resize(s_gr & "000", 15)) - signed(resize(s_gm, 15));
                         z_gp <= "01";
                     when "01" =>
+                        z_gp <= "10";
                         if C_SIM_SNAP then
                             null;
+                        elsif z_gc(0) = '1' and s_gd(13) /= s_gd(12) then
+                            -- P12's travel is one period of the pattern: a gap of more than half of it is taken the
+                            -- short way round (modulo 8192), then this state runs once more
+                            s_gd <= s_gd(12) & s_gd(12) & s_gd(12 downto 0);
+                            z_gp <= "01";
                         elsif s_gd > 16 or s_gd < -16 then
                             s_gd <= shift_right(s_gd, 3);
                         else
                             s_gd <= (others => '0');
                         end if;
-                        z_gp <= "10";
                     when others =>
                         if z_gc(0) = '0' then s_g1 <= unsigned(signed(s_gm) + s_gd(12 downto 0));
                         else s_gp <= unsigned(signed(s_gm) + s_gd(12 downto 0)); end if;
@@ -488,7 +509,7 @@ begin
                     when 7  =>                                                                                -- spread^2
                         z_fa(12 downto 3) <= unsigned(C_KFIX_5); z_fb(12 downto 3) <= unsigned(C_KFIX_5);
                     when 12 => z_fa(8 downto 0)  <= s_vm;                 z_fb <= to_unsigned(900, 24);       -- rate exponent
-                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= to_unsigned(1193046, 24);   -- rate (14)
+                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= s_rk;   -- rate (14)
                 end case;
             end if;
             if z_ld = '1' then
@@ -531,12 +552,17 @@ begin
                             s_k6d <= (others => '0');
                         end if;
                     when 12 => s_gk6 <= unsigned(signed(s_gk6) + s_k6d(12 downto 0));
-                    -- K6 top +25 % (2026-11-15): Video 15 K6 / 32 = (2 gk6 - gk6 / 8) / 32 (<= 479, was 3 K6 / 8),
+                    -- K6 top +25 % (2026-11-15): v1.1.0: Video 15 K6 / 64 = (gk6 - gk6 / 16) / 32 (<= 239, was twice that),
                     -- Osc 5 K6 / 4 = 5 gk6 / 32 (<= 1278, was K6); gk6 = 8 K6 (Q3), so both fit 16 bits
                     when 13 =>
                         if s_src = '1' then v_a16 := resize(s_gk6 & "00", 16) + resize(s_gk6, 16);
-                        else v_a16 := resize(s_gk6 & '0', 16) - resize(s_gk6(12 downto 3), 16); end if;
+                        else v_a16 := resize(s_gk6, 16) - resize(s_gk6(12 downto 4), 16); end if;
                         s_cm <= v_a16(15 downto 5);
+                    -- Video: mid grey (held 112) leaves the slider's star as it is: 112 s_cm / 16 = 7 s_cm goes back
+                    -- on to the base angle, darker tiles close towards 1/4 turn, brighter ones open
+                    when 14 =>
+                        if s_src = '1' then c_mid <= (others => '0');
+                        else c_mid <= (s_cm(7 downto 0) & "000") - resize(s_cm(7 downto 0), 11); end if;
                     -- wave phase (last field's step): one adder, add or subtract
                     when 20 =>
                         v_b := resize(c_dph, 26);
@@ -557,12 +583,14 @@ begin
                     when 34 =>
                         c_cy <= unsigned(r_pl_q(31 downto 22)); c_cc(1) <= unsigned(r_pl_q(21 downto 14)); c_cc(2) <= unsigned(r_pl_q(11 downto 4));
                     -- Look: Lines = straps in A on the ground; Filled = stars A, field B, straps accent
-                    when 36 =>
+                    -- (zc 36); once more at zc 70 for the echo lines: "strap" = the ground colour, the sides stay
+                    when 36 | 70 =>
                         if s_fill = '1' then
                             v_sy := c_cy; v_sc := c_cc; v_0y := c_ay; v_0c := c_ac; v_1y := c_by; v_1c := c_bc;
                         else
                             v_sy := c_ay; v_sc := c_ac; v_0y := c_gy; v_0c := c_gc; v_1y := c_gy; v_1c := c_gc;
                         end if;
+                        if s_zc(6) = '1' then v_sy := c_gy; v_sc := c_gc; end if;
                         c_sy <= v_sy; c_sc <= v_sc;
                         c_d0y <= signed(resize(v_0y, 11)) - signed(resize(v_sy, 11));
                         c_d1y <= signed(resize(v_1y, 11)) - signed(resize(v_sy, 11));
@@ -585,12 +613,15 @@ begin
                         c_xmp  <= signed(resize(c_xst, 19)) - signed(resize(c_p, 19));
                         c_x2mp <= signed(resize(c_xst & '0', 19)) - signed(resize(c_p, 19));
                         c_ymp  <= signed(resize(c_yst, 19)) - signed(resize(c_p, 19));
-                    when 82 =>                       -- base contact angle = 3712 - 9/16 angle knob (Q3)
-                        v_g9 := resize(s_gp & "000", 17) + resize(s_gp, 17);
-                        c_bang <= to_unsigned(3712, 14) - resize(v_g9(16 downto 4), 14);
+                    -- base contact angle: 3712 - 8 P12 (one period of the pattern over the travel), folded into
+                    -- 0 .. 4096: sharp stars at 0 %, octagons at 45 %, back to the same sharp stars at 100 %
+                    when 82 => c_ang <= to_unsigned(3712, 13) - s_gp;
+                    when 83 => if c_ang(12) = '1' then c_ang <= 0 - c_ang; end if;
+                    when 84 => c_bang <= resize(c_ang, 14) + c_mid;
                     when 124 =>                      -- strap half-width: 1.5 px (SD: 2.5 px, a full SD line each side) + Shape
                         if s_sd = '1' then c_w <= to_unsigned(10, 9) + resize(f_acc(26 downto 19), 9);
                         else c_w <= to_unsigned(6, 9) + resize(f_acc(26 downto 19), 9); end if;
+                    when 126 => c_wx <= signed(resize(c_w, 10)) - 16;
                     when 156 => c_d <= f_acc(25 downto 18);       -- depth = (k3 / 1023)^2 * 1/4 turn
                     when 188 => c_pd <= f_acc(24 downto 14);
                     when 284 => c_s <= f_acc(25 downto 3);
@@ -640,12 +671,12 @@ begin
     begin
         if rising_edge(clk) then
             tt_we <= '0';
-            if s_zone = '1' and s_zc = 40 then
-                t_run <= '1'; t_side <= '0'; t_k <= (others => '0');
+            if s_zone = '1' and (s_zc = 40 or s_zc = 72) then
+                t_run <= '1'; t_side <= '0'; t_k <= (others => '0'); t_echo <= s_zc(5) xor s_zc(3);
                 t_ey <= signed(resize(c_sy & "000", 14));
                 for i in 1 to 2 loop t_ec(i) <= signed(resize(c_sc(i) & "000", 12)); end loop;
             elsif t_run = '1' then
-                tt_we <= '1'; tt_wa <= "000" & t_side & t_k;
+                tt_we <= '1'; tt_wa <= "00" & t_echo & t_side & t_k;
                 tt_wd <= "000000" & std_logic_vector(t_ey(12 downto 3)) & std_logic_vector(t_ec(1)(10 downto 3)) & std_logic_vector(t_ec(2)(10 downto 3));
                 if t_k = 8 then
                     t_k <= (others => '0');
@@ -732,11 +763,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_tx := f_tri7(s_ox(15 downto 8)); v_ty := f_tri7(s_oy(15 downto 8));
             v_s := resize(v_tx, 8) + resize(v_ty, 8);
             v_o := v_s - shift_right(v_s, 3);
@@ -966,12 +997,16 @@ begin
 
             -- 16: base angle - source term (K6 gain already applied before the hold RAM: at 25 % Video x6,
             -- white = 0.08 turn; Osc x16); the small squares take none
-            if s_sq(15) = '1' then v_st := (others => '0');
+            if s_sq(15) = '1' then v_st := resize(c_mid, 14);
             else v_st := q15_src; end if;
             q16_st <= c_bang - v_st;
             -- 17: the state: contact angle (14 bits per turn)
-            if s_neg(16) = '1' then q17_al <= q16_st + resize(q16_aw, 14);
-            else q17_al <= q16_st - resize(q16_aw, 14); end if;
+            -- Video: held inside 0 .. 1/4 turn, so no tone folds back over another
+            v_st := q16_st;
+            if s_src = '0' and q16_st(13) = '1' then v_st := (others => '0');
+            elsif s_src = '0' and q16_st(12) = '1' then v_st := to_unsigned(4096, 14); end if;
+            if s_neg(16) = '1' then q17_al <= v_st + resize(q16_aw, 14);
+            else q17_al <= v_st - resize(q16_aw, 14); end if;
         end if;
     end process p_wave;
 
@@ -982,6 +1017,7 @@ begin
         variable v_d  : signed(18 downto 0);
         variable v_ab : signed(10 downto 0);
         variable v_c  : signed(11 downto 0);
+        variable v_t  : unsigned(5 downto 0);
     begin
         if rising_edge(clk) then
             -- 18: |cos|, |sin| address by quarter turn
@@ -1010,6 +1046,7 @@ begin
             -- 25: distance to the strap's edge; which side of the ray
             v_ab := abs(q24_d);
             q25_e <= resize(v_ab, 12) - signed(resize(c_w, 12));
+            q25_x <= resize(v_ab, 13) - resize(c_wx, 13);
             q25_sd <= not q24_d(10);
             -- 26: coverage in eighths over 2 virtual px (SD: 4 virtual px, about 2 pixels / lines)
             if s_sd = '1' then v_c := shift_right(q25_e, 1) + 4; else v_c := q25_e + 4; end if;
@@ -1017,8 +1054,21 @@ begin
             elsif v_c > 8 then q26_cov <= to_unsigned(8, 4);
             else q26_cov <= unsigned(v_c(3 downto 0)); end if;
             q26_sd <= q25_sd;
+            -- echo lines (Filled): thin lines of the ground colour along the straps, 12 and 28 virtual px past their
+            -- edge (64 and 128 in q25_x; the second one in the stars only, SD the first one only).  They are 64
+            -- quarter px apart, so the distance to the nearest one is the folded low bits.
+            v_t := unsigned(q25_x(5 downto 0));
+            if v_t(5) = '1' then v_t := not v_t; end if;
+            if s_sd = '1' then v_t := shift_right(v_t, 1); end if;
+            q26_ek <= v_t(3 downto 0) + 2;
+            q26_ec <= '0';
+            if q25_x(12 downto 8) = "00000" and v_t < 6 then
+                if q25_x(7 downto 5) = 1 or q25_x(7 downto 5) = 2 then q26_ec <= '1'; end if;
+                if (q25_x(7 downto 5) = 3 or q25_x(7 downto 5) = 4) and q25_sd = '0' and s_sd = '0' then q26_ec <= '1'; end if;
+            end if;
             -- 27: table address; 28: RAM; 29: fabric copy, the ground colour outside the generated avid
-            tt_ra <= "000" & q26_sd & q26_cov;
+            if q26_ec = '1' then tt_ra <= "001" & q26_sd & q26_ek;
+            else tt_ra <= "000" & q26_sd & q26_cov; end if;
             if s_gav_sr(26) = '0' then
                 q29_y <= c_gy; q29_c <= c_gc;
             else

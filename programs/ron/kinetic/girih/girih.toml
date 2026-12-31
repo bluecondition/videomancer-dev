@@ -6,7 +6,7 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.girih"
 program_name = "Girih"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -112,9 +112,24 @@ name_label = "Angle"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 256
+initial_value = 144
 display_float_digits = 0
 suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 650
+rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 480
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 160
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 144
 
 [[preset]]
 name = "Eight Stars"
@@ -129,7 +144,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 256
+linear_potentiometer_12 = 144
 
 [[preset]]
 name = "Lattice Lines"
@@ -144,7 +159,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 300
+linear_potentiometer_12 = 169
 
 [[preset]]
 name = "Ripple Rosette"
@@ -159,7 +174,7 @@ toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 420
+linear_potentiometer_12 = 236
 
 [[preset]]
 name = "Snap Tiles"
@@ -174,7 +189,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 200
+linear_potentiometer_12 = 113
 
 [[preset]]
 name = "Hairline Screen"
@@ -189,7 +204,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 512
+linear_potentiometer_12 = 288
 
 [[preset]]
 name = "Picture Stars"
@@ -204,4 +219,4 @@ toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 100
+linear_potentiometer_12 = 56
