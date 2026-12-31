@@ -15,15 +15,17 @@
 --             the hole
 --   t = P12 * 90 degrees, folded at 45 (a square turned by t is the square turned by t - 90)
 --
---   K1  X       lattice pan, +-1.5 cells              K2  Y   the same, vertically
+--   K1  X       lattice pan, +-1 cell (one repeat)    K2  Y   the same, vertically
 --   K3  Scale   square side 64 .. 724 virtual px (exponential)
 --   K4  Nest    1 .. 6 nested square bands in every square (stepped)
 --   K5  Drift   the lattice glides on a diagonal (x at twice the y rate) and the bands stream into (right) or
 --               out of (left) every square's centre; centre +-24 = still; 2^-12 .. 2^-4 of two cells per field
 --   K6  Camera  a halftone: every 32-virtual-px screen block holds one luma level, which sets the size of the
---               small square in that block.  Bold: the small squares shrink with the luma and cut the sheet;
---               Fine: they grow with it, as dots inside the outlined squares.  Default 100 %
---   S7  Glide   Off = the knobs act this field;  On = 1/16 of the gap per field (Drift speed 1/8)
+--               small square in that block, larger where the picture is brighter.  Bold: the small squares cut
+--               the sheet (white leaves it whole);  Fine: they are dots inside the outlined squares.
+--               Default 100 %.  A wholly black input leaves the clean sheet
+--   S7  Glide   Off = the knobs act this field;  On = 1/16 of the gap per field (Drift speed 1/8);
+--               X, Y and Open end where they begin and take the short way round
 --   S8  Turn    Hinged / Pinwheel
 --   S9  Tone    Grey (white and light-grey squares, bands one step darker) / Ink (black and white)
 --   S10 Weight  Bold (filled squares, equal bands) / Fine (outlines of the squares and of every band)
@@ -113,6 +115,15 @@ architecture hinge of program_top is
         v_r := v_a + v_b;
         return v_r(a'length downto 1);
     end function;
+    -- v times the field rate's eighths (4, 5, 8 or 10)
+    function f_eighths(v : unsigned; f : unsigned(3 downto 0)) return unsigned is
+        variable v_g : unsigned(v'length - 1 downto 0);
+        variable v_t : unsigned(v'length + 2 downto 0);
+    begin
+        if (f(0) or f(1)) = '1' then v_g := v; else v_g := (others => '0'); end if;
+        v_t := ('0' & v & "00") + resize(v_g, v'length + 3);
+        if f(3) = '1' then return v_t & '0'; else return '0' & v_t; end if;
+    end function;
     function f_as(a, b : signed; sub : std_logic) return signed is
         variable v_a, v_b, v_r : signed(a'length downto 0);
         variable v_o : signed(a'length - 1 downto 0);
@@ -170,6 +181,7 @@ architecture hinge of program_top is
 
     -- [A] timing / zone / width
     signal s_tid  : std_logic_vector(3 downto 0) := (others => '0');
+    signal s_ospd : unsigned(3 downto 0) := "1000";       -- the motion per field in eighths: 4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
@@ -242,7 +254,8 @@ architecture hinge of program_top is
     signal z_ls  : unsigned(9 downto 0) := (others => '0');
     signal z_spd : unsigned(13 downto 0) := (others => '0');
     signal z_ssh : unsigned(2 downto 0) := (others => '0');
-    signal z_D   : unsigned(19 downto 0) := (others => '0');       -- Drift: 2^18 = one cell of x glide
+    signal z_dst : unsigned(17 downto 0) := (others => '0');       -- the Drift step in eighths of z_spd
+    signal z_D   : unsigned(22 downto 0) := (others => '0');       -- Drift: 2^21 = one cell of x glide
     signal z_oct : unsigned(9 downto 0) := (others => '0');
     signal z_flip : std_logic := '0';
     signal z_ang : unsigned(12 downto 0) := (others => '0');
@@ -294,6 +307,7 @@ architecture hinge of program_top is
     signal tb_we : std_logic := '0';
     signal t_acc : unsigned(16 downto 0) := (others => '0');
     signal t_i   : unsigned(4 downto 0) := (others => '0');
+    signal t_sq  : unsigned(14 downto 0) := (others => '0');
     signal t_run, t_va, t_ge, t_z : std_logic := '0';
     signal t_ia  : unsigned(3 downto 0) := (others => '0');
     signal t_mn, t_mx : unsigned(8 downto 0) := (others => '0');
@@ -350,7 +364,7 @@ architecture hinge of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field: 128 and 96 a field both close at the wrap
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -381,6 +395,8 @@ architecture hinge of program_top is
     signal gr_ram : t_gr := (others => (others => '0'));
     attribute no_rw_check of gr_ram : signal is true;
     signal gr_q, gr_wd : unsigned(3 downto 0) := (others => '0');
+    signal s_lit : std_logic := '0';                          -- this field has a block above the two darkest levels
+    signal s_hold : unsigned(4 downto 0) := (others => '0');  -- 31 with a picture, then down one step per field
     signal gr_wa : unsigned(11 downto 0) := (others => '0');
     signal gr_we : std_logic := '0';
 
@@ -445,6 +461,7 @@ begin
     ---------------------------------------------------------------------------
     p_ctrl : process(clk)
         variable v_d  : signed(10 downto 0);
+        variable v_gd : signed(13 downto 0);
         variable v_v  : signed(10 downto 0);
         variable v_n11 : signed(10 downto 0);
         variable v_k  : unsigned(9 downto 0);
@@ -462,6 +479,12 @@ begin
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
+            case s_tid is                          -- 1080p30 is the reference, every other field rate moves at its speed
+                when x"7" | x"D" | x"F" => s_ospd <= "1000";
+                when x"3" | x"9" | x"B" => s_ospd <= "1010";
+                when x"1" | x"5" | x"8" | x"C" => s_ospd <= "0101";
+                when others => s_ospd <= "0100";
+            end case;
             s_xsr <= f_vstep_x(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
@@ -536,7 +559,10 @@ begin
                         if s_gr = 0 or s_gr = 1023 or v_d > 1 or v_d < -1 then s_gh <= s_gr; end if;
                         z_gp <= "010";
                     when 2 =>
-                        s_gd <= signed(resize(s_gh & "000", 14)) - signed(resize(s_gm, 14));
+                        v_gd := signed(resize(s_gh & "000", 14)) - signed(resize(s_gm, 14));
+                        -- X, Y and Open end where they begin (8192 = one repeat): the short way round
+                        if z_gc(1) = '0' then v_gd(13) := v_gd(12); end if;
+                        s_gd <= v_gd;
                         z_gp <= "011";
                     when 3 =>
                         if s_glide = '1' then
@@ -628,8 +654,9 @@ begin
                 f_b <= '0' & f_b(19 downto 1);
             end if;
 
-            -- the dot size table: 16 entries, two clocks deep.  Bold: level 0 covers everything, then the dot
-            -- shrinks from the block-filling size;  Fine: no dot, then one that grows.
+            -- the dot size table: 16 entries, two clocks deep, one per luma level (white is level 13).  Bold: the
+            -- entries are made from bright to dark: levels 14 and 15 cover everything, white fills its block, then
+            -- the dot shrinks to 8 virtual px, slowly at first (its area follows the luma);  Fine: no dot at level 0, then one that grows.
             v_bias := signed(resize(s_xs & "00", 16)) + 4;
             tb_we <= t_va; tb_wa <= t_ia;
             if s_fine = '1' then
@@ -641,14 +668,18 @@ begin
             if t_run = '1' then
                 v_raw := t_acc(16 downto 8);
                 if v_raw >= 64 and t_i /= 0 then t_ge <= '1'; else t_ge <= '0'; end if;
-                if t_i = 0 then t_z <= '1'; else t_z <= '0'; end if;
+                if t_i(3 downto 0) = 0 or t_i(3 downto 0) = 15 then t_z <= '1'; else t_z <= '0'; end if;
                 if v_raw < 205 then t_mn <= v_raw; else t_mn <= to_unsigned(205, 9); end if;
                 if v_raw > 64 then t_mx <= v_raw; else t_mx <= to_unsigned(64, 9); end if;
-                t_ia <= t_i(3 downto 0); t_va <= '1';
+                if s_fine = '1' then t_ia <= t_i(3 downto 0); else t_ia <= 14 - t_i(3 downto 0); end if;
+                t_va <= '1';
                 if s_fine = '1' then t_acc <= t_acc + resize(z_stp, 17);
-                elsif t_i = 0 then null;                                  -- Bold: level 1 still fills its block
-                elsif t_acc < resize(z_stp, 17) then t_acc <= (others => '0');
-                else t_acc <= t_acc - resize(z_stp, 17); end if;
+                elsif t_i = 0 then null;                                  -- Bold: white (level 13) still fills its block
+                else                                                      -- then less by 1, 3, 5 .. steps
+                    if t_acc < resize(t_sq, 17) then t_acc <= (others => '0');
+                    else t_acc <= t_acc - resize(t_sq, 17); end if;
+                    t_sq <= t_sq + resize(z_stp & '0', 15);
+                end if;
                 if t_i = 15 then t_run <= '0'; end if;
                 t_i <= t_i + 1;
             end if;
@@ -728,9 +759,11 @@ begin
                             when others => z_spd <= shift_left(z_spd, 7);
                         end case;
                     when 45 =>
-                        z_D <= f_addsub(z_D, resize(z_spd & '0', 20), z_vn);
+                        z_dst <= f_eighths(z_spd, s_ospd);
                         r_ex_a <= to_unsigned(256, 10) + resize(z_ang(12 downto 5), 10);
-                    when 46 => r_ex_a <= to_unsigned(257, 10) + resize(z_ang(12 downto 5), 10);
+                    when 46 =>
+                        z_D <= f_addsub(z_D, resize(z_dst & '0', 23), z_vn);
+                        r_ex_a <= to_unsigned(257, 10) + resize(z_ang(12 downto 5), 10);
                     when 47 => r_ex_a <= to_unsigned(512, 10) + resize(z_ang(12 downto 5), 10);
                     when 48 => r_ex_a <= to_unsigned(513, 10) + resize(z_ang(12 downto 5), 10); z_s0 <= r_exf;
                     when 49 => z_ds <= resize(r_exf - z_s0, 10);
@@ -756,13 +789,13 @@ begin
                         c_h4 <= signed(resize(c_hf, 16)) - signed(resize(z_io, 16));
                         z_lo <= -signed(resize(c_a8(18 downto 1), 21));
                         z_pg <= g_2;
-                    -- the lattice coordinate of the screen centre: pan (+-1.5 cells) less the glide, Q16 cells
-                    -- mod 2; then line 0's local y: the centre's, less the half screen, brought into its cell
-                    -- (g - 4096) * 24 + 32768 = g * 24 - 65536: the 17-bit result is g * 24 with bit 16 inverted
-                    when 191 | 306 => z_pp <= resize(z_pg & "0000", 18) + resize(z_pg & "000", 18);
+                    -- the lattice coordinate of the screen centre: pan (+-1 cell, one repeat of the tones and the
+                    -- turns) less the glide, Q16 cells mod 2; then line 0's local y: the centre's, less the half
+                    -- screen, brought into its cell.  (g - 4096) * 16 + 32768 = g * 16 - 32768
+                    when 191 | 306 => z_pp <= '0' & (z_pg(12 downto 11) - 1) & z_pg(10 downto 0) & "0000";
                     when 192 =>
-                        v_p := z_pp - resize(z_D(19 downto 3), 18);
-                        z_t17 <= (not v_p(16)) & v_p(15 downto 0);
+                        v_p := z_pp - resize(z_D(22 downto 6), 18);
+                        z_t17 <= v_p(16 downto 0);
                     when 218 =>
                         z_l <= resize(signed(f_acc(35 downto 16)), 21) + signed(resize(s_ys(11 downto 1), 21)) - 138240;
                         z_par <= z_t17(16);
@@ -771,8 +804,8 @@ begin
                         z_l <= z_l - z_lo;
                         z_pg <= g_1;
                     when 307 =>
-                        v_p := z_pp - resize(z_D(19 downto 2), 18);
-                        z_t17 <= (not v_p(16)) & v_p(15 downto 0);
+                        v_p := z_pp - resize(z_D(22 downto 5), 18);
+                        z_t17 <= v_p(16 downto 0);
                     when 334 =>                       -- pixel 0's local x
                         case to_integer(s_xs) is
                             when 4      => v_x0 := to_signed(-182528, 21);
@@ -803,8 +836,8 @@ begin
                     when 504 =>
                         if z_nz = 0 then c_wb <= c_hf; else c_wb <= f_acc(29 downto 16); end if;
                     when 505 =>
-                        if s_fine = '1' then z_Pd <= resize(c_wb, 15); z_npsi <= not z_D(16 downto 7);
-                        else z_Pd <= c_wb & '0'; z_npsi <= not z_D(17 downto 8); end if;
+                        if s_fine = '1' then z_Pd <= resize(c_wb, 15); z_npsi <= not z_D(19 downto 10);
+                        else z_Pd <= c_wb & '0'; z_npsi <= not z_D(20 downto 11); end if;
                         if c_wb(13 downto 3) > 32 then c_lw <= resize(c_wb(13 downto 3), 14);
                         else c_lw <= to_unsigned(32, 14); end if;
                     when 506 =>
@@ -815,12 +848,15 @@ begin
                         c_Pd <= z_Pd;
                         c_Pd15 <= resize(z_Pd, 16) + resize(z_Pd(14 downto 1), 16);
                     when 535 => c_ho <= resize(c_h4, 18) + signed(resize(c_offc, 18));
-                    when 533 =>                       -- the dot's shrink (Bold) / growth (Fine) per level, Q12
-                        v_sl := g_6(12 downto 3) & "0000";
+                    when 533 =>                       -- the dot's growth per level (Fine) / its first shrink (Bold)
+                        -- Bold with nothing but black at the input (no camera): the dots grow back into the clean sheet
+                        if s_fine = '0' and g_6(12 downto 3) > (s_hold & s_hold) then v_sl := s_hold & s_hold & "0000";
+                        else v_sl := g_6(12 downto 3) & "0000"; end if;
                         if s_fine = '1' then z_stp <= resize(v_sl(13 downto 2), 13) + resize(v_sl(13 downto 4), 13);
-                        else z_stp <= resize(v_sl(13 downto 2), 13) + resize(v_sl(13 downto 5), 13) + resize(v_sl(13 downto 9), 13); end if;
+                        else z_stp <= resize(v_sl(13 downto 6), 13) + resize(v_sl(13 downto 7), 13); end if;
                     when 534 =>
                         if s_fine = '1' then t_acc <= (others => '0'); else t_acc <= (16 => '1', others => '0'); end if;
+                        t_sq <= resize(z_stp, 15);
                         t_i <= (others => '0'); t_run <= '1';
                     when others => null;
                 end case;
@@ -1121,14 +1157,21 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
+            if s_zgo = '1' then
+                if s_lit = '1' then s_hold <= (others => '1');
+                elsif s_hold /= 0 then s_hold <= s_hold - 1; end if;
+                s_lit <= '0';
+            elsif gr_we = '1' and gr_wd > 1 then
+                s_lit <= '1';
+            end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 

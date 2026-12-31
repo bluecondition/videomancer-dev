@@ -1,4 +1,24 @@
 HINGE (Straightedge)
+
+v1.1.0, 2026-12-31 (approved changes of the program review)
+- Ramps on X, Y and Open run round. K1 and K2 travel exactly one repeat (two squares, +-1 cell; hinge.vhd zc 191 / 306: 16 g - 32768 Q16
+  cells instead of 24 g). With Glide on, X, Y and Open ease on the 13-bit difference (8192 = one repeat), so 1000 -> 20 goes through the
+  closed sheet and not through the open one. Black input, Drift still, ends against each other (10-bit codes): K1 0 / 1023 d 2.3
+  (was 70 of 255), K2 2.4, P12 0.0 in Hinged and Pinwheel. The defaults and all presets (K1, K2 at the centre) are unchanged.
+- Bold is the right way round. The dot size table is written from bright to dark (t_ia = 14 - t_i): white (luma level 13) leaves the sheet
+  whole, dark levels shrink to dots of 8 virtual px. The size falls by 1, 3, 5 .. steps (t_sq), so the area follows the luma and mid greys
+  keep their squares (a constant step left a face almost black). 16 grey bars, sheet closed, %: 70 67 64 63 59 .. 8 5 6 before,
+  8 6 5 8 17 24 28 39 48 54 59 68 64 64 67 70 now. Fine is unchanged bit for bit.
+- A wholly black input keeps the clean sheet: s_lit is set when a block above level 1 is written, s_hold jumps to 31 with a picture and
+  falls by one per field without one, and it caps the camera strength (zc 533, Bold only), so after a cut to black the squares grow
+  back into the clean sheet within 31 fields (half a second to a second).
+- Same speed in every format (1080p30 is the reference): the step is counted in eighths, 4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25 fields a second (`s_ospd` by timing
+  ID, `f_eighths`), with three more bits under the phase; the Osc lattice (`s_ot`) counts the same way. Glide and `s_hold` stay per field.
+  1080p30 before / after: power-up and all presets d = 0.00; at 60 fields the picture after 2 n fields is today's after n.
+- Done before this pass: HSYNC / VSYNC wait four clocks (latency 28), Osc counter 11 bits, all presets store twelve controls.
+- Regression, black input: power-up and presets Checker, Pythagoras, Nested, Wireframe d = 0.00 at 720p, power-up d = 0.00 at 1080p30 and 480i.
+  With a picture the Bold presets change as asked (faces: power-up d 192), Wireframe d = 0.00.
+- Size 6,729 cells, 11 RAM; Fmax HD Analog 83.0 MHz (seed 1), 83.9 (seed 2). Latency check PASS, 28.
 v0.1.0 built 2026-11-17, not flashed.
 
 WHAT IT DRAWS
@@ -18,13 +38,13 @@ screen.
   inset by up to 1 virtual px, a 2-px joint that fades out as the holes open.
 
 CONTROLS
-K1  X        Lattice pan, +-1.5 cells. Glided. Default centre.
+K1  X        Lattice pan, +-1 cell. Glided. Default centre.
 K2  Y        The same, vertically.
 K3  Scale    Square side 64 .. 724 virtual px, exponential (default 215: about 7 x 4 squares). Glided.
 K4  Nest     1 .. 6 nested bands per square (stepped; 8-count hysteresis, both ends reachable). Default 1 (solid).
 K5  Drift    Bipolar speed (Hypnos law), still within 24 counts of the centre. The lattice glides on a diagonal
              (right and down for K5 > centre; x at twice the y rate) and the nested bands stream into (right) or
-             out of (left) every square's centre. Default 660: about 32 px a second at 1080p.
+             out of (left) every square's centre. Default 660: about 16 px a second at 1080p.
 K6  Camera   Halftone strength. Default 100 %; 0 % = the clean figure. See Camera.
 S7  Glide    Off: the knobs act this field (a +-1-count hold against jitter). On (default): 1/16 of the gap per
              field on K1 K2 K3 K6 P12 (Drift speed 1/8), landing exactly.
@@ -36,8 +56,8 @@ S11 Source   Video / Osc (the shell's drifting triangle lattice at twice the cam
 P12 Open     Headline: the turn angle 0 .. 90 degrees. The sheet opens, swells, and closes turned. Glided.
 
 MOTION
-One Drift accumulator (20 bits), stepped once per field in the vblank zone by a signed speed from K5: zero within
-24 counts of the centre, then exponential, 2^-12 .. 2^-4 of two cells per field (the top is 1/8 cell and 1/4 band
+One Drift accumulator (23 bits), stepped once per field in the vblank zone by a signed speed from K5: zero within
+24 counts of the centre, then exponential, 2^-12 .. 2^-4 of two cells per 1080p30 field, other formats in proportion (the top is 1/8 cell and 1/4 band
 per field: fast, no strobing; the Hypnos range was capped two octaves lower at the top). Three things move from
 it at related rates: the lattice x glide (wraps at exactly 4 cells), the y glide at half that rate (wraps at 2
 cells; the parity period is 2 cells, so neither wrap shows), and the band stream (4 bands per two cells of glide,
@@ -117,3 +137,6 @@ CUT / DEVIATIONS
 - Resolution: geometry, bands, joints and the camera grid are in virtual-1080 units; SD shows the centre 4:3
   of the canvas. The box filter is 32 samples in every mode (32 px at 1080p, 48 virtual px at 720p, 64 at SD),
   so the halftone is a little softer at SD.
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 82.98, SD Analog 83.49, HD HDMI 82.32, SD HDMI 79.38, HD Dual 86.93, SD Dual 81.87, HD Standalone 77.65, SD Standalone 90.55; HD HDMI HSYNC -1.37 ns.
