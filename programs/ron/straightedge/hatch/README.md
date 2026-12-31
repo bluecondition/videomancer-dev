@@ -12,8 +12,8 @@ LeWitt's lines in four directions: square panels, each one combination of vertic
 | K2 | Y | -100–100% | Pans the grid of panels up and down. |
 | K3 | Scale | 0–100% | Spacing of the lines, from fine to wide. |
 | K4 | Panel | 0–100% | Size of the panels, from about 16 across the screen to one panel filling it. |
-| K5 | Drift | -100–100% | Slides the lattice of lines behind the still panels, one way or the other. Still at the centre; faster towards either end. |
-| K6 | Camera | 0–100% | How strongly the picture sets the hatching: bright areas get more and heavier lines, so the subject appears as a cross-hatched portrait. At 0 the catalogue is clean. |
+| K5 | Drift | -100–100% | Slides the lattice of lines behind the still panels, one way or the other. Still at the centre; faster towards either end. At power-up it moves by one line spacing about every seven seconds. |
+| K6 | Camera | 0–100% | How strongly the picture sets the hatching: bright areas get more and heavier lines, dark areas fewer lines or none, so the subject appears as a cross-hatched portrait at any panel size. Wide line spacings (K3) make the picture coarser. At 0, or with a completely black input, the catalogue is clean. |
 | S7 | Glide | Off / On | On eases the knobs smoothly to new settings. Off follows them directly. |
 | S8 | Form | Grid / Frames | Grid lays the combinations out in square panels. Frames nests them as square frames round a centre point. |
 | S9 | Tone | Grey / Ink | Grey draws white lines on black. Ink draws black lines on white, like a drawing on paper. |
@@ -23,12 +23,13 @@ LeWitt's lines in four directions: square panels, each one combination of vertic
 
 ## Presets
 
-Catalogue, Quilt, Frames, Wall Drawing, Lattice, Portrait.
+Init (the power-up settings), Catalogue, Quilt, Frames, Wall Drawing, Lattice, Portrait. Quilt and Frames load Camera at 35%, so the panels and the nested frames show through the picture.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 24 clocks (`processing_delay_clks`).
+- Input-to-output latency: 28 clocks (`processing_delay_clks`).
+- The motion runs at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

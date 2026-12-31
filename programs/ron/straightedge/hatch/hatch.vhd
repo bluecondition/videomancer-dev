@@ -12,8 +12,9 @@
 --   coverage   clamp(T - |distance to the line centre| + 1/2) per family, T per cell; union = the maximum
 --   panel      (i, j) about the centre (X, Y); Grid: combination (i + 4 j) mod 15, Frames: max(|i|, |j|) mod 15
 --   layers     P12 thins every panel to one direction (0 %) or fills it to all four (100 %), panel by panel
---   camera     the luma of each quarter-panel cell (the previous field, one 32-px block at the cell centre) pulls
---              the cell's layer count toward a luma ladder (0 .. 4 families, then 4 families thickening)
+--   camera     the luma of each 32-px block (the previous field; 64- and 128-px blocks when the line pitch is
+--              above 32 and 64 px, so that a block always holds a line) pulls the layer count toward a luma
+--              ladder (0 .. 4 families, then 4 families thickening), whatever the panel size
 --
 --   K1  X        pan of the panel grid (the lines stay put)                                  (glided)
 --   K2  Y                                                                                    (glided)
@@ -63,13 +64,22 @@ architecture hatch of program_top is
     constant C_DEF_K2  : integer := 512;
     constant C_DEF_K3  : integer := 200;
     constant C_DEF_K4  : integer := 211;
-    constant C_DEF_K5  : integer := 680;
+    constant C_DEF_K5  : integer := 800;
     constant C_DEF_K6  : integer := 1023;
     constant C_DEF_P12 : integer := 512;
 
     ---------------------------------------------------------------------------
     -- [A] timing-ID steps
     ---------------------------------------------------------------------------
+    -- v times the field rate's eighths (4, 5, 8 or 10)
+    function f_eighths(v : unsigned; f : unsigned(3 downto 0)) return unsigned is
+        variable v_g : unsigned(v'length - 1 downto 0);
+        variable v_t : unsigned(v'length + 2 downto 0);
+    begin
+        if (f(0) or f(1)) = '1' then v_g := v; else v_g := (others => '0'); end if;
+        v_t := ('0' & v & "00") + resize(v_g, v'length + 3);
+        if f(3) = '1' then return v_t & '0'; else return '0' & v_t; end if;
+    end function;
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
         case to_integer(unsigned(t)) is
@@ -157,6 +167,7 @@ architecture hatch of program_top is
 
     -- [A] timing / zone / width
     signal s_tid  : std_logic_vector(3 downto 0) := (others => '0');
+    signal s_ospd : unsigned(3 downto 0) := "1000";       -- the motion per field in eighths: 4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
@@ -214,7 +225,7 @@ architecture hatch of program_top is
     signal l_m : unsigned(17 downto 0) := (others => '0');
     signal l_q : signed(7 downto 0) := (others => '0');
     signal z_xq : unsigned(17 downto 0) := (others => '0');
-    signal z_oct : unsigned(1 downto 0) := (others => '0');
+    signal z_oct, z_big : unsigned(1 downto 0) := (others => '0');
     signal z_fr : unsigned(7 downto 0) := (others => '0');
     signal z_e255 : std_logic := '0';
     signal z_e0, z_m : unsigned(16 downto 0) := (others => '0');
@@ -229,8 +240,9 @@ architecture hatch of program_top is
     signal z_scn : unsigned(2 downto 0) := (others => '0');
     signal z_rq : unsigned(11 downto 0) := to_unsigned(1024, 12);
     signal z_lsd : unsigned(11 downto 0) := (others => '0');
-    signal d_v, d_h : unsigned(19 downto 0) := (others => '0');          -- the drift phases (one period = 2^20)
-    signal z_d : unsigned(19 downto 0) := (others => '0');
+    signal z_sv, z_sh : unsigned(19 downto 0) := (others => '0');        -- the drift steps in eighths
+    signal d_v, d_h : unsigned(22 downto 0) := (others => '0');          -- the drift phases (one period = 2^23)
+    signal z_d : unsigned(22 downto 0) := (others => '0');
     signal z_ta, z_td, z_dtv, z_dtd : unsigned(10 downto 0) := (others => '0');
     signal q_sd : signed(19 downto 0) := (others => '0');                -- a seed for the line accumulators
     signal q_ld : std_logic_vector(3 downto 0) := (others => '0');
@@ -247,18 +259,17 @@ architecture hatch of program_top is
     signal c_i0 : signed(6 downto 0) := (others => '0');
     signal c_j0 : signed(5 downto 0) := (others => '0');
     signal c_i150, c_j40 : unsigned(3 downto 0) := (others => '0');
-    signal c_pcx0 : signed(17 downto 0) := (others => '0');
     signal c_py0 : unsigned(16 downto 0) := (others => '0');
-    signal c_pcy0 : signed(19 downto 0) := (others => '0');
     signal c_u16 : unsigned(4 downto 0) := (others => '0');
     signal c_up : std_logic := '1';
     signal c_s16 : signed(7 downto 0) := (others => '0');
     signal c_k6 : unsigned(5 downto 0) := to_unsigned(32, 6);
+    signal c_big : unsigned(1 downto 0) := (others => '0');            -- camera blocks of 32 / 64 / 128 px
     signal c_sd4 : std_logic := '0';                                   -- the SD rasters (x step 4)
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field: 128 and 96 a field both close at the wrap
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     signal s_sl, s_cv, s_tv, s_tvd, s_sfirst : unsigned(7 downto 0) := (others => '0');
@@ -292,6 +303,8 @@ architecture hatch of program_top is
     signal cm_ra, cm_wa : unsigned(12 downto 0) := (others => '0');
     signal cm_q, cm_f, cm_wd, s_lw : unsigned(3 downto 0) := (others => '0');
     signal cm_we, s_wb : std_logic := '0';
+    signal s_lit : std_logic := '0';                                  -- this field has a block above the two darkest levels
+    signal s_hold : unsigned(5 downto 0) := (others => '0');           -- 32 with a picture, then down one step per field
     signal s_qx : signed(7 downto 0) := (others => '0');
     signal s_bc : unsigned(5 downto 0) := (others => '0');
     signal s_qy : unsigned(13 downto 0) := (others => '0');
@@ -302,12 +315,12 @@ architecture hatch of program_top is
     signal e_c4  : unsigned(1 downto 0) := (others => '0');
     signal e_ip  : signed(6 downto 0) := (others => '0');
     signal e_i15 : unsigned(3 downto 0) := (others => '0');
-    signal e_pcx : signed(17 downto 0) := (others => '0');
+    signal e_hx  : unsigned(11 downto 0) := (others => '0');
     signal e_py  : unsigned(16 downto 0) := (others => '0');
     signal e_r4  : unsigned(1 downto 0) := (others => '0');
     signal e_jp  : signed(5 downto 0) := (others => '0');
     signal e_j4  : unsigned(3 downto 0) := (others => '0');
-    signal e_pcy : signed(19 downto 0) := (others => '0');
+    signal e_vy  : unsigned(18 downto 0) := (others => '0');
     signal e_row : unsigned(5 downto 0) := (others => '0');
     signal e_aj  : unsigned(5 downto 0) := (others => '0');
     signal e1_col : unsigned(5 downto 0) := (others => '0');
@@ -398,6 +411,12 @@ begin
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
+            case s_tid is                          -- 1080p30 is the reference, every other field rate moves at its speed
+                when x"7" | x"D" | x"F" => s_ospd <= "1000";
+                when x"3" | x"9" | x"B" => s_ospd <= "1010";
+                when x"1" | x"5" | x"8" | x"C" => s_ospd <= "0101";
+                when others => s_ospd <= "0100";
+            end case;
             s_xsr <= f_vstep_x(s_tid);
             s_ilr <= f_il(s_tid);
 
@@ -583,6 +602,7 @@ begin
                     when 8 =>
                         m_a <= resize(z_m, 18); m_b <= f_sc(s_xs); m_hi <= (others => '0'); m_lo <= (others => '0'); m_cnt <= to_unsigned(16, 5);
                     when 9 =>
+                        z_big <= z_oct;
                         if m_cnt /= 0 then q_st <= q_st;
                         else
                             case to_integer(z_oct) is
@@ -662,8 +682,6 @@ begin
                         c_rx <= unsigned(l_a(13 downto 0));
                         c_c40 <= unsigned(l_q(1 downto 0));
                         c_i0 <= resize(shift_right(l_q, 2), 7);
-                        if c_sd4 = '1' then v_18 := to_signed(7680, 18); else v_18 := (others => '0'); end if;
-                        c_pcx0 <= v_18 - resize(l_a(17 downto 0), 18) + signed(resize(c_C(13 downto 1), 18));
                     when 30 =>
                         v_17 := signed('0' & g_y) - to_signed(32768, 17);
                         z_v <= shift_left(resize(v_17, 21), 3) - resize(v_17, 21);         -- 7 (Y - 32768)
@@ -677,7 +695,6 @@ begin
                         c_py0 <= unsigned(l_a(16 downto 0));
                         c_r40 <= unsigned(l_q(1 downto 0));
                         c_j0 <= resize(shift_right(l_q, 2), 6);
-                        c_pcy0 <= signed(resize(c_C & "00", 20)) - resize(l_a(19 downto 0), 20);
                     when 35 =>                     -- i0 mod 15
                         l_a <= resize(c_i0, 22); l_m <= to_unsigned(15, 18); l_q <= (others => '0');
                     when 37 =>                     -- 4 j0 mod 15
@@ -705,13 +722,14 @@ begin
                     when 48 =>                     -- the octave: a serial shift
                         if z_scn /= 0 then z_spd <= shift_left(z_spd, 1); z_scn <= z_scn - 1; q_st <= q_st; end if;
                     when 49 =>                     -- the lattice moves rigidly: V by the step, H by minus half of it
-                        if z_vn = '1' then
-                            d_v <= d_v - resize(z_spd, 20); d_h <= d_h + resize(z_spd(15 downto 1), 20);
-                        else
-                            d_v <= d_v + resize(z_spd, 20); d_h <= d_h - resize(z_spd(15 downto 1), 20);
-                        end if;
+                        z_sv <= f_eighths(z_spd, s_ospd); z_sh <= '0' & f_eighths(z_spd(15 downto 1), s_ospd);
                     -- the four families' seeds: (minus the geometric phase) mod P, + drift * P, + P / 2, into [-P, 0)
                     when 50 =>
+                        if z_vn = '1' then
+                            d_v <= d_v - resize(z_sv, 23); d_h <= d_h + resize(z_sh, 23);
+                        else
+                            d_v <= d_v + resize(z_sv, 23); d_h <= d_h - resize(z_sh, 23);
+                        end if;
                         z_f <= "00";
                     when 51 =>                     -- this family's phase, spacing and geometric phase (for the loop)
                         l_q <= (others => '0');
@@ -722,7 +740,7 @@ begin
                             when others => z_d <= d_v - d_h; z_pk <= c_Pd; l_m <= c_Pd; l_a <= signed(resize(C_HT_GD2(to_integer(s_xs)), 22));
                         end case;
                     when 52 =>                     -- drift * P on the multiplier while the loop reduces the phase
-                        m_a <= z_pk; m_b <= z_d(19 downto 4); m_hi <= (others => '0'); m_lo <= (others => '0'); m_cnt <= to_unsigned(16, 5);
+                        m_a <= z_pk; m_b <= z_d(22 downto 7); m_hi <= (others => '0'); m_lo <= (others => '0'); m_cnt <= to_unsigned(16, 5);
                     when 54 =>
                         if m_cnt /= 0 then q_st <= q_st; else z_dp <= v_pr(33 downto 16); end if;
                     when 55 =>                     -- s = P - (g mod P)
@@ -766,7 +784,11 @@ begin
                         end if;
                         v_k6 := resize(g_c, 17) + 1024;
                         c_k6 <= v_k6(16 downto 11);
+                        -- the camera's blocks: 32 px up to a pitch of 32 px, 64 px up to 64, 128 px above
+                        c_big <= z_big;
                     when 68 =>
+                        -- nothing but black at the input (no camera): the catalogue comes back clean, within 32 fields
+                        if s_hold < c_k6 then c_k6 <= s_hold; end if;
                         if c_up = '1' then c_s16 <= signed(resize(c_u16 & '0', 8)); else c_s16 <= -signed(resize(c_u16 & '0', 8)); end if;
                     when 69 =>
                         q_kick <= '1'; q_run <= '0';
@@ -842,14 +864,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + f_oxs(s_xs);
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);    -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);    -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -920,6 +942,13 @@ begin
 
             -- camera grid: block centres along the line (h units: 64 per block), block rows down the field
             cm_we <= '0';
+            if s_zgo = '1' then
+                if s_lit = '1' then s_hold <= to_unsigned(32, 6);
+                elsif s_hold /= 0 then s_hold <= s_hold - 1; end if;
+                s_lit <= '0';
+            elsif cm_we = '1' and cm_wd > 1 then
+                s_lit <= '1';
+            end if;
             if s_zone = '1' then
                 s_row <= (others => '0'); s_qy <= (others => '0');
                 s_bc <= f_bc0(s_xs); s_qx <= f_qx0(s_xs);
@@ -947,11 +976,12 @@ begin
     end process p_src;
 
     ---------------------------------------------------------------------------
-    -- [E] CELLS.  The cell DDA (h units, Q4) holds pixel i in period i: the cell (a quarter panel) and its
-    -- centre column; the vertical state moves on at every line end.  Then the stages c1 .. c11:
+    -- [E] CELLS.  The cell DDA (h units, Q4) holds pixel i in period i: the cell (a quarter panel); e_hx is the
+    -- pixel's own column in h units (the camera block under it); the vertical state moves on at every line end.
+    -- Then the stages c1 .. c11:
     --   c1 the block column (clamped) and the grid combination / ring parts;  c2 the camera word, the ring;
-    --   c3 its fabric copy, the combination index and the dither;  c4 the combination's size, a = K6 x (0, 1/2,
-    --   1), the luma's layer level t;  c5 the panel's own level (Layers) and the camera's level;  c6 their
+    --   c3 its fabric copy, the combination index and the dither;  c4 the combination's size, a = K6 (0 while
+    --   the whole field is black: s_hold), the luma's layer level t;  c5 the panel's own level (Layers) and the camera's level;  c6 their
     --   difference;  c7 a x difference;  c8 the cell's level + dither;  c9 / 16, clamped -> families and weight
     --   step;  c10 the mask and the two half widths;  c11 the mask again.
     ---------------------------------------------------------------------------
@@ -963,7 +993,7 @@ begin
         variable v_m   : unsigned(1 downto 0);
         variable v_mu  : unsigned(6 downto 0);
         variable v_t   : unsigned(3 downto 0);
-        variable v_col : signed(7 downto 0);
+        variable v_col : unsigned(5 downto 0);
         variable v_yw  : signed(17 downto 0);
         variable v_lv  : signed(9 downto 0);
         variable v_d   : signed(5 downto 0);
@@ -973,12 +1003,13 @@ begin
         if rising_edge(clk) then
             -- the cell DDA along the line (pixel 0 in period 0)
             if g_start = '1' then
-                e_px <= c_rx; e_c4 <= c_c40; e_ip <= c_i0; e_i15 <= c_i150; e_pcx <= c_pcx0;
+                e_px <= c_rx; e_c4 <= c_c40; e_ip <= c_i0; e_i15 <= c_i150;
+                if c_sd4 = '1' then e_hx <= to_unsigned(480, 12); else e_hx <= (others => '0'); end if;
             else
+                e_hx <= e_hx + s_xs;
                 v_pw := signed(resize(e_px, 15)) + resize(c_xsc, 15);
                 if v_pw(14) = '0' then
                     e_px <= unsigned(v_pw(13 downto 0));
-                    e_pcx <= e_pcx + signed(resize(c_C, 18));
                     e_c4 <= e_c4 + 1;
                     if e_c4 = 3 then
                         e_ip <= e_ip + 1;
@@ -990,12 +1021,12 @@ begin
             end if;
             -- the vertical state: set by the kick, moved on at every line end
             if q_kick = '1' then
-                e_py <= c_py0; e_r4 <= c_r40; e_jp <= c_j0; e_j4 <= c_j40; e_pcy <= c_pcy0;
+                e_py <= c_py0; e_r4 <= c_r40; e_jp <= c_j0; e_j4 <= c_j40; e_vy <= (others => '0');
             elsif b_end = '1' then
+                e_vy <= e_vy + s_ys;
                 v_yw := signed(resize(e_py, 18)) + signed(resize(s_ys, 18)) - signed(resize(c_C & "000", 18));
                 if v_yw(17) = '0' then
                     e_py <= unsigned(v_yw(16 downto 0));
-                    e_pcy <= e_pcy + signed(resize(c_C & "000", 20));
                     e_r4 <= e_r4 + 1;
                     if e_r4 = 3 then
                         e_jp <= e_jp + 1;
@@ -1005,22 +1036,20 @@ begin
                     e_py <= e_py + resize(s_ys, 17);
                 end if;
             end if;
-            if e_pcy(19) = '1' then e_row <= (others => '0');
-            elsif e_pcy(19 downto 13) > 33 then e_row <= to_unsigned(33, 6);
-            else e_row <= unsigned(e_pcy(18 downto 13)); end if;
+            e_row <= e_vy(18 downto 13);
+            if c_big /= 0 then e_row(0) <= '1'; end if;
+            if c_big(1) = '1' then e_row(1) <= '0'; end if;
             if e_jp(5) = '1' then e_aj <= unsigned(-e_jp); else e_aj <= unsigned(e_jp); end if;
 
-            -- c1: the block column, clamped to the visible canvas (SD shows columns 7 .. 52)
-            v_col := e_pcx(17 downto 10);
-            if c_sd4 = '1' then
-                if v_col < 7 then e1_col <= to_unsigned(7, 6);
-                elsif v_col > 52 then e1_col <= to_unsigned(52, 6);
-                else e1_col <= unsigned(v_col(5 downto 0)); end if;
-            else
-                if v_col < 0 then e1_col <= to_unsigned(0, 6);
-                elsif v_col > 59 then e1_col <= to_unsigned(59, 6);
-                else e1_col <= unsigned(v_col(5 downto 0)); end if;
-            end if;
+            -- c1: the block column under this pixel.  64-px blocks read the second of their two columns (rows the
+            -- same way), 128-px blocks the third of four (rows: the second, the last group has only two);
+            -- SD shows and writes columns 7 .. 52 only, its cut-off outer groups read the outermost one
+            v_col := e_hx(11 downto 6);
+            if c_big(1) = '1' then v_col := v_col(5 downto 2) & "10";
+            elsif c_big(0) = '1' then v_col(0) := '1'; end if;
+            if c_sd4 = '1' and v_col < 7 then e1_col <= to_unsigned(7, 6);
+            elsif c_sd4 = '1' and v_col > 52 then e1_col <= to_unsigned(52, 6);
+            else e1_col <= v_col; end if;
             e1_cg <= resize(e_i15, 5) + resize(e_j4, 5);
             v_ai := e_ip;
             if v_ai(6) = '1' then e1_ai <= unsigned(-v_ai); else e1_ai <= unsigned(v_ai); end if;
@@ -1046,9 +1075,7 @@ begin
             v_cmb := C_HT_CMB(to_integer(e3_ci));
             e4_b1 <= v_cmb(9 downto 8);
             e4_ci <= e3_ci; e4_phi <= e3_phi;
-            if cm_f = 0 then e4_a <= (others => '0');
-            elsif cm_f = 1 then e4_a <= '0' & c_k6(5 downto 1);
-            else e4_a <= c_k6; end if;
+            e4_a <= c_k6;
             v_t := C_HT_TT(to_integer(cm_f));
             if s_ink = '1' then e4_t <= 8 - v_t; else e4_t <= v_t; end if;
             -- c5: the panel's level 16 b +- m u16 and the camera's 16 t + s16

@@ -1,5 +1,26 @@
 # Hatch (Straightedge)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Black stays the darkest tone** (`hatch.vhd`, [E] c4): the camera's weight is K6 at every luma level (it was 0 at level 0 and
+  half at level 1). The clean catalogue returns only when no block of the whole field is above level 1: `s_lit` is set by the grid
+  writes, `s_hold` jumps to 32 with a picture and falls by one per field without one, and state 68 takes min(K6, s_hold), so after a
+  cut to black the hatching comes back within 32 fields (half a second to a second). 16 grey bars, brightness in % (Drift still): Grey 31 27 18 1 20 24 .. ->
+  0 0 0 0 20 21 .., Ink 51 40 14 1 3 4 .. -> 1 1 1 1 3 3 ..; rising from bar to bar at P12 0, 512 and 1023 in both tones.
+- **The picture has its own blocks** ([E] e_hx, e_vy): the camera grid is read under the pixel (32 px blocks), no longer at the centre of a
+  quarter panel, so a face reads the same at K4 0 .. 100 %. Blocks of 64 px above a line pitch of 32 px and 128 px above 64 px
+  (K3 above 33 % and 67 %, `c_big`), so that a block always holds a line. The panels only choose the directions.
+- **Quilt and Frames** load Camera 360 (35 %). **Drift** starts at 800 (56 %; TOML, C_DEF_K5 and every preset that had the default 680):
+  207 fields of 1080p30 per line spacing instead of 807, about 7 seconds. Lattice keeps its 620.
+- Same speed in every format (1080p30 is the reference): the step is counted in eighths, 4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25 fields a second (`s_ospd` by timing
+  ID, `f_eighths`), with three more bits under the phase; the Osc lattice (`s_ot`) counts the same way. Glide and `s_hold` stay per field.
+  1080p30 before / after: power-up and all presets d = 0.00; at 60 fields the picture after 2 n fields is today's after n.
+- Done before this pass: HSYNC / VSYNC wait four clocks (latency 28), Osc counter 11 bits, all presets store twelve controls.
+- Regression with a black input (Glide off, same registers): power-up, Quilt, Lattice, Frames with other knobs d = 0.00 at 720p; power-up and
+  a wide pitch d = 0.00 at 480i. With a picture every scene changes, as asked (faces: power-up d 79, K4 1023 d 168). Seen at 720p, 1080p30, 480i.
+- Size 6,724 cells (was 6,970), 14 RAM; Fmax HD Analog 81.3 MHz (seed 1), 84.9 (seed 2), 79.9 (seed 3). Latency check PASS, 28.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 81.33, SD Analog 79.54, HD HDMI 87.70, SD HDMI 83.44, HD Dual 84.33, SD Dual 76.39, HD Standalone 78.90, SD Standalone 80.91; HD HDMI HSYNC +0.59 ns.
+
 **v0.1.0 built 2026-11-22, not flashed.** Flash `out/rev_b/ron/straightedge/hatch.vmprog`.
 
 ## What it draws
@@ -25,7 +46,7 @@ V, H, D1, D2 side by side), 24-virtual-px pitch, Bold, Grey: a calm catalogue of
 | K2 | Y | the same, +-540 virtual px. Glided |
 | K3 | Scale | line pitch 16 .. 128 virtual px, exponential; default 200 = 24 px. Glided |
 | K4 | Panel | panel size 122 .. 1953 virtual px, exponential: from about 16 x 9 panels to one panel filling the screen; default 211 = 216 px. Glided |
-| K5 | Drift | the lattice slides rigidly behind the still panels (V phase rate 1, H -1/2, so D1 = 1/2 and D2 = 3/2 and every crossing stays exact). Hypnos SPEED: still within +-24 counts of the centre, 2^-12 .. 2^-4 period per field either way. Default 680 |
+| K5 | Drift | the lattice slides rigidly behind the still panels (V phase rate 1, H -1/2, so D1 = 1/2 and D2 = 3/2 and every crossing stays exact). Hypnos SPEED: still within +-24 counts of the centre, 2^-12 .. 2^-4 period per 1080p30 field either way. Default 800 |
 | K6 | Camera | how strongly the held luma of each quarter-panel cell sets its layers; default 100 %. Glided |
 | S7 | Glide | Off = this field's knob values, no easing / On = 1/16 of the gap per field (never slower than one count, landing exactly), the Drift speed 1/8 (default On) |
 | S8 | Form | Grid (square panels, the catalogue) / Frames (nested square frames about (X, Y), each frame the next combination: V in the centre, then H, D1, D2, VH ...) |
@@ -39,11 +60,11 @@ its travel. There are no stepped knobs.
 
 ## Motion
 
-Two drift phases (20 bits = one period) advance once per field in the vblank zone: V by the speed, H by minus
+Two drift phases (23 bits = one period) advance once per field in the vblank zone: V by the speed, H by minus
 half of it; D1 = V + H and D2 = V - H are derived exactly, so the four families move as ONE rigid lattice (every
 crossing travels, the eight-pointed lattice never breaks) and each family slides across itself at its own rate
-(1, -1/2, 1/2, 3/2). Every phase wraps modulo exactly one period. Speed 2^-12 .. 2^-4 period per field (capped
-at 1/16: a quarter period per field strobes on lines); the default 680 is about 6.7 s per pitch. Only Drift at
+(1, -1/2, 1/2, 3/2). Every phase wraps modulo exactly one period. Speed 2^-12 .. 2^-4 period per 1080p30 field, other formats in proportion (capped
+at 1/16: a quarter period per field strobes on lines); the default 800 is about 7 s per pitch. Only Drift at
 the centre stops it. The panels stay still.
 
 ## Camera
@@ -135,4 +156,4 @@ drifting diamonds of heavy lattice, ringed by blank cells, over the catalogue.
 - All edges are sharp, full-swing and moving: the [1 2 1] + 13/16 conditioning is built in; if HD HDMI bars
   show, Scale at minimum with Ink at Layers 100 % is the first place to look.
 - A cell whose filtered luma sits on a ladder step can flicker between two levels (4-bit grid, no hysteresis).
-- The default Drift (680) is gentle (about 3.6 virtual px per second at 1080p); it is clearly moving but slow.
+- The default Drift (800) is gentle (about 3.5 virtual px per second); it is clearly moving but slow.
