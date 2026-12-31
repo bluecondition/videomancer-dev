@@ -1,0 +1,188 @@
+# Wringer - putty set, concept round 38, 2026-12-30 (v0.1.0).  The picture wrapped round turning columns with flat sides and wrung like a wet towel, between a warm and a cold lamp.  See wringer.vhd.
+
+[program]
+processing_delay_clks = 44
+program_id = "com.czartroniks.wringer"
+program_name = "Wringer"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Material"]
+program_type = "processing"
+description = "The picture wrapped round turning columns with flat sides and wrung like a wet towel, between a warm and a cold lamp."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# one thick column to seven thin ones
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Columns"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the columns turn
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Turn Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 327
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# wrung evenly from top to bottom, or all of it in the middle
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Tight"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# two (a flat strip) to six on every column
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Sides"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# white light, or a warm lamp on one side and a cold one on the other
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Lamps"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 358
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# a column shows its own strip of the picture, or the whole picture on each side
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Picture"
+value_labels = ["In Strips", "On Each"]
+initial_value_label = "In Strips"
+
+# every other column turns and is wrung the other way
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Neighbours"
+value_labels = ["Alike", "Opposed"]
+initial_value_label = "Alike"
+
+# the columns grow thin where they are wrung
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Waist"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the back of the column shines through
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Surface"
+value_labels = ["Solid", "See-through"]
+initial_value_label = "Solid"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far the columns are wrung
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Wring"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 368
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "One Big Towel"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 266
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 818
+toggle_switch_7 = 1
+toggle_switch_9 = 1
+linear_potentiometer_12 = 634
+
+[[preset]]
+name = "Barber's Poles"
+rotary_potentiometer_1 = 870
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 1023
+toggle_switch_8 = 1
+linear_potentiometer_12 = 798
+
+[[preset]]
+name = "Foil Strips"
+rotary_potentiometer_1 = 614
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 614
+linear_potentiometer_12 = 460
+
+[[preset]]
+name = "Wrung Dry"
+rotary_potentiometer_1 = 286
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 870
+rotary_potentiometer_4 = 767
+rotary_potentiometer_5 = 716
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Six Sides"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 389
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 563
+toggle_switch_10 = 1
+linear_potentiometer_12 = 593

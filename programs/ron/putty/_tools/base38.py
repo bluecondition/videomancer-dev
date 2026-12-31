@@ -1241,12 +1241,13 @@ class Base:
         return b._late
 
     def strip(b, x0, x1, at, ident=None):
-        """hands a strip to the painter: covers the pixels x0 .. x1 (whole signed numbers); at: in which of the strip's clocks these are ready; ident: its number (as it stands: the item)"""
+        """hands a strip to the painter: covers the pixels x0 .. x1 (whole signed numbers); at: in which of the strip's clocks these are ready (or a wire that is 1 then); ident: its number (as it stands: the item)"""
         Q = b.Q
         k, i = b.late()
-        for n, x in (("sx0", x0.lim(-4096, 4095).wide(13)), ("sx1", x1.lim(-4096, 4095).wide(13)), ("sid", (i if ident is None else ident).wide(8)), ("go", eq(k, at) & b.run)):
+        for n, x in (("sx0", x0.lim(-4096, 4095).wide(13)), ("sx1", x1.lim(-4096, 4095).wide(13)), ("sid", (i if ident is None else ident).wide(8)), ("go", (at if isinstance(at, X) else eq(k, at)) & b.run)):
             r = Q.reg(x, n)
-            Q.sinks.append((r.a[0], 0))
+            if n != "sx0": Q.same.append((r.a[0], first, 0))                                 # (these stand in the same clock, whichever that is)
+            else: first = r.a[0]
             assert r.a[0].name == n, n
 
     def give(b, name, word, at, w=16, ident=None):
@@ -1255,9 +1256,10 @@ class Base:
         k, i = b.late()
         i = i if ident is None else ident
         assert word.w <= w and name in b.P.names, name
-        for n, x in (("wd", X(Q, "ext", (word,), word.lo, word.hi, word.f, w, word.s) if word.w < w else word), ("wa", cat(b.half, i)), ("we", eq(k, at) & b.run)):
+        for n, x in (("wd", X(Q, "ext", (word,), word.lo, word.hi, word.f, w, word.s) if word.w < w else word), ("wa", cat(b.half, i)), ("we", (at if isinstance(at, X) else eq(k, at)) & b.run)):
             r = Q.reg(x, name + "_" + n)
-            Q.sinks.append((r.a[0], 0))
+            if n != "wd": Q.same.append((r.a[0], first, 0))
+            else: first = r.a[0]
             assert r.a[0].name == name + "_" + n, name
 
     # ---- the live picture at any time of the pipeline (block RAM ring of one line's pixels)
