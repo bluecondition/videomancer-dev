@@ -25,7 +25,7 @@
 [program]
 processing_delay_clks = 20
 program_id = "com.czartroniks.cubist"
-program_version = "1.1.0"
+program_version = "1.1.1"
 abi_version = ">=1.0,<2.0"
 program_name = "Cubist"
 author = "czartroniks"
@@ -149,21 +149,6 @@ suffix_label = "%"
 
 [[preset]]
 name = "Init"
-rotary_potentiometer_1 = 880
-rotary_potentiometer_2 = 68
-rotary_potentiometer_3 = 0
-rotary_potentiometer_4 = 182
-rotary_potentiometer_5 = 0
-rotary_potentiometer_6 = 324
-toggle_switch_7 = 1
-toggle_switch_8 = 1
-toggle_switch_9 = 0
-toggle_switch_10 = 0
-toggle_switch_11 = 0
-linear_potentiometer_12 = 400
-
-[[preset]]
-name = "Hero"
 rotary_potentiometer_1 = 880
 rotary_potentiometer_2 = 68
 rotary_potentiometer_3 = 0

@@ -1,5 +1,9 @@
 # Cubist — dev notes
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **Preset Hero removed**: it was the same as Init. TOML only.
+
 ## v1.1.0, 2026-12-31: approved changes of the published-set review
 - **S11 / camera stickers: no black strip at the right edge.** `vd_y/u/v` in the pixel pipe register `data_in` only while its avid is high, so the last pixel of a line holds through the 15 clocks the program's window is late. Backdrop chroma has two registers more (`vb_*`): it sat two pixels left of its luma. Raw video stays shallow.
 - **K4 Spin Speed** (was empty): `MR = (64 + K4^2/512) * rate` in frame_ucode.py scales all three automatic spins. 1x is K4 182, today's 1080p30 pace (yaw 30 s a turn); 0 is half that, the top 16.5 times. The phases `AP` carry ten fraction bits. CTL port 9, the unused field number, now reads K4.

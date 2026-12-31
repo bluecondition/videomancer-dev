@@ -23,7 +23,7 @@ A glossy Rubik's cube product shot that turns its own layers at random, with liv
 
 ## Presets
 
-Init, Hero, Glass Cube, Tumble, Red Screens, Solved, Big Screens.
+Init, Glass Cube, Tumble, Red Screens, Solved, Big Screens.
 
 ## Technical notes
 
