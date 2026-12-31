@@ -1,5 +1,9 @@
 # Hatch (Straightedge)
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **Drift starts at 860** (68 %; power-up and every preset that had 800): one line spacing in about 3.5 s, as before v1.1.0. Lattice keeps its 620. TOML only.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **Black stays the darkest tone** (`hatch.vhd`, [E] c4): the camera's weight is K6 at every luma level (it was 0 at level 0 and
