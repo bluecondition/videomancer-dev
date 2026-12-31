@@ -12,7 +12,7 @@
 [program]
 processing_delay_clks = 24
 program_id = "com.czartroniks.iris"
-program_version = "1.5.0"
+program_version = "1.6.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Iris"
 author = "czartroniks"
@@ -96,9 +96,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Fill"
-value_labels = ["Dots", "Mesh"]
-initial_value_label = "Dots"
+name_label = "Dots"
+value_labels = ["Plain", "Video"]
+initial_value_label = "Plain"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -215,17 +215,17 @@ toggle_switch_11 = 1
 linear_potentiometer_12 = 400
 
 [[preset]]
-name = "Honeycomb"              # Mesh: dark interstices become the figure
-rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 512
-rotary_potentiometer_3 = 250
-rotary_potentiometer_4 = 400
-rotary_potentiometer_5 = 560
-rotary_potentiometer_6 = 512
+name = "Dot Portrait"           # the camera in the dots alone: fine rings, full bleed, flowing
+rotary_potentiometer_1 = 454
+rotary_potentiometer_2 = 446
+rotary_potentiometer_3 = 100
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 0
-toggle_switch_10 = 0
+toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 0
 

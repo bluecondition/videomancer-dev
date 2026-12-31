@@ -285,13 +285,6 @@ def build():
     a.L('skloop'); a.LD('k2m'); a.SHR(16); a.JZ('skdone')
     a.LD('k2m'); a.SHR(1); a.ST('k2m'); a.LD('sk'); a.ADDI(1); a.ST('sk'); a.JMP('skloop')
     a.L('skdone'); a.LD('C2G'); a.DIV('k2m'); a.LDQ(); a.ST('rk')
-    # S7 Mesh: the dots grow to 1.24x (1/sqrt(0.65)) of the touching radius so they
-    # overlap and the black between them becomes the figure.  Only the TABLES scale
-    # (rk = 1/K^2), not K itself: K also sets the anti-alias normaliser and the
-    # resolution fade, and the fade must stay calibrated to the sampler, not the dot.
-    a.LDX('FLAGS'); a.SHR(4); a.AND('M1'); a.JZ('rk_ok')
-    a.LD('rk'); a.MUL('C42598'); a.LDP(16); a.ST('rk')
-    a.L('rk_ok')
     a.LD('k'); a.CALL('log2'); a.SUB('C65536'); a.ST('lgk')                     # log2 K (Q12)
     # lattice anchor: u = ((lg_a - lg_b) - c_lp) << inve, and u = N at the rim where
     # lg_a - lg_b = 0, so c_lp = -(N * 4096 >> inve)

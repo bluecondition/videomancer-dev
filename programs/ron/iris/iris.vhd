@@ -62,8 +62,9 @@
 --
 -- Controls: K1/K2 pupil X/Y, K3 pupil size, K4 arms (6..96), K5 rings
 -- (3..48), K6 twist (bipolar, dead zone), P12 split; S9 Light/Ink,
--- S10 Still/Flow, S11 Framed/Full.  S7/S8 (video dots/backdrop) are inert
--- in this build: the video halftone path did not fit the HX4K.
+-- S10 Still/Flow, S11 Framed/Full.  S7 Dots Plain/Video: each dot is lit (Ink:
+-- blackened) by the camera picture under it.  S8 Backdrop Solid/Video: the
+-- picture takes the place of the ground between the dots.
 --
 -- Author: czartroniks
 
@@ -77,16 +78,15 @@ use work.core_pkg.all;
 use work.video_stream_pkg.all;
 
 architecture iris of program_top is
-    -- IO-align pad: 2 register stages after the program's own output so the
-    -- data_in -> data_out latency (22 + 2 = 24 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    -- data_in -> data_out latency, a multiple of 4 as the SDK requires; must match
+    -- processing_delay_clks in the TOML.
     constant C_PROCESSING_DELAY_CLKS : natural := 24;
-    -- the two pad clocks for the video run through one EBR pair (write at dcnt(0),
-    -- read the other word: exactly two clocks); the syncs stay in two registers
+    -- the two spare clocks sit in the dots' path (r16a, r16b), so the backdrop's video
+    -- waits for them in one EBR pair (write at dcnt(0), read the other word: exactly two
+    -- clocks) and lands where it did
     type t_opad is array(0 to 255) of std_logic_vector(15 downto 0);
     signal opad0, opad1 : t_opad := (others => (others => '0'));
     signal opq0, opq1   : std_logic_vector(15 downto 0) := (others => '0');
-    signal s_sync_pad0, s_sync_pad1 : std_logic_vector(3 downto 0);
 
     constant C_LATENCY  : integer := 20;
     constant C_MID      : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -224,9 +224,9 @@ architecture iris of program_top is
         to_unsigned(59468,16), to_unsigned(32901,16), to_unsigned(2064,16), to_unsigned(16385,16), to_unsigned(4112,16), to_unsigned(55303,16), to_unsigned(16387,16), to_unsigned(4114,16),
         to_unsigned(2064,16), to_unsigned(14337,16), to_unsigned(4115,16), to_unsigned(2064,16), to_unsigned(16392,16), to_unsigned(18500,16), to_unsigned(20496,16), to_unsigned(4116,16),
         to_unsigned(55307,16), to_unsigned(18450,16), to_unsigned(20480,16), to_unsigned(4108,16), to_unsigned(2067,16), to_unsigned(18451,16), to_unsigned(20480,16), to_unsigned(6156,16),
-        to_unsigned(62513,16), to_unsigned(4117,16), to_unsigned(2069,16), to_unsigned(16396,16), to_unsigned(22548,16), to_unsigned(49152,16), to_unsigned(62461,16), to_unsigned(8279,16),
+        to_unsigned(62505,16), to_unsigned(4117,16), to_unsigned(2069,16), to_unsigned(16396,16), to_unsigned(22548,16), to_unsigned(49152,16), to_unsigned(62453,16), to_unsigned(8279,16),
         to_unsigned(4108,16), to_unsigned(2060,16), to_unsigned(18439,16), to_unsigned(20480,16), to_unsigned(14348,16), to_unsigned(4108,16), to_unsigned(2060,16), to_unsigned(59471,16),
-        to_unsigned(16388,16), to_unsigned(62551,16), to_unsigned(6237,16), to_unsigned(4109,16), to_unsigned(2068,16), to_unsigned(18445,16), to_unsigned(20496,16), to_unsigned(4118,16),
+        to_unsigned(16388,16), to_unsigned(62543,16), to_unsigned(6237,16), to_unsigned(4109,16), to_unsigned(2068,16), to_unsigned(18445,16), to_unsigned(20496,16), to_unsigned(4118,16),
         to_unsigned(2060,16), to_unsigned(14348,16), to_unsigned(32950,16), to_unsigned(2070,16), to_unsigned(16385,16), to_unsigned(4118,16), to_unsigned(2050,16), to_unsigned(18434,16),
         to_unsigned(20496,16), to_unsigned(18503,16), to_unsigned(20496,16), to_unsigned(12550,16), to_unsigned(4119,16), to_unsigned(2070,16), to_unsigned(18455,16), to_unsigned(20496,16),
         to_unsigned(4120,16), to_unsigned(2070,16), to_unsigned(18502,16), to_unsigned(20496,16), to_unsigned(4121,16), to_unsigned(2072,16), to_unsigned(8217,16), to_unsigned(39114,16),
@@ -234,7 +234,7 @@ architecture iris of program_top is
         to_unsigned(8205,16), to_unsigned(8204,16), to_unsigned(14320,16), to_unsigned(18518,16), to_unsigned(20496,16), to_unsigned(4122,16), to_unsigned(14320,16), to_unsigned(39130,16),
         to_unsigned(10256,16), to_unsigned(4122,16), to_unsigned(2048,16), to_unsigned(8273,16), to_unsigned(16385,16), to_unsigned(18458,16), to_unsigned(20496,16), to_unsigned(4123,16),
         to_unsigned(2049,16), to_unsigned(8273,16), to_unsigned(16385,16), to_unsigned(18458,16), to_unsigned(20496,16), to_unsigned(4124,16), to_unsigned(2075,16), to_unsigned(18459,16),
-        to_unsigned(20480,16), to_unsigned(4108,16), to_unsigned(2076,16), to_unsigned(18460,16), to_unsigned(20480,16), to_unsigned(6156,16), to_unsigned(62513,16), to_unsigned(4125,16),
+        to_unsigned(20480,16), to_unsigned(4108,16), to_unsigned(2076,16), to_unsigned(18460,16), to_unsigned(20480,16), to_unsigned(6156,16), to_unsigned(62505,16), to_unsigned(4125,16),
         to_unsigned(2077,16), to_unsigned(14335,16), to_unsigned(39160,16), to_unsigned(10241,16), to_unsigned(4125,16), to_unsigned(4123,16), to_unsigned(10240,16), to_unsigned(4124,16),
         to_unsigned(2074,16), to_unsigned(8221,16), to_unsigned(35068,16), to_unsigned(30987,16), to_unsigned(2074,16), to_unsigned(16400,16), to_unsigned(22557,16), to_unsigned(49152,16),
         to_unsigned(4108,16), to_unsigned(2075,16), to_unsigned(18444,16), to_unsigned(20496,16), to_unsigned(4123,16), to_unsigned(2076,16), to_unsigned(18444,16), to_unsigned(20496,16),
@@ -246,11 +246,11 @@ architecture iris of program_top is
         to_unsigned(4109,16), to_unsigned(2087,16), to_unsigned(18471,16), to_unsigned(20496,16), to_unsigned(4110,16), to_unsigned(2141,16), to_unsigned(6157,16), to_unsigned(8206,16),
         to_unsigned(4130,16), to_unsigned(2082,16), to_unsigned(18466,16), to_unsigned(20496,16), to_unsigned(4108,16), to_unsigned(2061,16), to_unsigned(16386,16), to_unsigned(4110,16),
         to_unsigned(2060,16), to_unsigned(8206,16), to_unsigned(4108,16), to_unsigned(39238,16), to_unsigned(10241,16), to_unsigned(4108,16), to_unsigned(2060,16), to_unsigned(16396,16),
-        to_unsigned(62513,16), to_unsigned(16386,16), to_unsigned(4110,16), to_unsigned(2082,16), to_unsigned(6158,16), to_unsigned(14338,16), to_unsigned(4110,16), to_unsigned(2086,16),
+        to_unsigned(62505,16), to_unsigned(16386,16), to_unsigned(4110,16), to_unsigned(2082,16), to_unsigned(6158,16), to_unsigned(14338,16), to_unsigned(4110,16), to_unsigned(2086,16),
         to_unsigned(16399,16), to_unsigned(22542,16), to_unsigned(49152,16), to_unsigned(4133,16), to_unsigned(2085,16), to_unsigned(18464,16), to_unsigned(20496,16), to_unsigned(4131,16),
         to_unsigned(2085,16), to_unsigned(18465,16), to_unsigned(20496,16), to_unsigned(4132,16), to_unsigned(2086,16), to_unsigned(6214,16), to_unsigned(18470,16), to_unsigned(20496,16),
         to_unsigned(4110,16), to_unsigned(2141,16), to_unsigned(8206,16), to_unsigned(14337,16), to_unsigned(4110,16), to_unsigned(2118,16), to_unsigned(16399,16), to_unsigned(22542,16),
-        to_unsigned(49152,16), to_unsigned(4136,16), to_unsigned(2088,16), to_unsigned(37230,16), to_unsigned(10241,16), to_unsigned(4136,16), to_unsigned(2088,16), to_unsigned(62461,16),
+        to_unsigned(49152,16), to_unsigned(4136,16), to_unsigned(2088,16), to_unsigned(37230,16), to_unsigned(10241,16), to_unsigned(4136,16), to_unsigned(2088,16), to_unsigned(62453,16),
         to_unsigned(8285,16), to_unsigned(28672,16), to_unsigned(4141,16), to_unsigned(14272,16), to_unsigned(39287,16), to_unsigned(10304,16), to_unsigned(4141,16), to_unsigned(2093,16),
         to_unsigned(16388,16), to_unsigned(22538,16), to_unsigned(49152,16), to_unsigned(4142,16), to_unsigned(2058,16), to_unsigned(16408,16), to_unsigned(22573,16), to_unsigned(49152,16),
         to_unsigned(4205,16), to_unsigned(14354,16), to_unsigned(33159,16), to_unsigned(10241,16), to_unsigned(16402,16), to_unsigned(14335,16), to_unsigned(4205,16), to_unsigned(2157,16),
@@ -266,90 +266,90 @@ architecture iris of program_top is
         to_unsigned(4110,16), to_unsigned(2083,16), to_unsigned(18476,16), to_unsigned(20496,16), to_unsigned(4108,16), to_unsigned(2062,16), to_unsigned(8204,16), to_unsigned(57347,16),
         to_unsigned(2083,16), to_unsigned(18473,16), to_unsigned(20496,16), to_unsigned(26624,16), to_unsigned(57350,16), to_unsigned(2084,16), to_unsigned(18473,16), to_unsigned(20496,16),
         to_unsigned(57351,16), to_unsigned(2084,16), to_unsigned(18474,16), to_unsigned(20496,16), to_unsigned(26624,16), to_unsigned(57352,16), to_unsigned(2083,16), to_unsigned(18474,16),
-        to_unsigned(20496,16), to_unsigned(26624,16), to_unsigned(57353,16), to_unsigned(2094,16), to_unsigned(59475,16), to_unsigned(62551,16), to_unsigned(6237,16), to_unsigned(4150,16),
+        to_unsigned(20496,16), to_unsigned(26624,16), to_unsigned(57353,16), to_unsigned(2094,16), to_unsigned(59475,16), to_unsigned(62543,16), to_unsigned(6237,16), to_unsigned(4150,16),
         to_unsigned(2094,16), to_unsigned(14352,16), to_unsigned(33277,16), to_unsigned(14335,16), to_unsigned(33273,16), to_unsigned(2102,16), to_unsigned(14337,16), to_unsigned(4150,16),
         to_unsigned(31232,16), to_unsigned(2102,16), to_unsigned(14338,16), to_unsigned(4150,16), to_unsigned(31232,16), to_unsigned(2102,16), to_unsigned(14339,16), to_unsigned(4150,16),
         to_unsigned(2102,16), to_unsigned(6224,16), to_unsigned(4108,16), to_unsigned(2102,16), to_unsigned(8272,16), to_unsigned(16400,16), to_unsigned(22540,16), to_unsigned(49152,16),
-        to_unsigned(4151,16), to_unsigned(2149,16), to_unsigned(22537,16), to_unsigned(49152,16), to_unsigned(62579,16), to_unsigned(16385,16), to_unsigned(4152,16), to_unsigned(2104,16),
+        to_unsigned(4151,16), to_unsigned(2149,16), to_unsigned(22537,16), to_unsigned(49152,16), to_unsigned(62571,16), to_unsigned(16385,16), to_unsigned(4152,16), to_unsigned(2104,16),
         to_unsigned(8247,16), to_unsigned(35348,16), to_unsigned(2103,16), to_unsigned(31253,16), to_unsigned(2104,16), to_unsigned(18505,16), to_unsigned(20496,16), to_unsigned(4153,16),
         to_unsigned(2105,16), to_unsigned(18489,16), to_unsigned(20496,16), to_unsigned(4154,16), to_unsigned(2105,16), to_unsigned(18489,16), to_unsigned(20480,16), to_unsigned(4184,16),
         to_unsigned(10240,16), to_unsigned(4185,16), to_unsigned(2136,16), to_unsigned(14352,16), to_unsigned(33324,16), to_unsigned(2136,16), to_unsigned(14337,16), to_unsigned(4184,16),
         to_unsigned(2137,16), to_unsigned(12289,16), to_unsigned(4185,16), to_unsigned(31266,16), to_unsigned(2152,16), to_unsigned(22616,16), to_unsigned(49152,16), to_unsigned(4186,16),
-        to_unsigned(55306,16), to_unsigned(14340,16), to_unsigned(59466,16), to_unsigned(33336,16), to_unsigned(2138,16), to_unsigned(18518,16), to_unsigned(20496,16), to_unsigned(4186,16),
-        to_unsigned(2105,16), to_unsigned(62461,16), to_unsigned(8285,16), to_unsigned(4155,16), to_unsigned(2058,16), to_unsigned(16396,16), to_unsigned(24591,16), to_unsigned(26624,16),
+        to_unsigned(2105,16), to_unsigned(62453,16), to_unsigned(8285,16), to_unsigned(4155,16), to_unsigned(2058,16), to_unsigned(16396,16), to_unsigned(24591,16), to_unsigned(26624,16),
         to_unsigned(57354,16), to_unsigned(2072,16), to_unsigned(16400,16), to_unsigned(22550,16), to_unsigned(49152,16), to_unsigned(4108,16), to_unsigned(2086,16), to_unsigned(6156,16),
-        to_unsigned(62444,16), to_unsigned(4109,16), to_unsigned(37453,16), to_unsigned(10241,16), to_unsigned(4109,16), to_unsigned(2061,16), to_unsigned(62461,16), to_unsigned(8285,16),
+        to_unsigned(62436,16), to_unsigned(4109,16), to_unsigned(37445,16), to_unsigned(10241,16), to_unsigned(4109,16), to_unsigned(2061,16), to_unsigned(62453,16), to_unsigned(8285,16),
         to_unsigned(16388,16), to_unsigned(18541,16), to_unsigned(20496,16), to_unsigned(4108,16), to_unsigned(2058,16), to_unsigned(16396,16), to_unsigned(6156,16), to_unsigned(8200,16),
         to_unsigned(57356,16), to_unsigned(2085,16), to_unsigned(18469,16), to_unsigned(20496,16), to_unsigned(4108,16), to_unsigned(2141,16), to_unsigned(8204,16), to_unsigned(4108,16),
-        to_unsigned(2060,16), to_unsigned(62461,16), to_unsigned(8285,16), to_unsigned(4108,16), to_unsigned(2070,16), to_unsigned(14340,16), to_unsigned(62461,16), to_unsigned(4109,16),
-        to_unsigned(2060,16), to_unsigned(8205,16), to_unsigned(8251,16), to_unsigned(6240,16), to_unsigned(57355,16), to_unsigned(2054,16), to_unsigned(8284,16), to_unsigned(35442,16),
-        to_unsigned(10240,16), to_unsigned(31347,16), to_unsigned(10241,16), to_unsigned(57370,16), to_unsigned(2054,16), to_unsigned(18438,16), to_unsigned(20496,16), to_unsigned(18516,16),
+        to_unsigned(2060,16), to_unsigned(62453,16), to_unsigned(8285,16), to_unsigned(4108,16), to_unsigned(2070,16), to_unsigned(14340,16), to_unsigned(62453,16), to_unsigned(4109,16),
+        to_unsigned(2060,16), to_unsigned(8205,16), to_unsigned(8251,16), to_unsigned(6240,16), to_unsigned(57355,16), to_unsigned(2054,16), to_unsigned(8284,16), to_unsigned(35434,16),
+        to_unsigned(10240,16), to_unsigned(31339,16), to_unsigned(10241,16), to_unsigned(57370,16), to_unsigned(2054,16), to_unsigned(18438,16), to_unsigned(20496,16), to_unsigned(18516,16),
         to_unsigned(20496,16), to_unsigned(4108,16), to_unsigned(2054,16), to_unsigned(18517,16), to_unsigned(20496,16), to_unsigned(6156,16), to_unsigned(22538,16), to_unsigned(49152,16),
-        to_unsigned(4206,16), to_unsigned(2053,16), to_unsigned(8273,16), to_unsigned(4156,16), to_unsigned(13312,16), to_unsigned(13313,16), to_unsigned(39567,16), to_unsigned(2108,16),
-        to_unsigned(13311,16), to_unsigned(13311,16), to_unsigned(12289,16), to_unsigned(35473,16), to_unsigned(10240,16), to_unsigned(4156,16), to_unsigned(31378,16), to_unsigned(4156,16),
-        to_unsigned(31378,16), to_unsigned(4156,16), to_unsigned(2108,16), to_unsigned(18504,16), to_unsigned(20496,16), to_unsigned(26624,16), to_unsigned(4157,16), to_unsigned(13312,16),
-        to_unsigned(13312,16), to_unsigned(35486,16), to_unsigned(10241,16), to_unsigned(16394,16), to_unsigned(13311,16), to_unsigned(4157,16), to_unsigned(2109,16), to_unsigned(13311,16),
-        to_unsigned(13311,16), to_unsigned(12289,16), to_unsigned(39592,16), to_unsigned(10241,16), to_unsigned(16394,16), to_unsigned(13311,16), to_unsigned(26624,16), to_unsigned(4157,16),
+        to_unsigned(4206,16), to_unsigned(2053,16), to_unsigned(8273,16), to_unsigned(4156,16), to_unsigned(13312,16), to_unsigned(13313,16), to_unsigned(39559,16), to_unsigned(2108,16),
+        to_unsigned(13311,16), to_unsigned(13311,16), to_unsigned(12289,16), to_unsigned(35465,16), to_unsigned(10240,16), to_unsigned(4156,16), to_unsigned(31370,16), to_unsigned(4156,16),
+        to_unsigned(31370,16), to_unsigned(4156,16), to_unsigned(2108,16), to_unsigned(18504,16), to_unsigned(20496,16), to_unsigned(26624,16), to_unsigned(4157,16), to_unsigned(13312,16),
+        to_unsigned(13312,16), to_unsigned(35478,16), to_unsigned(10241,16), to_unsigned(16394,16), to_unsigned(13311,16), to_unsigned(4157,16), to_unsigned(2109,16), to_unsigned(13311,16),
+        to_unsigned(13311,16), to_unsigned(12289,16), to_unsigned(39584,16), to_unsigned(10241,16), to_unsigned(16394,16), to_unsigned(13311,16), to_unsigned(26624,16), to_unsigned(4157,16),
         to_unsigned(2109,16), to_unsigned(14338,16), to_unsigned(57360,16), to_unsigned(2109,16), to_unsigned(16388,16), to_unsigned(18440,16), to_unsigned(20496,16), to_unsigned(4110,16),
-        to_unsigned(2109,16), to_unsigned(14338,16), to_unsigned(16386,16), to_unsigned(4161,16), to_unsigned(2113,16), to_unsigned(14337,16), to_unsigned(35512,16), to_unsigned(26624,16),
+        to_unsigned(2109,16), to_unsigned(14338,16), to_unsigned(16386,16), to_unsigned(4161,16), to_unsigned(2113,16), to_unsigned(14337,16), to_unsigned(35504,16), to_unsigned(26624,16),
         to_unsigned(6158,16), to_unsigned(4110,16), to_unsigned(2062,16), to_unsigned(4149,16), to_unsigned(10240,16), to_unsigned(4159,16), to_unsigned(2101,16), to_unsigned(59471,16),
         to_unsigned(57369,16), to_unsigned(2111,16), to_unsigned(57368,16), to_unsigned(43014,16), to_unsigned(2101,16), to_unsigned(6209,16), to_unsigned(4149,16), to_unsigned(2111,16),
-        to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14208,16), to_unsigned(35518,16), to_unsigned(2113,16), to_unsigned(16391,16), to_unsigned(26624,16), to_unsigned(6158,16),
+        to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14208,16), to_unsigned(35510,16), to_unsigned(2113,16), to_unsigned(16391,16), to_unsigned(26624,16), to_unsigned(6158,16),
         to_unsigned(4149,16), to_unsigned(2101,16), to_unsigned(59471,16), to_unsigned(57369,16), to_unsigned(2111,16), to_unsigned(57368,16), to_unsigned(43014,16), to_unsigned(2101,16),
-        to_unsigned(6209,16), to_unsigned(4149,16), to_unsigned(2111,16), to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14080,16), to_unsigned(35537,16), to_unsigned(2056,16),
+        to_unsigned(6209,16), to_unsigned(4149,16), to_unsigned(2111,16), to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14080,16), to_unsigned(35529,16), to_unsigned(2056,16),
         to_unsigned(57361,16), to_unsigned(2056,16), to_unsigned(14340,16), to_unsigned(57362,16), to_unsigned(2058,16), to_unsigned(57359,16), to_unsigned(10240,16), to_unsigned(4159,16),
-        to_unsigned(4211,16), to_unsigned(2111,16), to_unsigned(12545,16), to_unsigned(4144,16), to_unsigned(13824,16), to_unsigned(33526,16), to_unsigned(2096,16), to_unsigned(45056,16),
-        to_unsigned(53248,16), to_unsigned(14340,16), to_unsigned(18540,16), to_unsigned(20480,16), to_unsigned(14348,16), to_unsigned(31479,16), to_unsigned(2156,16), to_unsigned(4209,16),
-        to_unsigned(8307,16), to_unsigned(4210,16), to_unsigned(14305,16), to_unsigned(35582,16), to_unsigned(10271,16), to_unsigned(4210,16), to_unsigned(2163,16), to_unsigned(16389,16),
+        to_unsigned(4211,16), to_unsigned(2111,16), to_unsigned(12545,16), to_unsigned(4144,16), to_unsigned(13824,16), to_unsigned(33518,16), to_unsigned(2096,16), to_unsigned(45056,16),
+        to_unsigned(53248,16), to_unsigned(14340,16), to_unsigned(18540,16), to_unsigned(20480,16), to_unsigned(14348,16), to_unsigned(31471,16), to_unsigned(2156,16), to_unsigned(4209,16),
+        to_unsigned(8307,16), to_unsigned(4210,16), to_unsigned(14305,16), to_unsigned(35574,16), to_unsigned(10271,16), to_unsigned(4210,16), to_unsigned(2163,16), to_unsigned(16389,16),
         to_unsigned(6258,16), to_unsigned(57369,16), to_unsigned(2111,16), to_unsigned(57368,16), to_unsigned(43011,16), to_unsigned(2161,16), to_unsigned(4211,16), to_unsigned(2111,16),
-        to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14080,16), to_unsigned(35561,16), to_unsigned(2057,16), to_unsigned(57363,16), to_unsigned(2057,16), to_unsigned(16389,16),
+        to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14080,16), to_unsigned(35553,16), to_unsigned(2057,16), to_unsigned(57363,16), to_unsigned(2057,16), to_unsigned(16389,16),
         to_unsigned(4161,16), to_unsigned(10240,16), to_unsigned(4149,16), to_unsigned(4159,16), to_unsigned(2101,16), to_unsigned(59475,16), to_unsigned(57369,16), to_unsigned(2111,16),
         to_unsigned(57368,16), to_unsigned(43012,16), to_unsigned(2101,16), to_unsigned(6209,16), to_unsigned(4149,16), to_unsigned(2111,16), to_unsigned(12289,16), to_unsigned(4159,16),
-        to_unsigned(14208,16), to_unsigned(35604,16), to_unsigned(10240,16), to_unsigned(4149,16), to_unsigned(2101,16), to_unsigned(14338,16), to_unsigned(57369,16), to_unsigned(2111,16),
+        to_unsigned(14208,16), to_unsigned(35596,16), to_unsigned(10240,16), to_unsigned(4149,16), to_unsigned(2101,16), to_unsigned(14338,16), to_unsigned(57369,16), to_unsigned(2111,16),
         to_unsigned(57368,16), to_unsigned(43012,16), to_unsigned(2101,16), to_unsigned(6153,16), to_unsigned(4149,16), to_unsigned(2111,16), to_unsigned(12289,16), to_unsigned(4159,16),
-        to_unsigned(14080,16), to_unsigned(35620,16), to_unsigned(10240,16), to_unsigned(4149,16), to_unsigned(4159,16), to_unsigned(2101,16), to_unsigned(14337,16), to_unsigned(4108,16),
-        to_unsigned(13312,16), to_unsigned(13995,16), to_unsigned(35647,16), to_unsigned(10241,16), to_unsigned(16394,16), to_unsigned(12629,16), to_unsigned(4108,16), to_unsigned(2060,16),
+        to_unsigned(14080,16), to_unsigned(35612,16), to_unsigned(10240,16), to_unsigned(4149,16), to_unsigned(4159,16), to_unsigned(2101,16), to_unsigned(14337,16), to_unsigned(4108,16),
+        to_unsigned(13312,16), to_unsigned(13995,16), to_unsigned(35639,16), to_unsigned(10241,16), to_unsigned(16394,16), to_unsigned(12629,16), to_unsigned(4108,16), to_unsigned(2060,16),
         to_unsigned(57369,16), to_unsigned(2111,16), to_unsigned(57368,16), to_unsigned(43013,16), to_unsigned(2101,16), to_unsigned(6254,16), to_unsigned(4149,16), to_unsigned(2111,16),
-        to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14080,16), to_unsigned(35637,16), to_unsigned(10240,16), to_unsigned(4159,16), to_unsigned(2094,16), to_unsigned(16391,16),
+        to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14080,16), to_unsigned(35629,16), to_unsigned(10240,16), to_unsigned(4159,16), to_unsigned(2094,16), to_unsigned(16391,16),
         to_unsigned(26624,16), to_unsigned(4158,16), to_unsigned(2094,16), to_unsigned(4161,16), to_unsigned(10240,16), to_unsigned(4113,16), to_unsigned(2137,16), to_unsigned(14332,16),
-        to_unsigned(39772,16), to_unsigned(26624,16), to_unsigned(4113,16), to_unsigned(10240,16), to_unsigned(4111,16), to_unsigned(2110,16), to_unsigned(14344,16), to_unsigned(59475,16),
-        to_unsigned(62551,16), to_unsigned(4110,16), to_unsigned(2110,16), to_unsigned(14360,16), to_unsigned(33655,16), to_unsigned(14335,16), to_unsigned(33646,16), to_unsigned(12290,16),
-        to_unsigned(33651,16), to_unsigned(2062,16), to_unsigned(8286,16), to_unsigned(14338,16), to_unsigned(4110,16), to_unsigned(31607,16), to_unsigned(2062,16), to_unsigned(16385,16),
-        to_unsigned(6237,16), to_unsigned(4110,16), to_unsigned(31607,16), to_unsigned(2062,16), to_unsigned(8285,16), to_unsigned(14337,16), to_unsigned(4110,16), to_unsigned(2062,16),
-        to_unsigned(16392,16), to_unsigned(18446,16), to_unsigned(20496,16), to_unsigned(4109,16), to_unsigned(14362,16), to_unsigned(33664,16), to_unsigned(2151,16), to_unsigned(4109,16),
+        to_unsigned(39764,16), to_unsigned(26624,16), to_unsigned(4113,16), to_unsigned(10240,16), to_unsigned(4111,16), to_unsigned(2110,16), to_unsigned(14344,16), to_unsigned(59475,16),
+        to_unsigned(62543,16), to_unsigned(4110,16), to_unsigned(2110,16), to_unsigned(14360,16), to_unsigned(33647,16), to_unsigned(14335,16), to_unsigned(33638,16), to_unsigned(12290,16),
+        to_unsigned(33643,16), to_unsigned(2062,16), to_unsigned(8286,16), to_unsigned(14338,16), to_unsigned(4110,16), to_unsigned(31599,16), to_unsigned(2062,16), to_unsigned(16385,16),
+        to_unsigned(6237,16), to_unsigned(4110,16), to_unsigned(31599,16), to_unsigned(2062,16), to_unsigned(8285,16), to_unsigned(14337,16), to_unsigned(4110,16), to_unsigned(2062,16),
+        to_unsigned(16392,16), to_unsigned(18446,16), to_unsigned(20496,16), to_unsigned(4109,16), to_unsigned(14362,16), to_unsigned(33656,16), to_unsigned(2151,16), to_unsigned(4109,16),
         to_unsigned(2062,16), to_unsigned(6237,16), to_unsigned(14338,16), to_unsigned(4110,16), to_unsigned(2061,16), to_unsigned(51217,16), to_unsigned(18522,16), to_unsigned(20496,16),
-        to_unsigned(24591,16), to_unsigned(4109,16), to_unsigned(2147,16), to_unsigned(8205,16), to_unsigned(4108,16), to_unsigned(28672,16), to_unsigned(14353,16), to_unsigned(33683,16),
-        to_unsigned(2148,16), to_unsigned(4109,16), to_unsigned(31638,16), to_unsigned(2060,16), to_unsigned(28672,16), to_unsigned(4109,16), to_unsigned(2061,16), to_unsigned(16398,16),
-        to_unsigned(22542,16), to_unsigned(49152,16), to_unsigned(4109,16), to_unsigned(2060,16), to_unsigned(35743,16), to_unsigned(2061,16), to_unsigned(31649,16), to_unsigned(2061,16),
-        to_unsigned(26624,16), to_unsigned(4109,16), to_unsigned(8273,16), to_unsigned(35750,16), to_unsigned(2145,16), to_unsigned(4109,16), to_unsigned(2061,16), to_unsigned(6225,16),
-        to_unsigned(39851,16), to_unsigned(2146,16), to_unsigned(4109,16), to_unsigned(2111,16), to_unsigned(57368,16), to_unsigned(2061,16), to_unsigned(57369,16), to_unsigned(43009,16),
-        to_unsigned(2110,16), to_unsigned(6209,16), to_unsigned(4158,16), to_unsigned(2111,16), to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14080,16), to_unsigned(35677,16),
+        to_unsigned(24591,16), to_unsigned(4109,16), to_unsigned(2147,16), to_unsigned(8205,16), to_unsigned(4108,16), to_unsigned(28672,16), to_unsigned(14353,16), to_unsigned(33675,16),
+        to_unsigned(2148,16), to_unsigned(4109,16), to_unsigned(31630,16), to_unsigned(2060,16), to_unsigned(28672,16), to_unsigned(4109,16), to_unsigned(2061,16), to_unsigned(16398,16),
+        to_unsigned(22542,16), to_unsigned(49152,16), to_unsigned(4109,16), to_unsigned(2060,16), to_unsigned(35735,16), to_unsigned(2061,16), to_unsigned(31641,16), to_unsigned(2061,16),
+        to_unsigned(26624,16), to_unsigned(4109,16), to_unsigned(8273,16), to_unsigned(35742,16), to_unsigned(2145,16), to_unsigned(4109,16), to_unsigned(2061,16), to_unsigned(6225,16),
+        to_unsigned(39843,16), to_unsigned(2146,16), to_unsigned(4109,16), to_unsigned(2111,16), to_unsigned(57368,16), to_unsigned(2061,16), to_unsigned(57369,16), to_unsigned(43009,16),
+        to_unsigned(2110,16), to_unsigned(6209,16), to_unsigned(4158,16), to_unsigned(2111,16), to_unsigned(12289,16), to_unsigned(4159,16), to_unsigned(14080,16), to_unsigned(35669,16),
         to_unsigned(2150,16), to_unsigned(22537,16), to_unsigned(49152,16), to_unsigned(4161,16), to_unsigned(10240,16), to_unsigned(4149,16), to_unsigned(4159,16), to_unsigned(2101,16),
-        to_unsigned(14346,16), to_unsigned(62579,16), to_unsigned(4108,16), to_unsigned(18444,16), to_unsigned(20480,16), to_unsigned(18522,16), to_unsigned(20496,16), to_unsigned(24665,16),
-        to_unsigned(4109,16), to_unsigned(8272,16), to_unsigned(35791,16), to_unsigned(10241,16), to_unsigned(16397,16), to_unsigned(14335,16), to_unsigned(4109,16), to_unsigned(2111,16),
-        to_unsigned(33761,16), to_unsigned(2061,16), to_unsigned(8256,16), to_unsigned(14339,16), to_unsigned(4108,16), to_unsigned(14329,16), to_unsigned(35801,16), to_unsigned(10247,16),
+        to_unsigned(14346,16), to_unsigned(62571,16), to_unsigned(4108,16), to_unsigned(18444,16), to_unsigned(20480,16), to_unsigned(18522,16), to_unsigned(20496,16), to_unsigned(24665,16),
+        to_unsigned(4109,16), to_unsigned(8272,16), to_unsigned(35783,16), to_unsigned(10241,16), to_unsigned(16397,16), to_unsigned(14335,16), to_unsigned(4109,16), to_unsigned(2111,16),
+        to_unsigned(33753,16), to_unsigned(2061,16), to_unsigned(8256,16), to_unsigned(14339,16), to_unsigned(4108,16), to_unsigned(14329,16), to_unsigned(35793,16), to_unsigned(10247,16),
         to_unsigned(4108,16), to_unsigned(2111,16), to_unsigned(14335,16), to_unsigned(57368,16), to_unsigned(2112,16), to_unsigned(16387,16), to_unsigned(6156,16), to_unsigned(57369,16),
         to_unsigned(43010,16), to_unsigned(2061,16), to_unsigned(4160,16), to_unsigned(2101,16), to_unsigned(6209,16), to_unsigned(4149,16), to_unsigned(2111,16), to_unsigned(12289,16),
-        to_unsigned(4159,16), to_unsigned(14079,16), to_unsigned(35775,16), to_unsigned(30720,16), to_unsigned(4108,16), to_unsigned(8229,16), to_unsigned(28672,16), to_unsigned(4109,16),
+        to_unsigned(4159,16), to_unsigned(14079,16), to_unsigned(35767,16), to_unsigned(30720,16), to_unsigned(4108,16), to_unsigned(8229,16), to_unsigned(28672,16), to_unsigned(4109,16),
         to_unsigned(2085,16), to_unsigned(18444,16), to_unsigned(20496,16), to_unsigned(4110,16), to_unsigned(2141,16), to_unsigned(8206,16), to_unsigned(14337,16), to_unsigned(4110,16),
-        to_unsigned(2061,16), to_unsigned(16399,16), to_unsigned(22542,16), to_unsigned(49152,16), to_unsigned(63488,16), to_unsigned(4207,16), to_unsigned(37889,16), to_unsigned(10241,16),
-        to_unsigned(4207,16), to_unsigned(10257,16), to_unsigned(4208,16), to_unsigned(2159,16), to_unsigned(14353,16), to_unsigned(37901,16), to_unsigned(2159,16), to_unsigned(16385,16),
-        to_unsigned(4207,16), to_unsigned(2160,16), to_unsigned(14335,16), to_unsigned(4208,16), to_unsigned(31747,16), to_unsigned(2159,16), to_unsigned(14345,16), to_unsigned(59470,16),
+        to_unsigned(2061,16), to_unsigned(16399,16), to_unsigned(22542,16), to_unsigned(49152,16), to_unsigned(63488,16), to_unsigned(4207,16), to_unsigned(37881,16), to_unsigned(10241,16),
+        to_unsigned(4207,16), to_unsigned(10257,16), to_unsigned(4208,16), to_unsigned(2159,16), to_unsigned(14353,16), to_unsigned(37893,16), to_unsigned(2159,16), to_unsigned(16385,16),
+        to_unsigned(4207,16), to_unsigned(2160,16), to_unsigned(14335,16), to_unsigned(4208,16), to_unsigned(31739,16), to_unsigned(2159,16), to_unsigned(14345,16), to_unsigned(59470,16),
         to_unsigned(12544,16), to_unsigned(4144,16), to_unsigned(45056,16), to_unsigned(53248,16), to_unsigned(14340,16), to_unsigned(4145,16), to_unsigned(2096,16), to_unsigned(12289,16),
-        to_unsigned(4144,16), to_unsigned(13824,16), to_unsigned(33825,16), to_unsigned(2096,16), to_unsigned(45056,16), to_unsigned(53248,16), to_unsigned(14340,16), to_unsigned(4146,16),
-        to_unsigned(31779,16), to_unsigned(2130,16), to_unsigned(4146,16), to_unsigned(2159,16), to_unsigned(59483,16), to_unsigned(4147,16), to_unsigned(2098,16), to_unsigned(8241,16),
+        to_unsigned(4144,16), to_unsigned(13824,16), to_unsigned(33817,16), to_unsigned(2096,16), to_unsigned(45056,16), to_unsigned(53248,16), to_unsigned(14340,16), to_unsigned(4146,16),
+        to_unsigned(31771,16), to_unsigned(2130,16), to_unsigned(4146,16), to_unsigned(2159,16), to_unsigned(59483,16), to_unsigned(4147,16), to_unsigned(2098,16), to_unsigned(8241,16),
         to_unsigned(16391,16), to_unsigned(18483,16), to_unsigned(20496,16), to_unsigned(6193,16), to_unsigned(4145,16), to_unsigned(2160,16), to_unsigned(16396,16), to_unsigned(6193,16),
         to_unsigned(63488,16), to_unsigned(4201,16), to_unsigned(4110,16), to_unsigned(10241,16), to_unsigned(4202,16), to_unsigned(2153,16), to_unsigned(14338,16), to_unsigned(4201,16),
-        to_unsigned(33853,16), to_unsigned(2154,16), to_unsigned(16385,16), to_unsigned(4202,16), to_unsigned(31797,16), to_unsigned(2154,16), to_unsigned(16385,16), to_unsigned(8275,16),
-        to_unsigned(35908,16), to_unsigned(2131,16), to_unsigned(4202,16), to_unsigned(31815,16), to_unsigned(2154,16), to_unsigned(16385,16), to_unsigned(4202,16), to_unsigned(2062,16),
+        to_unsigned(33845,16), to_unsigned(2154,16), to_unsigned(16385,16), to_unsigned(4202,16), to_unsigned(31789,16), to_unsigned(2154,16), to_unsigned(16385,16), to_unsigned(8275,16),
+        to_unsigned(35900,16), to_unsigned(2131,16), to_unsigned(4202,16), to_unsigned(31807,16), to_unsigned(2154,16), to_unsigned(16385,16), to_unsigned(4202,16), to_unsigned(2062,16),
         to_unsigned(4201,16), to_unsigned(10245,16), to_unsigned(4203,16), to_unsigned(2153,16), to_unsigned(22634,16), to_unsigned(49152,16), to_unsigned(6250,16), to_unsigned(14337,16),
-        to_unsigned(4202,16), to_unsigned(2155,16), to_unsigned(14335,16), to_unsigned(4203,16), to_unsigned(37963,16), to_unsigned(2154,16), to_unsigned(63488,16), to_unsigned(4148,16),
+        to_unsigned(4202,16), to_unsigned(2155,16), to_unsigned(14335,16), to_unsigned(4203,16), to_unsigned(37955,16), to_unsigned(2154,16), to_unsigned(63488,16), to_unsigned(4148,16),
         to_unsigned(14345,16), to_unsigned(12416,16), to_unsigned(4144,16), to_unsigned(45056,16), to_unsigned(53248,16), to_unsigned(4145,16), to_unsigned(2096,16), to_unsigned(14081,16),
-        to_unsigned(33895,16), to_unsigned(2096,16), to_unsigned(12289,16), to_unsigned(45056,16), to_unsigned(53248,16), to_unsigned(4146,16), to_unsigned(31849,16), to_unsigned(2141,16),
+        to_unsigned(33887,16), to_unsigned(2096,16), to_unsigned(12289,16), to_unsigned(45056,16), to_unsigned(53248,16), to_unsigned(4146,16), to_unsigned(31841,16), to_unsigned(2141,16),
         to_unsigned(4146,16), to_unsigned(2100,16), to_unsigned(59483,16), to_unsigned(4147,16), to_unsigned(2098,16), to_unsigned(8241,16), to_unsigned(16391,16), to_unsigned(18483,16),
         to_unsigned(20496,16), to_unsigned(6193,16), to_unsigned(63488,16), to_unsigned(4148,16), to_unsigned(14347,16), to_unsigned(4144,16), to_unsigned(45056,16), to_unsigned(53248,16),
         to_unsigned(4145,16), to_unsigned(2096,16), to_unsigned(12289,16), to_unsigned(45056,16), to_unsigned(53248,16), to_unsigned(4146,16), to_unsigned(2100,16), to_unsigned(59484,16),
         to_unsigned(4147,16), to_unsigned(2098,16), to_unsigned(8241,16), to_unsigned(16389,16), to_unsigned(18483,16), to_unsigned(20496,16), to_unsigned(6193,16), to_unsigned(63488,16),
+        to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16),
         to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16),
         to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16),
         to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16), to_unsigned(0,16),
@@ -467,7 +467,9 @@ architecture iris of program_top is
     signal seq_req   : std_logic := '0';
     signal dcnt      : unsigned(7 downto 0) := (others => '0');
     signal sw_ink, sw_flow, sw_full : std_logic := '0';
-    signal sw_mesh, sw_vid : std_logic := '0';                     -- S7 Dots/Mesh, S8 Backdrop Solid/Video
+    signal sw_lit, sw_vid : std_logic := '0';                      -- S7 Dots Plain/Video, S8 Backdrop Solid/Video
+    signal vk : unsigned(7 downto 0) := (others => '0');           -- S7: what the camera takes off the dots
+    signal r16a, g16a, b16a, r16b, g16b, b16b : unsigned(7 downto 0) := (others => '0');
     -- local copies of the control registers: the SPI-decoded words come from the far
     -- side of the die, and the sequencer's operand mux should not reach that far
     type t_regs is array(0 to 7) of unsigned(9 downto 0);
@@ -883,7 +885,7 @@ begin
             sw_ink  <= registers_in(6)(2);
             sw_flow <= registers_in(6)(3);
             sw_full <= registers_in(6)(4);
-            sw_mesh <= registers_in(6)(0);
+            sw_lit  <= registers_in(6)(0);
             sw_vid  <= registers_in(6)(1);
         end if;
     end process p_relay;
@@ -1338,7 +1340,7 @@ begin
                 res6  <= unsigned(sq3(5 downto 0)) & "00";
             end if;
             sd_ram(to_integer(dcnt)) <= av_r & hs_r & vs_r & fl_r;
-            sd_q <= sd_ram(to_integer(dcnt - 19));   -- 17, plus the two pixels the layer holds now trail by
+            sd_q <= sd_ram(to_integer(dcnt - 21));   -- 17, the two pixels the layer holds trail by, r16a and r16b
         end if;
     end process p_sbuf;
 
@@ -1566,6 +1568,14 @@ begin
         variable v_tu, v_tv : signed(12 downto 0);
         variable v_my : signed(10 downto 0);
         variable v_mu, v_mv : unsigned(9 downto 0);
+        variable v_ls : signed(9 downto 0);
+        variable v_l8 : unsigned(7 downto 0);
+        function f_less(a, b : unsigned(7 downto 0)) return unsigned is
+            variable d : signed(8 downto 0);
+        begin
+            d := signed('0' & a) - signed('0' & b);
+            if d < 0 then return to_unsigned(0, 8); else return unsigned(d(7 downto 0)); end if;
+        end function;
     begin
         if rising_edge(clk) then
             -- P14
@@ -1604,9 +1614,28 @@ begin
             if v_sl(0) /= v_sl(1) then v_r := v_ar(8 downto 1); else v_r := al15_r; end if;
             if v_sl(0) = v_sl(1)  then v_b := v_ab(8 downto 1); else v_b := al15_b; end if;
             if c_fl(0) = '1' then v_r := pv_g; v_b := pv_g; end if;
-            cr16 <= f_comp(v_r, sw_ink);
-            cg16 <= f_comp(pv_g, sw_ink);
-            cb16 <= f_comp(v_b, sw_ink);
+            r16a <= v_r; g16a <= pv_g; b16a <= v_b;
+            r16b <= r16a; g16b <= g16a; b16b <= b16a;
+            cr16 <= f_comp(f_less(r16b, vk), sw_ink);
+            cg16 <= f_comp(f_less(g16b, vk), sw_ink);
+            cb16 <= f_comp(f_less(b16b, vk), sw_ink);
+            -- S7 Dots on Video: the picture under a dot sets how much of it is drawn, so the
+            -- subject stands in the dots alone.  Light: what the picture lacks to white
+            -- comes off the dot.  Ink: what it has above black does, dark places print.
+            -- 8-bit luma x 2: the dots hide half of the picture, what is left needs the
+            -- contrast.  Black and white sit at 5 % and 64 % of the camera's range in
+            -- Light, at 16 % and 75 % in Ink, where bright places lose their dots.  Read
+            -- live like the backdrop and held through blanking; it lands one pixel beside it.
+            if sw_ink = '1' then v_ls := to_signed(104, 10); else v_ls := to_signed(56, 10); end if;
+            v_ls := signed(resize(unsigned(data_in.y(9 downto 1)), 10)) - v_ls;
+            if v_ls < 0 then v_l8 := (others => '0');
+            elsif v_ls(8) = '1' then v_l8 := (others => '1');
+            else v_l8 := unsigned(v_ls(7 downto 0)); end if;
+            if sw_lit = '0' then
+                vk <= (others => '0');
+            elsif data_in.avid = '1' then
+                if sw_ink = '1' then vk <= v_l8; else vk <= not v_l8; end if;
+            end if;
             -- P17: Y*16 = 5R + 9G + 2B
             v_y := shift_left(resize(cr16, 12), 2) + resize(cr16, 12)
                  + shift_left(resize(cg16, 12), 3) + resize(cg16, 12)
@@ -1651,15 +1680,19 @@ begin
             if sw_vid = '0' or v_k8(7 downto 6) = "00" then kq18 <= "00";
             elsif v_k8(7 downto 6) = "11" then kq18 <= "11";
             else kq18 <= "01"; end if;
-            if data_in.avid = '1' then
+            -- with S7 on Video too the picture stands behind at half strength everywhere: the
+            -- dots carry its light and shade, and read as brighter (Ink: darker) than it
+            if sw_vid = '1' and sw_lit = '1' then kq18 <= "01"; end if;
+            -- (opq = data_in two clocks later, av_q its avid)
+            if av_q = '1' then
                 if sw_ink = '1' then
-                    vya <= signed(resize(unsigned(data_in.y), 11)) - to_signed(700, 11);
-                    vyh <= signed(resize(unsigned(data_in.y(9 downto 1)), 11)) - to_signed(318, 11);
+                    vya <= signed(resize(unsigned(opq0(15 downto 6)), 11)) - to_signed(700, 11);
+                    vyh <= signed(resize(unsigned(opq0(15 downto 7)), 11)) - to_signed(318, 11);
                 else
-                    vya <= signed(resize(unsigned(data_in.y), 11));
-                    vyh <= signed(resize(unsigned(data_in.y(9 downto 1)), 11)) + to_signed(32, 11);
+                    vya <= signed(resize(unsigned(opq0(15 downto 6)), 11));
+                    vyh <= signed(resize(unsigned(opq0(15 downto 7)), 11)) + to_signed(32, 11);
                 end if;
-                vu <= unsigned(data_in.u); vv <= unsigned(data_in.v);
+                vu <= unsigned(opq0(5 downto 0)) & unsigned(opq1(13 downto 10)); vv <= unsigned(opq1(9 downto 0));
             end if;
             -- P19: to 10-bit with the backdrop folded in, clamp, blanking gate, U/V swap
             case kq18 is
@@ -1859,7 +1892,7 @@ begin
                                 when 9  => v_lx := resize(vstep_base, 20);
                                 when 11 => v_lx := resize(cxv_r, 20);
                                 when 12 => v_lx := resize(flow_t, 20);
-                                when 10 => v_lx := (0 => sw_flow, 1 => sw_full, 2 => ilace_q, 3 => fld_q, 4 => sw_mesh, others => '0');
+                                when 10 => v_lx := (0 => sw_flow, 1 => sw_full, 2 => ilace_q, 3 => fld_q, others => '0');
                                 when others => v_lx := (others => '0');
                             end case;
                             sp_r <= signed(resize(v_lx, 32));
@@ -1946,29 +1979,26 @@ begin
         end if;
     end process p_seq;
 
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (22 -> 24).
-    p_io_align_pad : process(clk)
+    -- the backdrop's video, two clocks later (see opad0 above)
+    p_vid_pad : process(clk)
         variable v_wa, v_ra : unsigned(7 downto 0);
     begin
         if rising_edge(clk) then
             v_wa := (0 => dcnt(0), others => '0');
             v_ra := (0 => not dcnt(0), others => '0');
-            opad0(to_integer(v_wa)) <= std_logic_vector(s_out_y) & std_logic_vector(s_out_u(9 downto 4));
-            opad1(to_integer(v_wa)) <= "00" & std_logic_vector(s_out_u(3 downto 0)) & std_logic_vector(s_out_v);
+            opad0(to_integer(v_wa)) <= data_in.y & data_in.u(9 downto 4);
+            opad1(to_integer(v_wa)) <= "00" & data_in.u(3 downto 0) & data_in.v;
             opq0 <= opad0(to_integer(v_ra));
             opq1 <= opad1(to_integer(v_ra));
-            s_sync_pad0 <= sd_o;
-            s_sync_pad1 <= s_sync_pad0;
         end if;
-    end process p_io_align_pad;
+    end process p_vid_pad;
 
-    data_out.y       <= opq0(15 downto 6);
-    data_out.u       <= opq0(5 downto 0) & opq1(13 downto 10);
-    data_out.v       <= opq1(9 downto 0);
-    data_out.avid    <= s_sync_pad1(3);
-    data_out.hsync_n <= s_sync_pad1(2);
-    data_out.vsync_n <= s_sync_pad1(1);
-    data_out.field_n <= s_sync_pad1(0);
+    data_out.y       <= std_logic_vector(s_out_y);
+    data_out.u       <= std_logic_vector(s_out_u);
+    data_out.v       <= std_logic_vector(s_out_v);
+    data_out.avid    <= sd_o(3);
+    data_out.hsync_n <= sd_o(2);
+    data_out.vsync_n <= sd_o(1);
+    data_out.field_n <= sd_o(0);
 
 end architecture iris;

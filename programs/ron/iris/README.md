@@ -9,6 +9,24 @@ fans them on the far side, like a cone seen in perspective. Three transparent
 layers (red, green, blue) draw the same field; SPLIT fans them apart with
 distance from the pupil.
 
+## v1.6.0, 2026-12-31 (Ron's answer: the camera in the dots, in place of Mesh)
+
+- Switch 7 is now Dots: Plain / Video. On Video the picture under a dot sets how much of it is drawn, in all
+  three colour layers alike (`vk`, `f_less`, stage P16 in iris_r3.vhd): Light takes off what the picture lacks to
+  white, Ink takes off what it has above black, so dark places print. Luma counts twice (the dots hide half of the
+  picture): black and white sit at 5 % and 64 % of the camera's range in Light, at 16 % and 75 % in Ink.
+- Mesh is gone, with its lines in the sequencer program (useq.py). Its preset Honeycomb gave way to Dot Portrait:
+  Dots on Video, 96 arms, 48 rings, full twist, small pupil, Flow, Full Bleed.
+- With Switch 8 on Video too, the picture stands behind at half strength everywhere (`kq18` held at "01"). With the usual
+  rule a half-lit dot would let the picture through in steps, and the dots would vanish in it.
+- Two stages were added to the dots' path (`r16a`, `r16b`), so the picture in the dots lies within a pixel of the backdrop.
+  They took the place of the two spare output clocks, so the latency is still 24. The backdrop's video now waits those two
+  clocks in the block-RAM pair that used to delay the output, and lands where it did.
+- With Dots on Plain nothing changes: checked against 1.5.0 (simulated, d = 0) at 1080p30 (power-up, Reference,
+  Misregister, Vortex, Window, Ink over video), 720p60 (power-up, Sunburst, Window, Triad in Ink over video) and 480i
+  (power-up; Window, which moves, 0.01).
+- HD Analog 6,394 cells, 23 block RAMs; 88.1 MHz on seed 1, 86.7 on seed 2. LZX's latency check passes at 24.
+
 ## v1.5.0, 2026-12-31 (changes Ron approved on the review page)
 
 - Twist uses its whole travel. The old formula (pitch angle x Arms x ring size) reached its stop, half an
@@ -68,8 +86,8 @@ quality, and Switches 7 and 8 repurposed as Fill (Dots/Mesh) and Edge
 | Knob 5 | Rings | Rings between the (reference-size) pupil and the rim, 3 to 48. Dot size follows the smaller of ring spacing and arm spacing. |
 | Knob 6 | Twist | Bipolar with a centre dead zone. Centre = straight radial spokes; right winds clockwise, left counter-clockwise. The knob sets how far each ring is turned against the next, up to half an arm at both ends, where every dot sits halfway between its neighbours. Both ends are the same picture, and the knob glides the short way round between them. |
 | Slider | Split | Fans the R/G/B layers apart, growing from the pupil outward (red leads, blue trails, green anchors, plus a small radial offset). Square-law weighted so the lower half gives fine control over subtle fringing. Below 3 % the three layers are exact copies, so the dots are pure white (or pure black in Ink) with no colour at their edges. The separation stops at one third of an arm, where red, green and blue sit evenly between each other's dots: a clean RGB triad with three times the dot count. From about 70 % that triad reaches the rim, and the rest of the travel grows the triad band inward until, at 100 %, the outer half of the iris is pure triad. |
-| Switch 7 | Fill: Dots / Mesh | Mesh grows every dot to 1.24x the radius at which neighbours touch, so they overlap and the black between them becomes the figure: a honeycomb of dark interstices in a bright field (bright holes in dark in Ink). With Twist off centre the strands show small notches where they cross ring boundaries, because each pixel tests only its own cell's disc. |
-| Switch 8 | Backdrop: Solid / Video | Video puts the incoming picture where the ground was -- in place of the black in Light, of the white paper in Ink -- with the dots on top: out = dots + (video - ground) x k, where k is the ground's share of the pixel (1 between dots, 1/2 on a dot's anti-aliased edge, 0 under its core), read off the composite's own luma. So the gaps, the pupil and everything outside the iris become the picture; white dots sit solid on it in Light, black ink cores in Ink; faint colour fringes let it through like transparent light (Light) or tinted ink (Ink); Mesh turns the honeycomb interstices into windows. The input is read live, so the picture sits about 20 px left of passthrough and the last ~20 px of each line repeat its last pixel. |
+| Switch 7 | Dots: Plain / Video | Video lights each dot with the incoming picture under it, so the subject appears made of dots inside the iris, fine near the pupil and large at the rim. In Light bright places light their dots and dark places lose them; in Ink dark places print and bright places stay paper. The dots stay white (or black) with the usual Split colours: only their brightness comes from the picture. The more Arms and Rings, the finer the picture. |
+| Switch 8 | Backdrop: Solid / Video | Video puts the incoming picture where the ground was -- in place of the black in Light, of the white paper in Ink -- with the dots on top: out = dots + (video - ground) x k, where k is the ground's share of the pixel (1 between dots, 1/2 on a dot's anti-aliased edge, 0 under its core), read off the composite's own luma. So the gaps, the pupil and everything outside the iris become the picture; white dots sit solid on it in Light, black ink cores in Ink; faint colour fringes let it through like transparent light (Light) or tinted ink (Ink). With Switch 7 on Video too the picture stands behind the dots at half strength, and the dots read as brighter (Ink: darker) than it. The input is read live, so the picture sits about 20 px left of passthrough and the last ~20 px of each line repeat its last pixel. |
 | Switch 9 | Light / Ink | Light = additive R/G/B on black (the reference). Ink = the same field as cyan/magenta/yellow transparent dots on white paper, multiplying down to black. |
 | Switch 10 | Still / Flow | Flow streams the dots outward from the pupil (new pinpoints emerge from the pupil edge) and, through Twist, spins the field. The outermost ring fades out AS A WHOLE -- one level for the entire ring, walked by the flow phase -- over the ~2.4 s it takes to drift out through the rim, to black in Light and to paper in Ink. Straight spokes = pure outward flight. Still freezes where it is; at phase zero the rim is crisp. |
 | Switch 11 | Framed / Full Bleed | Framed = iris at 94 % of screen height on a black (or paper) backdrop. Full Bleed enlarges the iris past the screen corners and the pupil travel with it. The change is a dolly of equal ratios per frame, 16 frames end to end. |
@@ -85,7 +103,7 @@ position (Light, Still, Framed).
 
 Other presets: **Init** (the power-up picture), **Sunburst** (straight spokes, no split), **Misregister** (ink
 on paper, big split), **Vortex** (full bleed, flowing, tight twist),
-**Honeycomb** (Mesh, full bleed, white), **Window** (the reference over incoming video, flowing, full bleed), **Triad** (the reference at Split 100 %). The v1.2 Split curve is
+**Dot Portrait** (the camera picture in fine flowing dots, full bleed), **Window** (the reference over incoming video, flowing, full bleed), **Triad** (the reference at Split 100 %). The v1.2 Split curve is
 stronger, so the older presets' slider values were remapped to keep the
 separation they had. All presets are hand-authored; recapture them from the
 hardware with `capture_preset.sh` once they have been dialled in.
@@ -213,9 +231,9 @@ only the outer band of large dots.
 
 Worked down the priority list from the bottom, as asked:
 
-- **Video halftone (priority 5) is dropped; v1.4 brought the video BACKDROP
+- **Video halftone (priority 5) was dropped until v1.6, which has it on Switch 7; v1.4 brought the video BACKDROP
   back on Switch 8 (replacing Glow), as a cheaper ground-replacement blend
-  with no delay line. Before v1.4 switches 7 and 8 carried Fill and Edge.** The video path was re-attempted in v0.7 and measured
+  with no delay line. Before v1.4 switches 7 and 8 carried Fill (Mesh, until v1.6) and Edge.** The video path was re-attempted in v0.7 and measured
   rather than estimated. The cheapest form that keeps both -- the incoming
   luma attenuating dot coverage for the halftone, and a lighten/darken key
   (not a blend, which would need a multiply per channel per pixel) for the

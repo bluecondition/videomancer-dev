@@ -29,7 +29,7 @@
             sw_ink  <= registers_in(6)(2);
             sw_flow <= registers_in(6)(3);
             sw_full <= registers_in(6)(4);
-            sw_mesh <= registers_in(6)(0);
+            sw_lit  <= registers_in(6)(0);
             sw_vid  <= registers_in(6)(1);
         end if;
     end process p_relay;
@@ -484,7 +484,7 @@
                 res6  <= unsigned(sq3(5 downto 0)) & "00";
             end if;
             sd_ram(to_integer(dcnt)) <= av_r & hs_r & vs_r & fl_r;
-            sd_q <= sd_ram(to_integer(dcnt - 19));   -- 17, plus the two pixels the layer holds now trail by
+            sd_q <= sd_ram(to_integer(dcnt - 21));   -- 17, the two pixels the layer holds trail by, r16a and r16b
         end if;
     end process p_sbuf;
 

@@ -62,8 +62,9 @@
 --
 -- Controls: K1/K2 pupil X/Y, K3 pupil size, K4 arms (6..96), K5 rings
 -- (3..48), K6 twist (bipolar, dead zone), P12 split; S9 Light/Ink,
--- S10 Still/Flow, S11 Framed/Full.  S7/S8 (video dots/backdrop) are inert
--- in this build: the video halftone path did not fit the HX4K.
+-- S10 Still/Flow, S11 Framed/Full.  S7 Dots Plain/Video: each dot is lit (Ink:
+-- blackened) by the camera picture under it.  S8 Backdrop Solid/Video: the
+-- picture takes the place of the ground between the dots.
 --
 -- Author: czartroniks
 
@@ -77,16 +78,15 @@ use work.core_pkg.all;
 use work.video_stream_pkg.all;
 
 architecture iris of program_top is
-    -- IO-align pad: 2 register stages after the program's own output so the
-    -- data_in -> data_out latency (22 + 2 = 24 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    -- data_in -> data_out latency, a multiple of 4 as the SDK requires; must match
+    -- processing_delay_clks in the TOML.
     constant C_PROCESSING_DELAY_CLKS : natural := 24;
-    -- the two pad clocks for the video run through one EBR pair (write at dcnt(0),
-    -- read the other word: exactly two clocks); the syncs stay in two registers
+    -- the two spare clocks sit in the dots' path (r16a, r16b), so the backdrop's video
+    -- waits for them in one EBR pair (write at dcnt(0), read the other word: exactly two
+    -- clocks) and lands where it did
     type t_opad is array(0 to 255) of std_logic_vector(15 downto 0);
     signal opad0, opad1 : t_opad := (others => (others => '0'));
     signal opq0, opq1   : std_logic_vector(15 downto 0) := (others => '0');
-    signal s_sync_pad0, s_sync_pad1 : std_logic_vector(3 downto 0);
 
     constant C_LATENCY  : integer := 20;
     constant C_MID      : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -196,7 +196,9 @@ architecture iris of program_top is
     signal seq_req   : std_logic := '0';
     signal dcnt      : unsigned(7 downto 0) := (others => '0');
     signal sw_ink, sw_flow, sw_full : std_logic := '0';
-    signal sw_mesh, sw_vid : std_logic := '0';                     -- S7 Dots/Mesh, S8 Backdrop Solid/Video
+    signal sw_lit, sw_vid : std_logic := '0';                      -- S7 Dots Plain/Video, S8 Backdrop Solid/Video
+    signal vk : unsigned(7 downto 0) := (others => '0');           -- S7: what the camera takes off the dots
+    signal r16a, g16a, b16a, r16b, g16b, b16b : unsigned(7 downto 0) := (others => '0');
     -- local copies of the control registers: the SPI-decoded words come from the far
     -- side of the die, and the sequencer's operand mux should not reach that far
     type t_regs is array(0 to 7) of unsigned(9 downto 0);

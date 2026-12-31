@@ -180,6 +180,14 @@
         variable v_tu, v_tv : signed(12 downto 0);
         variable v_my : signed(10 downto 0);
         variable v_mu, v_mv : unsigned(9 downto 0);
+        variable v_ls : signed(9 downto 0);
+        variable v_l8 : unsigned(7 downto 0);
+        function f_less(a, b : unsigned(7 downto 0)) return unsigned is
+            variable d : signed(8 downto 0);
+        begin
+            d := signed('0' & a) - signed('0' & b);
+            if d < 0 then return to_unsigned(0, 8); else return unsigned(d(7 downto 0)); end if;
+        end function;
     begin
         if rising_edge(clk) then
             -- P14
@@ -218,9 +226,28 @@
             if v_sl(0) /= v_sl(1) then v_r := v_ar(8 downto 1); else v_r := al15_r; end if;
             if v_sl(0) = v_sl(1)  then v_b := v_ab(8 downto 1); else v_b := al15_b; end if;
             if c_fl(0) = '1' then v_r := pv_g; v_b := pv_g; end if;
-            cr16 <= f_comp(v_r, sw_ink);
-            cg16 <= f_comp(pv_g, sw_ink);
-            cb16 <= f_comp(v_b, sw_ink);
+            r16a <= v_r; g16a <= pv_g; b16a <= v_b;
+            r16b <= r16a; g16b <= g16a; b16b <= b16a;
+            cr16 <= f_comp(f_less(r16b, vk), sw_ink);
+            cg16 <= f_comp(f_less(g16b, vk), sw_ink);
+            cb16 <= f_comp(f_less(b16b, vk), sw_ink);
+            -- S7 Dots on Video: the picture under a dot sets how much of it is drawn, so the
+            -- subject stands in the dots alone.  Light: what the picture lacks to white
+            -- comes off the dot.  Ink: what it has above black does, dark places print.
+            -- 8-bit luma x 2: the dots hide half of the picture, what is left needs the
+            -- contrast.  Black and white sit at 5 % and 64 % of the camera's range in
+            -- Light, at 16 % and 75 % in Ink, where bright places lose their dots.  Read
+            -- live like the backdrop and held through blanking; it lands one pixel beside it.
+            if sw_ink = '1' then v_ls := to_signed(104, 10); else v_ls := to_signed(56, 10); end if;
+            v_ls := signed(resize(unsigned(data_in.y(9 downto 1)), 10)) - v_ls;
+            if v_ls < 0 then v_l8 := (others => '0');
+            elsif v_ls(8) = '1' then v_l8 := (others => '1');
+            else v_l8 := unsigned(v_ls(7 downto 0)); end if;
+            if sw_lit = '0' then
+                vk <= (others => '0');
+            elsif data_in.avid = '1' then
+                if sw_ink = '1' then vk <= v_l8; else vk <= not v_l8; end if;
+            end if;
             -- P17: Y*16 = 5R + 9G + 2B
             v_y := shift_left(resize(cr16, 12), 2) + resize(cr16, 12)
                  + shift_left(resize(cg16, 12), 3) + resize(cg16, 12)
@@ -265,15 +292,19 @@
             if sw_vid = '0' or v_k8(7 downto 6) = "00" then kq18 <= "00";
             elsif v_k8(7 downto 6) = "11" then kq18 <= "11";
             else kq18 <= "01"; end if;
-            if data_in.avid = '1' then
+            -- with S7 on Video too the picture stands behind at half strength everywhere: the
+            -- dots carry its light and shade, and read as brighter (Ink: darker) than it
+            if sw_vid = '1' and sw_lit = '1' then kq18 <= "01"; end if;
+            -- (opq = data_in two clocks later, av_q its avid)
+            if av_q = '1' then
                 if sw_ink = '1' then
-                    vya <= signed(resize(unsigned(data_in.y), 11)) - to_signed(700, 11);
-                    vyh <= signed(resize(unsigned(data_in.y(9 downto 1)), 11)) - to_signed(318, 11);
+                    vya <= signed(resize(unsigned(opq0(15 downto 6)), 11)) - to_signed(700, 11);
+                    vyh <= signed(resize(unsigned(opq0(15 downto 7)), 11)) - to_signed(318, 11);
                 else
-                    vya <= signed(resize(unsigned(data_in.y), 11));
-                    vyh <= signed(resize(unsigned(data_in.y(9 downto 1)), 11)) + to_signed(32, 11);
+                    vya <= signed(resize(unsigned(opq0(15 downto 6)), 11));
+                    vyh <= signed(resize(unsigned(opq0(15 downto 7)), 11)) + to_signed(32, 11);
                 end if;
-                vu <= unsigned(data_in.u); vv <= unsigned(data_in.v);
+                vu <= unsigned(opq0(5 downto 0)) & unsigned(opq1(13 downto 10)); vv <= unsigned(opq1(9 downto 0));
             end if;
             -- P19: to 10-bit with the backdrop folded in, clamp, blanking gate, U/V swap
             case kq18 is

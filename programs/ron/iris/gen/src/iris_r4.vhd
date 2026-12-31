@@ -171,7 +171,7 @@
                                 when 9  => v_lx := resize(vstep_base, 20);
                                 when 11 => v_lx := resize(cxv_r, 20);
                                 when 12 => v_lx := resize(flow_t, 20);
-                                when 10 => v_lx := (0 => sw_flow, 1 => sw_full, 2 => ilace_q, 3 => fld_q, 4 => sw_mesh, others => '0');
+                                when 10 => v_lx := (0 => sw_flow, 1 => sw_full, 2 => ilace_q, 3 => fld_q, others => '0');
                                 when others => v_lx := (others => '0');
                             end case;
                             sp_r <= signed(resize(v_lx, 32));
@@ -258,29 +258,26 @@
         end if;
     end process p_seq;
 
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (22 -> 24).
-    p_io_align_pad : process(clk)
+    -- the backdrop's video, two clocks later (see opad0 above)
+    p_vid_pad : process(clk)
         variable v_wa, v_ra : unsigned(7 downto 0);
     begin
         if rising_edge(clk) then
             v_wa := (0 => dcnt(0), others => '0');
             v_ra := (0 => not dcnt(0), others => '0');
-            opad0(to_integer(v_wa)) <= std_logic_vector(s_out_y) & std_logic_vector(s_out_u(9 downto 4));
-            opad1(to_integer(v_wa)) <= "00" & std_logic_vector(s_out_u(3 downto 0)) & std_logic_vector(s_out_v);
+            opad0(to_integer(v_wa)) <= data_in.y & data_in.u(9 downto 4);
+            opad1(to_integer(v_wa)) <= "00" & data_in.u(3 downto 0) & data_in.v;
             opq0 <= opad0(to_integer(v_ra));
             opq1 <= opad1(to_integer(v_ra));
-            s_sync_pad0 <= sd_o;
-            s_sync_pad1 <= s_sync_pad0;
         end if;
-    end process p_io_align_pad;
+    end process p_vid_pad;
 
-    data_out.y       <= opq0(15 downto 6);
-    data_out.u       <= opq0(5 downto 0) & opq1(13 downto 10);
-    data_out.v       <= opq1(9 downto 0);
-    data_out.avid    <= s_sync_pad1(3);
-    data_out.hsync_n <= s_sync_pad1(2);
-    data_out.vsync_n <= s_sync_pad1(1);
-    data_out.field_n <= s_sync_pad1(0);
+    data_out.y       <= std_logic_vector(s_out_y);
+    data_out.u       <= std_logic_vector(s_out_u);
+    data_out.v       <= std_logic_vector(s_out_v);
+    data_out.avid    <= sd_o(3);
+    data_out.hsync_n <= sd_o(2);
+    data_out.vsync_n <= sd_o(1);
+    data_out.field_n <= sd_o(0);
 
 end architecture iris;
