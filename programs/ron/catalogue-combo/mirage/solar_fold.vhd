@@ -5,7 +5,7 @@
 -- See LICENSE file in the repository root for full license text.
 --
 -- solar_fold: Sabattier fold used by mirage (two instances).
---   y' = base + |((gain * (y - thr)) mod 1024) - 512| inside the region
+--   y' = base + |((gain * (y - thr) + phase) mod 1024) - 512| inside the region
 --   (y > thr); chroma inverted inside the region when fold_c = '1'.
 -- Latency 7 clocks.  enable = '0' passes the input through (region still
 -- reported).
@@ -24,6 +24,7 @@ entity solar_fold is
         gain   : in  unsigned(11 downto 0);   -- Q8
         base   : in  signed(11 downto 0);
         fold_c : in  std_logic;
+        phase  : in  unsigned(9 downto 0);    -- shifts the bands, 1024 = one band
         enable : in  std_logic;
         y_out  : out unsigned(9 downto 0);
         u_out  : out unsigned(9 downto 0);
@@ -66,7 +67,7 @@ begin
             -- 4
             s_x4 <= shift_left(resize(s_xh3, 24), 6) + resize(s_xl3, 24);
             -- 5
-            s_t5 <= unsigned(s_x4(17 downto 8));
+            s_t5 <= unsigned(s_x4(17 downto 8)) + phase;
             -- 6
             if s_t5 >= 512 then
                 s_tri6 <= s_t5 - 512;

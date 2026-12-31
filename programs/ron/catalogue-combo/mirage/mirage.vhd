@@ -8,29 +8,31 @@
 -- displacement mapping (the picture's own luma pushes it sideways).  Three
 -- knobs each; the switches and the slider decide how they combine.
 --
---   K1 Threshold  solar threshold
+--   K1 Threshold  solar threshold; the zone's brightness follows it down to 29 %
 --   K2 Gain       fold gain 0.125x .. 16x (log); >1x repeats into bands
 --   K3 Lift       level of the folded zone
 --   K4 Amount     displacement, bipolar (+-256 px at 1080p at full map
 --                 swing; follows the screen height in other modes)
---   K5 Smooth     horizontal low-pass on the map
+--   K5 Smooth     low-pass on the map, along the line and down the picture
 --   K6 Pivot      luma level of zero displacement
 --
 --   S7  Map       displacement map from the solarized luma / the original
---   S8  Order     solarize before the warp (the warp moves the bands) /
---                 after it (the bands are drawn on the warped picture)
+--   S8  Solar     twice (before the warp, and again after it from the foot of
+--                 the first zone: double contour bands) / once (after the warp)
 --   S9  Region    displacement only inside the solar region
 --   S10 Fold      the solar region also inverts chroma
 --   S11 Wrap      out-of-range reads wrap instead of edge-filling
 --   P12 Bands     displacement amount grows with the solar luma
---                 displacement |ysol - y|: the contour bands tear the image
+--                 displacement |ysol - y|: the contour bands tear the image;
+--                 the bands also flow through the tones, speed = slider squared
+--                 (still under 1 %, one band a second at the top)
 --
 -- Edge clamp: reads that leave the line, or land in its C_EDGE blanking
 -- columns, take the line's own edge pixel -- the fill continues the colour
 -- leading up to it, with no black seam.
 -- Two solar_fold instances: A on the input (writes the line buffer through
 -- a 7-stage-delayed write port, feeds the map), B on the fetched pixel.
--- Latency 25 clocks, all modes, blanking-gated.
+-- Latency 28 clocks, all modes, blanking-gated.
 --
 -- v0.1.5 (2026-10-19): resolution scaling.  The displacement is in pixels,
 -- so it now follows the timing ID's x step (1080: 1.0 virtual unit a pixel,
@@ -54,15 +56,9 @@ use work.core_pkg.all;
 use work.all;
 
 architecture mirage of program_top is
-    -- IO-align pad: 3 register stages after the program's own output so the
-    -- data_in -> data_out latency (25 + 3 = 28 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 28;
-    signal s_io_align_in : t_video_stream_yuv444_30b;
-    type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
-    signal s_io_align_pad : t_io_align_pad;
-
-    constant C_LAT : integer := 25;
+    -- data_in -> data_out latency: a multiple of 4, as the SDK requires; must
+    -- match processing_delay_clks in the TOML.
+    constant C_LAT : integer := 28;
 
     -- symmetric clamp; the limit is picked by the timing class (SD / 720p /
     -- 1080) from three constants, so the compares stay constant compares
@@ -125,8 +121,22 @@ architecture mirage of program_top is
     signal s_pivot   : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_drive   : unsigned(7 downto 0) := (others => '0');
     signal s_en_a, s_en_b : std_logic := '1';
+    signal s_thr_b   : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_gain_b  : unsigned(11 downto 0) := to_unsigned(256, 12);
     -- v0.1.5 resolution scaling: timing class and the x2/3 (720p) products
     signal s_sd, s_720 : std_logic := '0';
+    -- lines-direction smoothing shift: one less when a field is half the lines
+    signal s_ilace : std_logic := '0';
+    signal s_bv, s_nv : unsigned(2 downto 0) := (others => '0');
+    -- blanking zone (no active video for 1024 clocks) and the band phase
+    signal s_bk     : unsigned(10 downto 0) := (others => '0');
+    signal s_zone_d : std_logic := '0';
+    signal s_first  : std_logic := '1';
+    signal s_spd    : unsigned(1 downto 0) := "10";
+    signal s_psq    : unsigned(15 downto 0) := (others => '0');
+    signal s_pstep  : unsigned(16 downto 0) := (others => '0');
+    signal s_still  : std_logic := '1';
+    signal s_phase  : signed(20 downto 0) := (others => '0');   -- 10.11, one turn = one band
     signal s_am_h, s_am_t : unsigned(9 downto 0) := (others => '0');
     signal s_dr_h, s_dr_t : unsigned(7 downto 0) := (others => '0');
 
@@ -158,26 +168,42 @@ architecture mirage of program_top is
     signal s_regb : std_logic;
 
     --------------------------------------------------------------------------
-    -- Map / displacement chain (stages 8..15)
+    -- Map / displacement chain (stages 8..18)
     --------------------------------------------------------------------------
+    -- column average of the map: one 10.6 value per 4 pixels, kept from line
+    -- to line.  Written two cells behind the read, never the address being read.
+    type t_col is array (0 to 511) of std_logic_vector(15 downto 0);
+    signal r_col : t_col := (others => (others => '0'));
+    attribute no_rw_check : boolean;
+    attribute no_rw_check of r_col : signal is true;
+    signal s_crd  : std_logic_vector(15 downto 0) := (others => '0');
+    signal s_col7, s_col8, s_col9 : unsigned(15 downto 0) := (others => '0');
+    signal s_df8, s_ds9 : signed(16 downto 0) := (others => '0');
+    signal s_src10 : unsigned(15 downto 0) := (others => '0');
+    signal s_ci    : unsigned(10 downto 0) := (others => '0');
+    signal s_ca    : unsigned(17 downto 0) := (others => '0');
+    signal s_cwe   : std_logic := '0';
+    signal s_cwa   : unsigned(8 downto 0) := (others => '0');
     signal s_ya8, s_yo8 : unsigned(9 downto 0) := (others => '0');
+    signal s_dsp9, s_dsp10, s_dsp11 : unsigned(9 downto 0) := (others => '0');
     signal s_macc  : unsigned(13 downto 0) := to_unsigned(512 * 16, 14);
-    signal s_m9    : signed(10 downto 0) := (others => '0');
-    signal s_dsp9  : unsigned(9 downto 0) := (others => '0');
-    signal s_m10   : signed(10 downto 0) := (others => '0');
-    signal s_dp10  : unsigned(17 downto 0) := (others => '0');
-    signal s_m11   : signed(10 downto 0) := (others => '0');
-    signal s_aeff11 : signed(11 downto 0) := (others => '0');
-    signal s_ph12 : signed(17 downto 0) := (others => '0');
-    signal s_pl12 : signed(16 downto 0) := (others => '0');
-    signal s_d13   : signed(9 downto 0) := (others => '0');
-    signal s_x14   : unsigned(10 downto 0) := (others => '0');
-    signal s_u14   : signed(13 downto 0) := (others => '0');
+    signal s_m12    : signed(10 downto 0) := (others => '0');
+    signal s_dsp12  : unsigned(9 downto 0) := (others => '0');
+    signal s_m13   : signed(10 downto 0) := (others => '0');
+    signal s_dp13  : unsigned(17 downto 0) := (others => '0');
+    signal s_m14   : signed(10 downto 0) := (others => '0');
+    signal s_aeff14 : signed(11 downto 0) := (others => '0');
+    signal s_ph15 : signed(17 downto 0) := (others => '0');
+    signal s_pl15 : signed(16 downto 0) := (others => '0');
+    signal s_d16   : signed(9 downto 0) := (others => '0');
+    signal s_x17   : unsigned(10 downto 0) := (others => '0');
+    signal s_u17   : signed(13 downto 0) := (others => '0');
     signal s_addr  : unsigned(10 downto 0) := (others => '0');
     signal s_a_rbank : std_logic := '0';
-    type t_bits is array (8 to 13) of std_logic;
+    signal s_rb_sr   : std_logic_vector(2 downto 0) := (others => '0');
+    type t_bits is array (8 to 16) of std_logic;
     signal s_reg : t_bits := (others => '0');
-    signal s_y25, s_u25, s_v25 : unsigned(9 downto 0) := (others => '0');
+    signal s_y28, s_u28, s_v28 : unsigned(9 downto 0) := (others => '0');
 
     --------------------------------------------------------------------------
     -- Sync delay
@@ -232,12 +258,14 @@ begin
     solar_a : entity work.solar_fold
         port map (clk => clk, y_in => s_in_y, u_in => s_in_u, v_in => s_in_v,
                   thr => s_k_thr, gain => s_gain, base => s_base, fold_c => s_sw_fold,
+                  phase => unsigned(s_phase(20 downto 11)),
                   enable => s_en_a, y_out => s_ya, u_out => s_ua, v_out => s_va,
                   ysol => s_ysola, region => s_rega);
 
     solar_b : entity work.solar_fold
         port map (clk => clk, y_in => s_wet_y, u_in => s_wet_u, v_in => s_wet_v,
-                  thr => s_k_thr, gain => s_gain, base => s_base, fold_c => s_sw_fold,
+                  thr => s_thr_b, gain => s_gain_b, base => s_base, fold_c => s_sw_fold,
+                  phase => unsigned(s_phase(20 downto 11)),
                   enable => s_en_b, y_out => s_yb, u_out => s_ub, v_out => s_vb,
                   ysol => s_ysolb, region => s_regb);
 
@@ -248,7 +276,13 @@ begin
     begin
         if rising_edge(clk) then
             s_gain   <= C_GAIN_ROM(to_integer(s_k_gain(9 downto 4)));
-            s_base   <= signed(resize(s_k_thr, 12)) + signed(resize(s_k_lift, 12)) - to_signed(1024, 12);
+            -- the folded zone's brightness follows Threshold only down to 300, so
+            -- a low Threshold solarizes everything without sinking into black
+            if s_k_thr < 300 then
+                s_base <= signed(resize(s_k_lift, 12)) + to_signed(300 - 1024, 12);
+            else
+                s_base <= signed(resize(s_k_thr, 12)) + signed(resize(s_k_lift, 12)) - to_signed(1024, 12);
+            end if;
             s_pivot  <= s_k_pivot;
             -- resolution scaling: the displacement follows the screen height.
             -- Timing class (static while a mode runs): SD x1/2, 720p x2/3.
@@ -281,8 +315,81 @@ begin
                 s_drive  <= s_p_bands(9 downto 2);
                 s_bn     <= s_k_smooth(9 downto 7);
             end if;
+            -- Solar: once (on the warped picture) or twice (before and after it)
             s_en_a   <= not s_sw_after;
-            s_en_b   <= s_sw_after;
+            s_en_b   <= '1';
+            -- the second pass folds from the foot of the first one's zone with
+            -- gain 2, so every band splits in two whatever Gain is set to and
+            -- the darker tones just above that foot join in
+            if s_sw_after = '1' then
+                s_thr_b  <= s_k_thr;
+                s_gain_b <= s_gain;
+            else
+                s_gain_b <= to_unsigned(512, 12);
+                if s_base < 0 then
+                    s_thr_b <= (others => '0');
+                else
+                    s_thr_b <= unsigned(s_base(9 downto 0));
+                end if;
+            end if;
+
+            -- lines-direction smoothing
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 1 | 2 | 8 | 10 => s_ilace <= '1';
+                when others             => s_ilace <= '0';
+            end case;
+            if s_ilace = '1' and s_bn /= 0 then
+                s_bv <= s_bn - 1;
+            else
+                s_bv <= s_bn;
+            end if;
+            if s_first = '1' then
+                s_nv <= "000";          -- first line of a field: no memory
+            else
+                s_nv <= s_bv;
+            end if;
+
+            -- blanking zone: one step a field, and no carry-over from the last
+            -- field's bottom into the next one's top
+            if data_in.avid = '1' then
+                s_bk <= (others => '0');
+            elsif s_bk(10) = '0' then
+                s_bk <= s_bk + 1;
+            end if;
+            s_zone_d <= s_bk(10);
+            if s_bk(10) = '1' then
+                s_first <= '1';
+            elsif s_avid_sr(12) = '1' and s_avid_sr(11) = '0' then
+                s_first <= '0';
+            end if;
+
+            -- band phase: speed = Bands squared, the same per second in every
+            -- format (eighths of the 1080p30 step); under 8 it glides back to 0
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd <= "00";   -- 60 fields: 4/8
+                when 1 | 5 | 8 | 12          => s_spd <= "01";   -- 50 fields: 5/8
+                when 3 | 9 | 11              => s_spd <= "11";   -- 24, 25: 10/8
+                when others                  => s_spd <= "10";   -- 30: 8/8
+            end case;
+            s_psq <= s_p_bands(9 downto 2) * s_p_bands(9 downto 2);
+            case s_spd is
+                when "00"   => s_pstep <= shift_right(resize(s_psq, 17), 1);
+                when "01"   => s_pstep <= shift_right(resize(s_psq, 17), 1) + shift_right(resize(s_psq, 17), 3);
+                when "11"   => s_pstep <= resize(s_psq, 17) + shift_right(resize(s_psq, 17), 2);
+                when others => s_pstep <= resize(s_psq, 17);
+            end case;
+            if s_p_bands(9 downto 3) = 0 then
+                s_still <= '1';
+            else
+                s_still <= '0';
+            end if;
+            if s_bk(10) = '1' and s_zone_d = '0' then
+                if s_still = '1' then
+                    s_phase <= s_phase - shift_right(s_phase, 3);
+                else
+                    s_phase <= s_phase + signed(resize(s_pstep, 21));
+                end if;
+            end if;
 
             s_prev_hsync_n <= data_in.hsync_n;
             s_prev_vsync_n <= data_in.vsync_n;
@@ -339,7 +446,7 @@ begin
     end process p_ctrl;
 
     --------------------------------------------------------------------------
-    -- Map and displacement, stages 8..15
+    -- Map and displacement, stages 8..18
     --------------------------------------------------------------------------
     p_map : process(clk)
         variable v_n : integer range 0 to 7;
@@ -349,58 +456,86 @@ begin
         variable v_wl, v_wr : signed(13 downto 0);
     begin
         if rising_edge(clk) then
-            -- stage 8: map IIR (source = solarized or original luma), regs
-            v_n := to_integer(s_bn);
+            -- stage 8: map source (solarized or original luma) against the
+            -- column average of the lines above
             if s_sw_map = '1' then
                 v_src := s_ysola;
             else
                 v_src := s_yo(7);
             end if;
-            -- seeded with the line's first sample (not mid-grey), so the left
-            -- edge carries no fading Pivot offset at high Smooth
-            if s_avid_sr(7) = '0' then
-                s_macc <= v_src & "0000";
+            s_col7 <= unsigned(s_crd);
+            s_df8  <= shift_left(signed(resize(v_src, 17)), 6) - signed(resize(s_col7, 17));
+            s_col8 <= s_col7;
+            -- stage 9, 10: average + difference / 2^n (n = 0: the source itself)
+            s_ds9   <= shift_right(s_df8, to_integer(s_nv));
+            s_col9  <= s_col8;
+            s_src10 <= s_col9 + unsigned(s_ds9(15 downto 0));
+            -- stage 11: the mean of four pixels goes back to the column store
+            if s_avid_sr(9) = '0' then
+                s_ci <= (others => '0');
             else
-                s_macc <= s_macc - shift_right(s_macc, v_n) + shift_right(v_src & "0000", v_n);
+                s_ci <= s_ci + 1;
             end if;
+            if s_ci(1 downto 0) = "00" then
+                s_ca <= resize(s_src10, 18) + 2;
+            else
+                s_ca <= s_ca + s_src10;
+            end if;
+            s_cwa <= s_ci(10 downto 2);
+            if s_avid_sr(9) = '1' and s_ci(1 downto 0) = "11" then
+                s_cwe <= '1';
+            else
+                s_cwe <= '0';
+            end if;
+            -- stage 11: average along the line, seeded with the line's first
+            -- sample (not mid-grey), so the left edge carries no fading Pivot
+            -- offset at high Smooth
+            v_n := to_integer(s_bn);
+            if s_avid_sr(10) = '0' then
+                s_macc <= s_src10(15 downto 2);
+            else
+                s_macc <= s_macc - shift_right(s_macc, v_n) + shift_right(s_src10(15 downto 2), v_n);
+            end if;
+            -- solar displacement (stages 8, 9) waits for the map
             s_ya8 <= s_ysola;
             s_yo8 <= s_yo(7);
             s_reg(8) <= s_rega;
-            -- stage 9: map value, solar displacement
-            s_m9 <= signed('0' & s_macc(13 downto 4)) - signed('0' & s_pivot);
             if s_ya8 >= s_yo8 then
                 s_dsp9 <= s_ya8 - s_yo8;
             else
                 s_dsp9 <= s_yo8 - s_ya8;
             end if;
-            -- stage 10: bands drive product
-            s_dp10 <= s_dsp9 * s_drive;
-            s_m10  <= s_m9;
-            -- stage 11: effective amount
-            v_a := resize(s_amount, 13) + signed(resize(s_dp10(17 downto 8), 13));
-            s_aeff11 <= f_sclamp3(v_a, s_sd, s_720, 1023, 682, 511, 12);
-            s_m11 <= s_m10;
-            -- stage 12: displacement products (aeff hi 7b signed / lo 5b)
-            s_ph12 <= s_m11 * s_aeff11(11 downto 5);
-            s_pl12 <= s_m11 * signed('0' & s_aeff11(4 downto 0));
-            -- stage 13: d (clamped), region mask
-            v_a := resize(shift_right(shift_left(resize(s_ph12, 24), 5) + resize(s_pl12, 24), 10), 13);
-            if s_sw_region = '1' and s_reg(12) = '0' then
-                s_d13 <= (others => '0');
+            s_dsp10 <= s_dsp9; s_dsp11 <= s_dsp10; s_dsp12 <= s_dsp11;
+            -- stage 12: map value
+            s_m12 <= signed('0' & s_macc(13 downto 4)) - signed('0' & s_pivot);
+            -- stage 13: bands drive product
+            s_dp13 <= s_dsp12 * s_drive;
+            s_m13  <= s_m12;
+            -- stage 14: effective amount
+            v_a := resize(s_amount, 13) + signed(resize(s_dp13(17 downto 8), 13));
+            s_aeff14 <= f_sclamp3(v_a, s_sd, s_720, 1023, 682, 511, 12);
+            s_m14 <= s_m13;
+            -- stage 15: displacement products (aeff hi 7b signed / lo 5b)
+            s_ph15 <= s_m14 * s_aeff14(11 downto 5);
+            s_pl15 <= s_m14 * signed('0' & s_aeff14(4 downto 0));
+            -- stage 16: d (clamped), region mask
+            v_a := resize(shift_right(shift_left(resize(s_ph15, 24), 5) + resize(s_pl15, 24), 10), 13);
+            if s_sw_region = '1' and s_reg(15) = '0' then
+                s_d16 <= (others => '0');
             else
-                s_d13 <= f_sclamp3(v_a, s_sd, s_720, 511, 341, 255, 10);
+                s_d16 <= f_sclamp3(v_a, s_sd, s_720, 511, 341, 255, 10);
             end if;
-            -- stage 14: source column
-            if s_avid_sr(12) = '0' then
-                s_x14 <= (others => '0');
+            -- stage 17: source column
+            if s_avid_sr(15) = '0' then
+                s_x17 <= (others => '0');
             else
-                s_x14 <= s_x14 + 1;
+                s_x17 <= s_x17 + 1;
             end if;
-            s_u14 <= signed(resize(s_x14, 14)) + resize(s_d13, 14);
-            -- stage 15: wrap / range
-            -- every compare is on s_u14 against a registered bound, in parallel
+            s_u17 <= signed(resize(s_x17, 14)) + resize(s_d16, 14);
+            -- stage 18: wrap / range
+            -- every compare is on s_u17 against a registered bound, in parallel
             -- with the wrap add / subtract; the mux is the only serial step
-            v_u := s_u14;
+            v_u := s_u17;
             v_wl := v_u + s_wl14; v_wr := v_u - s_wl14;
             if s_sw_wrap = '1' and v_u < 0 then
                 if v_u < s_wlo14 then s_addr <= to_unsigned(C_EDGE, 11);
@@ -414,14 +549,24 @@ begin
             elsif v_u > s_we14 then s_addr <= s_w_edge;
             else s_addr <= unsigned(v_u(10 downto 0)); end if;
             -- region chain
-            for i in 9 to 13 loop
+            for i in 9 to 16 loop
                 s_reg(i) <= s_reg(i - 1);
             end loop;
         end if;
     end process p_map;
 
+    p_col : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_crd <= r_col(to_integer(s_wx(5)(10 downto 2)));
+            if s_cwe = '1' then
+                r_col(to_integer(s_cwa)) <= std_logic_vector(s_ca(17 downto 2));
+            end if;
+        end if;
+    end process p_col;
+
     --------------------------------------------------------------------------
-    -- Line buffers: written from solar A (stage 8), read at stage 16
+    -- Line buffers: written from solar A (stage 8), read at stage 19
     --------------------------------------------------------------------------
     p_lbY0 : process(clk)
     begin
@@ -484,12 +629,13 @@ begin
     end process;
 
     --------------------------------------------------------------------------
-    -- Stages 16..25: fetch, solar B (17 -> 24), gate
+    -- Stages 19..28: fetch, solar B (20 -> 27), gate
     --------------------------------------------------------------------------
     p_pix : process(clk)
     begin
         if rising_edge(clk) then
-            s_a_rbank <= s_rbank;
+            s_rb_sr   <= s_rb_sr(1 downto 0) & s_rbank;
+            s_a_rbank <= s_rb_sr(2);
             if s_a_rbank = '1' then
                 s_wet_y <= unsigned(s_rdY1);
                 s_wet_u <= unsigned(s_rdU1) & "00";
@@ -499,37 +645,23 @@ begin
                 s_wet_u <= unsigned(s_rdU0) & "00";
                 s_wet_v <= unsigned(s_rdV0) & "00";
             end if;
-            -- stage 25: gate (solar B output is stage 24)
-            if s_avid_sr(23) = '1' then
-                s_y25 <= s_yb; s_u25 <= s_ub; s_v25 <= s_vb;
+            -- stage 28: gate (solar B output is stage 27)
+            if s_avid_sr(26) = '1' then
+                s_y28 <= s_yb; s_u28 <= s_ub; s_v28 <= s_vb;
             else
-                s_y25 <= to_unsigned(64, 10);
-                s_u25 <= to_unsigned(512, 10);
-                s_v25 <= to_unsigned(512, 10);
+                s_y28 <= to_unsigned(64, 10);
+                s_u28 <= to_unsigned(512, 10);
+                s_v28 <= to_unsigned(512, 10);
             end if;
         end if;
     end process p_pix;
 
-    s_io_align_in.y       <= std_logic_vector(s_y25);
-    s_io_align_in.u       <= std_logic_vector(s_u25);
-    s_io_align_in.v       <= std_logic_vector(s_v25);
-    s_io_align_in.hsync_n <= s_hsync_sr(C_LAT - 1);
-    s_io_align_in.vsync_n <= s_vsync_sr(C_LAT - 1);
-    s_io_align_in.field_n <= s_field_sr(C_LAT - 1);
-    s_io_align_in.avid    <= s_avid_sr(C_LAT - 1);
-
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (25 -> 28).
-    p_io_align_pad : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_io_align_pad(0) <= s_io_align_in;
-            for i in 1 to 2 loop
-                s_io_align_pad(i) <= s_io_align_pad(i - 1);
-            end loop;
-        end if;
-    end process p_io_align_pad;
-
-    data_out <= s_io_align_pad(2);
+    data_out.y       <= std_logic_vector(s_y28);
+    data_out.u       <= std_logic_vector(s_u28);
+    data_out.v       <= std_logic_vector(s_v28);
+    data_out.hsync_n <= s_hsync_sr(C_LAT - 1);
+    data_out.vsync_n <= s_vsync_sr(C_LAT - 1);
+    data_out.field_n <= s_field_sr(C_LAT - 1);
+    data_out.avid    <= s_avid_sr(C_LAT - 1);
 
 end architecture mirage;
