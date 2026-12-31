@@ -10,10 +10,27 @@ An edge-detection processor that treats every edge in the image as a dispersion 
 
 **S9 Off — the classic detector** (v1.1.2 with Smooth off, bit-exact apart from the keyed video's 4-px lead). Processing path. Input luma is contrast-boosted around mid-grey (up to a ~9× "blowout" that clips the image toward a binary black/white mask for the cleanest possible edges), optionally posterized (128..2 levels, Edge Lab mapping), then fed through a 3x3 Sobel detector pulled from Edge Lab: four chained BRAM line buffers give a 5-row window whose three center rows — raw, or 3x3 Gaussian-blurred when Smooth (T9) is enabled — feed per-column `[1 2 1]` sums and column histories forming gx/gy; the magnitude `|gx| + |gy|` (normalized to 0..255) is compared against a threshold. The thresholded edge bit is then vertically solidified: OR'd with the same column of the previous two lines (two 1-bit line buffers), so a scanline whose magnitude dips just under threshold still triggers where its neighbours detected the contour — no gaps in the rainbow sheet. The qualified trigger is held for the entire solid run, pinning the band machine at red: the outline renders as a solid red region exactly as thick as the detected edge, with the rainbow starting at its trailing side. Luma-only and 2-D — much cleaner than the old 1-D horizontal Y+U+V difference. A per-pixel 3-bit band index selects from an 8-entry rainbow LUT (7 colours + black) in 10-bit YUV with U/V swapped for Videomancer hardware convention. A minimum-run filter rejects edge noise; the curve mode grows the band widths linearly across the trail (thin red first, each colour wider toward violet) via a per-band size table indexed by band index. The display palette itself is built by a background engine: Rainbow scheme (K1 = phase rotation), or a single-colour scheme (K6) whose trail K1 lerps toward black or white. Optional video-key passes the source through under (or, with T8 Over, on top of) the trails.
 
+## v1.3.0, 2026-12-31 (approved review items, on top of the approved 1.2.0)
+- **K2 with Clean off** (`p_knobs`, `s_thr`): 0..63 with two Poster levels, else 0..94 (was 0..255, black from 40 % up). An
+  upright full edge reads 64 / 96 / 127, so 100 % keeps the strongest edges. K2 at 0 unchanged.
+- **P12 above the middle** (`s_split` = P12 bit 9, Clean + Rainbow only, latched per field): edges from light to dark start at
+  green. The direction of each crossing runs beside it (`c6_hf`..`c11_hf`, `c5_vf`..`c11_vf`), the cap lines keep it as a second
+  bit (`elb1`, `elb2` now 2048 x 2, still one block each), `s_fall12` picks it at the trigger. `s_col_idx` walks beside
+  `s_band_idx` and wraps after violet; band 7 stays black. Up to the middle the picture is bit for bit 1.2.0.
+- **K1 flows** (`p_pal`): each band takes two clocks, its colour x (256 - w) and the next colour x w, w = the low bits of
+  K1 x 7 (`s_kblend`). 0 as before; 1023 is 2/256 short of a full turn. The one-colour fades use the same path (black or
+  white as the target): at most one code different from 1.2.0.
+- **Presets**: Init and seven more; every scheme type and every switch appears in one. Plain description.
+- Checks: against 1.2.0 the power-up picture is d 0.00 at 720p60, 1080p30 and 480i, and so is Clean off at the defaults.
+  Latency PASS (20 = 20). HD Analog 6326 cells / 16 RAM, 86.7 MHz (seed 1), 88.7 (seed 2).
+  **Build seed: `[firmware] seed = 2`**: HD Standalone stalls the router on seed 1 (killed after 300 s) and routes on seed 2 (5916 cells, 86.1 MHz).
+- No motion of its own: nothing here steps per field.
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 88.68, SD Analog 89.68, HD HDMI 86.63, SD HDMI 80.89, HD Dual 86.69, SD Dual 89.01, HD Standalone 86.06, SD Standalone 89.03; HD HDMI HSYNC -0.16 ns.
+
 ## Controls
-- **P12 Band W** — width of each colour band in the trail, 1–128 px (1080p pixels; 720p/SD scale it to the same fraction of screen height) with a squared response (1 + k²/8192): 1–16 px on the first ~35% of travel, 25 px (default) at 43%, 64 px at 71%; on the slider as the primary performance control. Displayed as 0–100%.
-- **K1 Col/Fade** — in Rainbow scheme: cycle phase (7 steps/turn) that rotates the colours through the bands, animating the trail. In mono schemes: fade depth/direction — centre (50) is a flat solid colour, turning down fades the trail smoothly to black, turning up bleaches it toward white. Geometry (band widths, curve, key) is unaffected.
-- **K2 Edge Thr** — Clean: slope a level crossing needs to start a trail (0..124 normalised, above a floor of 6; a full-swing edge reads ~200). Classic: Sobel magnitude required to trigger a new trail.
+- **P12 Band W** (v1.3.0: above the middle, light-to-dark edges start at green) — width of each colour band in the trail, 1–128 px (1080p pixels; 720p/SD scale it to the same fraction of screen height) with a squared response (1 + k²/8192): 1–16 px on the first ~35% of travel, 25 px (default) at 43%, 64 px at 71%; on the slider as the primary performance control. Displayed as 0–100%.
+- **K1 Col/Fade** — in Rainbow scheme: cycle phase (one turn, gliding from colour to colour since v1.3.0) that moves the colours through the bands. In mono schemes: fade depth/direction — centre (50) is a flat solid colour, turning down fades the trail smoothly to black, turning up bleaches it toward white. Geometry (band widths, curve, key) is unaffected.
+- **K2 Edge Thr** — Clean: slope a level crossing needs to start a trail (0..124 normalised, above a floor of 6; a full-swing edge reads ~200). Classic: Sobel magnitude required to trigger a new trail (0..63 with two Poster levels, else 0..94).
 - **K3 Soft/Noise** — Clean: filter strength in four zones (0–24 % lightest, the default). Classic: minimum run length, suppresses spurious short edges. Displayed 0–100 %.
 - **K4 Poster** — the levels trails start from (Clean: on the smoothed tone; classic: luma posterize before edge detect); off, 128..2 levels.
 - **K5 Contrast** — pre-edge contrast/blowout (1.0× to ~9.0×) whose pivot slides from mid-grey down to BT.601 black level as the knob rises: the low range is a natural centered contrast boost, while the top blows everything above ~12% luma to white and crushes the black-level noise floor to black — a video-level-aware binarizer ("3× value multiplier" style, without amplifying dark noise).
@@ -53,3 +70,4 @@ v1.1.0 (2026-10-04, router2): 6/6 timing-closed, 76.6–81.6 MHz, ~5150 LC (67%)
 
 ## Presets
 - **Init** — the initial values (S9 Clean On). A factory preset lets firmware 1.0.1 / 1.0.2 start user presets.
+- Fine Lines, Wide Sheets, Bent Rainbow (Curve, Reverse), Ember Fade (to black), Violet Mist (to white), On the Picture (key Over), Raw Edges (Clean off, Reverse).

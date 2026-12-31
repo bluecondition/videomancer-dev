@@ -37,6 +37,8 @@
 --   Sub-pixel   : each crossing's position inside its pixel (quarter steps)
 --                 blends the crossing pixel and every band boundary of its
 --                 trail, so trail edges glide instead of popping a pixel.
+--   Start colour: red; with P12 above the middle, edges from light to dark
+--                 start at green, so wide bands show every colour.
 --   Output      : horizontal [1 2 1] on Y/U/V (HD HDMI bar conditioning),
 --                 and an output avid whose hsync->avid parity is voted per
 --                 line (the U/V line-swap fix from aurora / cubist).
@@ -55,7 +57,7 @@
 --               8-bit reduce.
 -- Color path  : 3-bit band index -> 8-entry registered YUV palette (7 bands
 --               + black), built by a background engine from K6 scheme / K1
---               phase-or-fade / S11 reverse. Output gated to neutral black
+--               phase (gliding between colours) or fade / S11 reverse. Output gated to neutral black
 --               outside active video (blanking contract).
 -- Scaling     : band widths are in 1080-line pixels: 720p and SD draw 2/3
 --               and 1/2 as many real pixels per band (1-px floor).
@@ -220,7 +222,8 @@ architecture prism of program_top is
     signal s_min_run_m1      : unsigned(4 downto 0);  -- min run length - 1 (0..15)
     signal s_contrast_gain   : unsigned(10 downto 0) := to_unsigned(128, 11);
     signal s_pivot           : unsigned(9 downto 0)  := to_unsigned(512, 10);
-    signal s_thr             : unsigned(7 downto 0);  -- Sobel magnitude threshold
+    signal s_thr             : unsigned(7 downto 0) := (others => '0');  -- Sobel magnitude threshold
+    signal s_split           : std_logic := '0';      -- P12 upper half: falling edges start at green
 
     -- Clean-path controls (S9, K3 zone field-latched; derived constants)
     signal s_clean  : std_logic := '1';
@@ -245,7 +248,7 @@ architecture prism of program_top is
     -- Luma line buffers (BRAM): 4 chained lines. In Clean mode lb1 carries
     -- the smoothed tone (f8) instead, for the between-rows test.
     type t_lb8 is array (0 to 2047) of std_logic_vector(7 downto 0);
-    type t_lb1 is array (0 to 2047) of std_logic_vector(0 downto 0);
+    type t_lb1 is array (0 to 2047) of std_logic_vector(1 downto 0);
     signal lb1, lb2, lb3, lb4 : t_lb8 := (others => (others => '0'));
     signal q1, q2, q3, q4     : std_logic_vector(7 downto 0) := (others => '0');
     signal lrx, lwx           : unsigned(10 downto 0) := (others => '0');
@@ -273,9 +276,9 @@ architecture prism of program_top is
     -- Clean mode they carry the cap bits instead)
     signal s_eb       : std_logic := '0';
     signal elb1, elb2 : t_lb1 := (others => (others => '0'));
-    signal eq1, eq2   : std_logic_vector(0 downto 0) := (others => '0');
+    signal eq1, eq2   : std_logic_vector(1 downto 0) := (others => '0');
     signal ebr, ebw   : unsigned(10 downto 0) := (others => '0');
-    signal s_elb_d    : std_logic;
+    signal s_elb_d    : std_logic_vector(1 downto 0);   -- direction (1 = darker below) & edge
 
     signal s_ctl_latch : std_logic := '0';
 
@@ -288,6 +291,7 @@ architecture prism of program_top is
     signal s_edge_bit  : std_logic := '0';
     signal s_run_count : unsigned(4 downto 0) := (others => '0');
     signal s_hx12      : std_logic := '0';             -- trigger is a crossing
+    signal s_fall12    : std_logic := '0';             -- trigger goes from light to dark
     signal s_al12      : unsigned(2 downto 0) := "100"; -- its sub-pixel weight
 
     ----------------------------------------------------------------------------
@@ -338,6 +342,10 @@ architecture prism of program_top is
     -- level crossings, slopes, sub-pixel weight, caps
     signal c4_h, c4_hp   : unsigned(15 downto 0) := (others => '0');
     signal c5_hx, c5_vx  : std_logic := '0';
+    signal c5_vf, c6_vf, c7_vf : std_logic := '0';      -- darker than the row above
+    signal c6_hf, c7_hf, c8_hf, c9_hf, c10_hf, c11_hf : std_logic := '0';  -- darker than the pixel before
+    signal c8_vf         : std_logic_vector(2 downto 0) := (others => '0');
+    signal c11_vf        : std_logic := '0';
     signal c5_d          : signed(16 downto 0) := (others => '0');
     signal c5_rem        : unsigned(15 downto 0) := (others => '0');
     signal c5_adv        : unsigned(7 downto 0) := (others => '0');
@@ -360,6 +368,7 @@ architecture prism of program_top is
     signal s_prev_hsync_n : std_logic := '1';
     signal s_band_pixel : unsigned(6 downto 0) := (others => '0');
     signal s_band_idx   : unsigned(2 downto 0) := "111";
+    signal s_col_idx    : unsigned(2 downto 0) := "111";  -- palette entry of that band
     signal s_al         : unsigned(2 downto 0) := "100";  -- weight of cur vs prev, /4
     signal s_alat       : unsigned(2 downto 0) := "100";  -- trail's latched weight
     type t_cmap is array (0 to 7) of unsigned(2 downto 0);
@@ -369,20 +378,21 @@ architecture prism of program_top is
     signal s_pal_y : t_pal := C_PAL_Y;
     signal s_pal_u : t_pal := C_PAL_U;
     signal s_pal_v : t_pal := C_PAL_V;
-    signal s_pcnt, s_pcnt_d1, s_pcnt_d2, s_pcnt_d3, s_pcnt_d4
-        : unsigned(2 downto 0) := (others => '0');
-    signal s_pf   : unsigned(8 downto 0) := (others => '0');
+    -- each band takes two clocks (count bit 0): colour x (256 - w), then the
+    -- colour it is moving to x w
+    signal s_pcnt, s_pcnt_d1, s_pcnt_d2, s_pcnt_d3, s_pcnt_d4, s_pcnt_d5
+        : unsigned(3 downto 0) := (others => '0');
+    signal s_kblend : unsigned(7 downto 0) := (others => '0');  -- K1 between two colours
+    signal s_pf     : unsigned(8 downto 0) := (others => '0');
     signal s_pby, s_pby_d1, s_pby_d2 : unsigned(9 downto 0) := (others => '0');
     signal s_pbu, s_pbu_d1, s_pbu_d2 : signed(10 downto 0) := (others => '0');
     signal s_pbv, s_pbv_d1, s_pbv_d2 : signed(10 downto 0) := (others => '0');
-    signal s_pb7_a, s_pb7_b, s_pb7_c : std_logic := '0';
-    signal s_ptw_a, s_ptw_b, s_ptw_c : std_logic := '0';
-    signal s_pwp  : unsigned(17 downto 0) := (others => '0');
-    signal s_pw         : unsigned(8 downto 0) := (others => '0');
-    signal s_ptgt       : unsigned(9 downto 0) := (others => '0');
-    signal s_pwc  : unsigned(8 downto 0) := to_unsigned(256, 9);
-    signal s_ply  : unsigned(18 downto 0) := (others => '0');
-    signal s_plu, s_plv : signed(20 downto 0) := (others => '0');
+    signal s_pwp    : unsigned(17 downto 0) := (others => '0');
+    signal s_pw     : unsigned(8 downto 0) := to_unsigned(256, 9);
+    signal s_ply, s_ply_d1 : unsigned(18 downto 0) := (others => '0');
+    signal s_plu, s_plv, s_plu_d1, s_plv_d1 : signed(20 downto 0) := (others => '0');
+    signal s_psy    : unsigned(9 downto 0) := (others => '0');
+    signal s_psu, s_psv : unsigned(9 downto 0) := (others => '0');
     signal s_pdepth : unsigned(8 downto 0) := (others => '0');
     signal s_ptw    : std_logic := '0';
 
@@ -478,7 +488,6 @@ begin
     s_sw_reverse    <= registers_in(6)(4);
 
     s_min_run_m1 <= resize(unsigned(s_knob_noise(9 downto 6)), 5);
-    s_thr <= unsigned(registers_in(1)(9 downto 2));
     s_scheme <= unsigned(registers_in(5)(9 downto 7));
 
     p_knobs : process(clk)
@@ -503,6 +512,11 @@ begin
                 -- fields (both feed the line buffers / cell store)
                 s_clean <= registers_in(6)(2);
                 s_tz    <= unsigned(registers_in(2)(9 downto 8));
+                if registers_in(6)(2) = '1' and s_scheme = 0 then
+                    s_split <= s_knob_width(9);
+                else
+                    s_split <= '0';
+                end if;
             end if;
 
             -- Clean filter strength from the K3 zone and the timing class.
@@ -534,6 +548,15 @@ begin
             -- posterize level on the smoothed tone: same levels as K4
             s_qmask <= unsigned(s_poster_mask(9 downto 2));
             s_lmask <= unsigned(not s_poster_mask(9 downto 2)) & to_unsigned(255, 8);
+            -- classic: the Sobel magnitude at 100 % still lets the strongest
+            -- edges through (a full upright edge reads 64 between the two
+            -- posterize levels, 96 at four levels, 127 with Poster off)
+            if registers_in(3)(9 downto 7) = "111" then
+                s_thr <= resize(unsigned(registers_in(1)(9 downto 4)), 8);
+            else
+                s_thr <= resize(unsigned(registers_in(1)(9 downto 4)), 8)
+                         + resize(unsigned(registers_in(1)(9 downto 5)), 8);
+            end if;
             -- K2 slope gate (0..124) above the built-in floors
             s_hthr <= shift_left(resize(unsigned(registers_in(1)(9 downto 5)), 8), 2)
                       + to_unsigned(C_HFLOOR, 8);
@@ -706,6 +729,16 @@ begin
                 else
                     s_edge_bit <= v_old;
                 end if;
+                -- light to dark? taken from whichever edge triggered
+                if c11_hx = '1' then
+                    s_fall12 <= c11_hf;
+                elsif c11_veff = '1' then
+                    s_fall12 <= c11_vf;
+                elsif eq1(0) = '1' then
+                    s_fall12 <= eq1(1);
+                else
+                    s_fall12 <= eq2(1);
+                end if;
                 s_hx12 <= c11_hx;
                 s_al12 <= c11_al;
                 ebw <= ebw + 1;
@@ -860,11 +893,15 @@ begin
             c5_rem <= c4_h and s_lmask;
             if c4_h(15 downto 8) >= qr1 then
                 c5_adv <= c4_h(15 downto 8) - qr1;
+                c5_vf  <= '0';
             else
+                c5_vf  <= '1';
                 c5_adv <= qr1 - c4_h(15 downto 8);
             end if;
 
             -- stage 6: |d|, distance past the crossed boundary, |dv| scaled
+            c6_hf <= c5_d(16);
+            c6_vf <= c5_vf;
             c6_hx <= c5_hx;
             c6_vx <= c5_vx;
             if c5_d(16) = '1' then
@@ -879,6 +916,8 @@ begin
             c6_vn <= f_vnorm(c5_adv, s_vsh);
 
             -- stage 7: vertical slope gate; horizontal slope normalised
+            c7_hf <= c6_hf;
+            c7_vf <= c6_vf;
             c7_hx <= c6_hx;
             if c6_vx = '1' and c6_vn >= s_vthr then
                 c7_vxg <= '1';
@@ -897,6 +936,8 @@ begin
                 c8_hxg <= '0';
             end if;
             c8_w  <= c8_w(3 downto 0) & c7_vxg;
+            c8_vf <= c8_vf(1 downto 0) & c7_vf;
+            c8_hf <= c7_hf;
             c8_d1 <= resize(c7_d4, 15);
             c8_d3 <= resize(c7_d4, 15) + shift_left(resize(c7_d4, 15), 1);
             c8_d5 <= resize(c7_d4, 15) + shift_left(resize(c7_d4, 15), 2);
@@ -905,6 +946,7 @@ begin
 
             -- stage 9: sub-pixel weight = round(4 n / d) (thermometer)
             c9_hx <= c8_hxg;
+            c9_hf <= c8_hf;
             if c8_n8 >= c8_d7 then
                 c9_al <= "100";
             elsif c8_n8 >= c8_d5 then
@@ -919,6 +961,9 @@ begin
 
             -- stages 10-11: align with the cap decision; a cap bit is a
             -- vertical change inside a run of 3+ (window centre = stage 10)
+            c10_hf <= c9_hf;
+            c11_hf <= c10_hf;
+            c11_vf <= c8_vf(2);
             c10_hx <= c9_hx;
             c10_al <= c9_al;
             c11_hx <= c10_hx;
@@ -1000,14 +1045,14 @@ begin
     -- Solidify bit line buffers: the Sobel edge bit (Off) or the cap bit
     -- (Clean) of the previous line (elb1) and the line before (elb2).
     ----------------------------------------------------------------------------
-    s_elb_d <= c11_veff when s_clean = '1' else s_eb;
+    s_elb_d <= c11_vf & c11_veff when s_clean = '1' else '0' & s_eb;
 
     p_elb1 : process(clk)
     begin
         if rising_edge(clk) then
             eq1 <= elb1(to_integer(ebr));
             if av(11) = '1' then
-                elb1(to_integer(ebw)) <= (0 => s_elb_d);
+                elb1(to_integer(ebw)) <= s_elb_d;
             end if;
         end if;
     end process p_elb1;
@@ -1089,12 +1134,18 @@ begin
 
             if data_in.hsync_n = '0' and s_prev_hsync_n = '1' then
                 s_band_idx   <= "111";
+                s_col_idx    <= "111";
                 s_band_pixel <= (others => '0');
                 s_al         <= "100";
                 s_alat       <= "100";
             elsif av(12) = '1' then
                 if s_edge_bit = '1' then
                     s_band_idx   <= (others => '0');
+                    if s_split = '1' and s_fall12 = '1' then
+                        s_col_idx <= "011";              -- green, blue ... yellow
+                    else
+                        s_col_idx <= "000";              -- red, orange ... violet
+                    end if;
                     s_band_pixel <= (others => '0');
                     if s_clean = '1' and s_hx12 = '1' then
                         s_al   <= s_al12;
@@ -1107,6 +1158,13 @@ begin
                     s_band_pixel <= (others => '0');
                     if s_band_idx /= "111" then
                         s_band_idx <= s_band_idx + 1;
+                        if s_band_idx = 6 then
+                            s_col_idx <= "111";
+                        elsif s_col_idx = 6 then
+                            s_col_idx <= "000";
+                        else
+                            s_col_idx <= s_col_idx + 1;
+                        end if;
                         s_al       <= s_alat;
                     else
                         s_al <= "100";
@@ -1179,6 +1237,7 @@ begin
                 s_cmap(i) <= to_unsigned(v_s, 3);
             end loop;
             s_cmap(7) <= "111";
+            s_kblend  <= v_k7(9 downto 2);
 
             if s_scheme /= 0 then
                 v_b := to_integer(s_scheme) - 1;
@@ -1198,18 +1257,35 @@ begin
     end process p_cmap;
 
     ----------------------------------------------------------------------------
-    -- Palette engine (unchanged from v1.1.2)
+    -- Palette engine: band by band, colour = from x (256 - w) + to x w.
+    --   Rainbow : from = the band's colour, to = the next one round the
+    --             wheel, w = where K1 stands between them (one turn = 7)
+    --   mono    : from = the K6 colour, to = black or white, w = the K1 fade
+    --             depth x the band's place in the trail
+    --   band 7  : black
     ----------------------------------------------------------------------------
     p_pal : process(clk)
-        variable v_sel : unsigned(2 downto 0);
-        variable v_f   : integer range 0 to 6;
-        variable v_w   : unsigned(8 downto 0);
-        variable v_y   : unsigned(11 downto 0);
-        variable v_cu, v_cv : signed(20 downto 0);
+        variable v_band : unsigned(2 downto 0);
+        variable v_sel  : unsigned(2 downto 0);
+        variable v_f    : integer range 0 to 6;
+        variable v_w    : unsigned(8 downto 0);
+        variable v_y    : unsigned(18 downto 0);
+        variable v_c    : signed(20 downto 0);
     begin
         if rising_edge(clk) then
+            -- a: colour of this half, fade place of the band
+            v_band := s_pcnt(3 downto 1);
             if s_scheme = 0 then
-                v_sel := s_cmap(to_integer(s_pcnt));
+                v_sel := s_cmap(to_integer(v_band));
+                if s_pcnt(0) = '1' and v_band /= 7 then
+                    if v_sel = 6 then
+                        v_sel := "000";
+                    else
+                        v_sel := v_sel + 1;
+                    end if;
+                end if;
+            elsif s_pcnt(0) = '1' then
+                v_sel := "111";
             else
                 v_sel := s_base_sel;
             end if;
@@ -1218,65 +1294,62 @@ begin
                      - to_signed(512, 11);
             s_pbv <= signed(resize(C_PAL_V(to_integer(v_sel)), 11))
                      - to_signed(512, 11);
-            if s_pcnt = 7 or s_scheme = 0 then
-                s_pf <= (others => '0');
-            else
-                if s_sw_reverse = '1' then
-                    v_f := 6 - to_integer(s_pcnt);
-                else
-                    v_f := to_integer(s_pcnt);
-                end if;
-                s_pf <= C_FADE(v_f);
+            if s_scheme /= 0 and s_ptw = '1' and s_pcnt(0) = '1' and v_band /= 7 then
+                s_pby <= to_unsigned(960, 10);           -- towards white
             end if;
-            if s_pcnt = 7 then
-                s_pb7_a <= '1';
+            if v_band = 7 then
+                v_f := 0;
+            elsif s_sw_reverse = '1' then
+                v_f := 6 - to_integer(v_band);
             else
-                s_pb7_a <= '0';
+                v_f := to_integer(v_band);
             end if;
-            s_ptw_a   <= s_ptw;
+            s_pf      <= C_FADE(v_f);
             s_pcnt_d1 <= s_pcnt;
             s_pcnt    <= s_pcnt + 1;
 
+            -- b: mono fade = depth x place
             s_pwp    <= s_pdepth * s_pf;
             s_pby_d1 <= s_pby;  s_pbu_d1 <= s_pbu;  s_pbv_d1 <= s_pbv;
-            s_pb7_b  <= s_pb7_a;  s_ptw_b <= s_ptw_a;
             s_pcnt_d2 <= s_pcnt_d1;
 
-            if s_pb7_b = '1' then
+            -- c: this half's weight
+            if s_pcnt_d2(3 downto 1) = 7 then
                 v_w := to_unsigned(256, 9);
+            elsif s_scheme = 0 then
+                v_w := '0' & s_kblend;
             else
-                v_w := resize(shift_right(s_pwp, 8), 9);
+                v_w := '0' & s_pwp(15 downto 8);
+            end if;
+            if s_pcnt_d2(0) = '0' then
+                v_w := to_unsigned(256, 9) - v_w;
             end if;
             s_pw     <= v_w;
-            s_pwc    <= to_unsigned(256, 9) - v_w;
             s_pby_d2 <= s_pby_d1;  s_pbu_d2 <= s_pbu_d1;  s_pbv_d2 <= s_pbv_d1;
-            s_pb7_c  <= s_pb7_b;  s_ptw_c <= s_ptw_b;
             s_pcnt_d3 <= s_pcnt_d2;
 
-            s_ply <= s_pby_d2 * s_pwc;
-            s_plu <= s_pbu_d2 * signed('0' & std_logic_vector(s_pwc));
-            s_plv <= s_pbv_d2 * signed('0' & std_logic_vector(s_pwc));
-            if s_ptw_c = '1' and s_pb7_c = '0' then
-                s_ptgt <= resize(shift_left(resize(s_pw, 11), 2)
-                                 - resize(shift_right(s_pw, 2), 11), 10);
-            else
-                s_ptgt <= resize(shift_right(s_pw, 2), 10);
-            end if;
+            -- d: products
+            s_ply <= s_pby_d2 * s_pw;
+            s_plu <= s_pbu_d2 * signed('0' & std_logic_vector(s_pw));
+            s_plv <= s_pbv_d2 * signed('0' & std_logic_vector(s_pw));
             s_pcnt_d4 <= s_pcnt_d3;
 
-            v_y := resize(shift_right(s_ply, 8), 12) + resize(s_ptgt, 12);
-            if v_y > 1023 then
-                v_y := to_unsigned(1023, 12);
+            -- e: both halves together (valid while the second one is in d)
+            s_ply_d1 <= s_ply;  s_plu_d1 <= s_plu;  s_plv_d1 <= s_plv;
+            v_y   := s_ply_d1 + s_ply;
+            s_psy <= v_y(17 downto 8);
+            v_c   := s_plu_d1 + s_plu;                   -- +512 = top bit flipped
+            s_psu <= unsigned((not v_c(17)) & v_c(16 downto 8));
+            v_c   := s_plv_d1 + s_plv;
+            s_psv <= unsigned((not v_c(17)) & v_c(16 downto 8));
+            s_pcnt_d5 <= s_pcnt_d4;
+
+            -- f: store
+            if s_pcnt_d5(0) = '1' then
+                s_pal_y(to_integer(s_pcnt_d5(3 downto 1))) <= s_psy;
+                s_pal_u(to_integer(s_pcnt_d5(3 downto 1))) <= s_psu;
+                s_pal_v(to_integer(s_pcnt_d5(3 downto 1))) <= s_psv;
             end if;
-            s_pal_y(to_integer(s_pcnt_d4)) <= v_y(9 downto 0);
-            -- low 10 bits by slice: GHDL synthesis truncates a narrowing
-            -- resize(signed) to these bits (what v1.1.2 runs on hardware),
-            -- but the simulator keeps the sign bit (red U 960 -> 448), so
-            -- the slice makes sims match the hardware
-            v_cu := shift_right(s_plu, 8) + to_signed(512, 21);
-            v_cv := shift_right(s_plv, 8) + to_signed(512, 21);
-            s_pal_u(to_integer(s_pcnt_d4)) <= unsigned(v_cu(9 downto 0));
-            s_pal_v(to_integer(s_pcnt_d4)) <= unsigned(v_cv(9 downto 0));
         end if;
     end process p_pal;
 
@@ -1331,9 +1404,9 @@ begin
     begin
         if rising_edge(clk) then
             -- 14: fetch
-            o14_cy <= s_pal_y(to_integer(s_band_idx));
-            o14_cu <= s_pal_u(to_integer(s_band_idx));
-            o14_cv <= s_pal_v(to_integer(s_band_idx));
+            o14_cy <= s_pal_y(to_integer(s_col_idx));
+            o14_cu <= s_pal_u(to_integer(s_col_idx));
+            o14_cv <= s_pal_v(to_integer(s_col_idx));
             o14_py <= o14_cy;
             o14_pu <= o14_cu;
             o14_pv <= o14_cv;
