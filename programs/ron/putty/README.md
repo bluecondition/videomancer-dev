@@ -3,7 +3,7 @@
 Warps. Every program in this folder bends the live picture itself: the camera is the material, and the program is what is done to it. Named after the
 putty that lifts a print off a newspaper and lets you stretch it.
 
-**State (2026-12-30): 15 of 20 built.** Concept round 38 was a page of thirty live sketches; Ron approved eighteen, marked two "maybe" (safecracker,
+**State (2026-12-30): 16 of 20 built.** Concept round 38 was a page of thirty live sketches; Ron approved eighteen, marked two "maybe" (safecracker,
 wobbulator) and passed on ten (chesterfield, foolscap, highwater, maelstrom, undertow, nonpareil, fondue, swell, swivel, starry). "Build the approved
 and maybe" (2026-12-30) makes twenty. A folder here means the program is built; its SUMMARY.md says how, and what differs from the sketch.
 
@@ -44,7 +44,7 @@ Cells (of 7,680) and block RAMs (of 32) are those of HD Analog; the speed is tha
 
 | Program | The warp | Slider | Store | Built | Cells / RAM | Slowest |
 |---|---|---|---|---|---|---|
-| `globule` | Clear blobs rise as in a lava lamp, touch and join, and bend everything behind them. | Size | copy | not yet | |  |
+| [globule](globule/) | Clear blobs rise as in a lava lamp, touch and join, and bend everything behind them. | Size | copy | v0.1.0 | 6,773 / 28 | 76.3 MHz |
 
 ### Glass, mirrors and shock
 

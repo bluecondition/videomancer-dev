@@ -10,8 +10,8 @@ pre, tid, n, t = int(kw.get("pre", 0)), int(kw.get("tid", 6)), int(kw.get("n", 2
 clip = kw.get("clip") or p38.SK[name][pre]["c"]
 d = make.R + "/programs/ron/putty/" + name
 _, P = r24t.settings(d)
-ov = {k: (int(v) if k[0] == "s" else int(round(float(v) * 10.23))) for k, v in kw.items() if k in ("k1", "k2", "k3", "k4", "k5", "k6", "p12", "s7", "s8", "s9", "s10", "s11")}
-op = {k: float(v) for k, v in kw.items() if k in ov}                    # (the model takes per cent)
+ov = {k: (int(float(v) > 0) if k[0] == "s" else int(round(float(v) * 10.23))) for k, v in kw.items() if k in ("k1", "k2", "k3", "k4", "k5", "k6", "p12", "s7", "s8", "s9", "s10", "s11")}
+op = {k: 100. * (float(v) > 0) if k[0] == "s" else float(v) for k, v in kw.items() if k in ov}                    # (the model takes per cent)
 s = p38.Sim(d)
 cam = r34t.moment(clip, t, tid)
 o = s.stream(tid, lambda i: cam, n, keep=1, step=1, **{**r34t.ctl(P[list(P)[pre]], clip), **ov})[-1].astype(np.int64)

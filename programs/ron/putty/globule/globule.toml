@@ -1,0 +1,186 @@
+# Globule - putty set, concept round 38, 2026-12-30 (v0.1.0).  Blobs of liquid glass float over the picture, melt together and part again. Each one is a lens.  See globule.vhd.
+
+[program]
+processing_delay_clks = 68
+program_id = "com.czartroniks.globule"
+program_name = "Globule"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Material"]
+program_type = "processing"
+description = "Blobs of liquid glass float over the picture, melt together and part again. Each one is a lens."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# two to eight; the next one drifts in from the right
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Blobs"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast they rise, sink and wobble
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Heat"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 358
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how the glass bends the picture: 0 % makes it smaller, 33 % leaves it, 100 % magnifies most
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Bend"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 818
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# 0 %: clear glass. Then once round the colour wheel
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Glass Colour"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# light on the rim, the highlights and the glow at the bottom
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Shine"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 716
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# they bend what is behind them, or each one mirrors the whole picture like a ball of mercury
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Blobs Are"
+value_labels = ["Lenses", "Mirrors"]
+initial_value_label = "Lenses"
+
+# the picture behind them is there, or nearly dark
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Room"
+value_labels = ["Light", "Dark"]
+initial_value_label = "Light"
+
+# solid glass, or thin soap bubbles with rainbow skins that bend nothing
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Skin"
+value_labels = ["Glass", "Soap"]
+initial_value_label = "Glass"
+
+# red is bent more than blue
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Colour Fringes"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how big they are: from drops to blobs that fill the picture
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Size"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 532
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Lava Lamp"
+rotary_potentiometer_1 = 685
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 41
+rotary_potentiometer_5 = 818
+toggle_switch_8 = 1
+linear_potentiometer_12 = 675
+
+[[preset]]
+name = "Mercury"
+rotary_potentiometer_1 = 685
+rotary_potentiometer_2 = 430
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 1023
+toggle_switch_7 = 1
+linear_potentiometer_12 = 634
+
+[[preset]]
+name = "Upside Down"
+rotary_potentiometer_1 = 338
+rotary_potentiometer_2 = 286
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 614
+toggle_switch_10 = 1
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Gin Fizz"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 532
+rotary_potentiometer_5 = 870
+linear_potentiometer_12 = 348
+
+[[preset]]
+name = "Two Big Ones"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 256
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 880
+rotary_potentiometer_5 = 767
+toggle_switch_10 = 1
+linear_potentiometer_12 = 1023
