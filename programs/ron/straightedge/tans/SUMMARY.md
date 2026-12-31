@@ -2,6 +2,28 @@
 
 **v0.1.0 built 2026-11-22, not flashed.** Flash `out/rev_b/ron/straightedge/tans.vmprog`.
 
+## v1.1.0, 2026-12-31 (review of the published set)
+
+- **K4 brings the figure it names.** The engine keeps the figure shown and the next one (`fa`, `fb`) instead of an
+  offset into one long phase. A turn of K4 first lands a flight under way (quickly), then flies every piece straight to
+  the picked figure, turning the short way (14 fields of 1080p30, about half a second); the round goes on from there.
+  With Drift at the centre a flight under way lands (2^20 / 64 of phase per field, at most 2 s) and the figure holds.
+  The first field takes K4's figure at once.
+- **Room in the program**: the 19 unrolled edges are the subroutine `EDGE`; 924 of 1,024 words, 64 of 64 registers,
+  8,172 clocks at most (NTSC's vblank has about 17,800).
+- **Every piece keeps its shade at full Camera**: Grey Bold multiplies the piece's grey by 10/16, 14/16 or 20/16 for the
+  picture's levels 1, 2, 3 instead of replacing it (`x9_ikl`). Camera 0 and black input are unchanged; Fine as before.
+- **Ink: K6 is a threshold.** The grid stores 4 bits (`f_level`: the level and two bits inside it); blocks flip from
+  16 - (k + 1) / 2 on, k = 0 .. 16: the brightest first, at 100 % today's look.
+- **4:3 sources show everything**: the format table (tans.py `FMTB`) brings the Mirror pair in to 360 virtual px and
+  0.54 size, the scatter's slots in by a quarter, and `SCB` holds a second set of scales: Pyramid x 0.75, Arrow x 0.89,
+  Swan x 0.95. HD is bit-identical.
+- **Same speed on every source** (the engine's phase and the Osc counter); 1080p30 is unchanged.
+- Preset 0 is now **Init**.
+- Hardware numbers: 6,472 cells, 22 block RAMs on HD Analog, 87.9 MHz on seed 2 (the TOML seed), 91.5 on seed 1. Latency 32, declared 32. The edge table of the new engine equals the
+  old one's over 24 random settings x 330 fields (K4 untouched, 1080p30).
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 87.91, SD Analog 91.46, HD HDMI 82.29, SD HDMI 83.73, HD Dual 91.39, SD Dual 88.23, HD Standalone 86.79, SD Standalone 86.69; HD HDMI HSYNC +0.17 ns.
+
 ## What it draws
 
 The tangram: seven flat pieces cut from one square (two large triangles, a medium triangle, two small triangles,

@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Tans v0.1.0 -- Straightedge.  The tangram: seven flat pieces cut from one square (two large triangles, a medium
+-- Tans v1.1.0 -- Straightedge.  The tangram: seven flat pieces cut from one square (two large triangles, a medium
 -- triangle, two small triangles, a square and a parallelogram), each its own flat grey on black, assembled into
 -- the square or one of seven silhouettes with hairline black seams.  Every few seconds the pieces glide and turn,
 -- rigidly, into the next figure.  Black, white and greys only (U = V = 512).
@@ -14,10 +14,15 @@
 --             quarter of the rest (a lighter film).  Ink: white pieces, overlaps XOR.
 --   motion    a per-field microcoded engine (tans.py) interpolates every piece between figure A and the next
 --             figure B (position linearly, angle the short way, smoothstep ease after half a step of dwell) and
---             writes the 23 edge functions (pixel step, line wrap, field seed) into the edge table.
+--             writes the 23 edge functions (pixel step, line wrap, field seed) into the edge table.  A turn of K4
+--             lands a flight under way, then flies the pieces to the picked figure; at the centre of K5 a flight
+--             lands and the figure rests.  The same speed in every video format.
 --   camera    the box-filtered luma, sampled once per 32 x 32 virtual-px block into a two-bank block-RAM grid as a
---             level 0..3 (0 = black); read back the next field and held across the block: inside the pieces the
---             level replaces the piece grey by K6 with one of three flat greys, on the ground it lays two dark steps.
+--             level 0..3 (0 = black) and two bits inside it; read back the next field and held across the block:
+--             the level darkens or lightens the piece's own grey by K6 (Fine: gives its inside one of three flat
+--             greys), on the ground it lays two dark steps.  Ink: K6 lowers the brightness from which blocks flip.
+--   4:3       SD shows the middle 1440 virtual px: the Mirror pair and the scatter come in by a quarter and the
+--             widest figures shrink to fit (tans.py's format table).
 --   mirror    S8: the screen folded left-right at its centre (a line buffer of the right half, one line late).
 --
 --   K1 X / K2 Y  the figure's position       K3 Scale (exponential)        K4 Figure (8, stepped)
@@ -120,13 +125,27 @@ architecture tans of program_top is
             when others => return shift_left(v, 4) - v;          -- 15
         end case;
     end function;
-    -- the camera level of a block luma (8 bits): 0 below 5 (black), 1, 2 from 100, 3 from 149
+    -- the camera level of a block luma (8 bits), 4 bits: the high two are the tone level (0 below 5 = black, 1,
+    -- 2 from 100, 3 from 149), the low two steps of 16 inside it (for Ink's threshold)
     function f_level(v : unsigned(7 downto 0)) return unsigned is
+        variable l : unsigned(1 downto 0);
+        variable d : unsigned(7 downto 0);
     begin
-        if v >= 149 then return "11";
-        elsif v >= 100 then return "10";
-        elsif v >= 5 then return "01";
-        else return "00"; end if;
+        if v >= 149 then l := "11"; d := v - 149;
+        elsif v >= 100 then l := "10"; d := v - 100;
+        elsif v >= 5 then l := "01"; d := v - 5;
+        else l := "00"; d := (others => '0'); end if;
+        if d(7 downto 6) /= "00" then return l & "11"; else return l & d(5 downto 4); end if;
+    end function;
+    -- the motion of one field in eighths of the 1080p30 step: every source runs at the same speed
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
     end function;
 
     -- radix-4 Booth: the multiple of B for the multiplier bits (b1, b0, b-1), inverted for a subtraction (the +1
@@ -250,7 +269,7 @@ architecture tans of program_top is
     -- [C] the engine's outputs: the camera's tones
     signal c_kc  : unsigned(4 downto 0) := to_unsigned(16, 5);
     signal c_vk1, c_vk2, c_vk3, c_gg2, c_gg3 : unsigned(7 downto 0) := (others => '0');
-    signal c_kx  : std_logic := '1';
+    signal c_kx  : unsigned(4 downto 0) := to_unsigned(8, 5);     -- Ink: the 4-bit level that flips (16 = none)
 
     -- [E] edge table: (edge, 0) = the pixel step, (edge, 1) = the line wrap, (edge, 2) = the field seed
     type t_cr is array (0 to 127) of std_logic_vector(31 downto 0);
@@ -303,7 +322,7 @@ architecture tans of program_top is
     signal x9_ikl, x9_icb, x9_dcc : unsigned(4 downto 0) := (others => '0');   -- 16 - kl, 16 - Cb16, Cb16 - C16
     signal x9_vk, x9_gg : unsigned(7 downto 0) := (others => '0');
     signal x9_fl : std_logic := '0';
-    signal x10_p1 : unsigned(11 downto 0) := (others => '0');
+    signal x10_p1 : unsigned(12 downto 0) := (others => '0');
     signal x10_p2 : unsigned(13 downto 0) := (others => '0');
     signal x10_p3 : unsigned(11 downto 0) := (others => '0');
     signal x10_ik : unsigned(7 downto 0) := (others => '0');
@@ -315,15 +334,15 @@ architecture tans of program_top is
     signal m_base : unsigned(10 downto 0) := (others => '0');      -- 60 * block row
     signal m_xr   : unsigned(11 downto 0) := (others => '0');      -- the DDA pixel's virtual x, h
     signal m_bank : std_logic := '0';
-    type t_grid is array (0 to 4095) of unsigned(1 downto 0);
+    type t_grid is array (0 to 4095) of unsigned(3 downto 0);
     signal gr_ram : t_grid := (others => (others => '0'));
     attribute no_rw_check of gr_ram : signal is true;
     signal gr_ra, gr_wa : unsigned(11 downto 0) := (others => '0');
-    signal gr_q, gr_f, gr_wd : unsigned(1 downto 0) := (others => '0');
+    signal gr_q, gr_f, gr_wd : unsigned(3 downto 0) := (others => '0');
     signal gr_we : std_logic := '0';
     signal m_xw   : unsigned(11 downto 0) := (others => '0');
-    type t_u2x9 is array (4 to 9) of unsigned(1 downto 0);
-    signal x_l : t_u2x9 := (others => (others => '0'));
+    type t_u4x9 is array (4 to 9) of unsigned(3 downto 0);
+    signal x_l : t_u4x9 := (others => (others => '0'));
 
     -- [E] the mirror's line buffer (the right half of the tone, read back folded on the next line)
     type t_mb is array (0 to 1023) of unsigned(7 downto 0);
@@ -338,7 +357,8 @@ architecture tans of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths: 128 and 96 per 1080p30 field both close after 2048
+    signal s_spd : unsigned(3 downto 0) := to_unsigned(8, 4);  -- the motion of a field, eighths of the 1080p30 step
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -431,6 +451,7 @@ begin
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             s_ilr <= f_il(s_tid);
+            s_spd <= f_spd(s_tid);
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -558,7 +579,7 @@ begin
     -- HALT kicks the DDA loader (the field seeds).
     ---------------------------------------------------------------------------
     with u_irf(3 downto 0) select w_in <=
-        signed(resize(s_xs, 38))            when x"8",
+        signed(resize(s_spd & "00000" & s_xs, 38)) when x"8",   -- the motion of this field in eighths, the x step
         signed(resize(z_rq, 38))            when x"9",
         signed(resize(z_m, 38))             when x"A",
         signed(resize(unsigned(ft_q), 38))  when x"B" | x"F",
@@ -698,7 +719,7 @@ begin
                     when 7  => c_vk3 <= unsigned(u_acc(7 downto 0));
                     when 8  => c_gg2 <= unsigned(u_acc(7 downto 0));
                     when 9  => c_gg3 <= unsigned(u_acc(7 downto 0));
-                    when 10 => c_kx  <= not u_acc(37);
+                    when 10 => c_kx  <= unsigned(u_acc(4 downto 0));
                     when others => null;
                 end case;
             end if;
@@ -953,17 +974,28 @@ begin
             if v_c16 > v_cc then x9_dcc <= resize(v_c16 - v_cc, 5); else x9_dcc <= (others => '0'); end if;
             v_t5 := x8_cc(4 downto 0);
             if v_t5 > 16 then x9_v <= (not v_t5) + 1; else x9_v <= v_t5; end if;      -- 32 - t
+            -- Bold: the picture scales the piece's own grey: x (1 - 3k/128), (1 - k/128), (1 + k/64) at
+            -- levels 1, 2, 3 (k = 16: x 5/8, 7/8, 5/4).
+            -- Fine: the pieces' insides take the level's flat grey instead
             if s_fine = '1' then x9_ikl <= to_unsigned(14, 5);
-            elsif x_l(8) /= "00" then x9_ikl <= to_unsigned(16, 5) - c_kc; else x9_ikl <= to_unsigned(16, 5); end if;
-            case to_integer(x_l(8)) is
+            else
+                case to_integer(x_l(8)(3 downto 2)) is
+                    when 1      => x9_ikl <= to_unsigned(16, 5) - shift_right(c_kc, 2) - shift_right(c_kc, 3);
+                    when 2      => x9_ikl <= to_unsigned(16, 5) - shift_right(c_kc, 3);
+                    when 3      => x9_ikl <= to_unsigned(16, 5) + shift_right(c_kc, 2);
+                    when others => x9_ikl <= to_unsigned(16, 5);
+                end case;
+            end if;
+            case to_integer(x_l(8)(3 downto 2)) is
                 when 1      => x9_vk <= c_vk1; x9_gg <= (others => '0');
                 when 2      => x9_vk <= c_vk2; x9_gg <= c_gg2;
                 when 3      => x9_vk <= c_vk3; x9_gg <= c_gg3;
                 when others => x9_vk <= (others => '0'); x9_gg <= (others => '0');
             end case;
-            x9_fl <= x_l(8)(1) and c_kx;
+            if s_fine = '0' then x9_vk <= (others => '0'); end if;
+            if ('0' & x_l(8)) >= c_kx then x9_fl <= '1'; else x9_fl <= '0'; end if;
             -- 10: the three products (Grey), Ink's tone
-            x10_p1 <= resize(x9_t8 * x9_ikl, 12);
+            x10_p1 <= x9_t8 * x9_ikl;
             if s_fine = '1' then
                 x10_p2 <= resize(shift_right(x9_vk, 1) * resize(x9_dcc, 6), 14);
             else
@@ -1039,14 +1071,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);    -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);    -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 

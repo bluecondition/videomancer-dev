@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-TANS v0.1.0 (Straightedge) - build hook.  Writes tans_pkg.vhd next to this file (pure python: the builder runs it
+TANS v1.1.0 (Straightedge) - build hook.  Writes tans_pkg.vhd next to this file (pure python: the builder runs it
 with the system python3).  The integer model imports this file and runs the
 same per-field microprogram through emulate(), so the per-field arithmetic has one source.
 
@@ -11,7 +11,8 @@ Package contents (block-RAM ROMs):
                         made in fabric)
   C_TN_FT   1024 x 16   the engine's tables: exp 2^(i/256) (Q15), 2^0 .. 2^15, the mode table, the eight figures
                         (per piece x, y (Q12 units), angle k * 8192, turn to the next figure dk * 4096; the figure's
-                        scale, Q14) and the scatter constants per piece (turn, slot x, slot y)
+                        scale, Q14), the scatter constants per piece (turn, slot x, slot y), the figures' scales
+                        for 4:3 sources, and the format table (Mirror offset and size, scatter width)
   C_TN_UC   1024 x 16   the per-field microprogram (PROGRAM below)
   C_TN_RFI    64 x 32   the engine's register file at power-up (knob holds and glides at the TOML defaults)
 
@@ -85,6 +86,17 @@ for sc, pcs in FIGS:
 assert len(FT) == PCB
 for p in range(7):
     FT += [int(round(SC_TURN[p] * 8192)) & 0xFFFF, SC_SLOT[p][0] & 0xFFFF, SC_SLOT[p][1] & 0xFFFF]
+# the figures' scales once more, in a row (16:9), then for 4:3, where the frame is 1440 virtual px wide: the
+# Pyramid, the Arrow and the Swan shrink to fit
+SCB = len(FT)
+FT += [sc for sc, _ in FIGS]
+FT += [int(round(FIGS[f][0] * {4: 0.95, 6: 0.89, 7: 0.75}.get(f, 1.0))) for f in range(8)]
+# format table, 4 words by x step (2, 3, 4, 5 = unused): Mirror's offset (x 2 virtual px), its size and the width of
+# the scatter (Q10), the scale table
+FMTB = len(FT)
+for xs in (2, 3, 4, 5):
+    FT += [180, 553, 768, SCB + 8] if xs == 4 else [240, 737, 1024, SCB]
+assert len(FT) <= 1024
 FT += [0] * (1024 - len(FT))
 
 DEFAULTS = dict(k1=512, k2=512, k3=512, k4=0, k5=650, k6=1023, p12=0)
@@ -96,7 +108,7 @@ OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9,
            JMP=13, CALL=14, SPC=15)
 INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, XS=8, RQ=9, M=10, ROM=11, ROMS=12, SIN=13, COS=14, ROMI=15, ROMSI=6)
 CONDS = dict(LT=0, GLIDE=1, MIR=2, IL=3, GE=8, NGLIDE=9, NMIR=10, NIL=11)
-OUTS = dict(ADR=0, ANG=1, EA=2, ED=3, KC=4, VK1=5, VK2=6, VK3=7, GG2=8, GG3=9, KX=10)
+OUTS = dict(ADR=0, ANG=1, EA=2, ED=3, KC=4, VK1=5, VK2=6, VK3=7, GG2=8, GG3=9, KX=10)     # XS = the x step + 256 x the field's motion in eighths
 RFW = 32
 
 
@@ -185,8 +197,12 @@ def PROGRAM():
         a.reg(n, D[k] * 8)
     a.reg('gx', 0)
     a.reg('vgs', (D['k5'] - 512) * 64)
+    # the round: the figure shown (fa), the next (fb), the phase of this step (Q21: half dwell, half flight);
+    # zone = K4's figure, pk = 1 while a pick of K4 waits, kf = 1 while the pieces fly to it, bw = -1 after a
+    # backward drift
     a.reg('ph', 0)
-    a.reg('zone', (D['k4'] * 8) >> 10)
+    z0 = (D['k4'] * 8) >> 10
+    a.reg('zone', z0); a.reg('fa', z0); a.reg('fb', (z0 + 1) & 7); a.reg('pk', 0); a.reg('kf', 0); a.reg('bw', 0)
     a.reg('first', -1)
 
     a.JMP('main')
@@ -214,6 +230,18 @@ def PROGRAM():
     a.label('chst'); a.LDI(4); a.ST('t1'); a.LD('t2'); a.SKIP('GE'); a.LDI(-4); a.SKIP('LT'); a.LD('t1')
     a.ADD('gg'); a.ST('gg'); a.RET()
 
+    # ---- EDGE: one edge function, normal (kin, hh) = (cos a, sin a), offset gg (the registers of CH, free by now)
+    a.label('EDGE')
+    a.LDI(0); a.SUB('kin'); a.OUT('ED')                                  # DX = -cos a
+    a.LD('hh'); a.MUL('rq'); a.SHR(10); a.ST('t1')                       # (sin a rq) >> 10
+    a.LD('kin'); a.MUL('m'); a.SUB('t1'); a.ST('x'); a.OUT('ED')        # wrap = M cos a - that
+    a.LD('kin'); a.MUL('pi'); a.ST('y'); a.LD('hh'); a.MUL('pj'); a.ADD('y'); a.SHR(4); a.ST('th')
+    a.ADD('gg'); a.OUT('ED'); a.RET()                                    # seed
+
+    # ---- WRAP8: ACC = ACC mod 8, ACC in -8 .. 15
+    a.label('WRAP8')
+    a.SKIP('LT'); a.SUBI(8); a.SKIP('GE'); a.ADDI(8); a.RET()
+
     # ---- POSE: one piece.  pa / pb = the piece's words of figures A and B, pc = its scatter words.
     # x, y (Q12 units) and the angle (65536 per turn) between the two figures by the ease E (Q12); the scatter
     # turn and slot (when s > 0); the centroid in pixel widths (Q4: pi across in DDA columns, pj down); the sine
@@ -224,12 +252,18 @@ def PROGRAM():
     a.LD('pb'); a.OUT('ADR'); a.ADDI(4); a.ST('pb')
     a.IN('ROMSI'); a.SUB('xa'); a.MUL('E'); a.SHR(12); a.ADD('xa'); a.ST('x')
     a.IN('ROMSI'); a.SUB('ya'); a.MUL('E'); a.SHR(12); a.ADD('ya'); a.ST('y')
+    # (a flight to a pick of K4: every piece turns the short way, not by the table's turn to the next figure)
+    turn = a.new()
+    a.LD('kf'); a.SUBI(1); a.SKIP('GE'); a.JMP(turn)
+    a.IN('ROMI'); a.SUB('th'); a.SHR(13); a.ADDI(4)
+    a.SKIP('LT'); a.SUBI(8); a.SKIP('GE'); a.ADDI(8); a.SUBI(4); a.MULI(1024); a.MULI(4); a.ST('t1')
+    a.label(turn)
     a.LD('t1'); a.MUL('E'); a.SHR(11); a.ADD('th'); a.ST('th')
     a.LDI(0); a.ST('xa'); a.ST('ya')
     a.LD('sm'); a.SKIP('LT'); a.JMP('noscat')
     a.LD('pc'); a.OUT('ADR')
     a.LD('th'); a.ST('t1'); a.IN('ROMSI'); a.MUL('s'); a.SHR(10); a.ADD('t1'); a.ST('th')
-    a.IN('ROMSI'); a.MUL('G'); a.SHR(10); a.ST('xa')
+    a.IN('ROMSI'); a.MUL('Gx'); a.SHR(10); a.ST('xa')
     a.IN('ROMSI'); a.MUL('G'); a.SHR(10); a.ST('ya')
     a.label('noscat')
     a.LD('th'); a.OUT('ANG')                                    # the sine unit starts (ready 4 micro-ops on)
@@ -242,6 +276,15 @@ def PROGRAM():
     a.LDI(0); a.SUB('c1'); a.ST('nc1'); a.LDI(0); a.SUB('s1'); a.ST('ns1')
     a.LD('pc'); a.ADDI(3); a.ST('pc')
     a.RET()
+
+    # ---- HALF: ACC = 2^20 - 1, the last moment of a dwell.  QUICK: a field's step of a quick flight, 2^20 / 14 per
+    # field of 1080p30.  LANDV: t2 = the step of a landing with Drift at the centre, 2^20 / 64
+    a.label('HALF')
+    a.LDI(1024); a.MULI(1024); a.SUBI(1); a.RET()
+    a.label('QUICK')
+    a.IN('XS'); a.SHR(8); a.MULI(1170); a.MULI(8); a.RET()
+    a.label('LANDV')
+    a.IN('XS'); a.SHR(8); a.MULI(1024); a.MULI(2); a.ST('t2'); a.RET()
 
     a.label('main')
     a.IN('RQ'); a.ST('rq'); a.IN('M'); a.ST('m')
@@ -264,62 +307,93 @@ def PROGRAM():
     a.LD('h4'); a.SUBI(1023); a.SKIP('LT'); a.JMP('ztake')
     a.LD('t2'); a.SUBI(64); a.SKIP('GE'); a.JMP('zdone')
     a.LD('t2'); a.SUBI(960); a.SKIP('LT'); a.JMP('zdone')
-    a.label('ztake'); a.LD('t1'); a.ST('zone')
+    a.label('ztake')
+    a.LD('first'); a.SKIP('LT'); a.JMP('zpick')
+    a.LD('t1'); a.ST('zone'); a.ST('fa'); a.ADDI(1); a.CALL('WRAP8'); a.ST('fb'); a.JMP('zdone')   # power-up: at once
+    a.label('zpick')
+    a.LD('t1'); a.SUB('zone'); a.ST('t2'); a.LDI(0); a.SUB('t2'); a.SKIP('GE'); a.ST('t2')          # t2 = -|t1 - zone|
+    a.LD('t2'); a.SKIP('LT'); a.JMP('zdone')
+    a.LDI(1); a.ST('pk'); a.LD('t1'); a.ST('zone')
     a.label('zdone')
 
-    # ---- DRIFT (Hypnos): speed glide 1/8 per field (Q6); |v| < 24 still, else 2^(ls/256 - 9) step per field,
-    # ls = (|v| - 24) * 1024 / 487 (four octaves); the phase (Q21 steps, 8 steps = 2^24) wraps exactly
-    a.LDI(1024); a.MULI(4); a.ST('t4'); a.MUL('t4'); a.ST('t4')           # 2^24 = 4096 * 4096 (18-bit operands)
+    # ---- DRIFT (Hypnos): speed glide 1/8 per field (Q6); |v| < 24 still, else 2^(ls/256 - 9) step per field of
+    # 1080p30 (other rates in proportion: XS >> 8 = eighths), ls = (|v| - 24) * 1024 / 487 (four octaves)
     a.LD('h5'); a.SUBI(512); a.MULI(64); a.ST('t1')
     a.SKIP('GLIDE'); a.JMP('vsn')
     a.LD('first'); a.SKIP('GE'); a.JMP('vsn')
     a.LD('t1'); a.SUB('vgs'); a.SHR(3); a.ADD('vgs'); a.ST('vgs'); a.JMP('vdec')
     a.label('vsn'); a.LD('t1'); a.ST('vgs')
     a.label('vdec')
-    a.LD('vgs'); a.SHR(6); a.ST('x'); a.abs_('t3'); a.SUBI(24); a.SKIP('GE'); a.JMP('dd')
+    a.LD('vgs'); a.SHR(6); a.ST('x'); a.abs_('t3'); a.SUBI(24); a.SKIP('GE'); a.JMP('still')
     a.MULI(1077); a.SHR(9); a.SUBI(1023); a.SKIP('LT'); a.LDI(0); a.ADDI(1023)
     a.ST('y'); a.SHR(8); a.ST('t0'); a.MULI(256); a.ST('t2'); a.LD('y'); a.SUB('t2'); a.rom(EXPB); a.ST('t2')
     a.LD('t0'); a.rom(P2B); a.MUL('t2'); a.SHR(3); a.ST('t2')
-    a.LD('x'); a.SKIP('LT'); a.JMP('fwd')
-    a.LD('ph'); a.SUB('t2'); a.SKIP('GE'); a.ADD('t4'); a.JMP('dst')
+    a.IN('XS'); a.SHR(8); a.MUL('t2'); a.SHR(3); a.ST('t2')
+    a.LDI(0); a.ST('bw'); a.LD('x'); a.SKIP('GE'); a.ST('bw')            # bw < 0: the last motion ran backward
+    a.JMP('dgo')
+    a.label('still')                                                     # still: t2 = 0; a flight under way lands
+    a.LDI(0); a.ST('t2'); a.LD('ph'); a.SHR(20); a.SUBI(1); a.SKIP('LT'); a.CALL('LANDV')
+    a.label('dgo')
+    a.LD('kf'); a.SUBI(1); a.SKIP('GE'); a.JMP('nokf')
+    # a flight to K4's figure: 14 fields of 1080p30, always forward; it ends resting on that figure
+    a.CALL('QUICK'); a.ADD('ph'); a.ST('ph'); a.SHR(21); a.SUBI(1); a.SKIP('GE'); a.JMP('dd')
+    a.LDI(0); a.ST('kf'); a.LD('fb'); a.ST('fa'); a.ADDI(1); a.CALL('WRAP8'); a.ST('fb')
+    a.LD('bw'); a.SKIP('LT'); a.LDI(0); a.SKIP('GE'); a.CALL('HALF')
+    a.ST('ph'); a.JMP('dd')
+    a.label('nokf')
+    a.LD('pk'); a.SUBI(1); a.SKIP('GE'); a.JMP('dmove')
+    a.LD('ph'); a.SHR(20); a.SUBI(1); a.SKIP('GE'); a.JMP('dpick')
+    a.CALL('QUICK'); a.ST('t2'); a.JMP('dmove')                          # a pick waits: land first, quickly
+    a.label('dpick')                                                     # at rest: off to it (unless it is there)
+    a.LDI(0); a.ST('pk'); a.LD('zone'); a.SUB('fa'); a.abs_('t3'); a.SUBI(1); a.SKIP('GE'); a.JMP('dmove')
+    a.LD('zone'); a.ST('fb'); a.LDI(1); a.ST('kf'); a.CALL('HALF'); a.ADDI(1); a.ST('ph'); a.JMP('dd')
+    # the round goes on: a boundary passed forward / backward shifts the pair of figures
+    a.label('dmove')
+    a.LD('bw'); a.SKIP('LT'); a.JMP('fwd')
+    a.LD('ph'); a.SUB('t2'); a.ST('ph'); a.SKIP('LT'); a.JMP('dd')
+    a.LDI(-2048); a.MULI(-1024); a.ADD('ph'); a.ST('ph')
+    a.LD('fa'); a.ST('fb'); a.SUBI(1); a.CALL('WRAP8'); a.ST('fa'); a.JMP('dd')
     a.label('fwd')
-    a.LD('ph'); a.ADD('t2'); a.ST('t0'); a.SUB('t4'); a.SKIP('GE'); a.LD('t0')
-    a.label('dst'); a.ST('ph')
+    a.LD('ph'); a.ADD('t2'); a.ST('ph'); a.SHR(21); a.SUBI(1); a.SKIP('GE'); a.JMP('dd')
+    a.LDI(-2048); a.MULI(1024); a.ADD('ph'); a.ST('ph')
+    a.LD('fb'); a.ST('fa'); a.ADDI(1); a.CALL('WRAP8'); a.ST('fb')
     a.label('dd')
 
-    # ---- the step and the ease: idx = ph >> 21, u = the step fraction (Q12); dwell for u < 1/2, then the
+    # ---- the step and the ease: u = the step fraction (Q12); dwell for u < 1/2, then the
     # flight: t = 2u - 1, E = t^2 (3 - 2t) (Q12)
-    a.LD('ph'); a.SHR(9); a.ST('t0'); a.SHR(12); a.ST('t3'); a.MULI(1024); a.MULI(4); a.ST('t1')
-    a.LD('t0'); a.SUB('t1')                                                # u (Q12) = the step fraction
+    a.LD('ph'); a.SHR(9)                                                   # u (Q12) = the step fraction
     a.ADDI(-2048); a.SKIP('GE'); a.LDI(0); a.MULI(2); a.ST('t1')            # t (Q12), 0 .. 4094
     a.MUL('t1'); a.SHR(12); a.ST('t2'); a.LDI(1536); a.MULI(8); a.SUB('t1'); a.SUB('t1'); a.MUL('t2'); a.SHR(12)
     a.ST('E')
-    # figures A (this step) and B (the next): FIGB + 29 f
-    a.LD('t3'); a.ADD('zone'); a.ST('t0'); a.SUBI(8); a.SKIP('LT'); a.ST('t0')
-    a.LD('t0'); a.MULI(29); a.ADDI(FIGB); a.ST('pa')
-    a.LD('t0'); a.SUBI(7); a.SKIP('LT'); a.LDI(-8); a.ADDI(8); a.MULI(29); a.ADDI(FIGB); a.ST('pb')
-    # the figure scale between them (Q14)
-    a.LD('pa'); a.ADDI(28); a.OUT('ADR'); a.IN('ROM'); a.ST('t0')
-    a.LD('pb'); a.ADDI(28); a.OUT('ADR'); a.IN('ROM'); a.SUB('t0'); a.MUL('E'); a.SHR(12); a.ADD('t0'); a.ST('x')
+    # figures A (shown) and B (the next): FIGB + 29 f
+    a.LD('fa'); a.MULI(29); a.ADDI(FIGB); a.ST('pa')
+    a.LD('fb'); a.MULI(29); a.ADDI(FIGB); a.ST('pb')
+    # the format's words (Mirror's offset gg and size hh, the scatter's width Gx, the scale table; CH's registers
+    # are free now); the figure scale between the two (Q14).  Mirror: the figures' own scales in every format
+    a.IN('XS'); a.MULI(4); a.ADDI(FMTB - 8); a.OUT('ADR')
+    a.IN('ROMI'); a.ST('gg'); a.IN('ROMI'); a.ST('hh'); a.IN('ROMI'); a.ST('Gx'); a.IN('ROMI'); a.SKIP('NMIR'); a.LDI(SCB)
+    a.ST('kin'); a.ADD('fa'); a.OUT('ADR'); a.IN('ROM'); a.ST('t0')
+    a.LD('kin'); a.ADD('fb'); a.OUT('ADR'); a.IN('ROM'); a.SUB('t0'); a.MUL('E'); a.SHR(12); a.ADD('t0'); a.ST('x')
 
     # ---- SCALE: K3S = 2^((K3 - 512) / 512 * 1.25) (Q14); S_px = 248 K3S sf SC (pixel widths per unit, Q6)
     a.LD('g3'); a.ADDI(-2048); a.ADDI(-2048); a.MULI(5); a.SHR(6); a.ADDI(512); a.ST('t0')
     a.SHR(8); a.ST('t1'); a.MULI(256); a.ST('t2'); a.LD('t0'); a.SUB('t2'); a.rom(EXPB); a.ST('t2')
     a.LD('t1'); a.rom(P2B); a.MUL('t2'); a.SHR(3); a.ST('s1')
     a.MUL('x'); a.SHR(14); a.MUL('c0'); a.SHR(15); a.MULI(248); a.SHR(8); a.ST('c1')
-    # Mirror: the figure at 0.72
-    a.SKIP('MIR'); a.JMP('nmir1'); a.MULI(737); a.SHR(10); a.ST('c1')
+    # Mirror: the figure at 0.72 (4:3: 0.54)
+    a.SKIP('MIR'); a.JMP('nmir1'); a.MUL('hh'); a.SHR(10); a.ST('c1')
     a.label('nmir1')
     # scatter s (Q10); f = 1 - 0.8 s; spf = S_px f; spg = S_px (1 + 0.15 s); slot gain G = s K3S SC (Q14)
     a.LD('g12'); a.SHR(3); a.ST('s'); a.LDI(0); a.SUB('s'); a.ST('sm')
     a.LD('s'); a.MULI(819); a.SHR(10); a.ST('t0'); a.LDI(1024); a.SUB('t0'); a.MUL('c1'); a.SHR(10); a.ST('spf')
     a.LD('s'); a.MULI(154); a.SHR(10); a.ADDI(1024); a.MUL('c1'); a.SHR(10); a.ST('spg')
     a.LD('s'); a.MUL('s1'); a.SHR(10); a.MUL('c0'); a.SHR(15); a.ST('G')
-    a.SKIP('MIR'); a.JMP('nmir2'); a.MULI(737); a.SHR(10); a.ST('G')
+    a.SKIP('MIR'); a.JMP('nmir2'); a.MUL('hh'); a.SHR(10); a.ST('G')
     a.label('nmir2')
-    # the figure centre (Q4): X 1.875 virtual px per count, Y 1.0547; Mirror: + 480 virtual px
+    a.MUL('Gx'); a.SHR(10); a.ST('Gx')                                   # across: 4:3 brings the slots in by a quarter
+    # the figure centre (Q4): X 1.875 virtual px per count, Y 1.0547; Mirror: + 480 virtual px (4:3: 360)
     a.LD('g1'); a.ADDI(-2048); a.ADDI(-2048); a.MULI(15); a.MUL('c0'); a.SHR(17); a.ADD('pcx'); a.ST('pcx')
-    a.SKIP('MIR'); a.JMP('nmir3'); a.LD('c0'); a.MULI(240); a.SHR(10); a.ADD('pcx'); a.ST('pcx')
+    a.SKIP('MIR'); a.JMP('nmir3'); a.LD('c0'); a.MUL('gg'); a.SHR(10); a.ADD('pcx'); a.ST('pcx')
     a.label('nmir3')
     a.LD('g2'); a.ADDI(-2048); a.ADDI(-2048); a.MULI(135); a.SHR(4); a.MUL('c0'); a.SHR(17); a.ADD('pcy'); a.ST('pcy')
     # the edge offsets d * S + 1/2 pixel (interlaced: 1 pixel) - the inset (Q12)
@@ -349,22 +423,19 @@ def PROGRAM():
                 a.LD(dsr); a.SUB('th'); a.OUT('ED')
                 prev = None
                 continue
-            a.LD(nca); a.OUT('ED')                                               # DX = -cos a
-            a.LD(sa); a.MUL('rq'); a.SHR(10); a.ST('t1')                         # (sin a rq) >> 10
-            a.LD(ca); a.MUL('m'); a.SUB('t1'); a.ST('x'); a.OUT('ED')           # wrap = M cos a - that
-            a.LD(ca); a.MUL('pi'); a.ST('y'); a.LD(sa); a.MUL('pj'); a.ADD('y'); a.SHR(4); a.ST('th')
-            a.ADD(dsr); a.OUT('ED')                                              # seed
+            a.LD(ca); a.ST('kin'); a.LD(sa); a.ST('hh'); a.LD(dsr); a.ST('gg'); a.CALL('EDGE')
             prev = (p, j, d)
 
     # ---- CAMERA: k = K6 (0 .. 16); the tones of the block levels (tone8 x 16 per unit coverage):
-    # inside k V_L (V = .26 .56 .90), ground k (0, 0, .11, .22); Ink flips L >= 2 blocks when k >= 4
+    # inside k V_L (V = .26 .56 .90), ground k (0, 0, .11, .22); Ink flips the
+    # blocks whose 4-bit level is at least 16 - (k + 1) / 2: none at k = 0, L >= 2 (8 ..) at k = 16
     a.LD('g6'); a.ADDI(256); a.SHR(9); a.ST('t0'); a.OUT('KC')
     a.MULI(66); a.SHR(4); a.OUT('VK1')
     a.LD('t0'); a.MULI(143); a.SHR(4); a.OUT('VK2')
     a.LD('t0'); a.MULI(230); a.SHR(4); a.OUT('VK3')
     a.LD('t0'); a.MULI(28); a.SHR(4); a.OUT('GG2')
     a.LD('t0'); a.MULI(56); a.SHR(4); a.OUT('GG3')
-    a.LD('t0'); a.SUBI(4); a.OUT('KX')
+    a.LD('t0'); a.ADDI(1); a.SHR(1); a.ST('t1'); a.LDI(16); a.SUB('t1'); a.OUT('KX')
     a.LDI(0); a.ST('first')
     a.HALT()
     return a
