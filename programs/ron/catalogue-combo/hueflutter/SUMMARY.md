@@ -11,6 +11,41 @@ v0.1.3 sources: git 3fa438d, and `.hueflutter_work/v013/`. Its vmprog is
 
 Build: `./build_combo.sh hueflutter` → `out/rev_b/ron/catalogue-combo/hueflutter.vmprog`.
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **Presets.** Rainbow Jelly, Grey Static and Posterwave hold the values they
+  were first made with (K2, K5 and K6 moved to the new scales, same waves and
+  depths). They had drifted with the defaults.
+- **Mirrored sides** (`procedure edge`, p_addr). A read that leaves the line is
+  reflected at the 12-px inset (`C_EDGE`), as in Flutter; it used to repeat one
+  pixel in level streaks up to a tenth of the screen wide.
+- **K2 Waves squared** (`s_wtg`: K2 x K2 >> 6, on the odd passes of the serial
+  multiplier). Half the knob is now 0 to 4 waves; the top is still 16.9.
+  Default 23 is 153, presets by sqrt(K2 x 1024).
+- **K5 and K6 count levels**: 2, 3, 4, 6, 8, 12, 16, full (were 1 to 8 bits).
+  Luma level = luma x N + dither, looked up in `C_LROM`; chroma (`p_quant`,
+  `C_CROM`) is one quantizer that serves both orders of S8; full is a bypass.
+  Same zones and hysteresis as before. Plain chroma at 2 and 3 levels came out
+  almost the same grey (4.5 between them), so these two use bold levels, 512 +-
+  224 and +-128 / 256. Every step of both knobs now changes the picture (32 to
+  173 against the lowest). A default stored as a label index is read as a step
+  until the knob first moves (`s_llive`, `s_clive`).
+- **P12 also rolls the wave** (`s_roll` = 1600 + 2.25 x spin size): as before at
+  the centre, 3.8 times at both ends, never reversed.
+- **Same speed in every format.** Roll and spin step in eighths of the 1080p30
+  step (`s_spd`: 60 fields 4/8, 50 5/8, 30 8/8, 24 and 25 10/8), with three
+  fraction bits under both phases. At 60 fields both run at half their old
+  rate; 1080p30 is unchanged.
+- **Outer pixel columns.** The [1 2 1] no longer mixes in blanking: the first
+  and last pixel of a line stand in for their missing neighbour (stages 28 to
+  30). Two more stages, two fewer pad stages, so the latency stays 32.
+
+1080p30 against v1.0.1: 0.6 with K1 at 0; the power-up picture 30, from the
+mirrored sides. Checked with the review's models: 5,383 cells and 25 RAM on HD
+Analog, 99.1 / 101.4 MHz (seeds 3 / 1); latency 32.
+
+Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 99.07, SD Analog 103.44, HD HDMI 92.28, SD HDMI 100.46, HD Dual 96.85, SD Dual 100.46, HD Standalone 96.29, SD Standalone 92.40; HD HDMI HSYNC -1.00 ns.
+
 ## Controls (v0.2.0)
 
 | Control | Does |
