@@ -12,7 +12,7 @@ Riley's Blaze: a black-and-white sunburst whose zigzag rings stream from the cen
 | K2 | Y | -100–100% | Moves the centre of the sunburst up or down, with the same range. |
 | K3 | Period | 0–100% | How tightly the zigzag rings are packed, from a few wide rings to many fine ones. |
 | K4 | Rays | 4 / 5 / 6 / 7 / 8 / 10 / 12 / 14 / 16 / 20 / 24 / 28 / 32 / 40 / 48 / 64 | Number of rays, in 16 steps from 4 to 64. |
-| K5 | Speed | -100–100% | Rings stream out of the centre (right of centre) or into it (left), faster toward either end. Centre holds them still. While the rays are straight (Zigzag with Twist at its centre) it turns the star instead, one way or the other. |
+| K5 | Speed | -100–100% | Rings stream out of the centre (right of centre) or into it (left), faster toward either end. Centre holds them still. In Zigzag it also turns the whole star slowly, one way or the other, at every Twist. |
 | K6 | Camera | 0–100% | How far the brightness of the picture bends the rays, so the subject appears as bent linework. 0% shows the clean figure. |
 | S7 | Glide | Off / On | On eases the knobs and slider smoothly to their new settings; Off makes them act instantly. |
 | S8 | Form | Zigzag / Checker | Zigzag: rays that change direction at every ring. Checker: a radial checkerboard tunnel that Twist shears into a spiral. |

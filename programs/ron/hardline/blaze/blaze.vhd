@@ -4,12 +4,12 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- blaze.vhd  (Hardline set, v1.1.0 -- Bridget Riley's "Blaze": a sunburst whose rays zigzag ring by ring)
+-- blaze.vhd  (Hardline set, v1.2.0 -- Bridget Riley's "Blaze": a sunburst whose rays zigzag ring by ring)
 --
 -- Self-motion, Hypnos-style.  K5 is SPEED: bipolar, +-24 counts of dead centre = still, up = the rings stream
 -- OUT of the centre, down = in; exponential, 2^-12 .. 2^-2 ring per 1080p30 frame, the same speed in every video
--- format (s_sp8 / s_k5 / s_khi scale the step).  While the rays are straight (Zigzag, Twist at its centre) the
--- rings can't be seen and Speed turns the star instead.  A per-field ring-phase accumulator (one ring, wraps
+-- format (s_sp8 / s_k5 / s_khi scale the step).  In Zigzag Speed also turns the whole star slowly (s_star), at
+-- every Twist; with straight rays, where the rings can't be seen, that is all that moves.  A per-field ring-phase accumulator (one ring, wraps
 -- seamlessly; 3 more fraction bits) is divided by m once per field and folded into the log2-radius reference used by the ring
 -- coordinate, so the pixel path gains one subtract and no depth.  The spiral of the Checker keeps the
 -- unshifted coordinate (a whole ring of travel would otherwise turn it by Twist periods: a seam).
@@ -386,8 +386,7 @@ architecture blaze of program_top is
     signal s_khi   : std_logic := '1';
     signal s_spd   : unsigned(21 downto 0) := (others => '0');         -- (both with 3 fraction bits)
     signal s_anim  : unsigned(22 downto 0) := (others => '0');
-    signal s_str8  : std_logic := '0';                              -- straight rays: Zigzag with Twist at its centre
-    signal s_star  : unsigned(15 downto 0) := (others => '0');      -- the straight star's turn, Q16 = one ray
+    signal s_star  : unsigned(15 downto 0) := (others => '0');      -- the star's turn, Q16 = one ray
     signal s_lref2 : signed(19 downto 0) := to_signed(C_LREF, 20);   -- s_lref + anim / m (Q14 octaves)
     signal s_m     : unsigned(10 downto 0) := to_unsigned(379, 11);    -- rings per octave, Q8
     signal s_m9    : unsigned(8 downto 0) := to_unsigned(379, 9);      -- its mantissa: m = m9 << (K3 octave) >> 1
@@ -974,11 +973,10 @@ begin
                             -- the ring phase: up = outward (the reference radius grows)
                             if s_vneg = '1' then s_anim <= s_anim - s_spd;
                             else                 s_anim <= s_anim + s_spd; end if;
-                            if s_tw14 = 0 and s_chk = '0' then s_str8 <= '1'; else s_str8 <= '0'; end if;
                         when 60 =>
-                            -- straight rays: the rings can't be seen, so Speed turns the star instead (the default
-                            -- Speed: one ray in 3.4 s); with any Twist the turn is held, so nothing jumps
-                            if s_str8 = '1' then s_star <= f_addsub(s_star, resize(s_spd(21 downto 8), 16), s_vneg); end if;
+                            -- Zigzag: Speed also turns the star, at every Twist alike (the default Speed: one ray in
+                            -- 3.4 s, half as many rays as rings); in Checker the turn is held, so nothing jumps
+                            if s_chk = '0' then s_star <= f_addsub(s_star, resize(s_spd(21 downto 8), 16), s_vneg); end if;
                         when 57 =>
                             -- anim / m in Q14 octaves = ((anim16 << 7) / m9) >> I
                             dv_n <= s_anim(22 downto 7) & "0000000";

@@ -1,5 +1,16 @@
 # Blaze (Hardline)
 
+## v1.2.0, 2026-12-31 (Ron: the star turns at every Twist)
+
+- **Speed turns the star at every Twist** (sequencer state 60, s_star; the condition s_str8 is gone): the same rate as the straight star in v1.1.0, so
+  nothing changes when Twist passes its centre: s_spd / 256 per field, one ray in 3.4 s at the default Speed (at 24 rays once round in 82 s),
+  while the rings run out at 0.6 a second. The turn moves an arm of the zigzag at about 15 % of the speed the rings give it, so Blaze stays
+  Blaze. Speed at the centre holds both.
+- Form Checker is as before: the rings flow through the still spiral, the turn is held there.
+- Twist at its centre, and Checker: d 0.00 against v1.1.0.
+- 6,896 cells, 23 RAM, 81.3 MHz (HD Analog, seed 15). Latency check PASS, 44.
+- Build (stock LZX flow on core 1.0.3, seed 15, 8 of 8): MHz HD Analog 81.33, SD Analog 70.19, HD HDMI 77.24, SD HDMI 82.51, HD Dual 80.97, SD Dual 71.36, HD Standalone 80.21, SD Standalone 80.83; HD HDMI HSYNC -1.27 ns.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **The straight star turns with Speed** (`blaze.vhd`, sequencer states 56 and 60, s_str8 / s_star): while S8 is Zigzag and Twist is zero a
@@ -56,7 +67,7 @@ per zigzag segment over r, and the centre fades to grey by itself.
 | K2 | Y | centre, vertical, same range |
 | K3 | Period | rings per octave of radius, 0.5 .. 8, exponential (default 1.5). The rings breathe about the 512-pixel radius |
 | K4 | Rays | 16 steps: 4 5 6 7 8 10 12 14 16 20 24 28 32 40 48 64 whole rays (default 24), with hysteresis |
-| K5 | Speed | ring travel (v0.2.0, replaced Skew), bipolar: a 48-count dead centre = still, up = the rings stream OUT of the centre, down = in. Exponential, 1 ring per 137 s just off the dead zone to 7.5 rings per second at either end, the same in every format. Default 844 (+65 %): about 0.6 rings per second outward. While the rays are straight it turns the star (see v1.1.0). Zigzag: the chevrons flow along the rays; Checker: the ring family flows through the fixed spiral. Seamless: the ring phase wraps modulo one ring |
+| K5 | Speed | ring travel (v0.2.0, replaced Skew), bipolar: a 48-count dead centre = still, up = the rings stream OUT of the centre, down = in. Exponential, 1 ring per 137 s just off the dead zone to 7.5 rings per second at either end, the same in every format. Default 844 (+65 %): about 0.6 rings per second outward. In Zigzag it also turns the star, slowly, at every Twist (v1.2.0). Zigzag: the chevrons flow along the rays; Checker: the ring family flows through the fixed spiral. Seamless: the ring phase wraps modulo one ring |
 | K6 | Camera | how far the camera (or Osc) bends the rays: 0 % none, 25 % half a ray period at white, 50 % one, 100 % (default) two |
 | S7 | Glide | On: X / Y ease 1/16 of the gap per field (never slower than 1 px per field, landing exactly); Period, Speed, Camera and Twist ease 1/16 per field (the speed eases, never the travelled phase, and nothing stops the travel but a speed of zero). Off: no easing, the value read at this field start is used this field. Either way a knob is followed only once it has moved 2 counts (pot jitter is held, not eased) |
 | S8 | Form | Zigzag / Checker: rays XOR rings, a radial checkerboard tunnel that Twist shears into a spiral checkerboard |
@@ -65,8 +76,8 @@ per zigzag segment over r, and the centre fades to grey by itself.
 | S11 | Source | Video / Osc |
 | P12 | TWIST | the headline, bipolar. Centre (a 16-count dead zone) = perfectly straight rays, a Siemens star. Either way the zigzag deepens to 2.46 ray periods per ring, mirrored: 100 % is Blaze at full violence. Default +1.6 periods (82 %) |
 
-At the exact centre of P12 the rays are straight and K3 / K5 have nothing to shape (in Zigzag): a still
-Siemens star, the spec's centre. In Checker the rings still flow there. Everywhere else every control
+At the exact centre of P12 the rays are straight and K3 has nothing to shape (in Zigzag): a Siemens star,
+the spec's centre; Speed turns it. In Checker the rings still flow there. Everywhere else every control
 changes the picture, and all of them keep working while it moves; the camera bends the moving lines.
 
 ## Camera
