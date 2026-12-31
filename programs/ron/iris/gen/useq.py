@@ -13,7 +13,7 @@ OPS = dict(LINE0=0, LD=1, ST=2, ADD=3, SUB=4, LDI=5, ADDI=6, SHR=7, SHL=8, MUL=9
            LDX=27, STX=28, AND=29, CALL=30, RET=31)
 
 # special inputs (LDX)
-X = dict(K0=0, K1=1, K2=2, K3=3, K4=4, K5=5, SLIDER=6, ACTW=7, ACTH=8, VSTEP=9, FLAGS=10, CXV=11)
+X = dict(K0=0, K1=1, K2=2, K3=3, K4=4, K5=5, SLIDER=6, ACTW=7, ACTH=8, VSTEP=9, FLAGS=10, CXV=11, FLOWT=12)
 # special outputs (STX)
 Y = dict(XA0=0, YA0=1, XB0=2, YB0=3, XASTEP=4, YASTEP=5, XBSTEP=6, YBSTEP=7,
          XBLSTEP=8, YBLSTEP=9, LP=10, CDOT=11, UP=12, INVN=13, INVE=14, N=15,
@@ -27,9 +27,9 @@ af t0 t1 t2 cnt hq cnt2 cx cy rfr rfb R f p pref lim tx ty d px py ex ey
 qv ax ay am nd np eps sx sy
 t1x t1y dl lg inv idx r0 r1 lo fv tv
 g13 kr ka k k2 lgk ktd T x2 i sp step
-C90 C45 C120 C19899 C3932 C39322 C2400 FILL M1 M2 M4 M8 M255 M4095
+C90 C45 C120 C19899 C3932 C39322 C4380 FILL M1 M2 M4 M8 M255 M4095
 C8192 C32768 C4096 M65535 SPQ SPL C42598 C49152 k2m sk rk M511 M2047 C65536 C196608 K94560 K145162 C32767 CM32768 C2048 C131072 C524288 C1M C64M C2G sq_n sq_x sq_t
-invn invo cs lgx lge nx sl cur la vst""".split()
+invn invo cs lgx lge nx sl cur la vst phf flq""".split()
 R = {n: i for i, n in enumerate(REGS)}
 assert len(REGS) <= 128, len(REGS)
 
@@ -100,7 +100,6 @@ class Asm:
         return out
 
 # ---------------------------------------------------------------- program
-FLOW_RATE = 28          # Q12 ring per frame
 FILL_Q16 = 60293        # 0.92
 
 def build():
@@ -111,8 +110,12 @@ def build():
     # ---- glides
     # arms and rings are integers behind a hysteresis band, so they reject pot noise
     # without a glide; the rest are glided (about 8 frames, first order)
-    for k, g in [('K0', 'g_kx'), ('K1', 'g_ky'), ('K2', 'g_ks'), ('K5', 'g_kt'), ('SLIDER', 'g_sp')]:
+    for k, g in [('K0', 'g_kx'), ('K1', 'g_ky'), ('K2', 'g_ks'), ('SLIDER', 'g_sp')]:
         a.LDX(k); a.SHL(6); a.SUB(g); a.SHR(3); a.ADD(g); a.ST(g)
+    # twist: both ends of the knob are the same lattice (half an arm per ring either way), so
+    # it glides the short way round: the difference is taken modulo one knob travel (+7: rounded
+    # up, so that a knob at 0 lands on 0 and not just short of it at the other end)
+    a.LDX('K5'); a.SHL(6); a.SUB('g_kt'); a.ADDI(7); a.SHL(16); a.SHR(19); a.ADD('g_kt'); a.AND('M65535'); a.ST('g_kt')
     for k, g in [('K3', 'g_ka'), ('K4', 'g_kr')]:
         a.LDX(k); a.SHL(6); a.ST(g)
     # bleed glide (Q12 of 1.0 = 4096): a LINEAR ramp of 256 per frame, 16 frames end to
@@ -126,11 +129,13 @@ def build():
     a.ADDI(-256); a.JN('fb2'); a.LDI(256); a.ST('t0'); a.JMP('fb3')
     a.L('fb2'); a.LD('t0'); a.ADDI(256); a.JP('fb3'); a.LDI(-256); a.ST('t0')
     a.L('fb3'); a.LD('t0'); a.ADD('g_fb'); a.ST('g_fb')
-    # flow phase (advance once per frame; interlaced: top field only)
+    # flow phase.  FLOWT counts the time in eighths of 1/4096 ring, one step a field, sized by
+    # the field rate, and the phase takes what has gone by since the last pass: a pass is longer
+    # than a frame at 720p60 (every other frame) and at SD (about every seventh field), so a fixed
+    # step per pass ran the dots at different speeds.  28/4096 ring per frame at 1080p30.
+    a.LDX('FLOWT'); a.ST('t1'); a.SUB('flq'); a.ST('t0'); a.LD('t1'); a.ST('flq')
     a.LDX('FLAGS'); a.AND('M1'); a.JZ('phdone')
-    a.LDX('FLAGS'); a.AND('M4'); a.JZ('phadv')
-    a.LDX('FLAGS'); a.AND('M8'); a.JZ('phdone')
-    a.L('phadv'); a.LD('ph'); a.ADDI(FLOW_RATE); a.AND('M4095'); a.ST('ph')
+    a.LD('phf'); a.ADD('t0'); a.AND('C32767'); a.ST('phf'); a.SHR(3); a.ST('ph')
     a.L('phdone')
     # ---- arms / rings with hysteresis
     for g, c, base, cur, lab in [('g_ka', 'C90', 1536, 'a_cur', 'a'), ('g_kr', 'C45', 768, 'n_cur', 'n')]:
@@ -318,23 +323,27 @@ def build():
     a.L('sp_f'); a.STX('FL')
     a.LD('g_sp'); a.MUL('g_sp'); a.LDP(16); a.MUL('SPQ'); a.LDP(16); a.ST('t0')
     a.LD('g_sp'); a.MUL('SPL'); a.LDP(16); a.ADD('t0'); a.DIV('n_cur'); a.LDQ(); a.ST('cs')
-    # twist: dead zone, T = tan(psi) A Lg ln2/2pi (Q12), knob right = clockwise
+    # twist: dead zone, T = arms per ring (Q12), straight from the knob, knob right = clockwise.
+    # The travel ends at half an arm per ring (dots halfway between their neighbours): half an
+    # arm either way is the same lattice, so nothing lies beyond it
     a.LD('g_kt'); a.SUB('C32768'); a.ST('ktd')
     a.ADDI(-2047); a.JP('kt_pos'); a.LD('ktd'); a.ADDI(2047); a.JN('kt_neg'); a.LDI(0); a.ST('ktd'); a.JMP('kt_ok')
     a.L('kt_pos'); a.ST('ktd'); a.JMP('kt_ok')
     a.L('kt_neg'); a.ST('ktd')
     a.L('kt_ok')
-    a.LD('ktd'); a.MUL('a_cur'); a.LDP(0); a.MUL('lg'); a.LDP(16); a.MUL('C2400'); a.LDP(16); a.NEG(); a.ST('T')
+    a.LD('ktd'); a.MUL('C4380'); a.LDP(16); a.NEG(); a.ST('T')
     a.ADDI(-2048); a.JN('t_hi_ok'); a.LDI(2047); a.ST('T')
     a.L('t_hi_ok'); a.LD('T'); a.ADDI(2047); a.JP('t_lo_ok'); a.LDI(-2047); a.ST('T')
     a.L('t_lo_ok'); a.LD('T'); a.SHR(2); a.STX('T')
     a.LD('T'); a.SHL(4); a.MUL('ph'); a.LDP(16); a.ST('t2')                  # tph = T*ph/4096 (Q12 arm), folded into the twist table
     a.LD('T'); a.SHR(2); a.SHL(2); a.ST('step')                              # 4*(T>>2): per-ring increment of 2*(T>>2)*(2k+1)
-    a.LD('step'); a.SHR(1); a.ADD('t2'); a.ST('tv'); a.LDI(0); a.ST('i')        # k = 0: 2*(T>>2) + tph
+    a.LD('step'); a.SHR(1); a.JN('tk_neg'); a.NEG()
+    a.L('tk_neg'); a.ADD('t2'); a.ST('t2')                                    # -|2*(T>>2)| + tph: the same start at both ends of the knob
+    a.LD('t2'); a.ST('tv'); a.LDI(0); a.ST('i')                              # k = 0
     a.L('tkloop')
     a.LD('tv'); a.AND('M4095'); a.STX('TWD16'); a.LD('i'); a.STX('TWADDR'); a.TW('TK')
     a.LD('tv'); a.ADD('step'); a.ST('tv'); a.LD('i'); a.ADDI(1); a.ST('i'); a.ADDI(-128); a.JN('tkloop')
-    a.LD('step'); a.SHL(7); a.NEG(); a.ST('tv'); a.LD('step'); a.SHR(1); a.ADD('tv'); a.ADD('t2'); a.ST('tv')   # k = -128: -510*(T>>2) + tph
+    a.LD('step'); a.SHL(7); a.NEG(); a.ADD('t2'); a.ST('tv')                     # k = -128
     a.L('tkloop2')
     a.LD('tv'); a.AND('M4095'); a.STX('TWD16'); a.LD('i'); a.STX('TWADDR'); a.TW('TK')
     a.LD('tv'); a.ADD('step'); a.ST('tv'); a.LD('i'); a.ADDI(1); a.ST('i'); a.ADDI(-256); a.JN('tkloop2')
@@ -516,17 +525,18 @@ class Emu:
                 if self.frames >= max_frames: return
                 self.frames += 1
             elif o == 'LDX':
-                self.acc = self.env[names_x[imm]]
+                x = names_x[imm]     # FLOWT: env RATE per frame, one pass a frame
+                self.acc = (self.env['RATE'] * self.frames) & 32767 if x == 'FLOWT' else self.env[x]
             elif o == 'STX':
                 self.out[names_y[imm]] = self.acc
             elif o == 'LINE0': pass
         raise RuntimeError('step limit')
 
 RFINIT = dict(C90=90, C45=45, C120=120, C19899=19899, C3932=3932, C39322=39322,
-              C2400=2400, FILL=FILL_Q16, M1=1, M2=2, M4=4, M8=8, M255=255, M4095=4095,
+              C4380=4380, FILL=FILL_Q16, M1=1, M2=2, M4=4, M8=8, M255=255, M4095=4095,
               C8192=8192, C32768=32768, C4096=4096, M65535=65535, SPQ=1017, SPL=349, M511=511, M2047=2047, C65536=65536, C196608=196608, K94560=94560, K145162=171783, C32767=32767, CM32768=-32768, C2048=2048, C42598=42598, C49152=49152, C131072=131072, C524288=524288, C1M=1048576, C64M=67108864, C2G=-2147483648, a_cur=48, n_cur=30,
               g_kx=307 * 64, g_ky=563 * 64, g_ks=317 * 64, g_ka=478 * 64, g_kr=614 * 64,
-              g_kt=716 * 64, g_sp=325 * 64)
+              g_kt=1023 * 64, g_sp=325 * 64)
 
 def rf_init():
     return [RFINIT.get(n, 0) for n in REGS] + [0] * (128 - len(REGS))

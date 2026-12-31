@@ -170,6 +170,7 @@
                                 when 8  => v_lx := resize(act_h, 20);
                                 when 9  => v_lx := resize(vstep_base, 20);
                                 when 11 => v_lx := resize(cxv_r, 20);
+                                when 12 => v_lx := resize(flow_t, 20);
                                 when 10 => v_lx := (0 => sw_flow, 1 => sw_full, 2 => ilace_q, 3 => fld_q, 4 => sw_mesh, others => '0');
                                 when others => v_lx := (others => '0');
                             end case;

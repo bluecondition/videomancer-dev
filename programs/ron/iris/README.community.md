@@ -13,17 +13,17 @@ A perspective spiral dot tunnel shaped like an eye: rings of round anti-aliased 
 | K3 | Pupil Size | 0–100% | Pupil size; rings go dark one at a time from the centre |
 | K4 | Arms | 6–96 | Number of spiral arms of dots |
 | K5 | Rings | 3–48 | Number of rings of dots |
-| K6 | Twist | -100–100% | Twists the arms into spirals, either direction |
+| K6 | Twist | -100–100% | Twists the arms into spirals, either direction: straight spokes in the middle; at both ends each dot sits halfway between its neighbours in the next ring |
 | S7 | Fill | Dots / Mesh | Dots: round dots; Mesh: connected mesh |
 | S8 | Backdrop | Solid / Video | Solid: black (Light) or white paper (Ink) ground; Video: the incoming picture replaces the ground |
 | S9 | Mode | Light / Ink | Light: bright dots on dark; Ink: dark on light |
-| S10 | Motion | Still / Flow | Still: static; Flow: dots stream outward |
+| S10 | Motion | Still / Flow | Still: static; Flow: dots stream outward, at the same speed in every video format |
 | S11 | Iris | Framed / Full Bleed | Framed: iris circle; Full Bleed: fills screen |
 | P12 | Split | 0–100% | Splits colours apart into red/green/blue copies |
 
 ## Presets
 
-Reference, Sunburst, Misregister, Vortex, Honeycomb, Window, Triad.
+Init, Reference, Sunburst, Misregister, Vortex, Honeycomb, Window, Triad.
 
 ## Technical notes
 

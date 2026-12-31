@@ -12,7 +12,7 @@
 [program]
 processing_delay_clks = 24
 program_id = "com.czartroniks.iris"
-program_version = "1.4.4"
+program_version = "1.5.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Iris"
 author = "czartroniks"
@@ -86,7 +86,7 @@ parameter_id = "rotary_potentiometer_6"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 692
+initial_value = 1023
 display_min_value = -100
 display_max_value = 100
 name_label = "Twist"
@@ -140,13 +140,28 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 454
+rotary_potentiometer_2 = 446
+rotary_potentiometer_3 = 799
+rotary_potentiometer_4 = 478
+rotary_potentiometer_5 = 639
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0
+
+[[preset]]
 name = "Reference"              # the reference image
 rotary_potentiometer_1 = 307
 rotary_potentiometer_2 = 563
 rotary_potentiometer_3 = 317
 rotary_potentiometer_4 = 478
 rotary_potentiometer_5 = 614
-rotary_potentiometer_6 = 716
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -176,7 +191,7 @@ rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 200
 rotary_potentiometer_4 = 700
 rotary_potentiometer_5 = 700
-rotary_potentiometer_6 = 640
+rotary_potentiometer_6 = 969
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 1
@@ -191,7 +206,7 @@ rotary_potentiometer_2 = 400
 rotary_potentiometer_3 = 250
 rotary_potentiometer_4 = 478
 rotary_potentiometer_5 = 700
-rotary_potentiometer_6 = 900
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -221,7 +236,7 @@ rotary_potentiometer_2 = 563
 rotary_potentiometer_3 = 317
 rotary_potentiometer_4 = 478
 rotary_potentiometer_5 = 614
-rotary_potentiometer_6 = 716
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 0
@@ -236,7 +251,7 @@ rotary_potentiometer_2 = 563
 rotary_potentiometer_3 = 317
 rotary_potentiometer_4 = 478
 rotary_potentiometer_5 = 614
-rotary_potentiometer_6 = 716
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0

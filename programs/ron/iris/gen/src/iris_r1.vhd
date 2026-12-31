@@ -127,7 +127,7 @@ architecture iris of program_top is
     end function;
 
     signal t1_ram   : t_ram16 := (others => (others => '0'));             -- B/K2 (Q11 signed), 256 entries
-    signal tk_ram   : t_ram16 := (others => (others => '0'));             -- twist term per ring: 2T(k+1/2)+T*ph (Q12 arm)
+    signal tk_ram   : t_ram16 := (others => (others => '0'));             -- twist term per ring: T*k - |T|/2 + T*ph (Q12 arm)
     signal t2_ram   : t_ram16 := (others => (others => '0'));             -- S/K2 (13b Q11) & slope(3)
     signal tm_ram   : t_ram16 := (others => (others => '0'));             -- scaled log mantissa: value(11) & slope(5)
     signal tv_ram   : t_ram16 := (others => (others => '0'));             -- theta*A: 0..127 hi part, 128..255 lo part
@@ -181,6 +181,8 @@ architecture iris of program_top is
     signal anc_fld : std_logic := '0';
     signal tid_il, tid_sd : std_logic := '0';                      -- timing ID: interlaced, SD
     signal cx14   : unsigned(15 downto 0) := (others => '0');
+    signal flow_rate : unsigned(8 downto 0) := to_unsigned(224, 9);    -- Flow step per field, eighths of 1/4096 ring
+    signal flow_t    : unsigned(14 downto 0) := (others => '0');      -- LDX FLOWT: its sum, one ring long
     signal cxv_r  : unsigned(15 downto 0) := to_unsigned(15360, 16); -- LDX CXV (corner half-width)
     signal vstep_base : unsigned(5 downto 0) := to_unsigned(16, 6);
     signal blank_cnt : unsigned(9 downto 0) := (others => '0');

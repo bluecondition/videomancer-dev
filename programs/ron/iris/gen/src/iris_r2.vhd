@@ -11,6 +11,13 @@
                 when 1 | 2 | 10 => tid_il <= '1'; tid_sd <= '0';
                 when others     => tid_il <= '0'; tid_sd <= '0';
             end case;
+            -- Flow step per field or frame (28/4096 ring at 30 frames), the same speed at every rate
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => flow_rate <= to_unsigned(112, 9);    -- 60 per second
+                when 1 | 5 | 8 | 12          => flow_rate <= to_unsigned(140, 9);    -- 50
+                when 3 | 9 | 11              => flow_rate <= to_unsigned(280, 9);    -- 24, 25
+                when others                  => flow_rate <= to_unsigned(224, 9);    -- 30
+            end case;
             -- corner operand for the sequencer: CXV * cx = (half-width of the 16:9 frame at
             -- this height)^2.  HD: cx = 8 act_w.  SD: 14.25 act_w = 16/9 cx (4:3 -> 16:9).
             cx14 <= shift_left(resize(act_w, 16), 4) - shift_left(resize(act_w, 16), 1);
@@ -68,6 +75,9 @@
             end if;
             if nb >= 2 then in_vblank <= '1'; else in_vblank <= '0'; end if;
             in_vblank_q <= in_vblank;
+            if in_vblank = '1' and in_vblank_q = '0' then
+                flow_t <= flow_t + flow_rate;
+            end if;
 
             blank_ok <= '0';
             if av_r = '0' and blank_cnt >= 2 then

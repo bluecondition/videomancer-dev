@@ -9,6 +9,28 @@ fans them on the far side, like a cone seen in perspective. Three transparent
 layers (red, green, blue) draw the same field; SPLIT fans them apart with
 distance from the pupil.
 
+## v1.5.0, 2026-12-31 (changes Ron approved on the review page)
+
+- Twist uses its whole travel. The old formula (pitch angle x Arms x ring size) reached its stop, half an
+  arm per ring, at +-34 % of the knob at the power-up counts. Now `T = ktd * 4380 >> 16` (useq.py, twist
+  block): half an arm at both ends, whatever Arms and Rings are. New knob values for the same pictures:
+  power-up, Reference, Window, Triad, Vortex 1023, Misregister 969, Sunburst and Honeycomb 512.
+- For ramps on the knob: the twist table starts at -|T/2|, so both ends are the same lattice at the same angle, and
+  `g_kt` glides on the difference modulo one knob travel. With Flow running mid-way through a ring the
+  ends differ by a turn of the figure. Pictures left of centre are turned by up to half an arm against 1.4.4.
+- Flow runs at the 1080p30 speed in every format. The sequencer's pass is longer than a frame except at the
+  30, 25 and 24 Hz timings and 720p50: every other frame at 720p60, about every seventh field at SD
+  (340,000 clocks a pass against the blanking clocks of a field). A step per
+  pass was therefore right at 720p60 by luck and about 3.5 times too slow at SD. Now `flow_t` (iris_r2.vhd)
+  counts the time once a field, in eighths of 1/4096 ring (112 / 140 / 224 / 280 at 60 / 50 / 30 / 24-25 Hz), and
+  each pass takes what has gone by since the last one (`LDX FLOWT`). At SD the dots still move in about 8 to 9
+  steps a second.
+- "Init" is the first preset.
+- Checked against 1.4.4 (simulated, d = 0): power-up, Vortex and Window at 1080p30 after 40 frames; power-up and
+  every preset that stands still at 720p60 once the glides have landed; power-up at 480i. Vortex stands at the
+  same place after 120 frames at 720p60 as after 60 at 1080p30.
+- HD Analog 6,304 cells, 23 block RAMs; 92.4 MHz on seed 1, 89.5 on seed 2, 77.8 on seed 3.
+
 Status: v1.4.0, HW-checked on 2026-10-11 ("it looks good"). v1.4 replaces
 Switch 8's Glow with a VIDEO BACKDROP: the incoming picture takes the place of
 the black (Light) or white paper (Ink) ground, with the dots on top. Presets
@@ -44,7 +66,7 @@ quality, and Switches 7 and 8 repurposed as Fill (Dots/Mesh) and Edge
 | Knob 3 | Pupil Size | Pinpoint (the spiral winds into a singularity) to about 60 % of the iris diameter. It does not mask the dots: it puts them out one RING at a time from the centre outward. Every dot in a ring carries the same level -- the distance is measured from the ring's own centre, not from the pixel -- and the fade spans two rings, so only one ring is ever in transition. Because it acts on the dots' coverage rather than on the finished picture, the pupil goes white in Ink exactly as it goes black in Light. The ring lattice itself does not change with Pupil Size: the pupil grows over fixed rings (while the travel limit draws an off-centre pupil gently inward). |
 | Knob 4 | Arms | Number of spiral arms = dots per ring, 6 to 96, always a whole number, with hysteresis so the count never flickers. |
 | Knob 5 | Rings | Rings between the (reference-size) pupil and the rim, 3 to 48. Dot size follows the smaller of ring spacing and arm spacing. |
-| Knob 6 | Twist | Bipolar with a centre dead zone. Centre = straight radial spokes; right winds clockwise, left counter-clockwise. The knob sets the arm pitch angle, so the spiral keeps its look when Arms or Rings change. |
+| Knob 6 | Twist | Bipolar with a centre dead zone. Centre = straight radial spokes; right winds clockwise, left counter-clockwise. The knob sets how far each ring is turned against the next, up to half an arm at both ends, where every dot sits halfway between its neighbours. Both ends are the same picture, and the knob glides the short way round between them. |
 | Slider | Split | Fans the R/G/B layers apart, growing from the pupil outward (red leads, blue trails, green anchors, plus a small radial offset). Square-law weighted so the lower half gives fine control over subtle fringing. Below 3 % the three layers are exact copies, so the dots are pure white (or pure black in Ink) with no colour at their edges. The separation stops at one third of an arm, where red, green and blue sit evenly between each other's dots: a clean RGB triad with three times the dot count. From about 70 % that triad reaches the rim, and the rest of the travel grows the triad band inward until, at 100 %, the outer half of the iris is pure triad. |
 | Switch 7 | Fill: Dots / Mesh | Mesh grows every dot to 1.24x the radius at which neighbours touch, so they overlap and the black between them becomes the figure: a honeycomb of dark interstices in a bright field (bright holes in dark in Ink). With Twist off centre the strands show small notches where they cross ring boundaries, because each pixel tests only its own cell's disc. |
 | Switch 8 | Backdrop: Solid / Video | Video puts the incoming picture where the ground was -- in place of the black in Light, of the white paper in Ink -- with the dots on top: out = dots + (video - ground) x k, where k is the ground's share of the pixel (1 between dots, 1/2 on a dot's anti-aliased edge, 0 under its core), read off the composite's own luma. So the gaps, the pupil and everything outside the iris become the picture; white dots sit solid on it in Light, black ink cores in Ink; faint colour fringes let it through like transparent light (Light) or tinted ink (Ink); Mesh turns the honeycomb interstices into windows. The input is read live, so the picture sits about 20 px left of passthrough and the last ~20 px of each line repeat its last pixel. |
@@ -57,11 +79,11 @@ is fluid without feeling detached.
 
 ## Reference image
 
-Preset **Reference** (the defaults): Pupil X 30 %, Pupil Y 55 %, Pupil Size
-31 %, Arms 48, Rings 30, Twist +40 %, Split 32 %, all switches in their first
+Preset **Reference**: Pupil X 30 %, Pupil Y 55 %, Pupil Size
+31 %, Arms 48, Rings 30, Twist +100 %, Split 32 %, all switches in their first
 position (Light, Still, Framed).
 
-Other presets: **Sunburst** (straight spokes, no split), **Misregister** (ink
+Other presets: **Init** (the power-up picture), **Sunburst** (straight spokes, no split), **Misregister** (ink
 on paper, big split), **Vortex** (full bleed, flowing, tight twist),
 **Honeycomb** (Mesh, full bleed, white), **Window** (the reference over incoming video, flowing, full bleed), **Triad** (the reference at Split 100 %). The v1.2 Split curve is
 stronger, so the older presets' slider values were remapped to keep the
