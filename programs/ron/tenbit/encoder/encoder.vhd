@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Encoder v0.1.0 -- Tenbit: polar data rings, an optical encoder disc whose every track turns on its own.
+-- Encoder v1.1.0 -- Tenbit: polar data rings, an optical encoder disc whose every track turns on its own.
 --
 -- The machine:
 --   per pixel : virtual-1080 coordinates about the disc centre -> polar: a vectoring CORDIC (14 iterations, one
@@ -12,18 +12,20 @@
 --               2^j +- 2^k, the dip, the angular AA scale, ink, code bits) -> a = (theta + psi) N by two shifts and
 --               an add, + one shear multiply (K3's lean, the S8 / Quadrature slant), + the Barcode / Morse stepper
 --               -> the segment index and the position in it -> the Mode's mark (square waves, a hash-driven table
---               of half-widths, Radar's sawtooth) -> the signed distance to the mark edge, scaled to pixels in the
---               log domain on both axes -> coverage (about one pixel of edge; S9 Invert swaps marks and gaps);
+--               of half-widths, Radar's sweep with a tail as long as the duty says) -> the signed distance to the
+--               mark edge, scaled to pixels in the log domain on both axes -> coverage (about one pixel of edge; S9 Invert swaps marks and gaps);
 --               segments under ~3 px fade to their mean -> the camera (or the Osc) sets the duty, the ring width
---               and the light -> the palette ROM (S10).
+--               and the light -> the palette ROM (S10).  Inside the hub hole: the input picture itself (the Osc's
+--               light with S11 Osc) in six tones of the rings' inks, its brightness K6, its edge anti-aliased.
 --   per line  : the camera's 8-px cell sums through a one-pole vertical slew (a 12-bit line store); the beam's Y.
 --   per field : the knob glides (one rotating ring); one serial multiplier for S (P12), P (K2), the duty, the
 --               twist, the camera mean, G' (the K5 ROM scale), the hole, the beam's start and steps; log2 G'
 --               through a serial normaliser; 60 track records (count = the Mode's law x P rounded to the ladder,
---               a dip near each rounding threshold, rotation = k x the 60 s phase + the twist per track).
+--               a slight dip at each rounding threshold, rotation = k x the 60 s phase + the twist per track).
 --
 --   K1 Mode: Barcode / Gray / Binary / Vernier / Morse / Quadrature / Radar / Index
---   K2 Pitch (angular density), K3 Twist (per-track rotation + lean), K4 Duty, K5 Hub (the hole), K6 Camera,
+--   K2 Pitch (angular density), K3 Twist (per-track rotation + lean), K4 Duty (Radar: the tails), K5 Hub (a window
+--   on the picture), K6 Camera,
 --   P12 DENSITY (track scale)
 --   S7 Shape Circle / Polygon, S8 Cut Straight / Slant, S9 Marks Solid / Invert, S10 Palette Platter / Print,
 --   S11 Source Video / Osc
@@ -146,37 +148,39 @@ architecture encoder of program_top is
         end case;
     end function;
 
-    -- Radar's sawtooth light: (p^2) >> 6 for the position's top five bits
     -- the count's ladder class and dip by the 6-bit mantissa m6 (thresholds 4, 12, 24, 40, 56): class (6:4) | dip
-    -- (3:0) = 15, or 4 x the distance to the nearer threshold when it is under 4 (the track fades while its count
-    -- changes)
+    -- (3:0) = 15, 12 at the threshold itself (never 0: that marks the hub, see track 63)
     type t_dipcl is array (0 to 63) of unsigned(6 downto 0);
     function f_dipcl_init return t_dipcl is
         variable t : t_dipcl;
-        variable c, lo, hi, mn, dp : integer;
+        variable c, dp : integer;
     begin
         for m in 0 to 63 loop
             if m >= 56 then c := 5; elsif m >= 40 then c := 4; elsif m >= 24 then c := 3;
             elsif m >= 12 then c := 2; elsif m >= 4 then c := 1; else c := 0; end if;
-            case c is
-                when 0 => lo := 63; hi := 4 - m;
-                when 1 => lo := m - 4; hi := 12 - m;
-                when 2 => lo := m - 12; hi := 24 - m;
-                when 3 => lo := m - 24; hi := 40 - m;
-                when 4 => lo := m - 40; hi := 56 - m;
-                when others => lo := m - 56; hi := 68 - m;
-            end case;
-            mn := lo;
-            if hi < mn then mn := hi; end if;
-            if mn >= 4 then dp := 15; else dp := 4 * mn; end if;
+            if m = 4 or m = 12 or m = 24 or m = 40 or m = 56 then dp := 12; else dp := 15; end if;
             t(m) := to_unsigned(c, 3) & to_unsigned(dp, 4);
         end loop;
         return t;
     end function;
     constant C_DIPCL : t_dipcl := f_dipcl_init;
-    type t_sq16 is array (0 to 31) of unsigned(3 downto 0);
-    constant C_SQ16 : t_sq16 := (x"0", x"0", x"0", x"0", x"0", x"0", x"0", x"0", x"1", x"1", x"1", x"1", x"2", x"2",
-        x"3", x"3", x"4", x"4", x"5", x"5", x"6", x"6", x"7", x"8", x"9", x"9", x"A", x"B", x"C", x"D", x"E", x"F");
+
+    -- the hub's picture: Print & level (0 .. 31, already x K6) -> ink (7:4) | coverage (3:0), six flat tones: Platter from
+    -- black through violet, magenta, orange and yellow to white, Print (the level = the ink) from paper through the spot
+    -- colour to black
+    type t_hub is array (0 to 63) of std_logic_vector(7 downto 0);
+    function f_hub_init return t_hub is
+        variable t : t_hub;
+    begin
+        for l in 0 to 31 loop
+            if l < 5 then t(l) := x"A0"; elsif l < 9 then t(l) := x"A8"; elsif l < 14 then t(l) := x"CA";
+            elsif l < 19 then t(l) := x"1D"; elsif l < 24 then t(l) := x"3E"; else t(l) := x"FF"; end if;
+            if l < 6 then t(32 + l) := x"10"; elsif l < 11 then t(32 + l) := x"15"; elsif l < 16 then t(32 + l) := x"1A";
+            elsif l < 20 then t(32 + l) := x"1F"; elsif l < 24 then t(32 + l) := x"2B"; else t(32 + l) := x"2F"; end if;
+        end loop;
+        return t;
+    end function;
+    constant C_HUB : t_hub := f_hub_init;
 
     ---------------------------------------------------------------------------
     -- memories
@@ -202,6 +206,7 @@ architecture encoder of program_top is
     signal r_a_q   : std_logic_vector(7 downto 0) := (others => '0');
     signal r_k_a   : unsigned(8 downto 0) := (others => '0');
     signal r_k_q   : std_logic_vector(15 downto 0) := (others => '0');
+    signal r_rad_q : std_logic_vector(3 downto 0) := (others => '0');
     signal r_m_a   : unsigned(9 downto 0) := (others => '0');
     signal r_m_q   : std_logic_vector(15 downto 0) := (others => '0');
 
@@ -274,7 +279,7 @@ architecture encoder of program_top is
     signal c_sq, c_bar, c_ver, c_mor, c_rad, c_quad, c_step : std_logic := '0';
 
     -- motion phases
-    signal z_phi : unsigned(23 downto 0) := (others => '0');
+    signal z_phi : unsigned(28 downto 0) := (others => '0');       -- (24 bits = the 60 s turn; 29 = 2048 steps)
     signal z_sw  : unsigned(15 downto 0) := (others => '0');
     signal c_osp : unsigned(15 downto 0) := (others => '0');
 
@@ -284,7 +289,7 @@ architecture encoder of program_top is
     signal z_mean : unsigned(7 downto 0) := (others => '0');
     signal c_duty : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal c_tau  : unsigned(15 downto 0) := (others => '0');
-    signal c_mstep : unsigned(15 downto 0) := (others => '0');
+    signal c_mstep : unsigned(20 downto 0) := (others => '0');
     signal c_k6   : unsigned(4 downto 0) := (others => '1');
 
     -- field writer: the per-field values, the track records; one serial multiplier
@@ -397,7 +402,7 @@ architecture encoder of program_top is
     signal p49_of : unsigned(11 downto 0) := (others => '0');
     signal p49_wh, p50_wh, p51_wh, p52_wh, p53_wh, p54_wh, p55_wh : std_logic := '0';
     signal p49_mv, p50_mv, p51_mv, p52_mv, p53_mv : unsigned(4 downto 0) := (others => '0');
-    signal p49_in, p50_in, p51_in, p52_in : unsigned(4 downto 0) := (others => '0');
+    signal p50_in, p51_in, p52_in : unsigned(4 downto 0) := (others => '0');
     signal p50_dd : signed(12 downto 0) := (others => '0');
     signal p51_pa : signed(12 downto 0) := (others => '0');
     signal p51_e  : signed(5 downto 0) := (others => '0');
@@ -436,14 +441,20 @@ architecture encoder of program_top is
     signal s_gky, s_gku, s_gkv : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- s_gav_sr(k) = generated avid of the stage-(k+2) pixel: taps 0, 1 in fabric, 56 .. C_LAT - 1 from the ring;
-    -- the ring also carries hsync / vsync / field (read 56 clocks late, 6 more in fabric = C_LAT)
+    -- the ring also carries hsync / vsync / field and the hub's level (read 56 clocks late, 6 more in fabric = C_LAT)
     type t_bit_shift is array (0 to C_LAT - 1) of std_logic;
     signal s_gav_sr   : t_bit_shift := (others => '0');
-    type t_yr is array (0 to 255) of std_logic_vector(3 downto 0);
-    signal yr : t_yr := (others => "1110");
+    type t_yr is array (0 to 255) of std_logic_vector(8 downto 0);     -- the hub's level (8:4) | field, vsync, hsync, avid
+    signal yr : t_yr := (others => "000001110");
     attribute no_rw_check of yr : signal is true;
     signal y_wp, y_rp : unsigned(7 downto 0) := (others => '0');
-    signal y_q  : std_logic_vector(3 downto 0) := "1110";
+    signal y_q  : std_logic_vector(8 downto 0) := "000001110";
+    -- the hub's picture: the input luma (a mean of two pixels), x K6, through the ring beside the syncs
+    signal h_y1 : unsigned(6 downto 0) := (others => '0');
+    signal h_l, h_r, p54_hr : unsigned(4 downto 0) := (others => '0');
+    signal p36_hub, p37_hub, p38_hub, p39_hub, p36_deep, p37_deep : std_logic := '0';
+    signal p54_ur : unsigned(4 downto 0) := (others => '0');
+    signal p55_hb : std_logic_vector(7 downto 0) := (others => '0');
     type t_sy is array (57 to 62) of std_logic_vector(2 downto 0);
     signal s_sy : t_sy := (others => "111");
 
@@ -456,13 +467,27 @@ begin
     begin
         if rising_edge(clk) then
             y_q <= yr(to_integer(y_rp));
-            yr(to_integer(y_wp)) <= data_in.field_n & data_in.vsync_n & data_in.hsync_n & g_avid;
+            yr(to_integer(y_wp)) <= std_logic_vector(h_r) & data_in.field_n & data_in.vsync_n & data_in.hsync_n & g_avid;
             y_wp <= y_wp + 1;
             y_rp <= y_wp - 54;                      -- y_q(0) = avid of the stage-57 pixel; syncs 56 clocks late
             s_sy(57) <= y_q(3 downto 1);
             for k in 58 to 62 loop s_sy(k) <= s_sy(k - 1); end loop;
         end if;
     end process p_yr;
+
+    -- the hub's picture: 0 .. 31 (Print: inverted, the amount of ink), x K6
+    p_hub : process(clk)
+        variable v_m : unsigned(7 downto 0);
+        variable v_p : unsigned(9 downto 0);
+    begin
+        if rising_edge(clk) then
+            h_y1 <= unsigned(data_in.y(9 downto 3));
+            v_m := resize(h_y1, 8) + resize(unsigned(data_in.y(9 downto 3)), 8);
+            if c_print = '1' then h_l <= not v_m(7 downto 3); else h_l <= v_m(7 downto 3); end if;
+            v_p := h_l * c_k6;
+            h_r <= v_p(9 downto 5);
+        end if;
+    end process p_hub;
 
     p_lb : process(clk)
     begin
@@ -496,6 +521,7 @@ begin
             r_a_q   <= C_EN_A(to_integer(r_f_a));
             r_k_q   <= C_EN_K5(to_integer(r_k_a));
             r_m_q   <= C_EN_MAP(to_integer(r_m_a));
+            r_rad_q <= C_EN_RAD(to_integer(p48_p5 & p48_d(9 downto 5)));     -- Radar's light (the stage-49 pixel)
         end if;
     end process p_rom;
 
@@ -587,7 +613,7 @@ begin
                 if v_k(9 downto 3) = "0000000" then c_m <= "000";
                 elsif v_k(9 downto 3) = "1111111" then c_m <= "111";
                 elsif v_k(6 downto 3) /= "0000" and v_k(6 downto 3) /= "1111" then c_m <= v_k(9 downto 7); end if;
-                z_phi <= z_phi + resize(m_dphi, 24);
+                z_phi <= z_phi + resize(m_dphi, 29);
                 z_sw  <= z_sw + resize(m_dsw, 16);
                 c_osp <= c_osp + resize(m_dosc, 16);
             end if;
@@ -646,13 +672,13 @@ begin
                 end case;
             end if;
 
-            -- the Barcode / Morse stepper: one segment per 1024 phi (0.94 s), eased in a quarter (the other per-field
-            -- values are computed by p_fw's serial multiplier)
+            -- the Barcode / Morse stepper: one segment per 1024 phi (0.94 s), eased in a quarter; it runs through all 2048
+            -- values of the segment index, so its wrap shows nothing (the other per-field values are computed by p_fw's serial multiplier)
             if s_zone = '1' and s_zc = 30 then
                 if z_phi(17 downto 16) = "00" then
-                    c_mstep <= (z_phi(23 downto 18) & "0000000000") + resize(z_phi(15 downto 8) & "00", 16);
+                    c_mstep <= (z_phi(28 downto 18) & "0000000000") + resize(z_phi(15 downto 8) & "00", 21);
                 else
-                    c_mstep <= (z_phi(23 downto 18) & "0000000000") + 1023;
+                    c_mstep <= (z_phi(28 downto 18) & "0000000000") + 1023;
                 end if;
             end if;
 
@@ -722,7 +748,7 @@ begin
                                     else f_mc <= resize(to_unsigned(512, 10) - s_g3(12 downto 3), 30); end if;
                                     f_mp <= to_unsigned(3932, 14);
                                 when 4 =>       -- the sway: |triangle| x 48 / 1024 - 192 (+-192)
-                                    if z_sw(15) = '1' then f_mc <= resize(z_sw(14 downto 2), 30); else f_mc <= resize((not z_sw(14 downto 2)) + 1, 30); end if;
+                                    if z_sw(15) = '1' then f_mc <= resize(z_sw(14 downto 2), 30); else f_mc <= resize(resize(not z_sw(14 downto 2), 14) + 1, 30); end if;   -- (14 bits: 8192 at the turn)
                                     f_mp <= to_unsigned(48, 14);
                                 when 5 =>       -- the camera mean = the cell-state sum x 2^24 / cells
                                     f_mc <= resize(s_csum(25 downto 6), 30); f_mp <= resize(m_r, 14);
@@ -1149,18 +1175,25 @@ begin
         variable v_cl  : std_logic_vector(1 downto 0);
         variable v_tb  : std_logic_vector(15 downto 0);
         variable v_sn  : std_logic;
-        variable v_rq  : unsigned(3 downto 0);
+        variable v_hb  : std_logic_vector(7 downto 0);
+        variable v_os  : signed(10 downto 0);
     begin
         if rising_edge(clk) then
             -- 36: the track coordinate (Q.14) minus the hole ; the width map's address (Mode, half units of width)
             v_v := signed(resize(ir_acc(25 downto 4), 24)) - signed(resize(c_vh0, 24));
-            if v_v(23) = '1' or v_v(22 downto 20) /= "000" then p36_emp <= '1'; else p36_emp <= '0'; end if;
+            if v_v(23) = '0' and v_v(22 downto 20) /= "000" then p36_emp <= '1'; else p36_emp <= '0'; end if;
+            p36_hub <= v_v(23);                                                          -- the hub
+            if v_v(23) = '1' and v_v(22 downto 13) /= "1111111111" then p36_deep <= '1'; else p36_deep <= '0'; end if;
             r_m_a <= c_m & unsigned(v_v(19 downto 13));
             p36_vp <= unsigned(v_v(12 downto 4));
             -- 37: (the width map's registered read)
-            p37_vp <= p36_vp; p37_emp <= p36_emp;
+            p37_vp <= p36_vp; p37_emp <= p36_emp; p37_hub <= p36_hub; p37_deep <= p36_deep;
             -- 38: fabric copy
-            p38_m <= r_m_q; p38_vp <= p37_vp; p38_emp <= p37_emp;
+            p38_m <= r_m_q; p38_vp <= p37_vp; p38_emp <= p37_emp; p38_hub <= p37_hub;
+            -- (the hub: "track 63", whose record is never written, so its dip 0 and its empty flag 0 mark it at stage 56; a
+            -- one-unit track half of which is the hub's rim, so the distance to the rim comes out of the same path)
+            if p37_hub = '1' then p38_m <= "000000" & "111111" & "01" & "01"; end if;
+            if p37_deep = '1' then p38_vp <= (others => '0'); end if;
             -- 39: the position across the track (Q.10) by the width class ; the radial log scale
             v_e10 := unsigned(p38_m(1 downto 0)) & p38_vp;
             case p38_m(3 downto 2) is
@@ -1180,8 +1213,10 @@ begin
             rc_ra <= p39_t;
             pl_emp(40) <= p39_emp;
             pl_t0(40) <= p39_t(0);
+            p39_hub <= p38_hub;
             v_fs11 := signed(resize(p39_fu, 11)) - 512;
-            if c_osc = '0' and p45_c < 0 then v_hr := to_signed(387, 11) + p45_c; else v_hr := to_signed(387, 11); end if;
+            if p39_hub = '1' then v_hr := to_signed(512, 11);
+            elsif c_osc = '0' and p45_c < 0 then v_hr := to_signed(387, 11) + p45_c; else v_hr := to_signed(387, 11); end if;
             p40_dr <= v_hr - abs(v_fs11);
             p40_lw <= p39_lw;
             v_sl := v_fs11 * to_signed(13, 11);
@@ -1274,7 +1309,6 @@ begin
             p49_t2 <= (others => '0');
             p49_of <= resize(p48_ap, 12);
             p49_wh <= '0';
-            p49_in <= to_unsigned(16, 5);
             if c_sq = '1' then
                 if p48_c1 = '1' then v_hw := to_signed(512, 13); else v_hw := signed(resize(p48_d, 13)); end if;
                 p49_of <= p48_e;
@@ -1284,8 +1318,6 @@ begin
                 if p48_p5(4) = '1' then v_hw := to_signed(511, 13) - signed(resize(p48_ap, 13));
                 else v_hw := to_signed(511, 13) + signed(resize(p48_ap, 13)); end if;
                 p49_of <= (others => '0');
-                v_rq := C_SQ16(to_integer(p48_p5));
-                if v_rq = 0 then p49_in <= to_unsigned(1, 5); else p49_in <= resize(v_rq, 5); end if;
                 p49_mv <= to_unsigned(6, 5);
             else
                 -- table-driven marks: a class per segment -> half-width = base + (D >> s1) + (D >> s2)
@@ -1321,7 +1353,7 @@ begin
             p49_hw <= v_hw;
             -- 50: the signed distance to the mark (Q.10)
             p50_dd <= p49_hw + signed(resize(p49_t2, 13)) - signed(resize(p49_of, 13));
-            p50_wh <= p49_wh; p50_in <= p49_in;
+            p50_wh <= p49_wh; p50_in <= resize(unsigned(r_rad_q), 5);
             if c_inv = '1' then p50_mv <= to_unsigned(16, 5) - p49_mv; else p50_mv <= p49_mv; end if;
             -- 51: (the ring's stage-50 word) p = d (1 + mantissa) ; the fade weight
             v_l := signed(pr_q(9 downto 0));
@@ -1356,6 +1388,10 @@ begin
             if p53_mv < p53_cr then p54_cr <= p53_mv; else p54_cr <= p53_cr; end if;
             p54_w <= resize(shift_right(to_unsigned(16, 5) - p53_f, 2), 3);
             p54_wh <= p53_wh;
+            -- (the hub's level: the ring's, or the Osc's light x K6)
+            p54_ur <= p53_cr;
+            v_os := p45_c + signed(resize(c_k6 & "000", 11));
+            if c_osc = '1' then p54_hr <= unsigned(v_os(8 downto 4)); else p54_hr <= unsigned(y_q(8 downto 4)); end if;
             -- 55: the fade: cov + (mean - cov) w / 4, w = (16 - f) / 4 = 0 .. 4
             v_fd := signed(resize(p54_cr, 7)) - signed(resize(p54_cov, 7));
             v_fs := (others => '0');
@@ -1365,6 +1401,9 @@ begin
             v_fs := shift_right(v_fs, 2) + signed(resize(p54_cov, 9));
             p55_cov <= unsigned(v_fs(4 downto 0));
             p55_wh <= p54_wh;
+            v_hb := C_HUB(to_integer(c_print & p54_hr));
+            if p54_ur < unsigned('0' & v_hb(3 downto 0)) then v_hb(3 downto 0) := std_logic_vector(p54_ur(3 downto 0)); end if;
+            p55_hb <= v_hb;
             -- 56: the light through the window (1 + 1.2 c, min), empty tracks, 0 .. 15 -> the palette address
             v_br := to_signed(16, 11) + shift_right(p45_c, 4) + shift_right(p45_c, 6);
             if v_br(10) = '1' or v_br(9 downto 0) = "0000000000" then v_ub := to_unsigned(1, 5);
@@ -1374,7 +1413,9 @@ begin
             if unsigned(pr2_q(8 downto 5)) < v_cv then v_cv := '0' & unsigned(pr2_q(8 downto 5)); end if;
             if v_cv > 15 then v_cv := to_unsigned(15, 5); end if;
             if pr2_q(4) = '1' then v_cv := (others => '0'); end if;
-            if p55_wh = '1' then
+            if pr2_q(8 downto 4) = "00000" then
+                r_pal_a <= c_print & unsigned(p55_hb);                                    -- the hub
+            elsif p55_wh = '1' then
                 r_pal_a <= c_print & "1111" & v_cv(3 downto 0);
             else
                 r_pal_a <= c_print & unsigned(pr2_q(3 downto 0)) & v_cv(3 downto 0);

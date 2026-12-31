@@ -1,5 +1,26 @@
 # Encoder — polar data rings: an optical encoder disc whose every track turns on its own
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **K2 Pitch keeps every ring bright** (`encoder.vhd`, f_dipcl_init): the dip of a ring near a change of its count is 12 of 15 at the five threshold
+  steps only and 15 everywhere else. It dimmed 35 of the 64 steps and was 0 at five of them, at rest too. The count classes and thresholds are
+  the same. 0 is never used by a ring: it marks the hub (below).
+- **No jump once a minute** (z_phi 29 bits, c_mstep 21 bits): the Barcode / Morse stepper runs through all 2048 values of the segment index, so its
+  wrap is the index's own wrap. The sway's turning point is formed in 14 bits (f_mc, + 1 on z_sw): it wrapped to 0 there and threw the
+  outer rings by 2 degrees a ring for one field.
+- **K4 Duty sets Radar's tails** (encoder.py rad_rom, C_EN_RAD 1024 x 4, r_rad_q in p_rom's clock): the light by position and duty, both in 32 steps:
+  a fifth of the tail at 0 %, exactly the old table at 50 %, a glow round the whole ring at 100 %. The duty carries the camera, so the tails do too.
+- **The picture in the hub** (p_hub, C_HUB): the input's luma, a mean of two pixels, x K6, through five more bits of the sync ring (no more block
+  RAM) in six flat tones of the rings' inks: Platter black, violet, magenta, orange, yellow, white; Print paper, spot colour, black. The hub is "track 63", whose
+  record is never written, so its dip 0 marks it at stage 56 and its rim comes anti-aliased out of the ring path (p38_*, p54_ur). S7 makes it
+  an octagon. With S11 Osc it shows the Osc's light. K6 0 is the empty hub of before (Print: paper).
+- Speed was the same in every format already.
+- Old against new at 1080p30 on black: power-up, Encoder, Gray Disc, Vernier and Morse Slant d 0; Radar 9 (longer tails), Weave 49 (four rings are back), Binary
+  Clock 9 and Lock Dial 6 (Print: a black picture in the hub is a black disc). Radar with K4 at 50 % d 0. Both wraps (steps and sway) forced in simulation:
+  the change from field to field stays 85 .. 108 through them; it was 150 and 168 there before.
+- Size 7,020 cells, 24 RAM (was 6,878 and 23). Seed 1: HD Analog 81.2 MHz, HD HDMI 80.4, HD Dual 79.0. Latency check PASS, 68.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 81.17, SD Analog 83.93, HD HDMI 80.35, SD HDMI 82.37, HD Dual 78.97, SD Dual 79.19, HD Standalone 81.73, SD Standalone 87.59; HD HDMI HSYNC -1.71 ns.
+
 **v0.1.0 built 2026-11-29 (router1, every config on seed 1), NOT flashed.** Tenbit 9. A great disc of concentric data tracks around a hub hole. Each
 track is one register (Gray code, binary counter, barcode, vernier, Morse, quadrature pair, radar sweep or index
 marks), and each turns at its own rate and direction, so alignments form and dissolve across the disc.
@@ -28,7 +49,7 @@ Per pixel (stages 1–63, latency 62):
 - **Marks.**
   - Gray, Binary and Quadrature are square waves (clock tracks at 50 %, data tracks at the duty).
   - Barcode, Vernier, Morse and Index use a hash of (index, ink) to pick a class from a table of half-widths.
-  - Radar is a sawtooth light (a 32-entry square table).
+  - Radar is a sawtooth light (C_EN_RAD: position and duty -> light).
 - **Anti-aliasing.** The signed distance to the mark edge is scaled to pixels in the log domain on both axes
   (fixed bit slices, saturated), giving coverage 0–16. The two coverages take a min.
   - Segments under ~3 px fade to their mean coverage.
@@ -56,8 +77,7 @@ Per field (vblank zone, from zone clock 30):
 - **60 track records, 64 clocks each.** For each track:
   - The count is N = the Mode's count law × P, rounded to the ladder 2^j, 2^j+2^(j−3), 2^j+2^(j−2), 2^j+2^(j−1),
     2^(j+1)−2^(j−2). Each step is ≤ 20 %.
-  - A dip (a table by mantissa) fades the track near each rounding threshold, so a count change is never a hard
-    jump.
+  - A slight dip (a table by mantissa, 12 of 15) marks each rounding threshold.
   - Derived tracks: the Vernier partner is the next ladder step and the coarse scale is base / 4.
   - ψ = k × the 60 s phase (k = −7…7) + the twist accumulated per track.
   - The angular AA scale is taken at the track centre.
@@ -75,10 +95,10 @@ At the defaults (Barcode, P12 60 %):
 | Control | What it does |
 |---|---|
 | K1 Mode | 8-way, bold switches: **Barcode** (hashed bar widths, stepping) / **Gray** (reflected Gray-code tracks with clock tracks) / **Binary** (counter tracks: the four inner ones turn at 7, 4, 2, 1 turns a minute, the rest hold) / **Vernier** (main scale + a partner one ladder step finer + a coarse scale: sweeping coincidences) / **Morse** (centred dots / dashes / gaps, stepping) / **Quadrature** (A/B pairs a quarter segment apart, slanted opposite ways: a weave) / **Radar** (sawtooth sweeps with a bright leading edge and fading tails) / **Index** (wide index blocks with white references: a lock). Power-up = Barcode |
-| K2 Pitch | segments per track × 2^−2 … 2^+2, on the ladder; a track dips briefly as its count changes; segments under ~3 px fade to their mean |
+| K2 Pitch | segments per track × 2^−2 … 2^+2, on the ladder; every track stays at full brightness; segments under ~3 px fade to their mean |
 | K3 Twist | bipolar. A phase offset per track (spokes shear into spirals either way) plus a lean of every mark across its track; centre = straight |
-| K4 Duty | data marks' duty / bar widths: thin dots … nearly closed rings (clock tracks stay 50 %) |
-| K5 Hub | the hub hole, 2 % … 48 % of the radius (square law); the tracks move outward |
+| K4 Duty | data marks' duty / bar widths: thin dots … nearly closed rings (clock tracks stay 50 %); in Radar the length of the tails |
+| K5 Hub | the hub hole, 2 % … 48 % of the radius (square law); the tracks move outward; the hub shows the picture |
 | K6 Camera | camera strength, default 100 %: luma widens / narrows the duty, thins the rings and dims the light where dark |
 | S7 Shape | **Circle** / **Polygon** (octagonal tracks) |
 | S8 Cut | **Straight** / **Slant** (alternate tracks sheared opposite ways: a herringbone; Quadrature doubled) |
@@ -97,20 +117,19 @@ At the defaults (Barcode, P12 60 %):
 - Osc substitutes a slowly turning two-lobe angular triangle at the same scale.
 
 ## Engine
-- C_LAT 62 (TOML processing_delay_clks 62), one latency in every Mode and switch state.
+- C_LAT 62 (TOML processing_delay_clks 68: 2 pad stages, and HSYNC / VSYNC wait 4), one latency in every Mode and switch state.
 - Generated avid, blanking gate, output conditioning with per-line resync, sync / avid ring (EBR).
 - Multipliers:
   - two small ones per pixel: camera × K6 (10 × 6) and the shear (6 × 8);
   - one constant ×13 shift-add;
-  - Radar's square table;
   - one serial shift-add multiplier per field.
-- Memories (23 EBR):
+- Memories (24 EBR):
   - records (64 × 32 + 64 × 16);
   - camera cells 256 × 16;
   - box ring 16 × 32 and luma ring 16 × 16;
-  - sync ring 256 × 4;
+  - sync ring 256 × 9 (the hub's picture level beside the syncs);
   - two pixel rings (256 × 32, 256 × 16; stage 43 → 50 / 55);
-  - ROMs: palette 512 × 32, count law 512 × 16, rotation / code 512 × 8, K5 512 × 16, width map 1024 × 16.
+  - ROMs: palette 512 × 32, count law 512 × 16, rotation / code 512 × 8, K5 512 × 16, width map 1024 × 16, Radar light 1024 × 4.
 
 ## Resolution
 - Geometry is in virtual-1080 coordinates (from the timing ID), so the disc is the same size and round at SD,

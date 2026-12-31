@@ -14,6 +14,7 @@ Package contents:
   C_EN_A     512 x 8    per track: [7] rotation sign, [6:4] turns per 60 s, [3:0] code bits
   C_EN_K5    512 x 16   per K5 step: the beam scale and the hub hole offset, per unit of S
   C_EN_MAP   1024 x 16  per Mode: the radius in half units -> track, width class, half-unit (the track widths)
+  C_EN_RAD   1024 x 4   Radar's light: position's top five bits & duty's top five bits
   C_EN_K     the Platter ground (black off the generated avid)
 Colours are in the hardware convention (U register = Cr, V register = Cb).  Luma is pre-scaled 16/13 for the
 shell's 13/16 output scale (capped at 940).
@@ -263,6 +264,18 @@ def map_rom():
     return out
 
 
+def rad_rom():
+    """1024 x 4: word 32 p + d (p = the position in the sweep, 31 = its edge; d = the duty, 16 at K4 50 %): the light
+    (x^2) / 64 with x = 31 - (31 - p) 2^((16 - d) / 6), at least 1: the tail is a fifth as long at K4 0, and
+    a glow round the whole ring at 100 %"""
+    out = []
+    for p in range(32):
+        for d in range(32):
+            x = max(0.0, 31 - (31 - p) * 2 ** ((16 - d) / 6.0))
+            out.append(max(1, min(15, int(x * x / 64 + 1e-9))))
+    return out
+
+
 def vhd_table(name, typ, depth, width, vals):
     lines = ["    type %s is array (0 to %d) of %s(%d downto 0);" % ("t_" + name.lower(), depth - 1, typ, width - 1),
              "    constant %s : %s := (" % (name, "t_" + name.lower())]
@@ -282,6 +295,7 @@ def main():
              vhd_table("C_EN_A", "std_logic_vector", 512, 8, a_rom()),
              vhd_table("C_EN_K5", "std_logic_vector", 512, 16, k5_rom()),
              vhd_table("C_EN_MAP", "std_logic_vector", 1024, 16, map_rom()),
+             vhd_table("C_EN_RAD", "std_logic_vector", 1024, 4, rad_rom()),
              '    constant C_EN_K : std_logic_vector(31 downto 0) := x"%08X";' % wrgb(GROUND),
              "end package encoder_pkg;", ""]
     with open(os.path.join(HERE, "encoder_pkg.vhd"), "w") as f:

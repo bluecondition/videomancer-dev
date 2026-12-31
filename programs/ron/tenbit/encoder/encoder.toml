@@ -1,4 +1,4 @@
-# Encoder - Tenbit 9, 2026-11-25 (v0.1.0).  Polar data rings: an optical encoder disc from a machine that does not
+# Encoder - Tenbit 9, 2026-11-25.  Polar data rings: an optical encoder disc from a machine that does not
 # exist yet.  A CORDIC gives radius and angle, the radius picks a track through the Mode's width map, and each
 # track's record (count, rotation, code; rewritten every field) decodes the angle into Gray code, barcodes, verniers,
 # Morse, quadrature, radar sweeps or index marks, every track turning at its own rate.  See encoder.vhd and encoder.py.
@@ -7,7 +7,7 @@
 processing_delay_clks = 68
 program_id = "com.czartroniks.encoder"
 program_name = "Encoder"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
