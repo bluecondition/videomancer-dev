@@ -6,8 +6,20 @@
 --
 -- Author: czartroniks
 
--- cascade.vhd  (v2.1.2 -- 126/48 coupled discs, line-buffer mark render;
---   finalized 2026-10-10; developed + HW-verified in a diagnostic copy)
+-- cascade.vhd  (126/48 coupled discs, line-buffer mark render)
+--
+-- v2.2.0 (2026-12-31):
+--   * the rings' movement and the innermost centre are taken from THIS
+--     frame's new centre (when the chain starts), so only the pushed rings
+--     move, from the first frame on; one frame pulse per picture even when
+--     the source repeats its vertical sync;
+--   * fine rings: the line-start ring index and the shading both use the
+--     whole-pixel spacing the rings are drawn with, and every ring's shading
+--     starts half a step in (no strip at the left edge, no dark wedge);
+--   * Video mode: the wave depth is a 7-bit value (was 8 levels) with its
+--     product in a stage of its own, and K5 Width works there too;
+--   * K6 CAMERA: the live picture fills the white bands (the two former
+--     padding stages carry the mix; latency still 8).
 --
 -- v2.1.6 (2026-11-15): S7 GLIDE OFF = NO EASING ANYWHERE.  Off already
 --   snapped the centre; K5 Width's always-on 1/8 ease now goes off with it
@@ -59,7 +71,7 @@
 --
 --   VIDEO (S11/P12) -- the ring field REFRACTS the input: a one-sided
 --     horizontal push of 0..53 px through a 64-tap EBR delay line, P12 =
---     depth.  Same latency (6) and sync taps as ring mode.
+--     depth.  Same latency (8) and sync taps as ring mode.
 --
 --   OUTER field -- incremental integer-radius tracker centred on the LAST
 --     modelled disc's centre, seamed exactly onto it.
@@ -100,7 +112,7 @@
 --     fake 64-clk hblank -- sim with a 280-clk hblank copy of the tool.
 --   * K5 WIDTH: band balance, exact circles (every even disc's radius moves
 --     by delta = f*s; slack from the narrowest band; outer field per-parity
---     thresholds).  Eased, deadbanded at the centre, off in Video mode.
+--     thresholds).  Eased, deadbanded at the centre.
 --   * LEFT-EDGE SEED: the per-ring phase at x=0 is seeded from the band's own
 --     off-screen left edge ((r0 - r_L)*Q1, r_L = 2nd root per line), so the
 --     edge band no longer "comes to a point" during catch-up.
@@ -116,8 +128,8 @@
 --     log-spacing -> the rings expand from the centre (clamped at 2048 px).
 --     (An exact band-WIDTH control was built first and did not fit at
 --     ~101% LC.)
---   * P12 in VIDEO mode = wave depth, 8 levels, up to 53 px (was 4 zones,
---     18 px); delay line 32 -> 64 taps (same 2 EBR).
+--   * P12 in VIDEO mode = wave depth, up to 53 px (was 4 zones, 18 px);
+--     delay line 32 -> 64 taps (same 2 EBR).
 --
 -- v1.7 (2026-10-08, Tier-1 finalization, no look change; HW-verified):
 --   * ring luma in studio range 64..942 (was 0..1023: codes 0/1023 are the
@@ -144,19 +156,15 @@ use work.core_config_pkg.all;
 use work.video_stream_pkg.all;
 
 architecture cascade of program_top is
-    -- IO-align pad: 2 register stages after the program's own output so the
-    -- data_in -> data_out latency (6 + 2 = 8 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 8;
-    signal s_io_align_in : t_video_stream_yuv444_30b;
-    type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
-    signal s_io_align_pad : t_io_align_pad;
+    constant C_PROCESSING_DELAY_CLKS : natural := 8;    -- must match processing_delay_clks in the TOML
 
-    constant C_LATENCY : integer := 6;    -- RINGS: x/read 1 + parity 1 + g2 1 + merge 1 + key 1 + out 1
+    constant C_LATENCY : integer := C_PROCESSING_DELAY_CLKS;
+    -- x/read 1 + parity 1 + g2 1 + merge 1 + key 1 + camera share 1 + products 1 + out 1
+    -- (v2.2.0: the camera mix took the two IO-align pad stages)
     -- VIDEO path: the refraction is a ONE-SIDED push (read 1 + disp back,
     -- disp = 0..18; v1.8: 0..53).  A constant displacement term is an invisible whole-
     -- picture shift, so 0..18 one-sided looks IDENTICAL to +-9 centred --
-    -- and it lands the video pipeline at delay 6 = C_LATENCY exactly, so
+    -- and it lands the video pipeline at C_LATENCY exactly, so
     -- BOTH modes share the ring mode's PROVEN sync taps.  (v1.4's deeper
     -- 15-cycle video-only tap was the ONE structural difference from every
     -- hardware-validated build, and hd_hdmi showed green + noise lines.)
@@ -242,14 +250,14 @@ architecture cascade of program_top is
     -- (cascade_tools/genrom.py).  s_lf is always in [-704, -129], so its low
     -- 10 bits (320..895) index the tables directly.
     --   C_SPROM: spacing s = C_MANT((-lf) mod 64) shifted by (-lf)/64 - 10
-    --   C_QPROM: Q1 = clamp((2^(16-sft) * fnum) >> 8)  (was a vblank product)
-    --   C_FNROM: fnum = C_MANT(lf mod 64)
+    --   C_QPROM: Q1 = min(16383, round(2^16 / s)), s = the whole-pixel spacing of
+    --            C_SPROM (v2.2.0; it was 2^16 / the fractional spacing).  Q1 is
+    --            the shading step per pixel AND the ring-index estimate per line
     --   C_SLROM: s_eff (0..1023) -> octagon slack A (bits 19:10), C (9:0);
     --            s_eff >= 1024 always gives A = 640, C = 905
     ----------------------------------------------------------------------
     type t_rom12  is array(0 to 1023) of std_logic_vector(11 downto 0);
     type t_rom16  is array(0 to 1023) of std_logic_vector(15 downto 0);
-    type t_rom12s is array(0 to 255)  of std_logic_vector(11 downto 0);
     type t_rom20  is array(0 to 1023) of std_logic_vector(19 downto 0);
     constant C_SPROM : t_rom12 := (
         x"000", x"000", x"000", x"000", x"000", x"000", x"000", x"000", x"000", x"000", x"000",
@@ -379,64 +387,64 @@ architecture cascade of program_top is
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0020", x"0020", x"0020", x"0021", x"0021", x"0021", x"0022", x"0022", x"0022", x"0023",
-        x"0023", x"0024", x"0024", x"0024", x"0025", x"0025", x"0026", x"0026", x"0026", x"0027",
-        x"0027", x"0028", x"0028", x"0029", x"0029", x"0029", x"002A", x"002A", x"002B", x"002B",
-        x"002C", x"002C", x"002D", x"002D", x"002E", x"002E", x"002F", x"002F", x"0030", x"0030",
-        x"0031", x"0031", x"0032", x"0032", x"0033", x"0034", x"0034", x"0035", x"0035", x"0036",
-        x"0037", x"0037", x"0038", x"0038", x"0039", x"003A", x"003A", x"003B", x"003B", x"003C",
-        x"003D", x"003D", x"003E", x"003F", x"0040", x"0040", x"0041", x"0042", x"0042", x"0043",
-        x"0044", x"0045", x"0045", x"0046", x"0047", x"0048", x"0048", x"0049", x"004A", x"004B",
-        x"004C", x"004C", x"004D", x"004E", x"004F", x"0050", x"0051", x"0052", x"0053", x"0053",
-        x"0054", x"0055", x"0056", x"0057", x"0058", x"0059", x"005A", x"005B", x"005C", x"005D",
-        x"005E", x"005F", x"0060", x"0061", x"0062", x"0063", x"0064", x"0065", x"0067", x"0068",
-        x"0069", x"006A", x"006B", x"006C", x"006E", x"006F", x"0070", x"0071", x"0072", x"0074",
-        x"0075", x"0076", x"0077", x"0079", x"007A", x"007B", x"007D", x"007E", x"0080", x"0081",
-        x"0082", x"0084", x"0085", x"0087", x"0088", x"008A", x"008B", x"008D", x"008E", x"0090",
-        x"0091", x"0093", x"0095", x"0096", x"0098", x"0099", x"009B", x"009D", x"009F", x"00A0",
-        x"00A2", x"00A4", x"00A6", x"00A7", x"00A9", x"00AB", x"00AD", x"00AF", x"00B1", x"00B3",
-        x"00B5", x"00B7", x"00B9", x"00BB", x"00BD", x"00BF", x"00C1", x"00C3", x"00C5", x"00C7",
-        x"00C9", x"00CB", x"00CE", x"00D0", x"00D2", x"00D5", x"00D7", x"00D9", x"00DC", x"00DE",
-        x"00E0", x"00E3", x"00E5", x"00E8", x"00EA", x"00ED", x"00EF", x"00F2", x"00F5", x"00F7",
-        x"00FA", x"00FD", x"0100", x"0102", x"0105", x"0108", x"010B", x"010E", x"0111", x"0114",
-        x"0117", x"011A", x"011D", x"0120", x"0123", x"0126", x"012A", x"012D", x"0130", x"0133",
-        x"0137", x"013A", x"013E", x"0141", x"0145", x"0148", x"014C", x"014F", x"0153", x"0157",
-        x"015A", x"015E", x"0162", x"0166", x"016A", x"016E", x"0172", x"0176", x"017A", x"017E",
-        x"0182", x"0186", x"018A", x"018F", x"0193", x"0197", x"019C", x"01A0", x"01A5", x"01AA",
-        x"01AE", x"01B3", x"01B8", x"01BC", x"01C1", x"01C6", x"01CB", x"01D0", x"01D5", x"01DA",
-        x"01DF", x"01E5", x"01EA", x"01EF", x"01F5", x"01FA", x"0200", x"0205", x"020B", x"0211",
-        x"0216", x"021C", x"0222", x"0228", x"022E", x"0234", x"023A", x"0241", x"0247", x"024D",
-        x"0254", x"025A", x"0261", x"0267", x"026E", x"0275", x"027C", x"0283", x"028A", x"0291",
-        x"0298", x"029F", x"02A6", x"02AE", x"02B5", x"02BD", x"02C4", x"02CC", x"02D4", x"02DC",
-        x"02E4", x"02EC", x"02F4", x"02FC", x"0304", x"030D", x"0315", x"031E", x"0327", x"032F",
-        x"0338", x"0341", x"034A", x"0354", x"035D", x"0366", x"0370", x"0379", x"0383", x"038D",
-        x"0397", x"03A1", x"03AB", x"03B5", x"03BF", x"03CA", x"03D4", x"03DF", x"03EA", x"03F5",
-        x"0400", x"040B", x"0416", x"0422", x"042D", x"0439", x"0445", x"0451", x"045D", x"0469",
-        x"0475", x"0482", x"048E", x"049B", x"04A8", x"04B5", x"04C2", x"04CF", x"04DC", x"04EA",
-        x"04F8", x"0506", x"0514", x"0522", x"0530", x"053E", x"054D", x"055C", x"056B", x"057A",
-        x"0589", x"0599", x"05A8", x"05B8", x"05C8", x"05D8", x"05E8", x"05F9", x"0609", x"061A",
-        x"062B", x"063C", x"064E", x"065F", x"0671", x"0683", x"0695", x"06A8", x"06BA", x"06CD",
-        x"06E0", x"06F3", x"0706", x"071A", x"072E", x"0742", x"0756", x"076A", x"077F", x"0794",
-        x"07A9", x"07BF", x"07D4", x"07EA", x"0800", x"0816", x"082C", x"0844", x"085A", x"0872",
-        x"088A", x"08A2", x"08BA", x"08D2", x"08EA", x"0904", x"091C", x"0936", x"0950", x"096A",
-        x"0984", x"099E", x"09B8", x"09D4", x"09F0", x"0A0C", x"0A28", x"0A44", x"0A60", x"0A7C",
-        x"0A9A", x"0AB8", x"0AD6", x"0AF4", x"0B12", x"0B32", x"0B50", x"0B70", x"0B90", x"0BB0",
-        x"0BD0", x"0BF2", x"0C12", x"0C34", x"0C56", x"0C78", x"0C9C", x"0CBE", x"0CE2", x"0D06",
-        x"0D2A", x"0D50", x"0D74", x"0D9A", x"0DC0", x"0DE6", x"0E0C", x"0E34", x"0E5C", x"0E84",
-        x"0EAC", x"0ED4", x"0EFE", x"0F28", x"0F52", x"0F7E", x"0FA8", x"0FD4", x"1000", x"102C",
-        x"1058", x"1088", x"10B4", x"10E4", x"1114", x"1144", x"1174", x"11A4", x"11D4", x"1208",
-        x"1238", x"126C", x"12A0", x"12D4", x"1308", x"133C", x"1370", x"13A8", x"13E0", x"1418",
-        x"1450", x"1488", x"14C0", x"14F8", x"1534", x"1570", x"15AC", x"15E8", x"1624", x"1664",
-        x"16A0", x"16E0", x"1720", x"1760", x"17A0", x"17E4", x"1824", x"1868", x"18AC", x"18F0",
-        x"1938", x"197C", x"19C4", x"1A0C", x"1A54", x"1AA0", x"1AE8", x"1B34", x"1B80", x"1BCC",
-        x"1C18", x"1C68", x"1CB8", x"1D08", x"1D58", x"1DA8", x"1DFC", x"1E50", x"1EA4", x"1EFC",
-        x"1F50", x"1FA8", x"2000", x"2058", x"20B0", x"2110", x"2168", x"21C8", x"2228", x"2288",
-        x"22E8", x"2348", x"23A8", x"2410", x"2470", x"24D8", x"2540", x"25A8", x"2610", x"2678",
-        x"26E0", x"2750", x"27C0", x"2830", x"28A0", x"2910", x"2980", x"29F0", x"2A68", x"2AE0",
-        x"2B58", x"2BD0", x"2C48", x"2CC8", x"2D40", x"2DC0", x"2E40", x"2EC0", x"2F40", x"2FC8",
-        x"3048", x"30D0", x"3158", x"31E0", x"3270", x"32F8", x"3388", x"3418", x"34A8", x"3540",
-        x"35D0", x"3668", x"3700", x"3798", x"3830", x"38D0", x"3970", x"3A10", x"3AB0", x"3B50",
-        x"3BF8", x"3CA0", x"3D48", x"3DF8", x"3EA0", x"3F50", x"0000", x"0000", x"0000", x"0000",
+        x"0020", x"0020", x"0021", x"0021", x"0021", x"0022", x"0022", x"0023", x"0023", x"0023",
+        x"0024", x"0024", x"0024", x"0025", x"0025", x"0026", x"0026", x"0026", x"0027", x"0027",
+        x"0028", x"0028", x"0029", x"0029", x"002A", x"002A", x"002A", x"002B", x"002B", x"002C",
+        x"002C", x"002D", x"002D", x"002E", x"002E", x"002F", x"002F", x"0030", x"0030", x"0031",
+        x"0031", x"0032", x"0032", x"0033", x"0034", x"0034", x"0035", x"0035", x"0036", x"0036",
+        x"0037", x"0038", x"0038", x"0039", x"0039", x"003A", x"003B", x"003B", x"003C", x"003D",
+        x"003D", x"003E", x"003F", x"003F", x"0040", x"0041", x"0041", x"0042", x"0043", x"0044",
+        x"0044", x"0045", x"0046", x"0047", x"0047", x"0048", x"0049", x"004A", x"004A", x"004B",
+        x"004C", x"004D", x"004E", x"004F", x"0050", x"0050", x"0051", x"0052", x"0053", x"0054",
+        x"0055", x"0056", x"0057", x"0058", x"0059", x"005A", x"005B", x"005C", x"005D", x"005D",
+        x"005F", x"0060", x"0061", x"0062", x"0063", x"0064", x"0065", x"0066", x"0067", x"0068",
+        x"0069", x"006B", x"006C", x"006D", x"006E", x"006F", x"0070", x"0072", x"0073", x"0074",
+        x"0075", x"0077", x"0078", x"0079", x"007B", x"007C", x"007D", x"007F", x"0080", x"0082",
+        x"0083", x"0084", x"0086", x"0087", x"0089", x"008A", x"008C", x"008D", x"008F", x"0090",
+        x"0092", x"0094", x"0095", x"0097", x"0098", x"009A", x"009C", x"009E", x"009F", x"00A1",
+        x"00A3", x"00A4", x"00A6", x"00A8", x"00AA", x"00AC", x"00AD", x"00AF", x"00B1", x"00B3",
+        x"00B5", x"00B7", x"00B9", x"00BB", x"00BD", x"00BF", x"00C1", x"00C4", x"00C5", x"00C8",
+        x"00CA", x"00CC", x"00CE", x"00D1", x"00D3", x"00D5", x"00D8", x"00DA", x"00DC", x"00DF",
+        x"00E1", x"00E4", x"00E6", x"00E8", x"00EB", x"00ED", x"00F0", x"00F3", x"00F5", x"00F8",
+        x"00FB", x"00FE", x"0100", x"0103", x"0106", x"0109", x"010B", x"010F", x"0112", x"0115",
+        x"0118", x"011A", x"011E", x"0121", x"0125", x"0127", x"012A", x"012E", x"0131", x"0134",
+        x"0138", x"013B", x"013E", x"0143", x"0146", x"0149", x"014D", x"0150", x"0154", x"0157",
+        x"015B", x"015E", x"0162", x"0166", x"016A", x"016E", x"0172", x"0176", x"017B", x"017F",
+        x"0184", x"0188", x"018B", x"0190", x"0195", x"019A", x"019C", x"01A1", x"01A7", x"01AC",
+        x"01AF", x"01B5", x"01B8", x"01BE", x"01C4", x"01C7", x"01CE", x"01D1", x"01D7", x"01DB",
+        x"01E2", x"01E5", x"01ED", x"01F0", x"01F8", x"01FC", x"0200", x"0208", x"020C", x"0215",
+        x"0219", x"021E", x"0227", x"022B", x"0230", x"0235", x"023F", x"0244", x"0249", x"024E",
+        x"0254", x"025F", x"0264", x"026A", x"0270", x"0276", x"027C", x"0289", x"028F", x"0296",
+        x"029D", x"02A4", x"02AB", x"02B2", x"02B9", x"02C1", x"02C8", x"02D0", x"02D8", x"02E0",
+        x"02E9", x"02F1", x"02FA", x"0303", x"030C", x"0316", x"0316", x"031F", x"0329", x"0333",
+        x"033E", x"0348", x"0353", x"035E", x"035E", x"036A", x"0376", x"0382", x"038E", x"038E",
+        x"039B", x"03A8", x"03B6", x"03B6", x"03C4", x"03D2", x"03E1", x"03E1", x"03F0", x"0400",
+        x"0400", x"0410", x"0421", x"0432", x"0432", x"0444", x"0457", x"0457", x"046A", x"046A",
+        x"047E", x"0492", x"0492", x"04A8", x"04A8", x"04BE", x"04D5", x"04D5", x"04EC", x"04EC",
+        x"0505", x"051F", x"051F", x"0539", x"0539", x"0555", x"0555", x"0572", x"0572", x"0591",
+        x"0591", x"05B0", x"05B0", x"05D1", x"05D1", x"05F4", x"05F4", x"0618", x"0618", x"063E",
+        x"063E", x"063E", x"0666", x"0666", x"0690", x"0690", x"06BD", x"06BD", x"06BD", x"06EB",
+        x"06EB", x"071C", x"071C", x"071C", x"0750", x"0750", x"0788", x"0788", x"0788", x"07C2",
+        x"07C2", x"07C2", x"0800", x"0800", x"0800", x"0842", x"0842", x"0889", x"0889", x"0889",
+        x"08D4", x"08D4", x"08D4", x"08D4", x"0925", x"0925", x"0925", x"097B", x"097B", x"097B",
+        x"09D9", x"09D9", x"09D9", x"09D9", x"0A3D", x"0A3D", x"0A3D", x"0AAB", x"0AAB", x"0AAB",
+        x"0AAB", x"0B21", x"0B21", x"0B21", x"0B21", x"0BA3", x"0BA3", x"0BA3", x"0BA3", x"0C31",
+        x"0C31", x"0C31", x"0C31", x"0CCD", x"0CCD", x"0CCD", x"0CCD", x"0CCD", x"0D79", x"0D79",
+        x"0D79", x"0D79", x"0D79", x"0E39", x"0E39", x"0E39", x"0E39", x"0E39", x"0F0F", x"0F0F",
+        x"0F0F", x"0F0F", x"0F0F", x"1000", x"1000", x"1000", x"1000", x"1000", x"1000", x"1111",
+        x"1111", x"1111", x"1111", x"1111", x"1249", x"1249", x"1249", x"1249", x"1249", x"1249",
+        x"1249", x"13B1", x"13B1", x"13B1", x"13B1", x"13B1", x"13B1", x"13B1", x"1555", x"1555",
+        x"1555", x"1555", x"1555", x"1555", x"1555", x"1746", x"1746", x"1746", x"1746", x"1746",
+        x"1746", x"1746", x"1746", x"199A", x"199A", x"199A", x"199A", x"199A", x"199A", x"199A",
+        x"199A", x"199A", x"1C72", x"1C72", x"1C72", x"1C72", x"1C72", x"1C72", x"1C72", x"1C72",
+        x"1C72", x"1C72", x"2000", x"2000", x"2000", x"2000", x"2000", x"2000", x"2000", x"2000",
+        x"2000", x"2000", x"2000", x"2492", x"2492", x"2492", x"2492", x"2492", x"2492", x"2492",
+        x"2492", x"2492", x"2492", x"2492", x"2492", x"2AAB", x"2AAB", x"2AAB", x"2AAB", x"2AAB",
+        x"2AAB", x"2AAB", x"2AAB", x"2AAB", x"2AAB", x"2AAB", x"2AAB", x"2AAB", x"2AAB", x"3333",
+        x"3333", x"3333", x"3333", x"3333", x"3333", x"3333", x"3333", x"3333", x"3333", x"3333",
+        x"3333", x"3333", x"3333", x"3333", x"3333", x"3333", x"3FFF", x"3FFF", x"3FFF", x"3FFF",
+        x"3FFF", x"3FFF", x"3FFF", x"3FFF", x"3FFF", x"3FFF", x"3FFF", x"3FFF", x"3FFF", x"3FFF",
+        x"3FFF", x"3FFF", x"3FFF", x"3FFF", x"3FFF", x"3FFF", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
@@ -450,31 +458,6 @@ architecture cascade of program_top is
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000");
-    constant C_FNROM : t_rom12s := (
-        x"400", x"40B", x"416", x"422", x"42D", x"439", x"445", x"451", x"45D", x"469", x"475",
-        x"482", x"48E", x"49B", x"4A8", x"4B5", x"4C2", x"4CF", x"4DC", x"4EA", x"4F8", x"506",
-        x"514", x"522", x"530", x"53E", x"54D", x"55C", x"56B", x"57A", x"589", x"599", x"5A8",
-        x"5B8", x"5C8", x"5D8", x"5E8", x"5F9", x"609", x"61A", x"62B", x"63C", x"64E", x"65F",
-        x"671", x"683", x"695", x"6A8", x"6BA", x"6CD", x"6E0", x"6F3", x"706", x"71A", x"72E",
-        x"742", x"756", x"76A", x"77F", x"794", x"7A9", x"7BF", x"7D4", x"7EA", x"400", x"40B",
-        x"416", x"422", x"42D", x"439", x"445", x"451", x"45D", x"469", x"475", x"482", x"48E",
-        x"49B", x"4A8", x"4B5", x"4C2", x"4CF", x"4DC", x"4EA", x"4F8", x"506", x"514", x"522",
-        x"530", x"53E", x"54D", x"55C", x"56B", x"57A", x"589", x"599", x"5A8", x"5B8", x"5C8",
-        x"5D8", x"5E8", x"5F9", x"609", x"61A", x"62B", x"63C", x"64E", x"65F", x"671", x"683",
-        x"695", x"6A8", x"6BA", x"6CD", x"6E0", x"6F3", x"706", x"71A", x"72E", x"742", x"756",
-        x"76A", x"77F", x"794", x"7A9", x"7BF", x"7D4", x"7EA", x"400", x"40B", x"416", x"422",
-        x"42D", x"439", x"445", x"451", x"45D", x"469", x"475", x"482", x"48E", x"49B", x"4A8",
-        x"4B5", x"4C2", x"4CF", x"4DC", x"4EA", x"4F8", x"506", x"514", x"522", x"530", x"53E",
-        x"54D", x"55C", x"56B", x"57A", x"589", x"599", x"5A8", x"5B8", x"5C8", x"5D8", x"5E8",
-        x"5F9", x"609", x"61A", x"62B", x"63C", x"64E", x"65F", x"671", x"683", x"695", x"6A8",
-        x"6BA", x"6CD", x"6E0", x"6F3", x"706", x"71A", x"72E", x"742", x"756", x"76A", x"77F",
-        x"794", x"7A9", x"7BF", x"7D4", x"7EA", x"400", x"40B", x"416", x"422", x"42D", x"439",
-        x"445", x"451", x"45D", x"469", x"475", x"482", x"48E", x"49B", x"4A8", x"4B5", x"4C2",
-        x"4CF", x"4DC", x"4EA", x"4F8", x"506", x"514", x"522", x"530", x"53E", x"54D", x"55C",
-        x"56B", x"57A", x"589", x"599", x"5A8", x"5B8", x"5C8", x"5D8", x"5E8", x"5F9", x"609",
-        x"61A", x"62B", x"63C", x"64E", x"65F", x"671", x"683", x"695", x"6A8", x"6BA", x"6CD",
-        x"6E0", x"6F3", x"706", x"71A", x"72E", x"742", x"756", x"76A", x"77F", x"794", x"7A9",
-        x"7BF", x"7D4", x"7EA");
     constant C_SLROM : t_rom20 := (
         x"00000", x"00000", x"00000", x"00000", x"00401", x"00802", x"00C03", x"01005", x"01406",
         x"01807", x"01C08", x"0200B", x"0240C", x"0280D", x"02C0E", x"03010", x"03010", x"03411",
@@ -693,7 +676,7 @@ architecture cascade of program_top is
     signal s_k3max : unsigned(9 downto 0) := to_unsigned(575, 10);   -- knob part max (spacing >= 4 px)
     signal s_k3l   : unsigned(9 downto 0) := to_unsigned(242, 10);   -- K3 * 9/16, clamped
     signal s_hacc  : unsigned(19 downto 0) := (others => '0');      -- field height, Q8 px units
-    signal s_dq    : unsigned(3 downto 0) := (others => '0');        -- Video wave depth, Q1, per mode
+    signal s_dep   : unsigned(6 downto 0) := (others => '0');        -- Video wave depth, scaled per mode (0 in Rings)
     signal s_ncok  : std_logic := '1';                               -- ring count below the 720p cap
 
     ----------------------------------------------------------------------
@@ -702,21 +685,19 @@ architecture cascade of program_top is
     signal s_cx, s_cy : signed(13 downto 0) := (others => '0');          -- glided centre (px)
     signal s_cxs, s_cys : signed(21 downto 0) := (others => '0');        -- glide accum, Q8
     signal s_lf   : signed(15 downto 0) := to_signed(-704, 16);          -- freq log2, Q6
-    signal s_fnum : unsigned(10 downto 0) := to_unsigned(1024, 11);      -- freq mantissa
-    signal s_sft  : integer range 0 to 15 := 8;                          -- freq shift (phi Q8)
     signal s_spac : unsigned(12 downto 0) := to_unsigned(42, 13);        -- ring spacing, px
     signal s_apx  : unsigned(11 downto 0) := to_unsigned(37, 12);        -- axis slack A, px
     signal s_cpx  : unsigned(12 downto 0) := to_unsigned(52, 13);        -- 45-deg slack C = A*sqrt2, px
     -- registered decode-table outputs (EBR)
     signal rom_sp : std_logic_vector(11 downto 0) := (others => '0');
     signal rom_qp : std_logic_vector(15 downto 0) := (others => '0');
-    signal rom_fn : std_logic_vector(11 downto 0) := (others => '0');
     signal rom_sl : std_logic_vector(19 downto 0) := (others => '0');
 
     -- vblank sequencer + one shared multiplier (centre resolve + px conversion
     -- + the frame-constant tracker terms)
     signal s_seq   : unsigned(4 downto 0) := (others => '0');
     signal s_prev_vsync : std_logic := '1';
+    signal s_vs_arm     : std_logic := '0';     -- picture lines seen since the last vsync edge
     signal s_vs_pulse   : std_logic := '0';
     signal s_ma    : signed(13 downto 0) := (others => '0');
     signal s_mb    : signed(13 downto 0) := (others => '0');
@@ -743,7 +724,7 @@ architecture cascade of program_top is
     signal s_clb, s_clbn : signed(15 downto 0) := (others => '0'); -- clamp bound, pre-registered
     signal s_qdx, s_qdy : signed(12 downto 0) := (others => '0');  -- axis-clamped step
     signal s_pu,  s_pv  : signed(13 downto 0) := (others => '0');  -- rotated, clamped step
-    signal s_mvx, s_mvy : signed(9 downto 0) := (others => '0');
+    signal s_mvx, s_mvy : signed(13 downto 0) := (others => '0');  -- this frame's centre movement (px)
     signal s_chain_d : std_logic := '0';
     -- local registered "blanking" + slot-4 strobe for the chain FSM (the raw
     -- core avid and the s_seq compare in its enable cones were routing-
@@ -845,6 +826,8 @@ architecture cascade of program_top is
     signal xlv_w, xlv_done : std_logic := '0';
     signal xc_r   : signed(15 downto 0) := (others => '0');       -- candidate, registered (timing)
     signal xcv_r  : std_logic := '0';
+    -- v2.2.0: that edge is a disc's LEFT edge (the band runs inward from it)
+    signal xce_r, xe_w, xe_done : std_logic := '0';
     signal le_r0  : unsigned(13 downto 0) := (others => '0');     -- r0, kept across the 2nd root
     signal le_dl  : signed(14 downto 0) := (others => '0');       -- r0 - r_L
     -- v2.0.1: E_LINE's own copy of the spacing (s_spac's fanout made the
@@ -892,7 +875,6 @@ architecture cascade of program_top is
     -- line-seed temporaries
     signal le_dyp  : signed(13 downto 0) := (others => '0');      -- dy' = dy - eyo
     signal le_dysq : unsigned(26 downto 0) := (others => '0');    -- dy'^2 (kept for r_L^2)
-    signal le_k0p  : unsigned(24 downto 0) := (others => '0');    -- r0 * fnum
 
     -- band tracker state (seeded per line by E_LINE, stepped per active pixel)
     signal t_kl   : unsigned(6 downto 0) := (others => '0');      -- ring index mod 128 (pixel path
@@ -970,8 +952,16 @@ architecture cascade of program_top is
     signal vd_hold : std_logic_vector(29 downto 0) := (others => '0');
     signal vd_tc   : unsigned(3 downto 0) := (others => '0');
     signal vd_px   : unsigned(5 downto 0) := (others => '0');  -- pixels written this line (sat 63)
+    signal vd_wd   : unsigned(5 downto 0) := (others => '0');  -- newest pixel's address, 1 clock on
+    signal vd_pm1  : unsigned(5 downto 0) := (others => '0');  -- vd_px - 1 (not below 0), 1 clock on
+    signal vd_du   : unsigned(5 downto 0) := (others => '0');  -- displacement, 0..53 px
     signal r13_y, r13_u, r13_v : unsigned(9 downto 0) := (others => '0');
-    signal r14_y, r14_u, r14_v : unsigned(9 downto 0) := (others => '0');
+    -- camera mix (v2.2.0): out = ring luma + share * (picture - white),
+    -- share = key * K6 (0..128); Video mode = white rings, share 128
+    signal r14_y, r14_u, r14_v : signed(10 downto 0) := (others => '0');  -- picture - (942, 512, 512)
+    signal r14_a   : unsigned(7 downto 0) := (others => '0');             -- share
+    signal r14_l, r15_l : unsigned(9 downto 0) := (others => '0');        -- ring luma 64..942
+    signal r15_y, r15_u, r15_v : signed(10 downto 0) := (others => '0');  -- products
     signal s_out_u, s_out_v : unsigned(9 downto 0) := C_MID;
     -- S9 MOIRE (v2.1): XOR the rings with a half-phase copy of the rings
     -- around the outer centre.  At rest that DOUBLES the ring count; while
@@ -979,6 +969,10 @@ architecture cascade of program_top is
     -- centre vs the true ring edges), moire flares and dissolves as they
     -- catch up.
     signal s_s9    : std_logic := '0';
+    -- K6 CAMERA (v2.2.0): how much of the live picture fills the white bands in
+    -- Rings mode, 0..128 = none..all
+    signal s_k6    : unsigned(9 downto 0) := (others => '0');
+    signal s_cam   : unsigned(7 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------
     -- sync delay
@@ -1056,7 +1050,6 @@ begin
         if rising_edge(clk) then
             rom_sp <= C_SPROM(to_integer(unsigned(s_lf(9 downto 0))));
             rom_qp <= C_QPROM(to_integer(unsigned(s_lf(9 downto 0))));
-            rom_fn <= C_FNROM(to_integer(unsigned(s_lf(5 downto 0))));
             rom_sl <= C_SLROM(to_integer(s_seff(9 downto 0)));
         end if;
     end process p_rom;
@@ -1120,15 +1113,22 @@ begin
             s_mreq       <= '0';                 -- 1-clock multiplier request
             v_req        := '0';
 
-            if data_in.vsync_n = '0' and s_prev_vsync = '1' then
+            -- one step per field: analog sources send several vsync edges
+            if data_in.avid = '1' then s_vs_arm <= '1'; end if;
+            if data_in.vsync_n = '0' and s_prev_vsync = '1' and s_vs_arm = '1' then
                 s_vs_pulse <= '1';
+                s_vs_arm   <= '0';
 
                 -- port: k - 512 is a bit flip, and |k - 512| < C_DB (14) is
-                -- 499 <= k <= 525, tested on the knob bits
+                -- 499 <= k <= 525, tested on the knob bits.  v2.2.0: outside
+                -- the click its width comes off (k - 526 / k - 498), so the
+                -- centre leaves the middle without a jump
                 v_kx := (others => not registers_in(0)(9));
                 v_kx(8 downto 0) := signed(registers_in(0)(8 downto 0));
                 v_ky := (others => not registers_in(1)(9));
                 v_ky(8 downto 0) := signed(registers_in(1)(8 downto 0));
+                if registers_in(0)(9) = '1' then v_kx := v_kx - C_DB; else v_kx := v_kx + C_DB; end if;
+                if registers_in(1)(9) = '1' then v_ky := v_ky - C_DB; else v_ky := v_ky + C_DB; end if;
                 if f_detent(registers_in(0)) then v_kx := (others => '0'); end if;
                 if f_detent(registers_in(1)) then v_ky := (others => '0'); end if;
                 s_cx_k <= v_kx;
@@ -1141,6 +1141,7 @@ begin
                 s_dyn <= registers_in(6)(1);   -- S8 Cascade (uniform / sequential)
                 s_s9  <= registers_in(6)(2);   -- S9: Moire
                 s_home<= registers_in(6)(3);   -- S10 Catch-Up (stay-dragged / glide-home)
+                s_k6     <= unsigned(registers_in(5));      -- K6 Camera
                 s_vsat<= registers_in(6)(4);   -- S11 Output: Rings / Video (refraction)
                 s_p12 <= unsigned(registers_in(7));            -- P12 Zoom (Rings) / Wave depth (Video)
 
@@ -1260,23 +1261,20 @@ begin
                         s_fab  <= unsigned(resize(abs(s_fd), 13));   -- |fd| <= 4096
                         s_dneg <= s_fd(13);
                         if s_fd > -64 and s_fd < 64 then s_fdz <= '1'; else s_fdz <= '0'; end if;
-                    -- port: spacing, Q1 = 2^16/s and fnum from the s_lf tables
+                    -- port: spacing and Q1 = 2^16/s from the s_lf tables
                     -- (s_lf changed at slot 18; the EBR output is valid from
-                    -- slot 16 on).  sft = clamp(2 - lf/64, 2, 15) = (not
-                    -- lf(9:6)) + 3 over the reachable lf range.
+                    -- slot 16 on).
                     when 15 =>
                         s_spac <= resize(unsigned(rom_sp), 13);
                         s_spl  <= resize(unsigned(rom_sp), 13);
                         s_qp1  <= resize(unsigned(rom_qp(13 downto 0)), 15);
-                        s_fnum <= resize(unsigned(rom_fn), 11);
-                        s_sft  <= to_integer((not unsigned(s_lf(9 downto 6))) + 3);
                     when 14 =>
                         s_spac_e <= s_spac;                          -- span-engine copy
                         s_spm4   <= s_spac - 4;                      -- port: slot-11 clamp bound
-                    -- WIDTH: |delta| = |fd| * spacing >> 12.  Video mode and
-                    -- the centre deadband force classic bands.
+                    -- WIDTH: |delta| = |fd| * spacing >> 12.  The centre
+                    -- deadband forces classic bands.  (v2.2.0: in Video too.)
                     when 13 =>
-                        if s_vsat = '1' or s_fdz = '1' then
+                        if s_fdz = '1' then
                             s_ma <= (others => '0');
                         else
                             s_ma <= signed(resize(s_fab, 14));
@@ -1285,15 +1283,23 @@ begin
                         s_mreq <= '1';  v_req := '1';
                     when 12 =>
                         s_dabs <= unsigned(m_p(24 downto 12));       -- slot-13 product
-                        -- port: Q1 now comes from C_QPROM; this request is a
-                        -- dummy (product unused) that keeps the sequencer's
-                        -- cycle timing identical to v2.1.3
+                        -- v2.2.0: Video wave depth = P12 * 108 / 1024 (1080p),
+                        -- 70 at 720p and 52 at SD; 0 in Rings mode, which reads
+                        -- the camera undisplaced
+                        if s_vsat = '1' then s_ma <= signed(resize(s_p12, 14));
+                        else                 s_ma <= (others => '0'); end if;
+                        case s_cls is
+                            when "10"   => s_mb <= to_signed(52, 14);
+                            when "01"   => s_mb <= to_signed(70, 14);
+                            when others => s_mb <= to_signed(108, 14);
+                        end case;
                         s_mreq <= '1';  v_req := '1';
                     when 11 =>
                         -- bands >= 4 px.  port: dabs + 4 > s <=> dabs > s - 4 (s >= 4),
                         -- with s - 4 pre-registered at slot 14 (this add+compare
                         -- into the s_dabs enable was the own-HD HDMI critical path)
                         if s_dabs > s_spm4 then s_dabs <= s_spm4; end if;
+                        s_dep <= unsigned(m_p(16 downto 10));        -- slot-12 product
                     when 10 =>
                         s_seff <= s_spac - s_dabs;
                     -- octagon slack in px from the NARROWEST band s_eff (pure
@@ -1310,23 +1316,8 @@ begin
                         s_shalf_p <= resize(shift_right(s_spac, 1), 12);
                         -- K4 GRADIENT: four quarters of the knob
                         s_gn <= s_k4_gr(9 downto 8);
-                        -- v2.1.5: Video wave depth L = P12 top 3 bits, in Q1
-                        -- and scaled per mode: 1080 L, SD L/2, 720p ~2L/3
-                        case s_cls is
-                            when "10" => s_dq <= '0' & s_p12(9 downto 7);
-                            when "01" =>
-                                case to_integer(s_p12(9 downto 7)) is
-                                    when 0 => s_dq <= to_unsigned(0, 4);
-                                    when 1 => s_dq <= to_unsigned(1, 4);
-                                    when 2 => s_dq <= to_unsigned(3, 4);
-                                    when 3 => s_dq <= to_unsigned(4, 4);
-                                    when 4 => s_dq <= to_unsigned(5, 4);
-                                    when 5 => s_dq <= to_unsigned(7, 4);
-                                    when 6 => s_dq <= to_unsigned(8, 4);
-                                    when others => s_dq <= to_unsigned(9, 4);
-                                end case;
-                            when others => s_dq <= s_p12(9 downto 7) & '0';
-                        end case;
+                        -- K6 CAMERA: 0..127, + 1 in the upper half -> 128 at the top
+                        s_cam <= resize(s_k6(9 downto 3), 8) + ("" & s_k6(9));
                     -- port: A and C from the s_eff table (s_seff changed at
                     -- slot 10; valid from slot 8 on)
                     when 7 =>
@@ -1439,7 +1430,6 @@ begin
     -- number of rings the span engine will actually render this frame.
     ------------------------------------------------------------------------
     p_chain : process(clk)
-        variable v_mvx, v_mvy : integer;
         variable vinx, viny : signed(15 downto 0);
         variable v_sq : signed(15 downto 0);
         variable v_sc : std_logic;
@@ -1459,16 +1449,6 @@ begin
             ew_wey <= '0';
             s_ocap <= '0';                              -- default: 1-cycle pulse
             if s_vs_pulse = '1' then
-                v_mvx := to_integer(s_cx - s_cxp);
-                v_mvy := to_integer(s_cy - s_cyp);
-                if    v_mvx >  255 then v_mvx :=  255;
-                elsif v_mvx < -255 then v_mvx := -255; end if;
-                if    v_mvy >  255 then v_mvy :=  255;
-                elsif v_mvy < -255 then v_mvy := -255; end if;
-                s_mvx <= to_signed(v_mvx, 10);
-                s_mvy <= to_signed(v_mvy, 10);
-                s_cxp <= s_cx;
-                s_cyp <= s_cy;
                 -- reset ring 0 to offset 0; the scan itself starts once the
                 -- sequencer has finished the A/C slack decode (slot 5) so no
                 -- ring ever clamps with stale or half-accumulated bounds
@@ -1480,6 +1460,16 @@ begin
                 if ch_go4 = '1' then          -- s_seq reached 4: slack decode done
                     s_chain_wt  <= '0';
                     s_chain_run <= '1';
+                    -- v2.2.0: how far the centre moves THIS frame (s_cx / s_cy
+                    -- were published at slot 5).  Taken at vsync it was last
+                    -- frame's movement: the whole nest went along with the
+                    -- centre for one frame at every start, stop and change of
+                    -- speed.  No limit on it: a jump with Glide off leaves the
+                    -- rings where they were.
+                    s_mvx <= s_cx - s_cxp;
+                    s_mvy <= s_cy - s_cyp;
+                    s_cxp <= s_cx;
+                    s_cyp <= s_cy;
                     -- ring 1's radius = 2*spacing (this frame's spacing lands
                     -- at sequencer slot 14, so it must be read HERE, not at
                     -- vsync); floor the effective ring count at 2
@@ -1606,11 +1596,11 @@ begin
             end if;
 
             -- Catch-Up (S10): glide home only when armed AND settled.  From
-            -- the REGISTERED movement (stable all frame; first chain use is
-            -- 3 cycles after vsync).
+            -- the REGISTERED movement (stable for the whole scan; first chain
+            -- use is 3 cycles after it is loaded).
             v_smx := '0';  v_smy := '0';
-            if s_mvx(9 downto 1) = 0 or s_mvx = -1 then v_smx := '1'; end if;   -- -2 < mvx < 2
-            if s_mvy(9 downto 1) = 0 or s_mvy = -1 then v_smy := '1'; end if;
+            if s_mvx(13 downto 1) = 0 or s_mvx = -1 then v_smx := '1'; end if;   -- -2 < mvx < 2
+            if s_mvy(13 downto 1) = 0 or s_mvy = -1 then v_smy := '1'; end if;
             if s_dyn = '1' and s_home = '1' and v_smx = '1' and v_smy = '1' then
                 s_settle <= '1';
             else
@@ -1675,7 +1665,9 @@ begin
         variable v_dxl : signed(14 downto 0);
         -- radix-4 sqrt step temporaries
         variable v_r2, v_t2 : unsigned(16 downto 0);
-        variable v_phq : unsigned(15 downto 0);
+        variable v_phq, v_phh : unsigned(15 downto 0);
+        variable v_dls : signed(15 downto 0);
+        variable v_xe  : std_logic;
         variable v_phs : unsigned(16 downto 0);
         variable v_dq  : unsigned(11 downto 0);
         variable v_dc  : std_logic;
@@ -1800,7 +1792,10 @@ begin
             -- PER-RING phase, applied ONE cycle after the crossing was
             -- detected so it lands on the same edge as the mark read
             -- (the mark data trails the crossing detect by a cycle):
-            -- a disc-edge mark re-anchors the ramp to 0, else +/-Q1.
+            -- a disc-edge mark re-anchors the ramp half a step in (v2.2.0:
+            -- +Q1/2 leaving a disc = outward, -Q1/2 entering one = inward;
+            -- a plain 0 put the two sides of the centre one step apart, a
+            -- dark wedge at fine spacings), else +/-Q1.
             ----------------------------------------------------------
             st_v <= s_avid_p;
             if st_v = '1' then
@@ -1809,8 +1804,10 @@ begin
                 v_phq := resize(s_qp1, 16);
                 if su_cr(1) = '1' then v_phq := not v_phq; end if;
                 v_phs := (ph1_acc & '1') + (v_phq & su_cr(1));      -- +/-Q1 (carry-in)
+                v_phh := resize(s_qp1(14 downto 1), 16);
+                if v_q2(1) = '0' then v_phh := not v_phh; end if;
                 if v_q2(0) = '1' then
-                    ph1_acc <= (others => '0');
+                    ph1_acc <= v_phh;
                 elsif su_cr(0) = '1' then                     -- "01" / "11" ("10" never occurs)
                     ph1_acc <= v_phs(16 downto 1);
                 end if;
@@ -1944,6 +1941,7 @@ begin
                             v_lel := sp_wl(15)  or v_zl;          -- sp_wl  <= 0
                             if v_ler = '1' then xc_r <= sp_wr1;
                             else                xc_r <= sp_wl; end if;
+                            xce_r <= not v_ler;
                             if sp_empq2 = '0' and (v_ler = '1' or v_lel = '1') then
                                 xcv_r <= '1';
                             else
@@ -1981,15 +1979,16 @@ begin
                         -- nearest-edge update, then (last ring) capture the
                         -- line-start state and leave
                         if f_ge2 = '1' then
-                            v_xl := xl_w;  v_xv := xlv_w;
+                            v_xl := xl_w;  v_xv := xlv_w;  v_xe := xe_w;
                             if xcv_r = '1' and (xlv_w = '0' or xc_r > xl_w) then
-                                v_xl := xc_r;  v_xv := '1';
+                                v_xl := xc_r;  v_xv := '1';  v_xe := xce_r;
                             end if;
-                            xl_w <= v_xl;  xlv_w <= v_xv;
+                            xl_w <= v_xl;  xlv_w <= v_xv;  xe_w <= v_xe;
                             if f_last = '1' then
                                 m_kinit_done <= m_kinit;
                                 m0_done      <= m0_w;
                                 xl_done      <= v_xl;
+                                xe_done      <= v_xe;
                                 xlv_done     <= v_xv;
                                 -- drain groups done
                                 if e_first = '1' then         -- vblank chain
@@ -2039,13 +2038,13 @@ begin
                         v_lq := unsigned(v_dxl(13 downto 0));
                     when 33 =>
                         -- r0 done: tracker seeds (u1 = the sqrt REMAINDER,
-                        -- free; D1 = 2*r0+1) and r0 * fnum
+                        -- free; D1 = 2*r0+1) and r0 * Q1 (ring index, Q16)
                         le_r0 <= sq_q;
                         su_u  <= signed(resize(sq_r, 17));
                         su_d1 <= signed(resize(shift_left(resize(sq_q, 15), 1), 16)) + 1;
                         v_ld := '1';
                         v_lm := signed(resize(sq_q, 15));
-                        v_lq := resize(s_fnum, 14);
+                        v_lq := resize(s_qp1, 14);
                     when 34 =>                                            -- root r_L^2 = dy'^2 + slot-18 product
                         sq_n <= '0' & v_sqs;                              -- (one clock earlier than v2.1.3's
                         sq_r <= (others => '0');                          --  slot 35; read at slot 50)
@@ -2054,11 +2053,17 @@ begin
                     when 36 =>
                         su_qmd  <= resize(t_q, 18) - resize(su_d1, 18);
                         su_qpdm <= resize(t_q, 18) + resize(su_d1, 18) - 2;
-                    when 49 =>
-                        le_k0p <= unsigned(m_p(24 downto 0));             -- r0 * fnum
                     when 50 =>
-                        t_k   <= resize(shift_right(le_k0p, s_sft + 8), 12);
-                        le_dl <= signed(resize(le_r0, 15)) - signed(resize(sq_q, 15));
+                        -- v2.2.0: k = r0*Q1 / 2^16 with the whole-pixel spacing the
+                        -- rings really use: within one ring (the fractional spacing was
+                        -- up to 22 rings off at the finest settings = a solid strip at
+                        -- the left edge)
+                        t_k   <= unsigned(m_p(27 downto 16));
+                        -- r0 - r_L, one less when the band starts at a disc's LEFT edge
+                        -- (inward: its first pixel is the band's last radius)
+                        v_dls := signed(resize(le_r0, 15) & '1')
+                                 + signed((not resize(sq_q, 15)) & (not xe_done));
+                        le_dl <= v_dls(15 downto 1);
                     when 51 =>                                            -- B_lo = k * spacing
                         v_ld := '1';
                         v_lm := signed(resize(t_k, 15));
@@ -2088,21 +2093,23 @@ begin
                         -- per-ring phase at x=0: (r0 - r_L)*Q1 when x=0 lies
                         -- in the cascade nest and its band's left edge is
                         -- known, else the outer-centre phase d0*Q1 (exact for
-                        -- the outer field and in Uniform mode)
+                        -- the outer field and in Uniform mode).  v2.2.0: half a
+                        -- step in, (2d + 1) * Q1 / 2, so both sides of the centre
+                        -- shade alike
                         t_kl  <= t_k(6 downto 0);
                         su_m  <= unsigned(le_d(11 downto 0));
                         v_ld := '1';
                         if xlv_done = '1' and s_dyn = '1' and m_kinit_done /= s_nreff then
-                            v_lm := le_dl;
+                            v_lm := le_dl(13 downto 0) & '1';
                         else
-                            v_lm := le_d;
+                            v_lm := le_d(13 downto 0) & '1';
                         end if;
                         v_lq := resize(s_qp1, 14);
                     when 97 =>
-                        if m0_done = '1' then
-                            ph1_acc <= (others => '0');
+                        if m0_done = '1' then               -- a disc's left edge at x=0: -Q1/2
+                            ph1_acc <= not resize(s_qp1(14 downto 1), 16);
                         else
-                            ph1_acc <= unsigned(m_p(15 downto 0));
+                            ph1_acc <= unsigned(m_p(16 downto 1));
                         end if;
                     when 98 =>
                         e_st <= E_IDLE;
@@ -2279,6 +2286,9 @@ begin
         variable v_we : std_logic;
         variable v_wd : std_logic_vector(29 downto 0);
         variable v_du : unsigned(5 downto 0);
+        variable v_dp : unsigned(14 downto 0);
+        variable v_sh : unsigned(15 downto 0);
+        variable v_py, v_pu, v_pv : signed(19 downto 0);
     begin
         if rising_edge(clk) then
             -- REFRACTION: the ring field horizontally displaces WHERE the
@@ -2286,7 +2296,7 @@ begin
             -- ripple, and the cascade drags the ripples with it.  The input
             -- is written to a BRAM delay line on ACTIVE pixels only and
             -- read 1 + disp back, where
-            --   disp = L*key/32, 0..53; L = P12 top 3 bits.
+            --   disp = depth*key/512, 0..53; depth = P12, scaled per mode.
             -- key respects K4/S9: hard rings shear in slices, S9 Smooth gives
             -- true waves.  d = 0 (slider down) realigns exactly -- no shift.
             -- Writes continue 12 cycles past line end, repeating the
@@ -2318,35 +2328,56 @@ begin
             elsif vd_px /= 63 then
                 vd_px <= vd_px + 1;
             end if;
-            -- one-sided displacement from the field key (v1.8): du =
-            -- L*key/32, L = P12 top 3 bits (8 levels) as three gated
-            -- shifted terms -> 0..53 px (v1.7: 4 zones, 0..18)
-            -- v2.1.5: depth s_dq is Q1 and mode-scaled (1080: P12 bits & 0)
-            v_du := (others => '0');
-            if s_dq(3) = '1' then v_du := v_du + resize(r12_key(7 downto 3), 6); end if;
-            if s_dq(2) = '1' then v_du := v_du + resize(r12_key(7 downto 4), 6); end if;
-            if s_dq(1) = '1' then v_du := v_du + resize(r12_key(7 downto 5), 6); end if;
-            if s_dq(0) = '1' then v_du := v_du + resize(r12_key(7 downto 6), 6); end if;
+            -- one-sided displacement from the field key: du = depth*key/512,
+            -- 0..53 px (v2.2.0: a product in a stage of its own instead of
+            -- eight depths; the write address and the count of pixels on this
+            -- line wait one clock with it)
+            v_dp   := r12_key * s_dep;
+            vd_du  <= v_dp(14 downto 9);
+            vd_wd  <= vd_wa - 1;
+            if vd_px = 0 then vd_pm1 <= (others => '0');
+            else              vd_pm1 <= vd_px - 1; end if;
             -- LEFT-EDGE CLEANUP: never read across the line start.  The
             -- displacement is clamped to the pixels this line has actually
             -- produced, so the wave fades in over the first columns
             -- instead of smearing the previous line's tail into the edge.
-            if vd_px = 0 then
-                v_du := (others => '0');
-            elsif v_du > vd_px - 1 then
-                v_du := vd_px - 1;
-            end if;
-            vd_ra <= vd_wa - 1 - v_du;
+            v_du := vd_du;
+            if vd_du > vd_pm1 then v_du := vd_pm1; end if;
+            vd_ra <= vd_wd - v_du;
             vd_q  <= s_vd(to_integer(vd_ra));
-
-            -- video split + hold stages (two plain registers -- the depth
-            -- keeps the pipeline at C_LATENCY so both modes tap together)
             r13_y <= unsigned(vd_q(29 downto 20));
             r13_u <= unsigned(vd_q(19 downto 10));
             r13_v <= unsigned(vd_q( 9 downto  0));
-            r14_y <= r13_y;
-            r14_u <= r13_u;
-            r14_v <= r13_v;
+
+            -- CAMERA MIX, stage 1: ring luma, the camera's share, and the
+            -- picture as its distance from white
+            -- Ring luma is legal studio range: key 0..255 -> Y 64..942
+            -- (64 + 4k - k/2 - k/16, monotonic); v1.6 drove 0..1023, and
+            -- codes 0/1023 are the BT.656/1120 sync-word codes.
+            v_y := shift_left(resize(r12_key, 10), 2)
+                   - resize(r12_key(7 downto 1), 10)
+                   - resize(r12_key(7 downto 4), 10)
+                   + to_unsigned(64, 10);
+            v_sh := r12_key * s_cam + s_cam;                 -- (key + 1) * K6
+            if s_vsat = '1' then                             -- Video: the picture alone
+                r14_l <= to_unsigned(942, 10);
+                r14_a <= to_unsigned(128, 8);
+            else
+                r14_l <= v_y;
+                r14_a <= v_sh(15 downto 8);
+            end if;
+            r14_y <= signed(resize(r13_y, 11)) - 942;
+            r14_u <= resize(signed(not r13_u(9) & r13_u(8 downto 0)), 11);   -- - 512
+            r14_v <= resize(signed(not r13_v(9) & r13_v(8 downto 0)), 11);
+
+            -- stage 2: products
+            v_py  := r14_y * signed('0' & r14_a);
+            v_pu  := r14_u * signed('0' & r14_a);
+            v_pv  := r14_v * signed('0' & r14_a);
+            r15_y <= v_py(17 downto 7);
+            r15_u <= v_pu(17 downto 7);
+            r15_v <= v_pv(17 downto 7);
+            r15_l <= r14_l;
 
             -- output stage.
             -- BLANKING GATE: outside active video emit exactly what ring mode
@@ -2360,25 +2391,14 @@ begin
             -- with the s_avid_sr(C_LATENCY - 1) output tap after this register.
             -- v1.7: the gate now covers BOTH modes -- ring mode used to
             -- emit the last pixel's key (often white) through every hblank.
-            -- Ring luma is legal studio range: key 0..255 -> Y 64..942
-            -- (64 + 4k - k/2 - k/16, monotonic); v1.6 drove 0..1023, and
-            -- codes 0/1023 are the BT.656/1120 sync-word codes.
             if s_avid_sr(C_LATENCY - 2) = '0' then
                 s_out_y <= to_unsigned(64, 10);
                 s_out_u <= C_MID;
                 s_out_v <= C_MID;
-            elsif s_vsat = '1' then
-                s_out_y <= r14_y;
-                s_out_u <= r14_u;
-                s_out_v <= r14_v;
-            else
-                v_y := shift_left(resize(r12_key, 10), 2)
-                       - resize(r12_key(7 downto 1), 10)
-                       - resize(r12_key(7 downto 4), 10)
-                       + to_unsigned(64, 10);
-                s_out_u <= C_MID;
-                s_out_v <= C_MID;
-                s_out_y <= v_y;
+            else                         -- never leaves 0..1023
+                s_out_y <= r15_l + unsigned(r15_y(9 downto 0));
+                s_out_u <= C_MID + unsigned(r15_u(9 downto 0));
+                s_out_v <= C_MID + unsigned(r15_v(9 downto 0));
             end if;
         end if;
     end process p_out;
@@ -2396,28 +2416,14 @@ begin
         end if;
     end process p_sync;
 
-    s_io_align_in.y       <= std_logic_vector(s_out_y);
-    s_io_align_in.u       <= std_logic_vector(s_out_u);
-    s_io_align_in.v       <= std_logic_vector(s_out_v);
     -- ONE set of sync taps for both modes -- the video pipeline is depth-
     -- matched to the ring path, so the mode switch changes DATA only.
-    s_io_align_in.avid    <= s_avid_sr(C_LATENCY - 1);
-    s_io_align_in.hsync_n <= s_hsync_n_sr(C_LATENCY - 1);
-    s_io_align_in.vsync_n <= s_vsync_n_sr(C_LATENCY - 1);
-    s_io_align_in.field_n <= s_field_n_sr(C_LATENCY - 1);
-
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (6 -> 8).
-    p_io_align_pad : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_io_align_pad(0) <= s_io_align_in;
-            for i in 1 to 1 loop
-                s_io_align_pad(i) <= s_io_align_pad(i - 1);
-            end loop;
-        end if;
-    end process p_io_align_pad;
-
-    data_out <= s_io_align_pad(1);
+    data_out.y       <= std_logic_vector(s_out_y);
+    data_out.u       <= std_logic_vector(s_out_u);
+    data_out.v       <= std_logic_vector(s_out_v);
+    data_out.avid    <= s_avid_sr(C_LATENCY - 1);
+    data_out.hsync_n <= s_hsync_n_sr(C_LATENCY - 1);
+    data_out.vsync_n <= s_vsync_n_sr(C_LATENCY - 1);
+    data_out.field_n <= s_field_n_sr(C_LATENCY - 1);
 
 end architecture cascade;

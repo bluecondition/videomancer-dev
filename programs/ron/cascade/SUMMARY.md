@@ -1,8 +1,24 @@
-# HYPNOS CASCADE — coupled concentric circles (v2.1.2 FINAL: lean serial-multiplier engine, K5 Width, S9 Moiré)
+# CASCADE — coupled concentric circles
 
-**Status: v2.1.2 FINAL except presets — HW-verified 2026-10-10 (Ron: "good to finalize"),
+**Status: v2.1.2 was FINAL except presets — HW-verified 2026-10-10 (Ron: "good to finalize"),
 HW-captured defaults.** Developed in `programs/ron/cascade_diag/` (separate-program_id
 fork used for every hardware A/B; its SUMMARY.md has the full v1.8–v2.1 log).
+
+## v2.2.0, 2026-12-31: approved changes of the published-set review
+
+- Seed 9 (was 13): on core 1.0.3 seeds 13 to 15 hang on HD Standalone (the core's own sync_out_gen cells). Seed 9: HD Analog 86.2, HD HDMI 79.1, HD Dual 83.5, HD Standalone 88.0 MHz, and its HD HDMI HSYNC reading (-1.23 ns) is the closest to seed 13's (-1.65).
+- **ring-jump.** The movement (`s_mvx`, `s_mvy`) and the innermost centre (`s_cxp`, `s_cyp`) are taken in `p_chain` when the chain starts (`s_chain_wt = 1 and ch_go4 = 1`), from this frame's new centre. They used to be taken at the vsync pulse, a frame late: the whole nest jumped along for one frame and snapped back. The 255 px clamp is gone (14-bit signed), so a big jump with Glide Off no longer leaves the nest displaced. 720p60, K1 one step with Glide Off: frame 0 to 1 differed by 461, now 25 (only the next ring moving).
+- **extra-sync.** `s_vs_arm`, set by avid, cleared by the vsync edge it lets through: one motion step a picture on sources that repeat the sync.
+- **centre-click.** K1 / K2 subtract the click's 14 counts outside it. The defaults moved with it (475 to 461, 575 to 589): same picture. K5's 8-count click is as it was.
+- **fine-rings.** `C_QPROM` = round(65536 / whole-pixel spacing) and the line-start ring index is `(r0 * Q1) >> 16`, so the first pixels of a line agree with the rings (`C_FNROM`, its shift and one block RAM are gone). Every mark loads half a step (`+Q1/2` going out, `-Q1/2` going in; the off-screen seed is `(2d+1) * Q1/2`): no dark wedge beside the centre. The shading differs from 2.1.7 by up to half a step everywhere, d = 23, nowhere more than a quarter of the range.
+- **video-mode-knobs.** Wave: `s_dep` (7 bits) = P12 x 108 / 70 / 52 >> 10 (1080 / 720 / SD) from the serial multiplier, `vd_du = (r12_key * s_dep) >> 9` in a stage of its own; same full depth. Width is no longer forced off in Video (sequencer slot 13).
+- **camera-in-rings.** K6 `Camera`, start 0. Share = ring brightness x K6 in one stage, luma and chroma differences times the share in the next (the two former IO-align pad stages, so the latency is still 8). Rings mode reads the line undisplaced. Video mode takes share 1, so the picture there is exact.
+- **presets.** Stay Dragged has its own centre; new: Moire, Uneven, Cut Glass. K1 / K2 are the review's values less the click. Eight presets, so there was no room for Init.
+- Not touched by the speed rule: nothing here moves by itself.
+
+HD Analog 6,513 LC, 18 block RAMs; seed 13: HD Analog 81.84, HD HDMI 85.03 MHz. Latency 8 (measured). Video mode and the camera in the rings are placement-sensitive on HD HDMI: look at the colours first.
+
+Build (stock LZX flow on core 1.0.3, seed 9, 8 of 8): MHz HD Analog 86.16, SD Analog 79.72, HD HDMI 79.11, SD HDMI 82.72, HD Dual 83.46, SD Dual 80.62, HD Standalone 88.02, SD Standalone 85.37; HD HDMI HSYNC -1.23 ns.
 
 ## v2.1.6 — S7 Glide Off = no easing anywhere (2026-11-15)
 
