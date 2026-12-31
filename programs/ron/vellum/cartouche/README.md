@@ -23,12 +23,13 @@ Nested rounded rectangles in grey steps, streaming outward. The slider rounds th
 
 ## Presets
 
-Cartouche, Albers, Ripple, Engraving, Lattice, Pill.
+Init, Cartouche, Albers, Ripple, Engraving, Lattice, Pill.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 40 clocks (`processing_delay_clks`).
+- Input-to-output latency: 44 clocks (`processing_delay_clks`).
+- Everything moves at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

@@ -1,5 +1,20 @@
 # Cartouche (Vellum)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **No more teeth from level edges in the camera picture** (`p_src`): two vertical one-poles in a row, each with half the lag of the old single one (shift 4 / 3 / 2 instead of 5 / 4 / 3), so a railing or a kerb
+  starts bending the bands gently. The second state has its own line store `l2_ram` (+4 block RAMs); the edge softness follows the second pole's step.
+- **Top edge** (`s_fl` in `p_src`): the first line of a field loads both poles with the camera value, so the last picture's bottom no longer bends the bands at the top. Carry test: 0 lines differ (60 before).
+- **Speed margin** (HD HDMI was 75.3 MHz): the vertical filter's difference and its step are two clocks now instead of one (the camera is one pixel later against the bands), and one cell of the Y position that got the same
+  signal on two pins is gone (`z_d2`: the sum is made on the unsigned knob; the router could hang on it). On the seed of the TOML (30) HD HDMI gives 80.5 MHz now (other seeds: 1: 87.6, 2: 88.2, 3: 74.6).
+- **Same speed in every format** (1080p30 is the reference): `s_spd8` = 4 / 5 / 8 / 10 eighths at 60 / 50 / 30 / 24-25 fields; `z_inc` = the Drift step times that, the accumulators `z_dl1` / `z_dl2` have three more
+  fraction bits (21); the Osc drift `s_ot` counts eighths (14 bits). Times given for 60 Hz further down are now twice as long.
+- Preset Init first (the defaults).
+- Checks: 1080p30 on black, power-up and all presets equal to the published program.
+- Size 6,969 cells, 10 RAM (HD Analog); 7,077 cells, 11 RAM (HD Dual). Fmax on seed 30: HD Analog 81.5 MHz, HD HDMI 80.5, HD Standalone 89.3, HD Dual 90.0. Latency check PASS, 44.
+- `no_rw_check` on `l2_ram`: its read address runs 2 columns ahead of its write, as in `lb_ram`.
+- Build (stock LZX flow on core 1.0.3, seed 30, 8 of 8): MHz HD Analog 81.51, SD Analog 84.35, HD HDMI 80.50, SD HDMI 87.56, HD Dual 90.04, SD Dual 84.01, HD Standalone 89.31, SD Standalone 76.91; HD HDMI HSYNC -0.60 ns.
+
 **v0.1.0 built 2026-11-16, not flashed.** Flash `out/rev_b/ron/vellum/cartouche.vmprog`.
 
 ## What it draws

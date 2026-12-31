@@ -17,7 +17,7 @@
 --   K3  Scale   band period 12 .. 200 virtual px (exponential, default 49)
 --   K4  Core    the core box: horizontal line .. wide 2.8:1 (default) .. square .. vertical line
 --   K5  Drift   the bands stream outward (up) / inward (down); centre +-24 = still; 2^-12 .. 2^-4.1 of
---               4 bands per field (one Grey tone cycle), exponential
+--               4 bands per 1/30 s (one Grey tone cycle), exponential, the same in every video format
 --   K6  Camera  the luma added to the band phase, 0 .. 3.4 bands at white (default 100 %)
 --   S7  Glide   Off = the knobs act this field;  On = 1/16 of the gap per field (Drift speed 1/8)
 --   S8  Pair    Single / Pair (Grey: the two films averaged;  Ink: XOR moire)
@@ -42,7 +42,7 @@
 --   [L] LINE ENGINE                      the y DDA and both figures' |y| - b'
 --   [P] PIXEL PATH                       x DDA -> |x| - b' -> CORDIC -> phase (Pair: films interleaved)
 --                                        -> coverage (a 4-step divider per film) -> tone -> fade
---   [D] SOURCE FIELD                     luma (or Osc) * K6 -> 128/64-px box -> vertical one-pole -> phase
+--   [D] SOURCE FIELD                     luma (or Osc) * K6 -> 128/64-px box -> two vertical one-poles -> phase
 --   [F] OUTPUT CONDITIONING              luma [1 2 1] / 4, 13/16 toward black, blanking gate; U = V = 512
 --
 -- Stage numbering: a register "at stage S" holds pixel n at T + S + n (T = the g_start clock).  Pixels
@@ -199,7 +199,8 @@ architecture cartouche of program_top is
     signal z_u12, z_w12 : unsigned(12 downto 0) := (others => '0');
     signal z_ax, z_ay, z_E : unsigned(15 downto 0) := (others => '0');
     signal z_elo : unsigned(14 downto 0) := (others => '0');
-    signal z_d1, z_d2 : signed(13 downto 0) := (others => '0');
+    signal z_d1 : signed(13 downto 0) := (others => '0');
+    signal z_d2 : unsigned(15 downto 0) := (others => '0');
     signal z_xo, z_yo : signed(17 downto 0) := (others => '0');
     signal z_u0, z_v0 : signed(17 downto 0) := (others => '0');
     signal z_bx, z_by, z_bm : unsigned(12 downto 0) := (others => '0');
@@ -212,7 +213,11 @@ architecture cartouche of program_top is
     signal z_spd : unsigned(13 downto 0) := (others => '0');
     signal z_ssh : unsigned(2 downto 0) := (others => '0');
     signal z_sp2 : unsigned(13 downto 0) := (others => '0');
-    signal z_dl1, z_dl2 : unsigned(17 downto 0) := (others => '0');   -- Drift accumulators, Q18 of 4 bands
+    signal z_dl1, z_dl2 : unsigned(20 downto 0) := (others => '0');   -- Drift accumulators, Q21 of 4 bands (three
+                                                                      -- fraction bits: the step comes in eighths)
+    signal z_sa, z_sb, z_inc : unsigned(17 downto 0) := (others => '0');
+    -- the motion's step per field in eighths of the 30-field step, so every format moves at the same speed
+    signal s_spd8 : unsigned(3 downto 0) := to_unsigned(8, 4);
 
     -- [C] per-field constants
     signal c_kx  : unsigned(17 downto 0) := to_unsigned(19472, 18);    -- cordic units per pixel, Q20
@@ -281,7 +286,7 @@ architecture cartouche of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- the drift's clock in eighths: 16 and 12 per eighth both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -303,6 +308,16 @@ architecture cartouche of program_top is
     signal lb_ram : t_lb := (others => (others => '0'));
     attribute no_rw_check of lb_ram : signal is true;
     signal lb_q, lb_wd : unsigned(15 downto 0) := (others => '0');
+    signal l2_ram : t_lb := (others => (others => '0'));           -- the second pole's state
+    attribute no_rw_check of l2_ram : signal is true;
+    signal l2_q, l2_wd : unsigned(15 downto 0) := (others => '0');
+    signal s_eq2, s_eq_b, s_eq2_b : unsigned(15 downto 0) := (others => '0');
+    signal s_eb_b : unsigned(12 downto 0) := (others => '0');
+    signal s_dv1, s_dv2 : signed(16 downto 0) := (others => '0');
+    signal s_ev_b : std_logic := '0';
+    signal s_ecol_b : unsigned(10 downto 0) := (others => '0');
+    signal s_bv_d : std_logic := '0';
+    signal s_fl, s_fl1, s_fl2 : std_logic := '1';                  -- the field's first line: the poles start on the box
     signal lb_wa : unsigned(9 downto 0) := (others => '0');
     signal lb_we : std_logic := '0';
     signal s_upd, c_a, c_b, c_dy, s_Ls, s_wcam : unsigned(12 downto 0) := (others => '0');
@@ -335,12 +350,15 @@ begin
         end if;
     end process p_bxram;
 
-    -- luma line store (half horizontal resolution): the one-pole's own read, 2 addresses ahead of its write
+    -- luma line stores (half horizontal resolution), one per pole: the pole's own read, 2 addresses ahead of its
+    -- write
     p_lbram : process(clk)
     begin
         if rising_edge(clk) then
             lb_q <= lb_ram(to_integer(s_col(10 downto 1)));
             if lb_we = '1' then lb_ram(to_integer(lb_wa)) <= lb_wd; end if;
+            l2_q <= l2_ram(to_integer(s_col(10 downto 1)));
+            if lb_we = '1' then l2_ram(to_integer(lb_wa)) <= l2_wd; end if;
         end if;
     end process p_lbram;
 
@@ -361,6 +379,18 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd8 <= to_unsigned(4, 4);     -- 60 fields a second
+                when 1 | 5 | 8 | 12          => s_spd8 <= to_unsigned(5, 4);     -- 50
+                when 3 | 9 | 11              => s_spd8 <= to_unsigned(10, 4);    -- 24, 25
+                when others                  => s_spd8 <= to_unsigned(8, 4);     -- 30
+            end case;
+            -- z_spd x s_spd8 as two gated shifts (used by the Drift steps below)
+            if s_spd8(3) = '1' then z_sa <= resize(z_spd, 15) & "000"; else z_sa <= resize(z_spd, 16) & "00"; end if;
+            if s_spd8(1) = '1' then z_sb <= resize(z_spd, 17) & '0';
+            elsif s_spd8(0) = '1' then z_sb <= resize(z_spd, 18);
+            else z_sb <= (others => '0'); end if;
+            z_inc <= z_sa + z_sb;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -534,10 +564,12 @@ begin
                     -- position: X +-1920 virtual px (Q4: (g1 - 4096) * 7.5), Y +-1088 ((g2 - 4096) * 4.25)
                     when 37 =>
                         z_d1 <= signed(resize(g_1, 14)) - 4096;
-                        z_d2 <= signed(resize(g_2, 14)) - 4096;
+                        -- (the sum on the unsigned knob: on the signed difference one cell got its sign twice, and
+                        -- the router could hang on it)
+                        z_d2 <= shift_left(resize(g_2, 16), 2) + shift_right(resize(g_2, 16), 2);
                     when 38 =>
                         z_xo <= shift_left(resize(z_d1, 18), 3) - shift_right(resize(z_d1, 18), 1);   -- 7.5
-                        z_yo <= shift_left(resize(z_d2, 18), 2) + shift_right(resize(z_d2, 18), 2);   -- 4.25
+                        z_yo <= signed(resize(z_d2, 18)) - 17408;                                     -- 4.25
                     when 39 =>
                         -- line 0's y: (ys / 32) - 8640, Q4 virtual px from the screen centre
                         z_v0 <= signed(resize(s_ys(11 downto 5), 18)) - 8640;
@@ -610,7 +642,7 @@ begin
                         elsif s_ink = '0' then c_mean <= to_unsigned(11, 7);
                         elsif s_pair = '1' then c_mean <= to_unsigned(27, 7);
                         else c_mean <= to_unsigned(16, 7); end if;
-                    -- [B] Drift speed: |v| < 24 still; else 2^-12 .. 2^-4.1 of 4 bands per field
+                    -- [B] Drift speed: |v| < 24 still; else 2^-12 .. 2^-4.1 of 4 bands per 1/30 s
                     when 470 =>
                         v_v := resize(shift_right(s_vgs, 6), 11);
                         z_vn <= v_v(10);
@@ -636,12 +668,13 @@ begin
                             when 6      => z_spd <= shift_left(z_spd, 6);
                             when others => z_spd <= shift_left(z_spd, 7);
                         end case;
-                    when 478 =>
-                        z_dl1 <= f_addsub(z_dl1, resize(z_spd, 18), z_vn);
-                        z_sp2 <= z_spd - shift_right(z_spd, 2);
-                    when 479 => z_dl2 <= f_addsub(z_dl2, resize(z_sp2, 18), not z_vn);
-                    when 480 => c_k1 <= c_e - z_dl1(17 downto 4);
-                    when 481 => c_k2 <= c_e - z_dl2(17 downto 4);
+                    when 478 => z_sp2 <= z_spd - shift_right(z_spd, 2);
+                    when 481 =>                       -- z_inc = z_spd x eighths, two clocks behind z_spd
+                        z_dl1 <= f_addsub(z_dl1, resize(z_inc, 21), z_vn);
+                        z_spd <= z_sp2;
+                    when 485 => z_dl2 <= f_addsub(z_dl2, resize(z_inc, 21), not z_vn);
+                    when 487 => c_k1 <= c_e - z_dl1(20 downto 7);
+                    when 488 => c_k2 <= c_e - z_dl2(20 downto 7);
                     when others => null;
                 end case;
             end if;
@@ -967,8 +1000,8 @@ begin
     ---------------------------------------------------------------------------
     -- [D] SOURCE FIELD: luma (or the Osc lattice, doubled) * K6 -> box of 128
     -- (1080) or 64 samples, edge-replicated and reloaded at every line start ->
-    -- vertical one-pole in the line store (half horizontal resolution, Q13.3).
-    -- The pixel path takes the one-pole's stream as it is written (the camera
+    -- two vertical one-poles in the line stores (half horizontal resolution, Q13.3).
+    -- The pixel path takes the second pole's stream as it is written (the camera
     -- is never shown, so it needs no alignment): L = phase in 2^-10 band,
     -- wcam = |its x step| + |its y step| in bands per pixel.
     ---------------------------------------------------------------------------
@@ -990,14 +1023,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd8; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1031,25 +1064,39 @@ begin
             end if;
             s_bv <= s_sv1; s_bcol <= s_col;
 
-            -- vertical one-pole on the odd columns: q += (box - q) >> sh
+            -- two vertical one-poles in a row on the odd columns, each with half the lag one alone would have:
+            -- a += (box - a) >> sh ; b += (the line above's a - b) >> sh, so a level edge starts bending the bands
+            -- gently.  The field's first line loads both with the box (nothing is carried over from the last
+            -- field's bottom).
             if s_lg7 = '1' then s_eb <= s_bsum(19 downto 7); else s_eb <= s_bsum(18 downto 6); end if;
-            s_eq <= lb_q;
+            s_eq <= lb_q; s_eq2 <= l2_q;
             s_ev <= s_bv and not s_bcol(0); s_ecol <= s_bcol;
-            v_d := signed(resize(s_eb & "000", 17)) - signed(resize(s_eq, 17));
+            s_dv1 <= signed(resize(s_eb & "000", 17)) - signed(resize(s_eq, 17));
+            s_dv2 <= signed(resize(s_eq, 17)) - signed(resize(s_eq2, 17));
+            s_eb_b <= s_eb; s_eq_b <= s_eq; s_eq2_b <= s_eq2; s_ev_b <= s_ev; s_ecol_b <= s_ecol;
+            s_bv_d <= s_bv;
+            if s_zone = '1' then s_fl <= '1';
+            elsif s_bv_d = '1' and s_bv = '0' then s_fl <= '0'; end if;
+            s_fl1 <= s_fl; s_fl2 <= s_fl1;
             case to_integer(s_ish) is
-                when 3      => v_u := shift_right(v_d, 3);
-                when 4      => v_u := shift_right(v_d, 4);
-                when others => v_u := shift_right(v_d, 5);
+                when 3      => v_u := shift_right(s_dv1, 2); v_d := shift_right(s_dv2, 2);
+                when 4      => v_u := shift_right(s_dv1, 3); v_d := shift_right(s_dv2, 3);
+                when others => v_u := shift_right(s_dv1, 4); v_d := shift_right(s_dv2, 4);
             end case;
-            lb_wd <= unsigned(signed(s_eq) + v_u(15 downto 0));
-            lb_we <= s_ev; lb_wa <= s_ecol(10 downto 1);
-            if v_u(16) = '1' then s_upd <= unsigned(not v_u(12 downto 0)); else s_upd <= unsigned(v_u(12 downto 0)); end if;
+            if s_fl2 = '1' then
+                lb_wd <= s_eb_b & "000"; l2_wd <= s_eb_b & "000"; s_upd <= (others => '0');
+            else
+                lb_wd <= unsigned(signed(s_eq_b) + v_u(15 downto 0));
+                l2_wd <= unsigned(signed(s_eq2_b) + v_d(15 downto 0));
+                if v_d(16) = '1' then s_upd <= unsigned(not v_d(12 downto 0)); else s_upd <= unsigned(v_d(12 downto 0)); end if;
+            end if;
+            lb_we <= s_ev_b; lb_wa <= s_ecol_b(10 downto 1);
 
             -- the stream to the pixel path: the latest and the previous column's values, their mean on the
             -- clock in between
             c_new <= lb_we;
             if lb_we = '1' then
-                c_b <= c_a; c_a <= lb_wd(15 downto 3); c_dy <= s_upd;
+                c_b <= c_a; c_a <= l2_wd(15 downto 3); c_dy <= s_upd;
             end if;
             v_mn := resize(c_a, 14) + resize(c_b, 14);
             if c_new = '1' then s_Ls <= v_mn(13 downto 1); else s_Ls <= c_a; end if;
