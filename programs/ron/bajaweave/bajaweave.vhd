@@ -75,7 +75,8 @@
 --     lines over the bars).  The timing generator is fed this avid too, so
 --     the carriers reset and the LFOs step off the clean signal.
 --   * Y/U/V are gated to 64/512/512 outside the generated avid.
---   * The sway drift steps once per FIELD -- only on the first vsync edge
+--   * The sway drift steps once per FIELD, by eighths of its 1080p30 step so
+--     that every format moves at the same speed -- only on the first vsync edge
 --     after active video, since analog vsync serrates (several edges).
 --
 -- Pipeline (data_in -> data_out):
@@ -91,7 +92,7 @@
 --   5 clk : layering keyer (select, shadow, B*m partials, scale, max)
 --   2 clk : luma-scaled chroma (partial products, then sum)
 --   1 clk : luma remap to 64..765 + blanking gate -> output register
---   Total: 19 clk  (sync/avid delay, all modes)
+--   Total: 19 clk  (all modes; HSYNC / VSYNC wait four more)
 --   (The LFO side chain runs in horizontal blanking: the LFO steps at the
 --   end of each active line, and the next line's PM offset lfo*G/512 is
 --   ready ~20 clocks later.  G = inc*D/step is computed once per field.)
@@ -141,7 +142,7 @@ architecture bajaweave of program_top is
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- Synthesis program: processing_delay_clks is declared 0 in the TOML (the SDK
     -- allows 0 for synthesis programs, and it saves the IO-align pad registers).
-    -- The true data_in -> data_out sync latency is 19 clocks.
+    -- The pipe is 19 clocks; HSYNC / VSYNC leave after 23 (see above).
     constant C_PROCESSING_DELAY_CLKS : natural := 0;
 
     constant C_DELAY_CLKS    : integer := 19;
@@ -197,7 +198,7 @@ architecture bajaweave of program_top is
     --   v = K - 512 (signed), |v| < C_SPEED_DEADBAND -> 0 (a centre detent
     --   you can actually hit), otherwise L = 11.5*|v| in 1/256 lines per
     --   field, run backwards when v < 0:
-    --   slider end    (|v|=512) : ~23 lines/field (~1380 lines/s at 60)
+    --   slider end    (|v|=512) : ~23 lines/field (~690 lines/s, 1080p30)
     --   +/-25% travel (|v|=256) : ~11.5 lines/field
     --   centre        (|v|<  8) : frozen -- holds phase, resumes pop-free.
     -- The speed is a VERTICAL PIXEL speed, the same for both waves whatever
@@ -213,7 +214,7 @@ architecture bajaweave of program_top is
     -- RELATIVE DRIFT (Flow = Same only): equal speeds make the weave slide
     -- as one rigid sheet, so osc2 runs at L2 = L + d*tri(t), where
     -- d = min(|L|/2, C_DRIFT_CAP) and tri(t) is a slow triangle (period
-    -- C_DRIFT_PERIOD fields, ~16 s) -- the lead swings smoothly from osc2
+    -- C_DRIFT_PERIOD fields, ~32 s) -- the lead swings smoothly from osc2
     -- ahead to osc2 behind, so the crossings travel along the threads one
     -- way, then the other.  Any speed difference wobbles the crossing speed
     -- at the sway rate (the v0.14 stutter: 23 vs 13 lines/field = +/-28%);
@@ -221,6 +222,11 @@ architecture bajaweave of program_top is
     -- speeds the wobble is slow enough to read as motion, not stutter.
     constant C_DRIFT_CAP     : integer := 768;    -- 3 lines/field, 1/256 units
     constant C_DRIFT_PERIOD  : integer := 1092;   -- 2^20/960 fields
+    -- SAME SPEED IN EVERY FORMAT (v1.1.0): the lines-per-field figures above
+    -- are those of 1080p30.  A field of another format takes r_spd eighths of
+    -- them (60 fields 4, 50 fields 5, 24/25 fields 10): the slider's target,
+    -- the relative-drift cap and the drift's own period step.  The easing
+    -- (1/8 per field) is not scaled.
     -- SMOOTHNESS: L is EASED toward the slider by 1/8 of the gap per field
     -- (slider moves accelerate smoothly, pot noise is filtered); the 20-bit
     -- drifts keep 16 bits of sway angle plus 4 fraction bits, and the LFO
@@ -259,6 +265,12 @@ architecture bajaweave of program_top is
     signal r_rate_tgt   : signed(19 downto 0) := (others => '0');  -- L, 1/256 line/field
     signal r_t11, r_t12, r_tsum : unsigned(13 downto 0) := (others => '0');
     signal r_tzero, r_tneg, r_tzero2, r_tneg2 : std_logic := '1';
+    signal r_ta, r_tb, r_tscl : unsigned(13 downto 0) := (others => '0');
+    signal r_tzero3, r_tneg3, r_tzero4, r_tneg4 : std_logic := '1';
+    -- speed class of the format: 0 30 fields, 1 60, 2 50, 3 24/25
+    signal r_spd  : unsigned(1 downto 0) := "00";
+    signal r_dcap : unsigned(9 downto 0) := to_unsigned(C_DRIFT_CAP, 10);
+    signal r_dper : unsigned(10 downto 0) := to_unsigned(C_DRIFT_PERIOD, 11);
     signal r_rate_s     : signed(19 downto 0) := (others => '0');  -- eased
     signal r_rate_d, r_rate_nxt : signed(19 downto 0) := (others => '0');
     signal r_rate_snap  : std_logic := '1';
@@ -1002,12 +1014,28 @@ begin
             r_tsum  <= r_t11 + r_t12;
             r_tzero2 <= r_tzero;
             r_tneg2  <= r_tneg;
-            if r_tzero2 = '1' then
+            -- eighths of the 1080p30 speed: 8, 4, 5 or 10
+            case r_spd is
+                when "00"   => r_ta <= r_tsum;
+                               r_tb <= (others => '0');
+                when "01"   => r_ta <= shift_right(r_tsum, 1);
+                               r_tb <= (others => '0');
+                when "10"   => r_ta <= shift_right(r_tsum, 1);
+                               r_tb <= shift_right(r_tsum, 3);
+                when others => r_ta <= r_tsum;
+                               r_tb <= shift_right(r_tsum, 2);
+            end case;
+            r_tzero3 <= r_tzero2;
+            r_tneg3  <= r_tneg2;
+            r_tscl   <= r_ta + r_tb;
+            r_tzero4 <= r_tzero3;
+            r_tneg4  <= r_tneg3;
+            if r_tzero4 = '1' then
                 r_rate_tgt <= (others => '0');
-            elsif r_tneg2 = '0' then
-                r_rate_tgt <= signed(resize(r_tsum, 20));
+            elsif r_tneg4 = '0' then
+                r_rate_tgt <= signed(resize(r_tscl, 20));
             else
-                r_rate_tgt <= -signed(resize(r_tsum, 20));
+                r_rate_tgt <= -signed(resize(r_tscl, 20));
             end if;
 
             -- Once per field: ease the rate toward the target by 1/8 of the
@@ -1150,6 +1178,23 @@ begin
     begin
         if rising_edge(clk) then
             r_tid <= registers_in(8)(3 downto 0);
+            -- field rate -> speed class, drift cap and drift period step.
+            -- (24/25 fields keep the cap at 768, not 960: |L2| must stay
+            -- below 8192 for the 13-step rate product.)
+            case to_integer(unsigned(r_tid)) is
+                when 7 | 13 | 15    => r_spd  <= "00";
+                                       r_dcap <= to_unsigned(768, 10);
+                                       r_dper <= to_unsigned(1092, 11);
+                when 1 | 5 | 8 | 12 => r_spd  <= "10";
+                                       r_dcap <= to_unsigned(480, 10);
+                                       r_dper <= to_unsigned(683, 11);
+                when 3 | 9 | 11     => r_spd  <= "11";
+                                       r_dcap <= to_unsigned(768, 10);
+                                       r_dper <= to_unsigned(1365, 11);
+                when others         => r_spd  <= "01";
+                                       r_dcap <= to_unsigned(384, 10);
+                                       r_dper <= to_unsigned(546, 11);
+            end case;
             r_my  <= f_vstep_y(r_tid);
             case to_integer(unsigned(r_tid)) is
                 when 0 | 4 | 8 | 12 =>        -- SD, 720 px: 8/3
@@ -1302,14 +1347,14 @@ begin
         if rising_edge(clk) then
             rm_fin <= '0';
             if s_fstart = '1' then
-                r_dph <= r_dph + to_unsigned(C_DRIFT_PERIOD, 20);
+                r_dph <= r_dph + r_dper;
             end if;
 
             -- free-running precomputes, one operation per register:
             --   |L|; d = min(|L|/2, cap); tri from the phase; |tri| and sign
             r_Labs <= abs(r_rate_s);
-            if r_Labs(19 downto 1) > to_signed(C_DRIFT_CAP, 19) then
-                r_cap_pre <= to_unsigned(C_DRIFT_CAP, 10);
+            if r_Labs(19 downto 1) > signed(resize(r_dcap, 19)) then
+                r_cap_pre <= r_dcap;
             else
                 r_cap_pre <= unsigned(r_Labs(10 downto 1));
             end if;

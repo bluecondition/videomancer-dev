@@ -2,7 +2,7 @@
 
 Two swaying line oscillators woven together: vertical stripes whose sway travels up or down the screen, layered over and under at every crossing, in a fully saturated complementary colour pair, with optional outlines and a drop shadow.
 
-**P12 (Speed):** Bipolar flow speed: centre = frozen, ends = about 23 lines per field each way, eased, same vertical speed for both waves.
+**P12 (Speed):** Bipolar flow speed: centre = frozen, ends = about two thirds of the screen height per second each way, eased, the same vertical speed for both waves and in every video format.
 
 ## Controls
 
@@ -23,12 +23,19 @@ Two swaying line oscillators woven together: vertical stripes whose sway travels
 
 ## Presets
 
-Default Weave, Slow Drift, Frantic Stripes.
+- **Init**: the state the program starts in, a pink and mint green weave with a drop shadow.
+- **Slow Drift**: slim pink and green ribbons in soft waves that hardly move.
+- **Frantic Stripes**: many thin outlined zigzag stripes at high speed.
+- **Ribbons**: wide outlined ribbons in blue and gold, with a shadow.
+- **Basket Weave**: pointed zigzag bands in green and violet, woven like a basket.
+- **Op Lines**: very fine lines that shimmer in big waves where the two sets cross.
+- **Stacked Snakes**: broad pink snakes lying on top of thin green ones, both going the same way.
+- **Slow Loops**: pink and cyan ribbons with long, strong bends, drifting slowly.
 
 ## Technical notes
 
 - Program type: synthesis; core `yuv444_30b`.
-- `processing_delay_clks` is declared 0 (allowed for synthesis programs); the sync latency through the program is 19 clocks.
+- `processing_delay_clks` is declared 0 (allowed for synthesis programs); the sync latency through the program is 23 clocks.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

@@ -7,7 +7,7 @@
 processing_delay_clks = 0
 program_id = "com.czartroniks.bajaweave"
 program_name = "Bajaweave"
-program_version = "1.0.5"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -134,7 +134,7 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
-name = "Default Weave"
+name = "Init"
 rotary_potentiometer_1 = 134
 rotary_potentiometer_2 = 351
 rotary_potentiometer_3 = 0
@@ -177,6 +177,81 @@ toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 64
+
+[[preset]]
+name = "Ribbons"
+rotary_potentiometer_1 = 20
+rotary_potentiometer_2 = 200
+rotary_potentiometer_3 = 330
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 300
+rotary_potentiometer_6 = 800
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 570
+
+[[preset]]
+name = "Basket Weave"
+rotary_potentiometer_1 = 200
+rotary_potentiometer_2 = 420
+rotary_potentiometer_3 = 600
+rotary_potentiometer_4 = 230
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 850
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 650
+
+[[preset]]
+name = "Op Lines"
+rotary_potentiometer_1 = 900
+rotary_potentiometer_2 = 60
+rotary_potentiometer_3 = 850
+rotary_potentiometer_4 = 960
+rotary_potentiometer_5 = 60
+rotary_potentiometer_6 = 200
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 540
+
+[[preset]]
+name = "Stacked Snakes"
+rotary_potentiometer_1 = 60
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 150
+rotary_potentiometer_4 = 420
+rotary_potentiometer_5 = 100
+rotary_potentiometer_6 = 900
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Slow Loops"
+rotary_potentiometer_1 = 60
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 480
+rotary_potentiometer_4 = 80
+rotary_potentiometer_5 = 90
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 560
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs):

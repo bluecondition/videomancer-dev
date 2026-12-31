@@ -1,8 +1,31 @@
 # Bajaweave — two swaying line oscillators, woven
 
 **v1.0.0 (2026-10-07): FINAL — signed off by Ron on hardware ("Bajaweave can be finalized").**
-Defaults and the "Default Weave" preset are HW-captured (Opposite flow, Shadow depth,
+Defaults and the "Default Weave" preset (now "Init") are HW-captured (Opposite flow, Shadow depth,
 +17% speed); "Slow Drift" and "Frantic Stripes" are hand-written.
+
+## v1.1.0, 2026-12-31 (changes Ron approved on the review page)
+
+* **Presets.** Five added: Ribbons, Basket Weave, Op Lines, Stacked Snakes,
+  Slow Loops (values from the work order, rendered at SD, 720p and 1080p).
+  "Default Weave" had exactly the power-up values and is now called "Init";
+  that makes eight.
+* **Same speed in every format.** Motion was stepped once per field, so 720p60
+  and SD ran twice as fast as 1080p30. Now a field takes 4, 5, 8 or 10 eighths
+  of the 1080p30 step (60, 50, 30, 24/25 fields): the slider's target speed
+  (`r_ta`, `r_tb`, `r_tscl`, one operation per register), the cap of the slow
+  drift in Flow = Same (`r_dcap`) and that drift's own period (`r_dper`).
+  1080p30 is bit-identical, power-up and all presets. The easing of the slider
+  stays 1/8 per field. At 24/25 fields the drift cap stays 768 so that the
+  speed fits the 13-step product.
+* **Speeds in lines per field** in the texts below are those of 1080p30.
+* **Size and timing** (LZX's current core): 6,417 cells, 24 block RAM on HD
+  Analog, seed 6: 94.8 MHz (seed 1: 97.7); HD HDMI seed 6: 101.8 MHz. Every
+  rebuild re-places HD HDMI: look for thin colour-swapped lines there (see the
+  layout lottery below).
+* Not done: the camera bending the ribbons (waits for Ron).
+
+Build (stock LZX flow on core 1.0.3, seed 6, 8 of 8): MHz HD Analog 94.80, SD Analog 97.31, HD HDMI 101.78, SD HDMI 96.78, HD Dual 103.93, SD Dual 97.89, HD Standalone 85.95, SD Standalone 83.49; HD HDMI HSYNC +0.11 ns.
 
 ## What it does
 Two phase-modulated carriers draw vertical stripes whose sway travels up or down
