@@ -1,14 +1,14 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Isoline v0.1.0 -- Kinetic.  Metaballs drawn as a topographic map: hypsometric tints and contour lines,
+-- Isoline v1.1.0 -- Kinetic.  Metaballs drawn as a topographic map: hypsometric tints and contour lines,
 -- islands merging through saddles.  A lava lamp as cartography.
 --
 -- Element: a blob (four of them).  State: its position along the path, path(phase + Spread * j), and its
 -- radius, which pulses with the wave.
 --
 --   F(x, y)  = sum_j w(q_j) + source,    q_j = ((x - cx_j)^2 + (y - cy_j)^2) / R_j^2,    w(q) = (1 - q)^2, q < 1
---   PHI      = bands * F                 contour c at PHI = c; tint = floor(PHI)
+--   PHI      = bands * F                 contour c at PHI = c; tint = floor(PHI); past 64 bands the count runs back
 --   coverage from the distance to the nearest contour, |PHI - c| / |grad PHI| (finite differences: the
 --   previous pixel and the line above), so every edge and line is anti-aliased per real pixel
 --
@@ -25,8 +25,10 @@
 --                the IIRs (the Osc unchanged: 1.6 x the camera's gain at every position, up to 31 / 8 of v0.1.0's)
 --   S7  Wave     Smooth / Snap (the blobs hop between 8 stations with an eased move)
 --   S8  Field    Orbit (the ellipse) / Drift (a figure of eight: the blobs cross and merge)
---   S9  Look     Tints (filled bands stepping ground -> A -> B -> accent -> B -> A ..) / Lines (contours alone)
---   S10 Index    Off / On: every fourth contour, from the coastline, heavier and in the accent colour
+--   S9  Look     Tints (filled bands stepping ground -> A -> B -> accent -> B -> A ..) / Lines (contours alone,
+--                colours A and B in turn)
+--   S10 Index    Off / On: every fourth contour, from the coastline, heavier and in the accent colour; in Tints the
+--                others are fine lines in the ground colour
 --   S11 Source   Video / Osc: the luma field adds to F (bright areas rise as terrain)
 --   P12 MERGE    blob radius 128 .. 664 virtual px: separate islands .. one continent with saddle contours
 --
@@ -97,6 +99,7 @@ architecture isoline of program_top is
         return v;
     end function;
     signal s_lbl2 : unsigned(9 downto 0) := (others => '0');   -- K3, label number -> zone middle
+    signal s_live : std_logic := '0';                          -- K3 holds positions, not the loaded label number
     constant C_KFIX_3 : std_logic_vector(9 downto 0) := std_logic_vector(to_unsigned(600, 10));   -- K6 camera pass: fixed knob
     constant C_LAT : integer := 36;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
     constant C_NBL  : integer := 4;    -- blobs
@@ -320,7 +323,10 @@ architecture isoline of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(15 downto 0) := to_unsigned(9321, 16);    -- the wave's rate constant x that / 8
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -390,7 +396,10 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl2 <= f_lbl16(unsigned(registers_in(2)));
+            -- once the knob or a preset has been at 16 or more, 0 .. 15 is a position again (Ink)
+            if unsigned(registers_in(2)) >= 16 then s_live <= '1'; end if;
+            if s_live = '1' then s_lbl2 <= unsigned(registers_in(2));
+            else s_lbl2 <= f_lbl16(unsigned(registers_in(2))); end if;
         end if;
     end process;
 
@@ -494,6 +503,12 @@ begin
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13     => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(9321, 16);
+                when 3 | 9 | 11 => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(11651, 16);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4); s_rk <= to_unsigned(5826, 16);
+                when others     => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(4660, 16);
+            end case;
             s_ys2 <= f_ys2(s_tid);
             s_xsr <= f_vstep_x(s_tid);
 
@@ -623,7 +638,7 @@ begin
                     when 0  => z_fa <= resize(s_gp, 40);  z_fb <= to_unsigned(1217, 16);                 -- radius octaves
                     when 2  => z_fa <= resize(s_g5(12 downto 3), 40); z_fb <= resize(s_g5(12 downto 3), 16);  -- spread^2
                     when 3  => z_fa <= resize(s_vm, 40);  z_fb <= to_unsigned(897, 16);                  -- rate exponent
-                    when 4  => z_fa <= resize(r_exf, 40); z_fb <= to_unsigned(9321, 16);                 -- rate step
+                    when 4  => z_fa <= resize(r_exf, 40); z_fb <= s_rk;                 -- rate step
                     when 17 => z_fa <= resize(sn_q(13 downto 0), 40); z_fb <= resize(w_ax, 16);          -- cx
                     when 18 => z_fa <= resize(sn_q(13 downto 0), 40); z_fb <= resize(w_ay, 16);          -- cy
                     when 19 => z_fa <= resize(sn_q(13 downto 0), 40); z_fb <= resize(c_d10, 16);         -- pulse
@@ -939,6 +954,7 @@ begin
         variable v_m  : unsigned(13 downto 0);
         variable v_f  : unsigned(18 downto 0);
         variable v_p  : unsigned(24 downto 0);
+        variable v_pk, v_pt : std_logic;
         variable v_a  : unsigned(15 downto 0);
         variable v_w  : unsigned(13 downto 0);
     begin
@@ -969,13 +985,18 @@ begin
             -- 9: F * bands, the multiplier split in two
             s9_p1 <= s8_f * c_nb(3 downto 0);
             s9_p2 <= s8_f * c_nb(8 downto 4);
-            -- 10: PHI (Q6.12 bands), held at 63.25 past 63.5
+            -- 10: PHI (Q6.12 bands).  Past 64 the count runs back (128 - PHI = not PHI), so a high summit keeps its
+            -- rings.  Held flat just under the half band where the count would wrap: 63.5 .. 64.5 at 63.5 - 1 LSB,
+            -- 126.5 up at 1.5 - 1 LSB (no step at either end)
             v_p := resize(s9_p1, 25) + (s9_p2 & "0000");
-            if v_p(24 downto 23) /= "00" or v_p(22 downto 16) = "1111111" then
-                s10_phi <= to_unsigned(16#3F400#, 18);
-            else
-                s10_phi <= v_p(22 downto 5);
-            end if;
+            v_pk := '0'; v_pt := '0';
+            if v_p(24) = '1' or (v_p(23) = '1' and v_p(22 downto 18) = "11111" and v_p(17 downto 16) /= "00") then v_pt := '1'; end if;
+            if v_p(24 downto 16) = "001111111" or v_p(24 downto 16) = "010000000" then v_pk := '1'; end if;
+            for i in 0 to 17 loop
+                s10_phi(i) <= v_p(i + 5) xor v_p(23);
+            end loop;
+            if v_pk = '1' then s10_phi <= to_unsigned(16#3F7FF#, 18);
+            elsif v_pt = '1' then s10_phi <= to_unsigned(16#017FF#, 18); end if;
             s10_ab <= ph_q;
             -- 11: gradient by finite differences (per real pixel); the line above only at every fourth pixel
             s11_gx <= signed(s10_phi(15 downto 0) - s11_phi(15 downto 0));
@@ -1025,11 +1046,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1061,7 +1082,9 @@ begin
 
             -- vertical IIR on the odd columns: q += (2 h - q + 16) >> 5  (q = 64 x the Q8.2 sample = 256 x
             -- the 8-bit sample at unity gain, as before)
-            s_eb <= s_h; s_eq <= lb_q1;
+            -- a field's first line takes its own value for the store's, so nothing of the last field's bottom comes in
+            s_eb <= s_h;
+            if l_first = '1' then s_eq <= s_h & "0"; else s_eq <= lb_q1; end if;
             s_ev <= s_bv and s_bcol(0); s_ecol <= s_bcol;
             v_d := signed(resize(s_eb & "0", 18)) - signed(resize(s_eq, 18)) + 16;
             v_a := signed(resize(s_eq, 18)) + shift_right(v_d, 5);
@@ -1146,7 +1169,7 @@ begin
             -- 21: which colours this contour blends (as palette indexes); coverage 0 .. 8
             v_c := dv_c(4);
             if s_index = '1' and v_c(1 downto 0) = "01" then v_heavy := '1'; else v_heavy := '0'; end if;
-            if v_c /= 0 and (s_lines = '1' or v_heavy = '1') then v_line := '1'; else v_line := '0'; end if;
+            if v_c /= 0 and (s_lines = '1' or s_index = '1') then v_line := '1'; else v_line := '0'; end if;
             if dv_sat(4) = '1' then v_rho := (others => '1'); else v_rho := dv_q(4); end if;
             if v_heavy = '1' then v_hw := w_hwi; else v_hw := to_unsigned(12, 6); end if;
             if resize(v_rho, 6) >= v_hw then v_cl := (others => '0');
@@ -1163,7 +1186,8 @@ begin
             if s_lines = '1' then s21_pi <= "00"; else s21_pi <= f_tint(v_lo); end if;
             if v_line = '0' then s21_qi <= f_tint(v_c);
             elsif v_heavy = '1' then s21_qi <= "11";
-            else s21_qi <= "01"; end if;
+            elsif s_lines = '0' then s21_qi <= "00";                       -- Tints with Index: fine lines in the ground colour
+            else s21_qi <= (not v_c(0)) & v_c(0); end if;                  -- Lines: A and B in turn
             -- 22: the two colours
             s22_p <= c_pv(to_integer(s21_pi)) & c_pu(to_integer(s21_pi)) & c_py(to_integer(s21_pi));
             s22_q <= c_pv(to_integer(s21_qi)) & c_pu(to_integer(s21_qi)) & c_py(to_integer(s21_qi));

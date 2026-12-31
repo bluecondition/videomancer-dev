@@ -1,5 +1,32 @@
 # Isoline (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **High peaks keep their rings** (`isoline.vhd` p_pix stage 10): past 64 contours the count runs back (128 - PHI = its complement), so
+  the slope only changes sign (only its size is used). Held flat, without a step, from 63.5 to 64.5 (just under 63.5: contour 64
+  would read as 0) and from 126.5 up (just under 1.5). K2 1023 / P12 1023, K5 647 and 0: rings to the summit, the flat disc is gone;
+  K2 700 d 0.00.
+- **S9 Lines** (stage 21): thin contours take palette colours A and B in turn (odd A, even B), in every palette, so Survey's second
+  lines are grey now. Ocean: contrast 33 -> 49 with a black input.
+- **S10 Index in Tints** (stage 21): every contour is drawn, the fourth ones heavy in the accent as before, the others as fine lines
+  in the ground colour. Atolls, Stations and Continent have Index on and show them.
+- **Top edge** (p_src): on a field's first line the vertical filter takes that line's own value instead of the store's (l_first at
+  s_eq), so the store and the picture both start from it. The dark patch and packed contours along the top are gone at 720p and 480i,
+  the first line included. K6 0 as before.
+- **K3 Colour at the very bottom** (p_lbl): 0 .. 15 is read as the loaded label number only until the knob or a preset has been at 16
+  or more; then it is Ink again (it showed Vega).
+- **Same speed in every format** (s_rk, s_ospd): the travel's rate constant and the Osc drift are stepped in eighths of the 1080p30 step
+  (60 fields/s 4, 50 5, 30 8, 24 / 25 10). 1080p30 is unchanged; 720p60 and SD ran twice as fast before.
+- Done before this pass: HSYNC / VSYNC wait four clocks (latency 40), 11-bit Osc counter (14 bits now), all presets store twelve controls.
+- Regression (720p, black input, K4 centre): power-up d 0.00. With a picture only the top part differs.
+- Size: 7,104 cells, 21 RAM (HD Analog); 7,211 cells, 22 RAM (HD Dual). Fmax HD Analog 81.2 / 86.9 MHz (seeds 1 / 2), HD Dual
+  86.3 / 82.5. Latency check PASS, 40.
+- Seen, not changed: the last four or five pixels of every line show a thin darker stripe (the source store is read past the end of
+  the line). It was there in 1.0.0.
+- Motion stepped once per field: c_ph (travel, zc 20) and s_ot (Osc lattice drift), both by the eighths above.
+- Older sections below describe the state of their date.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 81.21, SD Analog 82.91, HD HDMI 86.74, SD HDMI 83.74, HD Dual 86.27, SD Dual 82.53, HD Standalone 82.24, SD Standalone 74.65; HD HDMI HSYNC -1.31 ns.
+
 **v0.1.1 (K6 camera pass) built 2026-11-15, not flashed** (v0.1.0 built 2026-11-14). Flash `out/rev_b/ron/kinetic/isoline.vmprog`; see the last section.
 
 ## What it draws
@@ -37,8 +64,8 @@ pixel in every video mode (9 levels). Lines are 2 pixels wide, index lines 3 to 
 | K6 | Camera | how strongly the picture (or the Osc) raises the terrain, linear: 0 % = none (the black-input picture), 25 % = v0.1.0's fixed strength, 50 % (default) = twice it, 100 % = about four times. See "K6 camera pass" |
 | S7 | Wave | Smooth / Snap: the blobs hop between 8 stations on the path, dwelling 3/4 of the time and moving on a sine ease |
 | S8 | Field | Orbit (the ellipse round the centre) / Drift (a figure of eight, so the blobs cross in the middle and merge there) |
-| S9 | Look | Tints (filled bands) / Lines (contours alone, colour A on the ground) |
-| S10 | Index | Off / On: every fourth contour, starting with the coastline, drawn heavier in the accent colour (over the tints too) |
+| S9 | Look | Tints (filled bands) / Lines (contours alone on the ground, colours A and B in turn) |
+| S10 | Index | Off / On: every fourth contour, starting with the coastline, drawn heavier in the accent colour; over the tints the others are fine lines in the ground colour |
 | S11 | Source | Video / Osc |
 | P12 | MERGE | the headline: blob radius 128 .. 664 virtual px, exponential, glided. 0 % = four small separate islands, about 50 % = the default archipelago, 100 % = one continent whose contours wrap the whole group, with saddle contours inside |
 

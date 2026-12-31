@@ -9,26 +9,27 @@ Metaballs as a topographic map: tints and contour lines, islands merging through
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Scale | 0–100% | Size of the path the islands travel on, from all of them piled at the centre at 0% to a wide oval across the screen. |
-| K2 | Shape | 0–100% | Contour spacing: a few broad flat tints at the low end, many fine bands at the top. |
+| K2 | Shape | 0–100% | Contour spacing: a few broad flat tints at the low end, many fine bands at the top. High hills keep their rings up to the summit. |
 | K3 | Colour | Ink / Paper / Bauhaus / Vega / Outrun / Ultra / Ocean / Ice / Moss / Citrus / Terra / Ember / Gold / Candy / Mint / Plum | Picks one of 16 colour schemes for the sea, the tint bands and the accent. Ocean is the default. |
 | K4 | Rate | -100–100 | Speed the islands travel round their path; left of centre runs them the other way, centre holds them still. From about a minute per lap to two laps a second. |
 | K5 | Spread | 0–100% | How far apart the four islands are spaced along the path: at 0% they stack into one tall hill, at the top they sit in two opposite pairs. |
 | K6 | Camera | 0–100% | How strongly the brightness of the picture raises the terrain and bends the coastlines. 0% shows the islands alone. |
 | S7 | Wave | Smooth / Snap | Smooth: the islands glide continuously. Snap: they hop between stops on the path, resting most of the time. |
 | S8 | Field | Orbit / Drift | Orbit: the islands circle an oval round the centre. Drift: they follow a figure of eight and merge as they cross in the middle. |
-| S9 | Look | Tints / Lines | Tints: filled bands of colour. Lines: contour lines alone on the ground colour. |
-| S10 | Index | Off / On | On draws every fourth contour, starting with the coastline, heavier in the accent colour. |
+| S9 | Look | Tints / Lines | Tints: filled bands of colour. Lines: contour lines alone on the ground colour, in two of the scheme's colours by turns. |
+| S10 | Index | Off / On | On draws the map like a printed one: every fourth contour, starting with the coastline, heavy in the accent colour, and with Tints a fine line in the ground colour along all the others. |
 | S11 | Source | Video / Osc | Video: the input picture rises as terrain. Osc: a built-in drifting lattice of diamond terraces does instead. |
 | P12 | Merge | 0–100% | Size of the islands, from four small separate islands at 0% to one continent at 100%. |
 
 ## Presets
 
-Archipelago, Survey, Atolls, Lava Lamp, Stations, Continent.
+Init, Archipelago, Survey, Atolls, Lava Lamp, Stations, Continent.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 36 clocks (`processing_delay_clks`).
+- Input-to-output latency: 40 clocks (`processing_delay_clks`).
+- Moves at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License
