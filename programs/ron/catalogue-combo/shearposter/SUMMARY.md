@@ -1,10 +1,48 @@
 # Shearposter — summary
 
+## v1.1.0, 2026-12-31
+
+Approved changes from the review of the published set (review page, 2026-12-30).
+
+- **S7 Tear in bands** (`tear-looks-like-off`; p_ctrl, the per-line sequencer states 0..9). A hash of the band and a tear clock
+  replaces the free-running random number. Groups of 64 virtual lines jump together, each group in its own time; the hash cuts a
+  group into bands of 64, 32 or 16 lines and gives each its chance and offset. A band holds for 4 frames of 1080p30 (8 fields at 60).
+  The share torn is straight in K4: 32/256 at 0, 71/256 at the default 176, all at the top (it was K4 squared, 7/256 at the
+  default). Torn bands are pushed by 1/2 to all of the P12 amount, so none looks untorn. Hash checked in numpy (shares, amounts
+  and neighbours uncorrelated). Torn Mosaic K4 717 -> 240, Shredder 1000 -> 500: at the old values nothing was left to recognise.
+- **K5 / K6 spaced by look** (`luma-chroma-steps`; `f_xn`, `f_xn1`, `f_lrep`, `f_crep`, p_pix stages 8..14). Both are now 2 / 3 / 4 /
+  5 / 6 / 8 / 16 levels and full. K6 counts strengths from grey to full colour (sign and size about 512); on 2 and 3 levels a colour
+  is pushed out from about 40 codes off grey instead of from half a step. The defaults keep their points: 4 luma levels, chroma step
+  64 (= "8 levels"). Change per step, of 255: K5 56, 28, 21, 17, 11, 6.5, 3.7 (was 43, 15, 5.8, 2.7, 1.2, 0.6, 0.4); K6 9, 13, 3.7,
+  3.6, 4.5, 4.8, 2.2 (was 2.8, 8.3, 5.1, 4.1, 2.3, 1.2, 0.7). All presets re-pinned; Two Bit Wave and Misprint have strong flat
+  colours now where they were near grey.
+- **Cells take the average** (`cells-flicker-with-grain`; p_avg). A running sum over 2^k pixels along the line (the cell's width at
+  1080p and SD, 3/4 of it at 720p), loaded afresh on every line, then blended line by line into the bank that is not shown (first
+  line of the row loads, second 1/2, others 1/4). Grainy still clip, share of pixels that change from field to field: 4x16 cells 41 ->
+  28 %, 16x8 39 -> 22 %, 32x32 38 -> 16 %, the new tears included. The picture sits about 3 lines lower than before at Rows of 4 and
+  more. U/V of every line are put to the parity of the row's first line before the blend. Left out: the hold against the cell's
+  previous shade, which would need a store of every cell of the last field.
+- **Same speed at every format** (same-speed; `f_eighths`). The zigzag's roll and the tear clock count eighths of a 1080p30 frame:
+  4 per field at 60, 5 at 50, 10 at 24 and 25. 1080p30 keeps its roll of 768. The glides still step per field.
+- **Outer columns** (picture-edges; p_pix stages 16..18): the first and last pixel are their own neighbours in the output's [1 2 1].
+- **Knob bottoms** (knob-bottom; `s_live`): 0..7 is the label index only until that knob has been at a real position once.
+
+Latency stays 24: the two pad stages are used now, one for the banks' own read addresses, one for the luma table. no_rw_check: the
+bank in progress is read 4 columns ahead of its write, the delay ring 2 to 129 columns behind; both proven by the shared column count.
+
+Old against new at the power-up registers: 1080p30 d 33 (the averaging), Tear 58, Torn Mosaic 101, Misprint 128; 480i 168 / 85 / 142 /
+263 (the zigzag stands elsewhere there because it rolls at half its old speed). Flat source: outer columns equal their neighbours.
+Speed: at 720p60 field 107 equals field 54 of a copy that takes the full step, d = 0 (fields 106 and 108: 12.4). At 1080p30 the step
+is the old 768 by the code; not simulated on its own.
+Pack: 5,439 cells, 20 RAM on HD Analog; 80.1 MHz on seed 1, 82.9 on seed 2. Latency check PASS, 24.
+
 Catalogue combo #110 (seed 20260925): pixelation + scanline shear / tearing +
 posterization. v0.1.0 was flashed and liked ("shearposter is good",
 2026-09-12). v0.2.0 (2026-10-12) is the first finalizing pass, built from a
 review of v0.1.0. **It is not flashed yet.** The v0.1.0 sources and vmprog are
 in `.shearposter_work/v010_backup/` (and in git 3fa438d).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 80.12, SD Analog 86.32, HD HDMI 87.54, SD HDMI 79.81, HD Dual 89.90, SD Dual 83.84, HD Standalone 102.70, SD Standalone 93.01; HD HDMI HSYNC -1.34 ns.
 
 ## Controls (v0.2.0)
 

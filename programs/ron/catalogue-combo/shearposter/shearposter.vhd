@@ -13,13 +13,16 @@
 --   K3 Dither   2x2 ordered dither: Off / 2 / 4 / 8 / 16 / 32 / 64 px / Cell
 --               (Cell = one threshold per cell, carried with the shear)
 --   K4 Rate     Zigzag: waves down the frame, squared (0 = the whole frame
---               sways as one, top = an 8-line zigzag) / Tear: share of lines
---               torn, squared (1%..100%).  Glided
---   K5 Luma     luma levels 1..8 bits (labelled)
---   K6 Chroma   chroma levels 1..8 bits (labelled)
+--               sways as one, top = an 8-line zigzag) / Tear: share of the
+--               bands torn, straight (1/8 .. all).  Glided
+--   K5 Luma     luma levels: 2 / 3 / 4 / 5 / 6 / 8 / 16 / full (labelled)
+--   K6 Chroma   colour strengths from grey to full: 2 / 3 / 4 / 5 / 6 / 8 /
+--               16 / full (labelled); on 2 and 3 any clear colour is pushed
+--               out to a strong flat one instead of dropped to grey
 --
 --   S7  Shear   Zigzag (a triangle wave rolling down the frame: straight shear
---               segments) / Tear (a random offset per line, every field)
+--               segments) / Tear (bands of 16, 32 or 64 lines, each with a
+--               random offset it holds for 4 frames of 1080p30, then jumps)
 --   S8  Shift   Free / Cells (offsets rounded to whole cells: the cell grid
 --               stays on the screen and the picture steps a cell at a time)
 --   S9  Cells   Lean (every line takes its own offset: cells lean) / Slide
@@ -41,27 +44,30 @@
 -- edge inset stays 12 pixels.  The ordered dither stays at pixel scale.
 -- 1080p is bit-identical; latency 20 -> 24.
 --
--- Rows: the first line of each cell row captures into one bank of a 2-bank
--- line buffer; the row is shown from its next line on, so the picture moves
--- down 1 line at every Rows setting.  Each output line reads the captured
--- line at x + shear; the read is edge-filled or mirrored about a C_EDGE inset,
--- then held to the centre of its cell.  Posterize after the read so the
--- dither stays on the screen grid: luma normalized to the video range and
--- bit-replicated (black and white are always levels), chroma a centred
--- mid-tread quantizer (greys stay grey).
+-- Rows: every line is averaged along the line over a cell's width (a running
+-- sum over 2^k pixels) and blended into one bank of a 2-bank line buffer (the
+-- row's first line loads, the second counts 1/2, the others 1/4), so a cell
+-- takes the mean of the camera over its width and the last few lines, not one
+-- raw pixel.  The first line of the next cell row closes the bank; it is shown
+-- from the line after, so the picture moves down 1 line at every Rows setting.
+-- Each output line reads the closed bank at x + shear; the read is edge-filled
+-- or mirrored about a C_EDGE inset, then held to the centre of its cell.
+-- Posterize after the read so the dither stays on the screen grid: luma
+-- normalized to the video range (black and white are always levels), chroma a
+-- signed strength about 512 (greys stay grey).
 --
 -- The shear for a line is worked out in hblank by a per-line serial
 -- shift-add multiply (wave x amplitude); the amplitude, the zigzag step and
 -- the tear share by a free-running serial multiplier from the glided P12/K4.
 --
--- HARDWARE CONTRACTS: blanking gate; one latency (22) in all modes; banks,
+-- HARDWARE CONTRACTS: blanking gate; one latency (24) in all modes; banks,
 -- offsets and dither row latched per line at the avid rise; U/V swapped on
 -- rows whose hsync->avid parity differs from their capture row's (every
 -- row replays a stored line -- drape v1.3); output conditioning ([1 2 1] on
 -- Y/U/V + luma scaled to white ~777, the damier v0.4.4 HD HDMI bar fix:
 -- posterized, dithered steps that tear every field are the trigger profile);
--- no_rw_check on every RAM (a bank is never read while it is written; the
--- write bank's read data is discarded).
+-- no_rw_check on every RAM (the bank being written is read 4 columns ahead of
+-- its write; the delay ring is read 1..128 behind its write).
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -74,17 +80,13 @@ use work.core_pkg.all;
 use work.all;
 
 architecture shearposter of program_top is
-    -- IO-align pad: 2 register stages after the program's own output so the
-    -- data_in -> data_out latency (22 + 2 = 24 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    -- data_in -> data_out latency is 24 clocks, a multiple of 4 as the SDK
+    -- requires; must match processing_delay_clks in the TOML.
     constant C_PROCESSING_DELAY_CLKS : natural := 24;
-    signal s_io_align_in : t_video_stream_yuv444_30b;
-    type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
-    signal s_io_align_pad : t_io_align_pad;
 
-    constant C_LAT   : integer := 22;
+    constant C_LAT   : integer := 24;
     constant C_EDGE  : integer := 12;     -- capture blanking columns kept out of every read
-    constant C_SPEED : integer := 768;    -- zigzag roll per field (16-bit phase): ~1.4 s a cycle at 60 Hz
+    constant C_SPEED : integer := 768;    -- zigzag roll per 1080p30 frame (16-bit phase): ~2.8 s a cycle
 
     type t_lb_y is array (0 to 2047) of std_logic_vector(9 downto 0);
     type t_lb_c is array (0 to 1023) of std_logic_vector(7 downto 0);
@@ -94,7 +96,8 @@ architecture shearposter of program_top is
     signal s_rdY0, s_rdY1 : std_logic_vector(9 downto 0) := (others => '0');
     signal s_rdU0, s_rdU1 : std_logic_vector(7 downto 0) := x"80";
     signal s_rdV0, s_rdV1 : std_logic_vector(7 downto 0) := x"80";
-    -- a bank is never read while it is written (the other bank is shown)
+    -- the shown bank is never written; the other one is read 4 columns ahead
+    -- of its write
     attribute no_rw_check : boolean;
     attribute no_rw_check of lbY0 : signal is true;
     attribute no_rw_check of lbY1 : signal is true;
@@ -134,13 +137,14 @@ architecture shearposter of program_top is
     constant C_HALF : t_m7 := ("0000000", "0000001", "0000010", "0000100", "0001000", "0010000", "0100000", "1000000");
 
     -- labelled 8-step knob: the firmware loads a labelled default as its
-    -- label INDEX (0..7); otherwise the zone, changing only 12 counts inside
-    -- a new zone so a pot resting on a boundary can't flicker
-    function f_zone(v : unsigned(9 downto 0); cur : unsigned(2 downto 0)) return unsigned is
+    -- label INDEX (0..7), which counts only until the knob has been at a real
+    -- position (live); otherwise the zone, changing only 12 counts inside a
+    -- new zone so a pot resting on a boundary can't flicker
+    function f_zone(v : unsigned(9 downto 0); cur : unsigned(2 downto 0); live : std_logic) return unsigned is
         variable z  : unsigned(2 downto 0);
         variable lo : unsigned(6 downto 0);
     begin
-        if v < 8 then
+        if v < 8 and live = '0' then
             return v(2 downto 0);
         end if;
         z := v(9 downto 7); lo := v(6 downto 0);
@@ -150,34 +154,98 @@ architecture shearposter of program_top is
         return cur;
     end function;
 
-    -- top L = z+1 bits of t, replicated down to 10 bits
-    function f_rep10(t : unsigned(9 downto 0); z : unsigned(2 downto 0)) return unsigned is
-        variable r : unsigned(9 downto 0);
+    -- K5 / K6 steps 0..6 = 2 / 3 / 4 / 5 / 6 / 8 / 16 levels, 7 = full.
+    -- luma level k of N -> k x 1023 / (N-1)
+    function f_lrep(z : unsigned(2 downto 0); k : unsigned(3 downto 0)) return unsigned is
+        type t_n is array (0 to 7) of integer range 1 to 15;
+        constant C_N1 : t_n := (1, 2, 3, 4, 5, 7, 15, 15);
+        type t_r is array (0 to 127) of unsigned(9 downto 0);
+        function f_tab return t_r is
+            variable t : t_r;
+            variable n : integer;
+        begin
+            for i in 0 to 127 loop
+                n := ((i mod 16) * 1023) / C_N1(i / 16);
+                if n > 1023 then n := 1023; end if;
+                t(i) := to_unsigned(n, 10);
+            end loop;
+            return t;
+        end function;
+        constant C_TAB : t_r := f_tab;
+    begin
+        return C_TAB(to_integer(z & k));
+    end function;
+    -- colour strength k of N -> k x 448 / (N-1)
+    function f_crep(z : unsigned(2 downto 0); k : unsigned(3 downto 0)) return unsigned is
+        type t_n is array (0 to 7) of integer range 1 to 15;
+        constant C_N1 : t_n := (1, 2, 3, 4, 5, 7, 15, 15);
+        type t_r is array (0 to 127) of unsigned(8 downto 0);
+        function f_tab return t_r is
+            variable t : t_r;
+            variable n : integer;
+        begin
+            for i in 0 to 127 loop
+                n := ((i mod 16) * 448 + C_N1(i / 16) / 2) / C_N1(i / 16);
+                if n > 448 then n := 448; end if;
+                t(i) := to_unsigned(n, 9);
+            end loop;
+            return t;
+        end function;
+        constant C_TAB : t_r := f_tab;
+    begin
+        return C_TAB(to_integer(z & k));
+    end function;
+    -- x (levels): two shifted terms, no step has more
+    function f_xn(v : unsigned(9 downto 0); z : unsigned(2 downto 0)) return unsigned is
+        variable a, b : unsigned(13 downto 0);
     begin
         case to_integer(z) is
-            when 0 => r := (others => t(9));
-            when 1 => r := t(9 downto 8) & t(9 downto 8) & t(9 downto 8) & t(9 downto 8) & t(9 downto 8);
-            when 2 => r := t(9 downto 7) & t(9 downto 7) & t(9 downto 7) & t(9);
-            when 3 => r := t(9 downto 6) & t(9 downto 6) & t(9 downto 8);
-            when 4 => r := t(9 downto 5) & t(9 downto 5);
-            when 5 => r := t(9 downto 4) & t(9 downto 6);
-            when 6 => r := t(9 downto 3) & t(9 downto 7);
-            when others => r := t(9 downto 2) & t(9 downto 8);
+            when 0 | 1  => a := shift_left(resize(v, 14), 1);          -- 2, 3
+            when 2 | 3 | 4 => a := shift_left(resize(v, 14), 2);       -- 4, 5, 6
+            when 5      => a := shift_left(resize(v, 14), 3);          -- 8
+            when others => a := shift_left(resize(v, 14), 4);          -- 16
         end case;
-        return r;
+        case to_integer(z) is
+            when 1 | 3  => b := resize(v, 14);
+            when 4      => b := shift_left(resize(v, 14), 1);
+            when others => b := (others => '0');
+        end case;
+        return a + b;
+    end function;
+    -- x (levels - 1)
+    function f_xn1(v : unsigned(9 downto 0); z : unsigned(2 downto 0)) return unsigned is
+        variable a, b : unsigned(13 downto 0);
+    begin
+        case to_integer(z) is
+            when 0      => a := resize(v, 14);                         -- 1
+            when 1 | 2  => a := shift_left(resize(v, 14), 1);          -- 2, 3
+            when 3 | 4  => a := shift_left(resize(v, 14), 2);          -- 4, 5
+            when 5      => a := shift_left(resize(v, 14), 3);          -- 8 - 1
+            when others => a := shift_left(resize(v, 14), 4);          -- 16 - 1
+        end case;
+        case to_integer(z) is
+            when 2 | 4  => b := resize(v, 14);
+            when 5 | 6 | 7 => b := unsigned(-signed(resize(v, 14)));
+            when others => b := (others => '0');
+        end case;
+        return a + b;
     end function;
 
-    -- centred chroma: keep the masked level, clamp to 64..960
-    function f_cq(t : unsigned(10 downto 0); m : unsigned(9 downto 0)) return unsigned is
-        variable q : unsigned(9 downto 0);
+    -- one speed at every frame rate: eighths of a 1080p30 frame per field
+    function f_eighths(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
-        q := t(9 downto 0) and m;
-        if t(10) = '1' or q > 960 then
-            q := to_unsigned(960, 10);
-        elsif q < 64 then
-            q := to_unsigned(64, 10);
-        end if;
-        return q;
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
+    end function;
+
+    -- one round of the band hash (the add makes it non-linear)
+    function f_mix(h : unsigned(23 downto 0)) return unsigned is
+    begin
+        return (h xor shift_left(h, 5)) + rotate_right(h, 9);
     end function;
 
     signal s_k_cell, s_k_rows, s_k_dith, s_k_rate, s_k_lbits, s_k_cbits : unsigned(9 downto 0);
@@ -189,18 +257,18 @@ architecture shearposter of program_top is
     signal s_zrows : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_zdith : unsigned(2 downto 0) := to_unsigned(1, 3);
     signal s_zl, s_zc : unsigned(2 downto 0) := to_unsigned(2, 3);
+    signal s_live : std_logic_vector(4 downto 0) := (others => '0');  -- cell, rows, dither, luma, chroma knob seen at a real position
     signal s_fcell, s_frows, s_fdith : unsigned(2 downto 0) := (others => '0');
     signal s_cmask, s_chalf, s_rmask : unsigned(6 downto 0) := (others => '0');
     signal s_mask11, s_half11 : unsigned(10 downto 0) := (others => '0');
     signal s_gp, s_gk : unsigned(13 downto 0) := (others => '0');     -- glided P12 / K4 (10.4)
-    -- quantizer constants (step = 512 >> zone)
-    signal s_lstep, s_cstep : unsigned(10 downto 0) := to_unsigned(128, 11);
-    signal s_lqm, s_cqm : unsigned(9 downto 0) := (others => '1');
+    -- quantizer constants
+    signal s_lstep : unsigned(10 downto 0) := to_unsigned(256, 11);                 -- 1024 / levels
     signal s_ld0, s_ld1, s_ld2, s_ld3 : signed(10 downto 0) := (others => '0');    -- luma dither, (2b-3)/8 step
-    signal s_cd0, s_cd1, s_cd2, s_cd3 : unsigned(9 downto 0) := (others => '0');  -- chroma round + dither, (2b+1)/8 step
+    signal s_cd0, s_cd1, s_cd2, s_cd3 : unsigned(9 downto 0) := (others => '0');  -- chroma round + dither, /1024 of a step
     signal s_cqh : unsigned(9 downto 0) := (others => '0');                       -- chroma round, no dither
 
-    -- frame-constant serial multiplier: P12^2 -> amplitude, K4^2 -> step / tear share
+    -- frame-constant serial multiplier: P12^2 -> amplitude, K4^2 -> step
     signal s_mph : unsigned(1 downto 0) := (others => '0');
     signal s_mit : unsigned(3 downto 0) := (others => '0');
     signal s_mA  : unsigned(23 downto 0) := (others => '0');
@@ -210,12 +278,17 @@ architecture shearposter of program_top is
     signal s_range, s_floor : unsigned(10 downto 0) := (others => '0');
     signal s_amp  : unsigned(10 downto 0) := to_unsigned(30, 11);    -- shear amplitude, px
     signal s_step : unsigned(12 downto 0) := (others => '0');        -- zigzag step per line (16-bit phase)
-    signal s_prob : unsigned(7 downto 0) := (others => '0');         -- tear share /256
+    signal s_prob : unsigned(8 downto 0) := (others => '0');         -- tear share /256
 
     -- per-line shear sequencer (runs in hblank, from the avid fall)
     signal s_fph, s_tph : unsigned(15 downto 0) := (others => '0');
-    signal s_rnd  : unsigned(31 downto 0) := x"2545F491";
-    signal s_ls   : unsigned(3 downto 0) := (others => '1');         -- 15 = idle
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);       -- eighths of a 1080p30 frame per field
+    signal s_fdst : unsigned(10 downto 0) := to_unsigned(C_SPEED, 11);  -- zigzag roll per field
+    signal s_vy   : unsigned(18 downto 0) := (others => '0');        -- virtual line of the next line, Q8
+    signal s_tck  : unsigned(12 downto 0) := (others => '0');        -- tear clock, eighths; a band holds 32
+    signal s_eps  : unsigned(12 downto 0) := (others => '0');
+    signal s_h    : unsigned(23 downto 0) := (others => '0');        -- band hash
+    signal s_ls   : unsigned(4 downto 0) := (others => '1');         -- 31 = idle
     signal s_w    : signed(10 downto 0) := (others => '0');
     signal s_wneg : std_logic := '0';
     signal s_lA, s_lP : unsigned(20 downto 0) := (others => '0');
@@ -245,7 +318,7 @@ architecture shearposter of program_top is
     -- rows: capture flag and banks of this line, bank of the last capture
     signal s_cap, s_wbank, s_rbank, s_lastcap, s_prevcap : std_logic := '0';
     -- hsync->avid parity of this line and of each bank's capture line
-    signal s_hpar, s_cpar0, s_cpar1, s_swap : std_logic := '0';
+    signal s_hpar, s_cpar0, s_cpar1, s_swap, s_wswap : std_logic := '0';
     signal s_dline : unsigned(7 downto 0) := (others => '0');
 
     -- edge bounds (registered) so the compares run on the source value in
@@ -254,7 +327,7 @@ architecture shearposter of program_top is
     signal s_w2m1, s_we13, s_wl13, s_nwe13, s_rce13, s_rwe13 : signed(12 downto 0) := (others => '0');
 
     -- x by stage (s_xs(k) = x of the stage-k pixel; stage 1 is s_wr_x)
-    type t_x is array (2 to 10) of unsigned(10 downto 0);
+    type t_x is array (2 to 11) of unsigned(10 downto 0);
     signal s_xs : t_x := (others => (others => '0'));
     signal s_a2, s_c2 : signed(12 downto 0) := (others => '0');
     signal s_e3, s_ec3, s_h4, s_hc4 : unsigned(10 downto 0) := (others => '0');
@@ -263,22 +336,70 @@ architecture shearposter of program_top is
     signal s_tY7, s_tC7 : unsigned(13 downto 0) := (others => '0');   -- x 5
     signal s_tY8, s_tC8 : unsigned(17 downto 0) := (others => '0');   -- x 17
     signal s_addrY, s_addrC : unsigned(10 downto 0) := (others => '0');
-    type t_cb is array (5 to 10) of std_logic;
+    signal s_raY0, s_raY1, s_raC0, s_raC1 : unsigned(10 downto 0) := (others => '0');   -- per bank
+    type t_cb is array (5 to 11) of std_logic;
     signal s_cb : t_cb := (others => '0');
     -- fetch + posterize
     signal s_y7 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u7, s_v7 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_db7, s_db8, s_db9, s_db10 : unsigned(1 downto 0) := (others => '0');
-    signal s_don7, s_don8, s_don9, s_don10 : std_logic := '0';
+    signal s_db7, s_db8, s_db9, s_db10, s_db11 : unsigned(1 downto 0) := (others => '0');
+    signal s_don7, s_don8, s_don9, s_don10, s_don11 : std_logic := '0';
     signal s_a8 : unsigned(9 downto 0) := (others => '0');
-    signal s_cu8, s_cv8 : unsigned(10 downto 0) := to_unsigned(512, 11);
     signal s_n19 : unsigned(10 downto 0) := (others => '0');
     signal s_n29 : unsigned(6 downto 0) := (others => '0');
-    signal s_yn10, s_t11, s_rep12, s_d113 : unsigned(9 downto 0) := (others => '0');
-    signal s_d213 : unsigned(4 downto 0) := (others => '0');
-    signal s_yq14 : unsigned(9 downto 0) := to_unsigned(64, 10);
-    type t_cd is array (9 to 14) of unsigned(9 downto 0);
-    signal s_ucd, s_vcd : t_cd := (others => to_unsigned(512, 10));
+    signal s_yn10, s_t11, s_t12, s_rep13, s_d114 : unsigned(9 downto 0) := (others => '0');
+    signal s_p12 : unsigned(13 downto 0) := (others => '0');
+    signal s_d214 : unsigned(4 downto 0) := (others => '0');
+    signal s_yq15 : unsigned(9 downto 0) := to_unsigned(64, 10);
+    -- chroma, the same for U (0) and V (1): sign and strength about 512
+    type t_c10 is array (0 to 1) of unsigned(9 downto 0);
+    type t_c12 is array (0 to 1) of unsigned(11 downto 0);
+    type t_c14 is array (0 to 1) of unsigned(13 downto 0);
+    type t_c4 is array (0 to 1) of unsigned(3 downto 0);
+    type t_c9 is array (0 to 1) of unsigned(8 downto 0);
+    type t_neg is array (8 to 13) of std_logic_vector(1 downto 0);
+    type t_m is array (9 to 12) of t_c9;
+    signal s_neg : t_neg := (others => "00");
+    signal s_m8, s_mn10, s_cq14, s_cq15 : t_c10 := (others => (others => '0'));
+    signal s_mn9 : t_c12 := (others => (others => '0'));
+    signal s_mp11 : t_c14 := (others => (others => '0'));
+    signal s_ck12 : t_c4 := (others => (others => '0'));
+    signal s_mk13 : t_c9 := (others => (others => '0'));
+    signal s_md : t_m := (others => (others => (others => '0')));
+
+    -- cell averaging (write side; w<n> = n clocks after data_in)
+    signal s_kb   : unsigned(2 downto 0) := (others => '0');          -- log2 of the box, pixels
+    signal s_bmask, s_boff : unsigned(6 downto 0) := (others => '0'); -- box - 1, (box - 1) / 2
+    signal s_wlast : unsigned(10 downto 0) := to_unsigned(1907, 11);  -- last pixel inside the inset
+    signal s_a0   : unsigned(10 downto 0) := (others => '0');         -- column of the first mean
+    signal s_first, s_second : std_logic := '0';                      -- line 1 / 2 of the cell row
+    signal s_y2, s_y3, s_y4, s_y5 : unsigned(9 downto 0) := (others => '0');
+    signal s_u2, s_v2, s_u3, s_v3, s_u4, s_v4, s_u5, s_v5 : unsigned(7 downto 0) := x"80";
+    signal s_x2   : unsigned(7 downto 0) := (others => '0');
+    signal s_age2 : unsigned(7 downto 0) := (others => '0');
+    signal s_go2, s_go3, s_go4, s_go5, s_go6, s_go7, s_go8, s_go9 : std_logic := '0';
+    signal s_erl3, s_erl4, s_erl5 : std_logic := '0';
+    type t_ring is array (0 to 255) of std_logic_vector(15 downto 0);
+    signal r_dlA, r_dlB : t_ring := (others => (others => '0'));
+    signal s_dA4, s_dB4 : std_logic_vector(15 downto 0) := (others => '0');
+    attribute no_rw_check of r_dlA : signal is true;
+    attribute no_rw_check of r_dlB : signal is true;
+    signal s_ra3  : unsigned(7 downto 0) := (others => '0');
+    signal s_oy5, s_fy : unsigned(9 downto 0) := (others => '0');
+    signal s_ou5, s_ov5, s_fu, s_fv : unsigned(7 downto 0) := x"80";
+    signal s_dy6 : signed(10 downto 0) := (others => '0');
+    signal s_du6, s_dv6 : signed(8 downto 0) := (others => '0');
+    signal s_iy7 : signed(17 downto 0) := (others => '0');
+    signal s_iu7, s_iv7 : signed(15 downto 0) := (others => '0');
+    signal s_sy8 : unsigned(16 downto 0) := (others => '0');          -- mean x 128
+    signal s_su8, s_sv8 : unsigned(14 downto 0) := (others => '0');
+    signal s_c5, s_c10 : unsigned(10 downto 0) := (others => '0');    -- read / write column
+    signal s_run5, s_run6, s_run7, s_run8, s_run9, s_run10 : std_logic := '0';
+    signal s_ob8y, s_m9y, s_o9y, s_n10y : unsigned(9 downto 0) := (others => '0');
+    signal s_ob8u, s_ob8v, s_m9u, s_m9v, s_o9u, s_o9v, s_n10u, s_n10v : unsigned(7 downto 0) := x"80";
+    signal s_e9y : signed(10 downto 0) := (others => '0');
+    signal s_e9u, s_e9v : signed(8 downto 0) := (others => '0');
+
     -- output conditioning: [1 2 1] window, g1 the centre
     signal s_y15, s_g1y, s_g2y, s_y17, s_y18 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u15, s_v15, s_g1u, s_g2u, s_g1v, s_g2v : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -289,6 +410,17 @@ architecture shearposter of program_top is
     signal s_vsync_sr : t_bit_shift := (others => '1');
     signal s_field_sr : t_bit_shift := (others => '1');
     signal s_avid_sr  : t_bit_shift := (others => '0');               -- s_avid_sr(k) = avid of the stage-(k+1) pixel
+
+    -- old + (new - old) x 1/2 or 1/4, rounded
+    function f_blend(o : unsigned; e : signed; half : std_logic) return unsigned is
+        variable q : signed(e'length downto 0);
+        variable w : signed(e'length downto 0);
+    begin
+        if half = '1' then q := resize(e, q'length);
+        else q := resize(shift_right(e, 1), q'length); end if;
+        w := signed(resize(o & '1', w'length)) + q;
+        return unsigned(w(o'length downto 1));
+    end function;
 
 begin
 
@@ -313,7 +445,7 @@ begin
         variable v_t  : unsigned(9 downto 0);
         variable v_o  : signed(11 downto 0);
         variable v_cap : std_logic;
-        variable v_r  : unsigned(31 downto 0);
+        variable v_kb, v_ep : unsigned(2 downto 0);
         variable v_nw : signed(10 downto 0);
         variable v_ya : unsigned(16 downto 0);
     begin
@@ -341,36 +473,65 @@ begin
             else
                 s_wr_x <= (others => '0'); s_vwx <= (others => '0');
             end if;
-            v_r := s_rnd xor shift_left(s_rnd, 13);     -- xorshift32: all bits new every clock
-            v_r := v_r xor shift_right(v_r, 17);
-            s_rnd <= v_r xor shift_left(v_r, 5);
-
             -- knob zones
-            s_zcell <= f_zone(s_k_cell, s_zcell);
-            s_zrows <= f_zone(s_k_rows, s_zrows);
-            s_zdith <= f_zone(s_k_dith, s_zdith);
-            s_zl    <= f_zone(s_k_lbits, s_zl);
-            s_zc    <= f_zone(s_k_cbits, s_zc);
+            if s_k_cell >= 8 then s_live(0) <= '1'; end if;
+            if s_k_rows >= 8 then s_live(1) <= '1'; end if;
+            if s_k_dith >= 8 then s_live(2) <= '1'; end if;
+            if s_k_lbits >= 8 then s_live(3) <= '1'; end if;
+            if s_k_cbits >= 8 then s_live(4) <= '1'; end if;
+            s_zcell <= f_zone(s_k_cell, s_zcell, s_live(0));
+            s_zrows <= f_zone(s_k_rows, s_zrows, s_live(1));
+            s_zdith <= f_zone(s_k_dith, s_zdith, s_live(2));
+            s_zl    <= f_zone(s_k_lbits, s_zl, s_live(3));
+            s_zc    <= f_zone(s_k_cbits, s_zc, s_live(4));
             -- per-field cell constants
             s_cmask <= C_MASK(to_integer(s_fcell));
             s_chalf <= C_HALF(to_integer(s_fcell));
             s_rmask <= C_MASK(to_integer(s_frows));
             s_mask11 <= resize(s_cmask, 11);
             s_half11 <= resize(s_chalf, 11);
+            -- averaging box: the cell's width in pixels (720p: 3/4 of it)
+            if s_msd = '1' or s_m720 = '1' then
+                if s_fcell = 0 then v_kb := (others => '0'); else v_kb := s_fcell - 1; end if;
+            else
+                v_kb := s_fcell;
+            end if;
+            s_kb <= v_kb;
+            s_bmask <= C_MASK(to_integer(s_kb));
+            s_boff  <= '0' & s_bmask(6 downto 1);
+            s_a0    <= to_unsigned(C_EDGE, 11) - resize(s_boff, 11);
             -- quantizer constants
-            s_lstep <= shift_right(to_unsigned(512, 11), to_integer(s_zl));
-            s_cstep <= shift_right(to_unsigned(512, 11), to_integer(s_zc));
-            s_lqm <= not (s_lstep(9 downto 0) - 1);
-            s_cqm <= not (s_cstep(9 downto 0) - 1);
+            case to_integer(s_zl) is
+                when 0 => s_lstep <= to_unsigned(512, 11);
+                when 1 => s_lstep <= to_unsigned(341, 11);
+                when 2 => s_lstep <= to_unsigned(256, 11);
+                when 3 => s_lstep <= to_unsigned(205, 11);
+                when 4 => s_lstep <= to_unsigned(171, 11);
+                when 5 => s_lstep <= to_unsigned(128, 11);
+                when 6 => s_lstep <= to_unsigned(64, 11);
+                when others => s_lstep <= to_unsigned(4, 11);
+            end case;
             v_s8 := shift_right(s_lstep, 3);
             s_ld0 <= -signed(shift_right(s_lstep, 2) + v_s8); s_ld1 <= -signed(v_s8);
             s_ld2 <= signed(v_s8); s_ld3 <= signed(shift_right(s_lstep, 2) + v_s8);
-            v_s8 := shift_right(s_cstep, 3);
-            s_cd0 <= resize(v_s8, 10);
-            s_cd1 <= resize(shift_right(s_cstep, 2) + v_s8, 10);
-            s_cd2 <= resize(shift_right(s_cstep, 1) + v_s8, 10);
-            s_cd3 <= resize(s_cstep - v_s8, 10);
-            s_cqh <= resize(shift_right(s_cstep, 1), 10);
+            -- chroma rounding: a strength goes up to the next level at 1/2 of a
+            -- step; on the two lowest settings already at ~40 codes from grey
+            case to_integer(s_zc) is
+                when 0 =>
+                    s_cd0 <= to_unsigned(896, 10); s_cd1 <= to_unsigned(921, 10);
+                    s_cd2 <= to_unsigned(944, 10); s_cd3 <= to_unsigned(969, 10); s_cqh <= to_unsigned(933, 10);
+                when 1 =>
+                    s_cd0 <= to_unsigned(768, 10); s_cd1 <= to_unsigned(818, 10);
+                    s_cd2 <= to_unsigned(864, 10); s_cd3 <= to_unsigned(914, 10); s_cqh <= to_unsigned(842, 10);
+                when others =>
+                    s_cd0 <= to_unsigned(128, 10); s_cd1 <= to_unsigned(384, 10);
+                    s_cd2 <= to_unsigned(640, 10); s_cd3 <= to_unsigned(896, 10); s_cqh <= to_unsigned(512, 10);
+            end case;
+            -- one speed at every frame rate
+            s_spd  <= f_eighths(registers_in(8)(3 downto 0));
+            s_fdst <= shift_left(resize(s_spd, 11), 6) + shift_left(resize(s_spd, 11), 5);     -- 768 x eighths / 8
+            -- tear share: 1/8 of the bands at 0, all of them at the top, straight
+            s_prob <= to_unsigned(32, 9) + resize(s_gk(13 downto 6), 9) - resize(s_gk(13 downto 9), 9);
             -- shear range: width/64 .. width/2 (of 1920 units on the 4:3 SD window)
             s_floor <= resize(s_wsz(10 downto 6), 11);
             s_range <= resize(s_wsz(10 downto 1), 11) - resize(s_wsz(10 downto 6), 11);
@@ -385,10 +546,32 @@ begin
 
             -- per-line shear: wave (or tear) x amplitude, one op per state
             case to_integer(s_ls) is
+                -- tear bands: groups of 64 virtual lines jump together, each group
+                -- in its own time; a hash of group and epoch cuts the group into
+                -- bands of 64, 32 or 16 lines and gives every band its tear
                 when 0 =>
+                    v_ep := (s_vy(14) & s_vy(15) & s_vy(16)) xor ('0' & s_vy(18 downto 17));
+                    s_eps <= s_tck + resize(v_ep & "00", 13);
+                    s_ls <= s_ls + 1;
+                when 1 =>
+                    s_h <= x"5A3C96" xor (s_eps(12 downto 5) & "00" & s_vy(18 downto 14) & "0000" & "00000");
+                    s_ls <= s_ls + 1;
+                when 2 | 3 | 4 | 6 | 7 | 8 =>
+                    s_h <= f_mix(s_h);
+                    s_ls <= s_ls + 1;
+                when 5 =>
+                    if s_h(21) = '1' then                      -- 16 lines
+                        s_h(8 downto 7) <= s_h(8 downto 7) xor s_vy(13 downto 12);
+                        s_h(16 downto 15) <= s_h(16 downto 15) xor s_vy(13 downto 12);
+                    elsif s_h(20) = '1' then                   -- 32 lines
+                        s_h(8) <= s_h(8) xor s_vy(13); s_h(16) <= s_h(16) xor s_vy(13);
+                    end if;
+                    s_ls <= s_ls + 1;
+                when 9 =>
                     if s_sw_tear = '1' then
-                        if s_rnd(31 downto 24) < s_prob or s_rnd(31 downto 26) = 0 then
-                            s_w <= resize(signed(s_rnd(9 downto 0)), 11);
+                        if resize(s_h(23 downto 16), 9) < s_prob then
+                            -- 1/2 .. all of the amount, either way: every tear shows
+                            s_w(10 downto 8) <= signed'(s_h(9) & s_h(9) & not s_h(9)); s_w(7 downto 0) <= signed(s_h(7 downto 0));
                         else
                             s_w <= (others => '0');
                         end if;
@@ -398,7 +581,7 @@ begin
                         s_w <= signed('0' & v_t) - 512;
                     end if;
                     s_ls <= s_ls + 1;
-                when 1 =>
+                when 10 =>
                     s_wneg <= s_w(10);
                     v_nw := -s_w;
                     if s_w(10) = '1' then s_lB <= unsigned(v_nw(9 downto 0));
@@ -406,16 +589,16 @@ begin
                     s_lA <= resize(s_amp, 21);
                     s_lP <= (others => '0');
                     s_ls <= s_ls + 1;
-                when 2 to 11 =>
+                when 11 to 20 =>
                     if s_lB(0) = '1' then s_lP <= s_lP + s_lA; end if;
                     s_lA <= shift_left(s_lA, 1);
                     s_lB <= shift_right(s_lB, 1);
                     s_ls <= s_ls + 1;
-                when 12 =>
+                when 21 =>
                     v_o := signed(s_lP(20 downto 9));
                     if s_wneg = '1' then s_offr <= -v_o; else s_offr <= v_o; end if;
                     s_ls <= s_ls + 1;
-                when 13 =>
+                when 22 =>
                     -- Cells: round to the nearest whole cell
                     if s_sw_snap = '1' then
                         s_offs <= signed(unsigned(s_offr + signed(resize(s_chalf, 12))) and not resize(s_cmask, 12));
@@ -423,7 +606,7 @@ begin
                         s_offs <= s_offr;
                     end if;
                     s_ls <= s_ls + 1;
-                when 14 =>
+                when 23 =>
                     s_offn <= s_offs;
                     if s_sw_split = '1' then s_offcn <= -s_offs; else s_offcn <= s_offs; end if;
                     s_ls <= s_ls + 1;
@@ -438,9 +621,14 @@ begin
                 s_rbank <= s_lastcap;                 -- the last completed capture
                 s_wbank <= not s_lastcap;
                 if s_lastcap = '1' then s_swap <= s_hpar xor s_cpar1; else s_swap <= s_hpar xor s_cpar0; end if;
-                if v_cap = '1' then
+                -- a cell row's first line loads its bank and sets its parity; U/V
+                -- of its other lines are swapped to that parity on the way in
+                s_first <= s_prevcap; s_second <= s_first;
+                if s_prevcap = '1' then
                     if s_lastcap = '1' then s_cpar0 <= s_hpar; else s_cpar1 <= s_hpar; end if;
-                end if;
+                    s_wswap <= '0';
+                elsif s_lastcap = '1' then s_wswap <= s_hpar xor s_cpar0;
+                else s_wswap <= s_hpar xor s_cpar1; end if;
                 -- Slide: a new offset only where a new cell row starts
                 if s_sw_slide = '0' or s_prevcap = '1' then
                     s_offl <= s_offn; s_offcl <= s_offcn;
@@ -450,6 +638,8 @@ begin
             -- line end: next line's phase, start its shear
             if s_prev_avid = '1' and data_in.avid = '0' then
                 s_line_width <= s_vrx(11 downto 1); s_line <= s_line + 1;
+                s_wlast <= s_rx - (C_EDGE + 1);
+                s_vy <= s_vy + s_sty;
                 -- cell rows in virtual lines (Q8; 2^rows units, so the wrap is a mask)
                 v_ya := resize(s_ya, 17) + s_sty;
                 s_ya <= (v_ya(15 downto 8) and ('0' & s_rmask)) & v_ya(7 downto 0);
@@ -465,12 +655,13 @@ begin
             -- frame start (idempotent: vsync may serrate): line 0 captures
             -- into bank 0 and starts a cell row; the field's own phase
             if data_in.vsync_n = '0' and s_prev_vsync_n = '1' then
-                s_line <= (others => '0');
+                s_line <= (others => '0'); s_vy <= (others => '0');
                 s_ya <= (others => '0'); s_rowst <= '1';
                 s_lastcap <= '1'; s_prevcap <= '1';
                 v_f := s_fph;
                 if s_saw_active = '1' then
-                    v_f := s_fph + C_SPEED;
+                    v_f := s_fph + s_fdst;
+                    s_tck <= s_tck + s_spd;
                     -- glide P12 by 1/4 and K4 by 1/8 of the gap per field
                     v_tg := signed(resize(unsigned'(s_p_shear & "0000"), 15)); v_cur := signed(resize(s_gp, 15));
                     v_dg := v_tg - v_cur;
@@ -497,7 +688,7 @@ begin
     end process p_ctrl;
 
     -- frame constants, free-running: sq = P12^2, amp = floor + range*sq,
-    -- step / tear share = K4^2 (the inputs only move at vsync)
+    -- step = K4^2 (the inputs only move at vsync)
     p_fmul : process(clk)
     begin
         if rising_edge(clk) then
@@ -519,7 +710,7 @@ begin
                 case to_integer(s_mph) is
                     when 0 => s_sq <= s_mP(23 downto 12); s_mph <= "01";
                     when 1 => s_amp <= s_floor + s_mP(22 downto 12); s_mph <= "10";
-                    when 2 => s_step <= s_mP(23 downto 11); s_prob <= s_mP(23 downto 16); s_mph <= "11";
+                    when 2 => s_step <= s_mP(23 downto 11); s_mph <= "11";
                     -- zigzag step per field line: step x (1080 / active lines)
                     when others => s_stepv <= s_mP(23 downto 8); s_mph <= "00";
                 end case;
@@ -557,7 +748,7 @@ begin
     begin
         if rising_edge(clk) then
             s_xs(2) <= s_wr_x;
-            for i in 3 to 10 loop s_xs(i) <= s_xs(i - 1); end loop;
+            for i in 3 to 11 loop s_xs(i) <= s_xs(i - 1); end loop;
             -- 2 (virtual x)
             s_a2 <= signed(resize(s_vwx(11 downto 1), 13)) + resize(s_offl, 13);
             s_c2 <= signed(resize(s_vwx(11 downto 1), 13)) + resize(s_offcl, 13);
@@ -571,7 +762,7 @@ begin
             inset(s_h4, s_vY5);
             inset(s_hc4, s_vC5);
             s_cb(5) <= s_h4(to_integer(s_fcell));     -- cell-index parity (Cell dither)
-            for i in 6 to 10 loop s_cb(i) <= s_cb(i - 1); end loop;
+            for i in 6 to 11 loop s_cb(i) <= s_cb(i - 1); end loop;
             -- 6..9: virtual x -> line-buffer pixel (the one under the unit's
             -- centre): 1080 V, SD V/2, 720p floor((2V+1)/3) =
             -- ((V+1) x 21845) >> 15, as x5, x17, x257
@@ -592,50 +783,153 @@ begin
             else
                 s_addrY <= s_vY8; s_addrC <= s_vC8;
             end if;
+            -- 10: the shown bank takes the picture's address, the other one the
+            -- averaging's
+            if s_rbank = '0' then
+                s_raY0 <= s_addrY; s_raC0 <= s_addrC; s_raY1 <= s_c5; s_raC1 <= s_c5;
+            else
+                s_raY1 <= s_addrY; s_raC1 <= s_addrC; s_raY0 <= s_c5; s_raC0 <= s_c5;
+            end if;
         end if;
     end process p_addr;
 
-    -- line buffers: written on capture lines at stage 1, read at 10
+    -- cell averaging: a running sum of 2^k pixels along the line, x 128 / box
+    -- so that its top bits are the mean; loaded afresh from the first pixel
+    -- inside the inset on every line.  The mean is centred by writing it
+    -- (box - 1) / 2 columns back, and blended into the bank of the cell row in
+    -- progress.  Past the last pixel inside the inset the input holds, and the
+    -- last means are written in hblank (up to 75 clocks).
+    p_avg : process(clk)
+        variable v_oy : unsigned(9 downto 0);
+        variable v_ou, v_ov : unsigned(7 downto 0);
+        variable v_n : integer range 0 to 7;
+    begin
+        if rising_edge(clk) then
+            -- 2: the inset; U/V to the parity of the cell row's first line
+            s_go2 <= '0';
+            if s_avid_sr(0) = '1' and s_wr_x >= C_EDGE and s_wr_x <= s_wlast then
+                s_y2 <= s_in_y;
+                if s_wswap = '1' then s_u2 <= s_in_v(9 downto 2); s_v2 <= s_in_u(9 downto 2);
+                else s_u2 <= s_in_u(9 downto 2); s_v2 <= s_in_v(9 downto 2); end if;
+                if s_wr_x = C_EDGE then s_go2 <= '1'; end if;
+            end if;
+            s_x2 <= s_x2 + 1;
+            if s_avid_sr(0) = '1' and s_wr_x = C_EDGE then s_age2 <= (others => '0');
+            elsif s_age2 /= 255 then s_age2 <= s_age2 + 1; end if;
+            -- 3: ring write (p_ring); the read column, one box back
+            s_ra3 <= s_x2 - resize(s_bmask, 8) - 1;
+            if (s_age2 and not resize(s_bmask, 8)) = 0 then s_erl3 <= '1'; else s_erl3 <= '0'; end if;
+            s_erl4 <= s_erl3; s_erl5 <= s_erl4;
+            s_y3 <= s_y2; s_y4 <= s_y3; s_y5 <= s_y4;
+            s_u3 <= s_u2; s_u4 <= s_u3; s_u5 <= s_u4;
+            s_v3 <= s_v2; s_v4 <= s_v3; s_v5 <= s_v4;
+            s_go3 <= s_go2; s_go4 <= s_go3; s_go5 <= s_go4; s_go6 <= s_go5; s_go7 <= s_go6; s_go8 <= s_go7; s_go9 <= s_go8;
+            -- 5: the pixel that leaves the box (ring read at 4)
+            s_oy5 <= unsigned(s_dA4(15 downto 6));
+            s_ou5 <= unsigned(s_dB4(15 downto 8)); s_ov5 <= unsigned(s_dB4(7 downto 0));
+            -- 6: difference; before the box is full the first pixel leaves
+            if s_go5 = '1' then s_fy <= s_y5; s_fu <= s_u5; s_fv <= s_v5; end if;
+            if s_erl5 = '1' then v_oy := s_fy; v_ou := s_fu; v_ov := s_fv;
+            else v_oy := s_oy5; v_ou := s_ou5; v_ov := s_ov5; end if;
+            s_dy6 <= signed(resize(s_y5, 11)) - signed(resize(v_oy, 11));
+            s_du6 <= signed(resize(s_u5, 9)) - signed(resize(v_ou, 9));
+            s_dv6 <= signed(resize(s_v5, 9)) - signed(resize(v_ov, 9));
+            -- 7: x 128 / box
+            v_n := to_integer(s_kb);
+            s_iy7 <= shift_right(signed(s_dy6 & "0000000"), v_n);
+            s_iu7 <= shift_right(signed(s_du6 & "0000000"), v_n);
+            s_iv7 <= shift_right(signed(s_dv6 & "0000000"), v_n);
+            -- 8: the running sum
+            if s_go7 = '1' then
+                s_sy8 <= s_fy & "0000000"; s_su8 <= s_fu & "0000000"; s_sv8 <= s_fv & "0000000";
+            else
+                s_sy8 <= s_sy8 + unsigned(s_iy7(16 downto 0));
+                s_su8 <= s_su8 + unsigned(s_iu7(14 downto 0));
+                s_sv8 <= s_sv8 + unsigned(s_iv7(14 downto 0));
+            end if;
+            -- read column (5; bank address 6, data 7, fabric 8) and write column (10)
+            if s_go4 = '1' then s_c5 <= s_a0; else s_c5 <= s_c5 + 1; end if;
+            if s_go4 = '1' then s_run5 <= '1'; elsif s_c5 = s_wlast then s_run5 <= '0'; end if;
+            s_run6 <= s_run5; s_run7 <= s_run6; s_run8 <= s_run7; s_run9 <= s_run8; s_run10 <= s_run9;
+            if s_go9 = '1' then s_c10 <= s_a0; else s_c10 <= s_c10 + 1; end if;
+            if s_rbank = '1' then
+                s_ob8y <= unsigned(s_rdY0); s_ob8u <= unsigned(s_rdU0); s_ob8v <= unsigned(s_rdV0);
+            else
+                s_ob8y <= unsigned(s_rdY1); s_ob8u <= unsigned(s_rdU1); s_ob8v <= unsigned(s_rdV1);
+            end if;
+            -- 9: new mean against the bank
+            s_m9y <= s_sy8(16 downto 7); s_m9u <= s_su8(14 downto 7); s_m9v <= s_sv8(14 downto 7);
+            s_o9y <= s_ob8y; s_o9u <= s_ob8u; s_o9v <= s_ob8v;
+            s_e9y <= signed(resize(s_sy8(16 downto 7), 11)) - signed(resize(s_ob8y, 11));
+            s_e9u <= signed(resize(s_su8(14 downto 7), 9)) - signed(resize(s_ob8u, 9));
+            s_e9v <= signed(resize(s_sv8(14 downto 7), 9)) - signed(resize(s_ob8v, 9));
+            -- 10: load (first line of the row), 1/2 (second) or 1/4
+            if s_first = '1' then
+                s_n10y <= s_m9y; s_n10u <= s_m9u; s_n10v <= s_m9v;
+            else
+                s_n10y <= f_blend(s_o9y, s_e9y, s_second);
+                s_n10u <= f_blend(s_o9u, s_e9u, s_second);
+                s_n10v <= f_blend(s_o9v, s_e9v, s_second);
+            end if;
+        end if;
+    end process p_avg;
+
+    p_ringA : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_dA4 <= r_dlA(to_integer(s_ra3));
+            r_dlA(to_integer(s_x2)) <= std_logic_vector(s_y2) & "000000";
+        end if;
+    end process;
+    p_ringB : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_dB4 <= r_dlB(to_integer(s_ra3));
+            r_dlB(to_integer(s_x2)) <= std_logic_vector(s_u2) & std_logic_vector(s_v2);
+        end if;
+    end process;
+
+    -- line buffers: the bank in progress written at 10, both read at 10
     p_lbY0 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdY0 <= lbY0(to_integer(s_addrY));
-            if s_avid_sr(0) = '1' and s_cap = '1' and s_wbank = '0' then lbY0(to_integer(s_wr_x)) <= std_logic_vector(s_in_y); end if;
+            s_rdY0 <= lbY0(to_integer(s_raY0));
+            if s_run10 = '1' and s_wbank = '0' then lbY0(to_integer(s_c10)) <= std_logic_vector(s_n10y); end if;
         end if;
     end process;
     p_lbY1 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdY1 <= lbY1(to_integer(s_addrY));
-            if s_avid_sr(0) = '1' and s_cap = '1' and s_wbank = '1' then lbY1(to_integer(s_wr_x)) <= std_logic_vector(s_in_y); end if;
+            s_rdY1 <= lbY1(to_integer(s_raY1));
+            if s_run10 = '1' and s_wbank = '1' then lbY1(to_integer(s_c10)) <= std_logic_vector(s_n10y); end if;
         end if;
     end process;
     p_lbU0 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdU0 <= lbU0(to_integer(s_addrC(10 downto 1)));
-            if s_avid_sr(0) = '1' and s_cap = '1' and s_wbank = '0' then lbU0(to_integer(s_wr_x(10 downto 1))) <= std_logic_vector(s_in_u(9 downto 2)); end if;
+            s_rdU0 <= lbU0(to_integer(s_raC0(10 downto 1)));
+            if s_run10 = '1' and s_wbank = '0' and s_c10(0) = '1' then lbU0(to_integer(s_c10(10 downto 1))) <= std_logic_vector(s_n10u); end if;
         end if;
     end process;
     p_lbU1 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdU1 <= lbU1(to_integer(s_addrC(10 downto 1)));
-            if s_avid_sr(0) = '1' and s_cap = '1' and s_wbank = '1' then lbU1(to_integer(s_wr_x(10 downto 1))) <= std_logic_vector(s_in_u(9 downto 2)); end if;
+            s_rdU1 <= lbU1(to_integer(s_raC1(10 downto 1)));
+            if s_run10 = '1' and s_wbank = '1' and s_c10(0) = '1' then lbU1(to_integer(s_c10(10 downto 1))) <= std_logic_vector(s_n10u); end if;
         end if;
     end process;
     p_lbV0 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdV0 <= lbV0(to_integer(s_addrC(10 downto 1)));
-            if s_avid_sr(0) = '1' and s_cap = '1' and s_wbank = '0' then lbV0(to_integer(s_wr_x(10 downto 1))) <= std_logic_vector(s_in_v(9 downto 2)); end if;
+            s_rdV0 <= lbV0(to_integer(s_raC0(10 downto 1)));
+            if s_run10 = '1' and s_wbank = '0' and s_c10(0) = '1' then lbV0(to_integer(s_c10(10 downto 1))) <= std_logic_vector(s_n10v); end if;
         end if;
     end process;
     p_lbV1 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdV1 <= lbV1(to_integer(s_addrC(10 downto 1)));
-            if s_avid_sr(0) = '1' and s_cap = '1' and s_wbank = '1' then lbV1(to_integer(s_wr_x(10 downto 1))) <= std_logic_vector(s_in_v(9 downto 2)); end if;
+            s_rdV1 <= lbV1(to_integer(s_raC1(10 downto 1)));
+            if s_run10 = '1' and s_wbank = '1' and s_c10(0) = '1' then lbV1(to_integer(s_c10(10 downto 1))) <= std_logic_vector(s_n10v); end if;
         end if;
     end process;
 
@@ -644,6 +938,8 @@ begin
         variable v_xb, v_yb : std_logic;
         variable v_j  : integer range 0 to 7;
         variable v_dc : unsigned(9 downto 0);
+        variable v_q  : unsigned(13 downto 0);
+        variable v_c  : unsigned(9 downto 0);
         variable v_n  : unsigned(10 downto 0);
         variable v_t  : signed(11 downto 0);
         variable v_dy : signed(10 downto 0);
@@ -651,7 +947,9 @@ begin
         variable v_d  : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            -- 7: fetch the last capture's bank; U/V swapped where this row's
+            -- (stage numbers in this process leave out the 5 clocks of the
+            -- virtual-to-pixel and bank steps: "7" is 12 clocks after data_in)
+            -- 7: fetch the last closed bank; U/V swapped where this row's
             --    parity differs from the capture row's.  Dither cell index.
             if s_rbank = '1' then
                 v_y := unsigned(s_rdY1); v_u := unsigned(s_rdU1) & "00"; v_v := unsigned(s_rdV1) & "00";
@@ -662,38 +960,57 @@ begin
             if s_swap = '1' then s_u7 <= v_v; s_v7 <= v_u; else s_u7 <= v_u; s_v7 <= v_v; end if;
             v_j := to_integer(s_fdith);
             if v_j = 7 then
-                v_xb := s_cb(10); v_yb := s_rbank;       -- Cell: cell column / cell row parity
+                v_xb := s_cb(11); v_yb := s_rbank;       -- Cell: cell column / cell row parity
             else
-                v_xb := s_xs(10)(v_j); v_yb := s_dline(v_j);
+                v_xb := s_xs(11)(v_j); v_yb := s_dline(v_j);
             end if;
             s_db7 <= (v_xb xor v_yb) & v_yb;            -- 2x2 Bayer index
             if v_j = 0 then s_don7 <= '0'; else s_don7 <= '1'; end if;
-            -- 8: luma - black; chroma + rounding / dither offset
+            -- 8: luma - black; chroma as sign and strength
             s_db8 <= s_db7; s_don8 <= s_don7;
             if s_y7 < 64 then s_a8 <= (others => '0'); else s_a8 <= s_y7 - 64; end if;
-            if s_don7 = '1' then
-                case to_integer(s_db7) is
-                    when 0 => v_dc := s_cd0;
-                    when 1 => v_dc := s_cd1;
-                    when 2 => v_dc := s_cd2;
-                    when others => v_dc := s_cd3;
-                end case;
-            else
-                v_dc := s_cqh;
-            end if;
-            s_cu8 <= resize(s_u7, 11) + resize(v_dc, 11);
-            s_cv8 <= resize(s_v7, 11) + resize(v_dc, 11);
+            for i in 0 to 1 loop
+                if i = 0 then v_c := s_u7; else v_c := s_v7; end if;
+                s_neg(8)(i) <= not v_c(9);
+                if v_c(9) = '1' then s_m8(i) <= '0' & v_c(8 downto 0);
+                else s_m8(i) <= to_unsigned(512, 10) - v_c; end if;
+            end loop;
+            for i in 9 to 13 loop s_neg(i) <= s_neg(i - 1); end loop;
             -- 9: luma * 1.168 (= 1023/876) in two halves; chroma level
             s_db9 <= s_db8; s_don9 <= s_don8;
             s_n19 <= resize(s_a8, 11) + resize(shift_right(s_a8, 3), 11);
             s_n29 <= resize(shift_right(s_a8, 5), 7) + resize(shift_right(s_a8, 7), 7) + resize(shift_right(s_a8, 8), 7);
-            s_ucd(9) <= f_cq(s_cu8, s_cqm);
-            s_vcd(9) <= f_cq(s_cv8, s_cqm);
-            for i in 10 to 14 loop s_ucd(i) <= s_ucd(i - 1); s_vcd(i) <= s_vcd(i - 1); end loop;
+            -- 9, 10: strength x 2.28 (0..448 -> 0..1023); 11: x (levels - 1);
+            -- 12: + rounding / dither -> level; 13: level -> strength; 14: 512 +- it
+            for i in 0 to 1 loop
+                s_mn9(i) <= shift_left(resize(s_m8(i), 12), 1) + resize(s_m8(i)(9 downto 2), 12);
+                if s_m8(i) > 448 then s_md(9)(i) <= to_unsigned(448, 9); else s_md(9)(i) <= s_m8(i)(8 downto 0); end if;
+                v_n := resize(s_mn9(i), 11) + resize(s_md(9)(i)(8 downto 5), 11);
+                if s_mn9(i) >= 1010 or v_n(10) = '1' then s_mn10(i) <= (others => '1'); else s_mn10(i) <= v_n(9 downto 0); end if;
+                s_mp11(i) <= f_xn1(s_mn10(i), s_zc);
+                if s_don11 = '1' then
+                    case to_integer(s_db11) is
+                        when 0 => v_dc := s_cd0;
+                        when 1 => v_dc := s_cd1;
+                        when 2 => v_dc := s_cd2;
+                        when others => v_dc := s_cd3;
+                    end case;
+                else
+                    v_dc := s_cqh;
+                end if;
+                v_q := s_mp11(i) + v_dc;
+                s_ck12(i) <= v_q(13 downto 10);
+                if s_zc = 7 then s_mk13(i) <= s_md(12)(i); else s_mk13(i) <= f_crep(s_zc, s_ck12(i)); end if;
+                if s_neg(13)(i) = '1' then s_cq14(i) <= to_unsigned(512, 10) - s_mk13(i);
+                else s_cq14(i) <= to_unsigned(512, 10) + s_mk13(i); end if;
+            end loop;
+            for i in 10 to 12 loop s_md(i) <= s_md(i - 1); end loop;
+            s_cq15 <= s_cq14;
             -- 10: normalized luma 0..1023
             s_db10 <= s_db9; s_don10 <= s_don9;
             v_n := s_n19 + resize(s_n29, 11);
             if v_n(10) = '1' then s_yn10 <= (others => '1'); else s_yn10 <= v_n(9 downto 0); end if;
+            s_db11 <= s_db10; s_don11 <= s_don10;
             -- 11: dither (signed, mean 0)
             if s_don10 = '1' then
                 case to_integer(s_db10) is
@@ -709,29 +1026,35 @@ begin
             if v_t < 0 then s_t11 <= (others => '0');
             elsif v_t > 1023 then s_t11 <= (others => '1');
             else s_t11 <= unsigned(v_t(9 downto 0)); end if;
-            -- 12: keep L bits, replicate (level k of N -> k * 1023 / (N-1))
-            s_rep12 <= f_rep10(s_t11, s_zl);
-            -- 13, 14: back to the video range, 64 + rep * 0.855
-            s_d113 <= s_rep12 - shift_right(s_rep12, 3);
-            s_d213 <= resize(shift_right(s_rep12, 6), 5) + resize(shift_right(s_rep12, 8), 5);
-            s_yq14 <= 64 + s_d113 - resize(s_d213, 10);
-            -- 15: neutral outside avid (so the smoothing's edge taps read black)
-            if s_avid_sr(17) = '1' then
-                s_y15 <= s_yq14; s_u15 <= s_ucd(14); s_v15 <= s_vcd(14);
-            else
-                s_y15 <= to_unsigned(64, 10); s_u15 <= to_unsigned(512, 10); s_v15 <= to_unsigned(512, 10);
+            -- 12: x levels: the top 4 bits are the level; 13: level k of N ->
+            --     k x 1023 / (N - 1)
+            s_p12 <= f_xn(s_t11, s_zl); s_t12 <= s_t11;
+            if s_zl = 7 then s_rep13 <= s_t12(9 downto 2) & s_t12(9 downto 8);
+            else s_rep13 <= f_lrep(s_zl, s_p12(13 downto 10)); end if;
+            -- 14, 15: back to the video range, 64 + rep * 0.855
+            s_d114 <= s_rep13 - shift_right(s_rep13, 3);
+            s_d214 <= resize(shift_right(s_rep13, 6), 5) + resize(shift_right(s_rep13, 8), 5);
+            s_yq15 <= 64 + s_d114 - resize(s_d214, 10);
+            -- 16: outside the line the last pixel stays, so that it is its own
+            --     neighbour on the right in the smoothing
+            if s_avid_sr(19) = '1' then
+                s_y15 <= s_yq15; s_u15 <= s_cq15(0); s_v15 <= s_cq15(1);
             end if;
-            -- 16, 17: horizontal [1 2 1]/4 on Y/U/V (g1 the centre)
-            s_g1y <= s_y15; s_g2y <= s_g1y;
-            s_g1u <= s_u15; s_g2u <= s_g1u;
-            s_g1v <= s_v15; s_g2v <= s_g1v;
+            -- 17, 18: horizontal [1 2 1]/4 on Y/U/V (g1 the centre); the first
+            --     pixel is its own neighbour on the left
+            s_g1y <= s_y15; s_g1u <= s_u15; s_g1v <= s_v15;
+            if s_avid_sr(21) = '0' then
+                s_g2y <= s_y15; s_g2u <= s_u15; s_g2v <= s_v15;
+            else
+                s_g2y <= s_g1y; s_g2u <= s_g1u; s_g2v <= s_g1v;
+            end if;
             v_sy := resize(s_g2y, 12) + shift_left(resize(s_g1y, 12), 1) + resize(s_y15, 12);
             v_su := resize(s_g2u, 12) + shift_left(resize(s_g1u, 12), 1) + resize(s_u15, 12);
             v_sv := resize(s_g2v, 12) + shift_left(resize(s_g1v, 12), 1) + resize(s_v15, 12);
             s_y17 <= v_sy(11 downto 2); s_u17 <= v_su(11 downto 2); s_v17 <= v_sv(11 downto 2);
-            -- 18: luma toward black, 64 + 13/16 (y - 64) (white 940 -> 777); gate
+            -- 19: luma toward black, 64 + 13/16 (y - 64) (white 940 -> 777); gate
             v_d := s_y17 - 64;
-            if s_avid_sr(20) = '1' then
+            if s_avid_sr(22) = '1' then
                 s_y18 <= s_y17 - shift_right(v_d, 3) - shift_right(v_d, 4);
                 s_u18 <= s_u17; s_v18 <= s_v17;
             else
@@ -740,26 +1063,12 @@ begin
         end if;
     end process p_pix;
 
-    s_io_align_in.y       <= std_logic_vector(s_y18);
-    s_io_align_in.u       <= std_logic_vector(s_u18);
-    s_io_align_in.v       <= std_logic_vector(s_v18);
-    s_io_align_in.hsync_n <= s_hsync_sr(C_LAT - 1);
-    s_io_align_in.vsync_n <= s_vsync_sr(C_LAT - 1);
-    s_io_align_in.field_n <= s_field_sr(C_LAT - 1);
-    s_io_align_in.avid    <= s_avid_sr(C_LAT - 1);
-
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (22 -> 24).
-    p_io_align_pad : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_io_align_pad(0) <= s_io_align_in;
-            for i in 1 to 1 loop
-                s_io_align_pad(i) <= s_io_align_pad(i - 1);
-            end loop;
-        end if;
-    end process p_io_align_pad;
-
-    data_out <= s_io_align_pad(1);
+    data_out.y       <= std_logic_vector(s_y18);
+    data_out.u       <= std_logic_vector(s_u18);
+    data_out.v       <= std_logic_vector(s_v18);
+    data_out.hsync_n <= s_hsync_sr(C_LAT - 1);
+    data_out.vsync_n <= s_vsync_sr(C_LAT - 1);
+    data_out.field_n <= s_field_sr(C_LAT - 1);
+    data_out.avid    <= s_avid_sr(C_LAT - 1);
 
 end architecture shearposter;
