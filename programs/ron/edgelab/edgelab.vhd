@@ -15,8 +15,8 @@
 -- Styles (S9; both normalized so a luma step of h reads about h, so one
 -- Sensitivity setting suits either):
 --   Fine    Canny: Sobel + gradient-direction quantize + non-maximum
---           suppression + double threshold + causal hysteresis (weak edges
---           survive next to an accepted left/upper edge).
+--           suppression + double strength test + causal hysteresis (weak
+--           edges survive next to an accepted left/upper edge).
 --   Chalk   morphological gradient: 3x3 max - 3x3 min (dilate minus
 --           erode).  Thick, even, chalky outlines on both sides of every
 --           edge.
@@ -32,45 +32,50 @@
 --   K2 Mix        dry/wet crossfade
 --   K3 Brightness pre-offset, +-512
 --   K4 Contrast   pre-gain 0..4x around mid-grey (unity at 25%)
---   K5 Posterize  quantize luma to 128..2 levels before detection
+--   K5 Posterize  quantize luma to 128..2 levels before detection (after
+--                 Smooth, so Smooth melts noise before the levels are cut)
 --   K6 Color      White   white lines (Invert: black)
 --                 Compass hue by gradient direction (16-sector Sobel angle
 --                         on a 360-degree wheel; Invert: complementary)
 --                 Source  the input's own colour, saturation x2 (Invert:
 --                         complementary chroma)
---                 Heat    by edge strength, dark red -> orange -> yellow ->
---                         white (Invert: reversed ramp)
+--                 Heat    by edge strength before Posterize, dark red ->
+--                         orange -> yellow -> white (Invert: reversed ramp)
 --   S7 Smooth     3x3 Gaussian pre-blur feeding the detector
 --   S8 Invert     negative: not-edges, and the colour mode's inverse
 --   S9 Style      Fine / Chalk
 --   S10 Overlay   draw edges on top of the live picture instead of black
---   S11 Output    Binary / Gradient (edge strength as grey or colour; Fine
---                 shows the post-NMS magnitude -- thinned ridges)
---   P12 Sensitivity  live threshold, glided: up = more edges; 100% dissolves
---                 the picture into dense edge grain (Canny low = high/2)
+--   S11 Output    Binary / Gradient (the same lines, shaded from dim to
+--                 bright by edge strength)
+--   P12 Sensitivity  how strong the real edge under a line must be, measured
+--                 before Posterize; glided: up = more lines; 100% keeps every
+--                 line (Canny weak level = half)
 --
 -- Video levels: black 64, white 940, gradient 64..924, blanking neutral.
 --
 -- Structure (all luma; chroma is neutral except overlay/mix/colour):
---   S1-S4   preprocess: (y-512)*gain>>4 + bright, clamp, posterize -> 8 bit
+--   S1-S4   preprocess: (y-512)*gain>>4 + bright, clamp -> 8 bit
 --   S5      4 chained line buffers -> 5x5 raw window + per-column sums
---   S6-S8   [1 2 1]^2 blurred 3x3; Smooth mux -> effective 3-row column
+--   S6-S8   [1 2 1]^2 blurred 3x3; Smooth mux, then posterize -> effective
+--           3-row column
 --   S9-S14  Sobel / Canny direction and the Morph max-min tree, one
 --           registered op-level per stage (S13-S14 are pure delays that
 --           keep the v1.2 latency)
 --   S15     normalize to 0..255, style mux, edge blank
 --   S16-S17 magnitude line buffers -> 3x3 mag window, NMS (Fine only,
 --           passthrough for Chalk so both styles share one latency)
---   S18     threshold + hysteresis (accept-bit line buffer)
+--   S18     strength test + hysteresis (accept-bit line buffer)
 --   S19     thickness dilate (4-line packed bit buffer, 5x5 window,
 --           separable: per-mode width x height)
 --   S20     compose views; then interpolator_u dry/wet mix (4 clocks)
 --
--- Compass hue and Heat strength run on their own small Sobel over window
--- rows 2..4 (one line below the displayed edge row, which is invisible for
--- a colour) so they need no line buffer; S7-S11 compute the 16-sector angle
--- and a 4-bit strength, then a valid-gated shift chain lines them up with
--- the dilated output column.
+-- Compass hue, Heat / Gradient strength and the Sensitivity test run on their
+-- own small Sobel over window rows 2..4 of the unposterized luma, so they
+-- need no line buffer; S7-S11 compute the 16-sector angle and a 5-bit
+-- strength, then a valid-gated shift chain lines them up with the dilated
+-- output column (one line below the displayed edge row, which is invisible
+-- for a colour).  The Sensitivity test |gx|+|gy| >= level sits on exactly the
+-- row of the line test at S18 and reaches it through st_s / st_w.
 --
 -- All line buffers are canonical 1W1R single-process BRAMs, chained by
 -- rewriting each read value one buffer down (inferno lesson).  The dry-video
@@ -203,6 +208,13 @@ architecture edgelab of program_top is
     signal ab1                : t_lb1 := (others => (others => '0'));  -- accept
     signal dd1                : t_lb4 := (others => (others => '0'));  -- dilate
 
+    -- None of these is ever read at the address being written: each read
+    -- pointer runs one (luma) or two columns ahead of its write pointer, the
+    -- ring reads 20 behind.
+    attribute no_rw_check : boolean;
+    attribute no_rw_check of lb1, lb2, lb3, lb4, mb1, mb2, db1, ab1, dd1
+        : signal is true;
+
     signal q1, q2, q3, q4 : std_logic_vector(7 downto 0) := (others => '0');
     signal mq1, mq2       : std_logic_vector(7 downto 0) := (others => '0');
     signal dq             : std_logic_vector(1 downto 0) := (others => '0');
@@ -212,6 +224,7 @@ architecture edgelab of program_top is
     -- Dry video delay ring (overlay + mix + Source colour): 32 x 30 EBR
     type t_ring is array (0 to 31) of std_logic_vector(29 downto 0);
     signal vring : t_ring := (others => (others => '0'));
+    attribute no_rw_check of vring : signal is true;
     signal vr_wp : unsigned(4 downto 0) := (others => '0');
     signal vr_qa, vr_qb, vr_qc : std_logic_vector(29 downto 0) := (others => '0');
     signal vr_q  : std_logic_vector(29 downto 0) := (others => '0');
@@ -240,8 +253,6 @@ architecture edgelab of program_top is
     ----------------------------------------------------------------------
     signal s_chalk  : std_logic := '0';                       -- S9 Style
     signal s_cmode  : unsigned(1 downto 0) := (others => '0'); -- K6 Color
-    signal s_thr    : unsigned(7 downto 0) := (others => '0');
-    signal s_thrlo  : unsigned(7 downto 0) := (others => '0');
     signal s_base   : signed(11 downto 0) := to_signed(512, 12);  -- 512+bright
     signal s_glo    : unsigned(2 downto 0) := "000";
     signal s_ghi    : unsigned(2 downto 0) := "010";
@@ -257,7 +268,14 @@ architecture edgelab of program_top is
     signal s_p12   : unsigned(9 downto 0) := (others => '0');
     signal s_gacc  : unsigned(12 downto 0) := to_unsigned(768 * 8, 13);
     signal s_gstep : signed(13 downto 0) := (others => '0');
-    signal s_sv    : unsigned(7 downto 0) := (others => '0');
+    -- ... and the edge strength it asks for (0 = every line passes)
+    signal s_lvx, s_lvb : unsigned(9 downto 0) := (others => '0');
+    signal s_lva, s_lv1 : unsigned(7 downto 0) := (others => '0');
+    signal s_lev : unsigned(8 downto 0) := (others => '0');
+    signal s_lvo1, s_lvo2 : std_logic := '1';
+
+    -- Labelled knobs hold a label index until they first move
+    signal s_live1, s_live5, s_live6 : std_logic := '0';
 
     ----------------------------------------------------------------------
     -- S1-S4 preprocess
@@ -284,9 +302,15 @@ architecture edgelab of program_top is
     signal h_sx1, h_sy1, h_sx2, h_sy2, h_sx3, h_sy3 : std_logic := '0';
     signal h_sw2, h_sw3     : std_logic := '0';
     signal h_na, h_nd       : std_logic := '0';
-    signal h_ht             : unsigned(3 downto 0) := (others => '0');
-    -- hsr entries: heat (7..4) & hue sector (3..0)
-    type t_hsr is array (0 to 11) of unsigned(7 downto 0);
+    signal h_ht             : unsigned(4 downto 0) := (others => '0');
+    -- hsr entries: strength (8..4) & hue sector (3..0); hti = the Heat
+    -- palette step that goes with hsr(11)
+    type t_hsr is array (0 to 11) of unsigned(8 downto 0);
+    signal hti              : unsigned(3 downto 0) := (others => '0');
+    -- strength under each line: S9 sum, S10 tests (strong / weak), then nine
+    -- free-running registers to the column tested at S18
+    signal h_sum            : unsigned(11 downto 0) := (others => '0');
+    signal st_s, st_w       : std_logic_vector(0 to 9) := (others => '0');
     signal hsr : t_hsr := (others => (others => '0'));
     signal src_dy           : unsigned(9 downto 0) := (others => '0');
     signal src_du, src_dv   : signed(9 downto 0) := (others => '0');
@@ -345,7 +369,6 @@ architecture edgelab of program_top is
     signal dird1, dird2, dird3 : unsigned(1 downto 0) := (others => '0');
 
     signal a17_mag : unsigned(7 downto 0) := (others => '0');
-    signal a18_mag : unsigned(7 downto 0) := (others => '0');
     signal a18_bit : std_logic := '0';
     signal leftacc : std_logic := '0';
     signal aw1, aw2 : std_logic := '0';
@@ -359,7 +382,7 @@ architecture edgelab of program_top is
     signal s_cen : std_logic_vector(0 to 4) := "00100";
     signal s_ren : std_logic_vector(0 to 4) := "01000";
     signal a19_bit : std_logic := '0';
-    signal mg_0, mg_1 : unsigned(7 downto 0) := (others => '0');
+    signal gs      : unsigned(3 downto 0) := (others => '0');  -- line shade
 
     ----------------------------------------------------------------------
     -- S20 compose
@@ -407,7 +430,7 @@ begin
         variable v_v     : signed(12 downto 0);
         variable v_wc    : t_row5;
         variable v_e02   : unsigned(8 downto 0);
-        variable v_p10   : unsigned(9 downto 0);
+        variable v_pm    : unsigned(7 downto 0);
         variable v_m     : unsigned(7 downto 0);
         variable v_na, v_nb : unsigned(7 downto 0);
         variable v_keep  : std_logic;
@@ -477,11 +500,10 @@ begin
             end if;
 
             ------------------------------------------------------------------
-            -- S4: posterize, reduce to 8 bit
+            -- S4: reduce to 8 bit (Posterize comes after Smooth, at S8)
             ------------------------------------------------------------------
             if av(3) = '1' then
-                v_p10 := a3_y and unsigned(s_pmask);
-                a4_y8 <= v_p10(9 downto 2);
+                a4_y8 <= a3_y(9 downto 2);
                 lrx   <= lrx + 1;   -- luma reads were presented this cycle
             end if;
 
@@ -548,7 +570,7 @@ begin
             end if;
 
             ------------------------------------------------------------------
-            -- S8: Smooth mux -> effective 3-row column
+            -- S8: Smooth mux, Posterize -> effective 3-row column
             -- (e0 = upper row, e1 = center, e2 = lower row)
             ------------------------------------------------------------------
             if av(7) = '1' then
@@ -557,14 +579,15 @@ begin
                 h_ay  <= f_absu(h_gy);
                 h_sx1 <= h_gx(10);
                 h_sy1 <= h_gy(10);
+                v_pm := unsigned(s_pmask(9 downto 2));
                 if s_smooth = '1' then
-                    a8_e0 <= a7_bt;
-                    a8_e1 <= a7_bm;
-                    a8_e2 <= a7_bb;
+                    a8_e0 <= a7_bt and v_pm;
+                    a8_e1 <= a7_bm and v_pm;
+                    a8_e2 <= a7_bb and v_pm;
                 else
-                    a8_e0 <= win(1)(2);
-                    a8_e1 <= win(2)(2);
-                    a8_e2 <= win(3)(2);
+                    a8_e0 <= win(1)(2) and v_pm;
+                    a8_e1 <= win(2)(2) and v_pm;
+                    a8_e2 <= win(3)(2) and v_pm;
                 end if;
             end if;
 
@@ -592,6 +615,7 @@ begin
                 end if;
                 h_sx2 <= h_sx1;
                 h_sy2 <= h_sy1;
+                h_sum <= resize(h_ax, 12) + resize(h_ay, 12);
             end if;
 
             ------------------------------------------------------------------
@@ -627,17 +651,33 @@ begin
                 else
                     h_nd <= '0';
                 end if;
-                -- heat: strength = max(|gx|,|gy|) / 32, saturating at 15
-                -- (a full-scale luma step is ~1020)
+                -- heat / shade: strength = max(|gx|,|gy|) / 16, saturating
+                -- at 31 (a full-scale luma step is ~1020; most edges in a
+                -- picture lie between 20 and 250)
                 if h_a(10 downto 9) /= "00" then
                     h_ht <= (others => '1');
                 else
-                    h_ht <= h_a(8 downto 5);
+                    h_ht <= h_a(8 downto 4);
+                end if;
+                -- Sensitivity: is the edge strong enough / at least half so
+                st_s(0) <= '0';
+                st_w(0) <= '0';
+                if h_sum >= s_lev then
+                    st_s(0) <= '1';
+                end if;
+                if h_sum >= s_lev(8 downto 1) then
+                    st_w(0) <= '1';
                 end if;
                 h_sw3 <= h_sw2;
                 h_sx3 <= h_sx2;
                 h_sy3 <= h_sy2;
             end if;
+
+            ------------------------------------------------------------------
+            -- (side) strength tests on their way to S18
+            ------------------------------------------------------------------
+            st_s(1 to 9) <= st_s(0 to 8);
+            st_w(1 to 9) <= st_w(0 to 8);
 
             ------------------------------------------------------------------
             -- S11: |gx|+|gy|, Canny |gx| |gy| for direction, Morph tree
@@ -687,6 +727,15 @@ begin
                     v_hs := to_unsigned(16, 5) - v_hq;
                 end if;
                 hsr(0) <= h_ht & v_hs(3 downto 0);
+                -- Heat step: strength / 32; at 8 levels and fewer, where a
+                -- line always stood for a big step, strength / 16
+                if s_pmask(6) = '1' then
+                    hti <= hsr(10)(8 downto 5);
+                elsif hsr(10)(8) = '1' then
+                    hti <= (others => '1');
+                else
+                    hti <= hsr(10)(7 downto 4);
+                end if;
                 for i in 1 to 11 loop
                     hsr(i) <= hsr(i - 1);
                 end loop;
@@ -800,16 +849,16 @@ begin
             end if;
 
             ------------------------------------------------------------------
-            -- S18: threshold; Fine double threshold + causal hysteresis
+            -- S18: strength test; Fine double test + causal hysteresis
             ------------------------------------------------------------------
             if av(17) = '1' then
                 v_str := '0';
                 v_wk  := '0';
-                if a17_mag > s_thr then
-                    v_str := '1';
+                if a17_mag > 1 then
+                    v_str := st_s(9);
                 end if;
-                if a17_mag > s_thrlo then
-                    v_wk := '1';
+                if a17_mag > 0 then
+                    v_wk := st_w(9);
                 end if;
                 if s_chalk = '0' then
                     v_acc := v_str or (v_wk and (leftacc or aq(0) or aw1 or aw2));
@@ -821,13 +870,6 @@ begin
                 end if;
                 a18_bit <= v_acc;
                 leftacc <= v_acc;
-                -- gradient view shows strength only where the threshold
-                -- passes, so Sensitivity stays live in every view
-                if v_str = '1' then
-                    a18_mag <= a17_mag;
-                else
-                    a18_mag <= (others => '0');
-                end if;
                 abw <= abw + 1;
                 gbx <= gbx + 1;
             end if;
@@ -876,21 +918,16 @@ begin
                     v_bit := '0';
                 end if;
                 a19_bit <= v_bit;
-                if s_aline < 6 then
-                    mg_0 <= (others => '0');
-                else
-                    mg_0 <= a18_mag;
-                end if;
-                mg_1 <= mg_0;
                 dwx <= dwx + 1;
                 obx <= obx + 1;
-                -- gradient level (inverted = not-edges); grey ramp 64..924
-                -- and the edge colour scaled by its top 3 bits (8 steps
-                -- of shift-add: three soft multipliers cost 570 LUTs)
+                -- Gradient level of a line (inverted = strong edges dark);
+                -- grey ramp 64..924 and the edge colour scaled by its top 3
+                -- bits (8 steps of shift-add: three soft multipliers cost
+                -- 570 LUTs)
                 if s_inv = '1' then
-                    v_gm := not mg_1;
+                    v_gm := not (gs & gs);
                 else
-                    v_gm := mg_1;
+                    v_gm := gs & gs;
                 end if;
                 v_gl := shift_left(resize(v_gm, 11), 2)
                         - resize(shift_right(v_gm, 1), 11)
@@ -969,7 +1006,7 @@ begin
                 v_inv4 := (others => s_inv);
                 case to_integer(s_cmode) is
                     when 3 =>
-                        v_pal := f_heat(hsr(11)(7 downto 4) xor v_inv4);
+                        v_pal := f_heat(hti xor v_inv4);
                     when 2 =>
                         v_pal := std_logic_vector(src_dy)
                                & std_logic_vector(src_du)
@@ -981,6 +1018,13 @@ begin
                 pal_dy <= unsigned(v_pal(29 downto 20));
                 pal_du <= signed(v_pal(19 downto 10));
                 pal_dv <= signed(v_pal(9 downto 0));
+                -- Gradient shade: strength on a quarter-level floor, so the
+                -- faintest line is dim but there
+                if hsr(11)(8 downto 4) > 11 then
+                    gs <= (others => '1');
+                else
+                    gs <= hsr(11)(7 downto 4) + 4;
+                end if;
             end if;
 
             ------------------------------------------------------------------
@@ -988,7 +1032,7 @@ begin
             ------------------------------------------------------------------
             if av(19) = '1' then
                 v_bit := a19_bit xor s_inv;
-                if s_gview = '1' then                    -- Gradient view
+                if s_gview = '1' and a19_bit = '1' then  -- shaded edge
                     if s_col = '1' then
                         a20_y <= pr_y + 64;
                         a20_u <= unsigned(pr_u) + 512;
@@ -1006,6 +1050,10 @@ begin
                     a20_y <= unsigned(vr_q(29 downto 20));
                     a20_u <= unsigned(vr_q(19 downto 10));
                     a20_v <= unsigned(vr_q(9 downto 0));
+                elsif s_gview = '1' and s_col = '1' and s_inv = '1' then
+                    a20_y <= pf_y;               -- inverted Gradient ground
+                    a20_u <= pf_u;
+                    a20_v <= pf_v;
                 else                                     -- white / black
                     if (s_ovl = '0' and v_bit = '1')
                        or (s_ovl = '1' and s_inv = '0') then
@@ -1053,9 +1101,11 @@ begin
                 -- Labelled defaults: at program load the firmware writes the
                 -- initial_value_label's INDEX (0..N-1) into the register, not
                 -- a 0..1023 position (HW-measured 2026-10-02), so a value
-                -- below the label count is taken as the label index itself.
+                -- below the label count is the label index itself -- until the
+                -- knob has moved once (s_live*); after that it is the bottom
+                -- of the knob, the first label.
                 v_k1 := unsigned(registers_in(5));
-                if v_k1 < 4 then
+                if v_k1 < 4 and s_live6 = '0' then
                     s_cmode <= v_k1(1 downto 0);
                 else
                     s_cmode <= v_k1(9 downto 8);
@@ -1073,7 +1123,7 @@ begin
                 s_glo <= v_g6(2 downto 0);
                 s_ghi <= v_g6(5 downto 3);
                 v_k1 := unsigned(registers_in(4));
-                if v_k1 < 8 then
+                if v_k1 < 8 and s_live5 = '0' then
                     v_p3 := v_k1(2 downto 0);
                 else
                     v_p3 := v_k1(9 downto 7);
@@ -1089,7 +1139,7 @@ begin
                     when others => s_pmask <= "1000000000";
                 end case;
                 v_k1 := unsigned(registers_in(0));
-                if v_k1 < 5 then
+                if v_k1 < 5 and s_live1 = '0' then
                     s_thick <= v_k1(2 downto 0);
                 elsif v_k1 < 205 then s_thick <= to_unsigned(0, 3);
                 elsif v_k1 < 410 then s_thick <= to_unsigned(1, 3);
@@ -1196,20 +1246,46 @@ begin
                 s_col <= '0';
             end if;
 
+            if unsigned(registers_in(0)) >= 5 then s_live1 <= '1'; end if;
+            if unsigned(registers_in(4)) >= 8 then s_live5 <= '1'; end if;
+            if unsigned(registers_in(5)) >= 4 then s_live6 <= '1'; end if;
+
             ------------------------------------------------------------------
-            -- Sensitivity -> threshold, free-running and registered (out of
-            -- the vsync cone): thr = 61 - s*15/64, so 0% still shows the
-            -- strongest edges and 100% (thr 1) floods the frame.  (v1.1's
-            -- 240..1 range went black below ~80%: 0..100% was rescaled to
-            -- cover the old 75..100%.)
+            -- Sensitivity -> level, free-running and registered (out of the
+            -- vsync cone).  From 1008 up every line passes.  Below, with
+            -- x = 1008 - P12: level = 20 + x/8, plus 3/16 of what x has over
+            -- 512 -> 20..84..239 in units of |gx|+|gy|.  The curve follows
+            -- how edge strengths are spread in camera pictures, so equal
+            -- turns of the slider take away about equal shares of the lines.
             ------------------------------------------------------------------
             s_p12   <= unsigned(registers_in(7));
             s_gstep <= shift_right(signed(shift_left(resize(s_p12, 14), 3))
                                    - signed(resize(s_gacc, 14)), 2);
-            s_sv    <= shift_right(s_gacc(12 downto 5), 2)
-                       - shift_right(s_gacc(12 downto 5), 6);
-            s_thr   <= to_unsigned(61, 8) - s_sv;
-            s_thrlo <= '0' & s_thr(7 downto 1);
+            if s_gacc(12 downto 7) = "111111" then
+                s_lvo1 <= '1';
+            else
+                s_lvo1 <= '0';
+            end if;
+            s_lvx  <= to_unsigned(1008, 10) - s_gacc(12 downto 3);
+            s_lvo2 <= s_lvo1;
+            s_lva  <= resize(s_lvx(9 downto 3), 8) + 20;
+            if s_lvx(9) = '1' then
+                s_lvb <= '0' & s_lvx(8 downto 0);
+            else
+                s_lvb <= (others => '0');
+            end if;
+            if s_lvo2 = '1' then
+                s_lv1 <= (others => '0');
+            else
+                s_lv1 <= s_lva + resize(s_lvb(9 downto 3), 8)
+                               + resize(s_lvb(9 downto 4), 8);
+            end if;
+            -- fewer pixels make every edge steeper: 720p x 1.25, SD x 1.5
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 4 | 8 | 12 => s_lev <= resize(s_lv1, 9) + resize(s_lv1(7 downto 1), 9);
+                when 5 | 6 | 14     => s_lev <= resize(s_lv1, 9) + resize(s_lv1(7 downto 2), 9);
+                when others         => s_lev <= resize(s_lv1, 9);
+            end case;
 
             ------------------------------------------------------------------
             -- Sync delay chain
@@ -1344,7 +1420,12 @@ begin
             vr_qb <= vr_qa;
             vr_qc <= vr_qb;
             vr_q  <= vr_qc;
-            vr_q2 <= vr_q;
+            -- dry leg of the mix: neutral outside the picture
+            if av(19) = '1' then
+                vr_q2 <= vr_q;
+            else
+                vr_q2 <= "0001000000" & "1000000000" & "1000000000";
+            end if;
             vr_wp <= vr_wp + 1;
         end if;
     end process p_ring;

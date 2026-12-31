@@ -1,7 +1,7 @@
 [program]
 processing_delay_clks = 24
 program_id = "com.czartroniks.edgelab"
-program_version = "1.3.3"
+program_version = "1.4.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Edge Lab"
 author = "czartroniks"
@@ -114,6 +114,21 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 256
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 293
+rotary_potentiometer_4 = 581
+rotary_potentiometer_5 = 731
+rotary_potentiometer_6 = 682
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1022
+
+[[preset]]
 name = "Contour Map"
 rotary_potentiometer_1 = 262
 rotary_potentiometer_2 = 1023
@@ -157,3 +172,48 @@ toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Chalk Embers"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 540
+rotary_potentiometer_4 = 400
+rotary_potentiometer_5 = 64
+rotary_potentiometer_6 = 896
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 760
+
+[[preset]]
+name = "Pen and Ink"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 560
+rotary_potentiometer_4 = 400
+rotary_potentiometer_5 = 576
+rotary_potentiometer_6 = 128
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 430
+
+[[preset]]
+name = "Lead Lines"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 704
+rotary_potentiometer_6 = 128
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 520
