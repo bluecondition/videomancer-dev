@@ -1,4 +1,4 @@
-# CGA — IBM Color Graphics Adapter re-render (v2.0)
+# CGA — IBM Color Graphics Adapter re-render (v2.1)
 
 ## What it does
 Redraws incoming video in the CGA's own display modes on a block grid:
@@ -31,7 +31,8 @@ game-art checkerboard.
 - K2 H Size / K3 V Size — 2x / 4x / CGA (native) / 8x / 16x
 - K4 Contrast — around mid-grey, 50% = unchanged
 - K5 Color — Nearest: source chroma gain before matching (0 → luma only,
-  100% → 5×); Luma / Composite: palette saturation, grey → true palette
+  100% → 5×); Composite: gain of the colour carrier, same 0..5×; Luma:
+  palette saturation, grey → true palette
   (never beyond: the CGA colours already sit on the gamut edge)
 - K6 Ink — RGBI colour (with T8 as the intensity bit): background in the
   palette modes and Composite, foreground in Mono (Black → white)
@@ -40,11 +41,38 @@ game-art checkerboard.
 - T9 Scanlines — dim the last line of every block row, 50% (25% for rows
   under 2.5 lines; alternate lines at 25% for rows under 1.5 lines)
 - T10 Color Mode — Nearest / Luma; in Composite: colour-burst phase flip
-- T11 Snow — CGA snow: random character-wide dashes each field
+- T11 Snow — CGA snow: 1 in 8 of the character-wide groups flashes a random
+  colour each field
 - P12 Dither — ordered 4×4 Bayer per block, 0 → flat, 100% → ±240 codes
 
 ## Presets
-Mode 4 Hi · Blue Screen · Composite · Green Mono · Snowstorm
+Init · Mode 4 Hi · Blue Screen · Composite · Green Mono · Snowstorm
+
+## v2.1.0, 2026-12-31 (approved changes of the published-set review)
+- **Composite colour** (`p_match`, T2d carrier `s_car5`, T2f add): the block's
+  own chroma is added to the match luma as a carrier over each 4-dot group,
+  -Cb +Cr +Cb -Cr on dots 0..3, the dots whose artifact colours are olive,
+  crimson, blue and green. K5 is its gain (`s_cg`, 0..5×), the palette stays at
+  1× saturation there. One more stage in the write path (writes land 12 clocks
+  after the pixel, for later lines); output latency unchanged. K5 at 0 gives
+  about the old grey picture. T10's phase flip is kept: at Luma, the power-up
+  position, Composite shows the opposite hues.
+- **Snow**: three hash bits instead of six, 1 in 8.
+- **Presets**: all five redone on the power-up recipe (Color Mode Luma, dither
+  up, Stability off): Mode 4 Hi = Cyn/Mag high at the native grid, Blue Screen =
+  Cyn/Red on Blue ink, Green Mono = Mono 640 in light green, Snowstorm = Grn/Red
+  low + snow; Composite uses Nearest (no phase flip), K5 650, Dither 500. Init
+  first.
+- **Knob bottom**: K1, K2, K3 take raw 0..4 as a label index only until the knob
+  has moved (`s_k1_live` ..); K6's default is its first choice, so its index
+  decode is gone.
+- No motion of its own except the snow, which is new in every picture: no
+  same-speed change. S7 Stability untouched (waits for Ron's verdict on the test
+  build).
+- 5171 cells, 18 block RAMs (HD Analog, stock core); routed HD Analog 87.5 MHz on
+  seed 1 / 89.0 on seed 2, HD Dual 78.5 / 91.0. 1080p30 power-up and the old
+  register values of Blue Screen identical to v2.0.10.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.54, SD Analog 87.54, HD HDMI 86.89, SD HDMI 90.99, HD Dual 78.49, SD Dual 92.05, HD Standalone 87.54, SD Standalone 88.29; HD HDMI HSYNC +0.04 ns.
 
 ## Resolution scaling (v2.0.9, 2026-10-17)
 Block sizes are virtual 1080-line units: the cell counters step per pixel /

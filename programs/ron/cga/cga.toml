@@ -1,7 +1,7 @@
 [program]
 processing_delay_clks = 8
 program_id = "com.czartroniks.cga"
-program_version = "2.0.10"
+program_version = "2.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "CGA"
 author = "czartroniks"
@@ -108,59 +108,74 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
-name = "Mode 4 Hi"
-rotary_potentiometer_1 = 300
-rotary_potentiometer_2 = 600
-rotary_potentiometer_3 = 600
-rotary_potentiometer_4 = 512
-rotary_potentiometer_5 = 512
+name = "Init"
+rotary_potentiometer_1 = 256
+rotary_potentiometer_2 = 767
+rotary_potentiometer_3 = 767
+rotary_potentiometer_4 = 836
+rotary_potentiometer_5 = 1023
 rotary_potentiometer_6 = 0
-toggle_switch_7 = 1
-toggle_switch_8 = 1
-toggle_switch_9 = 0
-toggle_switch_10 = 0
-toggle_switch_11 = 0
-linear_potentiometer_12 = 0
-
-[[preset]]
-name = "Blue Screen"
-rotary_potentiometer_1 = 300
-rotary_potentiometer_2 = 600
-rotary_potentiometer_3 = 600
-rotary_potentiometer_4 = 560
-rotary_potentiometer_5 = 700
-rotary_potentiometer_6 = 192
-toggle_switch_7 = 1
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 400
+linear_potentiometer_12 = 679
+
+[[preset]]
+name = "Mode 4 Hi"
+rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 836
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 560
+
+[[preset]]
+name = "Blue Screen"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 192
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 480
 
 [[preset]]
 name = "Composite"
 rotary_potentiometer_1 = 1000
-rotary_potentiometer_2 = 600
-rotary_potentiometer_3 = 600
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 560
-rotary_potentiometer_5 = 600
+rotary_potentiometer_5 = 650
 rotary_potentiometer_6 = 0
-toggle_switch_7 = 1
-toggle_switch_8 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 700
+linear_potentiometer_12 = 500
 
 [[preset]]
 name = "Green Mono"
 rotary_potentiometer_1 = 700
-rotary_potentiometer_2 = 600
-rotary_potentiometer_3 = 600
-rotary_potentiometer_4 = 600
-rotary_potentiometer_5 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 800
+rotary_potentiometer_5 = 1023
 rotary_potentiometer_6 = 320
-toggle_switch_7 = 1
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 1
@@ -170,14 +185,14 @@ linear_potentiometer_12 = 600
 [[preset]]
 name = "Snowstorm"
 rotary_potentiometer_1 = 100
-rotary_potentiometer_2 = 600
-rotary_potentiometer_3 = 600
-rotary_potentiometer_4 = 512
-rotary_potentiometer_5 = 800
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 836
+rotary_potentiometer_5 = 1023
 rotary_potentiometer_6 = 0
-toggle_switch_7 = 1
+toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 1
-toggle_switch_10 = 0
+toggle_switch_10 = 1
 toggle_switch_11 = 1
-linear_potentiometer_12 = 0
+linear_potentiometer_12 = 600

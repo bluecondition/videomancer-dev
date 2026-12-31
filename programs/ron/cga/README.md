@@ -12,18 +12,18 @@ Re-renders video as a real IBM CGA screen: the three Mode 4 palettes, 640-dot mo
 | K2 | H Size | 2x / 4x / CGA / 8x / 16x | Horizontal block size, 2x up to 16x (CGA = native 320-wide grid at 1080p); sizes scale with the screen resolution |
 | K3 | V Size | 2x / 4x / CGA / 8x / 16x | Vertical block size, 2x up to 16x (CGA = native 200-line grid at 1080p); sizes scale with the screen resolution |
 | K4 | Contrast | 0–100% | Picture contrast before colour matching; 50% leaves it unchanged |
-| K5 | Color | 0–100% | Nearest: source colour strength before matching; Luma/Composite: palette saturation, grey to true CGA colours |
+| K5 | Color | 0–100% | Nearest: source colour strength before matching; Luma: palette saturation, grey to true CGA colours; Composite: how strongly the camera's colour picks the artifact colours, 0 = black, grey and white with colour fringes |
 | K6 | Ink | Black / Blue / Green / Cyan / Red / Magenta / Brown / Gray | Background / colour-0 ink (the real CGA background register); mono foreground |
 | S7 | Stability | Off / On | On: anti-flicker, holds colour choices steady on still or noisy video |
 | S8 | Intensity | Low / High | Low or high intensity palette (dim vs bright CGA colours) |
 | S9 | Scanlines | Off / On | On: dark gaps between block rows, like a CRT |
-| S10 | Color Mode | Nearest / Luma | Nearest: match each block to the closest colour; Luma: assign colours by brightness |
-| S11 | Snow | Off / On | On: CGA "snow", random bright specks like the real card's memory glitch |
+| S10 | Color Mode | Nearest / Luma | Nearest: match each block to the closest colour; Luma: assign colours by brightness. In Composite: Nearest = the camera's own hues, Luma = opposite hues |
+| S11 | Snow | Off / On | On: CGA "snow", about one character in eight flashes a random colour, like the real card's memory glitch |
 | P12 | Dither | 0–100% | Ordered dither across the blocks: 0 = flat colours, up = more dithered shading |
 
 ## Presets
 
-Mode 4 Hi, Blue Screen, Composite, Green Mono, Snowstorm.
+Init (the power-up setting), Mode 4 Hi, Blue Screen, Composite, Green Mono, Snowstorm.
 
 ## Technical notes
 

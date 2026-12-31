@@ -4,7 +4,7 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- Videomancer CGA (Color Graphics Adapter) Emulator  v2.0.9
+-- Videomancer CGA (Color Graphics Adapter) Emulator
 -- LZX Industries Community FPGA Program
 --
 -- Re-renders the picture in the IBM CGA's own modes:
@@ -13,7 +13,9 @@
 --     (the real mode-4 background register)
 --   * Mode 6 640-dot Mono: black + one Ink foreground
 --   * Composite: 640-dot mono bits read four at a time as the NTSC
---     artifact-colour nibble -> the famous 16 composite colours
+--     artifact-colour nibble -> the famous 16 composite colours.  The
+--     block's own colour rides on the dots as a carrier (one cycle per four
+--     dots, gain from K5), so camera colours pick the matching patterns
 -- at a native 320x200 (640x200) block grid of the 1080-line raster,
 -- with per-block ordered dither (P12), block-row scanlines and CGA snow.
 --
@@ -52,7 +54,7 @@
 -- Stability tiles are 16x16 virtual units.  Dither grain and the scanline
 -- style follow the real block size (1080p unchanged).
 --
--- Pipeline: match/decision path T1..T3b (writes land 11 clocks after the
+-- Pipeline: match/decision path T1..T3b (writes land 12 clocks after the
 -- pixel, for later lines); display path buf -> T4a -> T4b -> T5, output
 -- latency 7 clocks for every mode.
 --
@@ -254,6 +256,7 @@ architecture cga of program_top is
   signal s_color      : unsigned(9 downto 0) := to_unsigned(512, 10);
   signal s_damp       : unsigned(7 downto 0) := (others => '0');
   signal s_dith_on    : std_logic := '0';
+  signal s_k1_live, s_k2_live, s_k3_live : std_logic := '0';  -- knob has left its default
   signal s_hcode      : unsigned(2 downto 0) := to_unsigned(3, 3);
   signal s_vcode      : unsigned(2 downto 0) := to_unsigned(3, 3);
   signal s_luma_on    : std_logic := '0';  -- decisions by luma zone
@@ -353,14 +356,16 @@ architecture cga of program_top is
   signal s_yprod    : unsigned(16 downto 0) := (others => '0');
   signal s_uprod, s_vprod : unsigned(17 downto 0) := (others => '0');
   signal s_ycon, s_ucon4, s_vcon4 : unsigned(9 downto 0) := (others => '0');
-  signal s_gprev4, s_gprev5, s_gprev6, s_gprev7, s_gprev8 : unsigned(3 downto 0) := (others => '0');
+  signal s_gprev4, s_gprev5, s_gprev6, s_gprev7, s_gprev8, s_gprev9 : unsigned(3 downto 0) := (others => '0');
   signal s_d8       : signed(7 downto 0) := (others => '0');
   signal s_q5, s_l5 : unsigned(3 downto 0) := (others => '0');
   signal s_snap6    : std_logic := '0';
+  signal s_car5, s_car6 : signed(10 downto 0) := (others => '0');  -- composite colour carrier
   signal s_ya5, s_ya6, s_yb6 : signed(11 downto 0) := (others => '0');
-  signal s_lnew6, s_lnew7, s_lnew8, s_lnew9 : unsigned(3 downto 0) := (others => '0');
-  signal s_uc5, s_vc5, s_uc6, s_vc6, s_uc7, s_vc7 : unsigned(9 downto 0) := (others => '0');
-  signal s_ym7, s_ym8 : unsigned(9 downto 0) := (others => '0');
+  signal s_lnew6, s_lnew7, s_lnew8, s_lnew9, s_lnew10 : unsigned(3 downto 0) := (others => '0');
+  signal s_uc5, s_vc5, s_uc6, s_vc6, s_uc7, s_vc7, s_uc8, s_vc8 : unsigned(9 downto 0) := (others => '0');
+  signal s_ys7      : signed(11 downto 0) := (others => '0');
+  signal s_ym8, s_ym9 : unsigned(9 downto 0) := (others => '0');
 
   type t_dist_arr is array(0 to 3) of unsigned(6 downto 0);
   signal s_dist     : t_dist_arr := (others => (others => '0'));
@@ -369,16 +374,16 @@ architecture cga of program_top is
   signal s_chal      : unsigned(1 downto 0) := (others => '0');
   signal s_chal_dist : unsigned(6 downto 0) := (others => '0');
   signal s_prev_dist : unsigned(6 downto 0) := (others => '0');
-  signal s_prev9, s_pend9 : unsigned(1 downto 0) := (others => '0');
+  signal s_prev10, s_pend10 : unsigned(1 downto 0) := (others => '0');
 
   -- write-side delay chains (index = stage)
   -- (stage 1 is driven by p_t1, so it gets its own signals: one driver
   -- per signal, or GHDL resolves the arrays to 'X')
-  type t_col_arr  is array(2 to 9) of unsigned(10 downto 0);
-  type t_gad_arr  is array(3 to 9) of unsigned(12 downto 0);
+  type t_col_arr  is array(2 to 10) of unsigned(10 downto 0);
+  type t_gad_arr  is array(3 to 10) of unsigned(12 downto 0);
   signal s_we1   : std_logic := '0';
   signal s_wcol1 : unsigned(10 downto 0) := (others => '0');
-  signal s_we    : std_logic_vector(2 to 9) := (others => '0');
+  signal s_we    : std_logic_vector(2 to 10) := (others => '0');
   signal s_wcol  : t_col_arr := (others => (others => '0'));
   signal s_gaddr : t_gad_arr := (others => (others => '0'));
 
@@ -416,9 +421,13 @@ begin
       -- Labelled defaults: at program load the firmware writes the
       -- initial_value_label's INDEX (0..N-1) into the register, not a
       -- 0..1023 position (HW-measured 2026-10-02), so a value below the
-      -- label count is taken as the label index itself.
+      -- label count is taken as the label index itself until the knob has
+      -- moved; afterwards it is simply the bottom of the knob.
+      if v_r0 >= 5 then s_k1_live <= '1'; end if;
+      if v_r1 >= 5 then s_k2_live <= '1'; end if;
+      if v_r2 >= 5 then s_k3_live <= '1'; end if;
       -- K1 Mode: 5 labels
-      if    v_r0 < 5   then v_mode := v_r0(2 downto 0);
+      if    v_r0 < 5 and s_k1_live = '0' then v_mode := v_r0(2 downto 0);
       elsif v_r0 < 205 then v_mode := "000";
       elsif v_r0 < 410 then v_mode := "001";
       elsif v_r0 < 615 then v_mode := "010";
@@ -432,11 +441,7 @@ begin
       s_scanlines  <= registers_in(6)(2);
       s_color_mode <= registers_in(6)(3);
       s_snow_on    <= registers_in(6)(4);
-      if unsigned(registers_in(5)) < 8 then                  -- K6: 8 labels
-        s_ink3     <= unsigned(registers_in(5)(2 downto 0));
-      else
-        s_ink3     <= unsigned(registers_in(5)(9 downto 7));
-      end if;
+      s_ink3       <= unsigned(registers_in(5)(9 downto 7));  -- K6: 8 labels, default = the first
       s_contrast   <= unsigned(registers_in(3));
       s_color      <= unsigned(registers_in(4));
 
@@ -446,14 +451,14 @@ begin
 
       -- K2/K3: 5 labels  2x / 4x / CGA / 8x / 16x.  No Off: 1-px cells with
       -- dither on showed noisy colour bars on HDMI (cause not found).
-      if    v_r1 < 5   then s_hcode <= v_r1(2 downto 0) + 1;
+      if    v_r1 < 5 and s_k2_live = '0' then s_hcode <= v_r1(2 downto 0) + 1;
       elsif v_r1 < 205 then s_hcode <= "001";
       elsif v_r1 < 410 then s_hcode <= "010";
       elsif v_r1 < 615 then s_hcode <= "011";
       elsif v_r1 < 820 then s_hcode <= "100";
       else                  s_hcode <= "101";
       end if;
-      if    v_r2 < 5   then s_vcode <= v_r2(2 downto 0) + 1;
+      if    v_r2 < 5 and s_k3_live = '0' then s_vcode <= v_r2(2 downto 0) + 1;
       elsif v_r2 < 205 then s_vcode <= "001";
       elsif v_r2 < 410 then s_vcode <= "010";
       elsif v_r2 < 615 then s_vcode <= "011";
@@ -587,8 +592,11 @@ begin
         -- Palette saturation 0..1x: the CGA colours already sit on the RGB
         -- gamut edge, so anything above 1x only pushed chroma onto the
         -- rails (light cyan Cr -> code 0) = glitch bars on hardware.
-        s_cg <= to_unsigned(32, 8);
-        if s_color >= 1016 then s_osat <= to_unsigned(128, 8);
+        -- Composite: K5 is the gain of the colour carrier instead.
+        if s_is_comp = '1' then s_cg <= v_cg;
+        else                    s_cg <= to_unsigned(32, 8);
+        end if;
+        if s_is_comp = '1' or s_color >= 1016 then s_osat <= to_unsigned(128, 8);
         else                    s_osat <= "0" & s_color(9 downto 3);
         end if;
       else
@@ -782,6 +790,7 @@ begin
     variable v_ys    : signed(18 downto 0);
     variable v_us, v_vs : signed(19 downto 0);
     variable v_ysel  : signed(11 downto 0);
+    variable v_car   : signed(10 downto 0);
     variable v_z     : unsigned(1 downto 0);
     variable v_min   : unsigned(6 downto 0);
     variable v_chal  : unsigned(1 downto 0);
@@ -849,6 +858,19 @@ begin
       s_q5  <= s_ycon(7 downto 4);
       s_l5  <= s_gprev4;
       s_ya5 <= signed(resize(s_ycon, 12)) + resize(s_dith4, 12);
+      -- Composite: the block's own colour rides on the dots as a carrier of
+      -- one cycle per 4-dot group, -Cb +Cr +Cb -Cr, each on the dot whose
+      -- artifact colour is that hue (olive, crimson, blue, green).
+      if s_wcol(4)(0) = '1' then v_car := signed(resize(s_ucon4, 11)) - to_signed(512, 11);
+      else                       v_car := signed(resize(s_vcon4, 11)) - to_signed(512, 11);
+      end if;
+      if s_is_comp = '0' then
+        s_car5 <= (others => '0');
+      elsif (s_wcol(4)(1) xor s_wcol(4)(0)) = '0' then
+        s_car5 <= -v_car;
+      else
+        s_car5 <= v_car;
+      end if;
       s_uc5 <= s_ucon4;
       s_vc5 <= s_vcon4;
       s_gprev5 <= s_gprev4;
@@ -862,40 +884,48 @@ begin
         s_snap6 <= '0';
         s_lnew6 <= s_q5;
       end if;
+      s_car6 <= s_car5;
       s_ya6 <= s_ya5;
       s_yb6 <= s_ya5 - resize(s_d8, 12);
       s_uc6 <= s_uc5;
       s_vc6 <= s_vc5;
       s_gprev6 <= s_gprev5;
 
-      -- ---- T2f: select + clamp the match luma
+      -- ---- T2f: select the match luma, add the composite carrier
       if s_snap6 = '1' then v_ysel := s_yb6; else v_ysel := s_ya6; end if;
-      if    v_ysel < 0    then s_ym7 <= (others => '0');
-      elsif v_ysel > 1023 then s_ym7 <= to_unsigned(1023, 10);
-      else                     s_ym7 <= unsigned(v_ysel(9 downto 0));
-      end if;
-      s_uc7 <= s_uc6;
-      s_vc7 <= s_vc6;
+      s_ys7    <= v_ysel + resize(s_car6, 12);
+      s_uc7    <= s_uc6;
+      s_vc7    <= s_vc6;
       s_lnew7  <= s_lnew6;
       s_gprev7 <= s_gprev6;
 
+      -- ---- T2f2: clamp
+      if    s_ys7 < 0    then s_ym8 <= (others => '0');
+      elsif s_ys7 > 1023 then s_ym8 <= to_unsigned(1023, 10);
+      else                    s_ym8 <= unsigned(s_ys7(9 downto 0));
+      end if;
+      s_uc8 <= s_uc7;
+      s_vc8 <= s_vc7;
+      s_lnew8  <= s_lnew7;
+      s_gprev8 <= s_gprev7;
+
       -- ---- T2g: four palette distances + luma-zone pick
       for i in 0 to 3 loop
-        s_dist(i) <= f_dist(s_ym7, s_uc7, s_vc7, s_pe(i).y, s_pe(i).u, s_pe(i).v);
+        s_dist(i) <= f_dist(s_ym8, s_uc8, s_vc8, s_pe(i).y, s_pe(i).u, s_pe(i).v);
       end loop;
       if s_zone2 = '1' then
-        if s_ym7 >= 502 then s_luma_idx <= "01"; else s_luma_idx <= "00"; end if;
+        if s_ym8 >= 502 then s_luma_idx <= "01"; else s_luma_idx <= "00"; end if;
       else
-        if    s_ym7 < 283 then v_z := "00";
-        elsif s_ym7 < 502 then v_z := "01";
-        elsif s_ym7 < 721 then v_z := "10";
+        if    s_ym8 < 283 then v_z := "00";
+        elsif s_ym8 < 502 then v_z := "01";
+        elsif s_ym8 < 721 then v_z := "10";
         else                   v_z := "11";
         end if;
         s_luma_idx <= f_luma_map(s_pal2, v_z);
       end if;
-      s_ym8    <= s_ym7;
-      s_lnew8  <= s_lnew7;
-      s_gprev8 <= s_gprev7;
+      s_ym9    <= s_ym8;
+      s_lnew9  <= s_lnew8;
+      s_gprev9 <= s_gprev8;
 
       -- ---- T3a: challenger + incumbent distance
       v_min := s_dist(0); v_chal := "00";
@@ -906,16 +936,16 @@ begin
         -- Luma decisions: incumbent distance = how far y sits outside the
         -- stored entry's zone, in the same 32-code units.
         if s_zone2 = '1' then
-          v_pz := 4 + to_integer(s_gprev8(0 downto 0));
+          v_pz := 4 + to_integer(s_gprev9(0 downto 0));
         else
-          v_pz := to_integer(f_luma_map(s_pal2, s_gprev8(1 downto 0)));
+          v_pz := to_integer(f_luma_map(s_pal2, s_gprev9(1 downto 0)));
         end if;
         v_lo := C_ZLO(v_pz);
         v_hi := C_ZHI(v_pz);
-        if s_ym8 < v_lo then
-          v_dy := v_lo - s_ym8;
-        elsif s_ym8 > v_hi then
-          v_dy := s_ym8 - v_hi;
+        if s_ym9 < v_lo then
+          v_dy := v_lo - s_ym9;
+        elsif s_ym9 > v_hi then
+          v_dy := s_ym9 - v_hi;
         else
           v_dy := (others => '0');
         end if;
@@ -925,11 +955,11 @@ begin
       else
         s_chal      <= v_chal;
         s_chal_dist <= v_min;
-        s_prev_dist <= s_dist(to_integer(s_gprev8(1 downto 0)));
+        s_prev_dist <= s_dist(to_integer(s_gprev9(1 downto 0)));
       end if;
-      s_prev9 <= s_gprev8(1 downto 0);
-      s_pend9 <= s_gprev8(3 downto 2);
-      s_lnew9 <= s_lnew8;
+      s_prev10 <= s_gprev9(1 downto 0);
+      s_pend10 <= s_gprev9(3 downto 2);
+      s_lnew10 <= s_lnew9;
 
       -- ---- T3b: decision (margin 2 + debounce), buffer + grid writes
       if s_dhyst = '0' then
@@ -937,37 +967,37 @@ begin
       elsif resize(s_chal_dist, 8) + 6 < resize(s_prev_dist, 8) then
         v_idx := s_chal; v_cur := s_chal; v_pend := s_chal;
       elsif resize(s_chal_dist, 8) + 2 < resize(s_prev_dist, 8) then
-        if s_chal = s_pend9 then
+        if s_chal = s_pend10 then
           v_idx := s_chal;  v_cur := s_chal;  v_pend := s_chal;
         else
-          v_idx := s_prev9; v_cur := s_prev9; v_pend := s_chal;
+          v_idx := s_prev10; v_cur := s_prev10; v_pend := s_chal;
         end if;
       else
-        v_idx := s_prev9; v_cur := s_prev9; v_pend := s_prev9;
+        v_idx := s_prev10; v_cur := s_prev10; v_pend := s_prev10;
       end if;
 
       if s_is_comp = '1' then
         -- 4 consecutive dots -> one nibble, written at the group's last dot
-        if s_we(9) = '1' then
+        if s_we(10) = '1' then
           s_nib <= s_nib(1 downto 0) & v_idx(0);
         end if;
-        if s_we(9) = '1' and s_wcol(9)(1 downto 0) = "11" then
+        if s_we(10) = '1' and s_wcol(10)(1 downto 0) = "11" then
           s_buf_we <= '1';
         else
           s_buf_we <= '0';
         end if;
-        s_buf_waddr <= "00" & s_wcol(9)(10 downto 2);
+        s_buf_waddr <= "00" & s_wcol(10)(10 downto 2);
         s_buf_wdata <= s_nib & v_idx(0);
       else
-        s_buf_we    <= s_we(9);
-        s_buf_waddr <= s_wcol(9);
+        s_buf_we    <= s_we(10);
+        s_buf_waddr <= s_wcol(10);
         s_buf_wdata <= "00" & v_idx;
       end if;
 
-      s_grid_we    <= s_we(9);
-      s_grid_waddr <= s_gaddr(9);
+      s_grid_we    <= s_we(10);
+      s_grid_waddr <= s_gaddr(10);
       if s_dith_on = '1' then
-        s_grid_wdata <= s_lnew9;
+        s_grid_wdata <= s_lnew10;
       else
         s_grid_wdata <= v_pend & v_cur;
       end if;
@@ -975,12 +1005,12 @@ begin
       -- write-side delay chains
       s_we(2)   <= s_we1;
       s_wcol(2) <= s_wcol1;
-      for i in 3 to 9 loop
+      for i in 3 to 10 loop
         s_we(i)   <= s_we(i - 1);
         s_wcol(i) <= s_wcol(i - 1);
       end loop;
       s_gaddr(3) <= s_grid_raddr;
-      for i in 4 to 9 loop
+      for i in 4 to 10 loop
         s_gaddr(i) <= s_gaddr(i - 1);
       end loop;
     end if;
@@ -1039,7 +1069,7 @@ begin
       s_bufq  <= s_buf_rdata;
       s_bufq2 <= s_bufq;
 
-      -- CGA snow: a hashed 1-in-64 of the character-wide groups (4 cells;
+      -- CGA snow: a hashed 1-in-8 of the character-wide groups (4 cells;
       -- 8 dots in the 640 modes) flash a random colour each field.
       if s_zone2 = '1' then v_g := '0' & s_cell_col(10 downto 3);
       else                  v_g := s_cell_col(10 downto 2);
@@ -1051,7 +1081,7 @@ begin
 
       -- T4a: palette lookup (with snow override)
       v_n := s_bufq2;
-      if s_snow_on = '1' and s_sh3(23 downto 18) = "000000" then
+      if s_snow_on = '1' and s_sh3(23 downto 21) = "000" then
         v_n := s_sh3(11 downto 8);
         if s_is_comp = '0' and v_n(1 downto 0) = "00" then
           v_n(1 downto 0) := "11";
