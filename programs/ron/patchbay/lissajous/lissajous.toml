@@ -1,4 +1,4 @@
-# Lissajous - Patchbay, 2026-11-14 (v0.1.0): an X-Y scope figure rescanned as a raster.
+# Lissajous - Patchbay, 2026-12-31 (v1.1.0): an X-Y scope figure rescanned as a raster.
 # H and V ramps -> arcsine shapers -> two function generators (ratio a : b) -> difference amplifiers ->
 # window comparators (the figure) and a multiplier -> colouriser (the glow bands).
 # See lissajous.vhd and lissajous.py.
@@ -7,7 +7,7 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.lissajous"
 program_name = "Lissajous"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -93,7 +93,7 @@ initial_value_label = "Off"
 parameter_id = "toggle_switch_9"
 name_label = "Frame"
 value_labels = ["Square", "Wide"]
-initial_value_label = "Square"
+initial_value_label = "Wide"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
@@ -118,6 +118,21 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 292
+rotary_potentiometer_2 = 146
+rotary_potentiometer_3 = 420
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 260
+
+[[preset]]
 name = "Three Two"
 rotary_potentiometer_1 = 292
 rotary_potentiometer_2 = 146
@@ -138,7 +153,7 @@ rotary_potentiometer_1 = 146
 rotary_potentiometer_2 = 292
 rotary_potentiometer_3 = 420
 rotary_potentiometer_4 = 720
-rotary_potentiometer_5 = 700
+rotary_potentiometer_5 = 752
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
 toggle_switch_8 = 0
@@ -183,7 +198,7 @@ rotary_potentiometer_1 = 584
 rotary_potentiometer_2 = 438
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 640
-rotary_potentiometer_5 = 250
+rotary_potentiometer_5 = 168
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 0
@@ -198,7 +213,7 @@ rotary_potentiometer_1 = 730
 rotary_potentiometer_2 = 876
 rotary_potentiometer_3 = 80
 rotary_potentiometer_4 = 640
-rotary_potentiometer_5 = 860
+rotary_potentiometer_5 = 968
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
 toggle_switch_8 = 1

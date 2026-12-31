@@ -12,23 +12,23 @@ A Lissajous scope figure rescanned as a raster: it turns, detunes and glows in c
 | K2 | B | 1–8 | How many lobes the figure has top to bottom, from 1 to 8, with the same click at each whole number. |
 | K3 | Glow | 0–100% | The glow around the figure, from a tight orange halo on black to a dozen thin rainbow bands filling every cell. |
 | K4 | Speed | -100–100 | Turns the figure as if in 3-D. The centre holds it still; either side turns it one way or the other, faster toward the ends. |
-| K5 | Colour | -100–100 | Rotates the colour bands so a different colour sits on the figure: orange at the centre, violet and blue to the left, green and yellow to the right. |
-| K6 | Camera | 0–100% | How far the input picture bends the figure's strands, from a clean figure at 0% to a bold tangle pulled hard through the picture at 100%. |
+| K5 | Colour | -100–100 | Rotates the colour bands once round the whole circle, so a different colour sits on the figure: orange at the centre, violet and blue to the left, green and yellow to the right. Both ends are the same colour, so a ramp cycles the colours without a jump. |
+| K6 | Camera | 0–100% | How far the input picture bends the figure's strands, from a clean figure at 0% to a bold tangle pulled hard through the picture at 100%, bending more and more in forty fine steps. |
 | S7 | Shaper | Arcsine / Linear | Arcsine draws the true Lissajous figure in a square; Linear spreads it into a lattice of diamonds over the whole screen. |
 | S8 | Twin | Off / On | On adds the figure's mirror twin in cyan with a dark edge, so the cells between them become facets. |
-| S9 | Frame | Square / Wide | Square keeps the figure in a square in the middle of the screen; Wide stretches it to fill the screen. |
-| S10 | Look | Bands / Line | Bands fills the screen with the colour bands; Line shows the figure alone on black with a soft bloom. |
+| S9 | Frame | Square / Wide | Wide, the opening picture, stretches the figure to fill the screen; Square keeps it in a true square in the middle. |
+| S10 | Look | Bands / Line | Bands fills the screen with the colour bands; Line shows the figure alone on black with a soft glow, whose colour K5 picks. |
 | S11 | Source | Video / Osc | Video bends the figure from the live input; Osc uses a built-in drifting pattern instead, so the figure billows like a flag. |
 | P12 | Detune | 0–100% | Detunes the two oscillators, from a locked figure that only turns to one that tumbles through the whole family of shapes. |
 
 ## Presets
 
-Three Two, Scope, Wire Solid, Tumble, Diamond Lattice, Neon Weave.
+Init (the opening picture, Wide), Three Two (the same figure in its square), Scope, Wire Solid, Tumble, Diamond Lattice, Neon Weave.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 36 clocks (`processing_delay_clks`).
+- Input-to-output latency: 40 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

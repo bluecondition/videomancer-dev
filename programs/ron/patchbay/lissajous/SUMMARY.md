@@ -1,5 +1,26 @@
 # Lissajous — an X-Y scope figure rescanned as a raster
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **K6 Camera bends the figure in forty steps instead of eight** (lissajous.vhd p_src, s_g40): the gain is a whole number of eighths, 0 .. 40 (x 5 at the top as before),
+  made of three shift-selected terms (0 / 1 / 2 / 4, 0 / 1/2 / 1 / -1/2, 0 / 1/8 / 1/4 / -1/8) in two adds. One stage more in front of the slews, so the bend sits
+  one pixel further right; the program's latency is unchanged. 0 % and 100 % are the gains they were.
+- **K5 Colour is exactly one turn** (p_ctrl, zc 196): rotate = (K5 - 512) / 4 of 256 quarter positions, both ends alike, and channel 4 of the glide takes its gap modulo one
+  turn, so it goes the short way round. Presets with the same colours as before: Scope 752, Diamond Lattice 168, Neon Weave 968.
+- **The Line look's glow always has a colour** (p_ctrl, zc 197, c_blm): the ten near-black positions of the circle become white (54 to 58) and orange (59 to 63) there.
+  The Bands look keeps its black gap.
+- **Opens Wide** (lissajous.toml, S9): the bands fill the screen. Preset Three Two keeps the true square figure (the old opening picture), as do Scope, Diamond Lattice and Neon Weave.
+- **Top edge** (p_src, s_fln / s_fl): on a field's first line the vertical slew starts from the picture itself, not from the last field's bottom line.
+- **Outer columns** (p_out): the first and last pixel are their own neighbours in the luma [1 2 1].
+- **Same speed in every format** (1080p30 is the reference): phi and the two detune LFOs have three more fraction bits and take an eighth of the 1080p30 step s_spd times a
+  field (4 / 5 / 8 / 10 times at 60 / 50 / 30 / 24-25 fields a second); the Osc drift counts the same eighths (s_ot, 14 bits). 1080p30 keeps its steps.
+- Preset Init comes first.
+- Size 6,807 cells, 19 RAM (HD Analog). Fmax HD Analog 80.6 MHz (seed 1), 86.3 (seed 2). Latency check PASS, 40.
+
+Everything further down is of the versions before.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 80.57, SD Analog 74.79, HD HDMI 79.90, SD HDMI 78.80, HD Dual 78.84, SD Dual 76.03, HD Standalone 81.96, SD Standalone 87.64; HD HDMI HSYNC -0.11 ns.
+
 **v0.1.1 built 2026-11-15 (K6 camera pass), not flashed.** Patchbay. The patch nobody builds on a raster rack because it needs two
 arcsine shapers: the H and V ramps are bent so that two function generators running at a ratio a : b draw the
 Lissajous figure x = cos(b t + phi), y = cos(a t) as a contour of the raster. A colouriser on the same signal
@@ -49,11 +70,11 @@ placeholders.
 | K2 B | function generator B | its multiple, 1 .. 8, the same way: the lobes down. 146 = 2 |
 | K3 Glow | colouriser | a tight orange halo on black (0) .. the default 3 to 4 bands .. a dozen thin rainbow bands filling every cell (1023). Gain 0.6 .. 4.5 cycles (square law); the falloff has 7 settings |
 | K4 Speed | phi ramp | bipolar, +-8 deadband, square law: the figure turns one way or the other, up to 1.3 turns/s. 640 = one turn in 14.6 s |
-| K5 Colour | colouriser | rotate, +-2/3 of a cycle: which band sits on the figure (orange at 512, violet / blue left, green / yellow right). Was K6 before v0.1.1 |
-| K6 Camera | generator A phase input | how far the camera (or the Osc) bends the figure: 0 % = none (the black-input picture), 25 % = the v0.1.0 level, 50 % (default) = twice, 100 % = four times; 8 steps. See "K6 camera pass" |
+| K5 Colour | colouriser | rotate, one whole cycle, both ends alike: which band sits on the figure (orange at 512, violet / blue left, green / yellow right). Was K6 before v0.1.1 |
+| K6 Camera | generator A phase input | how far the camera (or the Osc) bends the figure: 0 % = none (the black-input picture), 20 % = the v0.1.0 level, 40 % = twice, 100 % (default) = five times; 40 steps |
 | S7 Shaper | arcsine shapers | Arcsine (the true figure in a square) / Linear (the shapers pulled out: a lattice of diamonds over the whole screen) |
 | S8 Twin | summing amplifiers | Off / On: the figure half a turn away (its mirror), in cyan with a dark edge; the bands hug both figures, so the cells become facets |
-| S9 Frame | ramps | Square / Wide (both ramps stretched to the screen) |
+| S9 Frame | ramps | Square / Wide (both ramps stretched to the screen; the default) |
 | S10 Look | colouriser | Bands / Line: the figure alone on black, with a bloom in the colour the colouriser has at the line (Colour picks it, Glow sets its reach) |
 | S11 Source | generator A phase input | Video / Osc |
 | P12 Detune | detune LFOs | 0 % = the ratio locked, the figure only turns .. 260 = a slow breathing (+-0.19) .. 100 % = a swept +-3 and b +-2.25 at three times the LFO rate: the figure tumbles through the whole family. The ratios fold at 1, so the picture never degenerates |

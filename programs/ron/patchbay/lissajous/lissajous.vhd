@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Lissajous v0.1.1 -- Patchbay: an X-Y scope figure rescanned as a raster.
+-- Lissajous v1.1.0 -- Patchbay: an X-Y scope figure rescanned as a raster.
 --
 -- The patch:
 --   H ramp -> arcsine shaper -> function generator A   Cx  = cos(a * acos(x) + luma)
@@ -19,13 +19,12 @@
 --   K2  B        function generator B's multiple, 1 .. 8
 --   K3  Glow     the colouriser: a tight halo .. many bands reaching far
 --   K4  Speed    phi drift, bipolar: the figure turns one way or the other
---   K5  Colour   colouriser rotate
---   K6  Camera   the camera / Osc level into generator A's phase, x round(K6 / 128) / 2 (8 steps: 25 % = v0.1.0,
---                50 % = twice, 100 % = five times (x4.5 at 7/8; +25 % at the top since 2026-11-15)); Line (the old
---                K5) is fixed at 520
+--   K5  Colour   colouriser rotate, one whole turn (it glides the short way round)
+--   K6  Camera   the camera / Osc level into generator A's phase, x 0 .. 5 in forty steps of an eighth
+--                (100 % = five times the picture's own level); Line (the old K5) is fixed at 520
 --   S7  Shaper   Arcsine (the true figure in a square) / Linear (a bare lattice of diamonds, whole screen)
 --   S8  Twin     the figure's mirror twin (phi + half a turn), cyan with a dark edge; the bands hug both
---   S9  Frame    Square / Wide (stretched to the screen)
+--   S9  Frame    Square / Wide (stretched to the screen; the default)
 --   S10 Look     Bands / Line (the figure alone on black, with a bloom in the colouriser's colour)
 --   S11 Source   Video (luma into generator A's phase: the figure bends through the picture) / Osc
 --   P12 DETUNE   0 = locked ratio .. 100 % = two LFOs sweep a and b through the whole family
@@ -34,13 +33,13 @@
 -- (it computes two lines ahead: the V shaper, b * theta, two interpolated cosines and their line-to-line
 -- steps, sharing the two table ports with the pixel path in hblank), a 30-stage pixel path (x DDA, arcsine
 -- table, a * theta multiply, cosine table, finite-difference gradient, four window comparators, the
--- non-additive mix and the colouriser).  Virtual 1080-line coordinates.  Generated avid; output conditioning
+-- non-additive mix and the colouriser).  Virtual 1080-line coordinates; every motion runs at its 1080p30
+-- speed in all formats.  Generated avid; output conditioning
 -- (luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1]/16 as running 8-sums that resync to neutral every blanking
 -- interval, luma 13/16) before the blanking gate.  Latency 36 clocks in every mode.  Colours in the hardware
 -- convention (u = Cr, v = Cb).
 
 -- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K5 = Colour (was K6); K5 Line fixed at 520 (C_KFIX_5).
--- 2026-11-15: K6 camera top +25 %: the camera gain step code tops out at x5 (was x4), x4.5 on the step below.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -99,6 +98,16 @@ architecture lissajous of program_top is
             when 5 | 6 | 14 => return to_unsigned(181, 10);
             when 1 | 2 | 10 => return to_unsigned(242, 10);
             when others     => return to_unsigned(121, 10);
+        end case;
+    end function;
+    -- motion a field in eighths of a 1080p30 step
+    function f_speed(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);    -- 60 fields a second
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);    -- 50
+            when 3 | 9 | 11              => return to_unsigned(10, 4);   -- 24, 25
+            when others                  => return to_unsigned(8, 4);    -- 30
         end case;
     end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
@@ -173,7 +182,9 @@ architecture lissajous of program_top is
     -- source side
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; x 16 and x 12 both close
+    signal s_spd : unsigned(3 downto 0) := to_unsigned(8, 4);  -- eighths a field (f_speed)
+    signal s_fln, s_fl : std_logic := '0';                     -- the field's first active line: next, now
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -181,7 +192,11 @@ architecture lissajous of program_top is
     signal s_yin  : unsigned(11 downto 0) := (others => '0');
     signal s_yin0 : unsigned(11 downto 0) := (others => '0');   -- K6: input level before the camera gain
     signal s_ya   : unsigned(13 downto 0) := (others => '0');   --     gain terms: 0 / y / 2y / 4y
-    signal s_yb   : unsigned(11 downto 0) := (others => '0');   --                 + 0 / y/2 / y
+    signal s_yb   : signed(12 downto 0) := (others => '0');     --                 + 0 / y/2 / y / -y/2
+    signal s_yc, s_yc2 : signed(10 downto 0) := (others => '0'); --                + 0 / y/8 / y/4 / -y/8
+    signal s_yab  : signed(15 downto 0) := (others => '0');
+    signal s_gk1, s_gk2 : unsigned(8 downto 0) := (others => '0');
+    signal s_g40  : unsigned(5 downto 0) := to_unsigned(40, 6); --     the gain in eighths
     signal c_cga  : unsigned(1 downto 0) := "10";                --     their selects (per field; default x 2)
     signal c_cgb  : unsigned(1 downto 0) := "00";
     signal s_h1, s_h2 : unsigned(15 downto 0) := (others => '0');
@@ -237,23 +252,23 @@ architecture lissajous of program_top is
     signal z_wv   : unsigned(7 downto 0) := to_unsigned(84, 8);
     signal z_wp   : unsigned(7 downto 0) := to_unsigned(84, 8);
     signal z_x    : unsigned(23 downto 0) := (others => '0');
-    signal z_km   : unsigned(9 downto 0) := (others => '0');
-    signal z_ks   : std_logic := '0';
-    signal z_r1, z_r2 : unsigned(7 downto 0) := (others => '0');
     signal z_p1, z_p2 : unsigned(18 downto 0) := (others => '0');
     signal c_ar, c_br : unsigned(13 downto 0) := to_unsigned(3072, 14);   -- the knobs' ratios (Q10)
     signal c_dd   : unsigned(11 downto 0) := (others => '0');             -- detune depth (Q10)
     signal c_a    : unsigned(13 downto 0) := to_unsigned(3072, 14);       -- a, b (Q10)
     signal c_b    : unsigned(13 downto 0) := to_unsigned(2048, 14);
-    signal c_lf1  : unsigned(19 downto 0) := to_unsigned(136314, 20);     -- detune LFO phases
-    signal c_lf2  : unsigned(19 downto 0) := to_unsigned(399507, 20);
-    signal c_phi  : unsigned(23 downto 0) := to_unsigned(3456106, 24);    -- phi (Q24 cycles)
+    signal c_lf1  : unsigned(22 downto 0) := to_unsigned(136314 * 8, 23);     -- detune LFO phases (Q3 steps)
+    signal c_lf2  : unsigned(22 downto 0) := to_unsigned(399507 * 8, 23);
+    signal c_phi  : unsigned(26 downto 0) := to_unsigned(3456106 * 8, 27);    -- phi (Q27 cycles)
+    signal z_rep  : unsigned(3 downto 0) := (others => '0');              -- eighth steps left this field, of
+    signal z_rph  : std_logic := '0';                                     -- the LFOs (0) or phi (1)
     signal c_vsq  : unsigned(17 downto 0) := (others => '0');
     signal c_dphi : unsigned(18 downto 0) := (others => '0');
     signal c_ge   : unsigned(1 downto 0) := "01";                         -- colouriser gain: exponent
     signal c_gm   : unsigned(4 downto 0) := to_unsigned(20, 5);           --   and mantissa
     signal c_fi   : unsigned(2 downto 0) := "010";                        -- falloff setting
     signal c_rot8 : unsigned(7 downto 0) := (others => '0');              -- colouriser rotate (Q2 positions)
+    signal c_blm  : unsigned(5 downto 0) := (others => '0');              -- the Line look's glow: its position
     signal c_wpx  : unsigned(7 downto 0) := to_unsigned(84, 8);           -- line half-width, real px (Q4)
     signal c_wm   : unsigned(3 downto 0) := to_unsigned(10, 4);           --   as mantissa (8 .. 15)
     signal c_we   : unsigned(1 downto 0) := "10";                         --   and exponent
@@ -421,16 +436,17 @@ begin
         variable v_r  : unsigned(13 downto 0);
         variable v_dq : unsigned(9 downto 0);
         variable v_22 : unsigned(21 downto 0);
-        variable v_8  : unsigned(7 downto 0);
         variable v_24a : unsigned(12 downto 0);
         variable v_f16 : signed(15 downto 0);
         variable v_k7 : unsigned(12 downto 0);
+        variable v_gd : signed(14 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_rho <= f_rho(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            s_spd <= f_speed(s_tid);
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -512,10 +528,12 @@ begin
                         s_gd <= signed(resize(s_gr & "000", 15)) - signed(resize(s_gm, 15));
                         z_gp <= "01";
                     when "01" =>
+                        v_gd := s_gd;                       -- Colour is an angle: the gap modulo one turn, the short way
+                        if z_gc = 4 then v_gd(14 downto 13) := (others => s_gd(12)); end if;
                         if z_first = '1' then
                             null;
-                        elsif (z_gc /= 3 and (s_gd > 16 or s_gd < -16)) or s_gd > 32 or s_gd < -32 then   -- Camera: +-4
-                            s_gd <= shift_right(s_gd, 3);
+                        elsif (z_gc /= 3 and (v_gd > 16 or v_gd < -16)) or v_gd > 32 or v_gd < -32 then   -- Camera: +-4
+                            s_gd <= shift_right(v_gd, 3);
                         else
                             s_gd <= (others => '0');
                         end if;
@@ -574,18 +592,28 @@ begin
             z_f <= z_a + shift_right(z_a, 3) + shift_right(z_a, 5);
             z_neg <= z_ng2; z_n4 <= z_n3;
 
+            -- the motion: an eighth of the 1080p30 step, taken s_spd times a field (4 at 60 fields a second, 8 at 30),
+            -- so that every format moves at the same speed: the detune LFOs from zc 27 (they run faster with
+            -- Detune), phi from zc 125
+            if s_zone = '1' and (s_zc = 26 or s_zc = 124) then
+                z_rep <= s_spd; z_rph <= s_zc(6);
+            elsif z_rep /= 0 then
+                z_rep <= z_rep - 1;
+                if z_rph = '0' then
+                    v_dq := s_gp(12 downto 3);
+                    c_lf1 <= c_lf1 + (to_unsigned(768, 23) + resize(v_dq, 23) + resize(shift_right(v_dq, 1), 23));
+                    c_lf2 <= c_lf2 + (to_unsigned(472, 23) + resize(v_dq, 23) - resize(shift_right(v_dq, 4), 23));
+                elsif s_vneg = '1' then c_phi <= c_phi - resize(c_dphi, 27);
+                else c_phi <= c_phi + resize(c_dphi, 27); end if;
+            end if;
+
             if s_zone = '1' then
                 case to_integer(s_zc) is
                     when 26 => z_u <= s_g1;
-                    when 27 =>
-                        -- the detune LFOs (they run faster with Detune)
-                        v_dq := s_gp(12 downto 3);
-                        c_lf1 <= c_lf1 + (to_unsigned(768, 20) + resize(v_dq, 20) + resize(shift_right(v_dq, 1), 20));
-                        c_lf2 <= c_lf2 + (to_unsigned(472, 20) + resize(v_dq, 20) - resize(shift_right(v_dq, 4), 20));
-                    when 28 =>
-                        z_u <= s_g2;
-                        z_t1m <= f_trim(c_lf1(19 downto 8)); z_t1s <= c_lf1(19);
-                        z_t2m <= f_trim(c_lf2(19 downto 8)); z_t2s <= c_lf2(19);
+                    when 28 => z_u <= s_g2;
+                    when 40 =>
+                        z_t1m <= f_trim(c_lf1(22 downto 11)); z_t1s <= c_lf1(22);
+                        z_t2m <= f_trim(c_lf2(22 downto 11)); z_t2s <= c_lf2(22);
                     when 31 =>            -- K1 -> ratio A
                         v_r := shift_left(resize(z_n4, 14) + 1, 10);
                         if z_neg = '1' then c_ar <= v_r - resize(z_f, 14); else c_ar <= v_r + resize(z_f, 14); end if;
@@ -622,9 +650,6 @@ begin
                         z_p1 <= resize(c_vsq, 19) + resize(shift_right(c_vsq, 2), 19);
                         z_p2 <= resize(shift_right(c_vsq, 4), 19) + resize(shift_right(c_vsq, 6), 19);
                     when 124 => c_dphi <= z_p1 + z_p2;
-                    when 125 =>
-                        if s_vneg = '1' then c_phi <= c_phi - resize(c_dphi, 24);
-                        else c_phi <= c_phi + resize(c_dphi, 24); end if;
                     -- Glow: colouriser gain 19 .. 143 as mantissa x 2^exponent; falloff setting 0 .. 6
                     when 146 => z_kk <= m_acc(19 downto 12);
                     when 147 => z_gqv <= to_unsigned(19, 8) + shift_right(z_kk, 1) - shift_right(z_kk, 6);
@@ -656,16 +681,13 @@ begin
                         end case;
                     when 194 => z_x <= m_acc(23 downto 0);
                     when 195 => c_xstart <= signed(resize(c_xstep(12 downto 1), 24) - z_x);
-                    -- Colour: rotate = 0.332 (k6 - 512), in quarter positions
-                    when 196 =>
-                        if s_g6(12) = '1' then z_km <= resize(s_g6(11 downto 3), 10); z_ks <= '0';
-                        else z_km <= to_unsigned(512, 10) - resize(s_g6(11 downto 3), 10); z_ks <= '1'; end if;
+                    -- Colour: rotate = (K5 - 512) / 4 in quarter positions, one turn over the travel; the Line
+                    -- look's glow skips the circle's near-black gap (positions 54 .. 58 white, 59 .. 63 orange)
+                    when 196 => c_rot8 <= (not s_g6(12)) & s_g6(11 downto 5);
                     when 197 =>
-                        z_r1 <= resize(shift_right(z_km, 2), 8) + resize(shift_right(z_km, 4), 8);
-                        z_r2 <= resize(shift_right(z_km, 6), 8) + resize(shift_right(z_km, 8), 8);
-                    when 198 =>
-                        v_8 := z_r1 + z_r2;
-                        if z_ks = '1' then c_rot8 <= (not v_8) + 1; else c_rot8 <= v_8; end if;
+                        if c_rot8(7 downto 2) >= 59 then c_blm <= (others => '0');
+                        elsif c_rot8(7 downto 2) >= 54 then c_blm <= to_unsigned(53, 6);
+                        else c_blm <= c_rot8(7 downto 2); end if;
                     when others => null;
                 end case;
             end if;
@@ -728,8 +750,8 @@ begin
     ---------------------------------------------------------------------------
     p_src : process(clk)
         variable v_s : unsigned(7 downto 0);
-        variable v_ys : unsigned(14 downto 0);
-        variable v_gi : unsigned(3 downto 0);
+        variable v_ys : signed(15 downto 0);
+        variable v_gi : unsigned(5 downto 0);
         variable v_e : signed(17 downto 0);
         variable v_n : signed(17 downto 0);
         variable v_g : unsigned(17 downto 0);
@@ -738,33 +760,38 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
             if s_zgo = '1' then
-                s_ot <= s_ot + 1;
-                -- K6 camera gain = round(K6 / 128) / 2 (x 1 at 25 %, x 2 at 50 %), 5 at the top (+25 %, was 4;
-                -- 4.5 on step 7, was 4); s_yin still clips at 4095
-                v_gi := resize(s_gc(12 downto 10), 4) + resize(s_gc(9 downto 9), 4);
-                case to_integer(v_gi) is
-                    when 0      => c_cga <= "00"; c_cgb <= "00";
-                    when 1      => c_cga <= "00"; c_cgb <= "01";
-                    when 2      => c_cga <= "01"; c_cgb <= "00";
-                    when 3      => c_cga <= "01"; c_cgb <= "01";
-                    when 4      => c_cga <= "10"; c_cgb <= "00";
-                    when 5      => c_cga <= "10"; c_cgb <= "01";
-                    when 6      => c_cga <= "10"; c_cgb <= "10";
-                    when 7      => c_cga <= "11"; c_cgb <= "01";
-                    when others => c_cga <= "11"; c_cgb <= "10";
-                end case;
+                s_ot <= s_ot + s_spd;
             end if;
+            -- K6 camera gain in eighths, 0 .. 40 (x 5 at the top) = round(K6 / 25.6), as 4 m + c, c = -1 .. 2: the
+            -- terms a (0 / 1 / 2 / 4) + b (0 / 1/2 / 1 / -1/2) = m / 2 and c / 8
+            s_gk1 <= resize(s_gc(12 downto 5), 9) + resize(s_gc(12 downto 7), 9);
+            s_gk2 <= s_gk1 + 4;
+            if s_zgo = '1' then s_g40 <= s_gk2(8 downto 3); end if;
+            v_gi := s_g40 + 1;
+            case to_integer(v_gi(5 downto 2)) is
+                when 0      => c_cga <= "00"; c_cgb <= "00";
+                when 1      => c_cga <= "00"; c_cgb <= "01";
+                when 2      => c_cga <= "01"; c_cgb <= "00";
+                when 3      => c_cga <= "01"; c_cgb <= "01";
+                when 4      => c_cga <= "10"; c_cgb <= "00";
+                when 5      => c_cga <= "10"; c_cgb <= "01";
+                when 6      => c_cga <= "10"; c_cgb <= "10";
+                when 7      => c_cga <= "11"; c_cgb <= "11";
+                when 8      => c_cga <= "11"; c_cgb <= "00";
+                when 9      => c_cga <= "11"; c_cgb <= "01";
+                when others => c_cga <= "11"; c_cgb <= "10";
+            end case;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
             if data_in.avid = '1' then s_wcol <= s_wcol + 1; else s_wcol <= (others => '0'); end if;
 
-            -- input level: luma above black, or the oscillator x 12; then x the K6 camera gain (8 steps of
-            -- a shift-select, its own stage; one add) and clipped at 4095 (half a cycle of phase)
+            -- input level: luma above black, or the oscillator x 12; then x the K6 camera gain (three
+            -- shift-selects and two adds) and clipped at 4095 (half a cycle of phase)
             if data_in.avid = '0' then
                 s_yin0 <= (others => '0');
             elsif s_src = '1' then
@@ -782,11 +809,23 @@ begin
             end case;
             case c_cgb is
                 when "00"   => s_yb <= (others => '0');
-                when "01"   => s_yb <= shift_right(s_yin0, 1);
-                when others => s_yb <= s_yin0;
+                when "01"   => s_yb <= signed(resize(s_yin0(11 downto 1), 13));
+                when "10"   => s_yb <= signed(resize(s_yin0, 13));
+                when others => s_yb <= not signed(resize(s_yin0(11 downto 1), 13));
             end case;
-            v_ys := resize(s_ya, 15) + resize(s_yb, 15);
-            if v_ys(14 downto 12) /= "000" then s_yin <= (others => '1'); else s_yin <= v_ys(11 downto 0); end if;
+            case s_g40(1 downto 0) is
+                when "00"   => s_yc <= (others => '0');
+                when "01"   => s_yc <= signed(resize(s_yin0(11 downto 3), 11));
+                when "10"   => s_yc <= signed(resize(s_yin0(11 downto 2), 11));
+                when others => s_yc <= not signed(resize(s_yin0(11 downto 3), 11));
+            end case;
+            -- two adds of a stage each; the ones' complements can leave a small negative number on black
+            s_yab <= signed(resize(s_ya, 16)) + resize(s_yb, 16);
+            s_yc2 <= s_yc;
+            v_ys := s_yab + resize(s_yc2, 16);
+            if v_ys(15) = '1' then s_yin <= (others => '0');
+            elsif v_ys(14 downto 12) /= "000" then s_yin <= (others => '1');
+            else s_yin <= unsigned(v_ys(11 downto 0)); end if;
             -- two horizontal slews (Q4; 16 px)
             v_e := signed(resize(s_yin & "0000", 18)) - signed(resize(s_h1, 18));
             v_n := signed(resize(s_h1, 18)) + shift_right(v_e, 4);
@@ -797,7 +836,13 @@ begin
             -- vertical slew (1/8 per line) on the line store, one update per pixel pair: read (address,
             -- data, fabric copy), then modify and write three clocks behind the read
             lv_ra <= s_wcol(10 downto 1);
-            lv_f  <= lv_q;
+            -- (the field's first line starts from the picture itself: the store still holds the last field's bottom line)
+            if s_fl = '1' then lv_f <= '0' & std_logic_vector(s_h2(15 downto 1)); else lv_f <= lv_q; end if;
+            if data_in.avid = '1' and s_av1 = '0' then       -- (the zone's flag still stands at this clock)
+                s_fl <= s_fln; s_fln <= '0';
+            elsif s_zone = '1' and data_in.avid = '0' then
+                s_fln <= '1';
+            end if;
             s_wd1 <= s_wcol; s_wd2 <= s_wd1; s_wd3 <= s_wd2;
             s_av1 <= data_in.avid; s_av2 <= s_av1; s_av3 <= s_av2;
             lv_we <= '0';
@@ -938,8 +983,8 @@ begin
                     end if;
                     e_ph16 <= v_ph;
                 when 83 =>
-                    e_p(0) <= e_ph16 + c_phi(23 downto 8);
-                    e_p(1) <= e_ph16 - c_phi(23 downto 8);
+                    e_p(0) <= e_ph16 + c_phi(26 downto 11);
+                    e_p(1) <= e_ph16 - c_phi(26 downto 11);
                 -- |y - centre| for line m + 4 -> table index (Q2)
                 when 84 =>
                     v_y := signed(resize(e_vy, 21)) - 138240;
@@ -1108,7 +1153,7 @@ begin
             -- 27: palette address: position (+ rotate) and tier by Look; outside the square 5 tiers
             -- darker; the twin's dark edge forces a dark tier
             if s_mono = '1' then
-                v_p6 := c_rot8(7 downto 2);
+                v_p6 := c_blm;
                 case s26_tier is                     -- the bloom: 2 tier + 3, clamped
                     when "000"  => v_t3 := "011";
                     when "001"  => v_t3 := "101";
@@ -1177,8 +1222,10 @@ begin
             s_boxud <= s_boxu; s_boxvd <= s_boxv;
             v_sc := resize(s_boxu, 15) + s_boxud; s_u36 <= v_sc(13 downto 4);
             v_sc := resize(s_boxv, 15) + s_boxvd; s_v36 <= v_sc(13 downto 4);
-            s_y31 <= s_y30; s_y32 <= s_y31; s_y33 <= s_y32; s_y34 <= s_y33;
-            s_y35 <= s_y34; s_y36x <= s_y35;
+            s_y31 <= s_y30; s_y32 <= s_y31; s_y33 <= s_y32; s_y35 <= s_y34;
+            -- the first and the last pixel of a line are their own neighbours in the luma smoothing
+            if s_gav_sr(31) = '1' then s_y34 <= s_y33; end if;
+            if s_gav_sr(33) = '1' then s_y36x <= s_y35; else s_y36x <= s_y34; end if;
             v_sy := resize(s_y34, 12) + shift_left(resize(s_y35, 12), 1) + resize(s_y36x, 12);
             s_yf36 <= v_sy(11 downto 2);
             -- 37: luma toward black (white 940 -> 777); blanking gate

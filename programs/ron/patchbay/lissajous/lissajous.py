@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-LISSAJOUS v0.1.0 - build hook.  Writes lissajous_pkg.vhd next to this file (pure python: the builder runs
+LISSAJOUS v1.1.0 - build hook.  Writes lissajous_pkg.vhd next to this file (pure python: the builder runs
 it with the system python3).  The integer model reads the same tables.
 
 Package contents:
