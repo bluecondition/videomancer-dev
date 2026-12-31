@@ -99,8 +99,8 @@ use work.damier_pkg.all;
 architecture damier of program_top is
     -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
-    -- data_in -> data_out latency is 40 clocks, already a multiple of 4 as the
-    -- SDK requires; must match processing_delay_clks in the TOML.
+    -- data_in -> data_out latency is 40 clocks; HSYNC and the picture window
+    -- come four clocks later, so processing_delay_clks in the TOML is 44.
     constant C_PROCESSING_DELAY_CLKS : natural := 40;
 
     constant C_BLK : unsigned(9 downto 0) := to_unsigned(64, 10);
@@ -226,6 +226,12 @@ architecture damier of program_top is
     -- index itself.
     signal s_k1_idx : unsigned(3 downto 0) := (others => '0');
     signal s_k6_idx : unsigned(3 downto 0) := (others => '0');
+    -- a program load sends a selector's label number (0..15) as its default,
+    -- a turned knob or a preset sends 0..1023: once a knob has read 16 or
+    -- more it is a position for good, and its bottom end is the first choice
+    signal s_k1_live, s_k6_live : std_logic := '0';
+    -- motion per field in eighths of the 1080p30 step (same speed everywhere)
+    signal f_spd    : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal f_mir, f_flip, f_diag, f_zz, f_sq : std_logic := '0';
     signal f_fold   : std_logic := '0';
     signal f_scrl   : std_logic := '1';
@@ -588,12 +594,14 @@ begin
         variable v_r9 : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            if unsigned(registers_in(0)) < 16 then
+            if unsigned(registers_in(0)) >= 16 then s_k1_live <= '1'; end if;
+            if unsigned(registers_in(5)) >= 16 then s_k6_live <= '1'; end if;
+            if unsigned(registers_in(0)) < 16 and s_k1_live = '0' then
                 s_k1_idx <= unsigned(registers_in(0)(3 downto 0));
             else
                 s_k1_idx <= unsigned(registers_in(0)(9 downto 6));
             end if;
-            if unsigned(registers_in(5)) < 16 then
+            if unsigned(registers_in(5)) < 16 and s_k6_live = '0' then
                 s_k6_idx <= unsigned(registers_in(5)(3 downto 0));
             else
                 s_k6_idx <= unsigned(registers_in(5)(9 downto 6));
@@ -622,6 +630,12 @@ begin
                     when others => f_cls <= "00"; v_r9 := to_unsigned(512, 10);  -- 1080p/i
                 end case;
                 f_r9 <= v_r9;
+                case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                    when 0 | 2 | 4 | 6 | 10 | 14 => f_spd <= to_unsigned(4, 4);
+                    when 1 | 5 | 8 | 12          => f_spd <= to_unsigned(5, 4);
+                    when 3 | 9 | 11              => f_spd <= to_unsigned(10, 4);
+                    when others                  => f_spd <= to_unsigned(8, 4);
+                end case;
                 if s_ilace = '1' then f_ys <= v_r9;
                 else                  f_ys <= '0' & v_r9(9 downto 1); end if;
             end if;
@@ -711,6 +725,7 @@ begin
         resize(m_W2, 16)         when 6,
         resize(m_H2, 16)         when 7,
         signed(resize(f_r9, 16)) when 8,
+        signed(resize(f_spd, 16)) when 9,
         (others => '0')          when others;
 
     p_ueng : process(clk)

@@ -1,5 +1,21 @@
 # DAMIER (v0.4.8 — op-art checkerboard engine)
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **K1 Layout and K6 Palette reach their first choice.** The label-number decode holds only until the knob has
+  read 16 or more once (`s_k1_live`, `s_k6_live` in `damier.vhd`); after that raw 0 to 15 is Classic / Op. Before,
+  the bottom of the knob gave Harlequin and Kiss.
+- **K4 Angle goes the short way round.** Its glide in `damier_ucode.py` wraps the difference to half a turn, so
+  1000 to 20 is a 15 degree move and not a spin back through the whole circle. At rest the angle can differ from the
+  old one by a tenth of a degree (it settles from the other side).
+- **Same speed on every format.** Waves, drift, spin and size pulses step in eighths of the 1080p30 step (engine
+  input `spd`, 4 / 5 / 8 / 10 by timing ID; the rest is kept, so slow settings don't stall).
+- Checked: 1080p30, power-up and all eight presets: not one pixel differs from the published version. Knob
+  positions 0, 3, 15 and 1023 after another choice: same picture as the right step before. 480p60 for the turn.
+- Build: 5,647 cells, 15 block RAM on HD Analog, 97.4 MHz (seeds 1 and 2). Latency 44 (the picture and HSYNC
+  leave four clocks later than in v0.4.8).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 97.38, SD Analog 88.27, HD HDMI 96.07, SD HDMI 97.38, HD Dual 93.19, SD Dual 92.56, HD Standalone 92.70, SD Standalone 93.13; HD HDMI HSYNC -1.38 ns.
+
 **STATUS: FINAL except presets (signed off by Ron on hardware, 2026-10-11:
 "OK I think we can mark damier as completed in the report").** Marked
 Completed in the Program Shelf report. Remaining: capture real presets with

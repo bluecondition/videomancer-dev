@@ -52,11 +52,14 @@ def build():
         mulr('sn1', 'sn1', 'sna', 5)
         e('ADD', dst, 'sn0', 'sn1')
 
-    def glide(g, h, ctl, out):
+    def glide(g, h, ctl, out=None):
         """deadband then glide: the hold h follows raw only when they differ
         by 5+ counts (pot noise of +-2 must not reach the picture -- one
         count moved Resonance's rings by up to a quarter ring); then
-        g += (h << 4 - g) >> 2 ; out = g >> 4   (10.4, per field)"""
+        g += (h << 4 - g) >> 2 ; out = g >> 4   (10.4, per field).
+        Without out it is an angle, whose ends meet: the difference wraps to
+        half a turn (14 bits) and g goes the short way round, running on
+        freely past the knob's ends (16 bits = 4 whole turns)"""
         keep = A._lbl()
         e('CTL', 't0', imm=ctl)
         e('SUB', 't1', 't0', h)
@@ -67,9 +70,14 @@ def build():
         A.label(keep)
         e('SHL', 't0', h, imm=4)
         e('SUB', 't0', 't0', g)
-        e('SHR', 't0', 't0', imm=2)
-        e('ADD', g, g, 't0')
-        e('SHR', out, g, imm=4)
+        if out:
+            e('SHR', 't0', 't0', imm=2)
+            e('ADD', g, g, 't0')
+            e('SHR', out, g, imm=4)
+        else:
+            e('SHL', 't0', 't0', imm=2)
+            e('SHR', 't0', 't0', imm=4)
+            e('ADD', g, g, 't0')
 
     # ---------------- constants (rebuilt every field) ----------------
     e('LDI', 'zero', imm=0)
@@ -88,13 +96,20 @@ def build():
     # ---------------- knob glides ----------------
     glide('g2', 'h2', 'k2', 'k2')
     glide('g3', 'h3', 'k3', 'k3')
-    glide('g4', 'h4', 'k4', 'k4')
+    glide('g4', 'h4', 'k4')                     # the angle: the short way
     glide('gv', 'hv', 'vt', 'vt')
 
     # ---------------- time ----------------
     e('CTL', 'k5', imm='k5')
     mulr('dt', 'k5', 'k5', 12)                  # 0..255, square law
-    e('ADD', 'T', 'T', 'dt')                    # master time (persistent)
+    # everything moves at the 1080p30 speed in every format: a field steps
+    # spd eighths of dt (4 at 60 fields, 8 at 30); the eighths left over wait
+    e('CTL', 'spd', imm='spd')
+    mulr('dt8', 'dt', 'spd', 0)
+    e('ADD', 'Tf', 'Tf', 'dt8')
+    e('SHR', 't0', 'Tf', imm=3)
+    e('AND', 'Tf', 'Tf', imm=7)
+    e('ADD', 'T', 'T', 't0')                    # master time (persistent)
     e('SHR', 'twa', 'T', imm=3)
     e('AND', 'twa', 'twa', imm=8191)            # wave A travels T/8 per field
     e('PRT', a='twa', imm='TW')                 # (the layout's wave sample)
@@ -110,6 +125,10 @@ def build():
     e('JMP', imm='nospin')
     A.label('spin')                             # any mirror: the lattice turns
     e('SHR', 't0', 'dt', imm=1)
+    mulr('t0', 't0', 'spd', 0)
+    e('ADD', 'thf', 'thf', 't0')
+    e('SHR', 't0', 'thf', imm=3)
+    e('AND', 'thf', 'thf', imm=7)
     e('ADD', 'th', 'th', 't0')
     A.label('nospin')
 
@@ -182,8 +201,7 @@ def build():
     e('JNZ', a='t0', imm='scr')
     e('JMP', imm='scd')
     A.label('scr')                              # drift += dt / 32 (1/256 square)
-    e('SHL', 't0', 'dt', imm=3)
-    e('ADD', 'sfr', 'sfr', 't0')
+    e('ADD', 'sfr', 'sfr', 'dt8')
     e('SHR', 't0', 'sfr', imm=8)
     e('ADD', 'sdr', 'sdr', 't0')
     e('AND', 'sfr', 'sfr', imm=255)

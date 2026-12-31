@@ -11,7 +11,7 @@ Op-art checkerboards: 16 square patterns, mirror folds, travelling waves, and ri
 | K1 | Layout | Classic / Vega / Albers / Harlequin / Pinwheel / Chevron / Truchet / Weave / Bullseye / Fractal / Quartered / Mosaic / Rings / Zebra / Robe / Shimmer | Chooses one of 16 arrangements of the squares: plain checker, Vega dots, nested squares, diamonds, pinwheels, chevrons, Truchet arcs, weave, bullseyes, fractal sub-checkers and more. |
 | K2 | Scale | 0–100% | Square size, from 8 to 256 px at 1080p. |
 | K3 | Wave | 0–100% | How far the travelling waves bend the checkerboard. Past the middle a second wave crosses the first. |
-| K4 | Angle | 0–360deg | Turns the whole checkerboard round; the waves turn with it. |
+| K4 | Angle | 0–360deg | Turns the whole checkerboard round; the waves turn with it. Both ends are the same angle, and the board always turns the short way. |
 | K5 | Speed | 0–100% | Speed of everything that moves: the waves, drift, spin and size pulses. |
 | K6 | Palette | Op / Riley / Vega / Kiss / Bauhaus / Memphis / Neon / Pastel / Seventies / Mondrian / Delft / Ruby / Lagoon / Sunset / Acid / Prism | Chooses one of 16 colour schemes. |
 | S7 | Mirror | Off / On | On mirrors the picture left to right. With any mirror on, the checkerboard also spins. |
@@ -28,7 +28,7 @@ Vega Dots, Riley Current, Squares Move, Kaleidoscope, Targets, Kiss Robe, Truche
 ## Technical notes
 
 - Program type: synthesis; core `yuv444_30b`.
-- Input-to-output latency: 40 clocks (`processing_delay_clks`).
+- Input-to-output latency: 44 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

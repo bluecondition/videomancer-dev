@@ -50,7 +50,7 @@ PORTS = {
 
 CTLS = {
     'k2': 0, 'k3': 1, 'k4': 2, 'vt': 3, 'k5': 4, 'flags': 5,
-    'W2': 6, 'H2': 7, 'R9': 8,
+    'W2': 6, 'H2': 7, 'R9': 8, 'spd': 9,
 }
 
 # flags input bits (FL_720 / FL_SD: the resolution class, v0.4.8)
