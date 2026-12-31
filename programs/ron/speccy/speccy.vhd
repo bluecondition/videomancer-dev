@@ -229,6 +229,10 @@ architecture speccy of program_top is
   signal s_lfsr    : unsigned(15 downto 0) := x"ACE1";
   signal s_ld_cnt  : unsigned(14 downto 0) := (others => '0');
   signal s_ld_lm   : unsigned(14 downto 0) := to_unsigned(8960, 15);
+  signal s_rl_cnt  : unsigned(13 downto 0) := (others => '0');        -- pilot tone at the top of the picture:
+  signal s_rl_lm   : unsigned(13 downto 0) := to_unsigned(6912, 14);  -- what is left of the first stripe,
+  signal s_rl_tog  : std_logic := '0';                                -- its colour
+  signal s_rl_go   : std_logic := '0';
   signal s_ld_tog  : std_logic := '0';
   signal s_ld_bit  : std_logic := '0';
   signal s_ld_col  : unsigned(2 downto 0) := "010";
@@ -392,6 +396,7 @@ begin
       -- Resolution scaling steps (constant within a mode)
       s_spd  <= f_eighths(registers_in(8)(3 downto 0));
       s_roll <= shift_left(resize(s_spd, 13), 8) + shift_left(resize(s_spd, 13), 5);  -- 9 lines at 30/s
+      s_rl_lm <= to_unsigned(36 * 256, 14) - resize(s_roll, 14);
       s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
       s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
       if s_xs = 4 then s_sd <= '1'; else s_sd <= '0'; end if;
@@ -579,6 +584,7 @@ begin
       s_phs <= m_hs;
       s_pvs <= m_vs;
       v_end := false;
+      s_rl_go <= '0';
 
       if m_avid = '1' then
         s_line_act <= '1';
@@ -682,15 +688,26 @@ begin
         end if;
         -- once per field, on the first vsync edge after active video
         -- (analog vsync is serrated): swap attribute banks, step the
-        -- animation clock, roll the pilot stripes (9 virtual lines at 30/s)
+        -- animation clock, roll the pilot stripes up (9 virtual lines at 30/s;
+        -- they start every picture from their own place, so the number of
+        -- lines a source sends does not move them)
         if s_saw_act = '1' then
           s_saw_act <= '0';
           s_fparity <= not s_fparity;
           s_ft      <= s_ft + s_spd;
-          if s_ld_cnt >= s_roll then
-            s_ld_cnt <= s_ld_cnt - s_roll;
+          s_rl_go   <= '1';
+          if s_rl_cnt < resize(s_roll, 14) then
+            s_rl_cnt <= s_rl_cnt + s_rl_lm;
+            s_rl_tog <= not s_rl_tog;
+          else
+            s_rl_cnt <= s_rl_cnt - resize(s_roll, 14);
           end if;
         end if;
+      end if;
+
+      if s_rl_go = '1' and s_ft(10) = '0' then
+        s_ld_cnt <= resize(s_rl_cnt, 15);
+        s_ld_tog <= s_rl_tog;
       end if;
 
       -- sample strobe: the pixel cell that just ended on a sample line

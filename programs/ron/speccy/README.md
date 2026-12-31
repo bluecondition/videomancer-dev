@@ -17,7 +17,7 @@ ZX Spectrum re-render: 8 colours, two per 8x8 cell (attribute clash), dither tex
 | S7 | Clash | Off / On | On: only two colours per 8x8 cell, with the blocky colour clash of the real machine. Off: any of the eight colours on every pixel. |
 | S8 | Bright | All / Auto | All: every colour at full brightness. Auto: cells drop to the dimmer colour set unless their source is well above the Level threshold, so there is a mix of bright and dim at every Level. |
 | S9 | Night | Off / On | On: blue shadows and yellow highlights with no white, the classic loading-screen palette. |
-| S10 | Border | Off / Load | Load: frames the picture in a 4:3 window with flashing tape-loading stripes in the border. |
+| S10 | Border | Off / Load | Load: frames the picture in a 4:3 window with tape-loading stripes in the border: red and cyan bands rolling upwards, in turns with flickering blue and yellow ones. |
 | S11 | Source | Video / Osc | Video: redraws the input picture. Osc: redraws a built-in drifting pattern instead, at the same speed in every video format. |
 | P12 | Dither | 0–100% | From flat poster shapes with dithered edges at 0% to dither across the whole tonal range at 100%. |
 

@@ -1,4 +1,4 @@
-# SPECCY — ZX Spectrum re-render (v1.1.0)
+# SPECCY — ZX Spectrum re-render (v1.1.1)
 
 **Status: HW-iterating.** Flashed 2026-11-17: Ron said "it looks good" and had the defaults captured from
 the device (Level 265, Colour 413, Camera 822, Clash Off; the other controls as built). The presets were
@@ -52,6 +52,16 @@ palette output, and flipped on any line whose hsync->avid parity differs from th
 | S10 | Border | Off / Load: a 4:3 window with tape stripes (red / cyan pilot, blue / yellow data) |
 | S11 | Source | Video / Osc (drifting triangle lattices) |
 | P12 | Dither | depth, from flat poster shapes with dithered edges to full-range dither |
+
+## v1.1.1, 2026-12-31 (Ron: "make them roll")
+- **S10 Load, pilot tone**: the red / cyan bands roll up the screen, 9 virtual lines per thirtieth of a second, in every format. They
+  stood still because the roll was skipped once the stripe counter was below one step at the top of the picture. The place of the first
+  stripe is now kept on its own (`s_rl_cnt`, `s_rl_tog` in `p_trk`), stepped once per field over the stripe's end, and loaded into the line
+  counter, so the number of lines a source sends no longer moves the bands (at 480i it would). Measured on the picture, virtual lines per
+  field: 1080p30 9.0, 1080p24 11.25, 720p60 4.5, 480i 4.5, 576i 5.6, 1080i 4.5.
+- The blue / yellow data bands flicker as before. Everything without the Load border: d = 0.
+- 4,742 cells, 13 RAM, 93.1 MHz (HD Analog, seed 1). Latency check PASS, 12.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 93.07, SD Analog 92.23, HD HDMI 97.12, SD HDMI 92.43, HD Dual 86.95, SD Dual 93.07, HD Standalone 91.42, SD Standalone 87.34; HD HDMI HSYNC -1.57 ns.
 
 ## v1.1.0, 2026-12-31 (approved changes of the published-set review)
 - **Presets** (`speccy.toml`): Level 290-360, Colour 250-550 (Mono Hatch 0),
