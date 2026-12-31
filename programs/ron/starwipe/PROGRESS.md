@@ -1,5 +1,31 @@
 # STARWIPE — progress
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **S10 is Tilt** (was Repeat, which did nothing): bit 3 of the switch word adds an eighth of a turn to `psi`
+  after the Spin block (`tools/sw_ucode2.py`), a sixteenth in the Cheese bank: an eighth would map the eight-rayed
+  power-up sunburst onto itself, so the switch would still look dead there. Works with Spin, Reverse and both
+  banks; circle and spotlight look the same.
+- **B Source spread over the knob**: hue wheel over 48 .. 975 (4520 / 64 per count) instead of 48 .. 303. Black below 5 %,
+  white above 95 %.
+- **Eight presets**: Init and seven part-way wipes; the review's K6 values were converted to the new scale
+  (100, 200, 250 to 236, 599, 780).
+- **Same speed in every format**: the Auto step is scaled in the microcode by the timing ID (4 / 5 / 8 / 10
+  eighths per field; two-bit codes packed in one constant). A cycle takes ~45 s at 0 %, ~7 s at 50 %, ~1.1 s
+  at 100 %. 1080p30 is unchanged. Everything else that moves follows the T-bar.
+- **Timing** (`p_lb`, `lb_dn`, `lb_sn`, `lb_ew`): LBS_EMIT added and clamped a table entry in one clock; the sums
+  are registered now and the entry is written one clock later, while the builder moves on. No clock is lost.
+  Seed 2 -> 3. The next limit is the serial unit's Booth digit decode, as before.
+- Microcode 1524 of 1536 words.
+- Checks: at 1080p30 power-up, a bordered wipe at P12 600, Spin and Auto are identical to 1.0.0 (d 0.00).
+  All eight presets seen at 720p; Tilt seen on bars, cross, box, star, sunburst, aperture and
+  pinwheel, with Spin, and at 480i; at 96 % of the T-bar
+  the tilted cross and barn doors (K1 300) cover the picture and the tilted bar leaves a few pixels in one corner.
+  Auto after 0.4 s stands at the same place at 1080p30 (12 frames), 720p60 and 480p60 (24 fields).
+- Size and speed (seed 3): HD Analog 6924 cells, 28 RAM, 76.23 MHz; HD HDMI 6936 cells, 77.30; HD Dual 7063 cells, 76.34; HD
+  Standalone 6715 cells, 77.24. (1.0.0 with seed 2: 76.47, 75.11, 74.83, 74.42.) The goal of 76.5 is met by two of the
+  four; one restructure was the limit.
+
 ## Release build fit (2026-12-10, community release v1.0.0)
 
 - The stock LZX core's SD Dual config needs 4 more block RAMs than HD Analog (29), so SD Dual failed. **The A ring now keeps its top 16 bits (Y, U 9:4) in one block RAM, and the low 16 (U 3:0, V, syncs) in a 13-stage flip-flop chain with the same delay** (`ra_lo`). The output is bit-identical. 28 block RAMs on HD Analog, 32 on SD Dual. ~+200 LC.

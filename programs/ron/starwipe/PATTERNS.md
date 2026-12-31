@@ -5,8 +5,9 @@ Origin (K3) places the anchor of every centred pattern (centre, then clockwise f
 the edge midpoints, with travel between stops); Edge (K4) is soft to the left of centre, a border to the right;
 Border Color (K5) white / hue wheel / black / gold; B Source (K6) black / hue wheel / white; Reverse (S8)
 runs B out instead of in; Spin (S9) turns the pattern 1.25 turns over the travel; Auto (S11) sweeps the
-T-bar there and back on its own with the T-bar as the rate (~22 s a cycle at 0 %, ~0.6 s at 100 %, each end
-held bit-exact for ~6 % of the cycle). Repeat (S10) is not yet implemented.
+T-bar there and back on its own with the T-bar as the rate (~45 s a cycle at 0 %, ~1.1 s at 100 %, each end
+held bit-exact for ~6 % of the cycle). Tilt (S10) turns the pattern by an eighth of a turn, a
+sixteenth in the Cheese bank.
 
 Edge-launched patterns ignore Origin (they enter from the screen edges). All ends are bit-exact A below 2 %
 and bit-exact B above 98 % of the travel.

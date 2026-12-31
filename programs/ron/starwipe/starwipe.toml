@@ -15,7 +15,7 @@
 [program]
 processing_delay_clks = 20
 program_id = "com.czartroniks.starwipe"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Starwipe"
 author = "czartroniks"
@@ -117,7 +117,7 @@ initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_10"
-name_label = "Repeat"
+name_label = "Tilt"
 value_labels = ["Off", "On"]
 initial_value_label = "Off"
 
@@ -159,7 +159,112 @@ toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 168
 
+[[preset]]
+name = "Soft Iris"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 150
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 450
+
+[[preset]]
+name = "Barn Doors"
+rotary_potentiometer_1 = 219
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 236
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 430
+
+[[preset]]
+name = "X Doors"
+rotary_potentiometer_1 = 366
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 380
+
+[[preset]]
+name = "Eye"
+rotary_potentiometer_1 = 561
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 420
+
+[[preset]]
+name = "Gold Star"
+rotary_potentiometer_1 = 128
+rotary_potentiometer_2 = 497
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 599
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 400
+
+[[preset]]
+name = "Sunburst"
+rotary_potentiometer_1 = 384
+rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 620
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 599
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 350
+
+[[preset]]
+name = "Pinwheel"
+rotary_potentiometer_1 = 902
+rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 620
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 780
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 300
+
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
 # chosen so every HD config closes timing at 74.25 MHz.
-seed = 2
+seed = 3

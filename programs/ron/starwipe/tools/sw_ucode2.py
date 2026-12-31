@@ -237,15 +237,24 @@ def build():
     mulr('x', 'x', 'b', 16)
     clamp('T', 'x', 'zero', 'c65536')
     # AUTO (switch 11): T sweeps there and back on its own; the T-bar sets the
-    # rate, ~34 s a cycle at 0 % to ~0.5 s at 100 % (2^(5.3 p12) steps per
-    # field); the triangle overshoots both ends by 4096 so each end dwells
+    # rate, ~45 s a cycle at 0 % to ~1.1 s at 100 % (2^(5.3 p12) steps per
+    # frame at 1080p30); the triangle overshoots both ends by 4096 so each end dwells
     # bit-exact for ~6 % of the cycle
     bit('auto', 'sw', 4)
     lna, lnw, lnt = A.lbl(), A.lbl(), A.lbl()
     e('JZ', a='auto', imm=lna)
     e('LDI', 't', imm=21730); mulr('e2', 'tq', 't', 16)
     call('pow2')
-    e('LDI', 't', imm=110); mulr('t', 'pw', 't', 8)
+    # the step in eighths of the 1080p30 one, from the timing id: 60 fields 4,
+    # 50 fields 5, 30 frames 8, 24 and 25 frames 10 (codes 0..3, two bits an id)
+    e('CTL', 'x', imm='tid'); e('ADD', 'x', 'x', 'x')
+    ldc('y', sum(c << (2 * i) for i, c in enumerate((0, 1, 0, 3, 0, 1, 0, 2, 1, 3, 0, 3, 1, 2, 0, 0))))
+    e('SHRV', 'y', 'y', 'x')
+    e('ANDI', 'x', 'y', imm=1); e('ADDI', 'x', 'x', imm=4)
+    e('SHR', 'y', 'y', imm=1); e('ANDI', 'y', 'y', imm=1)
+    e('SHLV', 'x', 'x', 'y')
+    e('LDI', 't', imm=110); mulr('x', 'x', 't', 0)
+    mulr('t', 'pw', 'x', 11)
     e('ADD', 'aph', 'aph', 't')
     e('LDI', 'x', imm=147456)
     e('SUB', 'y', 'aph', 'x'); jlt('y', 'zero', lnw); e('MOV', 'aph', 'y')
@@ -340,13 +349,14 @@ def build():
     e('CTL', 'y', imm='k6')
     e('LDI', 't', imm=48)
     jlt('y', 't', lbk)
-    e('LDI', 'b', imm=304)
+    e('LDI', 'b', imm=976)
     jlt('y', 'b', lbm)
     call('white'); e('JMP', imm=lbd)
     A.label(lbk)
     call('black'); e('JMP', imm=lbd)
     A.label(lbm)
-    e('SUB', 'hh', 'y', 't'); e('SHL', 'hh', 'hh', imm=8)
+    e('SUB', 'hh', 'y', 't')                      # one turn over 48..975
+    e('LDI', 't', imm=4520); mulr('hh', 'hh', 't', 6)
     call('hue')
     A.label(lbd)
     e('PRT', a='cy', imm='BCY'); e('PRT', a='cuv', imm='BCUV')
@@ -420,6 +430,12 @@ def build():
     A.label(l9)
     e('MOV', 'psi', 'x')
     A.label(l8)
+    # TILT (switch 10): an eighth of a turn on top, a sixteenth in the Cheese bank
+    # (an eighth maps the eight-rayed sunburst, the power-up pattern, onto itself)
+    bit('x', 'sw', 3)
+    e('SHL', 'x', 'x', imm=13)
+    e('SHRV', 'x', 'x', 'bank')
+    e('ADD', 'psi', 'psi', 'x')
     e('ADD', 'sa', 'psi', 'c16384'); call('sinf'); e('MOV', 'pcs', 'sv')
     e('MOV', 'sa', 'psi'); call('sinf'); e('MOV', 'psn', 'sv')
 

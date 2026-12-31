@@ -234,6 +234,9 @@ architecture starwipe of program_top is
     signal lb_xi   : unsigned(11 downto 0) := (others => '0');
     signal lb_q    : signed(23 downto 0) := (others => '0');
     signal lb_qx   : signed(35 downto 0) := (others => '0');     -- q * xi, Q.16
+    signal lb_dn   : signed(33 downto 0) := (others => '0');     -- D' of the entry being written
+    signal lb_ew   : std_logic := '0';                           -- write it
+    signal lb_sn   : signed(36 downto 0) := (others => '0');     -- s' of it (both before clamping)
     signal lb_wv_s : signed(36 downto 0) := (others => '0');     -- s0 + q (xi - 1) / 2, Q.16
     signal lb_p    : signed(48 downto 0) := (others => '0');     -- xi * w
     signal lb_mc   : unsigned(3 downto 0) := (others => '0');
@@ -501,15 +504,17 @@ begin
         variable v_desc : unsigned(17 downto 0);
         variable v_sel  : std_logic;
         variable v_xi   : signed(16 downto 0);
-        variable v_Dq   : signed(33 downto 0);
-        variable v_sq   : signed(36 downto 0);
         variable v_same : std_logic;
         variable v_skip : std_logic;
-        variable v_word : std_logic_vector(63 downto 0);
         variable v_slot : unsigned(6 downto 0);
     begin
         if rising_edge(clk) then
-            lt_we  <= '0';
+            -- the entry LBS_EMIT summed one clock ago
+            lb_ew  <= '0';
+            lt_we  <= lb_ew;
+            lt_wd  <= std_logic_vector(lb_xi) &
+                      std_logic_vector(sat_s(shift_right(lb_sn, 8), 20)) &
+                      std_logic_vector(sat_s(lb_dn, 32));
             dmb_we <= '0';
             -- entry-spacing flags for EMIT (lb_xi settles at ENTRY, lb_px /
             -- lb_pv at the previous EMIT: both >= 12 clocks before use)
@@ -756,12 +761,11 @@ begin
                     end case;
 
                 when LBS_EMIT =>
-                    -- D' = D0 + p >> 8 ; s' = s0 + q xi
-                    v_Dq := resize(lb_D, 34) + resize(shift_right(lb_p, 8), 34);
-                    v_sq := resize(lb_s, 37) + lb_qx;
-                    v_word := std_logic_vector(lb_xi) &
-                              std_logic_vector(sat_s(shift_right(v_sq, 8), 20)) &
-                              std_logic_vector(sat_s(v_Dq, 32));
+                    -- D' = D0 + p >> 8 ; s' = s0 + q xi (clamped and written
+                    -- one clock later: add and clamp are too long for one)
+                    lb_ew <= '1';
+                    lb_dn <= resize(lb_D, 34) + resize(shift_right(lb_p, 8), 34);
+                    lb_sn <= resize(lb_s, 37) + lb_qx;
                     -- the newcomer always takes over: into the next slot when it
                     -- lies >= 5 px right of the pending entry (which is thereby
                     -- committed), else over the pending slot (pending dropped)
@@ -777,9 +781,7 @@ begin
                     else
                         v_slot := lb_out;
                     end if;
-                    lt_we <= '1';
                     lt_wa <= lb_bank & lb_acc(0) & v_slot(5 downto 0);
-                    lt_wd <= v_word;
                     lb_px <= lb_xi;
                     lb_pv <= '1';
                     lb_st <= LBS_NEXT;
