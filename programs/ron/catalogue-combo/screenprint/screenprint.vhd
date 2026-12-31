@@ -6,7 +6,7 @@
 --
 -- Screenprint: catalogue combo #77 (seed 20260922) -- halftone dot screens +
 -- multi-source mixing (add, screen, multiply, difference, hard light,
--- overlay).  v0.2.0 = finalizing pass (see SUMMARY.md for the review and
+-- plain print).  v0.2.0 = finalizing pass (see SUMMARY.md for the review and
 -- what changed from v0.1.1).
 -- v0.2.4 (2026-10-17) = resolution scaling: the screen cell is in virtual
 -- 1080-line units (per-pixel steps x 1 / 1.5 / 2, per-line steps x the
@@ -20,17 +20,20 @@
 --   K1 Angle    screen angle 0..90 degrees, glided (Spin on: spin speed)
 --   K2 Mix      12..100% of the blend
 --   K3 Dot      Circle / Diamond / Square / Line
---   K4 Blend    Add / Screen / Multiply / Difference / Hard Light / Overlay
---               (Add is signed: ink darkens, paper lightens)
+--   K4 Blend    Add / Screen / Multiply / Difference / Hard Light / Print
+--               (Add is signed: ink darkens, paper lightens; Print is
+--               flat ink on plain paper, the picture made by dot size)
 --   K5 Ink      Black / Red / Orange / Yellow / Green / Cyan / Blue / Magenta
 --               (the ink's own luma goes into the blend)
 --   K6 Gain     halftone contrast: how far the dots open with brightness
 --
 --   S7  Register  Tight / Loose: the colour layer printed 60 virtual units
 --                 right (W/32 px on 16:9; ~W/24 on SD)
---                 (the left edge holds the line's own edge colour, no seam)
+--                 (over the left W/16 the colour runs at half speed until
+--                 the shift is reached: no seam, no held colour)
 --   S8  Invert    the halftone inverted (ink where the paper was)
---   S9  Spin      the screen turns about the centre; K1 sets the speed
+--   S9  Spin      the screen turns about the centre; K1 sets the speed (the
+--                 same at every frame rate)
 --   S10 Colour    Picture: picture colour, coloured ink tints its dots /
 --                 Ink: a one-colour print (ink colour on neutral paper)
 --   S11 Rosette   a second screen 30 degrees round (ink where either inks)
@@ -363,6 +366,19 @@ architecture screenprint of program_top is
         end case;
     end function;
 
+    -- one speed at every frame rate: motion is stepped once per field, so a
+    -- step is scaled from the 1080p30 one: 60 fields x 4/8, 50 x 5/8,
+    -- 24 / 25 x 10/8 (steps are multiples of 8 or carry 3 fraction bits)
+    function f_speed(s : unsigned; t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return shift_right(s, 1);
+            when 1 | 5 | 8 | 12          => return shift_right(s, 1) + shift_right(s, 3);
+            when 3 | 9 | 11              => return s + shift_right(s, 2);
+            when others                  => return s;
+        end case;
+    end function;
+
     -- |a - b| > 2 (pot-noise hysteresis)
     function f_moved(a, b : unsigned(9 downto 0)) return boolean is
         variable d : signed(10 downto 0);
@@ -394,7 +410,8 @@ architecture screenprint of program_top is
     -- per-field control state
     signal s_ang_h, s_siz_h, s_gain_h : unsigned(9 downto 0) := (others => '0');
     signal s_ang_g, s_siz_g : unsigned(13 downto 0) := (others => '0');
-    signal s_th : unsigned(19 downto 0) := (others => '0');        -- 12.8, 4096 a turn
+    signal s_th : unsigned(22 downto 0) := (others => '0');        -- 12.11, 4096 a turn
+    signal s_thst : unsigned(16 downto 0) := (others => '0');      -- spin step per field, 3 more fraction bits than s_rate
     signal s_rate : unsigned(12 downto 0) := to_unsigned(64, 13);
     signal s_dot : unsigned(1 downto 0) := "00";
     signal s_mode : unsigned(2 downto 0) := "010";
@@ -452,9 +469,10 @@ architecture screenprint of program_top is
     signal s_p9, s_q9 : unsigned(19 downto 0) := (others => '0');                     -- 9
     signal s_sum9 : unsigned(10 downto 0) := (others => '0');
     signal s_dif9 : signed(10 downto 0) := (others => '0');
-    signal s_alo9, s_blo9 : std_logic := '0';
+    signal s_alo9 : std_logic := '0';
+    signal s_a9, s_a10 : unsigned(9 downto 0) := (others => '0');                     -- the halftone alone (Print)
     signal s_c_add10, s_c_scr10, s_c_mul10, s_c_dif10, s_c_lo10, s_c_hi10 : signed(11 downto 0) := (others => '0');
-    signal s_alo10, s_blo10 : std_logic := '0';
+    signal s_alo10 : std_logic := '0';
     signal s_sel11 : signed(11 downto 0) := (others => '0');                          -- 11
     signal s_t12 : unsigned(9 downto 0) := (others => '0');                           -- 12
     signal s_dy13, s_du13, s_dv13 : signed(10 downto 0) := (others => '0');           -- 13
@@ -473,8 +491,9 @@ architecture screenprint of program_top is
     attribute no_rw_check of r_ring_u, r_ring_v : signal is true;
     signal s_wp, s_ra : unsigned(7 downto 0) := (others => '0');
     -- read-back shift for the pixel entering stage 16: 0 for the first
-    -- C_EDGE pixels, then +1 a pixel up to delta, so the line's left edge
-    -- holds pixel C_EDGE's colour instead of showing a colourless strip
+    -- C_EDGE pixels, then +1 every second pixel up to delta, so the colour
+    -- slides in at half speed (stretched two to one over W/16) instead of
+    -- showing a colourless strip or one held pixel
     constant C_EDGE : integer := 12;
     signal s_sh : unsigned(7 downto 0) := (others => '0');
     signal s_ex : unsigned(3 downto 0) := (others => '0');
@@ -551,28 +570,32 @@ begin
                 s_ang_g <= f_glide(s_ang_g, s_ang_h);
                 s_siz_g <= f_glide(s_siz_g, s_siz_h);
                 if s_sw_spin = '1' then
-                    s_th <= s_th + resize(s_rate, 20);
+                    s_th <= s_th + s_thst;
                 else
-                    s_th <= "00" & s_ang_g & "0000";
+                    s_th <= "00" & s_ang_g & "0000000";
                 end if;
 
-                -- zones change only 12+ counts inside the new zone
+                -- zones change only 12+ counts inside the new zone; the first
+                -- and last zone have no far neighbour, so 0 and 1023 count
                 if s_k_dot >= 4 then s_live_dot <= '1'; end if;
                 if s_live_dot = '0' and s_k_dot < 4 then
                     s_dot <= s_k_dot(1 downto 0);
-                elsif s_k_dot(7 downto 0) >= 12 and s_k_dot(7 downto 0) <= 243 then
+                elsif (s_k_dot(7 downto 0) >= 12 or s_k_dot(9 downto 8) = 0)
+                      and (s_k_dot(7 downto 0) <= 243 or s_k_dot(9 downto 8) = 3) then
                     s_dot <= s_k_dot(9 downto 8);
                 end if;
                 if s_k_blend >= 6 then s_live_mode <= '1'; end if;
                 if s_live_mode = '0' and s_k_blend < 6 then
                     s_mode <= s_k_blend(2 downto 0);
-                elsif s_k6(9 downto 0) >= 64 and s_k6(9 downto 0) <= 959 then
+                elsif (s_k6(9 downto 0) >= 64 or s_k6(12 downto 10) = 0)
+                      and (s_k6(9 downto 0) <= 959 or s_k6(12 downto 10) = 5) then
                     s_mode <= s_k6(12 downto 10);
                 end if;
                 if s_k_ink >= 8 then s_live_ink <= '1'; end if;
                 if s_live_ink = '0' and s_k_ink < 8 then
                     s_inkz <= s_k_ink(2 downto 0);
-                elsif s_k_ink(6 downto 0) >= 12 and s_k_ink(6 downto 0) <= 115 then
+                elsif (s_k_ink(6 downto 0) >= 12 or s_k_ink(9 downto 7) = 0)
+                      and (s_k_ink(6 downto 0) <= 115 or s_k_ink(9 downto 7) = 7) then
                     s_inkz <= s_k_ink(9 downto 7);
                 end if;
             end if;
@@ -580,6 +603,7 @@ begin
             -- free-running per-frame constants
             s_k6 <= shift_left(resize(s_k_blend, 13), 2) + shift_left(resize(s_k_blend, 13), 1);
             s_gain <= s_gain_h(9 downto 2);
+            s_thst <= f_speed(resize(unsigned'(s_rate & "000"), 17), registers_in(8)(3 downto 0));   -- one spin speed at every frame rate
             s_mix <= to_unsigned(32, 9) + resize(s_k_mix(9 downto 2), 9) - resize(s_k_mix(9 downto 5), 9);
             s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
@@ -657,7 +681,7 @@ begin
             case to_integer(s_sq) is
                 when 0 => null;
                 when 1 =>
-                    s_t1 <= s_th(19 downto 8);
+                    s_t1 <= s_th(22 downto 11);
                     s_wc <= s_w_h(11 downto 1);
                     s_hc <= s_h_h(10 downto 1);
                     s_scr <= '0';
@@ -900,7 +924,7 @@ begin
             s_sum9 <= resize(s_a8, 11) + resize(s_b8, 11);
             s_dif9 <= signed(resize(s_a8, 11)) - signed(resize(s_b8, 11));
             s_alo9 <= s_alo8;
-            if s_b8 < 438 then s_blo9 <= '1'; else s_blo9 <= '0'; end if;
+            s_a9 <= s_a8; s_a10 <= s_a9;
             -- 10: candidates
             s_c_add10 <= signed(resize(s_sum9, 12)) - 438;
             s_c_scr10 <= signed(resize(s_sum9, 12)) - signed(resize(s_p9(19 downto 10), 12));
@@ -908,7 +932,7 @@ begin
             if s_dif9 < 0 then s_c_dif10 <= -resize(s_dif9, 12); else s_c_dif10 <= resize(s_dif9, 12); end if;
             s_c_lo10 <= signed(resize(s_p9(19 downto 9), 12));
             s_c_hi10 <= to_signed(876, 12) - signed(resize(s_q9(19 downto 9), 12));
-            s_alo10 <= s_alo9; s_blo10 <= s_blo9;
+            s_alo10 <= s_alo9;
             -- 11: select
             case to_integer(s_mode) is
                 when 0 => s_sel11 <= s_c_add10;
@@ -916,7 +940,7 @@ begin
                 when 2 => s_sel11 <= s_c_mul10;
                 when 3 => s_sel11 <= s_c_dif10;
                 when 4 => if s_alo10 = '1' then s_sel11 <= s_c_lo10; else s_sel11 <= s_c_hi10; end if;
-                when others => if s_blo10 = '1' then s_sel11 <= s_c_lo10; else s_sel11 <= s_c_hi10; end if;
+                when others => s_sel11 <= signed(resize(s_a10, 12));
             end case;
             -- 12: clamp to the video range
             if s_sel11 < 0 then
@@ -928,7 +952,15 @@ begin
             end if;
             -- 13: differences toward the print (luma) and its colour
             s_dy13 <= signed(resize(s_t12, 11)) - signed(resize(s_bd(12), 11));
-            if s_inkd(12) = '1' then
+            if s_mode = 5 then                                      -- Print: the ink's own colour, plain paper
+                if s_inkd(12) = '1' then
+                    s_du13 <= signed(resize(s_ink_u, 11)) - signed(resize(s_ud(12), 11));
+                    s_dv13 <= signed(resize(s_ink_v, 11)) - signed(resize(s_vd(12), 11));
+                else
+                    s_du13 <= to_signed(512, 11) - signed(resize(s_ud(12), 11));
+                    s_dv13 <= to_signed(512, 11) - signed(resize(s_vd(12), 11));
+                end if;
+            elsif s_inkd(12) = '1' then
                 if s_sw_inkc = '1' then
                     s_du13 <= signed(resize(s_ink_u, 11)) - signed(resize(s_ud(12), 11));
                     s_dv13 <= signed(resize(s_ink_v, 11)) - signed(resize(s_vd(12), 11));
@@ -952,8 +984,7 @@ begin
             s_y15 <= unsigned(v_y(9 downto 0));
             s_u15 <= f_clamp10(signed(resize(s_ud(14), 13)) + resize(shift_right(s_pu14, 8), 13));
             s_v15 <= f_clamp10(signed(resize(s_vd(14), 13)) + resize(shift_right(s_pv14, 8), 13));
-            -- 16: neutral outside avid (the smoothing's edge taps read
-            -- black); colour into the Register ring
+            -- 16: neutral outside avid; colour into the Register ring
             if s_avid_sr(14) = '1' then
                 s_y16 <= s_y15; v_wu := s_u15; v_wv := s_v15;
             else
@@ -966,23 +997,33 @@ begin
             s_ra <= s_wp - s_sh;
             if s_avid_sr(13) = '1' and s_avid_sr(14) = '0' then     -- next pixel starts a line
                 s_ex <= (others => '0'); s_sh <= (others => '0');
-            elsif s_ex < C_EDGE then
+            elsif s_ex <= C_EDGE then
                 s_ex <= s_ex + 1;
-            elsif s_sh < s_delta then
-                s_sh <= s_sh + 1;
-            elsif s_sh > s_delta then
-                s_sh <= s_delta;
+            else
+                s_ex <= to_unsigned(C_EDGE, 4);                     -- every second pixel from here on
+                if s_sh < s_delta then
+                    s_sh <= s_sh + 1;
+                elsif s_sh > s_delta then
+                    s_sh <= s_delta;
+                end if;
             end if;
             -- 17: ring read (delta = 0: the pixel written last clock)
             s_rdu <= r_ring_u(to_integer(s_ra));
             s_rdv <= r_ring_v(to_integer(s_ra));
             s_y17 <= s_y16;
-            -- 18: fabric copy of the EBR data
-            s_u18 <= s_rdu; s_v18 <= s_rdv; s_y18 <= s_y17;
-            -- 19..20: horizontal [1 2 1]/4 on Y/U/V (g1 the centre)
-            s_g1y <= s_y18; s_g2y <= s_g1y;
-            s_g1u <= s_u18; s_g2u <= s_g1u;
-            s_g1v <= s_v18; s_g2v <= s_g1v;
+            -- 18: fabric copy of the EBR data; outside the line the last pixel
+            -- stays, so that it is its own right neighbour in the smoothing
+            if s_avid_sr(16) = '1' then
+                s_u18 <= s_rdu; s_v18 <= s_rdv; s_y18 <= s_y17;
+            end if;
+            -- 19..20: horizontal [1 2 1]/4 on Y/U/V (g1 the centre); the first
+            -- pixel is its own left neighbour
+            s_g1y <= s_y18; s_g1u <= s_u18; s_g1v <= s_v18;
+            if s_avid_sr(18) = '0' then
+                s_g2y <= s_y18; s_g2u <= s_u18; s_g2v <= s_v18;
+            else
+                s_g2y <= s_g1y; s_g2u <= s_g1u; s_g2v <= s_g1v;
+            end if;
             v_sy := resize(s_g2y, 12) + shift_left(resize(s_g1y, 12), 1) + resize(s_y18, 12);
             v_su := resize(s_g2u, 12) + shift_left(resize(s_g1u, 12), 1) + resize(s_u18, 12);
             v_sv := resize(s_g2v, 12) + shift_left(resize(s_g1v, 12), 1) + resize(s_v18, 12);

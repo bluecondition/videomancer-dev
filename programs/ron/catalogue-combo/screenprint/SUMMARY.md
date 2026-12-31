@@ -1,11 +1,43 @@
 # Screenprint — summary
 
+## v1.1.0, 2026-12-31
+
+Approved changes from the review of the published set (review page, 2026-12-30).
+
+- **Presets look the same every time** (`preset-carry-over`; p_ctrl, the zone latches). The bottom of the first label and the top of
+  the last one now count for K3, K4 and K5, so 0 and 1023 always select. Checked after a warm-up on other labels: old d 259 / 309
+  against the same label's middle, new 0 / 0.
+- **Presets as they were written** (`presets-all-green`): all twelve controls of all seven, with K3 / K4 / K5 in the middle of their
+  labels. Two departures: Newsprint and Spin Rosette have K6 Gain 480 instead of 300, because at 300 both were nearly black on
+  ordinary footage (mean luma 135 of 1023 on faces, now 240). "Init" (the power-up state) is first, which makes eight.
+- **Left edge** (`left-edge-streaks`; p_pix stage 16, `s_ex` / `s_sh`). The colour's shift grows by one every second pixel, so the
+  colour is stretched two to one over the left W/16 instead of holding pixel 12 over W/32.
+- **K4 Print instead of Overlay** (`flat-print-blend`; p_pix `s_a9`, `s_a10`, select at stage 11, colour at 13). Luma is the halftone
+  alone, ink the ink's own colour, paper neutral. S10 Colour changes nothing there: both of its settings would be the same bare
+  print. Line Overlay uses Add now, the blend that looks most like the old Overlay with black ink.
+- **Outer columns** (picture-edges; p_pix stages 18..20): the first and last pixel are their own neighbours in the output's [1 2 1].
+
+Old against new at equal registers, 720p60: power-up d 6.2, presets 3.9 to 11.6, all of it in the left edge; the old Overlay value
+gives Print (all before the speed change). Latency unchanged (24). Pack: 6,776 cells, 10 RAM on HD Analog, 90.2 MHz on seed 1, 87.6 on seed 2.
+
+Not done, waits for Ron: S10 Ink doubles the picture's colour on the paper instead of removing it (`512 - signed` in p_pix stage 13,
+which GHDL synthesis builds reversed). Print does not use that line.
+
+- **Same speed at every format** (same-speed; `f_speed`, `s_thst`). Spin's step per field is scaled from the 1080p30 one (60 fields
+  x 4/8, 50 x 5/8, 24 and 25 x 10/8); `s_th` got 3 fraction bits so the slow end stays exact. 1080p30 is as before; 720p60 and SD
+  turn at half their old speed. The glides (`s_ang_g`, `s_siz_g`) still step per field.
+  Checked: 1080p30 power-up d = 0 against before; at 720p60 with K1 at 0, field 108 equals field 54 of before, d = 0
+  (a coarse check: 106 to 110 all fall in the same angle step). With K1 at 657 field 95 is the one that matches field 54 of before
+  (d 56, all others from 61 to 110 above 100): K1's glide also ramps the speed, per field, so the match comes before 108.
+
 Catalogue combo #77 (seed 20260922): halftone screens + multi-source mixing.
 v0.1.0 was flashed and liked ("screenprint is good", 2026-09-12). v0.1.1 moved
 the per-pixel barrel shift into its own stage for timing. v0.2.0
 (2026-10-12) is the first finalizing pass, built from a review of v0.1.1.
 The v0.1.1 sources are in git 3fa438d and `.screenprint_work/v011_backup/`;
 its vmprog is `.screenprint_work/screenprint_v011.vmprog`, for A/B.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 90.24, SD Analog 87.80, HD HDMI 89.73, SD HDMI 87.80, HD Dual 84.43, SD Dual 86.74, HD Standalone 87.02, SD Standalone 89.03; HD HDMI HSYNC -1.88 ns.
 
 ## Controls (v0.2.0)
 
