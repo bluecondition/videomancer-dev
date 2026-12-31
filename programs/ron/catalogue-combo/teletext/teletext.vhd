@@ -16,11 +16,13 @@
 --   K6 Rate     shear wave rate (Wave) / tear probability (Tear)
 --
 --   S7  Ink     white glyphs on black / black on white
---   S8  Colour  glyphs mono / glyphs take the cell's chroma
+--   S8  Colour  glyphs mono / each glyph in the nearest of the seven
+--               teletext colours (greys white, or black on white paper)
 --   S9  Mosh    displaces the video / displaces whole glyph cells
 --   S10 Shear   triangle wave / random per-line tear
 --   S11 Glyphs  ASCII ramp / block-dither set
---   P12 Reveal  video (moshed, sheared) .. glyph rendering
+--   P12 Reveal  video (moshed, sheared) .. glyphs: every cell flips at its
+--               own point of the slider, like a page loading
 --
 -- Line buffer read a line late with the mosh offset.  Each glyph band is
 -- sampled on the line directly above it: that line's cell luma means and
@@ -64,8 +66,12 @@
 -- ink = the mean of the ink and paper levels): the decimated rows otherwise
 -- picked even rows in one band and odd rows in the next, and the dither set
 -- striped bright/dark band by band.
--- Timing: the U and V Reveal products take their own copies of the mix
--- (loaded per line), as the shared register's fan-out set the HD path.
+--
+-- v1.1.0 (2026-12-31): Reveal flips whole cells by a hash instead of fading
+-- (no products left); teletext colours; the cell's chroma is averaged like
+-- its luma; coloured letters take a wider chroma smoothing; the first and
+-- last pixel of a line are their own neighbours in the smoothing; the shear
+-- wave keeps the 1080p30 speed in every format.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -89,17 +95,7 @@ architecture teletext of program_top is
     constant C_D    : integer := 33;          -- ring delay at zero shear
     constant C_LAT  : integer := 26 + C_D;    -- output register O25 + 1
     constant C_EDGE : integer := 12;          -- capture's black side columns
-
-    function f_clamp10(v : signed) return unsigned is
-    begin
-        if v < 0 then
-            return to_unsigned(0, 10);
-        elsif v > 1023 then
-            return to_unsigned(1023, 10);
-        else
-            return unsigned(v(9 downto 0));
-        end if;
-    end function;
+    constant C_GREY : integer := 10;          -- chroma below this (of 128) counts as grey
 
     -- Resolution scaling: per-mode steps from the video timing ID.
     -- x step in half virtual units per pixel: 1080 2 (1.0), 720p 3 (1.5),
@@ -126,6 +122,58 @@ architecture teletext of program_top is
             when others     => return to_unsigned(256, 12);   -- 1080p: 1.0
         end case;
     end function;
+    -- same speed in every format: eighths of the 1080p30 step per field
+    function f_speed(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
+    end function;
+    -- Reveal hash (cell index & band number), one round per clock
+    function f_h1(k : unsigned(15 downto 0)) return unsigned is
+        variable t : unsigned(15 downto 0);
+    begin
+        t := k + shift_left(k, 5);
+        return t xor shift_right(t, 6);
+    end function;
+    function f_h2(k : unsigned(15 downto 0)) return unsigned is
+        variable t : unsigned(15 downto 0);
+    begin
+        t := k + shift_left(k, 3);
+        return t xor shift_right(t, 8);
+    end function;
+    function f_h3(k : unsigned(15 downto 0)) return unsigned is
+        variable t : unsigned(15 downto 0);
+    begin
+        t := k + shift_left(k, 7);
+        t := t xor shift_right(t, 5);
+        return t xor shift_left(t, 8);
+    end function;
+    -- the seven teletext colours, Y & U & V in steps of 4, in the order the
+    -- picture comes in on the hardware (U = Cr, V = Cb): bright for light
+    -- ink, deeper for dark ink; index 7 is white (light) or black (dark)
+    type t_tint is array (0 to 15) of std_logic_vector(23 downto 0);
+    constant C_TINT : t_tint := (
+        x"4eea5c",  -- red
+        x"ae8f25",  -- yellow
+        x"7d3041",  -- green
+        x"9221a0",  -- cyan
+        x"296ef0",  -- blue
+        x"61d4c3",  -- magenta
+        x"c28080",  -- white
+        x"c28080",  -- white
+        x"3ece66",  -- dark red
+        x"718948",  -- dark yellow
+        x"50515b",  -- dark green
+        x"5d4893",  -- dark cyan
+        x"2670e5",  -- dark blue
+        x"4bbdb0",  -- dark magenta
+        x"108080",  -- black
+        x"108080"   -- black
+    );
     -- a real pixel count times the x step: Q.1 virtual units
     function f_xv(x : unsigned; xs : unsigned(2 downto 0); w : natural) return unsigned is
         variable v : unsigned(w - 1 downto 0);
@@ -208,17 +256,13 @@ architecture teletext of program_top is
     signal s_ssk    : unsigned(1 downto 0) := "00";       -- K3 decode (live)
     signal s_ss     : unsigned(1 downto 0) := "00";       -- per frame: 8/16/32/64 px
     signal s_cmask  : unsigned(5 downto 0) := "000111";   -- cell px - 1
-    signal s_mix    : unsigned(7 downto 0) := (others => '0');
-    -- Reveal copies for the U and V products: s_mix fanned out to all three
-    -- multipliers and its first hop was half of the HD critical path.  Each
-    -- copy loads on a different enable, so yosys cannot merge them.
-    signal s_mixu, s_mixv : unsigned(7 downto 0) := (others => '0');
-    attribute keep : boolean;
-    attribute keep of s_mix, s_mixu, s_mixv : signal is true;
+    signal s_mix    : unsigned(8 downto 0) := (others => '0');   -- cells shown as letters, of 256
     signal s_lfsr   : unsigned(15 downto 0) := x"ACE1";
     signal s_saw_active : std_logic := '0';
     signal s_wp     : unsigned(5 downto 0) := (others => '0');
-    signal s_tph, s_fph : unsigned(7 downto 0) := (others => '0');
+    signal s_tph    : unsigned(7 downto 0) := (others => '0');
+    signal s_fph    : unsigned(10 downto 0) := (others => '0');   -- wave phase per field, Q8.3
+    signal s_spd    : unsigned(3 downto 0) := to_unsigned(8, 4);
 
     -- resolution scaling (free-running steps from the timing ID; per-frame
     -- masks; virtual glyph line Q.8; Q.1 virtual x on the input chain)
@@ -279,6 +323,7 @@ architecture teletext of program_top is
     signal s_dvp, s_dvm, s_elo, s_ehi : signed(12 downto 0) := (others => '0');
     signal s_dc    : unsigned(8 downto 0) := (others => '0');  -- cell displacement
     signal s_dcm   : signed(9 downto 0) := (others => '0');    -- dc - ncells
+    signal s_bnd_nx, s_bnd : unsigned(7 downto 0) := (others => '0');   -- glyph band number: the new line's, the shown line's
 
     -- input side (S = clocks after the pixel was registered at S1)
     type t_x is array (2 to 9) of unsigned(10 downto 0);
@@ -293,7 +338,7 @@ architecture teletext of program_top is
     signal s_a_rbank, s_a_first : std_logic := '0';
     signal s_wet_y, s_wet_u, s_wet_v : unsigned(9 downto 0) := (others => '0');
     signal s_csum  : unsigned(15 downto 0) := (others => '0');
-    signal s_u8, s_v8 : unsigned(9 downto 0) := (others => '0');
+    signal s_usum, s_vsum : unsigned(13 downto 0) := (others => '0');   -- the cell's chroma, summed like its luma
     signal s_dwe9  : std_logic := '0';
     signal s_da9   : unsigned(7 downto 0) := (others => '0');
     signal s_dd9   : std_logic_vector(31 downto 0) := (others => '0');
@@ -313,20 +358,28 @@ architecture teletext of program_top is
     signal s_pat16, s_pat17 : std_logic_vector(15 downto 0) := (others => '0');
     signal s_avg    : std_logic := '0';   -- field line spans >= 1.5 glyph rows: 2-row ink average
     signal s_inky18, s_inku18, s_inkv18 : unsigned(9 downto 0) := (others => '0');
-    signal s_dy19, s_du19, s_dv19 : signed(10 downto 0) := (others => '0');
-    signal s_py20, s_pu20, s_pv20 : signed(19 downto 0) := (others => '0');
-    signal s_y21, s_u21, s_v21 : unsigned(9 downto 0) := (others => '0');
+    -- Reveal: every cell flips at its own hash value
+    signal s_h10, s_h11, s_h12 : unsigned(15 downto 0) := (others => '0');
+    signal s_flip   : std_logic_vector(13 to 18) := (others => '0');
+    -- colour: size and sign of the cell's Cb and Cr, its sector, ink and half ink
+    signal s_ab12, s_ar12, s_ab13, s_ar13, s_b38, s_r316, s_b27 : unsigned(6 downto 0) := (others => '0');
+    signal s_nb12, s_nr12, s_nb13, s_nr13, s_nb14, s_nr14, s_grey14 : std_logic := '0';
+    signal s_steep14, s_flat14, s_tall14 : std_logic := '0';
+    signal s_hue15  : unsigned(2 downto 0) := "111";
+    signal s_tint16, s_tint17, s_mean17 : std_logic_vector(23 downto 0) := x"c28080";
+    signal s_y19, s_u19, s_v19, s_y20, s_y21 : unsigned(9 downto 0) := (others => '0');
     signal s_y22 : unsigned(9 downto 0) := to_unsigned(64, 10);
-    signal s_u22, s_v22 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    -- output conditioning: [1 2 1] window, g1 the centre
+    -- output conditioning: luma [1 2 1] window, g1 the centre; chroma window
+    -- c0..c4 (c2 the centre): [1 2 1]/4, or [1 2 2 2 1]/8 with coloured letters
     signal s_g1y, s_g2y : unsigned(9 downto 0) := to_unsigned(64, 10);
-    signal s_g1u, s_g2u, s_g1v, s_g2v : unsigned(9 downto 0) := to_unsigned(512, 10);
+    type t_cw is array (0 to 4) of unsigned(9 downto 0);
+    signal s_cu, s_cv : t_cw := (others => to_unsigned(512, 10));
+    signal s_ou23, s_ov23 : unsigned(10 downto 0) := to_unsigned(1024, 11);   -- the outer pair
+    signal s_iu23, s_iv23 : unsigned(11 downto 0) := to_unsigned(1536, 12);   -- the inner three
     signal s_y24, s_y25 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u24, s_v24, s_u25, s_v25 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    type t_c10 is array (9 to 20) of unsigned(9 downto 0);
+    type t_c10 is array (9 to 18) of unsigned(9 downto 0);
     signal s_wy, s_wu, s_wv : t_c10 := (others => (others => '0'));
-    type t_c8 is array (12 to 17) of unsigned(7 downto 0);
-    signal s_cu, s_cv : t_c8 := (others => x"80");
     type t_g3 is array (8 to 17) of unsigned(2 downto 0);
     signal s_gcol : t_g3 := (others => (others => '0'));
     type t_bo is array (8 to 17) of std_logic;
@@ -369,6 +422,7 @@ begin
         if rising_edge(clk) then
             s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
+            s_spd <= f_speed(registers_in(8)(3 downto 0));
             if s_xs = 2 then s_half <= '0'; else s_half <= '1'; end if;
             -- next line's virtual glyph line; the field's start (two lines up,
             -- a bottom field half a step further down)
@@ -443,14 +497,13 @@ begin
             if s_live3 = '0' and s_k_cell < 4 then s_ssk <= s_k_cell(1 downto 0); else s_ssk <= s_k_cell(9 downto 8); end if;
             s_con <= s_k_con(9 downto 2);
             s_rate <= s_k_rate(9 downto 2);
-            s_mix <= s_p_reveal(9 downto 2);
-            if data_in.hsync_n = '0' and s_prev_hsync_n = '1' then s_mixu <= s_p_reveal(9 downto 2); end if;
-            if s_prev_avid = '1' and data_in.avid = '0' then s_mixv <= s_p_reveal(9 downto 2); end if;
+            -- 0 .. 256: at 100% every cell is a letter
+            s_mix <= resize(s_p_reveal(9 downto 2), 9) + resize(s_p_reveal(9 downto 9), 9);
 
             -- a new line's shear takes effect as its first pixel enters the
             -- ring (the previous line has left it by then: blank > 63)
             if s_avd(7) = '1' and s_avd(8) = '0' then
-                s_off_row <= s_off_nx; s_off_rowv <= s_off_nxv;
+                s_off_row <= s_off_nx; s_off_rowv <= s_off_nxv; s_bnd <= s_bnd_nx;
             end if;
 
             -- per-line sequencer (one small op per state), starts at hsync
@@ -473,6 +526,15 @@ begin
                         when 2 => s_row_l <= unsigned(v_g(4 downto 2)); s_dbank_l <= v_g(5); s_wbank <= not v_g(5);
                         when others => s_row_l <= unsigned(v_g(5 downto 3)); s_dbank_l <= v_g(6); s_wbank <= not v_g(6);
                     end case;
+                    -- band number for the Reveal hash (the two lines above the grid
+                    -- go with the first band)
+                    case to_integer(s_ss) is
+                        when 0 => s_bnd_nx <= unsigned(v_g(10 downto 3));
+                        when 1 => s_bnd_nx <= '0' & unsigned(v_g(10 downto 4));
+                        when 2 => s_bnd_nx <= "00" & unsigned(v_g(10 downto 5));
+                        when others => s_bnd_nx <= "000" & unsigned(v_g(10 downto 6));
+                    end case;
+                    if v_g(11) = '1' then s_bnd_nx <= (others => '0'); end if;
                     if s_tph(7) = '1' then v_t := not s_tph(6 downto 0); else v_t := s_tph(6 downto 0); end if;
                     s_tri <= signed(resize(v_t, 8)) - 64;
                     if s_lfsr(15 downto 8) < s_rate then s_tear <= signed(resize(s_lfsr(6 downto 0), 8)) - 64; else s_tear <= (others => '0'); end if;
@@ -575,8 +637,9 @@ begin
                     s_msh <= resize(s_ssk, 3) + 3;
                     s_nsum <= shift_left(to_unsigned(8, 7), to_integer(s_ssk));
                 end if;
-                if s_saw_active = '1' then s_fph <= s_fph + 3; end if;
-                s_tph <= s_fph; s_tphf <= (others => '0');
+                -- the wave rolls 3 steps per 1080p30 field
+                if s_saw_active = '1' then s_fph <= s_fph + (resize(s_spd, 11) + shift_left(resize(s_spd, 11), 1)); end if;
+                s_tph <= s_fph(10 downto 3); s_tphf <= (others => '0');
                 s_saw_active <= '0';
             end if;
 
@@ -663,10 +726,13 @@ begin
 
     p_pix : process(clk)
         variable v_cm : unsigned(9 downto 0);
+        variable v_um, v_vm : unsigned(7 downto 0);
         variable v_ink, v_half, v_b0, v_b1 : std_logic;
         variable v_g : unsigned(6 downto 0);
         variable v_ci : unsigned(7 downto 0);
-        variable v_sy, v_su, v_sv : unsigned(11 downto 0);
+        variable v_sy : unsigned(11 downto 0);
+        variable v_su, v_sv : unsigned(12 downto 0);
+        variable v_sum : unsigned(8 downto 0);
     begin
         if rising_edge(clk) then
             ------------------------------------------------------------------
@@ -699,13 +765,14 @@ begin
             else
                 s_wet_y <= unsigned(s_rdY0); s_wet_u <= unsigned(s_rdU0) & "00"; s_wet_v <= unsigned(s_rdV0) & "00";
             end if;
-            -- S8: cell sum of the S7 pixel (its first nsum px), sampled chroma
+            -- S8: cell sums of the S7 pixel (its first nsum px)
             if s_bnd78 = '1' then
                 s_csum <= resize(s_wet_y, 16); s_pcnt <= to_unsigned(1, 7);
+                s_usum <= resize(s_wet_u(9 downto 2), 14); s_vsum <= resize(s_wet_v(9 downto 2), 14);
             elsif s_pcnt < s_nsum then
                 s_csum <= s_csum + resize(s_wet_y, 16); s_pcnt <= s_pcnt + 1;
+                s_usum <= s_usum + resize(s_wet_u(9 downto 2), 14); s_vsum <= s_vsum + resize(s_wet_v(9 downto 2), 14);
             end if;
-            s_u8 <= s_wet_u; s_v8 <= s_wet_v;
             -- S9: cell write on sample lines (the S8 pixel ends its cell, or the line)
             if s_samp = '1' and s_avd(8) = '1' and (s_bnd78 = '1' or s_avd(7) = '0') then s_dwe9 <= '1'; else s_dwe9 <= '0'; end if;
             case to_integer(s_ss) is
@@ -715,13 +782,13 @@ begin
                 when others => s_da9 <= resize(s_xv8(12 downto 7), 8);
             end case;
             case to_integer(s_msh) is
-                when 2 => v_cm := s_csum(11 downto 2);
-                when 3 => v_cm := s_csum(12 downto 3);
-                when 4 => v_cm := s_csum(13 downto 4);
-                when 5 => v_cm := s_csum(14 downto 5);
-                when others => v_cm := s_csum(15 downto 6);
+                when 2 => v_cm := s_csum(11 downto 2); v_um := s_usum(9 downto 2); v_vm := s_vsum(9 downto 2);
+                when 3 => v_cm := s_csum(12 downto 3); v_um := s_usum(10 downto 3); v_vm := s_vsum(10 downto 3);
+                when 4 => v_cm := s_csum(13 downto 4); v_um := s_usum(11 downto 4); v_vm := s_vsum(11 downto 4);
+                when 5 => v_cm := s_csum(14 downto 5); v_um := s_usum(12 downto 5); v_vm := s_vsum(12 downto 5);
+                when others => v_cm := s_csum(15 downto 6); v_um := s_usum(13 downto 6); v_vm := s_vsum(13 downto 6);
             end case;
-            s_dd9 <= std_logic_vector(v_cm) & std_logic_vector(s_u8(9 downto 2)) & std_logic_vector(s_v8(9 downto 2)) & "000000";
+            s_dd9 <= std_logic_vector(v_cm) & std_logic_vector(v_um) & std_logic_vector(v_vm) & "000000";
 
             ------------------------------------------------------------------
             -- output side: the pixel leaving the ring and its glyph
@@ -762,6 +829,51 @@ begin
             v_g := s_p14(18 downto 12);
             if v_g > 15 then v_g := to_unsigned(15, 7); end if;
             s_romaddr15 <= s_sw_blocks & v_g(3 downto 0) & s_row(14);
+            -- Reveal: hash of (band, cell shown here), one round per clock; the
+            -- cell is a letter once its hash is below the slider
+            s_h10 <= f_h1(s_bnd & s_ci9);
+            s_h11 <= f_h2(s_h10);
+            s_h12 <= f_h3(s_h11);
+            if resize(s_h12(15 downto 8), 9) < s_mix then s_flip(13) <= '1'; else s_flip(13) <= '0'; end if;
+            for i in 14 to 18 loop s_flip(i) <= s_flip(i - 1); end loop;
+            -- Colour: the nearest of the seven teletext colours by the angle of
+            -- the cell's chroma; greys go white
+            -- O12: size and sign
+            s_nb12 <= not s_cv11(7); s_nr12 <= not s_cu11(7);
+            if s_cv11(7) = '1' then s_ab12 <= s_cv11(6 downto 0); else s_ab12 <= not s_cv11(6 downto 0); end if;
+            if s_cu11(7) = '1' then s_ar12 <= s_cu11(6 downto 0); else s_ar12 <= not s_cu11(6 downto 0); end if;
+            -- O13: the borders' slopes, 27/32 Cb, 3/8 Cb and 3/16 Cr
+            s_b27 <= s_ab12 - resize(s_ab12(6 downto 3), 7) - resize(s_ab12(6 downto 5), 7);
+            s_b38 <= resize(s_ab12(6 downto 2), 7) + resize(s_ab12(6 downto 3), 7);
+            s_r316 <= resize(s_ar12(6 downto 3), 7) + resize(s_ar12(6 downto 4), 7);
+            s_ab13 <= s_ab12; s_ar13 <= s_ar12; s_nb13 <= s_nb12; s_nr13 <= s_nr12;
+            -- O14: which side of each
+            if s_ar13 > s_b27 then s_steep14 <= '1'; else s_steep14 <= '0'; end if;
+            if s_ar13 < s_b38 then s_flat14 <= '1'; else s_flat14 <= '0'; end if;
+            if s_ab13 < s_r316 then s_tall14 <= '1'; else s_tall14 <= '0'; end if;
+            if s_ab13 < C_GREY and s_ar13 < C_GREY then s_grey14 <= '1'; else s_grey14 <= '0'; end if;
+            s_nb14 <= s_nb13; s_nr14 <= s_nr13;
+            -- O15: 0 red, 1 yellow, 2 green, 3 cyan, 4 blue, 5 magenta, 7 grey
+            if s_grey14 = '1' then s_hue15 <= "111";
+            elsif s_nb14 = '1' and s_nr14 = '0' then
+                if s_steep14 = '1' then s_hue15 <= "000"; else s_hue15 <= "001"; end if;
+            elsif s_nb14 = '0' and s_nr14 = '1' then
+                if s_steep14 = '1' then s_hue15 <= "011"; else s_hue15 <= "100"; end if;
+            elsif s_nb14 = '1' then
+                if s_flat14 = '1' then s_hue15 <= "001"; elsif s_tall14 = '1' then s_hue15 <= "011"; else s_hue15 <= "010"; end if;
+            else
+                if s_flat14 = '1' then s_hue15 <= "100"; elsif s_tall14 = '1' then s_hue15 <= "000"; else s_hue15 <= "101"; end if;
+            end if;
+            -- O16: ink; O17: half ink, the mean of ink and paper
+            s_tint16 <= C_TINT(to_integer(s_sw_black & s_hue15));
+            s_tint17 <= s_tint16;
+            if s_sw_black = '1' then v_sum := resize(unsigned(s_tint16(23 downto 16)), 9) + 194;
+            else v_sum := resize(unsigned(s_tint16(23 downto 16)), 9) + 16; end if;
+            s_mean17(23 downto 16) <= std_logic_vector(v_sum(8 downto 1));
+            v_sum := resize(unsigned(s_tint16(15 downto 8)), 9) + 128;
+            s_mean17(15 downto 8) <= std_logic_vector(v_sum(8 downto 1));
+            v_sum := resize(unsigned(s_tint16(7 downto 0)), 9) + 128;
+            s_mean17(7 downto 0) <= std_logic_vector(v_sum(8 downto 1));
             -- O18: ink (O16 ROM, O17 fabric)
             v_b0 := s_pat17(15 - to_integer(s_gcol(17)));
             v_b1 := s_pat17(7 - to_integer(s_gcol(17)));
@@ -774,49 +886,49 @@ begin
             -- glyph levels pre-scaled 64 + 13/16 (y - 64): white 776 (the bar
             -- fix's luma cut, on the glyphs only, so the video keeps its level);
             -- half ink is the mean of the ink and paper levels
-            if v_half = '1' then
-                if s_sw_colour = '1' then
-                    if s_sw_black = '1' then s_inky18 <= to_unsigned(472, 10); else s_inky18 <= to_unsigned(420, 10); end if;
-                    -- (c x 4 + 512) / 2 = (c + 128) x 2
-                    s_inku18 <= s_cu(17)(7) & (not s_cu(17)(7)) & s_cu(17)(6 downto 0) & '0';
-                    s_inkv18 <= s_cv(17)(7) & (not s_cv(17)(7)) & s_cv(17)(6 downto 0) & '0';
-                else
-                    s_inky18 <= to_unsigned(420, 10);
-                    s_inku18 <= to_unsigned(512, 10); s_inkv18 <= to_unsigned(512, 10);
-                end if;
-            elsif v_ink = '1' and s_sw_colour = '1' then
-                if s_sw_black = '1' then s_inky18 <= to_unsigned(168, 10); else s_inky18 <= to_unsigned(776, 10); end if;
-                s_inku18 <= s_cu(17) & "00"; s_inkv18 <= s_cv(17) & "00";
+            if s_sw_colour = '1' and v_half = '1' then
+                s_inky18 <= unsigned(s_mean17(23 downto 16)) & "00";
+                s_inku18 <= unsigned(s_mean17(15 downto 8)) & "00"; s_inkv18 <= unsigned(s_mean17(7 downto 0)) & "00";
+            elsif s_sw_colour = '1' and v_ink = '1' then
+                s_inky18 <= unsigned(s_tint17(23 downto 16)) & "00";
+                s_inku18 <= unsigned(s_tint17(15 downto 8)) & "00"; s_inkv18 <= unsigned(s_tint17(7 downto 0)) & "00";
             else
-                if (v_ink xor s_sw_black) = '1' then s_inky18 <= to_unsigned(776, 10); else s_inky18 <= to_unsigned(64, 10); end if;
+                if v_half = '1' then s_inky18 <= to_unsigned(420, 10);
+                elsif (v_ink xor s_sw_black) = '1' then s_inky18 <= to_unsigned(776, 10);
+                else s_inky18 <= to_unsigned(64, 10); end if;
                 s_inku18 <= to_unsigned(512, 10); s_inkv18 <= to_unsigned(512, 10);
             end if;
-            -- O19
-            s_dy19 <= signed(resize(s_inky18, 11)) - signed(resize(s_wy(18), 11));
-            s_du19 <= signed(resize(s_inku18, 11)) - signed(resize(s_wu(18), 11));
-            s_dv19 <= signed(resize(s_inkv18, 11)) - signed(resize(s_wv(18), 11));
-            -- O20
-            s_py20 <= s_dy19 * signed(resize(s_mix, 9));
-            s_pu20 <= s_du19 * signed(resize(s_mixu, 9));
-            s_pv20 <= s_dv19 * signed(resize(s_mixv, 9));
-            -- O21
-            s_y21 <= f_clamp10(signed(resize(s_wy(20), 13)) + resize(shift_right(s_py20, 8), 13));
-            s_u21 <= f_clamp10(signed(resize(s_wu(20), 13)) + resize(shift_right(s_pu20, 8), 13));
-            s_v21 <= f_clamp10(signed(resize(s_wv(20), 13)) + resize(shift_right(s_pv20, 8), 13));
-            -- O22: neutral outside avid (so the smoothing's edge taps read black)
-            if s_avid_sr(C_D + 21) = '1' then
-                s_y22 <= s_y21; s_u22 <= s_u21; s_v22 <= s_v21;
-            else
-                s_y22 <= to_unsigned(64, 10); s_u22 <= to_unsigned(512, 10); s_v22 <= to_unsigned(512, 10);
-            end if;
-            -- O23..O24: horizontal [1 2 1]/4 on Y/U/V (g1 the centre)
-            s_g1y <= s_y22; s_g2y <= s_g1y;
-            s_g1u <= s_u22; s_g2u <= s_g1u;
-            s_g1v <= s_v22; s_g2v <= s_g1v;
+            -- O19: letter or video, whole cells; O20, O21: carried
+            if s_flip(18) = '1' then s_y19 <= s_inky18; s_u19 <= s_inku18; s_v19 <= s_inkv18;
+            else s_y19 <= s_wy(18); s_u19 <= s_wu(18); s_v19 <= s_wv(18); end if;
+            s_y20 <= s_y19; s_y21 <= s_y20;
+            -- O22: outside avid the last pixel stays, so the smoothing's edge
+            -- taps never read black
+            if s_avid_sr(C_D + 21) = '1' then s_y22 <= s_y21; end if;
+            -- O23..O24: horizontal [1 2 1]/4 on Y (g1 the centre); the line's
+            -- first pixel is its own left neighbour
+            s_g1y <= s_y22;
+            if s_avid_sr(C_D + 23) = '0' then s_g2y <= s_y22; else s_g2y <= s_g1y; end if;
             v_sy := resize(s_g2y, 12) + shift_left(resize(s_g1y, 12), 1) + resize(s_y22, 12);
-            v_su := resize(s_g2u, 12) + shift_left(resize(s_g1u, 12), 1) + resize(s_u22, 12);
-            v_sv := resize(s_g2v, 12) + shift_left(resize(s_g1v, 12), 1) + resize(s_v22, 12);
-            s_y24 <= v_sy(11 downto 2); s_u24 <= v_su(11 downto 2); s_v24 <= v_sv(11 downto 2);
+            s_y24 <= v_sy(11 downto 2);
+            -- O20..O24: the same for U and V.  Coloured letters jump the full
+            -- chroma range at every stroke, so they take [1 2 2 2 1]/8.
+            if s_avid_sr(C_D + 19) = '1' then s_cu(0) <= s_u19; s_cv(0) <= s_v19; end if;
+            for i in 1 to 4 loop
+                if s_avid_sr(C_D + 21) = '0' then s_cu(i) <= s_cu(0); s_cv(i) <= s_cv(0);
+                else s_cu(i) <= s_cu(i - 1); s_cv(i) <= s_cv(i - 1); end if;
+            end loop;
+            if s_sw_colour = '1' then
+                s_ou23 <= resize(s_cu(0), 11) + resize(s_cu(4), 11);
+                s_ov23 <= resize(s_cv(0), 11) + resize(s_cv(4), 11);
+            else
+                s_ou23 <= s_cu(2) & '0'; s_ov23 <= s_cv(2) & '0';
+            end if;
+            s_iu23 <= resize(s_cu(1), 12) + resize(s_cu(2), 12) + resize(s_cu(3), 12);
+            s_iv23 <= resize(s_cv(1), 12) + resize(s_cv(2), 12) + resize(s_cv(3), 12);
+            v_su := resize(s_ou23, 13) + (s_iu23 & '0');
+            v_sv := resize(s_ov23, 13) + (s_iv23 & '0');
+            s_u24 <= v_su(12 downto 3); s_v24 <= v_sv(12 downto 3);
             -- O25: gate
             if s_avid_sr(C_LAT - 2) = '1' then
                 s_y25 <= s_y24; s_u25 <= s_u24; s_v25 <= s_v24;
@@ -825,9 +937,7 @@ begin
             end if;
 
             -- carry chains
-            for i in 10 to 20 loop s_wy(i) <= s_wy(i - 1); s_wu(i) <= s_wu(i - 1); s_wv(i) <= s_wv(i - 1); end loop;
-            s_cu(12) <= s_cu11; s_cv(12) <= s_cv11;
-            for i in 13 to 17 loop s_cu(i) <= s_cu(i - 1); s_cv(i) <= s_cv(i - 1); end loop;
+            for i in 10 to 18 loop s_wy(i) <= s_wy(i - 1); s_wu(i) <= s_wu(i - 1); s_wv(i) <= s_wv(i - 1); end loop;
             for i in 9 to 17 loop s_gcol(i) <= s_gcol(i - 1); s_bgo(i) <= s_bgo(i - 1); end loop;
             for i in 10 to 17 loop s_val(i) <= s_val(i - 1); end loop;
             for i in 10 to 14 loop s_row(i) <= s_row(i - 1); end loop;

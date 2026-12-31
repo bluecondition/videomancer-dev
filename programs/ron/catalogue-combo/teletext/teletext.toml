@@ -7,7 +7,7 @@
 processing_delay_clks = 60
 program_id = "com.czartroniks.teletext"
 program_name = "Teletext"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -23,7 +23,7 @@ name_label = "Bars"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 825
+initial_value = 50
 display_float_digits = 1
 suffix_label = "%"
 
@@ -33,7 +33,7 @@ name_label = "Distance"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 1020
-initial_value = 0
+initial_value = 64
 display_float_digits = 0
 suffix_label = "px"
 
@@ -115,8 +115,8 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
-rotary_potentiometer_1 = 825
-rotary_potentiometer_2 = 0
+rotary_potentiometer_1 = 50
+rotary_potentiometer_2 = 64
 rotary_potentiometer_3 = 682
 rotary_potentiometer_4 = 302
 rotary_potentiometer_5 = 54
@@ -129,10 +129,10 @@ toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
-name = "Green Screen"
+name = "Bright Text"
 rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 0
-rotary_potentiometer_3 = 682
+rotary_potentiometer_3 = 640
 rotary_potentiometer_4 = 400
 rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 225
@@ -146,13 +146,13 @@ linear_potentiometer_12 = 1023
 [[preset]]
 name = "Torn Blocks"
 rotary_potentiometer_1 = 600
-rotary_potentiometer_2 = 0
+rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 384
 rotary_potentiometer_4 = 302
 rotary_potentiometer_5 = 900
 rotary_potentiometer_6 = 700
 toggle_switch_7 = 0
-toggle_switch_8 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 1
@@ -162,7 +162,7 @@ linear_potentiometer_12 = 800
 name = "Paper Print"
 rotary_potentiometer_1 = 100
 rotary_potentiometer_2 = 0
-rotary_potentiometer_3 = 682
+rotary_potentiometer_3 = 640
 rotary_potentiometer_4 = 200
 rotary_potentiometer_5 = 100
 rotary_potentiometer_6 = 225

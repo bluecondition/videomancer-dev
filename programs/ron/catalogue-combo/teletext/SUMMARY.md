@@ -7,6 +7,27 @@ glyphs + scanline shear. v0.1.0 (2026-09-11) was flashed and liked
 is **not flashed yet**. Backup of v0.1.0: `.teletext_work/v010_backup/`
 (sources + vmprog; also git 3fa438d).
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **K1 Bars and S9 Mosh answer at power-up**: K1 825 -> 50, K2 0 -> 64 (TOML defaults and Default preset). Now and then a row slips by up to
+  two letters. On a still source at these defaults K1 at 0 / 50 / 1023 and S9 all give a different picture.
+- **P12 Reveal loads the page cell by cell** (p_pix O10..O19, `f_h1..3`, `s_flip`): a hash of the band number (`s_bnd`, latched per line with the
+  shear) and the cell shown after the Cells wrap is compared with the slider, 0 .. 256, so 100 % shows every cell. The three Reveal multipliers are
+  gone. Hash checked in numpy at all four cell sizes: flat histogram, neighbours uncorrelated (0.04 at most), no repeats when shifted.
+- **S8 Cell in the seven teletext colours** (O12..O17, `C_TINT`): the cell's chroma goes to the nearest of six hues by its angle (borders at 27/32
+  and 3/8 of Cb, 3/16 of Cr), greys under 10 of 128 go white, or black with S7 Black, which has its own deeper set. U = Cr and V = Cb, as the hardware delivers
+  them. The cell's chroma is now averaged like its luma instead of taken from one pixel: on grainy footage the letters change colour less
+  (picture change per frame 35 -> 28, it was 25 before the colours). White stays 776.
+- **Chroma smoothing**: coloured letters jump the whole chroma range at every stroke, so with S8 Cell the output takes [1 2 2 2 1]/8 on U/V instead of
+  [1 2 1]/4 (a full jump is spread over 4 pixels, 106 codes a pixel instead of 212). No difference to be seen in the letters.
+- **Outer columns** (O20..O24): the first and last pixel are their own neighbours in the smoothing.
+- **Same speed** (`f_speed`): the shear wave rolls 3 steps per 1080p30 field, in eighths elsewhere. Checked: 30 fields at 1080p30 = 60 fields at
+  720p60. Bars and Tear are new noise in every field and stay so.
+- **Presets**: Torn Blocks has its K2 = 300 and S8 = Mono back; Green Screen is now called Bright Text.
+- Latency stays 60. 4,577 cells (it was 5,082), 25 RAM (29), no transparency cells. HD Analog 92.6 / 95.1 MHz (seeds 1 / 2).
+- Old against new at 1080p30 with S8 Mono: video d = 0.1, letters d = 0.8 (they are 256/256 now, not 255/256).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 92.64, SD Analog 99.07, HD HDMI 94.92, SD HDMI 96.33, HD Dual 98.25, SD Dual 91.52, HD Standalone 99.97, SD Standalone 96.26; HD HDMI HSYNC -1.74 ns.
+
 ## Controls (v0.2.0)
 
 | Control | Does |
