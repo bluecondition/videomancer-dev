@@ -1,6 +1,22 @@
 # Flute (Hardline)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **The scene moves by itself** (`s_flow`, 11 bits, 2048 = one ring): the rings stream slowly outward and the stripes slide along behind the glass, one period in 2.8 s in
+  every format. The flow starts the camera phase table (ct_acc), so it runs at any camera strength and wraps without a seam. No knob is free to set its speed.
+- The stripes' coordinate is |q|, so with the flow alone they streamed away from the stripe through X / Y. The sign of q is carried along (s_sgn, spare bit 30 of the length
+  delay, s_sgr) and picks the phase constant with or without -2 flow (c_kneg / c_kpos): the whole set slides one way (measured, same step in every part of the picture).
+- **Angle eases the short way round** (`flute.py` glide_turn): 1015 -> 8 goes through the end, not back through upright.
+- **Top edge** (`s_fl`, `s_seen`): the first line of a field loads the camera store, so the last picture's bottom no longer bends the rings at the top.
+- **Same speed in every format** (1080p30 is the reference): `s_rate` = 4 / 5 / 8 / 10 eighths of the 1080p30 step at 60 / 50 / 30 / 24-25 fields, for the flow and for the
+  Osc drift (`s_ot` counts eighths, 14 bits). At 60 Hz the drift is half as fast as before.
+- Preset Init comes first.
+- Old against new with the flow held still, 1080p30, black input: power-up and all presets d = 0.00.
+- Microcode 631 words, 63 registers. Size 6,458 cells, 24 RAM (HD Analog). Fmax HD Analog 88.5 MHz (seed 2). Latency check PASS, 48.
+
 v0.1.0 built 2026-11-15 (router1, seed 1 on all six configs), not flashed.
+
+Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 88.46, SD Analog 81.42, HD HDMI 94.58, SD HDMI 81.32, HD Dual 86.24, SD Dual 84.16, HD Standalone 92.64, SD Standalone 83.89; HD HDMI HSYNC -0.59 ns.
 
 ## What it draws
 
@@ -41,7 +57,7 @@ horizontal resolution) is looked up in a table refilled every field, phase = lev
 cycles, and added to the scene phase (not to the lens), so rings and stripes swerve around the picture.
 At 100 % a white area moves the lines by 2 periods, 50 % 1 period, 25 % half a period; 0 % is exactly the
 black-input picture. S11 Osc puts the shell's slow drifting triangle lattice in at the same point with twice
-the gain (4 periods at its peak); it is the only thing that moves by itself. The field need not be aligned
+the gain (4 periods at its peak); it drifts by itself (since v1.1.0 so do the rings and stripes). The field need not be aligned
 to the picture, so the pixel path taps the IIR's own read: the camera field sits one line up and 22 columns
 left of the picture, with the right edge held.
 

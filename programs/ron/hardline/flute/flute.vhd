@@ -11,7 +11,8 @@
 --                                        the flute, < 0 = flipped copies
 --
 -- and the scene is concentric rings about X / Y (period K3) or 45-degree stripes through X / Y.  A thin
--- anti-aliased dark groove sits on every flute boundary and hides the jump.
+-- anti-aliased dark groove sits on every flute boundary and hides the jump.  The scene moves by itself: the
+-- rings stream slowly outward (the stripes slide along), one period in 2.8 s, the same in every format.
 --
 --   K1 X, K2 Y   the scene's centre behind the glass (+-2 screens)        K3 Period   1024 .. 32 virtual px
 --   K4 Flutes    flute width 16 .. 430 virtual px (exponential)           K5 Angle    -90 .. +90 deg, centre = vertical
@@ -243,7 +244,16 @@ architecture flute of program_top is
 
     -- source field
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a step: 16 and 12 each, both close after 16384
+    signal s_rate : unsigned(3 downto 0) := to_unsigned(8, 4); -- eighths of the 30 Hz step per field: 4 5 8 10
+    signal s_fl, s_seen : std_logic := '0';                    -- the first line of a field loads the store
+    signal s_flow : unsigned(10 downto 0) := (others => '0');  -- the flow: 2048 = one ring; falls = the rings stream out
+    -- the stripes' coordinate is |q|, so left of the stripe through X / Y the flow has to run the other way for
+    -- the whole set to slide: the sign of q (stages 2 .. 24) picks the phase constant without / with -2 flow
+    signal s_sgn  : std_logic_vector(2 to 10) := (others => '0');
+    signal s_sgr  : std_logic_vector(15 to 23) := (others => '0');
+    signal c_kpos, c_kneg, s24_k : unsigned(15 downto 0) := to_unsigned(16384, 16);
+    signal s_fstp : unsigned(5 downto 0) := to_unsigned(24, 6); -- its step per field: 24 at 30 fields a second (one ring in 2.8 s)
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     signal s_sl, s_sfirst : unsigned(7 downto 0) := (others => '0');
     signal s_sv, s_svd : std_logic := '0';
@@ -406,6 +416,13 @@ begin
                 when 5 | 6 | 14 => s_ystp <= to_unsigned(256, 10); s_mcls <= "01"; s_oys <= to_unsigned(181, 10);  -- 720p
                 when 1 | 2 | 10 => s_ystp <= to_unsigned(512, 10); s_mcls <= "00"; s_oys <= to_unsigned(242, 10);  -- 1080i
                 when others     => s_ystp <= to_unsigned(256, 10); s_mcls <= "00"; s_oys <= to_unsigned(121, 10);  -- 1080p
+            end case;
+            -- motion runs at its 1080p30 speed in every format: eighths of the 30 Hz step per field
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13          => s_rate <= to_unsigned(8, 4);    -- 30 fields a second
+                when 3 | 9 | 11      => s_rate <= to_unsigned(10, 4);   -- 24, 25
+                when 1 | 5 | 8 | 12  => s_rate <= to_unsigned(5, 4);    -- 50
+                when others          => s_rate <= to_unsigned(4, 4);    -- 60
             end case;
             -- log2(x step): SD 1 octave, 720p log2(1.5); the groove is 4 virtual px wide in every mode
             case s_mcls is
@@ -737,7 +754,9 @@ begin
     begin
         if rising_edge(clk) then
             s_wa <= s_wa + 1;
-            dlh(to_integer(s_wa)) <= "00" & s10_fl & std_logic_vector(s10_ua(17 downto 8)) & std_logic_vector(s10_lh);
+            s_sgn <= (b_q(27) and c_stripes) & s_sgn(2 to 9);
+            s_sgr <= dlh_q(30) & s_sgr(15 to 22);
+            dlh(to_integer(s_wa)) <= '0' & s_sgn(10) & s10_fl & std_logic_vector(s10_ua(17 downto 8)) & std_logic_vector(s10_lh);
             dlh_q <= dlh(to_integer(s_wa - C_XH));
             dsh(to_integer(s_wa)) <= "000000000" & std_logic_vector(s8_sh);
             dsh_q <= dsh(to_integer(s_wa - C_XS));
@@ -972,7 +991,7 @@ begin
             -- (2 lg + 128 as a shift: lg + (lg + 128) would put one net on both carry inputs)
             if s23_lwp = '1' then s24_lw <= shift_left(s23_lg, 1) + 128; else s24_lw <= s23_lg; end if;
             -- 25: half-octave quantise (UP) -> w = {1, sqrt 2} * 2^Iw and its reciprocal;
-            --     phase + camera + half the duty (the band is centred on whole cycles), Q16
+            --     phase + camera and flow + half the duty (the band is centred on whole cycles), Q16
             vlw := s24_lw;
             if vlw < -1023 then vlw := to_signed(-1023, 12); end if;
             vlw := vlw + 31;
@@ -985,7 +1004,10 @@ begin
             if vlw >= 0 then vrr := (others => '0'); else vrr := -resize(vlw, 13); end if;
             s25_ri <= to_integer(unsigned(vrr(9 downto 6)));
             s25_rh <= vrr(5);
-            s25_q  <= s24_phr(17 downto 2) + s24_cam + ('0' & c_d16(15 downto 1));
+            c_kpos <= '0' & c_d16(15 downto 1);
+            c_kneg <= ('0' & c_d16(15 downto 1)) - (s_flow(9 downto 0) & "000000");
+            if s_sgr(23) = '1' then s24_k <= c_kneg; else s24_k <= c_kpos; end if;
+            s25_q  <= s24_phr(17 downto 2) + s24_cam + s24_k;
             -- 26: filter width w (Q16)
             if s25_sat = '1' then
                 vw := (others => '1');
@@ -1087,15 +1109,16 @@ begin
         variable v_a : unsigned(8 downto 0);
     begin
         if rising_edge(clk) then
-            -- oscillator: 2-D triangle lattice, 640 x 540 virtual px, drifting (the one thing that moves by itself)
+            -- oscillator: 2-D triangle lattice, 640 x 540 virtual px, drifting
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avid_q = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_rate; s_flow <= s_flow - s_fstp; end if;
+            s_fstp <= resize(s_rate, 6) + shift_left(resize(s_rate, 6), 1);
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1122,12 +1145,20 @@ begin
             end if;
             s_bv <= s_sv; s_bcol <= s_col;
 
+            -- the first line of a field loads the store: nothing of the last picture's bottom carries over
+            if s_zone = '1' and data_in.avid = '0' then
+                s_fl <= '1'; s_seen <= '0';
+            elsif data_in.avid = '1' and s_avid_q = '0' then
+                if s_seen = '1' then s_fl <= '0'; end if;
+                s_seen <= '1';
+            end if;
+
             -- vertical IIR on the odd columns: q += (box - q + 4) >> 3
             s_eb8 <= s_bsum(12 downto 5); s_eq <= lb_q1;
             s_ev <= s_bv and s_bcol(0); s_ecol <= s_bcol;
             v_d := signed(resize(s_eb8, 10)) - signed(resize(s_eq, 10)) + 4;
             v_a := unsigned(signed(resize(s_eq, 9)) + resize(shift_right(v_d, 3), 9));
-            lb_wd <= v_a(7 downto 0);
+            if s_fl = '1' then lb_wd <= s_eb8; else lb_wd <= v_a(7 downto 0); end if;
             lb_we <= s_ev; lb_wa <= s_ecol(10 downto 1);
 
             -- pixel path: the camera is never shown, so the field need not be aligned to the picture: the
@@ -1135,16 +1166,19 @@ begin
             -- pixel at stage 21) and holds the last column to the end of the line; two-tap mean (the store
             -- is half resolution)
             s_evv <= s_bv;
-            if s_evv = '1' then s21_q <= s_eq; end if;
+            if s_evv = '1' then
+                if s_fl = '1' then s21_q <= s_eb8; else s21_q <= s_eq; end if;
+            end if;
             s21_qp <= s21_q;
             v_a := resize(s21_q, 9) + resize(s21_qp, 9) + 1;
             s22_l <= v_a(8 downto 1);
             s24_cam <= ct_q;
 
-            -- phase-offset table fill (256 clocks from the engine's gain output): T(l) = l * gain (mod one cycle)
+            -- phase-offset table fill (256 clocks from the engine's gain output): T(l) = flow + l * gain (mod one
+            -- cycle), so the whole scene slides with the flow at any camera strength
             ct_we <= '0';
             if e_out = '1' and e_irf(4 downto 0) = "10111" then
-                ct_run <= '1'; ct_i <= (others => '0'); ct_acc <= (others => '0');
+                ct_run <= '1'; ct_i <= (others => '0'); ct_acc <= s_flow & "00000";
             elsif ct_run = '1' then
                 ct_we <= '1'; ct_wa <= ct_i; ct_wd <= ct_acc;
                 ct_acc <= ct_acc + resize(s_G, 16); ct_i <= ct_i + 1;

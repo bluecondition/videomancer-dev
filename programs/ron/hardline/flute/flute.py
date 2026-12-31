@@ -198,10 +198,25 @@ def PROGRAM():
         a.LD(h); a.MULI(64); a.SKIP('GLIDE'); a.JMP(s); a.SUB(acc); a.SHR(4); a.ADD(acc)
         a.label(s); a.ST(acc)
 
+    def glide_turn(h, acc):
+        """the angle knob: its ends are the same picture (one period = 65536), so it eases the short way round"""
+        s, big, neg, step = a.new(), a.new(), a.new(), a.new()
+        a.LDI(512); a.MULI(64); a.ST('half'); a.ADD('half'); a.ST('full')
+        a.LD(h); a.MULI(64); a.SKIP('GLIDE'); a.JMP(s); a.SUB(acc); a.ST('t0')
+        a.SUB('half'); a.SKIP('LT'); a.JMP(big); a.ADD('full'); a.SKIP('GE'); a.JMP(neg)
+        a.LD('t0'); a.JMP(step)
+        a.label(big); a.LD('t0'); a.SUB('full'); a.JMP(step)
+        a.label(neg); a.LD('t0'); a.ADD('full')
+        a.label(step); a.SHR(4); a.ADD(acc)
+        a.SKIP('GE'); a.ADD('full'); a.ST('t0'); a.SUB('full'); a.SKIP('GE'); a.LD('t0')      # into 0 .. 65535
+        a.label(s); a.ST(acc)
+
     hold('K1', 'h0'); hold('K2', 'h1')
     for inp, h, acc in (('K3', 'h2', 'a3'), ('K4', 'h3', 'a4'), ('K5', 'h4', 'a5'), ('K6', 'h5', 'a6'),
                         ('P12', 'h6', 'ap')):
-        hold(inp, h); glide(h, acc)
+        hold(inp, h)
+        if inp == 'K5': glide_turn(h, acc)
+        else: glide(h, acc)
 
     # ---- X / Y
     a.LD('h0'); a.ST('ck'); a.LD('W'); a.ST('cdim'); a.LD('cxs'); a.ST('cs'); a.CALL('CGL'); a.ST('cx3')

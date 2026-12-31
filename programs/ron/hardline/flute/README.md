@@ -1,6 +1,6 @@
 # Flute
 
-Rings or stripes seen through reeded glass: each flute is a lens. Power squeezes, flattens or flips the copies.
+Rings or stripes seen through reeded glass: each flute is a lens. Power squeezes, flattens or flips the copies. The rings stream slowly outward by themselves, and the stripes slide along.
 
 **P12 (Power):** the strength of each glass flute's lens. The middle is flat glass: the plain scene behind thin grooves. Up from there, each flute shows a wider slice of the scene squeezed into it, as repeating copies; down from there the copies flatten into solid bars and then flip over.
 
@@ -12,7 +12,7 @@ Rings or stripes seen through reeded glass: each flute is a lens. Power squeezes
 | K2 | Y | -100–100% | Moves the rings or stripes up and down behind the glass. |
 | K3 | Period | 0–100% | Spacing of the rings or stripes, from very wide to fine. |
 | K4 | Flutes | 0–100% | Width of each glass flute, from narrow reeds to wide panels. |
-| K5 | Angle | -90–90deg | Direction of the flutes, turning from -90 to +90 degrees. Vertical at the middle. |
+| K5 | Angle | -90–90deg | Direction of the flutes, turning from -90 to +90 degrees. Vertical at the middle; both ends look the same, and Glide eases across them the short way. |
 | K6 | Camera | 0–100% | How strongly the picture bends the rings or stripes, which swerve around the subject. At 0 the lines are undisturbed. |
 | S7 | Glide | Off / On | On eases the knobs smoothly to new settings. Off follows them directly. |
 | S8 | Scene | Rings / Stripes | The scene behind the glass: concentric rings or diagonal stripes. |
@@ -23,12 +23,12 @@ Rings or stripes seen through reeded glass: each flute is a lens. Power squeezes
 
 ## Presets
 
-Reeded, Flat Glass, Sawtooth, Glass Rods, Miniatures, Bars.
+Init, Reeded, Flat Glass, Sawtooth, Glass Rods, Miniatures, Bars.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 44 clocks (`processing_delay_clks`).
+- Input-to-output latency: 48 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License
