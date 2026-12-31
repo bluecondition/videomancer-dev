@@ -22,7 +22,8 @@
 -- Engine (see ruttetra.vhd for the base)
 --   Every Nth active row is a sampled row; its luma (contrast + horizontal
 --   smoothing) becomes {disp[7:0], bright[3:0]} per column (columns x2
---   decimated) in one of 8 rotating banks.  Per display pixel, 8 candidate
+--   decimated; the displacement eases towards its limit) in one of 8
+--   rotating banks.  Per display pixel, 8 candidate
 --   tests (age_k against the candidate's connected-stroke segment) find the
 --   hits; the most recent bank wins (= hidden-line rule).
 --
@@ -52,7 +53,8 @@
 --   slots' age registers count display pixels instead of rows, and the
 --   connected-stroke, classify and resolve stages are shared unchanged.  A
 --   256-entry per-column RAM keeps the displacement of the previous row.  The
---   two families hide lines only within themselves.
+--   two families hide lines only within themselves; where only the glow of a
+--   scan line meets a vertical line, the vertical line shows.
 --
 --   Resolve: a one-hot "first candidate that hits or covers, in recency
 --   order" per family; a line is visible when that candidate hits.
@@ -127,9 +129,10 @@ architecture ruttetra_xy of program_top is
     signal s_dspace : unsigned(6 downto 0) := to_unsigned(39, 7);  -- 8..71
     signal s_dm1    : signed(8 downto 0) := to_signed(38, 9);      -- D - 1
     signal s_dm2    : signed(8 downto 0) := to_signed(37, 9);      -- D - 2
-    signal s_dmax   : unsigned(7 downto 0) := to_unsigned(255, 8);
-    -- Weave: each family lives 4 samples, so displacement holds there
-    signal s_dmaxv  : unsigned(7 downto 0) := to_unsigned(155, 8);
+    -- reach M of the displacement (soft limit at W4: x up to M/2, half the
+    -- rise up to M, a quarter above, so full brightness comes to M + 8 rows
+    -- just as Relief comes to the top of its travel)
+    signal s_dmax   : unsigned(7 downto 0) := to_unsigned(252, 8);
     -- relief normaliser: min(spacing, 32) (32 = unity; window = 8 x spacing)
     signal s_rmul   : unsigned(5 downto 0) := to_unsigned(32, 6);
     signal s_thick  : unsigned(3 downto 0) := to_unsigned(2, 4);   -- 1..8
@@ -149,8 +152,11 @@ architecture ruttetra_xy of program_top is
     signal s_tgain  : unsigned(1 downto 0) := "00";
     signal s_zone   : unsigned(2 downto 0) := (others => '0');
     -- Label decodes, free-running.  At program load the firmware writes the
-    -- initial_value_label's INDEX (0..7), not a 0..1023 position, so a value
-    -- below 8 is the label index itself.
+    -- initial_value_label's INDEX (0..8), not a 0..1023 position.  A small
+    -- value is that index only until the knob has first read a real position
+    -- (the live flags); from then on it is the bottom of the knob.
+    signal s_k3_live : std_logic := '0';
+    signal s_k5_live : std_logic := '0';
     signal s_k3_idx : unsigned(2 downto 0) := (others => '0');
     signal s_k5_idx : unsigned(3 downto 0) := (others => '0');
     signal s_gain8  : unsigned(7 downto 0) := to_unsigned(128, 8);
@@ -186,8 +192,10 @@ architecture ruttetra_xy of program_top is
     signal s_pxc    : signed(10 downto 0) := (others => '0');
     signal s_xr     : unsigned(5 downto 0) := (others => '0');
 
-    -- Roll: line-grid phase in units of one line spacing (wraps free)
-    constant C_RSPD : unsigned(13 downto 0) := to_unsigned(2704, 14);
+    -- Roll: line-grid phase in units of one line spacing (wraps free).  The
+    -- step per field makes the same speed in every format: 2704 at 30 fields
+    -- a second (1080p30), 4/8 of it at 60, 5/8 at 50, 10/8 at 24 and 25
+    signal s_rspd   : unsigned(11 downto 0) := to_unsigned(2704, 12);
     signal s_rphase : unsigned(15 downto 0) := (others => '0');
     signal s_roff   : unsigned(6 downto 0) := (others => '0');
     -- serial multiplier for the per-field products
@@ -316,6 +324,7 @@ architecture ruttetra_xy of program_top is
     ----------------------------------------------------------------------
     signal w0_y    : unsigned(9 downto 0) := (others => '0');
     signal w1_prod : unsigned(17 downto 0) := (others => '0');
+    signal w1_blk  : std_logic := '0';   -- the camera sample itself is black
     signal w2_acc  : unsigned(13 downto 0) := (others => '0');
     signal w3_prod : unsigned(14 downto 0) := (others => '0');
     signal w3_brt  : unsigned(3 downto 0) := (others => '0');
@@ -323,10 +332,10 @@ architecture ruttetra_xy of program_top is
     signal w4_data : std_logic_vector(11 downto 0) := (others => '0');
     signal w4_addr : unsigned(9 downto 0) := (others => '0');
     signal w4_we   : std_logic := '0';
-    signal w4_dv   : unsigned(7 downto 0) := (others => '0');
     signal w4_vblk : std_logic := '0';   -- vertical-line sample is black and hidden
-    -- Banded shading: the sample is black (below 1/16) or one of the first
-    -- three after black; samples still to go before the filter runs again
+    -- Banded shading: the sample is black (judged ahead of Contrast) or one
+    -- of the first three after black; samples still to go before the filter
+    -- runs again
     signal w2_blk  : std_logic := '0';
     signal w2_since : unsigned(1 downto 0) := "00";
 
@@ -400,6 +409,9 @@ architecture ruttetra_xy of program_top is
     signal a4_hit  : std_logic_vector(NB - 1 downto 0) := (others => '0');
     signal a4_cov  : std_logic_vector(NB - 1 downto 0) := (others => '0');
     signal a4_rung : std_logic_vector(NB - 1 downto 0) := (others => '0');
+    -- inside the stroke itself, not its glow (Weave's level lines)
+    signal a4_core : std_logic_vector(NVS - 1 downto 0) := (others => '0');
+    signal a5_core : std_logic_vector(NVS - 1 downto 0) := (others => '0');
     -- dim shift as a thermometer (bit i = shift <= i), so OR = the brighter
     signal a4_sh   : t_b4v := (others => (others => '0'));
 
@@ -616,13 +628,19 @@ begin
         variable v_rowst   : boolean;
     begin
         if rising_edge(clk) then
-            if unsigned(registers_in(2)) < 8 then
+            if unsigned(registers_in(2)) >= 8 then
+                s_k3_live <= '1';
+            end if;
+            if unsigned(registers_in(4)) >= 9 then
+                s_k5_live <= '1';
+            end if;
+            if s_k3_live = '0' and unsigned(registers_in(2)) < 8 then
                 s_k3_idx <= unsigned(registers_in(2)(2 downto 0));
             else
                 s_k3_idx <= unsigned(registers_in(2)(9 downto 7));
             end if;
             -- K5 has nine labels: index = value x 9 / 1024
-            if unsigned(registers_in(4)) < 9 then
+            if s_k5_live = '0' and unsigned(registers_in(4)) < 9 then
                 s_k5_idx <= unsigned(registers_in(4)(3 downto 0));
             else
                 v_k9 := shift_left(resize(unsigned(registers_in(4)), 14), 3) +
@@ -663,6 +681,14 @@ begin
                     s_ys <= to_unsigned(256, 12); s_kc <= to_unsigned(1, 4);
                     s_sd <= '0'; s_720 <= '0'; s_kcx <= to_unsigned(1, 4);
                     s_lbase <= to_unsigned(8, 5);
+            end case;
+
+            -- Roll step per field, by the field rate
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13 | 15    => s_rspd <= to_unsigned(2704, 12);
+                when 3 | 9 | 11     => s_rspd <= to_unsigned(3380, 12);
+                when 1 | 5 | 8 | 12 => s_rspd <= to_unsigned(1690, 12);
+                when others         => s_rspd <= to_unsigned(1352, 12);
             end case;
 
             -- the next active row's virtual-row advance and sampled-row
@@ -955,23 +981,25 @@ begin
                 s_dm2 <= signed(resize(v_d7, 9)) - 2;
                 -- Max displacement: a line stays retrievable while its bank /
                 -- candidate lives: 8 samples (4 per family in Weave), storage
-                -- caps 255.  The hold stops 16 units short of that window, so
-                -- the whole stroke of a line at full displacement still lands
-                -- inside it (on every raster: a field row spans up to 5
-                -- units).  Relief is normalised to the window.
+                -- caps 255 (252 + what the soft limit adds).  The reach stops
+                -- 16 units short of that window and the soft limit goes up to
+                -- 9 past the reach, so the stroke of a line at full
+                -- displacement still lands inside it (on every raster: a
+                -- field row spans up to 5 units).  Relief is normalised to
+                -- the window.
                 v_d10 := shift_left(resize(v_d7, 10), 3) - 16;
-                if v_d10 > 255 then
-                    v_dm := to_unsigned(255, 8);
+                if v_d10 > 252 then
+                    v_dm := to_unsigned(252, 8);
                 else
                     v_dm := v_d10(7 downto 0);
                 end if;
                 v_dv := shift_left(resize(v_d7, 9), 2) - 16;
-                if v_dv > 255 then
-                    v_dv := to_unsigned(255, 9);
+                if v_dv > 252 then
+                    v_dv := to_unsigned(252, 9);
                 end if;
-                s_dmaxv <= v_dv(7 downto 0);
                 if s_k5_idx = 7 then
-                    -- Weave: 4 x spacing, unity at spacing 64
+                    -- Weave: 4 x spacing (each family lives 4 samples),
+                    -- unity at spacing 64
                     s_dmax <= v_dv(7 downto 0);
                     if v_d7 >= 64 then
                         s_rmul <= to_unsigned(32, 6);
@@ -1118,7 +1146,7 @@ begin
                 if s_saw_frame = '1' then
                     s_saw_frame <= '0';
                     if s_rfreeze = '0' then
-                        s_rphase <= s_rphase + C_RSPD;
+                        s_rphase <= s_rphase + s_rspd;
                     end if;
                     v_targ := to_unsigned(8, 10) + resize(unsigned(registers_in(7)(9 downto 2)), 10);
                     v_diff := signed(resize(v_targ, 11)) - signed(resize(s_scale9, 11));
@@ -1152,7 +1180,9 @@ begin
         variable v_sum  : unsigned(14 downto 0);
         variable v_d6   : unsigned(5 downto 0);
         variable v_bm   : unsigned(7 downto 0);
+        variable v_b4   : unsigned(3 downto 0);
         variable v_dr   : unsigned(9 downto 0);
+        variable v_d2, v_d4 : unsigned(7 downto 0);
         variable v_disp : unsigned(7 downto 0);
         variable v_m8   : unsigned(7 downto 0);
         variable v_blk  : std_logic;
@@ -1175,6 +1205,13 @@ begin
             -- W1: contrast gain (unity at knob centre: x gain8/128, 0..2x);
             -- the multiply has the stage to itself
             w1_prod   <= w0_y * s_gain8;
+            -- black = less than 45 codes above black on the camera picture,
+            -- whatever Contrast does (the limit the power-up gain of 1.45 had)
+            if w0_y < 45 then
+                w1_blk <= '1';
+            else
+                w1_blk <= '0';
+            end if;
             w_av(1)   <= w_av(0);
 
             -- W2: clamp + horizontal smoothing IIR (14-bit accumulator with
@@ -1209,7 +1246,7 @@ begin
             -- the edge is trimmed: the first three samples after black are
             -- not drawn and reload the filter, and (at W3) the two samples
             -- before black are not drawn either.
-            if v_lum(9 downto 6) = "0000" and s_shade = '0' then
+            if w1_blk = '1' and s_shade = '0' then
                 v_blk := '1';
             else
                 v_blk := '0';
@@ -1248,18 +1285,24 @@ begin
             else
                 v_dead := '0';
             end if;
+            -- brightness 0 is the "not drawn" mark in Banded shading, so a
+            -- drawn sample carries at least 1 there (0 and 1 shade alike)
+            v_b4 := w2_acc(13 downto 10);
+            if s_shade = '0' and v_b4 = 0 then
+                v_b4 := "0001";
+            end if;
             if v_dead = '1' then
                 w3_brt <= (others => '0');
             elsif s_rowtop = '1' then
                 v_bm := w2_acc(13 downto 10) * s_fade4;
                 w3_brt <= v_bm(7 downto 4);
             else
-                w3_brt <= w2_acc(13 downto 10);
+                w3_brt <= v_b4;
             end if;
             if v_dead = '1' then
                 w3_brtv <= (others => '0');
             else
-                w3_brtv <= w2_acc(13 downto 10);
+                w3_brtv <= v_b4;
             end if;
             w_av(3)   <= w_av(2);
             -- pixel count at this stage: stops at the line width, which is
@@ -1270,12 +1313,15 @@ begin
                 w_cnt <= w_cnt + 1;
             end if;
 
-            -- W4: displacement clamp (min 1: a line never lands on its own
-            -- write row, and 0 is the end-of-row / empty word) + pack.  Write
-            -- on even columns of sampled rows, then one zero word after the
-            -- last column.  The vertical lines take the same displacement
-            -- held at their own reach.
+            -- W4: soft displacement limit (half the rise above M/2, a quarter
+            -- above M, so bright areas keep their shape up to full Relief;
+            -- min 1: a line never lands on its own write row, and 0 is the
+            -- end-of-row / empty word) + pack.  Write on even columns of
+            -- sampled rows, then one zero word after the last column.  The
+            -- vertical lines of Weave take the same displacement.
             v_dr := w3_prod(14 downto 5);
+            v_d2 := v_dr(8 downto 1) + s_dmax(7 downto 2);
+            v_d4 := v_dr(9 downto 2) + s_dmax(7 downto 1);
             if s_zoom = '1' then
                 -- Zoom: the row's scale already carries its distance from the
                 -- centre row; the line moves away from the centre about the
@@ -1286,19 +1332,14 @@ begin
                 else
                     v_disp := s_zs + v_m8;
                 end if;
-            elsif v_dr > resize(s_dmax, 10) then
-                v_disp := s_dmax;
+            elsif v_dr(9 downto 2) > resize(s_dmax(7 downto 2), 8) then
+                v_disp := v_d4;
+            elsif v_dr(9 downto 1) > resize(s_dmax(7 downto 2), 9) then
+                v_disp := v_d2;
             elsif v_dr = 0 then
                 v_disp := to_unsigned(1, 8);
             else
                 v_disp := v_dr(7 downto 0);
-            end if;
-            if v_dr > resize(s_dmaxv, 10) then
-                w4_dv <= s_dmaxv;
-            elsif v_dr = 0 then
-                w4_dv <= to_unsigned(1, 8);
-            else
-                w4_dv <= v_dr(7 downto 0);
             end if;
             if w3_brtv = 0 and s_shade = '0' then
                 w4_vblk <= '1';
@@ -1332,6 +1373,9 @@ begin
     gen_banks : for k in 0 to NB - 1 generate
         type t_ram is array (0 to 1023) of std_logic_vector(11 downto 0);
         signal ram    : t_ram := (others => (others => '0'));
+        -- a bank is not live on the row it is written on, so nothing read
+        -- from it then is used
+        attribute no_rw_check of ram : signal is true;
         signal rdaddr : unsigned(9 downto 0) := (others => '0');
         signal rdata  : std_logic_vector(11 downto 0) := (others => '0');
         signal neg1   : std_logic := '0';
@@ -1354,7 +1398,7 @@ begin
                 if k >= NVS and s_weave = '1' then
                     if w4_vs = '1' then
                         if k = NB - 1 then
-                            a2_disp(k) <= w4_dv;
+                            a2_disp(k) <= unsigned(w4_data(11 downto 4));
                         else
                             a2_disp(k) <= a2_disp(KN);
                         end if;
@@ -1389,7 +1433,7 @@ begin
     begin
         if rising_edge(clk) then
             if w4_vs = '1' then
-                r_vram(to_integer(cw_addr)) <= "0000000" & w4_vblk & std_logic_vector(w4_dv);
+                r_vram(to_integer(cw_addr)) <= "0000000" & w4_vblk & w4_data(11 downto 4);
             end if;
             r_crd <= r_vram(to_integer(s_colv));
             r_cq  <= r_crd;
@@ -1690,7 +1734,8 @@ begin
         variable v_anyml, v_anymu, v_anynl, v_anynu : std_logic;
         variable v_whl, v_whu, v_anyl, v_anyu : std_logic;
         variable v_visl, v_visu, v_vis, v_rg, v_sb : std_logic;
-        variable v_sel  : std_logic_vector(NB - 1 downto 0);
+        variable v_corl, v_up : std_logic;
+        variable v_sel, v_sls : std_logic_vector(NB - 1 downto 0);   -- brightness / shade taken from
         variable v_pbrt : unsigned(3 downto 0);
         variable v_psh  : std_logic_vector(3 downto 0);
         variable v_c8   : signed(7 downto 0);
@@ -1729,7 +1774,7 @@ begin
                     if w4_vs = '1' then
                         if k = NB - 1 then
                             if s_frow = '1' or r_cq(8) = '1' then
-                                p_d1(k) <= w4_dv;
+                                p_d1(k) <= unsigned(w4_data(11 downto 4));
                             else
                                 p_d1(k) <= unsigned(r_cq(7 downto 0));
                             end if;
@@ -1823,6 +1868,7 @@ begin
                 if k < NVS then
                     f_class(a3_slo(k), a3_shi(k), s_live(k), a3_dim(k),
                             s_w8, s_glow, s_gsh, v_hit, v_cov, v_core, v_sht);
+                    a4_core(k mod NVS) <= v_core;
                 else
                     v_live := s_live(k) or s_weave;
                     f_class(a3_slo(k), a3_shi(k), v_live, a3_dim(k),
@@ -1883,14 +1929,17 @@ begin
             end loop;
             a5_hit  <= a4_hit;
             a5_rung <= a4_rung;
+            a5_core <= a4_core;
             a5_sh   <= a4_sh;
 
             -- A6 (payload): a family's line is visible when its winner hits
             -- (Hidden Line off: when anything hits; the payloads are then
             -- OR-ed, which keeps the brighter of two crossing lines).  A
             -- rung on the winning (nearest) surface draws with that line's
-            -- brightness, through its glow but not its stroke.  Scan lines go
-            -- over vertical ones.
+            -- brightness, through its glow but not its stroke.  In Weave the
+            -- stroke of a scan line goes over a vertical line; where only its
+            -- glow meets one, the vertical line shows (v_up) with the brighter
+            -- of the two shades.
             v_whl := '0'; v_whu := '0'; v_anyl := '0'; v_anyu := '0'; v_rg := '0';
             for k in 0 to 3 loop
                 v_whl  := v_whl or (a5_win(k) and a5_hit(k));
@@ -1910,18 +1959,27 @@ begin
             end if;
             v_vis := v_visl or v_visu;
             v_rg  := v_rg and s_mesh;
+            v_corl := '0';
+            for k in 0 to NVS - 1 loop
+                v_corl := v_corl or (a5_core(k) and (a5_win(k) or not s_hlr));
+            end loop;
+            v_up := s_weave and v_visu and not v_corl;
             for k in 0 to NB - 1 loop
                 if s_hlr = '1' then v_sb := a5_win(k); else v_sb := a5_hit(k); end if;
                 if s_weave = '1' then
                     if k < NVS then
-                        v_sel(k) := v_sb and v_visl;
+                        v_sel(k) := v_sb and not v_up;
+                        v_sls(k) := v_sb and v_visl;
                     else
-                        v_sel(k) := v_sb and not v_visl;
+                        v_sel(k) := v_sb and v_up;
+                        v_sls(k) := v_sb and v_up;
                     end if;
                 elsif v_vis = '1' then
                     v_sel(k) := v_sb;
+                    v_sls(k) := v_sb;
                 else
                     v_sel(k) := a5_win(k);
+                    v_sls(k) := a5_win(k);
                 end if;
             end loop;
             v_pbrt := (others => '0');
@@ -1929,6 +1987,8 @@ begin
             for k in 0 to NB - 1 loop
                 if v_sel(k) = '1' then
                     v_pbrt := v_pbrt or a5_brt(k);
+                end if;
+                if v_sls(k) = '1' then
                     v_psh  := v_psh or a5_sh(k);
                 end if;
             end loop;
@@ -1939,7 +1999,7 @@ begin
             else
                 a6_sh <= v_psh;
             end if;
-            a6_isv  <= v_rg or (s_weave and not v_visl);
+            a6_isv  <= v_rg or v_up;
 
             -- A7: shading factor
             if s_shade = '1' then
@@ -2025,7 +2085,8 @@ begin
             -- take it to 64 + 1056, held at 1023 here (the output filter
             -- brings a 1-2 pixel stroke back under the cap, and A11 holds
             -- anything wider at 768).  Chroma is held at 512 +/- 448.
-            if a9_line = '1' then
+            -- Outside the line the last pixel stays (see F1..F3).
+            if a9_line = '1' and s_dly(11).avid = '1' then
                 v_yi := to_unsigned(64, 11) + resize(a9_ym(15 downto 4), 11);
                 if v_yi > 1023 then
                     a10_y <= to_unsigned(1023, 10);
@@ -2038,16 +2099,27 @@ begin
                 if v_vi > 448 then v_vi := 448; elsif v_vi < -448 then v_vi := -448; end if;
                 a10_u <= to_unsigned(512 + v_ui, 10);
                 a10_v <= to_unsigned(512 + v_vi, 10);
-            else
+            elsif s_dly(11).avid = '1' then
                 a10_y <= to_unsigned(64, 10);
                 a10_u <= to_unsigned(512, 10);
                 a10_v <= to_unsigned(512, 10);
             end if;
 
-            -- F1..F3: horizontal [1 2 1]/4 on Y, U and V (output = centre)
-            f1_y <= a10_y;  f2_y <= f1_y;
-            f1_u <= a10_u;  f2_u <= f1_u;
-            f1_v <= a10_v;  f2_v <= f1_v;
+            -- F1..F3: horizontal [1 2 1]/4 on Y, U and V (output = centre).
+            -- The first pixel of the line is its own neighbour on the left,
+            -- as the last one is on the right.
+            f1_y <= a10_y;
+            f1_u <= a10_u;
+            f1_v <= a10_v;
+            if s_dly(13).avid = '0' then
+                f2_y <= a10_y;
+                f2_u <= a10_u;
+                f2_v <= a10_v;
+            else
+                f2_y <= f1_y;
+                f2_u <= f1_u;
+                f2_v <= f1_v;
+            end if;
             v_fs := resize(a10_y, 12) + shift_left(resize(f1_y, 12), 1) + resize(f2_y, 12) + 2;
             f3_y <= v_fs(11 downto 2);
             v_fs := resize(a10_u, 12) + shift_left(resize(f1_u, 12), 1) + resize(f2_u, 12) + 2;

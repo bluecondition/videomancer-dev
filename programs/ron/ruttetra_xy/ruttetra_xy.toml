@@ -11,7 +11,7 @@
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.ruttetra_xy"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Rutt Etra XY"
 author = "czartroniks"
@@ -121,6 +121,21 @@ display_float_digits = 0
 suffix_label = "%"
 
 # --- Presets ---
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 612
+rotary_potentiometer_2 = 469
+rotary_potentiometer_3 = 731
+rotary_potentiometer_4 = 743
+rotary_potentiometer_5 = 895
+rotary_potentiometer_6 = 257
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 55
 
 [[preset]]
 name = "Woven Net"

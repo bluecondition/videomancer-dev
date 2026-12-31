@@ -17,6 +17,51 @@ knob"); ruttetra and ruttetra_v are untouched. Zoom added 2026-11-14 at Ron's
 request (a friend's definition: "X ramp x luma, V ramp x luma ... most zoomed
 in at its brightest point and not zoomed at all where it's black").
 
+## v1.1.0, 2026-12-31: approved changes of the published review
+
+- **Weave's upright lines run through** (A6). The glow of a level line used to
+  drop any upright it touched. Now only its stroke does (`a5_core`, slots
+  0..3): where only the glow meets an upright (`v_up`), the upright gives the
+  brightness, the brighter of the two dim shifts is used, and the thin-line
+  lift follows it (`a6_isv`). Strokes without glow (K2 1-2) are unchanged
+  (480i, K2 0: d 0.07). Power-up d 12.7 at 720p60, 13.1 at 1080p30, 39 at 480i.
+- **Black is judged ahead of Contrast** (W1, `w1_blk`: camera level less than
+  45 above black, which is exactly the limit the power-up gain gave, so the
+  power-up and presets keep it). In Banded a drawn word carries brightness 1
+  at least (W3), because 0 is the "not drawn" mark. K4 0 is a flat dim net
+  instead of an empty screen. Above the power-up gain slightly more counts as
+  black than before (45 instead of 32 at K4 1023). The field's top line still
+  fades out in Banded when it is dark, as before.
+- **Soft limit for the relief** (W4). With M = the reach: x up to M/2, half
+  the rise up to M, a quarter above (two 8/9-bit compares, two adds, no added
+  latency). Full brightness ends at M + 6..9 rows, inside the 16 rows of
+  margin; M is capped at 252 instead of 255 so that the sum stays in 8 bits.
+  One knee with a quarter slope was tried and left bright areas calmer in the
+  middle of the slider. Mean slope of the net on `street`, Weave, P12 224 /
+  440 / 650 / 1023: before 9.9 / 18.1 / 18.3 / 12.2, now 9.7 / 12.5 / 13.3 /
+  14.1, rising all the way. Bright areas of the presets with P12 at 500 or
+  more lean less than before: Woven Net d 106 (with the uprights), Wire Mesh
+  66, Sidelong 29, Classic 12, Lean Fire 9; Luma Zoom 0.03 (outer columns).
+  The vertical lines now read the same word as the banks (`w4_data`); their
+  own clamp and register (`s_dmaxv`, `w4_dv`) are gone.
+- **Knob bottoms**: K3 and K5 read a small value as the label index only until
+  the knob has first read a real position (`s_k3_live`, `s_k5_live`).
+- **Outer pixel columns**: the edge pixel is its own neighbour in the [1 2 1]
+  (A10 holds the last pixel, F2 loads the first).
+- **`no_rw_check` on the 8 banks**: a bank is written only on its own sampled
+  row, where `s_live` = 0 keeps it out of the classifier, so a word read while
+  it is written is never used. Slots 4..7 are never written in Weave.
+- **The roll runs at the 1080p30 speed in every format**: `s_rphase` steps by
+  `s_rspd`, picked from the timing ID (`p_position`): 2704 at 30 fields a second
+  (the old `C_RSPD`), 1352 at 60, 1690 at 50, 3380 at 24 and 25. 1080p30 is bit
+  for bit what it was (d 0.00, power-up and all presets); 720p60 and 480i after
+  60 fields equal the old picture after 30 (d 0.0). The Relief glide (`s_scale9`,
+  same place) keeps its step per field.
+- Preset "Init" in front.
+- HD Analog 6843 cells, 27 RAM, transparency 0; routed (router1) 91.6 / 83.3
+  MHz on seeds 1 / 2. Latency 16.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 91.60, SD Analog 84.70, HD HDMI 91.07, SD HDMI 86.10, HD Dual 80.20, SD Dual 82.77, HD Standalone 81.03, SD Standalone 83.59; HD HDMI HSYNC -0.38 ns.
+
 ## Engine
 
 The base is ruttetra v0.2.4's rotating-bank displaced-scanline gather (8
