@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Isoline v1.1.0 -- Kinetic.  Metaballs drawn as a topographic map: hypsometric tints and contour lines,
+-- Isoline v1.1.1 -- Kinetic.  Metaballs drawn as a topographic map: hypsometric tints and contour lines,
 -- islands merging through saddles.  A lava lamp as cartography.
 --
 -- Element: a blob (four of them).  State: its position along the path, path(phase + Spread * j), and its
@@ -1084,7 +1084,8 @@ begin
             -- the 8-bit sample at unity gain, as before)
             -- a field's first line takes its own value for the store's, so nothing of the last field's bottom comes in
             s_eb <= s_h;
-            if l_first = '1' then s_eq <= s_h & "0"; else s_eq <= lb_q1; end if;
+            -- the picture runs a few pixels past the source line's end: there the last column's value stands
+            if l_first = '1' then s_eq <= s_h & "0"; elsif s_bv = '1' or s_gav_sr(10) = '0' then s_eq <= lb_q1; end if;
             s_ev <= s_bv and s_bcol(0); s_ecol <= s_bcol;
             v_d := signed(resize(s_eb & "0", 18)) - signed(resize(s_eq, 18)) + 16;
             v_a := signed(resize(s_eq, 18)) + shift_right(v_d, 5);

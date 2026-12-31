@@ -1,5 +1,13 @@
 # Isoline (Kinetic)
 
+## v1.1.1, 2026-12-31 (Ron: "fix it")
+
+- **Right edge** (p_src, s_eq): the picture runs a few pixels ahead of the source, so past the end of the source line the line store was read at
+  column 0 again and the last 4 to 5 pixels showed the left edge's height as a dark stripe. Now the last column's value stands until the
+  picture window is over (s_gav_sr(10)). Same at 1080p, 720p and 480i, Video and Osc; the rest of the picture is unchanged (black input d 0.00).
+- 7,098 cells, 21 RAM, 87.7 MHz (HD Analog, seed 1). Latency check PASS, 40.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.70, SD Analog 82.17, HD HDMI 85.03, SD HDMI 74.77, HD Dual 82.43, SD Dual 79.50, HD Standalone 81.70, SD Standalone 81.83; HD HDMI HSYNC -2.37 ns.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **High peaks keep their rings** (`isoline.vhd` p_pix stage 10): past 64 contours the count runs back (128 - PHI = its complement), so
