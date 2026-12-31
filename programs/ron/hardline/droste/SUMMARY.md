@@ -1,5 +1,24 @@
 # DROSTE (Hardline, wave 3)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Camera eases as Twist rises above the middle** (`droste.vhd`, sequencer states 84 and 97): the K6 gain is multiplied by 1/4 + 3/4 min(1, 2 / P),
+  P = the copy ratio's log2, on the shared serial multiplier (13 more states in the blanking). Exactly 1 up to P12 50 %, 0.71 at 75 %, 0.55 at 100 %,
+  so the wide arms stay joined and faces still push them. Osc uses the same gain.
+- **Print Gallery** is now full Twist (P12 1023) with 18 frames a copy (K3 992): dense lines sweep round one deep spiral.
+- **Period's bottom is 3 frames** (`s_k3live`): values under 16 are label numbers only until the knob first reads 16 or more.
+- **X and Y leave the centre click without a jump** (`s_kc`, states 33 / 34 and 47 / 48): outside the click its width (14) is taken off. Defaults and
+  presets moved by the same 14 counts (540 -> 554, 534 -> 548), same picture. The ends lose 2.7 % of their travel.
+- **Top edge** (`s_fl`, `s_seen` in p_src): the first line of a field loads the camera cells, so the last picture's bottom no longer bends the frames at the top.
+  Two stills with different bottoms: 44 rows differed, now 1 (the first row reads the cells before they are loaded).
+- **Same speed in every format** (1080p30 is the reference and is unchanged): `s_rate` = 4 / 5 / 8 / 10 eighths of the 1080p30 step at 60 / 50 / 30 / 24-25 fields;
+  the drift phase `s_dacc` and the Osc drift `s_ot` carry three fraction bits more. 720p60 after 2n fields shows what the old version showed after n (d = 0). Times given for 60 Hz further down are now twice as long.
+- Preset Init first (the defaults).
+- Old against new, 1080p30, black input: power-up and every preset d = 0.00 except Print Gallery (409, asked for). With a picture only the top edge differs, and the
+  camera's bend where P12 is above 50 % (Path of Life, Round Whirl, Six Arms).
+- Size 6,925 cells, 15 RAM (HD Analog). Fmax HD Analog 83.7 MHz (seed 44, the TOML's), 84.1 (seed 1). Latency check PASS, 48.
+- Build (stock LZX flow on core 1.0.3, seed 44, 8 of 8): MHz HD Analog 83.72, SD Analog 87.03, HD HDMI 78.06, SD HDMI 81.33, HD Dual 83.04, SD Dual 87.24, HD Standalone 79.23, SD Standalone 86.21; HD HDMI HSYNC -1.54 ns.
+
 **v0.1.0 built 2026-11-29, not flashed.** All six configs build on router1, seed 1; HD timing closed (84.9 .. 87.2 MHz); 7,007 .. 7,045 / 7,680 LC (91.2 .. 91.7 %), 15 EBR.
 
 ## What it draws

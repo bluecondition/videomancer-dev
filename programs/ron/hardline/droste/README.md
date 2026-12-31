@@ -13,7 +13,7 @@ Escher's Print Gallery: square frames holding a copy of themselves, wound into a
 | K3 | Period | 3 / 4 / 5 / 6 / 7 / 8 / 9 / 10 / 11 / 12 / 13 / 14 / 15 / 16 / 17 / 18 | How many frames each copy holds, from 3 to 18. |
 | K4 | Arms | 1 / 2 / 3 / 4 / 6 | How many copies one turn round the centre passes through: 1, 2, 3, 4 or 6. More arms interleave more square spirals. |
 | K5 | Drift | -100–100% | The endless zoom: in (frames flow out of the centre) or out, faster towards either end. Still at the centre. |
-| K6 | Camera | 0–100% | How strongly the picture bends the frames: bright areas push them outward along the spiral, so the subject shows as a bulge in the pattern. At 0 the spiral is clean. |
+| K6 | Camera | 0–100% | How strongly the picture bends the frames: bright areas push them outward along the spiral, so the subject shows as a bulge in the pattern. The bend eases as Twist rises above 50%, to about half at 100%, so the wide arms stay whole. At 0 the spiral is clean. |
 | S7 | Glide | Off / On | On eases the knobs smoothly to new settings. Off follows them directly. |
 | S8 | Motif | Frames / Checker | Frames draws the square frames. Checker crosses them with straight rays for a whirling spiral checkerboard. |
 | S9 | Frame | Square / Round | Square frames, or Round circles that turn into a hypnotic log spiral. |
@@ -23,12 +23,14 @@ Escher's Print Gallery: square frames holding a copy of themselves, wound into a
 
 ## Presets
 
-Droste, Print Gallery, Path of Life, Round Whirl, Tight Frames, Six Arms.
+Init, Droste, Print Gallery, Path of Life, Round Whirl, Tight Frames, Six Arms.
+
+Print Gallery is the full Twist with 18 frames a copy: dense lines sweeping round one deep spiral.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 44 clocks (`processing_delay_clks`).
+- Input-to-output latency: 48 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

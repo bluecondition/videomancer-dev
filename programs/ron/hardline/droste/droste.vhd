@@ -50,7 +50,8 @@ architecture droste of program_top is
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
     -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
     -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
-    -- program opens on the default the screen shows.
+    -- program opens on the default the screen shows.  Only until the knob first reads 16 or more: from
+    -- then on every value is a position, and the knob's bottom is 3 frames.
     function f_lbl16(v : unsigned(9 downto 0)) return unsigned is
     begin
         if v < 16 then
@@ -76,6 +77,7 @@ architecture droste of program_top is
         return v;
     end function;
     signal s_lbl2 : unsigned(9 downto 0) := (others => '0');   -- K3, label number -> zone middle
+    signal s_k3live : std_logic := '0';                        -- K3 has shown a position
     -- IO-align pad: 3 register stages after the program's own output so the
     -- data_in -> data_out latency (41 + 3 = 44 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -95,7 +97,7 @@ architecture droste of program_top is
     constant C_XC   : integer := 29 - 2 - 18;         -- ray phase, 1/w       S18 -> S29
     constant C_XS   : integer := 36;                  -- syncs: aligned with S36
 
-    constant C_SQ_END : integer := 84;
+    constant C_SQ_END : integer := 97;
 
     type t_ki is array(0 to 4) of unsigned(10 downto 0);
     constant C_KC : t_ki := (to_unsigned(199, 11), to_unsigned(399, 11), to_unsigned(598, 11),
@@ -108,7 +110,7 @@ architecture droste of program_top is
     -- read directly by the pixel path)
     ----------------------------------------------------------------------
     type t_gl   is array(0 to 4) of unsigned(13 downto 0);      -- K1 K2 K5 K6 P12, Q4
-    signal s_gl   : t_gl := (to_unsigned(540 * 16, 14), to_unsigned(534 * 16, 14), to_unsigned(680 * 16, 14),
+    signal s_gl   : t_gl := (to_unsigned(554 * 16, 14), to_unsigned(548 * 16, 14), to_unsigned(680 * 16, 14),
                              to_unsigned(1023 * 16, 14), to_unsigned(512 * 16, 14));
     signal s_gd, s_gs : signed(14 downto 0) := (others => '0');
     signal s_glide : std_logic := '1';                          -- S7
@@ -133,7 +135,10 @@ architecture droste of program_top is
     signal s_ls    : unsigned(9 downto 0) := (others => '0');
     signal s_ssh   : unsigned(2 downto 0) := (others => '0');
     signal s_spd   : unsigned(24 downto 0) := (others => '0');
-    signal s_dacc  : unsigned(19 downto 0) := (others => '0');
+    signal s_dacc  : unsigned(22 downto 0) := (others => '0');          -- Q23 = one copy (Q20 + three fraction bits)
+    signal s_rate  : unsigned(3 downto 0) := to_unsigned(8, 4);         -- eighths of the 30 Hz step per field: 4 5 8 10
+    signal s_dst   : unsigned(19 downto 0) := (others => '0');          -- the drift step in eighths
+    signal s_kc    : signed(10 downto 0) := (others => '0');            -- K1 / K2 from the edge of the centre click
     -- the copy ratio and its derived terms
     signal s_P12   : unsigned(14 downto 0) := to_unsigned(8191, 15);    -- P = log2 S, Q12
     signal s_invP  : unsigned(13 downto 0) := to_unsigned(2048, 14);    -- 1 / P, Q12
@@ -312,7 +317,7 @@ architecture droste of program_top is
     ----------------------------------------------------------------------
     -- source field (camera luma or the Osc lattice -> 8-px cells -> vertical slew -> two horizontal slews)
     ----------------------------------------------------------------------
-    signal s_ot    : unsigned(7 downto 0) := (others => '0');
+    signal s_ot    : unsigned(10 downto 0) := (others => '0');       -- Osc drift, eighths of a step
     signal s_osum  : unsigned(7 downto 0) := (others => '0');
     signal s_lin   : unsigned(7 downto 0) := (others => '0');
     signal s_lav   : std_logic := '0';
@@ -323,6 +328,7 @@ architecture droste of program_top is
     signal s_sum8  : unsigned(10 downto 0) := (others => '0');
     signal s_old, s_new : unsigned(11 downto 0) := (others => '0');
     signal s_f1, s_f2 : std_logic := '0';
+    signal s_fl, s_seen : std_logic := '0';                          -- first line of a field: load the cells
     type t_lb is array (0 to 255) of std_logic_vector(15 downto 0);
     signal lb_ram  : t_lb := (others => (others => '0'));
     attribute no_rw_check of lb_ram : signal is true;
@@ -416,7 +422,9 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl2 <= f_lbl16(unsigned(registers_in(2)));
+            if unsigned(registers_in(2)) >= 16 then s_k3live <= '1'; end if;
+            if s_k3live = '0' then s_lbl2 <= f_lbl16(unsigned(registers_in(2)));
+            else                   s_lbl2 <= unsigned(registers_in(2)); end if;
         end if;
     end process;
 
@@ -443,6 +451,13 @@ begin
                 when 5 | 6 | 14 => s_ystp <= to_unsigned(256, 10); s_mcls <= "01";  -- 720p
                 when 1 | 2 | 10 => s_ystp <= to_unsigned(512, 10); s_mcls <= "00";  -- 1080i
                 when others     => s_ystp <= to_unsigned(256, 10); s_mcls <= "00";  -- 1080p
+            end case;
+            -- motion keeps its 1080p30 speed in every format: eighths of the step per field
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13          => s_rate <= to_unsigned(8, 4);    -- 30 fields a second
+                when 3 | 9 | 11      => s_rate <= to_unsigned(10, 4);   -- 24, 25
+                when 1 | 5 | 8 | 12  => s_rate <= to_unsigned(5, 4);    -- 50
+                when others          => s_rate <= to_unsigned(4, 4);    -- 60
             end case;
             -- log2(s): SD 1 octave, 720p log2(1.5) = 0.585 (Q14 9585)
             case s_mcls is
@@ -520,11 +535,12 @@ begin
     --             field (S7 On; K1 / K2 glide in pixels below) or to the knob itself (S7 Off)
     --   32 ..     K3 / K4 steps, the drift speed (psi table = 4^x) and the copy phase, the centre, P from
     --             P12 (psi table), 1 / P (serial divider), kappa (serial multiplier), log2 P, the AA
-    --             constants and the camera gain
+    --             constants and the camera gain (eased above Twist 50 %)
     ------------------------------------------------------------------------
     p_frame : process(clk)
         variable v_ch   : integer range 0 to 7;
         variable v_k    : signed(10 downto 0);
+        variable v_ds   : unsigned(19 downto 0);
         variable v_sh   : signed(14 downto 0);
         variable v_mv   : boolean;
         variable v_gc, v_gdl : signed(21 downto 0);
@@ -586,10 +602,18 @@ begin
             end case;
             -- log2 (Q6): msb & linear mantissa
             v_lg := signed(resize((to_unsigned(15, 4) - lz_n) & lz_x(14 downto 9), 12));
-            -- K1 (state 34) or K2 (state 48) about the detent
-            if s_sq(4) = '0' then v_g := s_gl(0); else v_g := s_gl(1); end if;
-            v_k := signed(resize(v_g(13 downto 4), 11)) - to_signed(512, 11);
-            if abs(v_k) < C_DB then v_k := (others => '0'); end if;
+            -- K1 (state 33 for 34) or K2 (state 47 for 48) from the edge of the centre click: no jump there
+            if s_sq(3) = '0' then v_g := s_gl(0); else v_g := s_gl(1); end if;
+            v_k := signed(resize(v_g(13 downto 4), 11));
+            if    v_k > 512 + C_DB then s_kc <= v_k - to_signed(512 + C_DB, 11);
+            elsif v_k < 512 - C_DB then s_kc <= v_k - to_signed(512 - C_DB, 11);
+            else                        s_kc <= (others => '0'); end if;
+            -- the drift step x 8, 4, 5 or 10 eighths
+            if s_rate(3) = '1' then v_ds := shift_left(resize(s_spd(23 downto 8), 20), 3);
+            else                    v_ds := shift_left(resize(s_spd(23 downto 8), 20), 2); end if;
+            if    s_rate(1) = '1' then v_ds := v_ds + shift_left(resize(s_spd(23 downto 8), 20), 1);
+            elsif s_rate(0) = '1' then v_ds := v_ds + resize(s_spd(23 downto 8), 20); end if;
+            s_dst <= v_ds;
 
             if data_in.vsync_n = '0' and s_prev_vsync = '1' and s_saw_avid = '1' then
                 s_vs_pulse <= '1';
@@ -650,8 +674,8 @@ begin
                             s_vneg <= v_v(10);
                             s_av <= unsigned(resize(abs(v_v), 10));
                         when 34 =>
-                            -- centre x = W / 2 + (K1 - 512) * 1.5 W / 512 (detent +-14 counts)
-                            sm_a <= resize(v_k, 28); sm_b <= s_W3; sm_acc <= (others => '0'); sm_n <= to_unsigned(12, 4);
+                            -- centre x = W / 2 + (K1 - 512 -+ 14) * 1.5 W / 512 (0 within +-14 counts)
+                            sm_a <= resize(s_kc, 28); sm_b <= s_W3; sm_acc <= (others => '0'); sm_n <= to_unsigned(12, 4);
                         -- DRIFT decode (Hypnos): |v| < 24 still; else 2^-12 .. 2^-4 copy per field, exponential
                         when 35 =>
                             if s_av < 24 then s_vzero <= '1'; s_u <= (others => '0');
@@ -673,8 +697,8 @@ begin
                         -- y at 66..68 (ease, never slower than 1 px / field, land exactly; S7 Off: snap)
                         when 48 | 66 =>
                             c_gd <= shift_left(resize(signed('0' & v_wh(11 downto 1)), 22), 8) + resize(shift_right(sm_acc, 1), 22) - v_gc;
-                            if s_sq(6) = '0' then      -- centre y = H / 2 + (K2 - 512) * 1.5 H / 512
-                                sm_a <= resize(v_k, 28); sm_b <= s_H3; sm_acc <= (others => '0'); sm_n <= to_unsigned(12, 4);
+                            if s_sq(6) = '0' then      -- centre y = H / 2 + (K2 - 512 -+ 14) * 1.5 H / 512
+                                sm_a <= resize(s_kc, 28); sm_b <= s_H3; sm_acc <= (others => '0'); sm_n <= to_unsigned(12, 4);
                             else                       -- kappa = P * KC(k) >> 12
                                 sm_a <= signed(resize(s_P12, 28)); sm_b <= resize(C_KC(to_integer(s_ki)), 12);
                                 sm_acc <= (others => '0'); sm_n <= to_unsigned(12, 4);
@@ -702,10 +726,10 @@ begin
                             dv_r <= (others => '0'); dv_q <= (others => '0'); dv_c <= to_unsigned(26, 5);
                             -- log2 P (Q6)
                             lz_x <= '0' & s_P12; lz_n <= (others => '0');
-                        when 53 =>
+                        when 54 =>
                             -- the copy phase: Drift up = zoom in (the frames flow out of the centre)
-                            if s_vneg = '1' then s_dacc <= s_dacc + s_spd(23 downto 8);
-                            else                 s_dacc <= s_dacc - s_spd(23 downto 8); end if;
+                            if s_vneg = '1' then s_dacc <= s_dacc + s_dst;
+                            else                 s_dacc <= s_dacc - s_dst; end if;
                         when 69 =>
                             s_lgP <= v_lg - to_signed(768, 12);
                         when 80 =>
@@ -718,9 +742,17 @@ begin
                         when 83 =>
                             s_invP <= dv_q(14 downto 1);
                         when 84 =>
-                            -- CAMERA (K6): 3 bands at white (Q2 luma x gain = Q16 cycles); Osc at 2 x
+                            -- CAMERA (K6): 3 bands at white (Q2 luma x gain = Q16 cycles); Osc at 2 x.
+                            -- Eased as Twist opens the spiral: gain x (1/4 + 3/4 min(1, 2 / P)), whole up
+                            -- to Twist 50 % (P = 2), 0.55 at 100 % (P = 5), so the wide arms stay unbroken.
                             v_g := s_gl(3);
-                            s_g <= v_g(13 downto 6) - v_g(13 downto 9);
+                            sm_a   <= signed(resize(v_g(13 downto 6) - v_g(13 downto 9), 28));
+                            sm_acc <= shift_left(signed(resize(v_g(13 downto 6) - v_g(13 downto 9), 28)), 10);
+                            if s_invP(13 downto 11) /= 0 then sm_b <= to_unsigned(3072, 12);
+                            else sm_b <= resize(s_invP(10 downto 0), 12) + resize(s_invP(10 downto 1), 12); end if;
+                            sm_n   <= to_unsigned(12, 4);
+                        when 97 =>
+                            s_g <= unsigned(sm_acc(19 downto 12));
                         when others => null;
                     end case;
                 end if;
@@ -943,7 +975,7 @@ begin
             -- S18: Q26 -> Q16 copies (the fraction) ; v0 = k theta + drift (Q16 copies)
             vu := shift_left(resize(s17_uh, 27), 7) + resize(s17_ul, 27);
             s18_u  <= unsigned(vu(25 downto 10));
-            s18_v0 <= s17_kth + s_dacc(19 downto 4);
+            s18_v0 <= s17_kth + s_dacc(22 downto 7);
             s18_th <= s17_th;
             s18_hb <= s17_hb;
             s18_a  <= s17_a;
@@ -1182,10 +1214,10 @@ begin
         variable v_c   : unsigned(17 downto 0);
     begin
         if rising_edge(clk) then
-            -- oscillator: two triangle waves from the pixel and line counters, drifting one step a field
-            if s_vs_pulse = '1' then s_ot <= s_ot + 1; end if;
-            if s_mcls = "10" then v_ox := s_xcnt(7 downto 0) + s_ot; v_oy := s_lacc(15 downto 8) + s_ot;
-            else                  v_ox := s_xcnt(8 downto 1) + s_ot; v_oy := s_lacc(16 downto 9) + s_ot; end if;
+            -- oscillator: two triangle waves from the pixel and line counters, drifting 30 steps a second
+            if s_vs_pulse = '1' then s_ot <= s_ot + s_rate; end if;
+            if s_mcls = "10" then v_ox := s_xcnt(7 downto 0) + s_ot(10 downto 3); v_oy := s_lacc(15 downto 8) + s_ot(10 downto 3);
+            else                  v_ox := s_xcnt(8 downto 1) + s_ot(10 downto 3); v_oy := s_lacc(16 downto 9) + s_ot(10 downto 3); end if;
             s_osum <= resize(f_tri7(v_ox), 8) + resize(f_tri7(v_oy), 8);
 
             -- 1: the sample
@@ -1216,11 +1248,18 @@ begin
                     s_f1    <= '1';
                 end if;
             end if;
+            -- the first line of a field loads the cells: nothing of the last picture's bottom carries over
+            if s_zc(10) = '1' and data_in.avid = '0' then
+                s_fl <= '1'; s_seen <= '0';
+            elsif data_in.avid = '1' and s_lav = '0' then
+                if s_seen = '1' then s_fl <= '0'; end if;
+                s_seen <= '1';
+            end if;
             -- 3: state += (cell mean * 16 - state) >> 4 (1080) or 3
             v_d := signed(resize(s_sum8 & '0', 13)) - signed(resize(s_old, 13));
             if s_sh4 = '1' then v_d := shift_right(v_d, 4); else v_d := shift_right(v_d, 3); end if;
             v_d := signed(resize(s_old, 13)) + v_d;
-            s_new   <= unsigned(v_d(11 downto 0));
+            if s_fl = '1' then s_new <= s_sum8 & '0'; else s_new <= unsigned(v_d(11 downto 0)); end if;
             s_wcell <= s_fcell;
             s_f2    <= s_f1;
             -- 4: write
