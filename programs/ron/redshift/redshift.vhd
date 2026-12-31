@@ -12,7 +12,7 @@
 -- rotation, splits its light red/blue by infall direction, rings itself in
 -- glowing photon shells, swallows debris, and past the horizon collapses
 -- into voids (or white holes). P12 is the gravitational constant: 0 = flat
--- spacetime (exact dry video), 100% = full collapse -- black space, ringed
+-- spacetime (exact dry video with K2 at the centre), 100% = full collapse -- black space, ringed
 -- singularities, spaghettified light. EVERY control acts on this one
 -- always-on system; nothing is zone-gated.
 --
@@ -22,14 +22,16 @@
 --   K1 Mass       mass-formation threshold: what brightness counts as
 --                 matter (low = only highlights; high = everything, x4)
 --   K2 Spin       frame-dragging: signed shear of the deflection by the
---                 field's vertical slope -- masses visibly twist the image
---                 (center detent = no spin)
---   K3 Shells     width of THREE concentric photon shells (glowing rings
---                 at stepped field levels, hues rotating together)
+--                 field's vertical slope, eased from line to line so the
+--                 twist has no cuts (center = no spin, both ends = full)
+--   K3 Shells     width of THREE concentric photon shells (coloured light
+--                 at stepped field levels, the picture shows through it)
 --   K4 Doppler    signed chroma shift by deflection (blue toward, red
 --                 away) + the chromatic-aberration fringe zones
---   K5 Debris     density of white-hot streaks raining into the masses
---   K6 Horizon    collapse threshold (how easily cores form)
+--   K5 Debris     density of the streaks of light raining into the masses
+--                 (2 px wide, 16 half rows long, fading along the tail)
+--   K6 Horizon    collapse threshold: how far rings and cores close in, at
+--                 every P12 position above 0
 --   S7 Polarity   Bright Mass / Dark Mass (darkness attracts)
 --   S8 Core       Void (black) / White Hole (core = inverted video)
 --   S9 Force      Attract / Repel (flips the deflection sign)
@@ -67,11 +69,14 @@
 -- updater's gradient is pre-amplified x4 (<<1 instead of >>1) -- v1's
 -- polite gradient was the reason the lens read as subtle.
 --
--- Debris: one particle per 8-px column ({pos 10.2, spd 4} in a 256x16 RAM)
+-- Motion: every step (Pulse, turbulence, ring hues, debris) is scaled by the
+-- timing's field rate, so all formats move at the speed of 1080p30.
+--
+-- Debris: one particle per 8-px column ({pos 10.4, spd 2} in a 256x16 RAM)
 -- + a bright-surface map ({bsurf 10}, raster min-writes / +1-per-field
 -- drift re-adapt): streaks fall INTO the detected masses and are consumed.
 -- Vblank column-walk FSM (matrix_rain), LAND->CALC->DECIDE staged.
--- EBR: warp 11 + mass 8 + vacc 1 + particles 2 = 22 of 32.
+-- EBR: warp 11 + mass 8 + vacc 1 + eased slope 1 + particles 2 = 23 of 32.
 --
 -- Timing discipline (mercurial): BRAM reads land in plain FFs before use;
 -- the qsin ROM output is registered before any arithmetic; every multiply
@@ -319,8 +324,11 @@ architecture redshift of program_top is
 
     -- animation phases
     signal s_fph      : unsigned(9 downto 0) := (others => '0');  -- jitter roll
-    signal s_rise8    : unsigned(7 downto 0) := (others => '0');  -- jitter rise
-    signal s_pulse_acc : unsigned(9 downto 0) := (others => '0');
+    signal s_rise     : unsigned(9 downto 0) := (others => '0');  -- jitter rise (8.2)
+    signal s_pulse_acc : unsigned(12 downto 0) := (others => '0');  -- (10.3)
+    signal s_e8       : unsigned(3 downto 0) := to_unsigned(8, 4);   -- motion step, eighths
+    signal s_pst      : unsigned(4 downto 0) := to_unsigned(24, 5);  -- 3 x s_e8 (Pulse)
+    signal s_tog      : std_logic := '0';                            -- every other field
 
     signal s_seq      : unsigned(3 downto 0) := (others => '0');
     signal s_qs_a     : unsigned(9 downto 0) := (others => '0');
@@ -339,6 +347,7 @@ architecture redshift of program_top is
     -- valid chain + coordinates
     ----------------------------------------------------------------------
     signal av : std_logic_vector(1 to 13) := (others => '0');
+    type t_p256_16 is array (0 to 255) of std_logic_vector(15 downto 0);
 
     signal s_x_count : unsigned(10 downto 0) := (others => '0');  -- input side
     signal wx        : unsigned(10 downto 0) := (others => '0');  -- write (S1)
@@ -369,8 +378,27 @@ architecture redshift of program_top is
     signal amp2, amp3, amp4 : unsigned(7 downto 0) := (others => '0');
     signal ph2    : unsigned(9 downto 0) := (others => '0');
 
-    -- spin (frame drag): dv2m x spin gain, alone at S3, summed at S6
-    signal spp    : signed(17 downto 0) := (others => '0');       -- M10 (S3)
+    -- spin (frame drag): smoothed slope x spin gain, alone at S3, summed at S6
+    signal spp    : signed(18 downto 0) := (others => '0');       -- M10 (S3)
+    -- The field's vertical slope is constant inside a cell row and jumps at
+    -- its edge, which cut the twisted picture into slabs. So each grid column
+    -- eases its slope down the lines: once a line sl = sl + (slope - sl) x k
+    -- (k = 1/16 at 1080p, 1/8 or 1/4 where lines are taller: a time constant
+    -- of about 16 virtual lines), kept in sl_ram and interpolated across the
+    -- cell like the mass. The first line of a field takes the slope itself.
+    signal sl_ram   : t_p256_16 := (others => (others => '0'));
+    signal sl_q     : std_logic_vector(15 downto 0) := (others => '0');
+    signal sl_go, sl_we, sl_hb, sl_first : std_logic := '0';
+    signal sl_v     : std_logic_vector(1 to 5) := (others => '0');
+    signal sl_idx   : unsigned(7 downto 0) := (others => '0');
+    signal sl_sh    : unsigned(1 downto 0) := "00";               -- k = 1/16, 1/8, 1/4
+    signal sl_t     : signed(8 downto 0) := (others => '0');      -- slope of this row
+    signal sl_o, sl_n : signed(12 downto 0) := (others => '0');   -- s9.4
+    signal sl_d     : signed(13 downto 0) := (others => '0');
+    signal sl0, sl1 : signed(10 downto 0) := (others => '0');     -- s9.2, left / right corner
+    signal dsl      : signed(11 downto 0) := (others => '0');
+    signal prts     : signed(17 downto 0) := (others => '0');     -- (S1)
+    signal sl0_1, sm2 : signed(10 downto 0) := (others => '0');
     signal sp4, sp5 : signed(9 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------
@@ -459,6 +487,10 @@ architecture redshift of program_top is
     type t_vacc is array (0 to 255)  of std_logic_vector(15 downto 0);
     signal mass_ram : t_mass := (others => (others => '0'));
     signal vacc     : t_vacc := (others => (others => '0'));
+    attribute no_rw_check : boolean;
+    attribute no_rw_check of mass_ram : signal is true;
+    attribute no_rw_check of vacc     : signal is true;
+    attribute no_rw_check of sl_ram   : signal is true;
     signal mass_q   : std_logic_vector(15 downto 0) := (others => '0');
     signal vacc_q   : std_logic_vector(15 downto 0) := (others => '0');
     signal mass_addr_eff : unsigned(10 downto 0) := (others => '0');
@@ -467,7 +499,7 @@ architecture redshift of program_top is
     ----------------------------------------------------------------------
     -- DEBRIS
     --
-    -- One particle per 8-px column. part_ram {pos 10.2, spd 4}; surf_ram
+    -- One particle per 8-px column. part_ram {pos 10.4, spd 2}; surf_ram
     -- {bsurf 10, 6 spare}: bsurf = topmost bright row per column (raster
     -- lane detect, min-writes during active video; the updater drifts it
     -- +1 row per field so it re-adapts when the object moves). White-hot
@@ -478,22 +510,41 @@ architecture redshift of program_top is
     -- LAND -> CALC -> DECIDE staged.
     ----------------------------------------------------------------------
     type t_p256 is array (0 to 255) of std_logic_vector(15 downto 0);
-    signal part_ram : t_p256 := (others => (others => '0'));
+    -- scattered starting rows (0..1023: the last 64 are the sky), so the rain
+    -- does not begin as one dotted line
+    function f_part_init return t_p256 is
+        variable r : t_p256;
+        variable h : natural;
+    begin
+        for i in 0 to 255 loop
+            h := (i * 397 + (i / 8) * 211 + 29) mod 624;
+            if h >= 560 then
+                h := h + 400;
+            end if;
+            r(i) := std_logic_vector(to_unsigned(h, 10)) & "0000"
+                    & std_logic_vector(to_unsigned((i * 7 + i / 4) mod 4, 2));
+        end loop;
+        return r;
+    end function;
+    signal part_ram : t_p256 := f_part_init;
     signal surf_ram : t_p256 := (others => "1111111111" & "000000");
+    attribute no_rw_check of part_ram : signal is true;
+    attribute no_rw_check of surf_ram : signal is true;
     signal part_q, surf_q : std_logic_vector(15 downto 0) := (others => '0');
     signal part_raddr, surf_raddr : unsigned(7 downto 0) := (others => '0');
     signal prf_col : unsigned(7 downto 0) := (others => '0');
 
     -- render-side column registers (current + prefetched next)
-    signal pc_pos : unsigned(11 downto 0) := (others => '0');
-    signal pn_pos : unsigned(11 downto 0) := (others => '0');
+    signal pc_pos : unsigned(9 downto 0) := (others => '0');      -- top row of the streak
+    signal pn_pos : unsigned(9 downto 0) := (others => '0');
+    signal pc_sp, pn_sp : unsigned(1 downto 0) := (others => '0');
     signal sc_bs, sn_bs : unsigned(9 downto 0) := (others => '1');
     signal pc_h8, pn_h8 : unsigned(7 downto 0) := (others => '0');
     signal p_ha : unsigned(11 downto 0) := (others => '0');
     signal r0_ph3 : unsigned(2 downto 0) := (others => '0');
 
-    -- hit-flag pipe (S1 -> S12)
-    signal fl_sr  : std_logic_vector(2 to 12) := (others => '0');
+    -- streak level pipe (S1 -> S12): 3 head, 2 middle, 1 tail, 0 none
+    signal fh_sr, ft_sr : std_logic_vector(2 to 12) := (others => '0');
 
     -- raster bright-surface detect write
     signal sw_we   : std_logic := '0';
@@ -503,15 +554,17 @@ architecture redshift of program_top is
     -- vblank updater FSM (the one-state USE version consumed the BRAM
     -- read data in a single deep clock and was the v0.5 critical path --
     -- land first, then two shallow decision stages; vblank has room)
-    type t_pu is (PU_IDLE, PU_REQ, PU_W1, PU_W2, PU_LAND, PU_CALC, PU_DECIDE);
+    type t_pu is (PU_IDLE, PU_REQ, PU_W1, PU_W2, PU_LAND, PU_STEP, PU_SCALE, PU_CALC, PU_DECIDE);
     signal pu_state : t_pu := PU_IDLE;
     signal pu_cnt   : unsigned(7 downto 0) := (others => '0');
-    signal pl_pos   : unsigned(11 downto 0) := (others => '0');
-    signal pl_spd   : unsigned(3 downto 0) := (others => '0');
+    signal pl_pos   : unsigned(13 downto 0) := (others => '0');
+    signal pl_spd   : unsigned(1 downto 0) := (others => '0');
     signal pl_bs    : unsigned(9 downto 0) := (others => '0');
-    signal pl_np    : unsigned(11 downto 0) := (others => '0');
-    signal pl_rs    : unsigned(11 downto 0) := (others => '0');
-    signal pl_rspd  : unsigned(3 downto 0) := (others => '0');
+    signal pl_st    : unsigned(3 downto 0) := (others => '0');   -- 1/4 rows per 1080p30 field
+    signal pl_sx    : unsigned(5 downto 0) := (others => '0');   -- the same, 1/16 rows per field
+    signal pl_np    : unsigned(13 downto 0) := (others => '0');
+    signal pl_rs    : unsigned(13 downto 0) := (others => '0');
+    signal pl_rspd  : unsigned(1 downto 0) := (others => '0');
     signal pu_busy  : std_logic := '0';
     signal pu_we, pu_swe : std_logic := '0';
     signal pu_waddr : unsigned(7 downto 0) := (others => '0');
@@ -524,7 +577,7 @@ architecture redshift of program_top is
     signal surf_we    : std_logic := '0';
 
     -- debris streak color
-    constant C_DB_Y : unsigned(9 downto 0) := to_unsigned(950, 10);
+    constant C_DB_Y : unsigned(9 downto 0) := to_unsigned(800, 10);
     constant C_DB_U : unsigned(9 downto 0) := to_unsigned(478, 10);
     constant C_DB_V : unsigned(9 downto 0) := to_unsigned(540, 10);
 
@@ -589,6 +642,7 @@ architecture redshift of program_top is
     signal sel12 : unsigned(2 downto 0) := (others => '0');
     signal ln_vy, ln_vu, ln_vv : unsigned(9 downto 0) := (others => '0');
     signal ln_cy, ln_cu, ln_cv : unsigned(9 downto 0) := (others => '0');
+    signal ln_ry : unsigned(9 downto 0) := (others => '0');   -- rings, streak tails
 
     signal s_out_y, s_out_u, s_out_v : unsigned(9 downto 0) := (others => '0');
 
@@ -610,7 +664,7 @@ begin
     -- sequencer captures only fire in vblank). Consumers see qsin two
     -- clocks late; the sequencer captures two-behind.
     ------------------------------------------------------------------------
-    s_qs_a <= s_pulse_acc                     when s_seq = 9 else
+    s_qs_a <= s_pulse_acc(12 downto 3)                     when s_seq = 9 else
               s_rimph                         when s_seq = 8 else
               s_rimph + to_unsigned(256, 10)  when s_seq = 7 else
               s_rimph + to_unsigned(341, 10)  when s_seq = 6 else
@@ -642,13 +696,21 @@ begin
                     s_xs <= to_unsigned(2, 3); s_dlim <= to_unsigned(255, 9);
             end case;
             case to_integer(unsigned(registers_in(8)(3 downto 0))) is
-                when 0          => s_ys <= to_unsigned(1138, 12);  -- 480i
-                when 4          => s_ys <= to_unsigned(576, 12);   -- 480p
-                when 8          => s_ys <= to_unsigned(960, 12);   -- 576i
-                when 12         => s_ys <= to_unsigned(480, 12);   -- 576p
-                when 5 | 6 | 14 => s_ys <= to_unsigned(384, 12);   -- 720p
-                when 1 | 2 | 10 => s_ys <= to_unsigned(512, 12);   -- 1080i
-                when others     => s_ys <= to_unsigned(256, 12);   -- 1080p
+                when 0          => s_ys <= to_unsigned(1138, 12); sl_sh <= "10";  -- 480i
+                when 4          => s_ys <= to_unsigned(576, 12);  sl_sh <= "01";  -- 480p
+                when 8          => s_ys <= to_unsigned(960, 12);  sl_sh <= "10";  -- 576i
+                when 12         => s_ys <= to_unsigned(480, 12);  sl_sh <= "01";  -- 576p
+                when 5 | 6 | 14 => s_ys <= to_unsigned(384, 12);  sl_sh <= "01";  -- 720p
+                when 1 | 2 | 10 => s_ys <= to_unsigned(512, 12);  sl_sh <= "01";  -- 1080i
+                when others     => s_ys <= to_unsigned(256, 12);  sl_sh <= "00";  -- 1080p
+            end case;
+            -- motion steps in eighths of the 1080p30 step (60, 50, 30, 24/25
+            -- fields a second), so everything moves at the same speed
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_e8 <= to_unsigned(4, 4);  s_pst <= to_unsigned(12, 5);
+                when 1 | 5 | 8 | 12          => s_e8 <= to_unsigned(5, 4);  s_pst <= to_unsigned(15, 5);
+                when 3 | 9 | 11              => s_e8 <= to_unsigned(10, 4); s_pst <= to_unsigned(30, 5);
+                when others                  => s_e8 <= to_unsigned(8, 4);  s_pst <= to_unsigned(24, 5);
             end case;
             s_qs_ar <= s_qs_a;
             s_qs_r  <= f_qsin(s_qs_ar);
@@ -684,10 +746,10 @@ begin
                 -- per-frame operands so S6 stays a plain add)
                 if registers_in(6)(2) = '1' then
                     s_spin8 <= f_cs8(-shift_right(
-                        signed(unsigned(registers_in(1)) - 512), 1));
+                        signed(unsigned(registers_in(1)) - 512), 2));
                 else
                     s_spin8 <= f_cs8(shift_right(
-                        signed(unsigned(registers_in(1)) - 512), 1));
+                        signed(unsigned(registers_in(1)) - 512), 2));
                 end if;
 
                 -- K3 shell width (0 = no shells)
@@ -713,10 +775,11 @@ begin
                 end if;
 
                 -- animation phases
-                s_fph   <= s_fph + 16;
-                s_rise8 <= s_rise8 + 2;
+                s_fph   <= s_fph + (s_e8 & '0');
+                s_rise  <= s_rise + s_e8;
+                s_tog   <= not s_tog;
                 if s_pulse_on = '1' then
-                    s_pulse_acc <= s_pulse_acc + 3;
+                    s_pulse_acc <= s_pulse_acc + s_pst;
                 end if;
                 s_rimph <= unsigned(registers_in(3))
                            + shift_left(resize(s_fph, 10), 1);
@@ -731,13 +794,21 @@ begin
                         s_dk8    <= '0' & s_p12(9 downto 3);    -- darken
                         s_hazeg8 <= '0' & s_p12(9 downto 3);    -- turbulence
                         s_pspd4  <= "0010" + resize(s_p12(9 downto 8) & '0', 4);
+                        -- horizon, first half: a gentle slope over the slider
+                        -- (up to 127), and in its bottom eighth a steep push
+                        -- (x 4) that drives the rings out of the field, so
+                        -- P12 = 0 stays exactly dry
+                        if s_p12(9 downto 7) = 0 then
+                            s_thr10 <= resize(unsigned'(not s_p12(6 downto 0)) & "00", 10)
+                                       + resize(unsigned'(not s_p12(9 downto 3)), 10);
+                        else
+                            s_thr10 <= resize(unsigned'(not s_p12(9 downto 3)), 10);
+                        end if;
                         -- (last cell row index: latched at the field end)
                     when 8 =>
-                        -- horizon: fully engaged only at P12 max
-                        s_thr10 <= to_unsigned(255, 10)
-                                   - resize(s_k6(9 downto 3), 10)
-                                   + resize(shift_right(to_unsigned(1023, 10)
-                                            - s_p12, 1), 10);
+                        -- horizon, second half: + 255 - K6/8
+                        s_thr10 <= s_thr10
+                                   + resize('1' & unsigned'(not s_k6(9 downto 3)), 10);
                         s_dkc10 <= resize(s_dk8 & '0', 10);     -- 2*dk8
                         s_lastm1 <= s_lastrow - 1;
                         -- debris density: K5 capped by P12 engagement
@@ -863,7 +934,8 @@ begin
         variable v_rowend : boolean;
         variable v_nal : unsigned(10 downto 0);
         variable v_pd  : unsigned(9 downto 0);
-        variable v_fx3 : unsigned(2 downto 0);
+        variable v_rg  : std_logic;
+        variable v_ra, v_rk : unsigned(9 downto 0);
         variable v_cx  : unsigned(7 downto 0);
         variable v_a3  : unsigned(14 downto 0);
         variable v_ncy : unsigned(13 downto 0);
@@ -882,6 +954,7 @@ begin
 
             -- S0: input register + mass-grid display tracking
             sw_we <= '0';
+            sl_go <= '0';
             e_go  <= '0';      -- one-clock pulse (set at a span end below)
             if data_in.avid = '1' then
                 r0_y <= unsigned(data_in.y);
@@ -897,6 +970,7 @@ begin
                         pc_pos <= pn_pos;
                         sc_bs  <= sn_bs;
                         pc_h8  <= pn_h8;
+                        pc_sp  <= pn_sp;
                     when "001" =>
                         prf_col <= s_x_count(10 downto 3) + 1;
                     when "010" =>
@@ -904,7 +978,10 @@ begin
                         -- x>>3 + 1 here was on the v0.5 critical path)
                         p_ha <= f_hash_a(prf_col, x"6B", x"9D2C");
                     when "011" =>
-                        pn_pos <= unsigned(part_q(15 downto 4));
+                        -- the streak ends 2 rows under its position, as the
+                        -- landing test expects: its top is 13 rows above
+                        pn_pos <= unsigned(part_q(15 downto 6)) - 13;
+                        pn_sp  <= unsigned(part_q(1 downto 0));
                         sn_bs  <= unsigned(surf_q(15 downto 6));
                     when "100" =>
                         pn_h8 <= f_hash_b(p_ha);
@@ -1009,6 +1086,13 @@ begin
                            - resize(signed(c10(7 downto 0)), 9);
                     d1g <= resize(signed(p_bot(7 downto 0)), 9)
                            - resize(signed(c11(7 downto 0)), 9);
+                    sl0 <= sl1;
+                    sl1 <= sl_n(12 downto 2);
+                    dsl <= resize(sl_n(12 downto 2), 12) - resize(sl1, 12);
+                elsif v_pos = 11 then
+                    sl_go  <= '1';                -- both rows of column col+2 landed
+                    sl_idx <= v_col + 2;
+                    sl_hb  <= '0';
                 elsif v_pos = 4 then
                     if v_col + 2 >= resize(s_cols, 8) then
                         mass_raddr <= resize(dsp_rb, 11)
@@ -1027,6 +1111,42 @@ begin
                     end if;
                 elsif v_pos = 10 then
                     p_bot <= mass_q;
+                end if;
+            end if;
+
+            -- eased slope: one column at a time (read, difference, step, write
+            -- back); in hblank column 0 first, then column 1, and the pair is
+            -- shifted in like the mass corners
+            sl_v  <= sl_go & sl_v(1 to 4);
+            sl_we <= sl_v(3);
+            if sl_go = '1' then
+                sl_t <= signed(resize(unsigned(p_bot(15 downto 8)), 9))
+                        - signed(resize(unsigned(p_top(15 downto 8)), 9));
+            end if;
+            if sl_v(1) = '1' then
+                sl_o <= signed(sl_q(12 downto 0));
+            end if;
+            if sl_v(2) = '1' then
+                sl_d <= shift_left(resize(sl_t, 14), 4) - resize(sl_o, 14);
+            end if;
+            if sl_v(3) = '1' then
+                if sl_first = '1' then
+                    sl_n <= shift_left(resize(sl_t, 13), 4);
+                elsif sl_sh(1) = '1' then
+                    sl_n <= sl_o + resize(shift_right(sl_d, 2), 13);
+                elsif sl_sh(0) = '1' then
+                    sl_n <= sl_o + resize(shift_right(sl_d, 3), 13);
+                else
+                    sl_n <= sl_o + resize(shift_right(sl_d, 4), 13);
+                end if;
+            end if;
+            if sl_v(4) = '1' and sl_hb = '1' then
+                sl0 <= sl1;
+                sl1 <= sl_n(12 downto 2);
+                dsl <= resize(sl_n(12 downto 2), 12) - resize(sl1, 12);
+                if sl_idx(0) = '0' then
+                    sl_go     <= '1';
+                    sl_idx(0) <= '1';
                 end if;
             end if;
 
@@ -1069,14 +1189,22 @@ begin
                     when "010" => mass_raddr <= resize(dsp_rb1, 11);
                                   p_ha <= f_hash_a(x"00", x"6B", x"9D2C");
                     when "011" => c00 <= mass_q;
+                                  p_top <= mass_q;
                                   mass_raddr <= resize(dsp_rb, 11) + 1;
-                                  pn_pos <= unsigned(part_q(15 downto 4));
+                                  pn_pos <= unsigned(part_q(15 downto 6)) - 13;
+                                  pn_sp  <= unsigned(part_q(1 downto 0));
                                   sn_bs  <= unsigned(surf_q(15 downto 6));
                     when "100" => c01 <= mass_q;
+                                  p_bot <= mass_q;
+                                  sl_go  <= '1';       -- slope of column 0
+                                  sl_idx <= (others => '0');
+                                  sl_hb  <= '1';
                                   mass_raddr <= resize(dsp_rb1, 11) + 1;
                                   pn_h8 <= f_hash_b(p_ha);
                     when "101" => c10 <= mass_q;
+                                  p_top <= mass_q;
                     when "110" => c11 <= mass_q;
+                                  p_bot <= mass_q;
                     when others =>
                         d0m <= signed(resize(unsigned(c10(15 downto 8)), 9))
                                - signed(resize(unsigned(c00(15 downto 8)), 9));
@@ -1111,26 +1239,30 @@ begin
                 prbm <= d1m * signed('0' & fx5);
                 prtg <= d0g * signed('0' & fx5);
                 prbg <= d1g * signed('0' & fx5);
+                prts <= dsl * signed('0' & fx5);
+                sl0_1 <= sl0;
                 c00m_1 <= unsigned(c00(15 downto 8));
                 c01m_1 <= unsigned(c01(15 downto 8));
                 c00g_1 <= signed(c00(7 downto 0));
                 c01g_1 <= signed(c01(7 downto 0));
                 wx   <= wx + 1;
 
-                -- debris hit test (1-bit flag piped to the S12 lane
+                -- debris hit test (2-bit level piped to the S12 lane
                 -- select; the S0-aligned column registers are close enough
-                -- for 8-px columns). 1x3 streak; x wanders as it falls.
-                v_pd  := s_dline - pc_pos(11 downto 2);
-                v_fx3 := pc_h8(4 downto 2) + pc_pos(4 downto 2);
+                -- for 8-px columns). Streak: 2 px x 16 rows, brightest at
+                -- its lower end; every new fall picks its place in the column.
+                v_pd  := s_dline - pc_pos;
+                fh_sr(2) <= '0';
+                ft_sr(2) <= '0';
                 if pc_h8 < s_pgx
-                   and v_pd(9 downto 2) = 0 and v_pd(1 downto 0) /= "11"
-                   and r0_ph3 = v_fx3 then
-                    fl_sr(2) <= '1';
-                else
-                    fl_sr(2) <= '0';
+                   and v_pd(9 downto 4) = 0
+                   and r0_ph3(2 downto 1) = (pc_h8(4 downto 3) xor pc_sp) then
+                    fh_sr(2) <= v_pd(3);
+                    ft_sr(2) <= v_pd(2) or not v_pd(3);
                 end if;
             end if;
-            fl_sr(3 to 12) <= fl_sr(2 to 11);
+            fh_sr(3 to 12) <= fh_sr(2 to 11);
+            ft_sr(3 to 12) <= ft_sr(2 to 11);
 
             -- S2: bilinear horizontal lerp sums + vertical diffs; land
             -- turbulence amp; assemble the jitter phase for this pixel
@@ -1143,6 +1275,7 @@ begin
                 v_rbg := resize(c01g_1, 9) + resize(shift_right(prbg, 5), 9);
                 rt2g  <= v_rtg;
                 dv2g  <= resize(v_rbg, 10) - resize(v_rtg, 10);
+                sm2   <= sl0_1 + resize(shift_right(prts, 5), 11);
 
                 amp2 <= amp1;
                 -- (turbulence wavelength 128 virtual units: s_xvt counts
@@ -1155,39 +1288,34 @@ begin
             end if;
 
             -- S3: bilinear vertical mults M3/M6 + the spin mult M10
-            -- (frame drag: the field's free vertical slope, signed gain),
+            -- (frame drag: the field's eased vertical slope, signed gain),
             -- alone in their stage; qsin angle registers via the shared
             -- port (s_qs_ar)
             if av(3) = '1' then
                 pv3m <= dv2m * signed('0' & fy5);
                 pv3g <= dv2g * signed('0' & fy5);
-                spp  <= dv2m * s_spinx;
+                spp  <= sm2 * s_spinx;
                 rt3m <= rt2m;
                 rt3g <= rt2g;
                 amp3 <= amp2;
             end if;
 
-            -- S4: assemble m_bil/gx_bil (+ warm-up guard for the first
-            -- lines/columns before the prefetch has primed); land the
-            -- spin product; qsin ROM output registers (s_qs_r)
+            -- S4: assemble m_bil/gx_bil (valid from the first pixel: the
+            -- hblank prefetch has loaded columns 0 and 1); land the spin
+            -- product; qsin ROM output registers (s_qs_r)
             if av(4) = '1' then
                 amp4 <= amp3;
-                sp4  <= f_cs10(resize(shift_right(spp, 6), 12));
+                sp4  <= f_cs10(resize(shift_right(spp, 8), 12));
                 v_mv := resize(rt3m, 10) + resize(shift_right(pv3m, 5), 10);
                 v_gv := resize(rt3g, 10) + resize(shift_right(pv3g, 5), 10);
-                if s_aline < 4 or x_s2 < 8 then
-                    m_bil4  <= (others => '0');
-                    gx_bil4 <= (others => '0');
+                if v_mv < 0 then
+                    m_bil4 <= (others => '0');
+                elsif v_mv > 255 then
+                    m_bil4 <= (others => '1');
                 else
-                    if v_mv < 0 then
-                        m_bil4 <= (others => '0');
-                    elsif v_mv > 255 then
-                        m_bil4 <= (others => '1');
-                    else
-                        m_bil4 <= resize(unsigned(v_mv), 8);
-                    end if;
-                    gx_bil4 <= f_cs8(v_gv);
+                    m_bil4 <= resize(unsigned(v_mv), 8);
                 end if;
+                gx_bil4 <= f_cs8(v_gv);
             end if;
 
             -- S5: the displacement mults, alone in their stage:
@@ -1370,6 +1498,22 @@ begin
                     ln_cv <= to_unsigned(512, 10);
                 end if;
 
+                -- light laid over the picture, which stays visible in it:
+                -- rings half the picture + 320, streak tails half + 400,
+                -- streak middle a quarter + 600
+                v_rg := sg1_12 or sg2_12 or sg3_12;
+                if v_rg = '0' and fh_sr(12) = '1' then
+                    v_ra := shift_right(y11, 2);
+                    v_rk := to_unsigned(600, 10);
+                elsif v_rg = '0' then
+                    v_ra := shift_right(y11, 1);
+                    v_rk := to_unsigned(400, 10);
+                else
+                    v_ra := shift_right(y11, 1);
+                    v_rk := to_unsigned(320, 10);
+                end if;
+                ln_ry <= v_ra + v_rk;
+
                 -- priority select: core > shells > debris > video
                 if core12 = '1' then
                     sel12 <= "100";
@@ -1379,8 +1523,10 @@ begin
                     sel12 <= "110";
                 elsif sg3_12 = '1' then
                     sel12 <= "111";
-                elsif fl_sr(12) = '1' then
+                elsif fh_sr(12) = '1' and ft_sr(12) = '1' then
                     sel12 <= "010";
+                elsif fh_sr(12) = '1' or ft_sr(12) = '1' then
+                    sel12 <= "011";
                 else
                     sel12 <= "000";
                 end if;
@@ -1394,21 +1540,25 @@ begin
                         s_out_u <= ln_cu;
                         s_out_v <= ln_cv;
                     when "101" =>                       -- photon shell 1
-                        s_out_y <= to_unsigned(832, 10);
+                        s_out_y <= ln_ry;
                         s_out_u <= s_h1u;
                         s_out_v <= s_h1v;
                     when "110" =>                       -- photon shell 2
-                        s_out_y <= to_unsigned(768, 10);
+                        s_out_y <= ln_ry;
                         s_out_u <= s_h2u;
                         s_out_v <= s_h2v;
                     when "111" =>                       -- photon shell 3
-                        s_out_y <= to_unsigned(704, 10);
+                        s_out_y <= ln_ry;
                         s_out_u <= s_h3u;
                         s_out_v <= s_h3v;
-                    when "010" =>                       -- debris streak
+                    when "010" =>                       -- debris streak, head
                         s_out_y <= C_DB_Y;
                         s_out_u <= C_DB_U;
                         s_out_v <= C_DB_V;
+                    when "011" =>                       -- its fading tail
+                        s_out_y <= ln_ry;
+                        s_out_u <= ln_vu;
+                        s_out_v <= ln_vv;
                     when others =>                      -- graded video
                         s_out_y <= ln_vy;
                         s_out_u <= ln_vu;
@@ -1424,7 +1574,7 @@ begin
             -- line bookkeeping: width measure, counter resets, aline,
             -- per-line jitter terms (2-step lstep sequencer)
             if s_lstep = 1 then
-                s_lh_a  <= f_hash_a(resize(s_aline, 8) - s_rise8,
+                s_lh_a  <= f_hash_a(resize(s_aline, 8) - s_rise(9 downto 2),
                                     resize(s_fph(9 downto 2), 8), x"B33F");
                 s_lstep <= "10";
             elsif s_lstep = 2 then
@@ -1516,6 +1666,7 @@ begin
 
                 -- y fraction / first-line flag / debris row for the
                 -- coming line, from the virtual-line accumulators
+                sl_first <= not s_seen;
                 if s_seen = '1' then
                     s_cyacc    <= v_ncy(12 downto 0);
                     fy5        <= v_ncy(12 downto 8);
@@ -1673,6 +1824,16 @@ begin
         end if;
     end process p_mass;
 
+    p_slram : process(clk)
+    begin
+        if rising_edge(clk) then
+            sl_q <= sl_ram(to_integer(sl_idx));
+            if sl_we = '1' then
+                sl_ram(to_integer(sl_idx)) <= std_logic_vector(resize(sl_n, 16));
+            end if;
+        end if;
+    end process p_slram;
+
     p_vacc : process(clk)
     begin
         if rising_edge(clk) then
@@ -1691,9 +1852,9 @@ begin
     -- +1 row per field so the raster min-writes re-adapt to motion.
     ------------------------------------------------------------------------
     p_part : process(clk)
-        variable v_spd  : unsigned(3 downto 0);
+        variable v_spd  : unsigned(1 downto 0);
         variable v_bs   : unsigned(9 downto 0);
-        variable v_np   : unsigned(11 downto 0);
+        variable v_np   : unsigned(13 downto 0);
         variable v_fb   : std_logic;
     begin
         if rising_edge(clk) then
@@ -1718,18 +1879,33 @@ begin
                     pu_state <= PU_LAND;    -- data valid
                 when PU_LAND =>
                     -- land the BRAM reads in plain FFs before ANY use
-                    pl_pos <= unsigned(part_q(15 downto 4));
-                    pl_spd <= unsigned(part_q(3 downto 0));
+                    pl_pos <= unsigned(part_q(15 downto 2));
+                    pl_spd <= unsigned(part_q(1 downto 0));
                     pl_bs  <= unsigned(surf_q(15 downto 6));
+                    pu_state <= PU_STEP;
+                when PU_STEP =>
+                    pl_st <= s_pspd4 + resize(pl_spd, 4);
+                    pu_state <= PU_SCALE;
+                when PU_SCALE =>
+                    -- x s_e8 / 2: 2, 2 1/2 (the half on every other field), 4, 5
+                    if s_e8(3) = '1' then
+                        pl_sx <= resize(pl_st & "00", 6);
+                        if s_e8(1) = '1' then
+                            pl_sx <= resize(pl_st & "00", 6) + pl_st;
+                        end if;
+                    else
+                        pl_sx <= resize(pl_st & '0', 6);
+                        if s_e8(0) = '1' then
+                            pl_sx <= resize(pl_st & '0', 6) + pl_st(3 downto 1)
+                                     + unsigned'(0 => pl_st(0) and s_tog);
+                        end if;
+                    end if;
                     pu_state <= PU_CALC;
                 when PU_CALC =>
                     -- advance + respawn snapshots
-                    pl_np <= pl_pos + resize(s_pspd4, 12)
-                             + resize(pl_spd(1 downto 0), 12);
-                    pl_rs   <= (to_unsigned(960, 10)
-                                + resize(unsigned(s_lfsr(5 downto 0)), 10))
-                               & "00";
-                    pl_rspd <= unsigned(s_lfsr(3 downto 0));
+                    pl_np <= pl_pos + pl_sx;
+                    pl_rs   <= "1111" & unsigned(s_lfsr(5 downto 0)) & "0000";
+                    pl_rspd <= unsigned(s_lfsr(1 downto 0));
                     pu_state <= PU_DECIDE;
                 when PU_DECIDE =>
                     v_np  := pl_np;
@@ -1737,11 +1913,11 @@ begin
                     v_bs  := pl_bs;
                     -- consumed by the mass, or fell past everything ->
                     -- respawn in the off-screen sky
-                    if (pl_np(11 downto 2) >= pl_bs
-                        and pl_np(11 downto 2) <= pl_bs + 16
+                    if (pl_np(13 downto 4) >= pl_bs
+                        and pl_np(13 downto 4) <= pl_bs + 16
                         and pl_bs < s_nrows)
-                       or (pl_np(11 downto 2) > s_nrows + 16
-                           and pl_np(11 downto 2) < 900) then
+                       or (pl_np(13 downto 4) > s_nrows + 16
+                           and pl_np(13 downto 4) < 900) then
                         v_np  := pl_rs;
                         v_spd := pl_rspd;
                     end if;

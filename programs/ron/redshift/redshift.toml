@@ -1,7 +1,7 @@
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.redshift"
-program_version = "2.2.3"
+program_version = "2.3.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Redshift"
 author = "czartroniks"
@@ -30,7 +30,7 @@ parameter_id = "rotary_potentiometer_2"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 449
+initial_value = 386
 display_min_value = -100
 display_max_value = 100
 name_label = "Spin"
@@ -74,7 +74,7 @@ parameter_id = "rotary_potentiometer_6"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 686
+initial_value = 560
 display_min_value = 0
 display_max_value = 100
 name_label = "Horizon"
@@ -128,6 +128,21 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 820
+rotary_potentiometer_2 = 386
+rotary_potentiometer_3 = 376
+rotary_potentiometer_4 = 986
+rotary_potentiometer_5 = 939
+rotary_potentiometer_6 = 560
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 593
+
+[[preset]]
 name = "Gravity Well"
 rotary_potentiometer_1 = 480
 rotary_potentiometer_2 = 512
@@ -145,7 +160,7 @@ linear_potentiometer_12 = 400
 [[preset]]
 name = "Ergosphere"
 rotary_potentiometer_1 = 560
-rotary_potentiometer_2 = 860
+rotary_potentiometer_2 = 1020
 rotary_potentiometer_3 = 480
 rotary_potentiometer_4 = 768
 rotary_potentiometer_5 = 256
@@ -160,11 +175,11 @@ linear_potentiometer_12 = 704
 [[preset]]
 name = "White Hole"
 rotary_potentiometer_1 = 640
-rotary_potentiometer_2 = 240
+rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 640
 rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 512
-rotary_potentiometer_6 = 800
+rotary_potentiometer_6 = 224
 toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
@@ -175,7 +190,7 @@ linear_potentiometer_12 = 832
 [[preset]]
 name = "Total Collapse"
 rotary_potentiometer_1 = 704
-rotary_potentiometer_2 = 704
+rotary_potentiometer_2 = 896
 rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 832
 rotary_potentiometer_5 = 640

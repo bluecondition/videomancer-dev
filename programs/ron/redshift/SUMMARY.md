@@ -15,11 +15,11 @@ endpoint (bleach + black blobs) was a degenerate state instead of a climax.
 |---|---|---|
 | P12 | Collapse | master G: deflection (to ±255 px), space darkening, horizon engagement, debris speed. 0 = exact dry, 100% = the designed climax: black space, ringed singularities, spaghettified light |
 | K1 | Mass | mass-formation threshold `clamp((l8−(255−K1))<<2)`: low = only highlights are matter, high = everything ×4 — every ring and warp moves instantly |
-| K2 | Spin | frame drag: deflection sheared by the field's vertical slope, signed, center detent |
-| K3 | Shells | width of 3 concentric photon shells (bands of the mass field at thr−40/−96/−152), hues rotating together |
+| K2 | Spin | frame drag: deflection sheared by the field's vertical slope (eased from line to line), signed, 0 at the centre, full at both ends |
+| K3 | Shells | width of 3 concentric photon shells (bands of the mass field at thr−40/−96/−152), hues rotating together, the picture visible in them |
 | K4 | Doppler | signed chroma shift by deflection (V+ / U− ∝ dx: blue toward, red away) + fringe zones |
-| K5 | Debris | density of 1×3 white streaks raining into the masses (consumed on arrival) |
-| K6 | Horizon | collapse threshold |
+| K5 | Debris | density of the 2 px × 16 row streaks of light raining into the masses (consumed on arrival) |
+| K6 | Horizon | collapse threshold: thr = 255 − K6/8 + (1023 − P12)/8, + 4 × (127 − P12) below P12 = 128 |
 | S7 | Polarity | Bright/Dark Mass (inverts the vacc accumulator input) |
 | S8 | Core | Void (near-black) / White Hole (inverted warped video) |
 | S9 | Force | Attract/Repel — sign lives in the per-frame gain/spin operands, S6 stays a plain add |
@@ -32,7 +32,8 @@ Single streaming pipeline S0..S13, C_LATENCY = 14 (unchanged from v1).
 Single-bank full-color warp buffer (11 EBR); mercurial coarse-grid mass
 field ({mb u8, gx s8} in one 2048×16, vacc IIR, hblank updater, dual
 bilinear); debris = per-8px-column particle + bright-surface map
-(matrix_rain FSM, LAND→CALC→DECIDE). EBR 22/32. LC ~6670 (87%).
+(matrix_rain FSM, LAND→STEP→SCALE→CALC→DECIDE); eased slope per grid column
+(`sl_ram`). EBR 23/32. HD Analog 7,189 LC (v2.3.0).
 
 **What made v2 dramatic vs v1:** updater gradient pre-amplified ×4
 (`<<1` not `>>1`), lens product shift `>>4` not `>>7` (×8), deflection clamp
@@ -89,6 +90,34 @@ Also added: a serrated-vsync guard (animation phases and the debris walk
 fire once per field; before, each serration edge advanced them again), and
 the blanking contract (output neutral 64/512/512 outside avid; it used to
 hold the line's last pixel through blanking).
+
+## v2.3.0, 2026-12-31 (changes Ron approved on the review page)
+
+- **Rings and cores at every slider position.** thr = 255 - K6/8 + (1023 - P12)/8, and below P12 = 128 a push of
+  4 x (127 - P12) that drives the rings out of the field (sequencer states 9 and 8). Before, the slider term was
+  (1023 - P12)/2, so cores needed P12 above 75 % and rings above 39 %. P12 = 0 with Spin at the centre is the
+  published picture (sim, d = 0); with Spin turned the picture is twisted there too, as before.
+  The field is no longer forced to 0 in the first 8 pixels and 4 lines (a raw strip at the left and top edges):
+  the hblank prefetch has loaded the first columns by then.
+- **Spin** uses the whole knob (shift 2 instead of 1) and has no cuts. The slope it multiplies was constant inside a
+  cell row and jumped at its edge; now each grid column eases it once a line (`sl_ram`, 1/16 a line at 1080p, 1/8 and
+  1/4 on coarser rasters) and it is interpolated across the cell. Same amounts: 449 -> 386, 860 -> 1020, 240 -> 0,
+  704 -> 896, 512 stays.
+- **Debris**: 2 px x 16 half rows, head luma 800, two fading steps up the tail in the picture's colour, a new place in
+  its column for every fall, scattered starting rows (it began as one dotted line). The landing point is unchanged.
+- **Rings** carry their hue over the picture: luma y/2 + 320 instead of the constants 832 / 768 / 704.
+- **Same speed on every format** (`s_e8`, eighths of the 1080p30 step from the timing ID): ring hues, turbulence,
+  Pulse, debris. Not scaled: the mass average and the bright-surface map (settling).
+- **Settings**: power-up Horizon 686 -> 560 (Core shows on both test clips; at 480 it
+  does not), White Hole Horizon 800 -> 224 (threshold 250 as before). Gravity Well, Ergosphere and Total Collapse keep
+  their Horizon. Init is the first preset.
+- **no_rw_check** on five RAMs, none of which reads the address being written while the data is used: mass_ram (the
+  updater writes two cells behind its read), vacc (that read data is taken two clocks after the address moves on),
+  sl_ram (written 5 clocks after the same column is read), part_ram and surf_ram (the walk reads the next column
+  while it writes the last one; the raster writes at x>>3 and reads one column ahead). The three line buffers keep
+  the emulation: at a displacement of about +7 they do read the address being written.
+- HD Analog 7,189 cells, 23 block RAMs; seed 1 85.4 MHz, seed 2 78.1, seed 4 80.3 (the TOML keeps seed 4).
+- Build (stock LZX flow on core 1.0.3, seed 4, 8 of 8): MHz HD Analog 80.30, SD Analog 82.72, HD HDMI 85.44, SD HDMI 83.59, HD Dual 76.80, SD Dual 81.53, HD Standalone 86.01, SD Standalone 88.35; HD HDMI HSYNC -1.10 ns.
 
 ## Resolution scaling (v2.2.2, 2026-10-18)
 
