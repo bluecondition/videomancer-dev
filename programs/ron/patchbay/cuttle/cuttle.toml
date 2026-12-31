@@ -2,13 +2,13 @@
 # Three jittered-grid dot generators are the chromatophores (small yellow sacs over orange-red over big dark
 # brown); each sac opens from a speck to a disc by its activation (a value-noise body mottle, the passing-cloud wave
 # VCO as bands or a spiral of rings, the flash wave, the aperture-corrected camera).  Pigment is a dye in the log
-# domain over a skin of thin-film iridophores and white leucophore spots.  See cuttle.vhd and cuttle.py.
+# domain over a skin of thin-film iridophores and white leucophore spots (S8; on Reef it is the blue rings).  See cuttle.vhd and cuttle.py.
 
 [program]
 processing_delay_clks = 64
 program_id = "com.czartroniks.cuttle"
 program_name = "Cuttle"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -218,3 +218,8 @@ toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 0
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs):
+# seed 1 misses HD Dual (73.93 MHz), seed 5 gives 77.1 MHz or more on every HD config.
+seed = 5

@@ -1,5 +1,22 @@
 Cuttle - the camera on cuttlefish skin: three layers of pigment sacs opening over shimmering iridophores
 
+v1.1.0, 2026-12-31: approved changes of the published-set review
+- Seed 5 (TOML): on core 1.0.3 seed 1 misses HD Dual (73.93 MHz); seeds 2 / 4 / 5 pass, 5 is the best (slowest HD config 77.1).
+- K2 Layers weighs the camera's share of each layer too (cuttle.py, the activation tables): GML = GM x (0.5 .. 1.5), the
+  reverse for yellow, red unchanged, exactly 1 at the middle of the knob. At Camera 100 % (faces, 720p) K2 0 now differs from
+  the old picture by 123 codes a pixel and K2 100 % by 87; before, K2 hardly did anything there. At Camera 0 % K2 is as before.
+- The flashes at the top of P12 keep their full strength at any camera setting: E_KF is the constant 32 (it was KC >> 3,
+  3 at Camera 100 %). Hunting changes by 45-52 codes: bright shimmering streaks where the sacs snap shut over the picture.
+- S8 on Reef shows or hides the blue rings (E_GON from S8 and P12; it ignored S8 there).
+- K4: a register under 4 counts as the label index only until the knob has first moved (s_k4_live), so the bottom of the
+  knob is Cuttlefish and not Reef.
+- The outermost picture columns are as light as their neighbours: the luma [1 2 1] took black from outside the line (p_col
+  holds the last pixel, p_out loads the first pixel as its own left neighbour). The wide chroma filter still fades to neutral.
+- Speed: Cuttle already moved in real time in every format (f_rate); nothing changed.
+- 443 of 512 microcode words. Same picture otherwise: power-up and the other presets differ by 0.14-0.25 codes, all of it in the
+  two outer columns. Latency still 64 (lat.sh PASS).
+- HD Analog 7,126 cells, 26 RAM; seed 1 82.27 MHz, seed 2 79.70 MHz.
+
 v0.1.0 built 2026-12-07, not flashed. Patchbay, concept round 6 (approved by Ron from the concept renders).
 
 THE PATCH
@@ -47,7 +64,7 @@ K4 Skin        skin / pigment set             Cuttlefish, Octopus, Squid, Reef (
 K5 Wave        cloud VCO speed                Bipolar cloud speed and direction; the centre deadband still drifts slowly.
 K6 Camera      camera mixer                   How far the picture opens the sacs; 0 % = the bare skin. Default 100 %.
 S7 Clouds      VCO shape                      Bands / Rings (rings spiralling out of a point).
-S8 Leucophores spot grid                      On / Off: the white spots (and the brightened skin round them).
+S8 Leucophores spot grid                      On / Off: the white spots (and the brightened skin round them); on Reef the blue rings.
 S9 Light       dye law                        Reflected (through each sac twice) / Backlit (once, glassy).
 S10 Edge       sac keyer                      Soft (graded sacs) / Keyed (flat hard-edged discs).
 S11 Source     source select                  Video / Osc (the flash VCO's travelling bands open the sacs).
@@ -150,3 +167,6 @@ CUT / DEVIATIONS
   knob change reaches all three layers within three fields (50 ms at 60 Hz).
 - Integer details: one's-complement jitter, a 3-step angle normaliser and 10-bit ring coordinates for Rings, a
   new 12-bit cell hash (add-rotate + two S-box rounds), luma 13/16 folded into the RGB -> YUV conversion.
+
+
+Build (stock LZX flow on core 1.0.3, seed 5, 8 of 8): MHz HD Analog 78.41, SD Analog 74.19, HD HDMI 77.08, SD HDMI 76.75, HD Dual 78.22, SD Dual 77.20, HD Standalone 83.96, SD Standalone 75.37; HD HDMI HSYNC +1.05 ns.

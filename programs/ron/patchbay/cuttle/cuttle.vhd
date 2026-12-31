@@ -337,6 +337,7 @@ architecture cuttle of program_top is
     signal s_s7, s_s8, s_s9, s_s10, s_src : std_logic := '0';
     signal c_skin : unsigned(1 downto 0) := "00";
     signal s_k4 : unsigned(9 downto 0) := (others => '0');
+    signal s_k4_live : std_logic := '0';
 
     ---------------------------------------------------------------------------
     -- [C] the per-field microcode engine (cuttle.py: program(), Ucpu)
@@ -705,10 +706,11 @@ begin
                 end case;
             end if;
 
-            -- K4 Skin: a register under 4 is the label index (program load); else 4 zones of 256 with
+            -- K4 Skin: a register under 4 is the label index until the knob has first moved (program load); else 4 zones of 256 with
             -- hysteresis (a new zone latches 16 counts inside it), the two ends exempt
             s_k4 <= unsigned(registers_in(3));
-            if s_k4 < 4 then
+            if s_k4 >= 4 then s_k4_live <= '1'; end if;
+            if s_k4 < 4 and s_k4_live = '0' then
                 c_skin <= s_k4(1 downto 0);
             elsif s_k4(9 downto 8) /= c_skin then
                 if (s_k4(7 downto 4) /= "0000" and s_k4(7 downto 4) /= "1111")
@@ -1831,9 +1833,10 @@ begin
                 c_u51 <= unsigned(c_cr(9 downto 0));
                 c_v51 <= unsigned(c_cb(9 downto 0));
             end if;
-            -- 52: black outside the generated avid
+            -- 52: outside the generated avid the luma holds the line's last pixel (the luma filter's right neighbour
+            -- there), the chroma is neutral
             if av(51) = '0' then
-                s_yF <= to_unsigned(64, 10); s_uF <= to_unsigned(512, 10); s_vF <= to_unsigned(512, 10);
+                s_uF <= to_unsigned(512, 10); s_vF <= to_unsigned(512, 10);
             else
                 s_yF <= c_y51; s_uF <= c_u51; s_vF <= c_v51;
             end if;
@@ -1861,6 +1864,7 @@ begin
         if rising_edge(clk) then
             yd(1) <= s_yF;
             for k in 2 to 5 loop yd(k) <= yd(k - 1); end loop;
+            if av(C_F + 4) = '0' then yd(5) <= yd(3); end if;   -- the line's first pixel is its own left neighbour
             -- F+1: chroma sums; luma [1 2 1]
             if s_bah = "00000000" then
                 s_bau <= to_unsigned(1024, 11); s_bav <= to_unsigned(1024, 11);

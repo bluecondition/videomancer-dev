@@ -212,7 +212,7 @@ OUTS = ["E_C", "E_R", "-", "E_QS", "E_KS", "E_GC", "E_GJC", "E_GR0", "E_AX", "E_
         "E_KF", "E_GI", "E_KQ", "E_TN", "E_GON", "G_WM1", "E_GRS", "E_GW", "E_GWD", "E_GLS", "E_GRF"]
 LOOPN = (2, 3, 8, 32, 64)
 RFN = ("H0 H1 H2 H3 H4 H5 H6 H7 KE FLD TC TF TB TI TD NAXL NAXH NAYL NAYH U KC GM SPD RX0 SPAN RMIN RMIN8 TCC X K "
-       "LAY GB GW LL LC RC RW T0 T1 T2 T3 T4 T5").split()
+       "LAY GB GW LL LC RC RW T0 T1 T2 T3 T4 T5 GML").split()
 RF = {n: i for i, n in enumerate(RFN)}
 RF_INIT = dict(H0=307, H1=512, H2=512, H4=767, H5=1023, H7=563)   # the TOML defaults (K1 K2 K3, K5 K6, P12)
 
@@ -329,8 +329,9 @@ def program():
     a.ld(R("FLD")); a.add(1); a.tst(2); a.self_(0); a.st("FLD"); a.setl()
     # size: U = (2 / xs) x the K3 factor, Q8
     a.ld(R("H2")); a.shr(5); a.setix("ACC"); a.ld("XSF"); a.mul(KR("SZ", "IX")); a.st("U")
-    # kc = 1 - 0.9 k (Q8) and the flash's closing gain; the camera table gain k (0.45 + 0.55 P), Q11
-    a.ld(230); a.mul(R("KE")); a.shl(1); a.rsb(256); a.st("KC"); a.shr(3); a.out("E_KF")
+    # kc = 1 - 0.9 k (Q8); the flash's closing gain, the same at any camera strength (it closes the sacs the camera
+    # opened too); the camera table gain k (0.45 + 0.55 P), Q11
+    a.ld(230); a.mul(R("KE")); a.shl(1); a.rsb(256); a.st("KC"); a.ld(32); a.out("E_KF")
     a.ld(141); a.mul(R("H7")); a.shl(1); a.add(115); a.mul(R("KE")); a.shl(4); a.st("GM")
     # motion, in real time (x the field period RT): speed = K5's magnitude x (0.5 + 0.875 P)
     a.ld(1792); a.mul(R("H7")); a.shr(2); a.add(128); a.st("T0")
@@ -381,7 +382,7 @@ def program():
     a.ld(R("RC")); a.mul(R("T1")); a.st("RW")
     # its constants.  Leucophores: spots of 2.0 .. 4.8 virtual px on the leucophore pitch with a 4-px halo,
     # S8 shows them.
-    # Reef: rings of radius 0.234 c, the rim a leucophore half-pitch wider, shown above 5 % Display.
+    # Reef: rings of radius 0.234 c, the rim a leucophore half-pitch wider, shown by S8 above 5 % Display.
     a.tstf("REEF"); a.brf("reef")
     a.ld(R("LC")); a.out("E_GC"); a.out("E_GJC")
     a.ld(4); a.tstf("XS3"); a.self_(3); a.tstf("SD"); a.self_(2); a.out("E_GR0")
@@ -397,7 +398,7 @@ def program():
     a.ld(R("RC")); a.shr(4); a.min(7); a.out("E_GRS")
     a.ld(R("RW")); a.out("E_GW"); a.st("T0"); a.ld(R("LC")); a.shr(1); a.add(R("T0")); a.out("E_GWD")
     a.ld(0); a.out("E_GLS"); a.ld(1); a.out("E_GRF")
-    a.ld(R("H7")); a.sub(52); a.out("E_GON")
+    a.ld(0); a.tstf("S8"); a.self_(R("H7")); a.sub(52); a.out("E_GON")
     a.label("gdone")
     # this field's layer: column pitch, row pitch (and the nearest-row offset), the first column's phase
     a.ld(KR("CPC", "L")); a.mul(R("U")); a.add(4); a.shr(3); a.max(4); a.out("E_C"); a.st("TCC")
@@ -422,16 +423,20 @@ def program():
     a.ld(R("FLD")); a.st("LL"); a.setl()
     a.ld(R("H1")); a.st("T0"); a.rsb(1023); a.tstf("NL0"); a.self_(R("T0")); a.st("T1")
     a.ld(1229); a.mul(R("T1")); a.shl(1); a.add(1434); a.tstf("L1"); a.self_(2048); a.st("LAY")
+    # K2 weighs the camera's share of the layer too: GML = GM x (0.5 .. 1.5), the reverse for yellow, 1 for red and
+    # exactly 1 at the middle of the knob (yellow's T1 is 511 there, hence the + 2)
+    a.ld(R("T1")); a.shl(1); a.add(1024); a.st("GML"); a.add(2); a.tstf("NL0"); a.self_(R("GML")); a.mul(R("GM"))
+    a.tstf("L1"); a.self_(R("GM")); a.st("GML")
     a.ld(KR("B1", "L")); a.mul(R("H7")); a.shl(1); a.add(KR("B0", "L")); a.st("T2")
     a.ld(R("LAY")); a.mul(R("T2")); a.shl(3); a.mul(KR("SG", "SL")); a.shl(3); a.mul(R("KC")); a.shl(3); a.st("GB")
     a.ld(KR("W1", "L")); a.mul(R("H7")); a.shl(1); a.add(KR("W0", "L")); a.st("T2")
     a.ld(R("LAY")); a.mul(R("T2")); a.shl(3); a.mul(KR("SG", "SL")); a.shl(3); a.mul(R("KC")); a.st("T3")
-    a.ld(R("GM")); a.shr(5); a.add(R("T3")); a.tstf("NL2"); a.self_(R("T3")); a.shl(3); a.st("GW")
+    a.ld(R("GML")); a.shr(5); a.add(R("T3")); a.tstf("NL2"); a.self_(R("T3")); a.shl(3); a.st("GW")
     a.setix(0)
     a.label("atw")
     a.ld(R("GB")); a.mul(KRL("SB", "LIX")); a.atw(0)
     a.ld(R("GW")); a.mul("IX21"); a.atw(1)
-    a.ld(R("GM")); a.mul(KRH("SB", "LIX")); a.atw(2); a.loop(32, "atw")
+    a.ld(R("GML")); a.mul(KRH("SB", "LIX")); a.atw(2); a.loop(32, "atw")
     a.halt()
     return a.done()
 
