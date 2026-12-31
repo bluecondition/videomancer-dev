@@ -7,6 +7,16 @@ confirmation on record. v0.2.0 is the first finalizing pass, built from a
 review of v0.1.3; Ron flashed it and said "looks good" (2026-10-12), then
 asked for the colour brush and the vertical brush (v0.3.0).
 
+## v1.2.0, 2026-12-31 (Ron: light from above only above the middle of K6)
+
+- **K6 Relief**: below the middle only the light from the side, x K6 / 512, as in v1.0.x. From the middle up the light from above comes in,
+  from nothing to v1.1.0's strength at 100 %; the side light goes on as before. In code (stages 13 to 15): with r = the low 7 bits
+  of Relief the sum is r x (side + 2 above), plus the whole side term above the middle (`s_rh13`); below it the vertical term is held at 0 (`s_iv`).
+- Against v1.1.0 (720p, faces): K6 0 d 0, 100 % d 0.5, power-up (63 %) 13, 78 % 7. Below the middle against v1.0.1 only the sides of the
+  screen differ (the relief that runs out to the edges, v1.1.0).
+- 7,243 cells, 27 RAM, 93.4 / 94.7 MHz (HD Analog, seeds 2 / 1). Latency check PASS, 24.
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 93.37, SD Analog 97.60, HD HDMI 99.65, SD HDMI 99.07, HD Dual 92.07, SD Dual 84.20, HD Standalone 92.67, SD Standalone 97.65; HD HDMI HSYNC -1.03 ns.
+
 ## v1.1.0, 2026-12-31 (approved changes of the published-set review)
 
 - **Relief out to both sides** (p_brush stage 7). Where one brush window is off
@@ -58,7 +68,7 @@ Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 94.17, SD An
 | K3 Stroke | noise cells stretched horizontally ×1–×8, smooth (v1.1.0) |
 | K4 Brush | window 4–64 px each side, exponential (0% 4, 50% 16, 75% 33, 100% 64); the vertical brush drags ~N/2 lines |
 | K5 Edge | 0 = plain box blur of both windows … 100 = hard nearest-mean pick; also the step that stops the vertical brush |
-| K6 Relief | brush-stroke relief (left mean − right mean, plus this line − the lines above), up to 2× |
+| K6 Relief | brush-stroke relief, up to 2×: left mean − right mean; above the middle also this line − the lines above, from 0 at 50 % to full at 100 % (v1.2.0) |
 | S7 Noise | Warp: noise displaces the picture / Steer: noise flips the pick |
 | S8 Field | smooth value noise / hard cells |
 | S9 Pick | nearest mean / farthest mean (haloed oil) |

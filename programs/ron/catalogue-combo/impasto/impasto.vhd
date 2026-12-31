@@ -17,8 +17,8 @@
 --   K5 Edge     0 = plain box blur .. 100 = hard nearest-mean pick; also
 --               where the vertical brush stops at an edge
 --   K6 Relief   brush-stroke relief: left minus right window mean (light from
---               the side), plus this line minus the lines above (light from
---               above): bright strokes stand up
+--               the side); above the middle also this line minus the lines
+--               above (light from above), from nothing at 50 to full at 100
 --
 --   S7  Noise   warps the picture / steers which window is picked
 --   S8  Field   smooth value noise / hard cells
@@ -61,6 +61,7 @@
 -- v1.1.0: Scale and Stroke sweep (1024 steps an octave, zoom about the screen
 -- centre); relief runs on to both sides; light from above (a second column
 -- average, stS); drift has the same speed in every video format.
+-- v1.2.0: the light from above only in Relief's upper half.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -458,8 +459,10 @@ architecture impasto of program_top is
     signal s_nc15, s_nc16 : signed(7 downto 0) := (others => '0');
     -- relief: horizontal difference carried from stage 7, the vertical one
     -- (light from above) joined at 13, product at 14
-    type t_rl is array (8 to 12) of signed(10 downto 0);
+    type t_rl is array (8 to 11) of signed(10 downto 0);
     signal s_rld    : t_rl := (others => (others => '0'));
+    signal s_rlf12  : signed(10 downto 0) := (others => '0');          -- the horizontal one, S10 applied (complement)
+    signal s_rh13   : signed(10 downto 0) := (others => '0');          -- the same, negated in full; 0 below K6's middle
     signal s_ph     : std_logic_vector(10 to 14) := (others => '0');   -- last column of a 4 px group, by stage
     signal s_s211, s_s2h, s_s2n : unsigned(15 downto 0) := x"1000";
     signal s_hs12, s_hy12 : unsigned(11 downto 0) := (others => '0');  -- 4-px sum of the window mean: running, done
@@ -469,8 +472,9 @@ architecture impasto of program_top is
     signal s_dvh    : signed(10 downto 0) := (others => '0');
     signal s_dvg    : signed(11 downto 0) := (others => '0');
     signal s_iv     : signed(12 downto 0) := (others => '0');          -- vertical difference x 4, interpolated
-    signal s_rs13   : signed(11 downto 0) := (others => '0');
-    signal s_pr14h, s_pr14l : signed(16 downto 0) := (others => '0');  -- product, hi / lo nibble of Relief
+    signal s_rs13   : signed(12 downto 0) := (others => '0');
+    signal s_pr14h  : signed(16 downto 0) := (others => '0');          -- product, hi / lo part of Relief
+    signal s_pr14l  : signed(17 downto 0) := (others => '0');
     signal s_rf15   : signed(12 downto 0) := (others => '0');          -- relief, up to +-4076
     signal s_t16    : signed(13 downto 0) := (others => '0');
     signal s_wy17   : unsigned(9 downto 0) := (others => '0');
@@ -604,8 +608,7 @@ begin
         variable v_my : signed(12 downto 0);
         variable v_mc : signed(10 downto 0);
         variable v_ra, v_rb : unsigned(9 downto 0);
-        variable v_rs : signed(12 downto 0);
-        variable v_h  : signed(11 downto 0);
+        variable v_rs : signed(13 downto 0);
         variable v_hs : unsigned(11 downto 0);
         variable v_pr : signed(20 downto 0);
     begin
@@ -736,7 +739,8 @@ begin
             s_avg8 <= resize(shift_right(resize(s_wl7, 11) + resize(s_wr7, 11), 1), 10);
             s_ac8 <= resize(shift_right(resize(s_cl7, 9) + resize(s_cr7, 9), 1), 8);
             s_rld(8) <= s_rl7;
-            for i in 9 to 12 loop s_rld(i) <= s_rld(i - 1); end loop;
+            for i in 9 to 11 loop s_rld(i) <= s_rld(i - 1); end loop;
+            if s_sw_right = '1' then s_rlf12 <= not s_rld(11); else s_rlf12 <= s_rld(11); end if;
             -- stage 9: pick - avg
             s_e9  <= signed('0' & s_pick8) - signed('0' & s_avg8);
             s_ec9 <= resize(s_pc8, 9) - resize(s_ac8, 9);
@@ -784,8 +788,9 @@ begin
                 s_s2n <= unsigned(signed(s_s2h) + s_sh15(15 downto 0));
             end if;
             -- the step runs in a straight line from group to group (x 4, four
-            -- clocks); it starts from nothing on every line
-            if s_ad(12) = '0' then
+            -- clocks); it starts from nothing on every line, and stays there
+            -- below K6's middle
+            if s_ad(12) = '0' or s_relief(7) = '0' then
                 s_dvh <= (others => '0'); s_dvg <= (others => '0'); s_iv <= (others => '0');
             else
                 if s_ph(12) = '1' then
@@ -795,11 +800,16 @@ begin
                 s_iv <= s_iv + resize(s_dvg, 13);
             end if;
             -- 13: both reliefs (S10 turns the horizontal one round); 14, 15:
-            -- x Relief / 128, split on the nibbles
-            if s_sw_right = '1' then v_h := (not s_rld(12)) & '1'; else v_h := s_rld(12) & '0'; end if;
-            v_rs := signed(resize(s_iv(12 downto 2), 12) & '1') + resize(v_h, 13);
-            s_rs13 <= v_rs(12 downto 1);
-            s_pr14h <= s_rs13 * signed('0' & s_relief(7 downto 4));
+            -- horizontal x Relief / 128, vertical x (Relief - 128) x 2 / 128
+            -- from the middle up.  With r = Relief's low 7 bits that is
+            -- r x (horizontal + 2 vertical), and above the middle + 128 x
+            -- horizontal; r is split 3 + 4 bits
+            v_rs := resize(s_iv(12 downto 1) & '1', 14) + resize(s_rlf12 & s_sw_right, 14);
+            s_rs13 <= v_rs(13 downto 1);
+            if s_relief(7) = '0' then s_rh13 <= (others => '0');
+            elsif s_sw_right = '1' then s_rh13 <= s_rlf12 + 1;
+            else s_rh13 <= s_rlf12; end if;
+            s_pr14h <= s_rs13 * signed('0' & s_relief(6 downto 4)) + shift_left(resize(s_rh13, 17), 3);
             s_pr14l <= s_rs13 * signed('0' & s_relief(3 downto 0));
             v_pr := shift_left(resize(s_pr14h, 21), 4) + resize(s_pr14l, 21);
             s_rf15 <= v_pr(19 downto 7);
