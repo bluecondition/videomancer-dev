@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- lamella.vhd  (v0.1.0 -- "Lamella": the picture re-rendered as a wall of
+-- lamella.vhd  ("Lamella": the picture re-rendered as a wall of
 -- glossy metal tiles)
 --
 -- The incoming frame is averaged into a coarse store (64x64 luma, 8 bit;
@@ -24,7 +24,8 @@
 --   S7 Colour   Palette / Source     S8 Shape    Convex / Concave
 --   S9 Shuffle  random per-column stagger on top of the stair
 --   S10 Brushed grain in the dark tiles   S11 Negative
---   P12 Depth   lens strength, flat .. 2x (rim crush and centre zoom)
+--   P12 Depth   lens strength, flat .. the strongest this tile size allows
+--               (rim crush and centre zoom)
 --
 -- Store: luma sub-bank (c(0), r(0)) holds {bank, r>>1, c>>1} (4 x 2048 x 8),
 -- chroma sub-bank (cc(0), rc(0)) holds {bank, rc>>1, cc>>1} (4 x 512 x 8);
@@ -467,6 +468,12 @@ architecture lamella of program_top is
     -- Write side: cell DDA + IIR on the input (k=1), pulse pipelines.
     --------------------------------------------------------------------------
     signal w_prev : std_logic := '0';
+
+    -- held knobs K1..K4 (p_ctrl)
+    type t_kh is array (0 to 3) of unsigned(9 downto 0);
+    signal kh    : t_kh := (others => (others => '0'));
+    signal kh_go : std_logic_vector(0 to 3) := (others => '1');
+    signal k_run : std_logic := '0';
     signal w_x    : unsigned(12 downto 0) := (others => '0');
     signal w_c    : unsigned(5 downto 0) := (others => '0');
     signal w_yi, w_ui, w_vi : unsigned(13 downto 0) := (others => '0');
@@ -492,19 +499,33 @@ architecture lamella of program_top is
 begin
 
     --------------------------------------------------------------------------
-    -- Free-running control decode (geometry knobs use their top 8 bits so
-    -- pot noise never jitters the column grid).
+    -- Free-running control decode.  The four knobs that place the tiles
+    -- (K1..K4) are held: a new value counts only when it is 4 or more counts
+    -- away, or within 4 counts of an end of the travel, so the wall stands
+    -- still until a knob is really turned.
     --------------------------------------------------------------------------
     p_ctrl : process(clk)
         variable rk1, rk2, rk3, rk4, rk5, rk6, rp12 : unsigned(9 downto 0);
         variable rsw : std_logic_vector(4 downto 0);
         variable k8  : unsigned(7 downto 0);
+        variable v_r : unsigned(9 downto 0);
+        variable v_d : signed(10 downto 0);
     begin
         if rising_edge(clk) then
-            rk1  := unsigned(registers_in(0)(9 downto 0));
-            rk2  := unsigned(registers_in(1)(9 downto 0));
-            rk3  := unsigned(registers_in(2)(9 downto 0));
-            rk4  := unsigned(registers_in(3)(9 downto 0));
+            for i in 0 to 3 loop
+                v_r := unsigned(registers_in(i)(9 downto 0));
+                v_d := signed('0' & v_r) - signed('0' & kh(i));
+                kh_go(i) <= '0';
+                if v_d > 3 or v_d < -3 or v_r(9 downto 2) = 0 or v_r(9 downto 2) = 255 or k_run = '0' then
+                    kh_go(i) <= '1';
+                end if;
+                if kh_go(i) = '1' then kh(i) <= v_r; end if;
+            end loop;
+            if anchor = '1' then k_run <= '1'; end if;
+            rk1  := kh(0);
+            rk2  := kh(1);
+            rk3  := kh(2);
+            rk4  := kh(3);
             rk5  := unsigned(registers_in(4)(9 downto 0));
             rk6  := unsigned(registers_in(5)(9 downto 0));
             rsw  := registers_in(6)(4 downto 0);
@@ -522,8 +543,9 @@ begin
             k_stair <= resize(bip_mag(rk3)(8 downto 2), 7); k_stair_neg <= not rk3(9);
             k_lean  <= resize(bip_mag(rk4)(8 downto 1), 8); k_lean_neg  <= not rk4(9);
             k_gloss <= rk5(9 downto 5);
-            -- K6 Palette (labelled: firmware may load the label INDEX 0..3)
-            if rk6 < 4 then k_pal <= rk6(1 downto 0); else k_pal <= rk6(9 downto 8); end if;
+            -- K6 Palette: the default is the first metal, so its label index 0
+            -- and the bottom of the knob both read as Copper
+            k_pal <= rk6(9 downto 8);
             k_depth <= rp12(9 downto 1);
 
             sw_src   <= rsw(0);   -- S7  Colour Palette / Source
@@ -593,7 +615,10 @@ begin
     --   kxc = 2^22/W   kyc = 2^22/H         (store cells per px / line, Q16)
     --   cpc = 2^18/ncol  cpt = 2^18/ntile   (cells per column / tile, Q8)
     --   dcx = ncol kxc / 64   dry = ntile kyc / 64   dcy = lean kyc / 2^14
-    --   stairC = stair cpt    Sv = depth cpt    Sh = depth cpc
+    --   stairC = stair cpt
+    --   Sv = depth x min(192, cpt / 16)   Sh = depth x min(128, cpc / 16)
+    --   (the strongest lens this tile size allows, so the slider grows it all
+    --   the way; 192 / 128 is where the reads would leave the store)
     --------------------------------------------------------------------------
     p_seq : process(clk)
         variable v_rem : unsigned(12 downto 0);
@@ -601,7 +626,6 @@ begin
         variable v_ma, v_mb : unsigned(15 downto 0);
         variable v_num : unsigned(22 downto 0);
         variable v_den : unsigned(11 downto 0);
-        variable v_t   : unsigned(15 downto 0);
     begin
         if rising_edge(clk) then
             commit <= '0';
@@ -675,14 +699,14 @@ begin
                             c_stairc <= signed(resize(macc(21 downto 10), 12));
                             c_stairt <= signed(resize(k_stair, 9));
                         end if;
-                        v_mul := '1'; v_ma := resize(k_depth, 16); v_mb := cpt;
+                        v_mul := '1'; v_ma := resize(k_depth, 16); v_mb := resize(cpt(15 downto 4), 16);
+                        if cpt(15 downto 4) > 192 then v_mb := to_unsigned(192, 16); end if;
                     when 10 =>
-                        v_t := macc(28 downto 13);
-                        if v_t > 192 then c_sv <= to_unsigned(192, 8); else c_sv <= v_t(7 downto 0); end if;
-                        v_mul := '1'; v_ma := resize(k_depth, 16); v_mb := cpc;
+                        c_sv <= macc(16 downto 9);
+                        v_mul := '1'; v_ma := resize(k_depth, 16); v_mb := resize(cpc(15 downto 4), 16);
+                        if cpc(15 downto 4) > 128 then v_mb := to_unsigned(128, 16); end if;
                     when 11 =>
-                        v_t := macc(28 downto 13);
-                        if v_t > 128 then c_sh <= to_unsigned(128, 8); else c_sh <= v_t(7 downto 0); end if;
+                        c_sh <= macc(16 downto 9);
                         commit <= '1';
                         pc <= (others => '0');
                     when others =>
@@ -1119,21 +1143,27 @@ begin
                 s35_u <= s34_u; s35_v <= s34_v;
             end if;
 
-            -- k=36: blanking gate (avid of sy(34) is this pixel)
-            if sy(34).avid = '0' then
-                x5_y <= C_BLKY; x5_u <= C_MID; x5_v <= C_MID; x5_bl <= '1';
-            else
-                x5_y <= s35_y; x5_u <= s35_u; x5_v <= s35_v; x5_bl <= '0';
+            -- k=36: blanking flag (avid of sy(34) is this pixel); outside the
+            -- line the last pixel stays
+            x5_bl <= not sy(34).avid;
+            if sy(34).avid = '1' then
+                x5_y <= s35_y; x5_u <= s35_u; x5_v <= s35_v;
             end if;
 
             -- k=37: centre tap; k=38: [1 2 1]/4 on Y, U and V, re-gated
             d6_y <= x5_y; d6_u <= x5_u; d6_v <= x5_v; d6_bl <= x5_bl;
-            d7_y <= d6_y; d7_u <= d6_u; d7_v <= d6_v;
+            if d6_bl = '1' then                 -- the first pixel is its own left neighbour
+                d7_y <= x5_y; d7_u <= x5_u; d7_v <= x5_v;
+            else
+                d7_y <= d6_y; d7_u <= d6_u; d7_v <= d6_v;
+            end if;
             if d6_bl = '1' then
                 s_out.y <= std_logic_vector(C_BLKY);
                 s_out.u <= std_logic_vector(C_MID);
                 s_out.v <= std_logic_vector(C_MID);
             else
+                -- (the first and the last pixel of a line are their own
+                -- neighbours: d7 / x5 repeat them, see k=36, 37)
                 v_sum := resize(x5_y, 12) + (resize(d6_y, 12) sll 1) + resize(d7_y, 12) + 2;
                 s_out.y <= std_logic_vector(v_sum(11 downto 2));
                 v_sum := resize(x5_u, 12) + (resize(d6_u, 12) sll 1) + resize(d7_u, 12) + 2;

@@ -1,5 +1,15 @@
 # Lamella — summary
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **Depth works over its whole travel** (p_seq steps 9 to 11): the slider is a share of the strongest lens the tile size allows, Sv = depth x min(192, cpt/16) and Sh = depth x min(128, cpc/16), instead of a product that was cut off afterwards. The default moved from 512 to 694 (68 %; the display now reads 0 to 100 %): the vertical lens is exactly the old one, the horizontal one a little stronger (86 against 73). 0 % and 100 % look as before.
+- **The wall stands still** (p_ctrl): K1 to K4 are held (`kh`) and follow only a change of 4 counts or more, or a reading within 4 counts of an end; they load unconditionally until the first field. Checked with 3 counts (nothing moves) and 5 (moves).
+- **K6 at the bottom is Copper**: the default is the first metal, so the label-index decode is gone; positions 0 to 3 used to jump to Ice, Brass and Chrome.
+- **Edges**: the first and last pixel are their own neighbours in the [1 2 1] (x5 stays outside the line, d7 loads the first pixel).
+- Five new presets: Tall Slats, Glass Bricks, Inside Out, Loose Tiles, Night Plate. Between them they use every palette, Source, Concave, Shuffle and Negative.
+- Size: HD Analog 6,756 LC, 23 RAM; 98.8 MHz on the program's seed 33, 101.8 / 105.1 on 1 / 2.
+- Left out: the swapped-looking palettes (Copper blue, Ice orange in HD) wait for Ron.
+
 The picture re-rendered as a wall of glossy metal tiles (after a reference
 still of stair-stepped, lensed chrome slats reflecting a copper / lime /
 steel landscape). The incoming frame is averaged into a coarse store and
@@ -8,6 +18,8 @@ each a small convex lens (magnified middle, ~1.4 tiles crushed into the
 rim), a bright rim line and a dark groove, adjacent columns staggered so the
 image steps diagonally across the wall. Tone goes through a metal palette;
 dark tiles carry a brushed grain.
+
+Build (stock LZX flow on core 1.0.3, seed 33, 8 of 8): MHz HD Analog 98.76, SD Analog 92.79, HD HDMI 103.25, SD HDMI 91.96, HD Dual 97.55, SD Dual 97.46, HD Standalone 89.69, SD Standalone 89.99; HD HDMI HSYNC -1.95 ns.
 
 ## Status
 
@@ -30,7 +42,7 @@ dark tiles carry a brushed grain.
 | S9 Shuffle | hashed per-column stagger on top of the stair |
 | S10 Brushed | hashed horizontal grain in the dark tones |
 | S11 Negative | |
-| P12 Depth | lens strength 0 .. 2× (flat tiles .. hard rim crush + centre zoom) |
+| P12 Depth | lens strength, 0 .. the strongest this tile size allows (flat tiles .. hard rim crush + centre zoom) |
 
 ## Architecture
 

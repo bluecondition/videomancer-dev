@@ -19,11 +19,13 @@ Picture redrawn as a wall of glossy metal tiles: lensed, rimmed, stair-stepped c
 | S9 | Shuffle | Off / On | On adds a random extra stagger to each column on top of the Stair setting. |
 | S10 | Brushed | Off / On | On adds a brushed-metal grain to the darker tiles. |
 | S11 | Negative | Off / On | On inverts the picture's tones before they are mapped to metal. |
-| P12 | Depth | 0–200% | Lens strength, from flat tiles at 0% to a hard crushed rim and zoomed centre at the top. |
+| P12 | Depth | 0–100% | Lens strength, from flat tiles at 0% to a hard crushed rim and zoomed centre at 100%. 100% is the strongest lens the tile size allows, so the slider works over its whole travel at every setting of Columns and Rows. It opens at 68%. |
 
 ## Presets
 
-Init.
+Init, Tall Slats (sixteen narrow upright columns), Glass Bricks (the picture's own colours behind a straight wall), Inside Out (concave tiles leaning right), Loose Tiles (small tiles, every column shifted at random), Night Plate (the largest tiles in negative, at full depth).
+
+Columns, Rows, Stair and Lean stand still until you turn the knob by about half a percent.
 
 ## Technical notes
 
