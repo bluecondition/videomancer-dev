@@ -62,7 +62,7 @@ Cells (of 7,680) and block RAMs (of 32) are those of HD Analog; the speed is tha
 |---|---|---|---|---|---|---|
 | [planetoid](planetoid/) | The camera lifts off and looks down, until the picture is the whole surface of a small world. | Lift Off | copy | v0.1.1 | 6,361 / 28 | 86.9 MHz |
 | [siphon](siphon/) | The picture pours out of one point and into another, copy after copy. | Pull | copy | v0.1.0 | 6,760 / 26 | 80.3 MHz |
-| [wormhole](wormhole/) | A bending tunnel with walls made of the picture, and the live picture at the far end. | Plunge | copy | v0.1.0 | 6,955 / 28 | 79.6 MHz |
+| [wormhole](wormhole/) | A bending tunnel with walls made of the picture, and the live picture at the far end. | Plunge | copy | v0.1.1 | 6,864 / 28 | 81.0 MHz |
 | [rotogravure](rotogravure/) | The picture runs over printing cylinders that lie across the screen. | Curl | copy | v0.1.0 | 3,968 / 27 | 83.1 MHz |
 | [safecracker](safecracker/) | The picture is cut into dial rings. They turn to their stops, click, and now and then come home. | Scramble | copy | v0.1.1 | 6,483 / 28 | 79.0 MHz |
 

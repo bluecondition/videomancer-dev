@@ -1591,13 +1591,14 @@ class Base:
         return x[15, 8], X(P, "bits", (x, 7, 0), -128, 127, 0)
 
     # ---- brightness y * g + s, colour c * gc (g, gc 0 .. 1.98; s 0 .. 255)
-    def shade(b, y, c, g, s=None, gc=None, n="", gf=6):
-        """gf: how many fraction bits of g the brightness is multiplied by"""
+    def shade(b, y, c, g, s=None, gc=None, n="", gf=6, cf=1, cm=None):
+        """gf: how many fraction bits of g the brightness is multiplied by; cf: those of the colour, 1 = up to +-64, 0 = up to +-128 (a full colour is 112); cm: something put over the ready colour"""
         P = b.P
         y1 = P.mul(y, g.q(gf), "sh_y" + n, f=0)
         y2 = P.reg(clamp(y1 if s is None else y1 + s.q(0), 0, 255), "sh_ys" + n)
-        c1 = P.mul(c.q(1), (g if gc is None else gc).q(5), "sh_c" + n, f=1)
-        return y2, P.reg(clamp(c1, -64, 63.5), "sh_cs" + n)
+        c1 = P.mul(c.q(cf), (g if gc is None else gc).q(5), "sh_c" + n, f=cf)
+        c1 = clamp(c1, -64, 63.5) if cf else clamp(c1, -128, 127)
+        return y2, P.reg(cm(c1) if cm else c1, "sh_cs" + n)
 
     # ---- the end: [1 2 1] along the line, white at 13/16, colours back to pairs
     def out(b, y, c, yf=0, scale=True, edge=False):

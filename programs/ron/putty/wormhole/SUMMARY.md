@@ -1,7 +1,11 @@
 WORMHOLE (programs/ron/putty)
-v0.1.0 built 2026-12-30. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
+v0.1.1 built 2026-12-31. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
 The idea, the controls and the six looks are the page's sketch (made by the builder, seen and marked by Ron). How they are done here, and everything under
 "Differs from the sketch", are the builder's own decisions.
+
+v0.1.1 (2026-12-31): on the last 16 columns the wall was bent wrongly, because the table of bends, which is read twice for each pair of pixels, lost
+its second reading at the end of the line; and the first pixel column took a quarter of its brightness and colour from a wrong place just outside
+the picture. Every other pixel is the same as before.
 
 What it does
   A tunnel opens in the picture and one falls into it. Its walls are the picture, copy behind copy, and at the far end hangs the live picture itself,
@@ -26,7 +30,7 @@ Controls
                       60 %)
   Presets: Init, Square Shaft, Light at End, Starfish, Honeycomb Pipe, Porthole
 
-Engine (one latency in every mode: processing_delay_clks 76)
+Engine (one latency in every mode: processing_delay_clks 80)
   picture    128 x 128 points of 4 bits in block RAM (a point 15 x 8.4 units; a unit = a line of a 1080-line picture), sharpened and dithered when written; colour 64 x 32 points
   bend       every depth has a middle of its own on the screen: a table of 32 depths, an eighth of an octave apart, straight lines between, written once a field. How deep a pixel lies depends on
              that middle and the middle on the depth, so the pixel starts from the depth found for it on the line above (one block RAM, every 16th pixel, straight lines between)
@@ -51,16 +55,17 @@ Learned here
 
 Sizes and speed (stock build, default seed, 8 of 8 configs)
                  MHz    cells   block RAM
-  HD Analog      87.59    6,955   28
-  SD Analog      83.28    7,130   29
-  HD HDMI        86.51    6,957   28
-  SD HDMI        86.15    7,025   31
-  HD Dual        88.49    7,083   29
-  SD Dual        79.92    7,228   32
-  HD Standalone  79.57    6,882   28
-  SD Standalone  91.38    7,057   31
-  HD HDMI pin reading: HSYNC 1.17 ns before the clock, data 3.16 ns before to 1.03 ns before it (one reading, no sweep).
-  SD Analog took 542 s: its first seed ran into the 300 s limit and the stock fallback finished on seed 2. LZX's build has the same fallback.
+  HD Analog      87.62    6,864   28
+  SD Analog      89.47    7,053   29
+  HD HDMI        91.67    6,865   28
+  SD HDMI        92.37    6,923   31
+  HD Dual        89.17    6,975   29
+  SD Dual        81.02    7,120   32
+  HD Standalone  82.90    6,786   28
+  SD Standalone  85.65    6,969   31
+  HD HDMI pin reading: HSYNC 0.75 ns after the clock, data 2.78 ns before to 1.35 ns before it (one reading, no sweep).
+  All eight configs of v0.1.1 finished on the first seed. SD Dual took 284 s of the 300 s a seed is allowed (on a busy computer); if one runs over,
+  the stock flow goes on with seed 2, as it did for SD Analog of v0.1.0.
 
 Timings
   The same picture at all of them; every size is a share of the picture's height.

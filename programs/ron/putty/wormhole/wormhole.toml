@@ -1,10 +1,10 @@
-# Wormhole - putty set, concept round 38, 2026-12-30 (v0.1.0).  A bending tunnel with walls made of the picture, and the live picture at the far end.  See wormhole.vhd.
+# Wormhole - putty set, concept round 38, 2026-12-30 (v0.1.1).  A bending tunnel with walls made of the picture, and the live picture at the far end.  See wormhole.vhd.
 
 [program]
-processing_delay_clks = 76
+processing_delay_clks = 80
 program_id = "com.czartroniks.wormhole"
 program_name = "Wormhole"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

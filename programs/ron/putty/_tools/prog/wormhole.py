@@ -2,7 +2,7 @@
 import math
 from pipe import *
 import make, cpu38, polar
-TITLE, VERSION = "Wormhole", "0.1.0"
+TITLE, VERSION = "Wormhole", "0.1.1"
 DESC = "A bending tunnel with walls made of the picture, and the live picture at the far end."
 CATS = ["Warp", "Scene"]
 ABOUT = """
@@ -48,12 +48,13 @@ NOTES = dict(mark="Approve",
   depth      two logarithms by turns, the hypotenuse by a small table in logic, plus the shape's own logarithm for the angle; two to the power of it is the place on the wall in true perspective
   round it   arc tangent and the four shapes share one block RAM, read twice for each pair of pixels
   processor  706 of 768 words. A line needs 94 clocks""",
+    history="v0.1.1 (2026-12-31): on the last 16 columns the wall was bent wrongly, because the table of bends, which is read twice for each pair of pixels, lost its second reading at the end of the line; and the first pixel column took a quarter of its brightness and colour from a wrong place just outside the picture. Every other pixel is the same as before.",
     learned=["A bending tunnel needs the depth to find the middle and the middle to find the depth. Taking the depth from the line above settles it in a line or two, because the middle never moves as fast as the tunnel narrows. The sketch, which goes round a loop five times for each pixel, still had a kink there.",
              "One block RAM can answer twice for each pair of pixels when the two addresses are looked at an odd number of clocks apart. The compiler's solver keeps them so.",
              "A square with two fraction bits too few made the power of two go wrong near the top of every octave: some frames of the wall lost their light core and the depth stuck near the far end. At the size of a contact sheet it looked like a style. It led to a check in numbers (_tools/num.py) that draws a full 1080p picture of the compiled pixel path in 15 seconds.",
              "Counters that hold their first value until the picture starts can stand at the very start of the pipeline. The camera then waits 3 clocks for the test sheet instead of 6.",
              "The first stock build failed on SD Dual: 7,362 logic cells with all 32 block RAMs in use found no legal placement on any of the three seeds. The syncs now wait on a counter for every edge (about 45 cells) instead of three 74-stage shift registers, and the picture window with its two extra pixels is made where it is needed instead of being carried along. 7,228 cells fit."],
-    seed="SD Analog took 542 s: its first seed ran into the 300 s limit and the stock fallback finished on seed 2. LZX's build has the same fallback.",
+    seed="All eight configs of v0.1.1 finished on the first seed. SD Dual took 284 s of the 300 s a seed is allowed (on a busy computer); if one runs over, the stock flow goes on with seed 2, as it did for SD Analog of v0.1.0.",
     sketch=["The picture comes from a store of 128 x 128 points (sketch: 160 x 90).",
             "The frames across the wall are ivory (sketch: gold, white with the rainbow) and their edges are a pixel or two ragged.",
             "The rainbow goes by doublings of the depth, not by the depth itself, so it has more colours near the front and fewer at the end.",
@@ -106,12 +107,12 @@ def pipe(P, b):
     # its log; the longer side, the difference and both signs stay for a pair of pixels
     lo = polar.log2(P, P.reg(a.mag, "am"), "la")                         # log2 (half units) + 4
     o = b.odd[0]
-    d = P.hold(lo - lo.px(1), o, "dt")                                   # log |y| - log |x|
+    d = P.hold(lo - lo.px(1), o, "dt", strict=True)                                   # log |y| - log |x|
     o1 = b.odd[0]
-    lm = P.hold(mux(d.neg, lo.px(1), lo).q(10), b.odd[0], "lm")
+    lm = P.hold(mux(d.neg, lo.px(1), lo).q(10), b.odd[0], "lm", strict=True)
     lr = P.reg(lm + polar.hyp(P, d), "lr")
     an_ = a.neg
-    sy, sx = P.hold(an_, b.odd[0], "sy"), P.hold(an_.px(1), b.odd[0], "sx")
+    sy, sx = P.hold(an_, b.odd[0], "sy", strict=True), P.hold(an_.px(1), b.odd[0], "sx", strict=True)
     # the angle from straight down (a full turn = 2^14), counter-clockwise: arc tangent of |x| / |y|
     m = P.reg(clamp(d.mag, 0, 8 - 2 ** -10), "tm").u()
     ra, second = P.rom2a(atans() + shapes(), cat(P.k(0), m[12, 6]), "tb", w=16)
@@ -128,7 +129,7 @@ def pipe(P, b):
     s = pr.u()[13, 0]                                                    # odd pixels: the place within a side, 0 = its middle
     fo = P.reg(s[12, 0].flip(s[13] ^ ns[0]), "fo")                       # (odd numbers of sides: the middle of one points up)
     rb = second(cat(P.k(1), f("ks", 0, 3, 0), fo[12, 8]))
-    fr = P.hold(fo[7, 2], b.odd[0], "fr").f_(6)
+    fr = P.hold(fo[7, 2], b.odd[0], "fr", strict=True).f_(6)
     sv = rb[15, 6].s_(9) - P.mul(rb[5, 0].f_(9), fr, "sm", f=10)
     # log2 of the distance (units) + 5, with the shape
     rnd = f("ro", 0, 1, 0)
@@ -139,7 +140,7 @@ def pipe(P, b):
     ins = P.reg(~end.neg, "in")
     # the wall: round it and into its depth
     kt = P.mul(dz.q(7).lim(-1, 4.99), f("kt", 0, 74, 0), "kw", f=4)
-    uc = P.hold(pr.u()[13, 3], ~b.odd[0], "uc")                          # 2^11 = 256 points
+    uc = P.hold(pr.u()[13, 3], ~b.odd[0], "uc", strict=True)                          # 2^11 = 256 points
     u = P.reg((uc.f_(3) - kt + f("u0", 0, 255.99, 4, drop=4)).wrap(8), "u1")
     v = polar.exp2(P, P.reg((dz + f("cv", 0, 15.99, 10)).lim(0, 15.999), "ev").wide(14), 4, 4, "vz")
     vt = P.reg((v + f("v0", 0, 255.99, 4, drop=4)).wrap(8).u(), "v1")
@@ -175,7 +176,7 @@ def pipe(P, b):
     gw = P.lut([round(190 * math.exp(-(2 ** ((i + .5) / 8) - 1) / 1.25)) for i in range(32)], gi[4, 0], "gl")
     gw = P.reg(mux(light & ~ins, gw, P.k(0)), "gw")
     y, k = b.shade(y, k, P.mul(gy, g, "gg", f=6).lim(0, .99), gw, g)
-    b.out(y, P.reg(clamp(k + mux(b.odd[0], -(gw >> 3).q(1), (gw >> 4).q(1)), -64, 63.5), "kg"))
+    b.out(y, P.reg(clamp(k + mux(b.odd[0], -(gw >> 3).q(1), (gw >> 4).q(1)), -64, 63.5), "kg"), edge=True)
 
 
 EXTRA_D = "\n    signal s_rb, s_li : unsigned(0 downto 0) := \"0\";\n"
