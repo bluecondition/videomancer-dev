@@ -1,8 +1,8 @@
 # Triangulator
 
-Triangle pixelation: the video is rebuilt from a lattice of flat-coloured upright and upside-down triangles, each filled with an 8-px average of the picture. The slider sweeps from a fine triangle mosaic to a few giant shards; grid lines, a luma lift/gate, a wireframe mesh and four colour modes shape the look.
+Triangle pixelation: the video is rebuilt from a lattice of flat-coloured upright and upside-down triangles, each filled with the average colour of the picture at its place. The slider sweeps from a fine triangle mosaic to a few giant shards; grid lines, a luma lift/gate, a wireframe mesh and four colour modes shape the look.
 
-**P12 (Triangle Size):** Smooth 8-256 px triangle size (with hysteresis so pot noise can't shake the lattice): from a fine triangle mosaic that still reads as the picture to a few giant abstract shards.
+**P12 (Triangle Size):** Smooth 8-256 px triangle size (with hysteresis so pot noise can't shake the lattice): from a fine triangle mosaic that still reads as the picture to a few giant abstract shards. The triangles grow evenly outwards from the middle of the screen, so a ramp on the slider pulses in place. Larger triangles take their colour from a longer strip of the picture, so they stay calm on a grainy camera.
 
 ## Controls
 
@@ -16,14 +16,14 @@ Triangle pixelation: the video is rebuilt from a lattice of flat-coloured uprigh
 | K6 | Line Width | Thin / Medium / Bold / Heavy | Grid line thickness, 1-4 px |
 | S7 | Grid Lines | Off / On | Triangle edges in the K1 colour |
 | S8 | Luma Gate | Off / On | Show only triangles at or above the K3 level |
-| S9 | Fill Mode | Faceted / Flat | Faceted: each half-cell its own colour; Flat: one colour per triangle |
+| S9 | Fill Mode | Faceted / Flat | Faceted: every triangle is folded down its middle, the right half a quarter darker, like cut gems; Flat: one colour per triangle |
 | S10 | Wireframe | Off / On | Edges only; with the gate off they take the live video colour |
 | S11 | Bypass | Off / On | Clean input passthrough |
 | P12 | Triangle Size | 8–256px | Triangle size, from a fine mosaic to a few giant shards |
 
 ## Presets
 
-Fine Triangles, Wireframe, Duotone Pop, Posterized.
+Init (the power-up picture), Fine Triangles, Wireframe, Duotone Pop, Posterized. All but Init use the Faceted fill.
 
 ## Technical notes
 

@@ -1,4 +1,31 @@
-# Triangulator — triangle pixelation (v1.0.0)
+# Triangulator — triangle pixelation (v1.1.0)
+
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **faceted-blocks.** S9 Faceted read a colour per cell on both sides of the diagonal, so it drew upright blocks. Now both settings read the
+  triangle's own (left) cell (`p_comb`); Faceted marks the half right of the axis (`c_shade`, `shade_pipe`) and `f_shade` takes a quarter of
+  (luma - 64) off at St3b, after the K3 lift and before Duotone / Posterize (the lifted level has its own shaded copy, `s_floor_sh`).
+  Fine Triangles, Duotone Pop and Posterized now show folded triangles; Wireframe (also Faceted, gate on) outlines whole triangles.
+- **zoom-from-corner.** The lattice is anchored at the middle of the screen. `p_anchor` runs once per field after the geometry latch (at most 161
+  clocks): cell widths are added to -960 (SD -720) until the sum is no longer negative; the rest is the left edge's place in its cell, the
+  parity of the count its orientation; then the same with row heights and -540. Lines start at `an_xo` in column 1 (column 0 is the cell off
+  the left edge), the field at `an_yo` / `an_ypar`. Measured with the mesh on black at 9 sizes from 8 to 256: the row edge lies on the middle line
+  and the two triangle edges below it are at equal distances left and right (within a pixel or two) at 1080p and 720p; at 480i the fixed point is 4
+  lines below the middle at every size (the step counts on 486 lines). The top row samples on the first (black) line into both banks,
+  since that line can be the row's only one.
+- **colour-from-a-speck.** The averaged strip is the largest power of two that fits the cell: 8 / 16 / 32 / 64 px at 1080p, half at 720p and SD, centred
+  on the triangle's axis and written to the cell where it began (`w_idx`). Pixels are scaled on the way in (`f_scale`), so the sums always end
+  at x64. A strip cut by the screen edge is replaced by the first / last whole block of the line (second accumulator `bacc`), so edge
+  triangles are averaged too. Flicker from camera grain (still scene, 720p60, frame difference): power-up 17 -> 12, size 512 20-23 -> 8, size 1000
+  20 -> 7; the outer 40 columns are as calm as the middle.
+- **knob-bottom.** K6: raw 0..3 is the label index only until the knob has sent a position (`k6_live`).
+- **init-preset.** Init first, all twelve controls in every preset.
+- Luma Gate below 1080p: a lit triangle draws only its own half of an edge, so lone triangles (now also in the Wireframe preset, which is Faceted)
+  had dashed sides and no base at 720p and SD. With the gate on each half is now at least one sample wide (`n_lw2`, `n_hf`, `g0_rl`); 1080p
+  and the gate-off picture are untouched by this.
+- 4866 cells, 4 RAM, HD Analog 96.0 MHz (seed 1), 93.7 (seed 2). Latency unchanged (12). Bypass is unchanged.
+- No motion of its own, so nothing to do for equal speed.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 96.03, SD Analog 89.29, HD HDMI 90.82, SD HDMI 93.49, HD Dual 93.74, SD Dual 93.74, HD Standalone 92.82, SD Standalone 90.59; HD HDMI HSYNC -1.32 ns.
 
 **STATUS: v1.0.0 FINAL — signed off by Ron 2026-10-11, HW-validated** ("it
 looks good now, let's finalize with this version"). v1.0.0 is the v0.2.0 RTL
@@ -26,7 +53,7 @@ There's no frame buffer and no per-pixel multiply in the geometry.
 | K6 Line Width | 1 / 2 / 3 / 4 px |
 | S7 Grid Lines | Triangle edges in K1 colour |
 | S8 Luma Gate | Show only triangles at or above K3 |
-| S9 Fill Mode | Faceted (per half-cell) / Flat (one colour per triangle) |
+| S9 Fill Mode | Faceted (right half of each triangle a quarter darker) / Flat (one colour per triangle) |
 | S10 Wireframe | Edges only. With the gate off, edges take the live video colour |
 | S11 Bypass | 1-cycle raw passthrough (identical to SDK passthru) |
 | P12 Triangle Size | 8..256 px, with hysteresis |

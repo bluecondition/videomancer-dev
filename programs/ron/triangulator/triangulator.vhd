@@ -17,8 +17,7 @@
 -- H - ceil(step) (the last line at 1080p).  Line widths are virtual, clamped
 -- so no edge can fall between SD/720p samples (diagonal band >= 2; a
 -- horizontal edge thinner than a field-line step is drawn as the row's first
--- line).  The denoise window stays in real pixels: 8 at 1080, 4 at 720p/SD
--- (the smallest cell is 4 px wide there).
+-- line).
 --
 -- A pixelation effect that tiles the screen with a triangular lattice instead of
 -- square blocks.  Each cell is Wc wide x H = Wc*7/4 tall (~equilateral; the edge
@@ -27,9 +26,14 @@
 -- AND per ROW (half-offset lattice) so the two triangles of adjacent columns merge
 -- into the visual upright (▲) and inverted (▽) triangles, which alternate ▲▽▲▽
 -- across every row and meet flat-base-to-flat-base between rows.  Each triangle is
--- flat-filled with a colour sampled from the incoming live video: an 8-px average
--- on the line just above its cell row (the last line of the row above), held down
--- the row — the c64/rollthebones memoryless hold, so any cell size works, NO divide.
+-- flat-filled with a colour sampled from the incoming live video: an average along
+-- the line just above its cell row (the last line of the row above), centred on the
+-- triangle's axis and as long as the largest power of two that fits the cell
+-- (8..64 px at 1080p), held down the row, so any cell size works, NO divide.
+--
+-- The lattice is anchored at the middle of the screen: a cell corner and a row edge
+-- always meet there, so P12 zooms evenly outwards.  p_anchor finds, once per field,
+-- where the left and the top edge fall inside a cell.
 --
 -- The cell decomposition uses the mondrian continuous-scale counters (advance as
 -- the raster scans), so P12 gives a VERY smooth 8..256 px size with no divide and
@@ -46,7 +50,7 @@
 --   K6 Line Width     (1..4 px)
 --   S7 Grid Lines     (triangle edges on/off, normal mode)
 --   S8 Luma Gate      (show only triangles at or above K3)
---   S9 Fill Mode      (Flat = one colour per ▲/▽ | Faceted = per half-cell)
+--   S9 Fill Mode      (Flat = one colour per ▲/▽ | Faceted = its right half darker)
 --   S10 Wireframe     (edges only, no fill)
 --   S11 Bypass        (1-cycle raw passthrough, identical to SDK passthru)
 --   P12 Triangle Size (smooth 8..256 px)
@@ -165,6 +169,30 @@ architecture triangulator of program_top is
         end if;
     end function;
 
+    -- Pixel x 64 / window length (window = 64 >> sh).
+    function f_scale(p : unsigned(9 downto 0); sh : unsigned(2 downto 0)) return unsigned is
+    begin
+        case to_integer(sh) is
+            when 0      => return "000000" & p;
+            when 1      => return "00000" & p & "0";
+            when 2      => return "0000" & p & "00";
+            when 3      => return "000" & p & "000";
+            when others => return "00" & p & "0000";
+        end case;
+    end function;
+
+    -- Faceted: a quarter of (luma - 64) taken off (nothing below black).
+    function f_shade(y : unsigned(9 downto 0)) return unsigned is
+        variable q : unsigned(9 downto 0);
+    begin
+        q := (others => '0');
+        if y(9 downto 6) /= 0 then
+            q(7 downto 4) := y(9 downto 6) - 1;
+            q(3 downto 0) := y(5 downto 2);
+        end if;
+        return y - q;
+    end function;
+
     --------------------------------------------------------------------------
     -- Resolution scaling: per-mode steps from the video timing ID
     -- (registers_in(8)); 1.0 at 1080p, so 1080p is unchanged.
@@ -210,14 +238,13 @@ architecture triangulator of program_top is
     signal s_xs     : unsigned(2 downto 0)  := to_unsigned(2, 3);
     signal s_ys     : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal cellx_la : unsigned(12 downto 0) := (others => '0');   -- lx within cell, Q.1
-    signal x_first  : std_logic := '1';                           -- this pixel starts a cell
     signal x_ws     : std_logic := '0';                           -- this cell's window started
-    signal wcnt     : unsigned(2 downto 0) := (others => '0');    -- window pixels still due
+    signal wcnt     : unsigned(5 downto 0) := (others => '0');    -- window pixels still due
     signal cy_frac  : unsigned(7 downto 0) := (others => '0');
     signal cy_left  : unsigned(2 downto 0) := (others => '0');    -- unit steps still due
     signal cy_blw   : std_logic := '1';                           -- previous line short of H - k
     signal cy_rf    : std_logic := '0';                           -- a row started on this line
-    signal cellx_idx  : unsigned(7 downto 0)  := (others => '0');   -- cell column index
+    signal cellx_idx  : unsigned(7 downto 0)  := (others => '0');   -- cell column index (1 = first visible)
     signal celly_loc  : unsigned(11 downto 0) := (others => '0');   -- ly within cell
     signal celly_par  : std_logic := '0';                           -- cell-row parity (half-offset + bank)
     signal celly_last : std_logic := '0';                           -- on the last line of a cell row
@@ -233,7 +260,8 @@ architecture triangulator of program_top is
     signal n_wlim  : unsigned(12 downto 0) := to_unsigned(92, 13);  -- 2Wc - x step (wrap)
     signal n_cshmk : unsigned(11 downto 0) := to_unsigned(81, 12);  -- H - ceil(y step)
     signal n_k     : unsigned(3 downto 0)  := to_unsigned(1, 4);    -- ceil(y step)
-    signal n_wspan : unsigned(4 downto 0)  := to_unsigned(16, 5);   -- window span, half units
+    signal n_wlog  : unsigned(1 downto 0)  := (others => '0');      -- window 8/16/32/64 px (half at 720p/SD)
+    signal n_whalf : unsigned(6 downto 0)  := to_unsigned(8, 7);    -- half the window's span, half units
     signal n_lw2   : unsigned(11 downto 0) := to_unsigned(1, 12);   -- line widths after the
     signal n_wt2   : unsigned(11 downto 0) := to_unsigned(1, 12);   -- per-mode visibility clamps
     signal n_wb2   : unsigned(11 downto 0) := to_unsigned(0, 12);
@@ -249,7 +277,9 @@ architecture triangulator of program_top is
     signal s_wlim    : unsigned(12 downto 0) := to_unsigned(92, 13);
     signal s_csz_hmk : unsigned(11 downto 0) := to_unsigned(81, 12);
     signal s_hforce  : std_logic := '0';                             -- horiz edge = row's first line
-    signal s_w4      : std_logic := '0';                             -- 4-px window (720p / SD)
+    signal s_csz     : unsigned(11 downto 0) := to_unsigned(47, 12); -- cell width Wc
+    signal s_wsh     : unsigned(2 downto 0)  := (others => '0');     -- window = 64 >> s_wsh real px
+    signal s_wm1     : unsigned(5 downto 0)  := (others => '1');     -- window - 1
     signal s_csz_h   : unsigned(11 downto 0) := to_unsigned(82, 12);
     signal s_csz_hm1 : unsigned(11 downto 0) := to_unsigned(81, 12);
     signal s_wst     : unsigned(12 downto 0) := to_unsigned(38, 13);
@@ -258,7 +288,7 @@ architecture triangulator of program_top is
     signal s_line_wb : unsigned(11 downto 0) := to_unsigned(0, 12);  -- horiz band, bottom of row
     signal s_grid   : std_logic := '1';
     signal s_gate   : std_logic := '0';                            -- S8 luma gate
-    signal s_fill   : std_logic := '0';                            -- 0 faceted, 1 flat
+    signal s_fill   : std_logic := '0';                            -- 0 faceted (right half darker), 1 flat
     signal s_wire   : std_logic := '0';                            -- S10: grid only, no fill
     signal s_bypass : std_logic := '0';                            -- S11
 
@@ -276,6 +306,8 @@ architecture triangulator of program_top is
 
     signal s_lgain   : unsigned(7 downto 0) := to_unsigned(128, 8); -- contrast (128 = unity)
     signal s_floor   : unsigned(9 downto 0) := (others => '0');     -- K3 lift (gate off)
+    signal s_floor_sh : unsigned(9 downto 0) := (others => '0');    -- the same, a quarter darker
+    signal k6_live   : std_logic := '0';                            -- K6 has sent a knob position
     signal s_gate_th : unsigned(9 downto 0) := (others => '0');     -- K3 threshold (gate on)
     signal s_cmode   : unsigned(1 downto 0) := (others => '0');     -- colorize mode
     signal s_a1, s_a2, s_a3 : signed(10 downto 0) := (others => '0'); -- per-mode multiplier coefficients
@@ -285,18 +317,50 @@ architecture triangulator of program_top is
     signal s_gy, s_gu, s_gv : unsigned(9 downto 0) := C_MID;        -- grid colour (K1)
 
     --------------------------------------------------------------------------
-    -- Sampling: 8-px average written into a row-parity bank.
+    -- Anchor: where the left / top screen edge falls inside a cell, so that the
+    -- screen centre is always a cell corner on a row edge.
     --------------------------------------------------------------------------
-    signal acc_y, acc_u, acc_v : unsigned(12 downto 0) := (others => '0');
-    signal w_pend  : std_logic := '0';
+    signal an_go   : std_logic := '0';                            -- new geometry latched
+    signal an_x    : std_logic := '0';                            -- working on x / on y
+    signal an_run  : std_logic := '0';
+    signal an_acc  : signed(12 downto 0) := (others => '0');
+    signal an_par  : std_logic := '0';
+    signal an_xo   : unsigned(12 downto 0) := (others => '0');    -- left edge inside its cell, Q.1
+    signal an_xpar : std_logic := '0';                            -- orientation of the first column
+    signal an_yo   : unsigned(11 downto 0) := (others => '0');    -- top edge inside its row
+    signal an_ypar : std_logic := '0';                            -- parity of the top row
+    signal an_cut  : std_logic := '0';                            -- first column's window starts off screen
+
+    --------------------------------------------------------------------------
+    -- Sampling: average written into a row-parity bank.
+    -- Each triangle's own window is centred on its axis (the cell's right edge)
+    -- and written to the cell where it began.  Where a screen edge cuts that
+    -- window, the triangle takes the first / last whole block of the line: a
+    -- second accumulator averages back-to-back blocks of the same length.
+    --------------------------------------------------------------------------
+    type t_acc is array(0 to 2) of unsigned(15 downto 0);
+    type t_avg is array(0 to 2) of unsigned(9 downto 0);
+    signal i_px    : t_acc := (others => (others => '0'));        -- pixel, scaled so a full window ends at x64
+    signal i_start, i_bstart, i_avid, i_avid2 : std_logic := '0';
+    signal acc, bacc : t_acc := (others => (others => '0'));      -- window / block sums
+    signal blk     : t_avg := (others => C_MID);                  -- last whole block's average
+    signal bcnt    : unsigned(5 downto 0) := (others => '0');     -- pixel in the block
+    signal b_end   : std_logic_vector(1 downto 0) := (others => '0');
+    signal b_lead  : std_logic := '0';                            -- the line's first block is not done yet
+    signal w_idx   : unsigned(7 downto 0) := (others => '0');     -- cell where the window began
+    signal w_end   : std_logic := '0';
+    signal w_pend  : std_logic_vector(1 downto 0) := (others => '0'); -- window write due (bit 1: other bank)
     signal w_paddr : unsigned(8 downto 0) := (others => '0');
-    signal w_done  : std_logic := '0';
+    signal e_act   : std_logic := '0';                            -- edge writes under way
+    signal e_n     : unsigned(1 downto 0) := (others => '0');     -- bit 0 column, bit 1 other bank
+    signal e_bank  : std_logic := '0';
+    signal e_c0, e_c1 : unsigned(7 downto 0) := (others => '0');  -- the two columns
 
     --------------------------------------------------------------------------
     -- Cell colour buffer: 2 banks (row parity) x 256 columns, Y/U/V packed and
     -- padded to 32 bits, 1W1R.  A row reads the bank written on the last line of
     -- the row above, so reads never hit the address being written — except on the
-    -- frame's first line (row 0 samples there), which is drawn black.  Hence
+    -- frame's first line (the top row samples there), which is drawn black.  Hence
     -- no_rw_check: no read-before-write emulation logic.
     --------------------------------------------------------------------------
     type t_cbuf is array(0 to 2 * C_MAXCOL - 1) of std_logic_vector(31 downto 0);
@@ -321,10 +385,12 @@ architecture triangulator of program_top is
     signal g0_bank : std_logic := '0';                         -- buffer bank this row reads
     signal g0_top  : std_logic := '0';                         -- frame's first active line
     signal g0_rf   : std_logic := '0';                         -- a row started on this line
+    signal g0_rl   : std_logic := '0';                         -- a row's last line (its sample line)
 
     -- combinational geometry outputs
     signal c_raddr : unsigned(7 downto 0) := (others => '0');
     signal c_grid  : std_logic := '0';
+    signal c_shade : std_logic := '0';                         -- Faceted: right half of a triangle
 
     --------------------------------------------------------------------------
     -- Sync / video alignment pipe
@@ -337,6 +403,8 @@ architecture triangulator of program_top is
     --------------------------------------------------------------------------
     signal g_pipe    : std_logic_vector(0 to 8) := (others => '0'); -- grid flag
     signal top_pipe  : std_logic_vector(0 to 8) := (others => '0'); -- frame top line
+    signal shade_pipe : std_logic_vector(0 to 3) := (others => '0'); -- Faceted right half
+    signal s3_floor  : unsigned(9 downto 0) := (others => '0');     -- lift level for this half
     signal lown_pipe : std_logic_vector(0 to 6) := (others => '0'); -- own-triangle lit (gates fill + own edges)
 
     signal samp_y, samp_u, samp_v : unsigned(9 downto 0) := C_MID;          -- St1
@@ -377,9 +445,9 @@ begin
         variable v_lw  : integer range 0 to 3;
     begin
         if rising_edge(clk) then
-            -- P12 Triangle Size, with hysteresis: the lattice is anchored at the left
-            -- edge, so 1 px of cell width moves column k by k px — pot noise flipping
-            -- one size step would shake the right side of the frame by up to ~240 px.
+            -- P12 Triangle Size, with hysteresis: 1 px of cell width moves the k-th
+            -- column from the centre by k px, so pot noise flipping one size step
+            -- would shake the sides of the picture by up to ~120 px.
             v_dk := signed('0' & registers_in(7)) - signed('0' & k_held);
             if v_dk > 3 or v_dk < -3 then
                 k_held <= unsigned(registers_in(7));
@@ -399,21 +467,21 @@ begin
                 n_k <= s_ys(11 downto 8);
             end if;
             n_cshmk <= n_csh - n_k;
-            -- Sample window: 8 REAL px at 1080 (a filter kernel stays at pixel
-            -- scale), 4 px at 720p / SD where the smallest cell (8 units) is
-            -- only 5.3 / 4 px wide.  n_wspan = its span in half units.
-            -- Flat: both triangles that read a cell have their axis on its
-            -- RIGHT edge, so the window ends there.  Faceted: cell centre.
-            if s_xs = 2 then
-                n_wspan <= to_unsigned(16, 5);
-            else
-                n_wspan <= s_xs & "00";
+            -- Sample window: the largest power of two that fits the cell, in REAL
+            -- px: 8 / 16 / 32 / 64 at 1080p, half of that at 720p / SD (where the
+            -- smallest cell is only 5.3 / 4 px wide).  Both triangles that read a
+            -- cell have their axis on its RIGHT edge: the window is centred there.
+            if    n_csz >= 64 then n_wlog <= "11";
+            elsif n_csz >= 32 then n_wlog <= "10";
+            elsif n_csz >= 16 then n_wlog <= "01";
+            else                   n_wlog <= "00";
             end if;
-            if registers_in(6)(2) = '1' then
-                n_wst  <= (n_csz & '0') - n_wspan;
+            if s_xs = 3 then
+                n_whalf <= shift_left(to_unsigned(6, 7), to_integer(n_wlog));
             else
-                n_wst  <= (shift_right(n_csz, 1) & '0') - n_wspan(4 downto 1);
+                n_whalf <= shift_left(to_unsigned(8, 7), to_integer(n_wlog));
             end if;
+            n_wst <= (n_csz & '0') - n_whalf;
 
             -- K6 Line Width (top 2 bits) -> 1/2/3/4 px.  Horizontal edges are
             -- shared base-to-base between cell rows, so each row draws only HALF
@@ -421,8 +489,12 @@ begin
             -- to W); the diagonal's [-W,W) band (2W units) is halved back to ~W px
             -- by its ~2.0 edge gradient, so both match at ~W px.
             -- At program load the firmware writes a labelled default as its label
-            -- INDEX (0..3), not a knob position, so a raw value < 4 is the index.
-            if unsigned(registers_in(5)) < 4 then
+            -- INDEX (0..3), not a knob position, so a raw value < 4 is the index
+            -- until the knob (or a preset) has sent a position.
+            if unsigned(registers_in(5)) >= 4 then
+                k6_live <= '1';
+            end if;
+            if k6_live = '0' and unsigned(registers_in(5)) < 4 then
                 v_lw := to_integer(unsigned(registers_in(5)(1 downto 0)));
             else
                 v_lw := to_integer(unsigned(registers_in(5)(9 downto 8)));
@@ -447,12 +519,18 @@ begin
             -- at 720p/SD (W >= 2); the two horizontal bands of a shared edge
             -- (wt + wb) must span a whole field-line step, else the edge is
             -- drawn as the row's first line instead (exactly one line).
-            if s_xs /= 2 and n_line_w < 2 then
+            -- Luma Gate on: a lit triangle draws only its own half of an edge, so
+            -- each half must be whole on its own (below 1080p): the diagonal
+            -- half-band at least one pixel step, and a horizontal edge as the
+            -- first line of the row below it / the last line of the row above.
+            if s_xs /= 2 and a_gate = '1' and n_line_w < s_xs then
+                n_lw2 <= resize(s_xs, 12);
+            elsif s_xs /= 2 and n_line_w < 2 then
                 n_lw2 <= to_unsigned(2, 12);
             else
                 n_lw2 <= n_line_w;
             end if;
-            if n_line_wt + n_line_wb < n_k then
+            if n_line_wt + n_line_wb < n_k or (a_gate = '1' and n_k /= 1 and n_line_wb < n_k) then
                 n_wt2 <= (others => '0');
                 n_wb2 <= (others => '0');
                 n_hf  <= '1';
@@ -481,6 +559,7 @@ begin
                 s_gate_th <= b_lev;
                 if a_gate = '1' then s_floor <= (others => '0'); else s_floor <= b_lev; end if;
             end if;
+            s_floor_sh <= f_shade(s_floor);
 
             -- K4 mode + K5 parameter -> per-mode multiplier coefficients and bias.
             v_i2 := to_integer(unsigned(registers_in(4)(9 downto 8)));
@@ -534,6 +613,8 @@ begin
         variable v_start : boolean;
         variable v_wend  : boolean;
         variable v_wrap  : boolean;
+        variable v_bend  : boolean;
+        variable v_wsh   : unsigned(2 downto 0);
         variable v_step  : std_logic;
         variable v_ysum  : unsigned(11 downto 0);
     begin
@@ -549,91 +630,118 @@ begin
             -- divide.  A cell wraps when the NEXT step would reach Wc
             -- (la >= 2Wc - step: at 1080p la = 2(Wc-1), the old lx = Wc-1 test).
             v_wrap := data_in.avid = '1' and cellx_la >= s_wlim;
+            -- Every line starts at the anchor's phase in column 1 (column 0 = the
+            -- cell just off the left edge, whose triangle reaches into column 1).
             if v_h_edge = '1' then
-                cellx_la  <= (others => '0');
-                cellx_idx <= (others => '0');
-                x_first   <= '1';
+                cellx_la  <= an_xo;
+                cellx_idx <= to_unsigned(1, 8);
             elsif data_in.avid = '1' then
                 if v_wrap then
                     cellx_la  <= cellx_la - s_wlim;
                     cellx_idx <= cellx_idx + 1;
-                    x_first   <= '1';
                 else
                     cellx_la  <= cellx_la + s_xs;
-                    x_first   <= '0';
                 end if;
             end if;
 
             -- Sample lines: the LAST line of each cell row samples the NEXT row's
             -- colours into the next row's bank, so a row never reads the bank being
             -- written and every line of a row shows that row's colours (rollthebones
-            -- scheme).  Row 0 has no row above: it samples on the frame's first
-            -- active line into bank 0, and that one line is drawn black.
+            -- scheme).  The top row has no row above: it samples on the frame's first
+            -- active line, and that one line is drawn black.  It may be the row's
+            -- only line, so its colours go into both banks.
             v_sline := line0 = '1' or celly_last = '1';
-            if line0 = '1' then v_sbank := '0'; else v_sbank := not celly_par; end if;
+            v_sbank := not celly_par;
 
-            -- 8-px horizontal average (4 px at 720p / SD) ending at the window end
-            -- (memoryless denoise: a single point sample per triangle flickers with
-            -- analog noise).  The window starts at the first pixel past s_wst and
-            -- is counted in real pixels (1080p: s_wst .. s_wst+7, as before).
+            -- Horizontal average (memoryless denoise: a single point sample per
+            -- triangle flickers with analog noise).  The window starts at the first
+            -- pixel past s_wst, is counted in real pixels and runs on into the
+            -- next cell; windows never overlap (they are no longer than a cell).
             v_start := data_in.avid = '1' and x_ws = '0' and cellx_la >= s_wst;
             v_wend  := data_in.avid = '1' and wcnt = 1;
-            if v_start then
-                acc_y <= resize(unsigned(data_in.y), 13);
-                acc_u <= resize(unsigned(data_in.u), 13);
-                acc_v <= resize(unsigned(data_in.v), 13);
-            else
-                acc_y <= acc_y + unsigned(data_in.y);
-                acc_u <= acc_u + unsigned(data_in.u);
-                acc_v <= acc_v + unsigned(data_in.v);
-            end if;
             if v_h_edge = '1' then
-                x_ws <= '0';
+                x_ws <= an_cut;                              -- first column's window is off screen
                 wcnt <= (others => '0');
             elsif v_start then
-                x_ws <= '1';
-                if s_w4 = '1' then wcnt <= to_unsigned(3, 3); else wcnt <= to_unsigned(7, 3); end if;
+                x_ws  <= '1';
+                wcnt  <= s_wm1;
+                w_idx <= cellx_idx;
             elsif data_in.avid = '1' and wcnt /= 0 then
                 wcnt <= wcnt - 1;
             end if;
             if v_wrap then x_ws <= '0'; end if;              -- next cell
 
-            -- Window closes on this pixel: write the average next cycle.
-            w_pend <= '0';
-            if v_sline and v_wend then
-                w_pend  <= '1';
-                w_paddr <= v_sbank & cellx_idx;
-            end if;
-            -- Has the current cell's sample been taken?
-            if data_in.avid = '1' then
-                if v_wend then
-                    w_done <= '1';
-                elsif x_first = '1' then
-                    w_done <= '0';
-                end if;
+            -- Back-to-back blocks of the same length from the line's first pixel.
+            v_bend := data_in.avid = '1' and bcnt = s_wm1;
+            if v_h_edge = '1' then
+                bcnt <= (others => '0');
+            elsif v_bend then
+                bcnt <= (others => '0');
+            elsif data_in.avid = '1' then
+                bcnt <= bcnt + 1;
             end if;
 
-            -- Buffer write port (the RAM's single write statement is in p_buf).
+            -- Pixel into fabric, scaled by 64 / window so both sums end at x64.
+            i_px(0) <= f_scale(unsigned(data_in.y), s_wsh);
+            i_px(1) <= f_scale(unsigned(data_in.u), s_wsh);
+            i_px(2) <= f_scale(unsigned(data_in.v), s_wsh);
+            i_avid  <= data_in.avid;
+            i_avid2 <= i_avid;
+            if v_start then i_start <= '1'; else i_start <= '0'; end if;
+            if bcnt = 0 then i_bstart <= '1'; else i_bstart <= '0'; end if;
+            for c in 0 to 2 loop
+                if i_avid = '1' then
+                    if i_start = '1' then acc(c) <= i_px(c); else acc(c) <= acc(c) + i_px(c); end if;
+                    if i_bstart = '1' then bacc(c) <= i_px(c); else bacc(c) <= bacc(c) + i_px(c); end if;
+                end if;
+                if b_end(1) = '1' then blk(c) <= bacc(c)(15 downto 6); end if;
+            end loop;
+
+            -- Window closed: its sum is complete two clocks after its last pixel.
+            w_end <= '0';
+            if v_sline and v_wend then w_end <= '1'; w_paddr <= v_sbank & w_idx; end if;
+            w_pend(0) <= w_end;
+            w_pend(1) <= w_pend(0) and line0;                -- first line: the other bank too
+
+            -- Edge columns: column 0 (and 1, when its window starts off screen)
+            -- take the line's first block; at the right the last column and the
+            -- one whose window is still open take the last whole block.
+            b_end <= b_end(0) & '0';
+            if v_bend then b_end(0) <= '1'; end if;
+            if v_h_edge = '1' then b_lead <= '1'; elsif b_end(1) = '1' then b_lead <= '0'; end if;
+
+            -- Buffer write port (the RAM's single write statement is in p_buf):
+            -- window writes first, edge writes in the clocks between them.
             s_we <= '0';
-            if w_pend = '1' then
+            if w_pend(0) = '1' then
                 s_we    <= '1';
                 s_waddr <= w_paddr;
-                if s_w4 = '1' then
-                    s_wdata <= "00" & std_logic_vector(acc_y(11 downto 2))
-                                    & std_logic_vector(acc_u(11 downto 2))
-                                    & std_logic_vector(acc_v(11 downto 2));
-                else
-                    s_wdata <= "00" & std_logic_vector(acc_y(12 downto 3))
-                                    & std_logic_vector(acc_u(12 downto 3))
-                                    & std_logic_vector(acc_v(12 downto 3));
-                end if;
-            elsif v_sline and data_in.avid = '0' and pipe(0).avid = '1' and w_done = '0' then
-                -- The line ended inside a partial last cell before its window
-                -- closed: point-sample the last active pixel so the right-edge
-                -- strip doesn't show a stale row.
+                s_wdata <= "00" & std_logic_vector(acc(0)(15 downto 6))
+                                & std_logic_vector(acc(1)(15 downto 6))
+                                & std_logic_vector(acc(2)(15 downto 6));
+            elsif w_pend(1) = '1' then
+                s_we       <= '1';                           -- same colours, other bank
+                s_waddr(8) <= not s_waddr(8);
+            elsif e_act = '1' then
                 s_we    <= '1';
-                s_waddr <= v_sbank & cellx_idx;
-                s_wdata <= "00" & pipe(0).y & pipe(0).u & pipe(0).v;
+                s_waddr(8) <= e_bank xor e_n(1);
+                if e_n(0) = '1' then s_waddr(7 downto 0) <= e_c1; else s_waddr(7 downto 0) <= e_c0; end if;
+                s_wdata <= "00" & std_logic_vector(blk(0)) & std_logic_vector(blk(1)) & std_logic_vector(blk(2));
+                e_n     <= e_n - 1;
+                if e_n = 0 then e_act <= '0'; end if;
+            end if;
+            if v_sline and b_end(1) = '1' and b_lead = '1' then
+                e_act  <= '1';
+                e_n    <= line0 & '1';
+                e_bank <= v_sbank;
+                e_c0   <= (others => '0');
+                e_c1   <= "0000000" & an_cut;
+            elsif v_sline and i_avid = '0' and i_avid2 = '1' then
+                e_act  <= '1';
+                e_n    <= line0 & '1';
+                e_bank <= v_sbank;
+                e_c0   <= cellx_idx;
+                if wcnt /= 0 then e_c1 <= w_idx; else e_c1 <= cellx_idx; end if;
             end if;
 
             -- Sample line = the first line of a row at/after H - ceil(y step)
@@ -658,11 +766,15 @@ begin
 
                 -- Per-frame geometry + switches (pre-computed in p_params).
                 s_wlim    <= n_wlim;
+                s_csz     <= n_csz;
                 s_csz_h   <= n_csh;
                 s_csz_hm1 <= n_cshm1;
                 s_csz_hmk <= n_cshmk;
                 s_wst     <= n_wst;
-                if s_xs = 2 then s_w4 <= '0'; else s_w4 <= '1'; end if;
+                if s_xs = 2 then v_wsh := to_unsigned(3, 3); else v_wsh := to_unsigned(4, 3); end if;
+                v_wsh := v_wsh - n_wlog;
+                s_wsh <= v_wsh;
+                s_wm1 <= shift_right(to_unsigned(63, 6), to_integer(v_wsh));
                 s_line_w  <= n_lw2;
                 s_line_wt <= n_wt2;
                 s_line_wb <= n_wb2;
@@ -674,11 +786,12 @@ begin
                 s_wire   <= registers_in(6)(3);   -- S10 Wireframe (grid only)
                 s_bypass <= registers_in(6)(4);   -- S11 Bypass
             elsif data_in.avid = '1' and frame_act = '0' then
-                -- Anchor the vertical cell grid to the FIRST active line of the frame
+                -- The first active line of the frame lies an_yo below its row's top
                 -- (celly_loc increments on hsync, incl. the vertical back porch).
                 frame_act <= '1';
-                celly_loc <= (others => '0');
-                celly_par <= '0';
+                celly_loc <= an_yo;
+                celly_par <= an_ypar;
+                cy_blw    <= '1';
                 cy_frac   <= (others => '0');
                 cy_left   <= (others => '0');
             elsif v_h_edge = '1' then
@@ -706,10 +819,54 @@ begin
     end process p_position;
 
     --------------------------------------------------------------------------
+    -- Anchor, once per field after the geometry latch: add cell widths to minus
+    -- half the screen width until the sum is no longer negative; the rest is the
+    -- left edge's place in its cell, the count's parity its orientation.  Then
+    -- the same for the height.  At most 161 clocks, in vertical blanking.
+    --------------------------------------------------------------------------
+    p_anchor : process(clk)
+    begin
+        if rising_edge(clk) then
+            an_go <= '0';
+            if data_in.vsync_n = '0' and prev_vsync_n = '1' then an_go <= '1'; end if;
+            if an_go = '1' then
+                an_run <= '1';
+                an_x   <= '1';
+                an_par <= '0';
+                if s_xs = 4 then
+                    an_acc <= to_signed(-720, 13);           -- SD: 1440 units across
+                else
+                    an_acc <= to_signed(-960, 13);
+                end if;
+            elsif an_run = '1' then
+                if an_acc < 0 then
+                    if an_x = '1' then
+                        an_acc <= an_acc + signed(resize(s_csz, 13));
+                    else
+                        an_acc <= an_acc + signed(resize(s_csz_h, 13));
+                    end if;
+                    an_par <= not an_par;
+                elsif an_x = '1' then
+                    an_xo   <= unsigned(an_acc(11 downto 0)) & '0';
+                    an_xpar <= an_par;
+                    an_x    <= '0';
+                    an_par  <= '0';
+                    an_acc  <= to_signed(-540, 13);
+                else
+                    an_yo   <= unsigned(an_acc(11 downto 0));
+                    an_ypar <= an_par;
+                    an_run  <= '0';
+                end if;
+            end if;
+            if an_xo > s_wst then an_cut <= '1'; else an_cut <= '0'; end if;
+        end if;
+    end process p_anchor;
+
+    --------------------------------------------------------------------------
     -- Combinational geometry: triangle classification, read address, grid flag.
     --------------------------------------------------------------------------
     p_comb : process(g0_lxs, g0_ly, g0_cx, g0_even, s_csz_h, s_csz_hm1,
-                     s_line_w, s_line_wt, s_line_wb, s_fill, s_hforce, g0_rf)
+                     s_line_w, s_line_wt, s_line_wb, s_fill, s_hforce, g0_rf, g0_rl, s_gate)
         variable v_d     : signed(12 downto 0);
         variable v_side  : std_logic;
     begin
@@ -723,19 +880,15 @@ begin
 
         if v_d >= 0 then v_side := '1'; else v_side := '0'; end if;
 
-        -- read address: faceted = own cell; flat = the triangle's LEFT cell
-        -- (side 1 -> this cell is the left cell; side 0 -> the cell to the left).
-        if s_fill = '1' then
-            if v_side = '1' then
-                c_raddr <= g0_cx;
-            elsif g0_cx = 0 then
-                c_raddr <= (others => '0');
-            else
-                c_raddr <= g0_cx - 1;
-            end if;
-        else
+        -- read address = the triangle's LEFT cell (side 1: this cell is the left
+        -- cell; side 0: the cell to the left; column 0 lies off screen).
+        if v_side = '1' then
             c_raddr <= g0_cx;
+        else
+            c_raddr <= g0_cx - 1;
         end if;
+        -- Faceted: the half right of the axis is the darker one.
+        c_shade <= not v_side and not s_fill;
 
         -- grid line: on the active diagonal, or near the TOP (▽ base) or BOTTOM
         -- (▲ base) of the cell row, so every triangle owns all three of its edges.
@@ -746,7 +899,7 @@ begin
         if (v_d >= -signed(resize(s_line_w, 13)) and v_d < signed(resize(s_line_w, 13)))
            or (g0_ly < s_line_wt)
            or (g0_ly > s_csz_hm1 - s_line_wb)
-           or (s_hforce = '1' and g0_rf = '1') then
+           or (s_hforce = '1' and (g0_rf = '1' or (s_gate = '1' and g0_rl = '1'))) then
             c_grid <= '1';
         else
             c_grid <= '0';
@@ -787,6 +940,8 @@ begin
 
             -- grid / top-line flag delays (align with the colour path at St6)
             g_pipe(0) <= c_grid;
+            shade_pipe(0) <= c_shade;
+            for i in 1 to 3 loop shade_pipe(i) <= shade_pipe(i - 1); end loop;
             top_pipe(0) <= g0_top;
             for i in 1 to 8 loop
                 g_pipe(i) <= g_pipe(i - 1);
@@ -801,10 +956,12 @@ begin
             g0_cx   <= cellx_idx;
             -- orientation alternates per column AND per row, so every other row is
             -- half-offset and flat triangle edges (▲ base <-> ▽ base) meet.
-            g0_even <= not (cellx_idx(0) xor celly_par);
+            -- (Right of and below the screen centre both parities are 0.)
+            g0_even <= cellx_idx(0) xor an_xpar xor celly_par;
             g0_bank <= celly_par;
             g0_top  <= line0;
             g0_rf   <= cy_rf;
+            g0_rl   <= celly_last;
 
             -- St1: capture the sampled cell colour into fabric (EBR output -> FF).
             samp_y <= unsigned(s_rd(29 downto 20));
@@ -832,10 +989,17 @@ begin
             s3_cs  <= resize(s2_cu, 12) + resize(s2_cv, 12);
             s3_cu  <= s2_cu;
             s3_cv  <= s2_cv;
+            if shade_pipe(2) = '1' then s3_floor <= s_floor_sh; else s3_floor <= s_floor; end if;
 
-            -- St3b: K3 lift; select the multiplier operands for the mode
+            -- St3b: K3 lift, Faceted's darker half; select the multiplier operands for the mode
             -- (Duotone: luma x3 | Original/Hue Spin: cu+cv, cu, cv).
-            if s3_lm0 < s_floor then v_l := s_floor; else v_l := s3_lm0; end if;
+            if s3_lm0 < s_floor then
+                v_l := s3_floor;
+            elsif shade_pipe(3) = '1' then
+                v_l := f_shade(s3_lm0);
+            else
+                v_l := s3_lm0;
+            end if;
             s3b_lm <= v_l;
             if s_cmode = 1 then
                 s3b_b1 <= signed(resize(v_l, 12));
@@ -908,7 +1072,7 @@ begin
             -- s6_vid marks edges to be coloured from the live video at the output.
             s6_vid <= '0';
             if top_pipe(8) = '1' then
-                -- frame's first active line: row 0's bank is being written (EBR
+                -- frame's first active line: the top row's bank is being written (EBR
                 -- read-during-write is undefined) -> black
                 s6_y <= C_BLACK; s6_u <= C_MID; s6_v <= C_MID;
             elsif s_wire = '1' then
