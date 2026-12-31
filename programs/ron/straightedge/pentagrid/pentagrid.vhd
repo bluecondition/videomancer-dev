@@ -13,15 +13,16 @@
 --   S                 = the summed coverage of the regions (16 per region), anti-aliased per edge
 --   tone              = a per-field table of S: Grey Bold the count as flat steps, Grey Fine films "over" at
 --                       50 %, Ink the parity (a triangle of S)
---   camera            = the filtered luma is sampled once per 34 x 34 virtual-px block into a two-bank grid,
---                       read a field later, quantised to four levels, held across the block: it sets T there
+--   camera            = the filtered luma of every pixel sets T there through a per-field table, without
+--                       blocks: the bands swell and thin with the picture like the lines of an engraving
 --
 --   K1  X        pan of the lattice (and the pivot of the fan), +-1024 virtual px          (glided)
 --   K2  Y        +-576 virtual px                                                           (glided)
 --   K3  Scale    band period 54 .. 864 virtual px, exponential (216 at the centre)          (glided)
 --   K4  Order    3 .. 8 families (stepped, hysteresis)
 --   K5  Drift    every family streams along its own normal at its own rate (1, -3/4, 2/3, -1/2, 5/4, -7/8,
---                9/8, -5/8): Hypnos SPEED, still within +-24 counts of the centre, 2^-12 .. 2^-4 period per field
+--                9/8, -5/8): Hypnos SPEED, still within +-24 counts of the centre, 2^-12 .. 2^-4 period per field of
+--                1080p30; the other formats step by eighths of that, so all move at one speed
 --   K6  Camera   how far a bright block narrows the gaps (Fine: widens the lines)           (glided)
 --   S7  Glide    Off = the knob value of this field, On = 1/16 of the gap per field (speed: 1/8)
 --   S8  Step     Flat / Stairs
@@ -29,7 +30,8 @@
 --   S10 Weight   Bold (equal bands) / Fine (lines of 1/6 of the period)
 --   S11 Source   Video / Osc
 --   P12 FAN      the angle between neighbouring families: 0 = all parallel (a barcode; the periods spread),
---                50 % = a half turn / N (the star lattice), 100 % = a full turn / N         (glided)
+--                50 % = a half turn / N (the star lattice, equal periods), 100 % = a full turn / N with the
+--                periods spread twice as far (broad and narrow bands crossing)              (glided)
 --
 -- Sections (the integer model mirrors each one):
 --   [A] TIMING AND VIRTUAL COORDINATES   timing-ID steps, vblank zone, width, generated avid, sync delay
@@ -37,7 +39,7 @@
 --   [C] FIELD SEQUENCER                  one serial multiplier, (N + 1) x 16 slots of 24 clocks: period, fan, pan,
 --                                        then per family sin / cos, the pixel step, the seed and the line wrap
 --                                        (both reduced modulo the period), the drift phase
---   [D] SOURCE FIELD AND CAMERA GRID     luma or the Osc lattice, box, vertical one-pole, block samples
+--   [D] SOURCE FIELD AND CAMERA          luma or the Osc lattice, box, vertical one-pole, half-width table
 --   [E] FAMILIES                         8 affine DDAs in pixels that wrap modulo the period; two edges each
 --   [F] SUM AND TONE                     adder tree, tone table
 --   [G] OUTPUT CONDITIONING              luma [1 2 1]/4, luma 13/16 toward black, blanking gate
@@ -79,6 +81,7 @@ architecture pentagrid of program_top is
         return v;
     end function;
     signal s_lbl3 : unsigned(9 downto 0) := (others => '0');   -- K4, label number -> zone middle
+    signal s_live3 : std_logic := '0';                          -- K4 has shown a position: 0 .. 5 are positions too
     constant C_LAT : integer := 20;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
 
     -- TOML defaults: the glides start there
@@ -91,6 +94,9 @@ architecture pentagrid of program_top is
 
     constant C_WHITE : integer := 60160;      -- Q6 luma
     constant C_BLACK : integer := 4096;
+    -- the camera's ramp: from this level (0 .. 219 = white) the regions change, up to C_L1
+    constant C_L0 : integer := 40;
+    constant C_L1 : integer := 168;
 
     ---------------------------------------------------------------------------
     -- [A] timing-ID steps
@@ -138,8 +144,7 @@ architecture pentagrid of program_top is
         end case;
     end function;
     -- constants of the three pixel widths (x step 2 / 3 / 4 half virtual px): pixels per virtual px (Q15), the
-    -- period's scale (54 virtual px in Q9 pixels / 65536), its inverse, the Osc lattice's x step, and the first
-    -- block centre less half the box (h units)
+    -- period's scale (54 virtual px in Q9 pixels / 65536), its inverse, and the Osc lattice's x step
     function f_sc(xs : unsigned(2 downto 0)) return unsigned is
     begin
         if xs = 4 then return to_unsigned(16384, 16); elsif xs = 3 then return to_unsigned(21845, 16); else return to_unsigned(32768, 16); end if;
@@ -156,9 +161,16 @@ architecture pentagrid of program_top is
     begin
         if xs = 4 then return to_unsigned(204, 9); elsif xs = 3 then return to_unsigned(153, 9); else return to_unsigned(102, 9); end if;
     end function;
-    function f_qxi(xs : unsigned(2 downto 0)) return signed is
+    -- one speed in every format: the motion of a field in eighths of its 1080p30 step (60 fields a second 4,
+    -- 50 fields 5, 30 fields 8, 24 and 25 fields 10)
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
-        if xs = 4 then return to_signed(-58, 8); elsif xs = 3 then return to_signed(-52, 8); else return to_signed(-62, 8); end if;
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
     end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
     begin
@@ -287,7 +299,7 @@ architecture pentagrid of program_top is
     -- fan
     signal z_fz   : std_logic_vector(3 downto 0) := (others => '0');
     signal z_fv, z_fw : unsigned(15 downto 0) := (others => '0');
-    signal z_s10  : unsigned(10 downto 0) := (others => '0');
+    signal z_s10  : unsigned(11 downto 0) := (others => '0');
     signal z_phi, z_th : unsigned(17 downto 0) := (others => '0');
     -- pan
     signal z_y9   : unsigned(19 downto 0) := (others => '0');
@@ -301,6 +313,9 @@ architecture pentagrid of program_top is
     signal z_ls   : unsigned(8 downto 0) := (others => '0');
     signal z_spd  : unsigned(15 downto 0) := (others => '0');
     signal z_scn  : unsigned(2 downto 0) := (others => '0');
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);         -- motion of a field, eighths of the 1080p30 step
+    signal z_ra   : unsigned(5 downto 0) := (others => '0');           -- the family's drift rate, magnitude
+    signal z_rb   : unsigned(9 downto 0) := (others => '0');           -- and times s_spd
     -- per family
     signal z_D    : unsigned(19 downto 0) := (others => '0');
     signal z_p    : unsigned(16 downto 0) := (others => '0');
@@ -367,11 +382,12 @@ architecture pentagrid of program_top is
     signal t_fa, t_fb, t_fc : unsigned(10 downto 0) := (others => '0');
     signal t_lo, t_hi : unsigned(4 downto 0) := (others => '0');
     signal t_sl : unsigned(11 downto 0) := (others => '0');
+    signal t_ls : unsigned(7 downto 0) := (others => '0');
 
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; 128 and 96 per whole one both close after 2048
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     signal s_sl, s_cv, s_tv, s_tvd, s_sfirst : unsigned(7 downto 0) := (others => '0');
@@ -398,22 +414,17 @@ architecture pentagrid of program_top is
     signal lb_wa : unsigned(9 downto 0) := (others => '0');
     signal lb_we : std_logic := '0';
 
-    -- [D] camera grid: two banks of 32 x 64 blocks, 8 bits
-    type t_cm is array (0 to 4095) of unsigned(7 downto 0);
-    signal cm_ram : t_cm := (others => (others => '0'));
-    attribute no_rw_check of cm_ram : signal is true;
-    signal cm_ra, cm_wa : unsigned(11 downto 0) := (others => '0');
-    signal cm_q, cm_f, cm_wd, s_lw : unsigned(7 downto 0) := (others => '0');
-    signal cm_we, s_wb : std_logic := '0';
-    signal s_qx : signed(7 downto 0) := (others => '0');
-    signal s_bc  : unsigned(5 downto 0) := (others => '0');
-    signal s_qy, d_qy : unsigned(13 downto 0) := (others => '0');
-    signal s_row, d_row : unsigned(4 downto 0) := (others => '0');
-    signal d_x   : signed(7 downto 0) := (others => '0');
-    signal d_col : unsigned(5 downto 0) := (others => '0');
-    signal d_nb, d_nb1, d_nb2 : std_logic := '0';
-    signal d_q   : unsigned(1 downto 0) := (others => '0');
-    signal x_qts : unsigned(12 downto 0) := (others => '0');
+    -- [D] the camera on the pixel path: the filtered luma of this pixel, and the region's half width for it
+    signal s_lev, s_lv0 : unsigned(7 downto 0) := (others => '0');
+    signal s_lnew : std_logic := '1';
+    type t_tt is array (0 to 255) of unsigned(15 downto 0);
+    signal tt_ram : t_tt := (others => (others => '0'));
+    attribute no_rw_check of tt_ram : signal is true;
+    signal tt_q, tt_wd : unsigned(15 downto 0) := (others => '0');
+    signal tt_wa, tf_i : unsigned(7 downto 0) := (others => '0');
+    signal tt_we, tf_run : std_logic := '0';
+    signal tf_acc : unsigned(18 downto 0) := (others => '0');         -- the half width, Q4 + 6 bits
+    signal tf_st  : unsigned(11 downto 0) := (others => '0');
     signal x_t   : unsigned(12 downto 0) := (others => '0');
     signal x_ta, x_tb : signed(13 downto 0) := (others => '0');
 
@@ -427,7 +438,9 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl3 <= f_lbl6(unsigned(registers_in(3)));
+            if unsigned(registers_in(3)) >= 6 then s_live3 <= '1'; end if;
+            if s_live3 = '1' then s_lbl3 <= unsigned(registers_in(3));
+            else s_lbl3 <= f_lbl6(unsigned(registers_in(3))); end if;
         end if;
     end process;
 
@@ -480,15 +493,14 @@ begin
         end if;
     end process p_lbram;
 
-    -- camera grid: the scan writes one bank, the pixel path reads the other (the bank bit toggles per field)
-    cm_ra <= (not s_wb) & d_row & d_col;
-    p_cmram : process(clk)
+    -- half-width table: written in the zone, read by the pixel path
+    p_ttram : process(clk)
     begin
         if rising_edge(clk) then
-            cm_q <= cm_ram(to_integer(cm_ra));
-            if cm_we = '1' then cm_ram(to_integer(cm_wa)) <= cm_wd; end if;
+            tt_q <= tt_ram(to_integer(s_lev));
+            if tt_we = '1' then tt_ram(to_integer(tt_wa)) <= tt_wd; end if;
         end if;
-    end process p_cmram;
+    end process p_ttram;
 
     ---------------------------------------------------------------------------
     -- [A] TIMING AND VIRTUAL COORDINATES + [B] CONTROLS
@@ -505,6 +517,7 @@ begin
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             s_ilr <= f_il(s_tid);
+            s_spd <= f_spd(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -535,7 +548,6 @@ begin
                 s_src    <= registers_in(6)(4);
                 s_xs     <= s_xsr;
                 s_il     <= s_ilr;
-                s_wb     <= not s_wb;                 -- the camera grid's write bank
                 if s_xsr = 2 then c_b32 <= '1'; else c_b32 <= '0'; end if;
                 -- the one-pole's shift: about half a block of lines in every mode
                 if s_ys <= 256 then c_iir <= to_unsigned(4, 3);
@@ -575,6 +587,7 @@ begin
             t_lo <= C_PG_LO(to_integer(v_ri));
             t_hi <= C_PG_HI(to_integer(v_ri));
             t_sl <= C_PG_SL(to_integer(v_ri));
+            t_ls <= C_PG_LSL(to_integer(v_ri));
 
             -- [B] shared hold + glide, five clocks per channel (X, Y, Scale, Camera, Fan, then the Drift speed):
             --   hold: a channel starts to move only when its knob is two counts or more from where the channel
@@ -685,6 +698,16 @@ begin
                 end if;
             end if;
 
+            -- the family's drift rate times the speed factor of this format (it stands long before slot 15)
+            v_rt := C_PG_RATE(to_integer(q_ck));
+            if v_rt(6) = '1' then z_ra <= resize(unsigned(-v_rt), 6); else z_ra <= resize(unsigned(v_rt), 6); end if;
+            case to_integer(s_spd) is
+                when 4      => z_rb <= resize(z_ra & "00", 10);
+                when 5      => z_rb <= resize(z_ra & "00", 10) + resize(z_ra, 10);
+                when 10     => z_rb <= resize(z_ra & "000", 10) + resize(z_ra & '0', 10);
+                when others => z_rb <= resize(z_ra & "000", 10);
+            end case;
+
             -- operand pre-mux (phase 0): the multiplicand (signed, wide) and the multiplier (16 bits)
             if q_run = '1' and q_ph = 0 then
                 z_fa <= (others => '0'); z_fb <= (others => '0');
@@ -720,7 +743,6 @@ begin
                         when others      => null;
                     end case;
                     v_d := C_PG_DELT(to_integer(q_ck));
-                    v_rt := C_PG_RATE(to_integer(q_ck));
                     case to_integer(q_j) is
                         when 1 | 2   => z_fb <= resize(z_ff, 16);
                         when 3       =>
@@ -733,8 +755,7 @@ begin
                         when 10 | 13 => z_fb <= c_invp;
                         when 11 | 14 => z_fb <= resize(z_qm & "000", 16);
                         when 12      => z_fb <= resize(z_m2 & "000", 16);
-                        when 15      =>
-                            if v_rt(6) = '1' then z_fb <= resize(unsigned(-v_rt), 16); else z_fb <= resize(unsigned(v_rt), 16); end if;
+                        when 15      => z_fb <= resize(z_rb, 16);
                         when others  => null;
                     end case;
                 end if;
@@ -825,12 +846,12 @@ begin
                                 elsif z_fz(2) = '1' then z_g <= to_unsigned(32768, 17);
                                 elsif z_fz(3) = '1' then z_g <= "01" & z_fw(14 downto 0);
                                 else z_g <= to_unsigned(65536, 17); end if;
-                            when 6 =>              -- the period spread fades out by 50 %
+                            when 6 =>              -- the period spread fades out by 50 % and comes back twofold above it
                                 if z_g(16 downto 15) = "00" then
                                     v_17 := to_unsigned(32768, 17) - resize(z_g(14 downto 0), 17);
-                                    z_s10 <= v_17(15 downto 5);
+                                    z_s10 <= '0' & v_17(15 downto 5);
                                 else
-                                    z_s10 <= (others => '0');
+                                    z_s10 <= z_g(16) & z_g(14 downto 4);
                                 end if;
                             when others => null;
                         end case;
@@ -959,7 +980,7 @@ begin
                         case to_integer(q_ph) is
                             when 19 =>
                                 v_rt := C_PG_RATE(to_integer(q_ck));
-                                z_D <= f_addsub(z_D, resize(unsigned(f_acc(21 downto 5)), 20), z_vn xor v_rt(6));
+                                z_D <= f_addsub(z_D, resize(unsigned(f_acc(24 downto 8)), 20), z_vn xor v_rt(6));
                             when 20 =>
                                 cr_we <= '1'; cr_wa <= q_ck & "000"; cr_wd <= resize(z_x, 32);           -- the step
                             when 21 => cr_we <= '1'; cr_wa <= q_ck & "001"; cr_wd <= resize(z_x, 32);    -- the step less a period
@@ -1029,7 +1050,8 @@ begin
     -- piecewise linear with a new slope every 16 entries.
     --   Ink:         a triangle (the parity), Bold starts white, Fine starts black
     --   Grey / Fine: films "over" at 50 %: the step halves per film (Stairs: per three thirds of a film)
-    --   Grey / Bold: white down to black between the levels lo and hi of this Order
+    --   Grey / Bold: a light grey step per gap up to the level lo of this Order (so a bright area keeps its
+    --                lines), then evenly down to black at the level hi
     ---------------------------------------------------------------------------
     p_tone : process(clk)
         variable v_s  : unsigned(4 downto 0);
@@ -1065,9 +1087,10 @@ begin
                                 end if;
                             end if;
                         else
-                            if v_s < t_lo then t_acc <= to_unsigned(C_WHITE, 17); t_step <= (others => '0');
-                            elsif v_s >= t_hi then t_acc <= to_unsigned(C_BLACK, 17); t_step <= (others => '0');
-                            elsif v_s = t_lo then t_acc <= to_unsigned(C_WHITE, 17); t_step <= -signed(resize(t_sl, 13));
+                            if v_s = 0 then t_acc <= to_unsigned(C_WHITE, 17);
+                            elsif v_s >= t_hi then t_acc <= to_unsigned(C_BLACK, 17); end if;
+                            if v_s < t_lo then t_step <= -signed(resize(t_ls, 13));     -- the first gaps: a light grey each
+                            elsif v_s >= t_hi then t_step <= (others => '0');
                             else t_step <= -signed(resize(t_sl, 13)); end if;
                         end if;
                     end if;
@@ -1234,8 +1257,6 @@ begin
     -- [D] SOURCE FIELD: luma (or the Osc lattice, x 4 about its middle) -> box of 32 px (16 px at 720p and SD),
     -- edge-replicated and reloaded at every line start -> vertical one-pole (1/16 per line at 1080p, 1/8 at
     -- 720p / 1080i / 480p / 576p, 1/4 at 480i / 576i) at half horizontal resolution.
-    -- CAMERA GRID: on every line the one-pole's value at each 34 x 34 virtual-px block's centre column (plus
-    -- half the box) is written to the block's cell of the write bank; the last line of a block row stays.
     ---------------------------------------------------------------------------
     p_src : process(clk)
         variable v_l : unsigned(7 downto 0);
@@ -1250,14 +1271,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + f_oxs(s_xs);
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);    -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);    -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1326,80 +1347,40 @@ begin
             lb_we <= s_fv; lb_wa <= s_fcol(10 downto 1);
             s_v5 <= s_v4; s_v6 <= s_v5; s_v7 <= s_v6; s_v7d <= s_v7;
 
-            -- camera grid: block centres along the line (h units: 68 per block), block rows down the field
-            cm_we <= '0';
-            if s_zone = '1' then
-                s_row <= (others => '0'); s_qy <= (others => '0');
-                s_bc <= (others => '0'); s_qx <= f_qxi(s_xs);
+            -- the pixel path takes the one-pole's value of this line as it comes (every second pixel); the first
+            -- pixels of a line, which come before it, take the first value of the line above
+            if s_v7 = '0' and s_v7d = '1' then
+                s_lev <= s_lv0; s_lnew <= '1';
             elsif lb_we = '1' then
-                s_lw <= lb_wd(15 downto 8);
-                if s_qx(7) = '0' then
-                    cm_we <= '1'; cm_wa <= s_wb & s_row & s_bc; cm_wd <= lb_wd(15 downto 8);
-                    s_qx <= s_qx + signed(resize(s_xs & '0', 8)) - 68;
-                    s_bc <= s_bc + 1;
-                else
-                    s_qx <= s_qx + signed(resize(s_xs & '0', 8));
-                end if;
-            elsif s_v7 = '0' and s_v7d = '1' then          -- line end: the pending block takes the last value
-                cm_we <= '1'; cm_wa <= s_wb & s_row & s_bc; cm_wd <= s_lw;
-                s_bc <= (others => '0'); s_qx <= f_qxi(s_xs);
-                v_qy := s_qy + resize(s_ys, 14);
-                if v_qy >= 8704 then
-                    s_qy <= v_qy - 8704;
-                    if s_row /= 31 then s_row <= s_row + 1; end if;
-                else
-                    s_qy <= v_qy;
-                end if;
+                s_lev <= lb_wd(15 downto 8);
+                if s_lnew = '1' then s_lv0 <= lb_wd(15 downto 8); s_lnew <= '0'; end if;
             end if;
         end if;
     end process p_src;
 
     ---------------------------------------------------------------------------
-    -- [D] the pixel path's side of the camera grid: the block of the pixel, its sample of the last field
-    -- (registered, then quantised to four levels and HELD across the block), and the region half width there:
-    -- Bold T = T0 - level * step (the gaps close), Fine T = T0 + level * step (the lines widen).
-    -- The block address of DDA pixel i is issued at T + 1 + i; the thresholds are valid at stage 1.
+    -- [D] THE CAMERA ON THE PIXEL PATH.  The filtered luma of the pixel (it sits about 18 pixels to the right
+    -- and half the one-pole's length below its place, always the same) is the address of a table of the
+    -- region's half width T, refilled every field once the sequencer has T0 and its step: black = T0, then
+    -- a straight ramp of three steps between the levels C_L0 and C_L1 (Bold T falls: the gaps close, Fine T
+    -- rises: the lines widen).  Black input and K6 = 0 are the plain lattice.
     ---------------------------------------------------------------------------
     p_cam : process(clk)
-        variable v_n, v_m : signed(7 downto 0);
-        variable v_qy : unsigned(13 downto 0);
         variable v_t2 : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
-            if g_start = '1' then
-                d_x <= -signed(resize(s_xs, 8)); d_col <= (others => '0'); d_nb <= '1';
-            else
-                v_n := d_x + signed(resize(s_xs, 8));
-                v_m := v_n - 68;
-                if v_m(7) = '0' then d_x <= v_m; d_col <= d_col + 1; d_nb <= '1';
-                else d_x <= v_n; d_nb <= '0'; end if;
+            tt_we <= '0';
+            if q_run = '1' and q_cut = '0' and q_j = 6 and q_ph = 0 then
+                tf_run <= '1'; tf_i <= (others => '0');
+                tf_acc <= '0' & c_t0 & "000000";
+            elsif tf_run = '1' then
+                tt_we <= '1'; tt_wa <= tf_i; tt_wd <= resize(tf_acc(18 downto 6), 16);
+                if tf_i >= C_L0 and tf_i < C_L1 then tf_acc <= f_addsub(tf_acc, resize(tf_st, 19), not s_fine); end if;
+                tf_i <= tf_i + 1;
+                if tf_i = 255 then tf_run <= '0'; end if;
             end if;
-            if s_zone = '1' then
-                d_qy <= (others => '0'); d_row <= (others => '0');
-            elsif b_end = '1' then
-                v_qy := d_qy + resize(s_ys, 14);
-                if v_qy >= 8704 then
-                    d_qy <= v_qy - 8704;
-                    if d_row /= 31 then d_row <= d_row + 1; end if;
-                else
-                    d_qy <= v_qy;
-                end if;
-            end if;
-            cm_f <= cm_q;
-            d_nb1 <= d_nb; d_nb2 <= d_nb1;
-            if d_nb2 = '1' then                    -- levels at 72, 104 and 136 of 219 (white)
-                if cm_f < 72 then d_q <= "00";
-                elsif cm_f < 104 then d_q <= "01";
-                elsif cm_f < 136 then d_q <= "10";
-                else d_q <= "11"; end if;
-            end if;
-            case d_q is
-                when "00"   => x_qts <= (others => '0');
-                when "01"   => x_qts <= resize(c_ts, 13);
-                when "10"   => x_qts <= resize(c_ts & '0', 13);
-                when others => x_qts <= resize(c_ts & '0', 13) + resize(c_ts, 13);
-            end case;
-            x_t <= f_addsub(resize(c_t0, 13), x_qts, not s_fine);
+            tf_st <= resize(c_ts, 12) + resize(shift_right(c_ts, 1), 12);      -- 3 steps over 128 levels, 6 fraction bits
+            x_t <= tt_q(12 downto 0);
             v_t2 := shift_right(x_t, 1);
             if s_stairs = '1' then
                 x_ta <= signed(resize(v_t2, 14));

@@ -112,6 +112,10 @@ package pentagrid_pkg is
     );
     type t_c_pg_sl is array (0 to 15) of unsigned(11 downto 0);
     constant C_PG_SL : t_c_pg_sl := (
-        x"490", x"36C", x"2BD", x"36C", x"2BD", x"36C", x"36C", x"36C", x"1F5", x"1B6", x"185", x"15E", x"13F", x"124", x"124", x"124"
+        x"490", x"36C", x"2BD", x"33F", x"299", x"312", x"312", x"312", x"1DB", x"189", x"149", x"122", x"108", x"0F2", x"0F2", x"0F2"
+    );
+    type t_c_pg_lsl is array (0 to 15) of unsigned(7 downto 0);
+    constant C_PG_LSL : t_c_pg_lsl := (
+        x"B4", x"B4", x"B4", x"B4", x"B4", x"B4", x"B4", x"B4", x"B4", x"B4", x"B4", x"96", x"78", x"64", x"64", x"64"
     );
 end package pentagrid_pkg;

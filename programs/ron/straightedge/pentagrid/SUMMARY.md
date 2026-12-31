@@ -1,5 +1,29 @@
 # Pentagrid (Straightedge)
 
+## v1.1.0, 2026-12-31 (review of the published set)
+
+- **Engraving camera.** The block grid (cm_ram, s_qx / s_bc / s_row, the d_* pipe) is gone. The vertical
+  one-pole's value `lb_wd(15 downto 8)` goes per pixel into `s_lev`, which addresses `tt_ram` (256 x 16, the half
+  width for every camera level, refilled each field from `c_t0` / `c_ts` at sequencer slot 6 in `p_cam`), then `x_t`.
+  The ramp runs from level 40 to 168 (`C_L0`, `C_L1`); below it the band keeps its full gap. The first pixels of a
+  line take the first value of the line above (`s_lv0`, `s_lnew`). Tried and dropped: a shorter filter (16-pixel
+  box: the big stars frayed, the face got no better) and a steeper ramp 56 .. 152 (more fraying).
+- **P12's upper half is new ground.** 100 % used to repeat 50 %. `z_s10` is 12 bits: the lower half is as it was,
+  above 50 % the band periods also spread, twice as far as at 0 %: uneven stars at odd Orders, a tartan at even ones.
+- **Orders 6 to 8 and Stairs no longer blank white.** `pentagrid.py` `lsl(lo)`: every step is darker than the next by
+  45 luma codes per gap, or 150 codes shared out when there are many gaps (`C_PG_LSL`, `C_PG_SL`; `t_ls` in
+  `p_tone`). Orders 3 to 5 Flat are bit-identical. Spread of the greys at camera 0: Order 8 220 -> 200, Order 5
+  Stairs 186 -> 159, Order 8 Stairs 178 -> 148.
+- **K4 at the bottom of its travel** gives Order 3: the label index is read only until the knob has been above 5
+  counts once (`s_live3`).
+- **Same speed on every source**: `f_spd` / `s_spd` scale the drift products and the Osc counter; 1080p30 is
+  bit-identical, 60 fields a second no longer runs twice as fast.
+- New preset **Engraving** (P12 50 %, Scale 10 %, Stairs, camera 100 %); preset 0 is now **Init**.
+- Hardware numbers: 6,628 cells, 15 block RAMs on HD Analog, 90.5 MHz on seed 4 (the TOML seed), 88.0 on seed 1.
+  Latency 24, declared 24. Black input at 1080p30: power-up and every preset identical to v1.0.0 except Terraces
+  (the new Stairs tones).
+- Build (stock LZX flow on core 1.0.3, seed 4, 8 of 8): MHz HD Analog 90.53, SD Analog 90.99, HD HDMI 95.62, SD HDMI 87.59, HD Dual 88.02, SD Dual 90.53, HD Standalone 92.99, SD Standalone 88.72; HD HDMI HSYNC +0.31 ns.
+
 **v0.1.0 built 2026-11-17, not flashed.** Flash `out/rev_b/ron/straightedge/pentagrid.vmprog`.
 
 ## What it draws
