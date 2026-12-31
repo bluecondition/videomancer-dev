@@ -1,5 +1,24 @@
 # Kelp — a wall of swaying ribbons that snake around the picture
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **Smooth ribbons when the picture moves (torn-ribbons).** Every frame is now drawn from the picture stored
+  during the frame before. A finished store row waits one row in the free quarter of the row filter's memory
+  (`vram`, quarter "01" = shape words, "10" = colour words) and reaches the store at writer state 12 (shape) or
+  13 (colour) under its remembered row number (`w_hrow`, `w_hcrow`), when the display is already past it. The last
+  row goes in at the next field's first capture. The push is stored with the octave of the field it belongs to
+  (`c_octs`, copied once a field), so K1 passes 25, 50 and 75 % without a shredded frame. The ribbons follow the
+  camera one frame later. No extra block RAM.
+- **Same speed on every format (same-speed).** The sway (`c_phi1`, three fraction bits) and the Osc (`s_ot`,
+  14 bits) step in eighths of the 1080p30 step (`f_spd`, 4 / 5 / 8 / 10 by timing ID). 1080p30 runs as before.
+- **Presets.** The preset Kelp was the power-up picture and is now called Init. New: Solid Wall (Width 100 %, Flat)
+  and Negative (Image, Dark, more Waves). Eight presets.
+- Checked: moving footage at 1080p30, 720p60 and 480i, old against new: the saw-tooth edges every 17 lines are
+  gone and the ribbons stand in the same places. With a still
+  picture both settle on the same frame.
+- Build: 6,810 cells and 25 block RAM on HD Analog, 91.6 MHz (seed 1) and 90.8 MHz (seed 2). Latency 28.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 91.60, SD Analog 92.14, HD HDMI 97.22, SD HDMI 100.25, HD Dual 88.86, SD Dual 87.50, HD Standalone 88.66, SD Standalone 97.05; HD HDMI HSYNC -0.62 ns.
+
 **v0.1.0 (2026-11-22): built, timing-closed, GHDL-rendered at SD / 720p / 1080i / 1080p. Not flashed.**
 Ron's idea (2026-11-21): vertical modulated sine waves like Bajaweave / Hawser, curving around a
 low-resolution copy of the frame, "a wall of vertical waves of different colors that are snaking around to
@@ -46,7 +65,7 @@ the output except through the stores.
 | HD Dual | 86.24 | 7017 |
 | SD Dual | 94.27 | 7039 |
 
-7006–7039 / 7680 LC (91 %), 25 / 32 EBR, latency 24 in every mode. router2 also closes HD HDMI (82.7 MHz,
+7006–7039 / 7680 LC (91 %), 25 / 32 EBR, latency 24 in every mode (28 since the published version). router2 also closes HD HDMI (82.7 MHz,
 seed 1, one profile run); the other configs were not tried with it.
 
 ## How it is built

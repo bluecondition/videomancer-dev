@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Kelp v0.1.0 -- a wall of swaying vertical ribbons that snake around the picture.
+-- Kelp -- a wall of swaying vertical ribbons that snake around the picture.
 --
 -- The wall: coloured ribbons, each a stripe of the phase P(x, y) = k (x - centre) (1 + b sin th2(y))
 -- + k A sin th1(y); the sway (th1) and the fan (th2) travel up or down the screen.  Each ribbon keeps
@@ -47,9 +47,11 @@
 -- Stores: each grid is four sub-banks by (row parity, column parity), so the four bilinear taps are
 -- one registered read per sub-bank.  A cell is written half a cell or more after the display last
 -- read it on that line (fine cell c when cell c + 1 completes, colour cell C one colour cell later),
--- so a read never meets a write: no_rw_check.  Rows are written once per field, on the line where
+-- so a read never meets a write: no_rw_check.  Rows are captured once per field, on the line where
 -- the row's middle is crossed; a per-column one-pole filter down the lines (one more RAM) averages
--- the rows above it.  The read clamps to the rows / columns actually written last field.  The colour
+-- the rows above it.  A captured row waits in that RAM until the next one is captured and only then
+-- goes to the store, when the display no longer uses it (the last row goes at the next field's first
+-- capture): a picture is drawn from one field's rows only, the field before.  The read clamps to the rows / columns actually written last field.  The colour
 -- store is bilinear across only: down the rows an 8-pixel ordered dither picks the upper or lower
 -- row, and the output's chroma box (two 8-sums) averages that out exactly.
 --
@@ -108,6 +110,16 @@ architecture kelp of program_top is
             when 5 | 6 | 14 => return to_unsigned(5825, 15);
             when 1 | 2 | 10 => return to_unsigned(7767, 15);
             when others     => return to_unsigned(3884, 15);
+        end case;
+    end function;
+    -- motion per field in eighths of the 1080p30 step, so that every format moves at the same speed
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
         end case;
     end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
@@ -200,7 +212,7 @@ architecture kelp of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- in eighths of a 1080p30 field: 16 and 12 per count both close after 2^14
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -219,6 +231,7 @@ architecture kelp of program_top is
     signal s_hcnt, s_wmax : unsigned(11 downto 0) := (others => '0');
     signal s_w    : unsigned(11 downto 0) := to_unsigned(1920, 12);
     signal s_dx   : unsigned(2 downto 0) := (others => '0');
+    signal s_mv   : unsigned(3 downto 0) := (others => '0');        -- motion steps (eighths) still to do in this field
 
     -- knobs: glided (Q3), switches
     signal s_g1 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
@@ -249,6 +262,7 @@ architecture kelp of program_top is
     signal z_dsq  : unsigned(15 downto 0) := (others => '0');
     signal c_m9   : unsigned(8 downto 0) := to_unsigned(256, 9);    -- ribbons: k = m9 2^(4 + oct), Q20 periods per virtual px
     signal c_oct  : unsigned(1 downto 0) := "10";
+    signal c_octs : unsigned(1 downto 0) := "10";                   -- last field's octave: the one the stored push was computed with
     signal c_k    : unsigned(15 downto 0) := to_unsigned(16384, 16);
     signal c_m2   : unsigned(8 downto 0) := to_unsigned(256, 9);    -- sway: F = m2 2^(1 + oct2), Q20 cycles per virtual line
     signal c_oct2 : unsigned(1 downto 0) := "10";
@@ -259,7 +273,7 @@ architecture kelp of program_top is
     signal c_bk   : unsigned(18 downto 0) := (others => '0');       -- fan: slider x m9
     signal c_v1   : unsigned(15 downto 0) := (others => '0');       -- |speed|, Q20 cycles per field
     signal c_vn   : std_logic := '0';
-    signal c_phi1 : unsigned(19 downto 0) := (others => '0');
+    signal c_phi1 : unsigned(22 downto 0) := (others => '0');       -- Q20 and three fraction bits
     signal c_hue  : unsigned(7 downto 0) := (others => '0');
     signal c_hw0  : unsigned(8 downto 0) := to_unsigned(185, 9);
     signal c_g6   : unsigned(7 downto 0) := (others => '1');        -- Camera
@@ -312,6 +326,8 @@ architecture kelp of program_top is
     signal w_hi  : unsigned(4 downto 0) := (others => '0');
     signal w_rlast, w_clast : unsigned(5 downto 0) := (others => '0');
     signal w_crlast, w_cclast : unsigned(4 downto 0) := (others => '0');
+    signal w_hrow  : unsigned(5 downto 0) := (others => '0');        -- the rows waiting in the filter RAM
+    signal w_hcrow : unsigned(4 downto 0) := (others => '0');
 
     -- line engine
     signal e_lc   : unsigned(7 downto 0) := (others => '1');
@@ -546,6 +562,14 @@ begin
                 s_hcnt <= (others => '0');
             end if;
 
+            -- motion: the field's 4, 5, 8 or 10 eighths, one per clock at the start of the zone (the Osc counts them too)
+            if s_zgo = '1' then s_mv <= f_spd(s_tid);
+            elsif s_mv /= 0 then
+                s_mv <= s_mv - 1;
+                if c_vn = '1' then c_phi1 <= c_phi1 - resize(c_v1, 23);
+                else c_phi1 <= c_phi1 + resize(c_v1, 23); end if;
+            end if;
+
             if s_zgo = '1' then
                 s_w <= s_wmax; s_wmax <= (others => '0');
                 s_part  <= registers_in(6)(0);
@@ -606,9 +630,6 @@ begin
             z_fld <= '0';
             if s_zone = '1' then
                 case to_integer(s_zc) is
-                    when 20 =>                                        -- motion
-                        if c_vn = '1' then c_phi1 <= c_phi1 - resize(c_v1, 20);
-                        else c_phi1 <= c_phi1 + resize(c_v1, 20); end if;
                     when 22 =>                                        -- resolution constants
                         case to_integer(s_xs) is
                             when 4      => c_du <= to_unsigned(17476, 15); c_u0 <= shift_left(to_unsigned(8, 25), 18);
@@ -626,7 +647,7 @@ begin
                         c_hue <= unsigned(registers_in(2)(9 downto 2));
                         c_g6  <= unsigned(registers_in(5)(9 downto 2));
                     when 26 =>
-                        c_m9 <= '1' & z_k1(7 downto 0); c_oct <= z_k1(9 downto 8);
+                        c_m9 <= '1' & z_k1(7 downto 0); c_oct <= z_k1(9 downto 8); c_octs <= c_oct;
                         c_m2 <= '1' & z_k2(7 downto 0); c_oct2 <= z_k2(9 downto 8);
                         -- width in the dark: 32 .. 479 of the 512 half period
                         v_k := resize(shift_right(z_k5, 1), 10) - resize(shift_right(z_k5, 4), 10) + 32;
@@ -760,11 +781,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_mv /= 0 then s_ot <= s_ot + 1; end if;
             s_otx <= f_tri7(s_ox(15 downto 8));
             s_oty <= f_tri7(s_oy(15 downto 8));
             v_s := resize(s_otx, 8) + resize(s_oty, 8);
@@ -835,6 +856,9 @@ begin
         if rising_edge(clk) then
             w_ce <= '0'; fw_we <= '0'; cw_we <= '0'; vr_we <= '0';
             w_avq <= g_avid;
+            -- the row captured on the line before is the one that waits now
+            if g_start = '1' and l_wl = '1'  then w_hrow  <= l_wrow;  end if;
+            if g_start = '1' and l_wlc = '1' then w_hcrow <= l_wcrow; end if;
             v_int := b_u(24 downto 18);
             if g_start = '1' then
                 w_cur <= c_u0(24 downto 18);
@@ -914,6 +938,11 @@ begin
                         else x_g <= unsigned(v_gd(7 downto 0)); end if;
                         x_a <= (others => '0'); x_b <= (others => '0'); x_c <= (others => '0');
                     when 7 | 8 | 9 | 10 =>
+                        -- the waiting word of this column: a fine cell (quarter 1) or, on a colour line, a colour cell (quarter 2)
+                        v_cell := w_idx - 1;
+                        if w_st = 8 then
+                            if l_wlc = '1' then vr_a <= "100" & w_hi; else vr_a <= "01" & v_cell(5 downto 0); end if;
+                        end if;
                         x_a <= v_sa(10 downto 2);
                         x_b <= v_sb(21) & v_sb(21 downto 2);
                         x_c <= v_sc(19 downto 2);
@@ -929,18 +958,22 @@ begin
                     when 12 =>
                         v_cell := w_idx - 1;
                         if l_wl = '1' and w_fc = '0' and v_cell(6) = '0' then
-                            fw_a  <= l_wrow(5 downto 1) & v_cell(5 downto 1);
-                            fw_rp <= l_wrow(0); fw_cp <= v_cell(0);
-                            fw_d  <= std_logic_vector(w_dv) & std_logic_vector(w_wv);
+                            fw_a  <= w_hrow(5 downto 1) & v_cell(5 downto 1);
+                            fw_rp <= w_hrow(0); fw_cp <= v_cell(0);
+                            fw_d  <= vr_q;
                             fw_we <= '1';
+                            vr_d  <= std_logic_vector(w_dv) & std_logic_vector(w_wv);
+                            vr_we <= '1';
                             w_clast <= v_cell(5 downto 0); w_rlast <= l_wrow;
                         end if;
                     when 13 =>
                         if (w_fl = '1' or w_idx(0) = '1') and w_hv = '1' and l_wlc = '1' then
-                            cw_a  <= l_wcrow(4 downto 1) & w_hi(4 downto 1);
-                            cw_rp <= l_wcrow(0); cw_cp <= w_hi(0);
-                            cw_d  <= w_hd;
+                            cw_a  <= w_hcrow(4 downto 1) & w_hi(4 downto 1);
+                            cw_rp <= w_hcrow(0); cw_cp <= w_hi(0);
+                            cw_d  <= vr_q;
                             cw_we <= '1';
+                            vr_d  <= w_hd;
+                            vr_we <= '1';
                             w_cclast <= w_hi; w_crlast <= l_wcrow;
                         end if;
                     when 14 =>
@@ -983,7 +1016,7 @@ begin
 
             if e_zk = '1' then
                 e_v   <= (others => '0');
-                e_th1 <= c_phi1;
+                e_th1 <= c_phi1(22 downto 3);
                 e_lc  <= (others => '0');
                 e_f0  <= '1'; e_vrl <= '1'; e_vcl <= '0';
             elsif g_start = '1' then
@@ -1206,9 +1239,9 @@ begin
             p11_D <= v_d20(17 downto 6);
             v_w16 := shift_left(resize(p10_Wt, 16), 3) + resize(p10_pW, 16);
             p11_W <= unsigned(v_w16(11 downto 4));
-            -- 12: push -> periods (Q20): D x 2^(12 + oct); half-width = Width + 2 L - Camera (mid-grey keeps the
+            -- 12: push -> periods (Q20): D x 2^(12 + the octave it was stored with); half-width = Width + 2 L - Camera (mid-grey keeps the
             --     Width setting, black thins the ribbon to a hairline, white fattens it)
-            case c_oct is
+            case c_octs is
                 when "00"   => p12_off <= shift_left(resize(p11_D, 28), 10);
                 when "01"   => p12_off <= shift_left(resize(p11_D, 28), 11);
                 when "10"   => p12_off <= shift_left(resize(p11_D, 28), 12);

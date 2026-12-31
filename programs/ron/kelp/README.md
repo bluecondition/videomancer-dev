@@ -23,12 +23,12 @@ A wall of swaying colored ribbons that snake around a soft copy of the picture.
 
 ## Presets
 
-Kelp, Parting, Picture Ribbons, Engraving, Big Swell, Osc Garden.
+Init, Parting, Picture Ribbons, Engraving, Big Swell, Osc Garden, Solid Wall, Negative.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 24 clocks (`processing_delay_clks`).
+- Input-to-output latency: 28 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

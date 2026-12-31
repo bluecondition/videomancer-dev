@@ -1,4 +1,4 @@
-# Kelp v0.1.0, 2026-11-21.  A wall of swaying vertical ribbons that snake around a low-resolution copy of
+# Kelp.  A wall of swaying vertical ribbons that snake around a low-resolution copy of
 # the picture (a 64 x 64 frame store, read back smooth): the picture pushes the ribbons sideways, fattens
 # them and makes them swing further.  See kelp.vhd and kelp.py.
 
@@ -6,7 +6,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.kelp"
 program_name = "Kelp"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -117,7 +117,7 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[preset]]
-name = "Kelp"
+name = "Init"
 rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 0
@@ -205,3 +205,33 @@ toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 600
+
+[[preset]]
+name = "Solid Wall"
+rotary_potentiometer_1 = 420
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 650
+
+[[preset]]
+name = "Negative"
+rotary_potentiometer_1 = 680
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 500
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 400
