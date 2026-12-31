@@ -1,8 +1,8 @@
 # Rutt Etra
 
-A classic Rutt/Etra scan processor: the picture is redrawn as horizontal scanlines pushed up by brightness, with hidden-line terrain occlusion. The slider raises the relief.
+A classic Rutt/Etra scan processor: the picture is redrawn as horizontal scanlines pushed up by brightness, with hidden-line terrain occlusion. The lines start above the picture, so they fill the screen up to its top edge at any relief. The slider raises the relief.
 
-**P12 (Relief):** Glided depth of the luma displacement, from flat scanlines to deep terrain.
+**P12 (Relief):** Glided depth of the luma displacement, from flat scanlines to deep terrain. The height eases towards its limit, so bright areas keep their shape all the way up.
 
 ## Controls
 
@@ -10,20 +10,20 @@ A classic Rutt/Etra scan processor: the picture is redrawn as horizontal scanlin
 |---|---|---|---|
 | K1 | Scan Lines | 0–100% | Number of scan lines (clockwise = denser) |
 | K2 | Thickness/Glow | 1–8 | Line thickness; from 3 up, a glow halo fades in around the lines |
-| K3 | Line Color | White / Green / Amber / Cyan / Magenta / Video / Fire / Terrain | Line colour: white, green, amber, cyan, magenta, ice, fire, terrain |
+| K3 | Line Color | White / Green / Amber / Cyan / Magenta / Video / Fire / Terrain | Line colour. Video: the colours of the picture. Fire: a ramp by brightness, from deep red over orange to yellow-white. Terrain: a ramp by height, from blue valleys over green to white-hot peaks |
 | K4 | Contrast | 0–200% | Input contrast feeding line height and shading |
-| K5 | Roll | -100–100% | Scrolls the line grid up or down; centre = still |
+| K5 | Roll | -100–100% | Scrolls the line grid up or down, at the same speed in every video format; centre = still |
 | K6 | Smoothing | 0–100% | Horizontal smoothing of the line shapes |
 | S7 | Peaks | Bright / Dark | Bright: bright areas rise; Dark: dark areas rise |
 | S8 | Hidden Line | Off / On | Off: see-through lines; On: nearer lines hide ones behind |
-| S9 | Shading | Banded / Luma | Banded: two-level shading; Luma: shading follows brightness |
+| S9 | Shading | Banded / Luma | Banded: two-level shading; Luma: shading follows brightness. With Fire and Terrain, Banded shows the colour ramp as it is and Luma darkens its low end |
 | S10 | Roll Motion | Run / Freeze | Run: Roll keeps moving; Freeze: holds the grid where it is |
 | S11 | Input | Positive / Negative | Positive: normal input; Negative: inverted input |
 | P12 | Relief | 0–100% | Relief: how high brightness lifts the lines |
 
 ## Presets
 
-Green Phosphor, Topographic, Flyover, Deep Cut.
+Init (the power-up setting), Green Phosphor, Topographic, Flyover, Deep Cut.
 
 ## Technical notes
 

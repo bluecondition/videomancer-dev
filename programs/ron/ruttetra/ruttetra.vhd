@@ -26,7 +26,12 @@
 --   against the stroke window) find the hits, and a recency-priority
 --   resolve picks the nearest (lowest source row) - which is also the
 --   hidden-line rule.  Max displacement = 8 x spacing - 1 (capped 255), so
---   denser line fields have proportionally shallower relief.
+--   denser line fields have proportionally shallower relief; the height
+--   eases towards that limit, so bright areas keep their shape.
+--
+--   Lines only move down, so the line grid starts 8 lines above the
+--   picture: on the first active row all 8 banks take that row's profile,
+--   and the relief reaches the top edge.
 --
 --   Because displacement is one-sided (down), "Peaks Bright" inverts luma
 --   into the sag term: bright stays near its source row, dark sags away.
@@ -46,10 +51,12 @@
 --   Pot 2  (registers_in(1))    : Thickness  - stroke height 1..8 rows;
 --                                 a graded glow halo fades in from T=3
 --   Pot 3  (registers_in(2))    : Line Color - White/Green/Amber/Cyan/
---                                 Magenta/Video/Fire/Terrain (luma tint)
+--                                 Magenta/Video/Fire (ramp by luma)/
+--                                 Terrain (ramp by height)
 --   Pot 4  (registers_in(3))    : Contrast   - input gain into disp+shade
 --   Pot 5  (registers_in(4))    : Roll       - bipolar line-grid scroll
---                                 (centre still; CW toward, CCW away)
+--                                 (centre still; CW toward, CCW away;
+--                                 same speed in every format)
 --   Pot 6  (registers_in(5))    : Smoothing  - horizontal IIR on the
 --                                 profile (raw nervous edges -> flowing)
 --   Tog 7  (registers_in(6)(0)) : Peaks      - Bright rises / Dark rises
@@ -104,7 +111,12 @@ architecture ruttetra of program_top is
     -- Latched controls (at vsync, quilt-style)
     ----------------------------------------------------------------------
     signal s_dspace : unsigned(6 downto 0) := to_unsigned(39, 7);  -- 8..71
-    signal s_dmax   : unsigned(7 downto 0) := to_unsigned(255, 8);
+    -- K1 as last taken over: it follows the knob only past a few counts
+    signal s_k1h    : unsigned(9 downto 0) := to_unsigned(612, 10);
+    -- reach M of the displacement (soft limit at W4: x up to M/2, half the
+    -- rise up to M, a quarter above: full brightness comes to M + 3 rows
+    -- just as Relief comes to the top of its travel)
+    signal s_dmax   : unsigned(7 downto 0) := to_unsigned(252, 8);
     -- relief normaliser: min(spacing, 32) (32 = unity; window = 8 x spacing)
     signal s_rmul   : unsigned(5 downto 0) := to_unsigned(32, 6);
     signal s_thick  : unsigned(3 downto 0) := to_unsigned(2, 4);   -- 1..8
@@ -116,8 +128,10 @@ architecture ruttetra of program_top is
     signal s_zone   : unsigned(2 downto 0) := (others => '0');
     -- K3 label decode, free-running (kept out of the per-frame latch).
     -- Labelled default: at program load the firmware writes the
-    -- initial_value_label's INDEX (0..7), not a 0..1023 position, so a value
-    -- below 8 is the label index itself.
+    -- initial_value_label's INDEX (0..7), not a 0..1023 position.  A value
+    -- below 8 is that index only until the knob has first read a real
+    -- position (the live flag); from then on it is the bottom of the knob.
+    signal s_k3_live : std_logic := '0';
     signal s_k3_idx : unsigned(2 downto 0) := (others => '0');
     signal s_gain8  : unsigned(7 downto 0) := to_unsigned(128, 8);
     signal s_smooth : unsigned(2 downto 0) := "010";
@@ -140,12 +154,23 @@ architecture ruttetra of program_top is
     -- K5 Roll: line-grid phase in units of one line spacing (wraps free)
     signal s_rdir   : std_logic := '0';
     signal s_ru     : unsigned(4 downto 0) := (others => '0');
-    signal s_rspd   : unsigned(13 downto 0) := (others => '0');
+    -- step per field: speed^2 x 16 at 30 fields a second (1080p30), 4/8 of
+    -- it at 60, 5/8 at 50, 10/8 at 24 and 25, so every format rolls alike
+    signal s_rmain  : std_logic := '1';                     -- x 16, not x 8
+    signal s_rext   : unsigned(1 downto 0) := "00";         -- + x 2 / + x 4
+    signal s_rsq    : unsigned(9 downto 0) := (others => '0');
+    signal s_rspd   : unsigned(14 downto 0) := (others => '0');
     signal s_rphase : unsigned(15 downto 0) := (others => '0');
     signal s_roff   : unsigned(6 downto 0) := (others => '0');
-    signal s_fade4  : unsigned(3 downto 0) := (others => '0');
-    signal s_firstrow : std_logic := '1';
-    signal s_rowtop   : std_logic := '0';
+    -- Lines above the picture: after vsync the row bookkeeping runs
+    -- 8 x spacing virtual rows ahead (s_pre counts 4 clocks per row), so at
+    -- the first active row all 8 banks hold an age on the rolling grid
+    -- above the picture.  They all take the first row's profile (s_wall), and
+    -- the relief starts at the top edge.
+    signal s_pre      : unsigned(11 downto 0) := (others => '0');
+    signal s_pretick  : std_logic := '0';
+    signal s_firstrow : std_logic := '1';   -- vsync .. first active row
+    signal s_wall     : std_logic := '0';   -- the first active row
 
     ----------------------------------------------------------------------
     -- Position + row bookkeeping
@@ -314,7 +339,8 @@ architecture ruttetra of program_top is
     ----------------------------------------------------------------------
     type t_pal10 is array (0 to 7) of unsigned(9 downto 0);
     type t_pal10s is array (0 to 7) of signed(9 downto 0);
-    -- zones 0..6: White, Green, Amber, Cyan, Magenta, Video, Fire (7=Terrain)
+    -- zones 0..5: White, Green, Amber, Cyan, Magenta, Video (Fire and Terrain
+    -- have a table of their own below, which carries their brightness too)
     constant C_ZY : t_pal10 := (to_unsigned(704, 10), to_unsigned(587, 10),
         to_unsigned(647, 10), to_unsigned(614, 10), to_unsigned(516, 10),
         to_unsigned(620, 10), to_unsigned(400, 10), to_unsigned(704, 10));
@@ -324,7 +350,7 @@ architecture ruttetra of program_top is
     constant C_ZV : t_pal10s := (to_signed(0, 10), to_signed(-237, 10),
         to_signed(-373, 10), to_signed(151, 10), to_signed(208, 10),
         to_signed(0, 10), to_signed(-181, 10), to_signed(0, 10));
-    -- Terrain tint, indexed by the line's luma band: 0 = least sag (peak,
+    -- Terrain tint, indexed by the line's height: 0 = least sag (peak,
     -- white-hot) .. 7 = deepest sag (valley, dim blue)
     constant C_TY : t_pal10 := (to_unsigned(704, 10), to_unsigned(585, 10),
         to_unsigned(682, 10), to_unsigned(604, 10), to_unsigned(468, 10),
@@ -336,6 +362,18 @@ architecture ruttetra of program_top is
         to_signed(-343, 10), to_signed(-297, 10), to_signed(-118, 10),
         to_signed(165, 10), to_signed(299, 10), to_signed(239, 10));
 
+    -- Fire, indexed by the line's brightness: 0 = brightest (yellow-white)
+    -- over orange to 7 = darkest (deep red)
+    constant C_FY : t_pal10 := (to_unsigned(694, 10), to_unsigned(625, 10),
+        to_unsigned(522, 10), to_unsigned(437, 10), to_unsigned(357, 10),
+        to_unsigned(266, 10), to_unsigned(183, 10), to_unsigned(123, 10));
+    constant C_FU : t_pal10s := (to_signed(81, 10), to_signed(183, 10),
+        to_signed(258, 10), to_signed(320, 10), to_signed(347, 10),
+        to_signed(317, 10), to_signed(263, 10), to_signed(198, 10));
+    constant C_FV : t_pal10s := (to_signed(-188, 10), to_signed(-295, 10),
+        to_signed(-286, 10), to_signed(-252, 10), to_signed(-206, 10),
+        to_signed(-154, 10), to_signed(-106, 10), to_signed(-71, 10));
+
 begin
 
     ----------------------------------------------------------------------
@@ -345,7 +383,10 @@ begin
         variable v_h_edge, v_v_edge : std_logic;
         variable v_samp    : std_logic;
         variable v_newhead : unsigned(2 downto 0);
-        variable v_inv     : unsigned(9 downto 0);
+        variable v_row     : std_logic;
+        variable v_kd      : signed(10 downto 0);
+        variable v_rm      : unsigned(14 downto 0);
+        variable v_rx      : unsigned(11 downto 0);
         variable v_d7      : unsigned(6 downto 0);
         variable v_dm      : unsigned(7 downto 0);
         variable v_targ    : unsigned(9 downto 0);
@@ -359,13 +400,28 @@ begin
         variable v_tw      : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
-            if unsigned(registers_in(2)) < 8 then
+            if unsigned(registers_in(2)) >= 8 then
+                s_k3_live <= '1';
+            end if;
+            if s_k3_live = '0' and unsigned(registers_in(2)) < 8 then
                 s_k3_idx <= unsigned(registers_in(2)(2 downto 0));
             else
                 s_k3_idx <= unsigned(registers_in(2)(9 downto 7));
             end if;
+            -- K1: take the knob over only once it is 4 counts away
+            v_kd := signed(resize(unsigned(registers_in(0)), 11)) - signed(resize(s_k1h, 11));
+            if v_kd > 3 or v_kd < -3 then
+                s_k1h <= unsigned(registers_in(0));
+            end if;
             prev_hsync_n <= data_in.hsync_n;
             prev_vsync_n <= data_in.vsync_n;
+            -- Roll step by the field rate
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13 | 15    => s_rmain <= '1'; s_rext <= "00";
+                when 3 | 9 | 11     => s_rmain <= '1'; s_rext <= "10";
+                when 1 | 5 | 8 | 12 => s_rmain <= '0'; s_rext <= "01";
+                when others         => s_rmain <= '0'; s_rext <= "00";
+            end case;
             -- y step (free-running from the timing ID) and the next active
             -- row's virtual-row advance (registered ahead: rows are >= 858
             -- clocks apart, so it is always settled at row start)
@@ -379,7 +435,11 @@ begin
                 when others     => s_ys <= to_unsigned(256, 12);  s_kc <= to_unsigned(1, 4); -- 1080p
             end case;
             v_ag := resize(s_yf, 11) + resize(s_ys, 11);
-            s_ka <= v_ag(10 downto 8);
+            if s_firstrow = '1' then
+                s_ka <= to_unsigned(1, 3);   -- rows above the picture, one by one
+            else
+                s_ka <= v_ag(10 downto 8);
+            end if;
             v_sp := s_spacing - signed(resize(s_ka, 9));
             if v_sp <= 0 then
                 s_samp_nx <= '1';
@@ -409,26 +469,49 @@ begin
             -- Quasi-static products (inputs change only at vsync)
             v_se := s_scale9 * s_rmul;
             s_scale_eff <= v_se(13 downto 5);
-            s_rspd <= resize(s_ru * s_ru, 10) & "0000";
+            s_rsq <= resize(s_ru * s_ru, 10);
+            v_rm := '0' & s_rsq & "0000";
+            if s_rmain = '0' then
+                v_rm := "00" & s_rsq & "000";
+            end if;
+            v_rx := (others => '0');
+            if s_rext(1) = '1' then
+                v_rx := s_rsq & "00";
+            elsif s_rext(0) = '1' then
+                v_rx := '0' & s_rsq & '0';
+            end if;
+            s_rspd <= v_rm + v_rx;
             v_rp := s_rphase(15 downto 8) * s_dspace;
             s_roff <= v_rp(14 downto 8);
 
             -- Row-start bookkeeping: fires on the FIRST active pixel of each
             -- row.  Everything decided here is first consumed >= 3 pipeline
             -- stages later, so the one-cycle registration lag is safe.
-            if data_in.avid = '1' and s_row_armed = '1' then
+            -- The same step runs in the blanking for the rows above the
+            -- picture (s_pretick).
+            s_pretick <= '0';
+            if s_pre /= 0 then
+                s_pre <= s_pre - 1;
+                if s_pre(1 downto 0) = "10" then
+                    s_pretick <= '1';
+                end if;
+            end if;
+            v_row := data_in.avid and s_row_armed;
+            if v_row = '1' then
                 s_row_armed <= '0';
+                s_firstrow  <= '0';
+                s_wall      <= s_firstrow;
                 -- virtual rows: this row advanced s_ka units (1 at 1080p,
                 -- where this is the old 'spacing = 0' test and reload D - 1)
                 v_ag := resize(s_yf, 11) + resize(s_ys, 11);
                 s_yf <= v_ag(7 downto 0);
+            end if;
+            if v_row = '1' or s_pretick = '1' then
                 v_samp    := s_samp_nx;
                 s_spacing <= s_sp_nx;
                 s_sampled <= v_samp;
                 if v_samp = '1' then
                     v_newhead := s_head + 1;
-                    s_rowtop   <= s_firstrow;
-                    s_firstrow <= '0';
                 else
                     v_newhead := s_head;
                 end if;
@@ -445,7 +528,7 @@ begin
                         else
                             s_age(k) <= v_ag(9 downto 0);
                         end if;
-                        s_live(k) <= '1';
+                        s_live(k) <= not s_firstrow;
                     end if;
                 end loop;
             end if;
@@ -453,30 +536,31 @@ begin
             -- Field/frame start.  Analog vsync serrates (several edges per
             -- field): every action here is idempotent, and the relief glide
             -- and roll step are guarded to one step per field by s_saw_frame.
+            -- K1 Scan Lines: CW = denser.  Spacing 8..71 rows.
+            v_d7 := to_unsigned(8, 7) + resize(not s_k1h(9 downto 4), 7);
             if v_v_edge = '1' then
                 s_valid    <= (others => '0');
                 s_live     <= (others => '0');
-                -- roll: first sampled row = phase x spacing; the field's top
-                -- line fades in with the phase so lines never pop in
-                -- (+ the first row's advance: the row-start test subtracts it)
-                s_spacing  <= signed(resize(s_roff, 9)) + signed(resize(s_ys(11 downto 8), 9));
+                -- roll: first sampled row = phase x spacing (+ 1, the first
+                -- row's advance: the row-start test subtracts it).  The run
+                -- through 8 spacings above the picture leaves it unchanged.
+                s_spacing  <= signed(resize(s_roff, 9)) + 1;
                 s_yf       <= (others => '0');
-                s_fade4    <= s_rphase(15 downto 12);
                 s_firstrow <= '1';
+                s_pre      <= v_d7 & "00000";
+                s_pretick  <= '0';
                 s_wlast    <= s_wline;
 
-                -- K1 Scan Lines: CW = denser.  Spacing 8..71 rows.
-                v_inv := 1023 - unsigned(registers_in(0));
-                v_d7  := to_unsigned(8, 7) + v_inv(9 downto 4);
                 s_dspace <= v_d7;
                 -- Max displacement: a bank lives 8 sampled rows, so a line
-                -- stays retrievable while disp < 8*spacing (storage caps 255).
-                -- Relief is normalised to that window: x min(spacing,32)/32.
+                -- stays retrievable while disp < 8*spacing (storage caps 255
+                -- = 252 + what the soft limit adds).  Relief is normalised
+                -- to that window: x min(spacing,32)/32.
                 if v_d7 >= 32 then
-                    s_dmax <= to_unsigned(255, 8);
+                    s_dmax <= to_unsigned(252, 8);
                     s_rmul <= to_unsigned(32, 6);
                 else
-                    v_dm := shift_left(resize(v_d7, 8), 3) - 1;
+                    v_dm := shift_left(resize(v_d7, 8), 3) - 8;
                     s_dmax <= v_dm;
                     s_rmul <= resize(v_d7, 6);
                 end if;
@@ -576,28 +660,26 @@ begin
         variable v_step : signed(14 downto 0);
         variable v_nacc : signed(14 downto 0);
         variable v_d6   : unsigned(5 downto 0);
-        variable v_bm   : unsigned(7 downto 0);
         variable v_dr   : unsigned(9 downto 0);
+        variable v_d2, v_d4 : unsigned(7 downto 0);
         variable v_disp : unsigned(7 downto 0);
     begin
         if rising_edge(clk) then
-            -- W0: input register + S11 negative
-            if s_neg = '1' then
-                w0_y <= to_unsigned(1023, 10) - unsigned(data_in.y);
+            -- W0: input register + S11 negative, as steps above black (y - 64,
+            -- not below 0: only the top four bits change)
+            v_arg := unsigned(data_in.y) xor (9 downto 0 => s_neg);
+            if v_arg(9 downto 6) = 0 then
+                w0_y <= (others => '0');
             else
-                w0_y <= unsigned(data_in.y);
+                w0_y <= (v_arg(9 downto 6) - 1) & v_arg(5 downto 0);
             end if;
             w_addr(0) <= pixel_x(10 downto 1);
             w_av(0)   <= data_in.avid;
             w_par(0)  <= pixel_x(0);
 
-            -- W1: contrast gain (unity at knob centre: x gain8/128, 0..2x)
-            if w0_y > 64 then
-                v_arg := w0_y - 64;
-            else
-                v_arg := (others => '0');
-            end if;
-            w1_prod   <= v_arg * s_gain8;
+            -- W1: contrast gain (unity at knob centre: x gain8/128, 0..2x);
+            -- the multiply has the stage to itself
+            w1_prod   <= w0_y * s_gain8;
             w_addr(1) <= w_addr(0);
             w_av(1)   <= w_av(0);
             w_par(1)  <= w_par(0);
@@ -633,29 +715,30 @@ begin
             w_av(2)   <= w_av(1);
             w_par(2)  <= w_par(1);
 
-            -- W3: sag term x (window-normalised) relief scale, own stage;
-            -- the field's top (rolling) line has its brightness faded
+            -- W3: sag term x (window-normalised) relief scale, own stage
             if s_peakdark = '1' then
                 v_d6 := w2_acc(13 downto 8);
             else
                 v_d6 := 63 - w2_acc(13 downto 8);
             end if;
             w3_prod <= v_d6 * s_scale_eff;
-            if s_rowtop = '1' then
-                v_bm := w2_acc(13 downto 10) * s_fade4;
-                w3_brt <= v_bm(7 downto 4);
-            else
-                w3_brt <= w2_acc(13 downto 10);
-            end if;
+            w3_brt  <= w2_acc(13 downto 10);
             w_addr(3) <= w_addr(2);
             w_av(3)   <= w_av(2);
             w_par(3)  <= w_par(2);
 
-            -- W4: displacement clamp (min 1 so a line never lands on its own
-            -- write row) + pack.  Write on even columns of sampled rows.
+            -- W4: soft displacement limit (half the rise above M/2, a quarter
+            -- above M, so bright areas keep their shape up to full Relief;
+            -- min 1 so a line never lands on its own write row) + pack.
+            -- Write on even columns of sampled rows, and on the first active
+            -- row for the lines above the picture.
             v_dr := w3_prod(14 downto 5);
-            if v_dr > resize(s_dmax, 10) then
-                v_disp := s_dmax;
+            v_d2 := v_dr(8 downto 1) + s_dmax(7 downto 2);
+            v_d4 := v_dr(9 downto 2) + s_dmax(7 downto 1);
+            if v_dr(9 downto 2) > resize(s_dmax(7 downto 2), 8) then
+                v_disp := v_d4;
+            elsif v_dr(9 downto 1) > resize(s_dmax(7 downto 2), 9) then
+                v_disp := v_d2;
             elsif v_dr = 0 then
                 v_disp := to_unsigned(1, 8);
             else
@@ -663,7 +746,7 @@ begin
             end if;
             w4_data <= std_logic_vector(v_disp) & std_logic_vector(w3_brt);
             w4_addr <= w_addr(3);
-            if w_av(3) = '1' and s_sampled = '1' and w_par(3) = '0' then
+            if w_av(3) = '1' and (s_sampled = '1' or s_wall = '1') and w_par(3) = '0' then
                 w4_we <= '1';
             else
                 w4_we <= '0';
@@ -687,7 +770,7 @@ begin
         begin
             if rising_edge(clk) then
                 rdaddr <= px_rd(10 downto 1);
-                if w4_we = '1' and to_integer(s_head) = k then
+                if w4_we = '1' and (s_wall = '1' or to_integer(s_head) = k) then
                     ram(to_integer(w4_addr)) <= w4_data;
                 end if;
                 rdata <= ram(to_integer(rdaddr));
@@ -726,6 +809,7 @@ begin
         variable v_bank : integer range 0 to 7;
         variable v_cs   : signed(9 downto 0);
         variable v_alt  : unsigned(2 downto 0);
+        variable v_ht   : unsigned(3 downto 0);
         variable v_bf   : unsigned(3 downto 0);
         variable v_bf5  : unsigned(4 downto 0);
         variable v_yi   : unsigned(10 downto 0);
@@ -888,8 +972,14 @@ begin
             end if;
 
             -- A8: palette + shading factor
-            v_alt := a7_brt(3 downto 1) xor (2 downto 0 => not s_peakdark);
-            if s_zone = 7 then
+            -- v_ht = the line's height, 15 = peak, whichever way S7 points
+            v_ht  := a7_brt xor (3 downto 0 => s_peakdark);
+            v_alt := not v_ht(3 downto 1);
+            if s_zone = 6 then
+                a8_yo <= C_FY(to_integer(not a7_brt(3 downto 1)));
+                a8_uo <= C_FU(to_integer(not a7_brt(3 downto 1)));
+                a8_vo <= C_FV(to_integer(not a7_brt(3 downto 1)));
+            elsif s_zone = 7 then
                 a8_yo <= C_TY(to_integer(v_alt));
                 a8_uo <= C_TU(to_integer(v_alt));
                 a8_vo <= C_TV(to_integer(v_alt));
@@ -902,9 +992,18 @@ begin
                 a8_uo <= C_ZU(to_integer(s_zone));
                 a8_vo <= C_ZV(to_integer(s_zone));
             end if;
+            -- Fire and Terrain: Banded = the table alone sets the brightness;
+            -- Luma shades it as well, Terrain by height, Fire by brightness
+            -- (down to half, its table is dark enough there)
             if s_shade = '1' then
-                v_bf := a7_brt;
-            elsif a7_brt >= 8 then
+                if s_zone = 7 then
+                    v_bf := v_ht;
+                elsif s_zone = 6 then
+                    v_bf := '1' & a7_brt(3 downto 1);
+                else
+                    v_bf := a7_brt;
+                end if;
+            elsif a7_brt >= 8 or s_zone(2 downto 1) = "11" then
                 v_bf := to_unsigned(15, 4);
             else
                 v_bf := to_unsigned(4, 4);

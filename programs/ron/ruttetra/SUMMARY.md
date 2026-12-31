@@ -5,6 +5,43 @@ luma — the classic Rutt/Etra look: bright material rises out of a sagging
 dark floor, glowing lines on black, with hidden-line terrain occlusion
 (each nearer line drops an opaque skirt hiding the lines behind it).
 
+## v1.1.0, 2026-12-31: approved changes of the published review
+
+- **Soft limit for the relief** (`p_write` W4). With M = the reach (252, or
+  8 x spacing - 8 below 32-row spacing): sag up to M/2 as before, half the rise
+  up to M, a quarter above. Full brightness at P12 100 % ends at 255 rows (8 x
+  spacing - 3 when dense), so nothing sits on a flat limit any more. Power-up
+  (largest sag 39 rows) is untouched. No added latency.
+- **The top band is filled** (`p_position`). After vsync the row bookkeeping
+  runs 8 x spacing virtual rows ahead in the blanking (`s_pre`, one row per 4
+  clocks, at most 2272 clocks), so at the first active row all 8 banks have ages
+  on the rolling grid above the picture; that row's profile is written into all
+  of them (`s_wall`). No extra RAM. The first row itself stays black (the banks
+  are being written). The fade-in of the field's top line (`s_fade4`) is gone:
+  lines now roll in from above. Below the filled band the picture is unchanged.
+- **Terrain and Fire** (A8). Terrain: the brightness comes from its own table,
+  which follows the height, so peaks glow in both positions of S7; with S9 on
+  Luma it is shaded by height (S7 Bright + Luma is as before). Fire: a ramp of
+  eight steps by brightness (`C_FY/FU/FV`), deep red - orange - yellow-white;
+  S9 Luma takes the dark end down to half. Fire goes by brightness, not height,
+  because the shading of Fire did so before.
+- **K1 is held** until the knob is 4 counts away from the value last taken over
+  (`s_k1h`), both ends included. (Waver of a resting knob was never measured.)
+- **K3 all the way down is White**: a small value is the label index only until
+  the knob has first read a real position (`s_k3_live`).
+- **Roll runs at the 1080p30 speed in every format** (`s_rsq` -> `s_rspd`): x 16
+  at 30 fields a second as before, x 8 at 60, x 10 at 50, x 20 at 24 and 25.
+  720p60 after 80 fields equals the old picture after 40 (d 0.0).
+- W0 now subtracts black (64), so the contrast multiply has W1 to itself; same
+  numbers, and HD Analog went from 75.1 / 79.2 to 91.3 / 85.3 MHz (seeds 1 / 2).
+- Preset "Init" in front.
+- Check at 1080p30, `street`, below row 300: d 0.00 at power-up, Negative,
+  Contrast 100 %, Peaks Bright. Whole picture: power-up d 4.4 (top band).
+- Not done: the presets that drifted when the power-up settings were saved
+  (waits for Ron: as they look today, or as first made).
+- HD Analog 5854 cells, 24 RAM; HD HDMI 88.2 / 85.1 MHz. Latency 16.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 91.32, SD Analog 88.62, HD HDMI 88.16, SD HDMI 89.60, HD Dual 80.12, SD Dual 83.40, HD Standalone 84.65, SD Standalone 84.80; HD HDMI HSYNC -0.43 ns.
+
 ## Engine — rotating-bank displaced-scanline gather
 
 Displacement is one-sided (down from the source row), so every line that can
@@ -41,7 +78,8 @@ Skirt = any candidate with `age ≥ disp` covering the pixel.
   rows 2^s px ahead, clamped at the measured last column — no latency cost.
 - **Roll (v0.2)**: line-grid phase in units of one spacing (16-bit, wraps
   free); first sampled row = phase × spacing at vsync; the field's top line
-  has its brightness × phase so new lines fade in instead of popping.
+  has its brightness × phase so new lines fade in instead of popping
+  (until v1.1.0: now they roll in from above the picture).
 - 15-clk latency, identical across modes; blanking-gated; drawn luma capped
   at 768; generated palette stored U/V-swapped (Video colour passes source
   chroma dry, no swap).
