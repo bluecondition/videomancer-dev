@@ -6,6 +6,16 @@
 --
 -- fringe.vhd
 --
+-- v1.2.0 (2026-12-31): smooth slow moves and closed knob travels.  The glide's
+-- six fraction bits now reach the picture: the scale mantissa, the pattern
+-- phases (DDAs in Q10, 22 bits) and the spoke rotation (2^14 = a turn) all use
+-- them, and the glide lands exactly on the knob value from both sides.  Phase
+-- A / B and Sweep travel 16 pattern periods (one turn for Spokes) whatever the
+-- Scale, so both ends show the same picture and the glide takes the short way
+-- round; Circles and Squares still move their centre.  The glide steps once
+-- per field even when vsync has several edges.  K1 / K4 raw values 0..9 are a
+-- label number only until the knob has first moved.
+--
 -- v1.1.0 (2026-11-15): GLIDE switch on S7; the colour mode is gone.  S7 Glide
 -- On keeps the 1/16-per-frame glide on Scale A/B, Phase A/B and Sweep; Off
 -- uses the values latched at this frame's vsync directly -- no easing, and
@@ -38,7 +48,8 @@
 --   K1 TEXTURE A   10 zoned textures, snap select (deadbanded, no glide)
 --   K2 SCALE A     pattern pitch, 1024 .. 4 px (1080p px; scaled with the
 --                  screen height in other modes), continuous + glided
---   K3 PHASE A     X phase, +/-1024 (1080p) px of translation (rotation for spokes)
+--   K3 PHASE A     X phase, 16 pattern periods per travel (one turn for spokes;
+--                  circles / squares: centre +/-1024 (1080p) px)
 --   K4 TEXTURE B / K5 SCALE B / K6 PHASE B  -- same for the second layer
 --   P12 SWEEP      Y phase of layer B (reversed) -- the primary gesture: rakes one
 --                  pattern across the other.  Only the RELATIVE phase makes
@@ -65,8 +76,8 @@
 -- ENGINE.  Every texture reduces to a 10-bit PHASE -- 1024 units = one
 -- pattern period -- and a comparison.  Two ways of getting there:
 --
---   * cartesian textures ride a pair of 20-bit DDA accumulators per layer
---     carrying the scaled coordinate (x-cx-offx)*step in Q8, modulo 2^20.
+--   * cartesian textures ride a pair of 22-bit DDA accumulators per layer
+--     carrying the scaled coordinate (x-cx)*step - phase in Q10, modulo 2^22.
 --     No pixel multiplier at all, and -- the trick that makes it free -- the
 --     DDAs are clocked by the avid delayed to the stage that consumes them,
 --     so they line up with the CORDIC output with no delay registers.
@@ -83,9 +94,9 @@
 -- magnitude fold is a ten-bit complement.  That removes every wide absolute
 -- value from the pixel path.
 --
--- Per-frame, ONE 12-iteration shift-add engine sequences all eight products
--- the frame needs -- the 0.7071 diagonal fold, the 0.6094 CORDIC-gain fold
--- and the four DDA start values -- inside a >=17000-cycle vertical blank.
+-- Per-frame, ONE 17-iteration shift-add engine sequences all twelve products
+-- the frame needs -- the 0.7071 diagonal fold, the 0.6094 CORDIC-gain fold,
+-- the four DDA start values and the per-line / per-pixel steps -- inside a >=17000-cycle vertical blank.
 -- Nothing per-frame is left as a combinational cone: a fat one there caps
 -- Fmax exactly like a pixel-path one.
 --
@@ -268,8 +279,12 @@ architecture fringe of program_top is
     ----------------------------------------------------------------------
     -- per-layer types
     ----------------------------------------------------------------------
-    type t_l20  is array(0 to 1) of unsigned(19 downto 0);
     type t_l16  is array(0 to 1) of unsigned(15 downto 0);
+    type t_l22  is array(0 to 1) of unsigned(21 downto 0);
+    type t_l19  is array(0 to 1) of unsigned(18 downto 0);
+    type t_l18  is array(0 to 1) of unsigned(17 downto 0);
+    type t_l18s is array(0 to 1) of signed(17 downto 0);
+    type t_l14  is array(0 to 1) of unsigned(13 downto 0);
     type t_l13s is array(0 to 1) of signed(12 downto 0);
     type t_l13  is array(0 to 1) of unsigned(12 downto 0);
     type t_l12  is array(0 to 1) of unsigned(11 downto 0);
@@ -277,7 +292,6 @@ architecture fringe of program_top is
     type t_l10  is array(0 to 1) of unsigned(9 downto 0);
     type t_l8s  is array(0 to 1) of signed(7 downto 0);
     type t_l23  is array(0 to 1) of unsigned(22 downto 0);
-    type t_l17  is array(0 to 1) of unsigned(16 downto 0);
     type t_l4   is array(0 to 1) of integer range 0 to 9;
     type t_l1   is array(0 to 1) of std_logic;
 
@@ -301,6 +315,9 @@ architecture fringe of program_top is
     -- controls: raw latch, glide accumulators (Q6), switches
     ----------------------------------------------------------------------
     signal s_ktexa, s_ktexb : unsigned(9 downto 0) := (others => '0');
+    -- '1' once K1 / K4 has read 10 or more: from then on it is a position,
+    -- never a label number again (0 .. 9 = the first texture)
+    signal s_livea, s_liveb : std_logic := '0';
     type t_g5 is array(0 to 4) of unsigned(15 downto 0);
     type t_v5 is array(0 to 4) of unsigned(9 downto 0);
     --  0 scale A   1 phase A   2 scale B   3 phase B   4 Y phase (slider)
@@ -311,6 +328,9 @@ architecture fringe of program_top is
                              to_unsigned(35840, 16), to_unsigned(32768, 16),
                              to_unsigned(32768, 16));
 
+    signal s_gdif   : signed(17 downto 0) := (others => '0');  -- distance to go
+    signal s_gph    : std_logic := '0';   -- glide step: 0 = measure, 1 = move
+    signal s_fresh  : std_logic := '0';   -- active video seen since the last step
     signal s_glide  : std_logic := '1';   -- S7  1 = glide (1/16), 0 = none
     signal s_blend  : integer range 0 to 3 := B_OVER;   -- S8 + S9
     signal s_weight : std_logic := '0';   -- S10 1 = Fine (half ink)
@@ -331,18 +351,22 @@ architecture fringe of program_top is
     ----------------------------------------------------------------------
     signal s_kq   : t_l10 := (others => (others => '0'));   -- deadbanded knob
     signal s_tex  : t_l4  := (others => 0);
-    signal s_sb   : t_l16 := (others => to_unsigned(4096, 16));  -- base step Q8
-    -- final step Q8 per virtual unit; the sequence's last two products
+    -- '1' = the knobs' whole travel is a whole number of repeats (every
+    -- texture but Circles and Squares, whose centre really moves)
+    signal s_loop : t_l1  := (others => '1');
+    signal s_sb   : t_l18 := (others => to_unsigned(16384, 18));  -- base step Q10
+    -- final step Q10 per virtual unit; the sequence's last two products
     -- turn it into the per-PIXEL step (x the virtual x step) for the DDA
-    signal s_step : t_l17 := (others => to_unsigned(4096, 17));
-    signal s_stepy : t_l20 := (others => to_unsigned(4096, 20)); -- per field line
+    signal s_step : t_l19 := (others => to_unsigned(16384, 19));
+    signal s_stepy : t_l22 := (others => to_unsigned(16384, 22)); -- per field line
     signal s_mulb : t_l16 := (others => (others => '0'));   -- multiplier operand
-    signal s_n64  : t_l16 := (others => (others => '0'));   -- blades * 64
-    signal s_rot  : t_l12 := (others => (others => '0'));   -- spoke rotation
-    signal s_offx, s_offy : t_l13s := (others => (others => '0'));
-    signal s_mx, s_my     : t_l13s := (others => (others => '0'));
+    signal s_n16  : t_l16 := (others => (others => '0'));   -- blades * 16
+    signal s_rot  : t_l14 := (others => (others => '0'));   -- spoke rotation, 2^14 = a turn
+    signal s_phx  : t_l16 := (others => to_unsigned(32768, 16));  -- X phase this frame (knob, Q6)
+    signal s_phy  : unsigned(15 downto 0) := to_unsigned(32768, 16);  -- Sweep, layer B only
+    signal s_mx, s_my     : t_l18s := (others => (others => '0'));    -- pattern centre, Q5
     signal s_ndx, s_ndy   : t_l13s := (others => (others => '0'));
-    signal s_startx, s_starty : t_l20 := (others => (others => '0'));
+    signal s_startx, s_starty : t_l22 := (others => (others => '0'));
 
     ----------------------------------------------------------------------
     -- vblank sequencer + the one shift-add engine that computes every
@@ -356,11 +380,12 @@ architecture fringe of program_top is
     -- initial targets x 64, so the first vsync's update would be a no-op)
     signal s_grot  : integer range 0 to 5 := 0;
     signal s_midx  : integer range 0 to 11 := 0;
-    signal s_mbit  : integer range 0 to 13 := 0;
-    -- 28 bits: step (<= 65280) x ystep (<= 1138) reaches 2^27
-    signal s_mcand : unsigned(27 downto 0) := (others => '0');
-    signal s_mplr  : unsigned(11 downto 0) := (others => '0');
-    signal s_macc  : unsigned(27 downto 0) := (others => '0');
+    signal s_mbit  : integer range 0 to 18 := 0;
+    -- 30 bits: step (< 2^18) x ystep (<= 1138) stays under 2^29; the start
+    -- products are only needed modulo 2^27 (22 phase bits over 5 of centre)
+    signal s_mcand : unsigned(29 downto 0) := (others => '0');
+    signal s_mplr  : unsigned(16 downto 0) := (others => '0');
+    signal s_macc  : unsigned(29 downto 0) := (others => '0');
     signal s_mneg  : std_logic := '0';
 
     ----------------------------------------------------------------------
@@ -379,7 +404,7 @@ architecture fringe of program_top is
     ----------------------------------------------------------------------
     signal s_atap     : std_logic := '0';
     signal s_nf_dda   : std_logic := '1';
-    signal s_px, s_py : t_l20 := (others => (others => '0'));
+    signal s_px, s_py : t_l22 := (others => (others => '0'));
 
     ----------------------------------------------------------------------
     -- CORDIC front end / tail
@@ -391,10 +416,10 @@ architecture fringe of program_top is
 
     signal ru_r   : t_l13 := (others => (others => '0'));
     signal ru_ang : t_l13s := (others => (others => '0'));
-    signal op_a   : t_l13 := (others => (others => '0'));
+    signal op_a   : t_l14 := (others => (others => '0'));
     signal op_b   : t_l16 := (others => (others => '0'));
     signal pp0    : t_l23 := (others => (others => '0'));
-    signal pp1    : t_l17 := (others => (others => '0'));
+    signal pp1    : t_l18 := (others => (others => '0'));
     signal rphase : t_l10 := (others => (others => '0'));
 
     -- the three geometry bits the square metric needs, walked down to c13
@@ -471,45 +496,66 @@ begin
     p_frame : process(clk)
         variable v_tg  : signed(17 downto 0);
         variable v_ac  : signed(17 downto 0);
+        variable v_d   : signed(17 downto 0);
         variable v_nx  : signed(17 downto 0);
+        variable v_lp  : std_logic;
         variable v_k   : unsigned(9 downto 0);
-        variable v_pk  : unsigned(9 downto 0);
-        variable v_sk  : unsigned(9 downto 0);
+        variable v_kf  : unsigned(15 downto 0);
+        variable v_pk  : unsigned(15 downto 0);
+        variable v_sk  : unsigned(15 downto 0);
         variable v_e   : integer range 0 to 7;
-        variable v_m   : unsigned(15 downto 0);
+        variable v_m   : unsigned(20 downto 0);
         variable v_tx  : integer range 0 to 9;
-        variable v_ph  : signed(12 downto 0);
-        variable v_sl  : signed(12 downto 0);
-        variable v_r2  : signed(12 downto 0);
-        variable v_mv  : signed(12 downto 0);
-        variable v_mc  : unsigned(16 downto 0);
-        variable v_ng  : unsigned(27 downto 0);
+        variable v_mv  : signed(17 downto 0);
+        variable v_ng  : unsigned(29 downto 0);
         variable v_L   : integer range 0 to 1;
     begin
         if rising_edge(clk) then
+            if data_in.avid = '1' then s_fresh <= '1'; end if;
             -- One-pole slew of the five glide accumulators toward the
-            -- targets latched at this frame's vsync, done once the frame
-            -- sequence has read them: one shared
-            -- datapath on slot 0 while both arrays rotate one place per
-            -- clock (5 steps = back in place).  This is exactly the update
-            -- the next vsync used to make, a frame of lag that is nothing
-            -- against a 16-frame time constant.  S7 Glide off: the
-            -- accumulators just copy the targets (so a later switch back to
-            -- On glides from where the knobs are), and the frame sequence
-            -- reads the targets latched THIS vsync directly -- no easing and
-            -- no extra frame.
+            -- targets latched at this frame's vsync, done once per field,
+            -- after the frame sequence has read them (an analog sync with
+            -- several vsync edges per field steps it only once: s_fresh).
+            -- One shared datapath on slot 0, two clocks per slot, while both
+            -- arrays rotate one place per slot.  The step is 1/16 of the
+            -- distance rounded AWAY from zero, so both directions land
+            -- exactly on the knob value.  On a looping texture the phase
+            -- distance is taken modulo the 16-bit accumulator: the knob's two
+            -- ends are the same picture and the glide goes the short way
+            -- round.  S7 Glide off: the accumulators just copy the targets
+            -- (so a later switch back to On glides from where the knobs are),
+            -- and the frame sequence reads the targets latched THIS vsync
+            -- directly -- no easing and no extra frame.
             if s_grot > 0 then
                 v_tg := shift_left(signed(resize(s_gtgt(0), 18)), 6);
                 v_ac := signed(resize(s_gacc(0), 18));
-                if s_glide = '1' then v_nx := v_ac + shift_right(v_tg - v_ac, C_GSH);
-                else                  v_nx := v_tg; end if;   -- off: track exactly
-                for i in 0 to 3 loop
-                    s_gacc(i) <= s_gacc(i + 1);
-                    s_gtgt(i) <= s_gtgt(i + 1);
-                end loop;
-                s_gacc(4) <= unsigned(std_logic_vector(v_nx(15 downto 0)));
-                s_gtgt(4) <= s_gtgt(0);
-                s_grot <= s_grot - 1;
+                case s_grot is
+                    when 4      => v_lp := s_loop(0);     -- phase A
+                    when 2 | 1  => v_lp := s_loop(1);     -- phase B, Sweep
+                    when others => v_lp := '0';           -- the two scales
+                end case;
+                if s_gph = '0' then
+                    v_d := v_tg - v_ac;
+                    if v_lp = '1' then v_d(17 downto 16) := v_d(15) & v_d(15); end if;
+                    s_gdif <= v_d;
+                    s_gph  <= '1';
+                else
+                    v_d := shift_right(s_gdif, C_GSH);
+                    if s_gdif(17) = '0' and s_gdif(3 downto 0) /= 0 then
+                        v_nx := v_ac + v_d + 1;
+                    else
+                        v_nx := v_ac + v_d;
+                    end if;
+                    if s_glide = '0' then v_nx := v_tg; end if;  -- off: track exactly
+                    for i in 0 to 3 loop
+                        s_gacc(i) <= s_gacc(i + 1);
+                        s_gtgt(i) <= s_gtgt(i + 1);
+                    end loop;
+                    s_gacc(4) <= unsigned(std_logic_vector(v_nx(15 downto 0)));
+                    s_gtgt(4) <= s_gtgt(0);
+                    s_grot <= s_grot - 1;
+                    s_gph  <= '0';
+                end if;
             end if;
             if s_vs_pulse = '1' then
                 -- glide targets: scale A, phase A, scale B, phase B, slider
@@ -522,8 +568,12 @@ begin
                 -- latched LAST frame at the end of last frame's sequence --
                 -- see s_grot below -- so they hold this frame's values now)
 
-                s_ktexa   <= f_lbl10(unsigned(registers_in(0)));
-                s_ktexb   <= f_lbl10(unsigned(registers_in(3)));
+                if unsigned(registers_in(0)) >= 10 then s_livea <= '1'; end if;
+                if unsigned(registers_in(3)) >= 10 then s_liveb <= '1'; end if;
+                s_ktexa   <= unsigned(registers_in(0));
+                s_ktexb   <= unsigned(registers_in(3));
+                if s_livea = '0' then s_ktexa <= f_lbl10(unsigned(registers_in(0))); end if;
+                if s_liveb = '0' then s_ktexb <= f_lbl10(unsigned(registers_in(3))); end if;
                 s_glide   <= registers_in(6)(0);      -- S7
                 -- S8 = Meet, S9 = Fringe: together a 4-way blend selector
                 s_blend   <= to_integer(unsigned(registers_in(6)(2 downto 1)));
@@ -586,73 +636,87 @@ begin
                         end loop;
 
                     when 4 =>
-                        -- SCALE: mantissa/exponent split of the glided knob.
-                        -- step = (256 + 2m) << e in Q8 phase units per pixel,
-                        -- i.e. a period of 1024 px (knob 0) down to 4.0 px
-                        -- (knob 1023) -- continuous, monotonic, no dead zone.
+                        -- SCALE: mantissa/exponent split of the glided knob,
+                        -- all 16 bits of it, so a glide moves the pitch in
+                        -- 1/64 knob counts.
+                        -- step = (256 + 2m) << e in Q8 phase units per pixel
+                        -- (kept in Q10), i.e. a period of 1024 px (knob 0)
+                        -- down to 4.0 px (knob 1023) -- continuous,
+                        -- monotonic, no dead zone.
                         for L in 0 to 1 loop
-                            if s_glide = '1' then v_k := s_gacc(2 * L)(15 downto 6);
-                            else                  v_k := s_gtgt(2 * L); end if;
-                            v_e := to_integer(v_k(9 downto 7));
-                            v_m := shift_left(resize(v_k(6 downto 0), 16), 1);
-                            s_sb(L) <= shift_left(v_m + to_unsigned(256, 16), v_e);
+                            if s_glide = '1' then v_kf := s_gacc(2 * L);
+                            else                  v_kf := s_gtgt(2 * L) & "000000"; end if;
+                            v_k := v_kf(15 downto 6);
+                            v_e := to_integer(v_kf(15 downto 13));
+                            v_m := resize('1' & v_kf(12 downto 0), 21);
+                            v_m := shift_left(v_m, v_e);
+                            s_sb(L) <= v_m(20 downto 3);
                             -- spokes: 4..63 blades off the same knob (x60/1024)
-                            s_n64(L) <= shift_left(
+                            s_n16(L) <= shift_left(
                                 shift_right(shift_left(resize(v_k, 16), 6)
                                           - shift_left(resize(v_k, 16), 2), 10)
-                                + to_unsigned(4, 16), 6);
+                                + to_unsigned(4, 16), 4);
+                            if s_tex(L) = T_CIRCLE or s_tex(L) = T_SQUARE then
+                                s_loop(L) <= '0';
+                            else
+                                s_loop(L) <= '1';
+                            end if;
                         end loop;
 
                     when 3 =>
-                        -- PHASE.  X phase translates the layer +/-1024 px; the
-                        -- slider does the same in Y, always to LAYER B.  Only
-                        -- the RELATIVE phase makes fringes, so one layer's Y
-                        -- reaches every interference state -- no target switch
-                        -- needed, and none of the confusing re-targeting that
-                        -- a draw-order swap used to cause.
-                        -- Spokes keep their centre and rotate instead: X winds
-                        -- the fan a full turn, the slider counter-winds it.
+                        -- PHASE.  The X phase slides the layer sideways, the
+                        -- slider slides LAYER B up and down.  Only the
+                        -- RELATIVE phase makes fringes, so one layer's Y
+                        -- reaches every interference state.
+                        -- Line and tile textures: the travel of a knob is 16
+                        -- pattern periods at every Scale (one count = 1/64
+                        -- period, added to the DDA start below), so its two
+                        -- ends are the same picture and a ramp runs on.
+                        -- Spokes keep their centre and rotate: one full turn
+                        -- per travel, the slider the other way round.
+                        -- Circles and Squares move their centre +/-1024 px.
                         for L in 0 to 1 loop
-                            if s_glide = '1' then
-                                v_pk := s_gacc(2 * L + 1)(15 downto 6);
-                                v_sk := s_gacc(4)(15 downto 6);
-                            else
-                                v_pk := s_gtgt(2 * L + 1);
-                                v_sk := s_gtgt(4);
-                            end if;
-                            v_ph := shift_left(signed(resize(v_pk, 13))
-                                               - to_signed(512, 13), 1);
-                            v_sl := shift_left(signed(resize(v_sk, 13))
-                                               - to_signed(512, 13), 1);
-                            if s_tex(L) = T_SPOKE then
-                                s_offx(L) <= (others => '0');
-                                s_offy(L) <= (others => '0');
-                                if L = 1 then v_r2 := shift_left(v_ph, 1) - v_sl;
-                                else          v_r2 := shift_left(v_ph, 1); end if;
-                                s_rot(L) <= unsigned(std_logic_vector(v_r2(11 downto 0)));
-                            else
-                                s_offx(L) <= v_ph;
-                                if L = 1 then s_offy(L) <= v_sl;
-                                else          s_offy(L) <= (others => '0'); end if;
-                                s_rot(L) <= (others => '0');
-                            end if;
+                            if s_glide = '1' then v_pk := s_gacc(2 * L + 1);
+                            else                  v_pk := s_gtgt(2 * L + 1) & "000000"; end if;
+                            if s_glide = '1' then v_sk := s_gacc(4);
+                            else                  v_sk := s_gtgt(4) & "000000"; end if;
+                            s_phx(L) <= v_pk;
+                            s_phy    <= v_sk;
+                            if L = 1 then s_rot(L) <= v_pk(15 downto 2) - v_sk(15 downto 2);
+                            else          s_rot(L) <= (not v_pk(15)) & v_pk(14 downto 2); end if;
                         end loop;
 
                     when 2 =>
+                        -- pattern centre, Q5 virtual px: the screen centre,
+                        -- plus 1/32 px per 1/64 knob count for the two
+                        -- textures whose centre moves
                         for L in 0 to 1 loop
-                            s_mx(L) <= signed(resize(s_cx, 13)) + s_offx(L);
-                            s_my(L) <= signed(resize(s_cy, 13)) + s_offy(L);
+                            v_mv := signed(resize(s_cx & "00000", 18));
+                            if s_loop(L) = '0' then
+                                v_mv := v_mv + resize(signed(std_logic_vector'(
+                                          (not s_phx(L)(15)) & std_logic_vector(s_phx(L)(14 downto 0)))), 18);
+                            end if;
+                            s_mx(L) <= v_mv;
+                            v_mv := signed(resize(s_cy & "00000", 18));
+                            if s_loop(L) = '0' and L = 1 then
+                                v_mv := v_mv + resize(signed(std_logic_vector'(
+                                          (not s_phy(15)) & std_logic_vector(s_phy(14 downto 0)))), 18);
+                            end if;
+                            s_my(L) <= v_mv;
                         end loop;
 
                     when others =>
                         for L in 0 to 1 loop
-                            s_ndx(L) <= -(signed(resize(s_cx, 13)) + s_offx(L));
-                            s_ndy(L) <= -(signed(resize(s_cy, 13)) + s_offy(L));
+                            s_ndx(L) <= -s_mx(L)(17 downto 5);
+                            s_ndy(L) <= -s_my(L)(17 downto 5);
                         end loop;
                         s_midx <= 0;
                         s_mbit <= 0;
                         s_ph   <= 2;
-                        s_grot <= 5;
+                        if s_fresh = '1' then      -- once per field
+                            s_grot  <= 5;
+                            s_fresh <= '0';
+                        end if;
                 end case;
                 if s_seq > 0 then s_seq <= s_seq - 1; end if;
 
@@ -665,40 +729,41 @@ begin
 
                 if s_mbit = 0 then
                     -- load the multiplier / multiplicand for this product
+                    s_macc  <= (others => '0');
+                    s_mcand <= resize(s_step(v_L), 30);
+                    s_mneg  <= '0';
                     case s_midx is
                         when 0 | 1 =>              -- step * 181 / 256  (1/sqrt2)
-                            s_mplr <= to_unsigned(181, 12);
-                            s_mcand <= resize(s_sb(v_L), 28);
-                            s_mneg <= '0';
+                            s_mplr <= to_unsigned(181, 17);
+                            s_mcand <= resize(s_sb(v_L), 30);
                         when 2 | 3 =>              -- step * 39 / 64  (1/1.6468)
-                            s_mplr <= to_unsigned(39, 12);
-                            s_mcand <= resize(s_step(v_L), 28);
-                            s_mneg <= '0';
+                            s_mplr <= to_unsigned(39, 17);
                         when 8 | 9 =>              -- step * ystep / 256 (per line)
-                            s_mplr <= s_ys;
-                            s_mcand <= resize(s_step(v_L), 28);
-                            s_mneg <= '0';
+                            s_mplr <= resize(s_ys, 17);
                         when 10 | 11 =>            -- step * xstep / 2 (per pixel)
-                            s_mplr <= resize(s_xs, 12);
-                            s_mcand <= resize(s_step(v_L), 28);
-                            s_mneg <= '0';
-                        when others =>             -- -(centre + offset) * step
+                            s_mplr <= resize(s_xs, 17);
+                        when others =>             -- -centre * step - phase
                             if (s_midx mod 2) = 0 then v_mv := s_mx(v_L);
                             else                       v_mv := s_my(v_L); end if;
-                            v_mc := s_step(v_L);
                             if v_mv < 0 then
-                                s_mplr <= unsigned(std_logic_vector(resize(-v_mv, 12)));
+                                v_mv := -v_mv;
                                 s_mneg <= '1';
-                            else
-                                s_mplr <= unsigned(std_logic_vector(resize(v_mv, 12)));
-                                s_mneg <= '0';
                             end if;
-                            s_mcand <= resize(v_mc, 28);
+                            s_mplr <= unsigned(std_logic_vector(v_mv(16 downto 0)));
+                            -- looping textures: the knob's phase is already in
+                            -- the sum (their centre is never negative), 2^20
+                            -- in Q8 = 4 periods per 256 counts
+                            if s_loop(v_L) = '1' then
+                                if (s_midx mod 2) = 0 then
+                                    s_macc(26 downto 13) <= s_phx(v_L)(13 downto 0);
+                                elsif v_L = 1 then
+                                    s_macc(26 downto 13) <= s_phy(13 downto 0);
+                                end if;
+                            end if;
                     end case;
-                    s_macc <= (others => '0');
                     s_mbit <= 1;
 
-                elsif s_mbit < 13 then
+                elsif s_mbit < 18 then
                     if s_mplr(0) = '1' then s_macc <= s_macc + s_mcand; end if;
                     s_mcand <= shift_left(s_mcand, 1);
                     s_mplr  <= shift_right(s_mplr, 1);
@@ -710,32 +775,32 @@ begin
                             -- 45-degree textures run both axes at 1/sqrt(2) so
                             -- the pitch ACROSS the stripes matches the menu
                             if s_tex(v_L) = T_DIAG or s_tex(v_L) = T_ANTI then
-                                s_step(v_L) <= resize(shift_right(s_macc, 8), 17);
+                                s_step(v_L) <= resize(shift_right(s_macc, 8), 19);
                             else
-                                s_step(v_L) <= resize(s_sb(v_L), 17);
+                                s_step(v_L) <= resize(s_sb(v_L), 19);
                             end if;
                         when 2 | 3 =>
                             if s_tex(v_L) = T_CIRCLE then
-                                s_mulb(v_L) <= resize(shift_right(s_macc, 6), 16);
+                                s_mulb(v_L) <= resize(shift_right(s_macc, 8), 16);
                             else
-                                s_mulb(v_L) <= s_n64(v_L);
+                                s_mulb(v_L) <= s_n16(v_L);
                             end if;
                         when 8 | 9 =>
                             -- DDA step per field line (1080p: exactly step)
-                            s_stepy(v_L) <= s_macc(27 downto 8);
+                            s_stepy(v_L) <= s_macc(29 downto 8);
                         when 10 | 11 =>
                             -- DDA step per pixel (1080p: exactly step).  Last
                             -- use of the plain step this frame, so it is
                             -- overwritten in place.
-                            s_step(v_L) <= s_macc(17 downto 1);
+                            s_step(v_L) <= s_macc(19 downto 1);
                         when others =>
-                            -- start = -(centre + offset) * step, mod 2^20
+                            -- start = -centre * step - phase, mod 2^22
                             if s_mneg = '0' then v_ng := unsigned(-signed(s_macc));
                             else                 v_ng := s_macc; end if;
                             if (s_midx mod 2) = 0 then
-                                s_startx(v_L) <= v_ng(19 downto 0);
+                                s_startx(v_L) <= v_ng(26 downto 5);
                             else
-                                s_starty(v_L) <= v_ng(19 downto 0);
+                                s_starty(v_L) <= v_ng(26 downto 5);
                             end if;
                     end case;
                     s_mbit <= 0;
@@ -773,7 +838,7 @@ begin
     end process p_acc;
 
     ------------------------------------------------------------------------
-    -- PHASE-DOMAIN DDAs, modulo 2^20.  Clocked by the avid delayed to
+    -- PHASE-DOMAIN DDAs, modulo 2^22 (Q10).  Clocked by the avid delayed to
     -- C_DDA_TAP so they present the right pixel to the window stage with no
     -- delay registers of their own.
     ------------------------------------------------------------------------
@@ -798,7 +863,7 @@ begin
                 s_nf_dda <= '0';
             elsif s_avid_sr(C_DDA_TAP) = '1' then
                 for L in 0 to 1 loop
-                    s_px(L) <= s_px(L) + resize(s_step(L), 20);
+                    s_px(L) <= s_px(L) + resize(s_step(L), 22);
                 end loop;
             end if;
         end if;
@@ -932,24 +997,24 @@ begin
     -- can reach the phase window, so both partial products are cut to size.
     ------------------------------------------------------------------------
     p_mul : process(clk)
-        variable v_a : unsigned(12 downto 0);
-        variable v_s : unsigned(23 downto 0);
+        variable v_a : unsigned(13 downto 0);
+        variable v_s : unsigned(24 downto 0);
     begin
         if rising_edge(clk) then
             for L in 0 to 1 loop
                 if s_tex(L) = T_SPOKE then
-                    v_a := resize(unsigned(std_logic_vector(ru_ang(L)(11 downto 0)))
-                                  + s_rot(L), 13);
+                    v_a := (unsigned(std_logic_vector(ru_ang(L)(11 downto 0))) & "00")
+                                  + s_rot(L);
                 else
-                    v_a := ru_r(L);
+                    v_a := '0' & ru_r(L);
                 end if;
                 op_a(L) <= v_a;
                 op_b(L) <= s_mulb(L);
 
                 pp0(L) <= op_a(L)(6 downto 0) * op_b(L);
-                pp1(L) <= op_a(L)(12 downto 7) * op_b(L)(10 downto 0);
+                pp1(L) <= op_a(L)(13 downto 7) * op_b(L)(10 downto 0);
 
-                v_s := resize(pp0(L), 24) + shift_left(resize(pp1(L), 24), 7);
+                v_s := resize(pp0(L), 25) + shift_left(resize(pp1(L), 25), 7);
                 rphase(L) <= v_s(17 downto 8);
             end loop;
         end if;
@@ -964,32 +1029,32 @@ begin
     ------------------------------------------------------------------------
     p_win : process(clk)
         variable v_i : unsigned(7 downto 0);
-        variable v_s : unsigned(18 downto 0);
+        variable v_s : unsigned(20 downto 0);
     begin
         if rising_edge(clk) then
             for L in 0 to 1 loop
-                w_fx(L) <= s_px(L)(19 downto 8);
-                w_fy(L) <= s_py(L)(19 downto 8);
-                if s_px(L)(7 downto 0) = 0 then w_lox(L) <= '1';
+                w_fx(L) <= s_px(L)(21 downto 10);
+                w_fy(L) <= s_py(L)(21 downto 10);
+                if s_px(L)(9 downto 0) = 0 then w_lox(L) <= '1';
                 else                            w_lox(L) <= '0'; end if;
-                if s_py(L)(7 downto 0) = 0 then w_loy(L) <= '1';
+                if s_py(L)(9 downto 0) = 0 then w_loy(L) <= '1';
                 else                            w_loy(L) <= '0'; end if;
 
-                v_s := resize(s_px(L)(17 downto 0), 19)
-                     + resize(s_py(L)(17 downto 0), 19);
-                w_dg(L) <= v_s(17 downto 8);
+                v_s := resize(s_px(L)(19 downto 0), 21)
+                     + resize(s_py(L)(19 downto 0), 21);
+                w_dg(L) <= v_s(19 downto 10);
                 -- anti-diagonal: the difference runs the stripes the other way
-                v_s := resize(s_px(L)(17 downto 0), 19)
-                     - resize(s_py(L)(17 downto 0), 19);
-                w_ad(L) <= v_s(17 downto 8);
+                v_s := resize(s_px(L)(19 downto 0), 21)
+                     - resize(s_py(L)(19 downto 0), 21);
+                w_ad(L) <= v_s(19 downto 10);
 
                 -- wavy H is y displaced by sin(x); wavy V is the transpose
                 if s_tex(L) = T_WAVEH then
-                    v_i       := s_px(L)(19 downto 12);
-                    w_base(L) <= s_py(L)(17 downto 8);
+                    v_i       := s_px(L)(21 downto 14);
+                    w_base(L) <= s_py(L)(19 downto 10);
                 else
-                    v_i       := s_py(L)(19 downto 12);
-                    w_base(L) <= s_px(L)(17 downto 8);
+                    v_i       := s_py(L)(21 downto 14);
+                    w_base(L) <= s_px(L)(19 downto 10);
                 end if;
                 w_sin(L) <= f_sin(v_i);
 

@@ -9,14 +9,16 @@
 # Nothing animates by itself.  Scale, X phase and the slider's Y phase are
 # smoothed by a one-pole glide (~16 frames) with S7 Glide on; with it off they
 # follow the knobs exactly, no easing.  Texture select and every switch snap.
-# All motion is performed.
+# All motion is performed.  The whole travel of Phase A, Phase B and Sweep is
+# 16 line spacings (one turn for Spokes), so both ends show the same picture;
+# only Circles and Squares really move their centre.
 #
 # Author: czartroniks
 
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.fringe"
-program_version = "1.1.0"
+program_version = "1.2.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Fringe"
 author = "czartroniks"
@@ -53,7 +55,7 @@ parameter_id = "rotary_potentiometer_3"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 769
+initial_value = 770
 display_min_value = -100
 display_max_value = 100
 name_label = "Phase A"
@@ -84,7 +86,7 @@ parameter_id = "rotary_potentiometer_6"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 543
+initial_value = 449
 display_min_value = -100
 display_max_value = 100
 name_label = "Phase B"
@@ -142,16 +144,121 @@ value_labels = ["Black", "White"]
 initial_value_label = "Black"
 
 [[preset]]
-name = "Default"
+name = "Init"
 rotary_potentiometer_1 = 682
 rotary_potentiometer_2 = 484
-rotary_potentiometer_3 = 769
-rotary_potentiometer_4 = 217
+rotary_potentiometer_3 = 770
+rotary_potentiometer_4 = 227
 rotary_potentiometer_5 = 322
-rotary_potentiometer_6 = 543
-linear_potentiometer_12 = 697
+rotary_potentiometer_6 = 449
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
+linear_potentiometer_12 = 697
+
+[[preset]]
+name = "Twin Rings"
+rotary_potentiometer_1 = 51
+rotary_potentiometer_2 = 560
+rotary_potentiometer_3 = 440
+rotary_potentiometer_4 = 51
+rotary_potentiometer_5 = 575
+rotary_potentiometer_6 = 584
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 511
+
+[[preset]]
+name = "Honeycomb"
+rotary_potentiometer_1 = 870
+rotary_potentiometer_2 = 500
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 870
+rotary_potentiometer_5 = 525
+rotary_potentiometer_6 = 530
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Zigzag Silk"
+rotary_potentiometer_1 = 358
+rotary_potentiometer_2 = 620
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 358
+rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 700
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Woven Blinds"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 440
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 768
+rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 530
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Tile Blooms"
+rotary_potentiometer_1 = 972
+rotary_potentiometer_2 = 520
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 972
+rotary_potentiometer_5 = 540
+rotary_potentiometer_6 = 530
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Ziggurat"
+rotary_potentiometer_1 = 154
+rotary_potentiometer_2 = 520
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 563
+rotary_potentiometer_5 = 520
+rotary_potentiometer_6 = 530
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Paper Fan"
+rotary_potentiometer_1 = 256
+rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 51
+rotary_potentiometer_5 = 520
+rotary_potentiometer_6 = 530
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 520

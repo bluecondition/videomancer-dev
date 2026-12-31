@@ -16,10 +16,10 @@ settled, the image is completely static.  Every movement you see was performed.
 | **P12** | **Sweep** | Y phase of layer B — the primary gesture, rakes one pattern across the other (reversed: slider up moves B the other way) | **glided** |
 | K1 | **Texture A** | 10 textures, equal zones | snap, 8-count deadband |
 | K2 | **Scale A** | pattern pitch, 1024 px → 4.0 px | **continuous**, glided |
-| K3 | **Phase A** | X phase, ±1024 px (rotation for spokes) | **continuous**, glided |
+| K3 | **Phase A** | X phase, 16 periods per travel (one turn for spokes; circles / squares: centre ±1024 px) | **continuous**, glided |
 | K4 | **Texture B** | 10 textures | snap |
 | K5 | **Scale B** | pattern pitch | **continuous**, glided |
-| K6 | **Phase B** | X phase | **continuous**, glided |
+| K6 | **Phase B** | X phase, the same | **continuous**, glided |
 | S7 | **Glide** | On: 1/16 per frame (~0.8 s to land) / Off: none, the frame uses this vsync's knob values directly | |
 | S8 | **Meet** | with S9, a 4-way blend of the two masks | |
 | S9 | **Fringe** | | |
@@ -59,9 +59,10 @@ a switch; Cut covers the useful negations and Ground covers global inversion.
 That, plus the fact that black ink on a black ground draws nothing, is why the
 original invert/order/background trio felt dead.
 
-Presets: 1, "Default" = the power-up look (both HW-captured 2026-11-18, v1.1.0):
-Texture A Anti-Diag, Scale A 484, Phase A 769, Texture B Spokes, Scale B 322,
-Phase B 543, Sweep 697; Glide on, Fringe (XOR) blend, Bold, black ground.
+Presets: 8. "Init" = the power-up look (HW-captured 2026-11-18, v1.1.0; the two
+phase numbers converted in v1.2.0): Texture A Anti-Diag, Scale A 484, Phase A
+770, Texture B Spokes, Scale B 322, Phase B 449, Sweep 697; Glide on, Fringe
+(XOR) blend, Bold, black ground.
 
 ## One phase, one comparison
 
@@ -69,8 +70,8 @@ Every texture reduces to a 10-bit **phase** — 1024 units = one pattern period 
 and a comparison.  There are two roads to it, and neither costs what it looks
 like it should:
 
-- **Cartesian textures ride DDA accumulators.**  20 bits per axis per layer,
-  carrying `(x − cx − offx)·step` in Q8 modulo 2²⁰.  No pixel multiplier at
+- **Cartesian textures ride DDA accumulators.**  22 bits per axis per layer,
+  carrying `(x − cx)·step − phase` in Q10 modulo 2²².  No pixel multiplier at
   all.  The trick that makes them free: the DDAs are clocked by the **avid
   delayed to exactly the stage that consumes them**, so they present the right
   pixel to the window stage without a single delay register of their own.
@@ -217,6 +218,32 @@ pipeline stages — adding stages at 92 % fill regresses it, per the HX4K
 high-utilisation rule.  The two CORDICs (~1200 LCs together) are the only block
 big enough to matter, and cutting them below 8 iterations puts a visible wobble
 on the spoke edges (~15 px at the frame edge for 6 iterations).
+
+## v1.2.0, 2026-12-31 (approved review changes)
+- **slow-sweeps-hop.** The glide's six fraction bits reach the picture. Scale: `v_kf(12 downto 0)` is the
+  mantissa, `s_sb` / `s_step` / `s_stepy` in Q10 (seq state 4); DDAs `s_px` / `s_py` 22 bits; spoke rotation
+  `s_rot` 14 bits a turn, blade factor `s_n16`; the start products take a 17-bit multiplier (`s_mplr`, 17 steps).
+  The glide step (`s_grot`, `s_gph`) is rounded away from zero, so it lands exactly from both sides (it used to
+  stop one count short from below). Measured, Diagonal on Diagonal, Sweep 697 to 701 at 720p: today three jumps
+  of 3.7 % of the picture with still frames between, now 1.3 % down to 0.2 % in every frame. Circles and Squares
+  still move their centre in whole pixels (the CORDIC takes integers).
+- **ramps-jump.** Phase A, Phase B and Sweep travel 16 pattern periods at every Scale (one count = 2^14 in Q10,
+  loaded into the start product's sum), Spokes one full turn on all three. The review proposed "the multiple of
+  1024 nearest to 2 x step" per count; that number changes while Scale moves, and each change would throw the
+  pattern by several periods, so the travel is one fixed number. A coarse pattern now slides farther per count
+  than before and a fine one less; at the default Scale it is close to today's (20 periods). `s_loop` marks the
+  looping textures; their glide takes the distance modulo 2^16 (short way round). Circles and Squares keep the
+  old path (`s_mx` / `s_my`). Defaults converted: Phase A 769 -> 770, Phase B 543 -> 449.
+- **knob-bottom.** `s_livea` / `s_liveb`: raw 0..9 is a label number only until the knob has read 10 or more.
+- **more-presets.** Eight: all ten textures, all four blends, Fine and both grounds appear.
+- **Once per field.** The glide steps only when active video was seen since the last step (`s_fresh`).
+- Checks: Glide off, phases at the centre: old and new bit-identical for circles, squares, wavy, grid / hex at
+  720p; diagonals differ by 0.6 % of the pixels (the step has two more bits). Power-up d = 16 / 15 / 12 at 720p /
+  1080p30 / 480i (1.5 % of the pixels, the phase knob's rounding). Knob ends 0 and 1023 look alike.
+- Speed: nothing moves by itself, so the same-speed rule does not apply. Stepped once per field: only the glide
+  (`s_gacc`, in `p_frame`).
+- HD Analog 6470 / 7680 LC, 2 RAM; 81.06 MHz (seed 1), 79.76 (seed 2). Latency 16.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 81.06, SD Analog 78.78, HD HDMI 88.79, SD HDMI 88.40, HD Dual 85.29, SD Dual 81.45, HD Standalone 75.36, SD Standalone 88.13; HD HDMI HSYNC +1.06 ns.
 
 ## Community port — fit for the stock SDK (v1.0.2, 2026-10-15)
 - The stock LZX SDK builds 8 configs; its SD Standalone core is ~600 LC larger
