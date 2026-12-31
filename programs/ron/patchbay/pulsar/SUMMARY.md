@@ -5,6 +5,30 @@ waveform under a burst envelope, one comparator per trace against the V ramp, a 
 hide farther ones, and an edge differentiator that draws each trace as a bright line over its black body.
 Presets are hand-written placeholders.
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **Edges of the relief:** a trace based below the screen keeps its camera part (`t_rowv` is only 0 above the screen; the
+  store row stops at the last one), so the lines go on to the bottom row and slide out. The low-pass along a line runs
+  four times faster until the line's first strobe (`w_fst`), so the left edge no longer sags. At SD the column look-up is
+  held to 4 .. 25, the columns that exist there.
+- **Ceiling:** the camera's part has a knee (stage 18 of the fill engine, `f_vk`: above half the window a quarter counts),
+  and camera + burst folds back from the window's top instead of being cut (stages 19, 20: 2 x clip - sum, never under 0).
+  The write moved to clock 21. The Osc uses the camera's octave base (1119, was 95): it stood at the ceiling everywhere.
+  Heights under half the window are as they were.
+- **K2 Colour without steps:** 0 .. 512 = saturation 0 .. full in 8 pages of the palette ROM (now 512 x 32), the pages of
+  neighbouring pixels one apart when K2 lies between two (`c_sa`, `c_sb`, `p_od`; the chroma filter joins them); 512 ..
+  1023 = the blend to colour by trace in 16 steps (`c_m16`), on the serial multipliers of the sequencer (step 107) and of
+  the line engine. 512 is bit for bit the old colour. Preset Twin Ink's K2 went from 300 to 348: the same strength.
+- **S8 is called Peaks** (P12 stays Burst).
+- **Outer columns:** the first and the last pixel are their own neighbours in the luma [1 2 1] (`s_y17`, `s_y19`).
+- **Same speed:** travel, drift, sway and the Osc step by 4, 5, 8 or 10 eighths a field (60, 50, 30, 24 / 25 fields;
+  `s_f8`, `s_wtb`, `s_dzc`, `s_ot`). 1080p30 as before.
+- **Preset Init** added in front (the power-up state); all presets store all twelve controls.
+- **Chip** (HD Analog, LZX's current core): 6,841 cells, 24 block RAMs, 0 transparency cells; seed 13 (the TOML's) 94.7 MHz,
+  seed 1 82.7 MHz; HD Standalone 6,916 cells, 91.5 MHz on seed 13. Latency 28, unchanged.
+- Left out: nothing. For Ron's eye: the brightest parts stand less tall than before (part of the 25 % of 2026-11-15).
+- Build (stock LZX flow on core 1.0.3, seed 13, 8 of 8): MHz HD Analog 94.71, SD Analog 84.88, HD HDMI 91.29, SD HDMI 90.35, HD Dual 82.66, SD Dual 84.58, HD Standalone 91.46, SD Standalone 76.22; HD HDMI HSYNC -1.15 ns.
+
 ## The patch
 
     H ramp -> VCO 1 (sine, 300 px) --\
@@ -38,13 +62,13 @@ the peaks morph while they travel.
 | Control | Module it belongs to |
 |---|---|
 | K1 Lines | V ramp / trace baselines: 16 .. 83 traces (exponential), default 43 |
-| K2 Colour | colouriser (moved from K6 in v0.1.1): white (0) .. pale .. full colour by height (38 .. 59 %, default 50 %) .. blended .. colour by trace (97 %+): a slow rainbow that rides the traces. (K2 Height is fixed at its old default 880 = 4.7 pitches) |
+| K2 Colour | colouriser (moved from K6 in v0.1.1): white (0) .. pale .. full colour by height (50 %, the default) .. blended .. colour by trace (100 %), in fine steps: a slow rainbow that rides the traces. (K2 Height is fixed at its old default 880 = 4.7 pitches) |
 | K3 Envelope | burst envelope width: half-width 110 .. 3,500 virtual px (exponential): a narrow central ridge .. the full line; default 470 px |
 | K4 Speed | travel of the baselines: bipolar, +-8 deadband, square law; right = toward the viewer; up to 26 traces/s with BURST at 100 % |
 | K5 Rough | crossfader: VCO swells (0) .. jagged noise (100 %), in 9 steps; default half |
-| K6 Camera | VCA on the video relief | camera strength 0 .. 100 %, default 50 %: 0 % = no relief (the black-input picture), 25 % = the v0.1.0 gain, 50 % = x2, 100 % = x4; Osc keeps its 2x over the camera. Glided, +-4 deadband |
+| K6 Camera | VCA on the video relief | camera strength 0 .. 100 %, default 100 %: 0 % = no relief (the black-input picture), 25 % = 1.25 x the v0.1.0 gain, 50 % = x2.5, 100 % = x5, with a knee above half the window; the Osc has the camera's gain. Glided, +-4 deadband |
 | S7 Fill | Black (hidden line) / Glow: a ramp under each trace, 10/16 at the line fading out over one pitch, in the colour of the height |
-| S8 Burst | burst envelope: One bump / Twin (two bumps, each half as wide, side by side) |
+| S8 Peaks | burst envelope: One bump / Twin (two bumps, each half as wide, side by side) |
 | S9 Tilt | trace baselines: Flat (even pitch) / Perspective: the pitch grows by a constant ratio per trace below a horizon above the screen (1 : 6 from top to bottom), and the heights with it |
 | S10 Paper | output inverter: Off / On: dark inks on warm paper (the colouriser becomes ink colours) |
 | S11 Source | Video / Osc |
@@ -58,14 +82,15 @@ the peaks morph while they travel.
   ragged) and adds it to its height at 3/8 of the window: the picture stands up as a relief behind and through
   the burst, and lifts the colours with it. With a black input the patch is unchanged.
 - **Osc.** The shell's drifting triangle lattice (640 x 540 virtual px) is written into the same store and
-  enters at twice the camera's level: the ruled lines swell into drifting diamonds.
+  enters at the camera's level: the ruled lines swell into drifting diamonds.
 - The video term is not scaled by BURST: at 0 % a camera picture is drawn as a pure relief.
 
 ## Engine
 
 - **Everything is octaves.** Gains are attenuations in 1/1024 octave; EXPU(t) = 32768 x 2^(-t/1024) is the
   256-entry exp2 ROM plus a shift (4 clocks), L[] a 256-entry log ROM. Heights are
-  EXPU(L[waveform] + L[envelope] + C) + EXPU(L[video] + CV), clipped to the trace's window, where C adds up
+  EXPU(L[waveform] + L[envelope] + C) + EXPU(L[video] + CV), the second part through a knee and the sum folded at
+  the top of the trace's window, where C adds up
   Height, BURST and the trace's pitch. So neither the fill engine nor the trace set-up has a multiplier; one
   small serial multiplier does two products a field.
 - **Per field (vblank zone, about 100 steps):** shared glide of K1, K2, K3, K5, K6, P12; knob exponents by
@@ -75,7 +100,7 @@ the peaks morph while they travel.
 - **Per trace (10 steps + a fill, on demand):** pitch = 4 EXPU(A), baseline += pitch, A -= octaves per trace;
   10240 / pitch and the window by two more look-ups; phases, sway (sine ROM), noise seed and colour offset from
   the identity accumulator. The fill engine then writes the trace: 256 samples 8 output pixels apart (128 at
-  SD), two clocks each, 20 stages, through one sine ROM (both VCOs), the shaper ROM, the log ROM (waveform,
+  SD), two clocks each, 22 stages, through one sine ROM (both VCOs), the shaper ROM, the log ROM (waveform,
   then video), the envelope ROM and the EXPU. A bank holds the first sample and the 240 slopes between samples.
   Eight traces are made in vblank (about 4,600 clocks), then one each time the beam passes a baseline.
 - **Per line (line engine, about 150 clocks, computing the next line):** for each of the 8 banks, from a small
@@ -85,12 +110,12 @@ the peaks morph while they travel.
   clocks each; during the line it adds the cell's slope every pixel, so e = height - rows to the baseline, exact.
   Seven of the eight banks are live (the past trace and six coming ones); the nearest with e > -R wins
   (rotating priority), and its e gives the coverage min(e, T - e), the glow ramp and, through the palette ROM
-  (colour minus ground, 4 saturations), the colour; level x colour is two gated-add stages.
+  (colour minus ground, 8 saturations), the colour; level x colour is two gated-add stages.
 - **Shell:** virtual 1080-line coordinates from the timing ID, vblank zone, generated avid, one latency
   (C_LAT 24), output conditioning (luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1]/16 as two 8-sums of 8-bit samples
   with the per-line resync, luma 13/16), blanking gate. The chroma sums' 8-back taps and the sync delay ride
   two small block-RAM delays. Colours in the hardware convention (u = Cr, v = Cb).
-- **Block RAM (22):** 8 trace banks (256 x 16), luma store (2048 x 8, 4), palette (2), exp2, log, envelope,
+- **Block RAM (24):** 8 trace banks (256 x 16), luma store (2048 x 8, 4), palette (4), exp2, log, envelope,
   sine, shaper, trace-constant file, chroma delay, sync delay.
 
 ## Status
@@ -125,8 +150,7 @@ the peaks morph while they travel.
   the tallest peak is 6 pitches.
 - **Perspective has no horizontal shrink:** the traces crowd and the peaks shrink toward the top, but the burst
   column keeps its width (the per-trace x scale cost three products a trace).
-- **Stepped controls:** K5 Rough has 9 steps, K6 Colour 4 saturation steps and 5 by-height / by-trace blends
-  (the saturation lives in the palette ROM). The glow ramp's length follows the local pitch in steps of
+- **Stepped controls:** K5 Rough has 9 steps. The glow ramp's length follows the local pitch in steps of
   1 or 1.5 x 2^n.
 - **Video is low resolution and one field late:** 64 x 30 cells, slewed; it stops at virtual row 1024 (the
   bottom 5 % of the screen reads the last row).

@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Pulsar v0.1.0 -- Patchbay: stacked scope traces with hidden lines (the PSR B1919+21 ridgeline plot).
+-- Pulsar v1.1.0 -- Patchbay: stacked scope traces with hidden lines (the PSR B1919+21 ridgeline plot).
 --
 -- The patch:
 --   H ramp -> VCO 1 + VCO 2 -> mixer -> waveshaper --\
@@ -14,7 +14,9 @@
 -- rotating 256 x 16 block RAMs.  All gains are
 -- kept as octaves: a sample is EXPU(L[waveform] + L[envelope] + C) + EXPU(L[video] + CV), where L is a log ROM,
 -- EXPU an exp2 ROM plus a shift, and C the trace's attenuation (Height, BURST, pitch), so the fill engine and
--- the sequencer that sets each trace up need no multipliers (one small serial one for three products a field).
+-- the sequencer that sets each trace up need no multipliers (one small serial one for the products a field).
+-- Above half the trace's window the camera's part counts a quarter (a knee); where the sum with the burst passes
+-- the window it folds back down, so bright areas keep their shape.
 -- A row can be crossed by the past trace and the six coming ones: seven accumulators run e = h(x) - (y_k - y)
 -- in parallel (one adder each: the slope of the current 8-pixel cell is added every pixel), the nearest trace
 -- with e > -R wins, and the winner's e gives the line's anti-aliased coverage and the Glow ramp.  The
@@ -22,13 +24,13 @@
 -- geometrically below a horizon and the heights with it.
 --
 --   K1  Lines     16 .. 80 traces
---   K2  Height    the tallest peak against the 6-pitch window
+--   K2  Colour    white .. colour by height (centre) .. colour by trace, without steps
 --   K3  Envelope  burst width: a narrow central ridge .. the full line
 --   K4  Speed     bipolar travel (deadband), x up to 3.5 with BURST
 --   K5  Rough     VCO swells .. jagged noise
---   K6  Colour    white .. colour by height (centre) .. colour by trace
+--   K6  Camera    how far the picture's brightness lifts the traces
 --   S7  Fill      Black (hidden line) / Glow (a ramp under each trace)
---   S8  Burst     One / Twin
+--   S8  Peaks     One / Twin (bursts side by side)
 --   S9  Tilt      Flat / Perspective
 --   S10 Paper     Off / On (ink on paper)
 --   S11 Source    Video / Osc
@@ -37,9 +39,8 @@
 -- Shell: virtual 1080-line coordinates, vblank zone, generated avid, one latency (24), output conditioning
 -- (luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1]/16 with a per-line resync, luma 13/16), blanking gate.  Colours in
 -- the hardware convention (u = Cr, v = Cb).
-
--- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K2 = Colour (was K6); K2 Height fixed at 880 (C_KFIX_2).
--- 2026-11-15: K6 camera top +25 %: the video octave constant CV lowered by 330 (x1.25, every K6 >= 8; < 8 still off).
+-- The peaks' height against the 6-pitch window is fixed (C_KFIX_2).  Motion is counted in eighths of a step a
+-- field: one speed at every field rate.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -59,7 +60,7 @@ architecture pulsar of program_top is
     constant C_GLIDE : boolean := true;  -- false in the sim-only copy: knobs snap
 
     constant C_GM   : integer := 2298479;   -- identity accumulator step (26 bits; 0.137 cycle of VCO 1 per trace)
-    constant C_WTB  : integer := 77;        -- per-field drift: sway x1, VCO 1 x2, VCO 2 x-4
+    -- per-field drift: sway x1, VCO 1 x2, VCO 2 x-4: 77 at 30 fields a second (s_wtb: x the field rate's eighths)
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -128,7 +129,7 @@ architecture pulsar of program_top is
     signal r_ex_q, r_lg_q, r_le_q : unsigned(15 downto 0) := (others => '0');
     signal r_s1_q : signed(7 downto 0) := (others => '0');
     signal r_sh_q : unsigned(7 downto 0) := (others => '0');
-    signal r_pl_a : unsigned(7 downto 0) := (others => '0');
+    signal r_pl_a : unsigned(8 downto 0) := (others => '0');
     signal r_pl_q : std_logic_vector(31 downto 0) := (others => '0');
 
     -- exponential unit: x_v = 32768 * 2^(-t / 1024), four clocks after t
@@ -177,7 +178,7 @@ architecture pulsar of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a step; 128 and 96 a step both close after 2048 steps
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -190,6 +191,7 @@ architecture pulsar of program_top is
     signal w_row  : unsigned(6 downto 0) := (others => '0');
     signal w_racc : unsigned(11 downto 0) := (others => '0');
     signal w_samp, w_av1, w_av2, w_stb : std_logic := '0';
+    signal w_fst  : std_logic := '1';
     signal w_col  : unsigned(4 downto 0) := (others => '0');
 
     -- generated avid
@@ -223,14 +225,13 @@ architecture pulsar of program_top is
     signal z_tk  : unsigned(15 downto 0) := (others => '0');
     signal z_ca  : unsigned(15 downto 0) := (others => '0');
     signal z_if  : unsigned(9 downto 0) := (others => '0');
-    signal z_cm  : unsigned(5 downto 0) := (others => '0');
     signal z_sm  : unsigned(23 downto 0) := (others => '0');
 
     -- per-field constants
     signal c_eo, c_es, c_dz, c_cpb : unsigned(15 downto 0) := (others => '0');
     signal c_r3   : unsigned(3 downto 0) := (others => '0');
-    signal c_sat2 : unsigned(1 downto 0) := "11";
-    signal c_m4   : unsigned(2 downto 0) := "000";
+    signal c_sa, c_sb : unsigned(2 downto 0) := "111";                  -- saturation page of the even / odd pixels
+    signal c_m16  : unsigned(4 downto 0) := "00000";                     -- blend to colour by trace, sixteenths
     signal c_ce   : unsigned(12 downto 0) := (others => '0');
     signal c_o1, c_o2 : unsigned(15 downto 0) := (others => '0');
     signal c_f1c, c_f2c : unsigned(15 downto 0) := (others => '0');
@@ -239,14 +240,19 @@ architecture pulsar of program_top is
     signal z_koff : unsigned(11 downto 0) := (others => '0');
     signal c_ic   : unsigned(7 downto 0) := to_unsigned(120, 8);
     signal c_nc   : unsigned(7 downto 0) := to_unsigned(128, 8);
-    signal c_fend : unsigned(9 downto 0) := to_unsigned(533, 10);
+    signal c_fend : unsigned(9 downto 0) := to_unsigned(535, 10);
     signal c_pos0 : signed(11 downto 0) := to_signed(-40, 12);
     signal c_bgy, c_bgu, c_bgv : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     -- motion state
     signal s_fz   : unsigned(15 downto 0) := (others => '0');
     signal s_m    : unsigned(25 downto 0) := (others => '0');          -- identity accumulator of trace -1
-    signal s_tb   : unsigned(15 downto 0) := (others => '0');          -- drift accumulator
+    signal s_tbf  : unsigned(18 downto 0) := (others => '0');          -- drift accumulator (three fraction bits)
+    signal s_tb   : unsigned(15 downto 0);
+    -- the field rate (60, 50, 24 / 25, 30): eighths of a step per field, so everything moves at one speed
+    signal s_f8   : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_wtb  : unsigned(9 downto 0) := to_unsigned(616, 10);
+    signal s_dzc  : signed(11 downto 0) := to_signed(180, 12);         -- the travel's octave constant: 180 - 1024 log2 (s_f8 / 8)
 
     -- trace state
     signal t_a    : signed(22 downto 0) := (others => '0');            -- pitch exponent, Q.16 octaves
@@ -282,6 +288,9 @@ architecture pulsar of program_top is
     signal f_h1  : unsigned(13 downto 0) := (others => '0');
     signal f_hs, f_hp : unsigned(12 downto 0) := (others => '0');
     signal f_clip : unsigned(12 downto 0) := (others => '0');
+    signal f_kq   : unsigned(12 downto 0) := (others => '0');            -- 3/8 of the window: the knee's upper line
+    signal f_vk   : unsigned(13 downto 0) := (others => '0');            -- the camera's part behind the knee
+    signal f_su   : unsigned(14 downto 0) := (others => '0');            -- the sum before the fold
     signal f_vsf : unsigned(7 downto 0) := (others => '0');
     signal f_sm  : unsigned(7 downto 0) := (others => '0');
 
@@ -316,6 +325,7 @@ architecture pulsar of program_top is
     signal p_x   : unsigned(10 downto 0) := (others => '0');
     signal p_pr  : unsigned(4 downto 0) := (others => '0');            -- pre-roll counter
     signal p_dz, p_eclr : std_logic := '0';
+    signal p_od  : std_logic := '0';                                   -- the pixel's parity along the line
     signal p_hd  : unsigned(2 downto 0) := (others => '0');
     signal p_act, p_lom, p_msk : std_logic_vector(7 downto 0) := (others => '0');
     signal p_ci  : t_u5 := (others => (others => '0'));
@@ -423,6 +433,16 @@ begin
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 =>
+                    s_f8 <= to_unsigned(4, 4);  s_wtb <= to_unsigned(308, 10); s_dzc <= to_signed(1204, 12);
+                when 1 | 5 | 8 | 12 =>
+                    s_f8 <= to_unsigned(5, 4);  s_wtb <= to_unsigned(385, 10); s_dzc <= to_signed(874, 12);
+                when 3 | 9 | 11 =>
+                    s_f8 <= to_unsigned(10, 4); s_wtb <= to_unsigned(770, 10); s_dzc <= to_signed(-150, 12);
+                when others =>
+                    s_f8 <= to_unsigned(8, 4);  s_wtb <= to_unsigned(616, 10); s_dzc <= to_signed(180, 12);
+            end case;
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             if s_ys <= 384 then s_rs <= "00"; elsif s_ys <= 576 then s_rs <= "01"; else s_rs <= "10"; end if;
@@ -535,14 +555,15 @@ begin
         variable v_cb  : signed(17 downto 0);
         variable v_n   : unsigned(9 downto 0);
         variable v17   : unsigned(16 downto 0);
-        variable v18   : unsigned(17 downto 0);
+        variable v_s19 : signed(18 downto 0);
+        variable v_k12 : unsigned(11 downto 0);
+        variable v_m6  : unsigned(5 downto 0);
         variable v_tk  : unsigned(15 downto 0);
         variable v_s18 : signed(17 downto 0);
         variable v_tcv : signed(18 downto 0);
         variable v_y   : signed(16 downto 0);
         variable v_c7  : unsigned(6 downto 0);
         variable v_inc, v_dec : std_logic;
-        variable v_c3  : unsigned(7 downto 0);
         variable v_g   : unsigned(25 downto 0);
         variable v_sw  : signed(11 downto 0);
         variable v_ta_ld, v_ta_en, v_ta_sub, v_ty_ld, v_ty_en : std_logic;
@@ -578,15 +599,19 @@ begin
                         v_n := not v_kp;
                         z_np <= resize(v_n & '0', 12) - resize(v_n(9 downto 2), 12);
                         v17 := resize(v_k5, 17) + 64; c_r3 <= v17(10 downto 7);
-                        if v_k6(9 downto 7) >= 3 then c_sat2 <= "11"; else c_sat2 <= v_k6(8 downto 7); end if;
-                        if v_k6 < 608 then c_m4 <= "000";
-                        elsif v_k6 < 736 then c_m4 <= "001";
-                        elsif v_k6 < 864 then c_m4 <= "010";
-                        elsif v_k6 < 992 then c_m4 <= "011";
-                        else c_m4 <= "100"; end if;
+                        -- K2: 0 .. 512 the saturation in fourteenths (two neighbouring pages, one a pixel in turn: the
+                        -- output filters average them), 512 .. 1023 the blend from colour by height to by trace
+                        v_k12 := shift_left(resize(v_k6(8 downto 0), 12), 3) - resize(v_k6(8 downto 0), 12);
+                        v_m6 := resize(v_k6(8 downto 4), 6) + 1;
+                        if v_k6(9) = '1' then
+                            c_sa <= "111"; c_sb <= "111"; c_m16 <= v_m6(5 downto 1);
+                        else
+                            c_sa <= v_k12(11 downto 9); c_sb <= v_k12(11 downto 9) + v_k12(8 downto 8); c_m16 <= (others => '0');
+                        end if;
                     when 41 =>
-                        v18 := resize(z_lv & '0', 18) + resize(z_np, 18) + 180;
-                        z_tdz <= f_sat16(v18);
+                        v_s19 := signed(resize(z_lv & '0', 19)) + signed(resize(z_np, 19)) + resize(s_dzc, 19);
+                        if v_s19(18) = '1' then z_tdz <= (others => '0');            -- (24 / 25 fields: the very top speed)
+                        else z_tdz <= f_sat16(unsigned(v_s19(17 downto 0))); end if;
                     when 44 =>
                         -- K6 camera pass: camera attenuation, 1/1024 octave.  K6 < 256: L[k] (a linear fade to 0,
                         -- k < 8 = off); 256 .. 512: -4 (k - 256) (x1 .. x2); 512 .. 1023: -1024 - 2 (k - 512) (.. x4)
@@ -596,7 +621,7 @@ begin
                     when 48 =>
                         -- K6 top +25 %: CV - 330 (1024 log2 1.25) on both bases = x1.25 at every k (k < 8: L[0] + 95 still
                         -- saturates t_cv, relief 0); was 425 / 1449
-                        if s_src = '1' then v_cb := to_signed(95, 18); else v_cb := to_signed(1119, 18); end if;
+                        v_cb := to_signed(1119, 18);                                  -- (camera and Osc alike)
                         if v_kc(9 downto 8) = "00" then c_cv <= signed(resize(f_lg, 18)) + v_cb;
                         else c_cv <= v_cb - signed(resize(z_koff, 18)); end if;
                     when 51 => q_t <= resize(z_tp, 16) + 724;                         -- octaves per trace (tilt)
@@ -617,7 +642,7 @@ begin
                     when 60 =>
                         if z_wrap = "01" then v_g := to_unsigned(67108864 - C_GM, 26); else v_g := to_unsigned(C_GM, 26); end if;
                         if z_wrap /= "00" then s_m <= s_m + v_g; end if;
-                        s_tb <= s_tb + to_unsigned(C_WTB, 16);
+                        s_tbf <= s_tbf + s_wtb;
                         v_ta_ld := '1';                                               -- pitch exponent at k + fz = 0
                     when 61 =>
                         v_ta_en := '1';                                               -- + one trace: trace -1 at fz = 0
@@ -652,24 +677,18 @@ begin
                         elsif v_tcv(17 downto 16) /= "00" then t_cv <= (others => '1');
                         else t_cv <= unsigned(v_tcv(15 downto 0)); end if;
                         rf_we <= '1'; rf_wa <= q_fp & '0'; rf_wd <= std_logic_vector(not t_yb);
-                        if t_yb >= 0 and t_yb < 17280 then t_rowv <= '1'; else t_rowv <= '0'; end if;
+                        t_rowv <= not t_yb(15);                                       -- (below the screen: the last row)
                         if t_yb(14) = '1' then t_row <= (others => '1'); else t_row <= unsigned(t_yb(13 downto 8)); end if;
                         t_psi <= t_m(25 downto 10) + s_tb;
                         v_c7 := t_m(25 downto 19);
                         if v_c7(6) = '1' then t_cit <= not v_c7(5 downto 0); else t_cit <= v_c7(5 downto 0); end if;
+                    when 107 =>                                                   -- the trace's own colour x the blend (5 steps)
+                        m_a <= resize(t_cit, 32); m_b <= resize(c_m16, 16); m_acc <= (others => '0');
                     when 109 => t_pk <= x_v;
                     when 110 =>
                         if x_v(15 downto 10) /= 0 then z_if <= (others => '1'); else z_if <= x_v(9 downto 0); end if;
-                        case to_integer(c_m4) is
-                            when 0      => z_cm <= (others => '0');
-                            when 1      => z_cm <= "00" & t_cit(5 downto 2);
-                            when 2      => z_cm <= '0' & t_cit(5 downto 1);
-                            when 3      => v_c3 := resize(t_cit, 8) + resize(t_cit & '0', 8); z_cm <= v_c3(7 downto 2);
-                            when others => z_cm <= t_cit;
-                        end case;
                     when 111 =>
                         if x_v(15) = '1' then f_clip <= (others => '1'); else f_clip <= x_v(14 downto 2); end if;
-                        rf_we <= '1'; rf_wa <= q_fp & '1'; rf_wd <= std_logic_vector(z_if) & std_logic_vector(z_cm);
                         t_ps1 <= t_m(23 downto 8) + (s_tb(14 downto 0) & '0') - c_o1;
                         t_ps2 <= to_unsigned(0, 16) - (s_tb(13 downto 0) & "00") - t_m(22 downto 7) - c_o2;
                         z_sm <= t_m(23 downto 0) xor resize(t_m(23 downto 11), 24);
@@ -680,6 +699,7 @@ begin
                         else t_en <= t_en - signed(resize(c_es & "00000000", 28)); end if;
                         z_sm <= z_sm + (z_sm(18 downto 0) & "00000");
                     when 113 =>
+                        rf_we <= '1'; rf_wa <= q_fp & '1'; rf_wd <= std_logic_vector(z_if) & std_logic_vector(m_acc(9 downto 4));
                         f_go <= '1';
                         v_ta_en := '1'; v_ta_sub := '1';
                         v_ty_en := '1';
@@ -733,15 +753,15 @@ begin
             case to_integer(s_xs) is
                 when 4      => c_f1c <= to_unsigned(3495, 16); c_f2c <= to_unsigned(9279, 16);
                                c_o1 <= to_unsigned((3495 * 64) mod 65536, 16); c_o2 <= to_unsigned((9279 * 64) mod 65536, 16);
-                               c_ic <= to_unsigned(45, 8); c_nc <= to_unsigned(64, 8); c_fend <= to_unsigned(277, 10);
+                               c_ic <= to_unsigned(45, 8); c_nc <= to_unsigned(64, 8); c_fend <= to_unsigned(279, 10);
                                c_pos0 <= to_signed(-40, 12); c_tes <= to_unsigned(800, 11);
                 when 3      => c_f1c <= to_unsigned(2621, 16); c_f2c <= to_unsigned(6960, 16);
                                c_o1 <= to_unsigned((2621 * 128) mod 65536, 16); c_o2 <= to_unsigned((6960 * 128) mod 65536, 16);
-                               c_ic <= to_unsigned(80, 8); c_nc <= to_unsigned(128, 8); c_fend <= to_unsigned(533, 10);
+                               c_ic <= to_unsigned(80, 8); c_nc <= to_unsigned(128, 8); c_fend <= to_unsigned(535, 10);
                                c_pos0 <= to_signed(-296, 12); c_tes <= to_unsigned(1225, 11);
                 when others => c_f1c <= to_unsigned(1748, 16); c_f2c <= to_unsigned(4640, 16);
                                c_o1 <= to_unsigned((1748 * 128) mod 65536, 16); c_o2 <= to_unsigned((4640 * 128) mod 65536, 16);
-                               c_ic <= to_unsigned(120, 8); c_nc <= to_unsigned(128, 8); c_fend <= to_unsigned(533, 10);
+                               c_ic <= to_unsigned(120, 8); c_nc <= to_unsigned(128, 8); c_fend <= to_unsigned(535, 10);
                                c_pos0 <= to_signed(-40, 12); c_tes <= to_unsigned(1824, 11);
             end case;
             if s_paper = '1' then
@@ -763,7 +783,8 @@ begin
     -- Fill engine: two clocks per sample (256 samples; 128 at SD), no multipliers.  Clock c of a sample:
     --   0 VCO 1 address | 1 VCO 2 address | 2, 3 sine ROM | 4 mix -> shaper address | 6 shaper ROM |
     --   7, 8 crossfader with the noise | 9 log address (waveform) | 10 log address (video) |
-    --   12 t = L[W] + L[env] + CA | 13 t = L[video] + CV | 17, 18 EXPU | 18 sum, clip | 19 write
+    --   12 t = L[W] + L[env] + CA | 13 t = L[video] + CV | 17, 18 EXPU | 18 the camera's knee |
+    --   19 sum | 20 fold at the window's top | 21 write
     -- The noise, video and envelope chains start 4, 4 and 8 clocks after the VCOs so each meets its stage.
     -- The bank write bus is free on every other clock: the line engine's X words go there.
     ---------------------------------------------------------------------------
@@ -864,25 +885,37 @@ begin
             f_t <= f_sat16(v_t18);
 
             -- video: the store cell under the sample
-            if f_pos(11) = '1' then v_col := (others => '0');
+            -- (SD shows the centre 4:3: only the columns 4 .. 25 are ever written there)
+            if s_xs(2) = '1' and (f_pos(11) = '1' or f_pos(10 downto 5) < 4) then v_col := to_unsigned(4, 5);
+            elsif s_xs(2) = '1' and f_pos(10 downto 5) > 25 then v_col := to_unsigned(25, 5);
+            elsif f_pos(11) = '1' then v_col := (others => '0');
             elsif f_pos(10 downto 5) > 29 then v_col := to_unsigned(29, 5);
             else v_col := unsigned(f_pos(9 downto 5)); end if;
             r_vs_a <= t_row & v_col;
             f_vsf <= unsigned(r_vs_q);
 
             -- heights: waveform part (odd clock), + video part, clipped to the window (even clock)
-            if v_ph = '1' then f_h1 <= x_v(15 downto 2); end if;
-            if v_ph = '0' then
-                if t_rowv = '1' then v_h := resize(f_h1, 15) + resize(x_v(15 downto 2), 15);
-                else v_h := resize(f_h1, 15); end if;
-                if v_h > f_clip then f_hs <= f_clip; else f_hs <= v_h(12 downto 0); end if;
+            -- (17) the waveform's; (18) the camera's through a knee: above half the window only a quarter counts;
+            -- (19) their sum; (20) folded back down at the window's top (below 0: 0)
+            f_kq <= ("00" & f_clip(12 downto 2)) + ("000" & f_clip(12 downto 3));
+            if v_ph = '1' then
+                f_h1 <= x_v(15 downto 2);
+                f_su <= resize(f_h1, 15) + resize(f_vk, 15);
+            else
+                if t_rowv = '0' then f_vk <= (others => '0');
+                elsif x_v(15 downto 2) > resize(f_clip(12 downto 1), 14) then f_vk <= resize(x_v(15 downto 4), 14) + f_kq;
+                else f_vk <= x_v(15 downto 2); end if;
+                v_h := resize(f_clip & '0', 15) - f_su;
+                if f_su <= f_clip then f_hs <= f_su(12 downto 0);
+                elsif v_h(14) = '1' then f_hs <= (others => '0');
+                else f_hs <= v_h(12 downto 0); end if;
             end if;
 
             -- bank write bus: a sample on the odd clocks of a fill, else the line engine's X word
-            v_ad := signed(resize(f_c(9 downto 1), 11)) - 9 - signed(resize(c_nc, 11)) + signed(resize(c_ic, 11));
+            v_ad := signed(resize(f_c(9 downto 1), 11)) - 10 - signed(resize(c_nc, 11)) + signed(resize(c_ic, 11));
             bw_we <= (others => '0');
             if f_busy = '1' and v_ph = '1' then
-                if v_c >= 19 and f_c < c_fend - 3 and v_ad >= 0 and v_ad <= 240 then
+                if v_c >= 21 and f_c < c_fend - 3 and v_ad >= 0 and v_ad <= 240 then
                     bw_we(to_integer(q_fp)) <= '1';
                 end if;
                 if v_ad = 0 then                  -- the first sample, then the slope of each cell
@@ -945,6 +978,7 @@ begin
         end if;
     end process p_gavid;
 
+    s_tb <= s_tbf(18 downto 3);
     g_start <= '1' when (g_sel = '0' and g_rsr(1) = '1') or (g_sel = '1' and g_rsr(2) = '1') else '0';
 
     ---------------------------------------------------------------------------
@@ -963,11 +997,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 a step
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- 96 a step
+            if s_zgo = '1' then s_ot <= s_ot + s_f8; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -984,11 +1018,13 @@ begin
             w_stb <= '0';
             if w_av1 = '1' then
                 v_d := signed(resize(w_lum & "00000", 14)) - signed(resize(w_acc, 14));
-                if s_xs = 2 then v_d := shift_right(v_d, 5); else v_d := shift_right(v_d, 4); end if;
+                if w_fst = '0' then v_d := shift_right(v_d, 2); end if;       -- (a line's first cell: four times as fast, it starts from black)
+                if s_xs = 2 then v_d := shift_right(v_d, 3); else v_d := shift_right(v_d, 2); end if;
                 v_d := signed(resize(w_acc, 14)) + v_d;
                 w_acc <= unsigned(v_d(12 downto 0));
                 v_p := resize(w_ph, 8) + resize(s_xs, 8);
                 if v_p >= 128 then
+                    w_fst <= '0';
                     w_ph <= v_p(6 downto 0);
                     w_c1 <= w_c1 + 1;
                     if w_c1 <= 29 and w_samp = '1' then w_stb <= '1'; end if;
@@ -997,7 +1033,7 @@ begin
                     w_ph <= v_p(6 downto 0);
                 end if;
             else
-                w_acc <= (others => '0');
+                w_acc <= (others => '0'); w_fst <= '1';
                 if s_xs = 4 then w_ph <= to_unsigned(32, 7); w_c1 <= to_unsigned(4, 6);
                 else w_ph <= to_unsigned(64, 7); w_c1 <= (others => '0'); end if;
             end if;
@@ -1085,14 +1121,7 @@ begin
                     when 3 =>
                         if l_pre = '1' then   -- past trace: 10240 / pitch -> the row's colour slope and glow ramp
                             v_if := unsigned(l_rq(15 downto 6));
-                            case to_integer(c_m4) is              -- slope = pitch^-1 x (4 - m) x 2 / 15
-                                when 0      => v_v12 := v_if & "00";
-                                when 1      => v_v12 := resize(v_if & '0', 12) + resize(v_if, 12);
-                                when 2      => v_v12 := resize(v_if & '0', 12);
-                                when 3      => v_v12 := resize(v_if, 12);
-                                when others => v_v12 := (others => '0');
-                            end case;
-                            l_csl <= resize(v_v12(11 downto 3), 11) + resize(v_v12(11 downto 7), 11);
+                            l_ma <= resize(v_if, 21); l_mb <= resize(16 - resize(c_m16, 6), 11); l_acc <= (others => '0');
                             l_gsh <= (others => '1'); l_gb <= '0';
                             for i in 0 to 9 loop
                                 if v_if(i) = '1' then
@@ -1119,6 +1148,8 @@ begin
                     when 15 =>
                         if l_pre = '1' then
                             l_pre <= '0';
+                            v_v12 := l_acc(13 downto 2);          -- slope = pitch^-1 x (1 - blend) x 8 / 15
+                            l_csl <= resize(v_v12(11 downto 3), 11) + resize(v_v12(11 downto 7), 11);
                         else
                             v_ci := resize(l_acc(20 downto 8), 19) + resize(l_cmr, 19);
                             if v_ci > 63 then l_cin(to_integer(l_bi)) <= (others => '1');
@@ -1302,7 +1333,8 @@ begin
             else p12_l <= v_al; end if;
             p12_ci <= p11_ci; p13_ci <= p12_ci;
             -- stage 12: palette address; 13: ROM; 14: fabric copy (colour - ground)
-            r_pl_a <= s_paper & c_sat2 & p13_ci;
+            if g_start = '1' then p_od <= '0'; else p_od <= not p_od; end if;
+            if p_od = '1' then r_pl_a <= s_paper & c_sb & p13_ci; else r_pl_a <= s_paper & c_sa & p13_ci; end if;
             p12b_l <= p12_l; p12c_l <= p12b_l; p12d_l <= p12c_l;
             p13_q <= r_pl_q; p13_l <= p12d_l;
             -- stage 15: x level (0..16 sixteenths) as two gated-add pairs per channel (chroma on 8 bits)
@@ -1332,7 +1364,7 @@ begin
             p15_mv <= resize(p14_av, 13) + shift_left(resize(p14_bv, 13), 2);
             -- stage 17: compose over the ground; the ground outside the generated avid
             if s_gav_sr(14) = '0' then
-                s_y17 <= c_bgy; s_u17 <= c_bgu; s_v17 <= c_bgv;
+                s_u17 <= c_bgu; s_v17 <= c_bgv;                                -- (luma: the last pixel stays, its own neighbour)
             else
                 v_o := signed(resize(c_bgy, 13)) + resize(shift_right(p15_my, 4), 13); s_y17 <= unsigned(v_o(9 downto 0));
                 v_o := signed(resize(c_bgu, 13)) + resize(shift_right(p15_mu, 2), 13); s_u17 <= unsigned(v_o(9 downto 0));
@@ -1369,7 +1401,8 @@ begin
                 s_bav <= s_bav + s_v17(9 downto 2) - unsigned(d_cf(7 downto 0));
             end if;
             s_baud <= s_bau; s_bavd <= s_bav;
-            s_y18 <= s_y17; s_y19 <= s_y18;
+            s_y18 <= s_y17;
+            if s_gav_sr(16) = '1' then s_y19 <= s_y18; else s_y19 <= s_y17; end if;    -- the first pixel is its own neighbour on the left
             -- stage 19: chroma out (centred 4 back), luma [1 2 1] (centred on stage 18)
             v_sc := resize(s_bau, 12) + s_baud; s_u19 <= v_sc(11 downto 2);
             v_sc := resize(s_bav, 12) + s_bavd; s_v19 <= v_sc(11 downto 2);

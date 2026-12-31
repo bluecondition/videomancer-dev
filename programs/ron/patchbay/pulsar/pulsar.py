@@ -11,8 +11,8 @@ Package contents:
   C_PU_LENV  256 x 16  round(-1024 log2(env)), env = (10 + 245 (cos bump)^1.5) / 256: the burst envelope
   C_PU_SIN   256 x 8   round(127 sin(2 pi i / 256)), signed       the two VCOs (and the burst sway)
   C_PU_SHP   256 x 8   255 clip(1.6 ((1 + m) / 2)^3), m = (i-128)/127  waveshaper after the VCO mixer
-  C_PU_PAL   256 x 32  {dY (11, signed), dU / 4 (8), dV / 4 (8), 00000}: colouriser colour minus the ground;
-                       index = paper * 128 + saturation (0..3) * 32 + level (baseline .. peak)
+  C_PU_PAL   512 x 32  {dY (11, signed), dU / 4 (8), dV / 4 (8), 00000}: colouriser colour minus the ground;
+                       index = paper * 256 + saturation (0..7) * 32 + level (baseline .. peak)
 Colours are in the hardware convention (U register = Cr, V register = Cb); luma pre-scaled 16/13 for the
 shell's 13/16 output scale, capped at 940 (drawn whites ~777).
 """
@@ -56,14 +56,14 @@ def consts():
     return dict(black=prescale(rgb_to_hw10((0, 0, 0))), paper=prescale(rgb_to_hw10(PAPER)))
 
 def pal_cd():
-    """256 entries (dY, dU / 4, dV / 4): colour - ground.  On black the unsaturated line is white; on paper it is dark
+    """512 entries (dY, dU / 4, dV / 4): colour - ground.  On black the unsaturated line is white; on paper it is dark
     ink and the colours are darkened to inks."""
     c = consts(); out = []
     for paper in (0, 1):
         bg = c['paper'] if paper else c['black']
         base = INK if paper else WHITE
-        for s in range(4):
-            f = s / 3.0
+        for s in range(8):
+            f = s / 7.0
             for col in pal_rgb():
                 if paper: col = tuple(0.42 * v for v in col)
                 rgb = tuple(base[j] + f * (col[j] - base[j]) for j in range(3))
@@ -133,7 +133,7 @@ def main():
              vhd_table("C_PU_LENV", "unsigned", 256, 16, lenv_rom()),
              vhd_table("C_PU_SIN", "signed", 256, 8, sin_rom(), signed=True),
              vhd_table("C_PU_SHP", "unsigned", 256, 8, shp_rom()),
-             vhd_table("C_PU_PAL", "std_logic_vector", 256, 32, pal),
+             vhd_table("C_PU_PAL", "std_logic_vector", 512, 32, pal),
              "\n".join(cl),
              "end package pulsar_pkg;", ""]
     with open(os.path.join(HERE, "pulsar_pkg.vhd"), "w") as f:
