@@ -1,11 +1,39 @@
 # Ridgeline — summary
 
+## v1.1.0, 2026-12-31
+
+Approved changes from the review of the published set (review page, 2026-12-30).
+
+- **Smooth knobs** (`rows-scale-jump`; p_ctrl, the serial multiplier). K1 Amount, K2 Scale and P12 Rows were d x (d/16 + 1) with
+  d/16 cut to a whole number, so they jumped at every 16th count. They are now true squares, d² / 16, same ends. One free-running
+  serial multiplier makes K1², Scale², Rows² and Rows x the y step in 64 clocks; Scale and Rows go in with the glide's 4 fraction
+  bits, and the glide now arrives on the knob value instead of stopping up to half a count short. Re-matched: K1 904 -> 908 and
+  500 -> 506, K2 318 -> 319, P12 110 -> 111, 250 -> 253, 318 -> 319 (the same steps as before to the last bit for Scale and Rows).
+- **Pushed Lines** (`pushed-lines-preset`): Ground Paper, K4 900, K1 425 (420 on the old curve). It is a coloured pen drawing now.
+- **Mirrored sides** (`mirror-the-sides`; p_addr `fold`). A read past the edge pixel comes back the same distance inside. The
+  largest offset (766 px + 255 of Push at 1080p, scaled with the mode) is below the width in every mode, so one fold is enough; a
+  clamp stands behind it for lines shorter than any real mode. 4 more clocks, latency 24 -> 28 in all modes. The first and last 12
+  columns (the capture's blanking edge) show the mirrored picture too.
+- **Outer columns** (picture-edges; p_pix 21..23): the first and last pixel are their own neighbours in the output's [1 2 1].
+- **K5 bottom** (knob-bottom; `s_mode_live`): 0..3 is the label index only until the knob has been at a real position once.
+
+- **Same speed at every format** (same-speed; `f_speed`, `s_dst1`, `s_dst2`). The drift steps per field are scaled from the 1080p30
+  ones (60 fields x 4/8, 50 x 5/8, 24 and 25 x 10/8), all exact. At 1080p30 d = 0 against before this change; at 720p60
+  field 106 equals field 54 of before, d = 0 (fields 105 and 107: 14.5). The glides (`s_gs`, `s_gr`) still step per field.
+
+Old against new, 720p60 at the re-matched knobs, 30 fields: power-up d 27, White Ridges 143, Colour Ripple 49, all at the sides
+(folded picture instead of streaks); Pushed Lines 344 by its new values. P12 in steps of 2 from 104 to 120: old 18 to 26 with a
+jump of 70 at 112, new an even 31 to 41. Flat source: outer columns equal their neighbours.
+Pack: 5,387 cells, 24 RAM on HD Analog; 88.3 MHz on seed 1, 88.5 on seed 2. Latency check PASS, 28.
+
 Catalogue combo #98 (seed 20260924): noise displacement + edge detect.
 v0.1.0 (2026-09-11) was flashed and liked ("ridgeline is good",
 2026-09-12), with no later hardware notes. It was never touched by the
 2026-09-13 edge-fill pass. v0.2.0 (2026-10-12) is the first finalizing pass,
 built from a review of v0.1.0. The v0.1.0 sources and vmprog are in
 `.ridgeline_work/` (`ridgeline_v010.*`) and git 3fa438d.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.28, SD Analog 86.58, HD HDMI 85.95, SD HDMI 84.48, HD Dual 89.90, SD Dual 84.03, HD Standalone 84.88, SD Standalone 79.85; HD HDMI HSYNC -0.67 ns.
 
 ## Controls (v0.2.0)
 

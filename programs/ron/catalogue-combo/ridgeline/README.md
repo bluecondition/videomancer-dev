@@ -8,9 +8,9 @@ Drifting sine-noise displacement with Roberts or gradient edges inked over the w
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | Amount | 0–100% | displacement, squared: 0..±511 px at 1080p (±766 with two octaves; the same size relative to the screen height at 720p and SD) |
+| K1 | Amount | 0–100% | displacement, squared: 0..±511 px at 1080p (±766 with two octaves; the same size relative to the screen height at 720p and SD). Where a wave reaches past the side of the picture, the picture is folded back in like a mirror |
 | K2 | Scale | 0–100% | noise frequency across x, squared, glided: 0..7.5 cycles across a 1080p width (the waves keep their size relative to the screen height in every mode) |
-| K3 | Speed | 0–100% | drift speed |
+| K3 | Speed | 0–100% | drift speed, the same at every video format |
 | K4 | Gain | 0–100% | edge gain: how strongly the edges ink |
 | K5 | Edges | Roberts / Horizontal / Vertical / Sobel | edge detector: Roberts / Horizontal / Vertical / Sobel, with hysteresis at the zone edges |
 | K6 | Ink | 0–100% | ink brightness, black (0%) to white (100%), continuous. Lines blend toward the ink by edge strength |
@@ -23,12 +23,15 @@ Drifting sine-noise displacement with Roberts or gradient edges inked over the w
 
 ## Presets
 
-Default, White Ridges, Pushed Lines, Colour Ripple.
+- **Default**: the picture bent into wide drifting waves, with black edge lines and colour on a wave of its own.
+- **White Ridges**: pale coloured ink on black paper, so strong that only thin black gaps are left; two octaves of waves.
+- **Pushed Lines**: a coloured pen drawing on white paper; edges push the lines sideways.
+- **Colour Ripple**: tighter waves both ways, light ink, colour rippling apart from the picture.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 24 clocks (`processing_delay_clks`).
+- Input-to-output latency: 28 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

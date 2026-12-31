@@ -4,10 +4,10 @@
 # detect.  See ridgeline.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.ridgeline"
 program_name = "Ridgeline"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -23,7 +23,7 @@ name_label = "Amount"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 904
+initial_value = 908
 display_float_digits = 1
 suffix_label = "%"
 
@@ -109,13 +109,13 @@ name_label = "Rows"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 110
+initial_value = 111
 display_float_digits = 1
 suffix_label = "%"
 
 [[preset]]
 name = "Default"
-rotary_potentiometer_1 = 904
+rotary_potentiometer_1 = 908
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 490
 rotary_potentiometer_4 = 502
@@ -126,11 +126,11 @@ toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 110
+linear_potentiometer_12 = 111
 
 [[preset]]
 name = "White Ridges"
-rotary_potentiometer_1 = 904
+rotary_potentiometer_1 = 908
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 490
 rotary_potentiometer_4 = 900
@@ -141,17 +141,17 @@ toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 1
-linear_potentiometer_12 = 250
+linear_potentiometer_12 = 253
 
 [[preset]]
 name = "Pushed Lines"
-rotary_potentiometer_1 = 224
+rotary_potentiometer_1 = 425
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 490
-rotary_potentiometer_4 = 502
+rotary_potentiometer_4 = 900
 rotary_potentiometer_5 = 896
 rotary_potentiometer_6 = 66
-toggle_switch_7 = 0
+toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 1
@@ -160,8 +160,8 @@ linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Colour Ripple"
-rotary_potentiometer_1 = 500
-rotary_potentiometer_2 = 318
+rotary_potentiometer_1 = 506
+rotary_potentiometer_2 = 319
 rotary_potentiometer_3 = 490
 rotary_potentiometer_4 = 200
 rotary_potentiometer_5 = 1023
@@ -171,4 +171,4 @@ toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 318
+linear_potentiometer_12 = 319

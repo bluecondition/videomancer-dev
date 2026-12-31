@@ -8,10 +8,10 @@
 -- displacement + edge detect (Roberts / gradient).  Three knobs each; the
 -- switches and the slider decide how they combine.
 --
---   K1 Amount   noise displacement, squared, 0..+-511 px (+-766 with two
---               octaves; 1080-line px, scaled per mode)
---   K2 Scale    noise frequency across x, squared (glided)
---   K3 Speed    noise drift speed
+--   K1 Amount   noise displacement, a true square, 0..+-511 px (+-766 with
+--               two octaves; 1080-line px, scaled per mode)
+--   K2 Scale    noise frequency across x, a true square (glided)
+--   K3 Speed    noise drift speed (the same at every frame rate)
 --   K4 Gain     edge gain
 --   K5 Edges    Roberts / Horizontal / Vertical / Sobel (zone hysteresis)
 --   K6 Ink      ink luma, black .. white (continuous); the Paper ground is
@@ -24,7 +24,7 @@
 --   S9  Chroma  chroma follows luma / chroma on its own noise phase
 --   S10 Push    edges also push the noise (input gradient adds to the offset)
 --   S11 Octaves one / two octaves
---   P12 Rows    noise frequency down the lines, squared (glided): 0 = pure
+--   P12 Rows    noise frequency down the lines, a true square (glided): 0 = pure
 --               column waves, 100% = a 32-line ripple that shreds the picture
 --
 -- The luma line buffer holds luma (8 bits) and the input's edge strength
@@ -36,10 +36,12 @@
 -- clocks ahead of the write.  Ink is a lerp toward the ink luma by the edge
 -- alpha; on Paper the chroma is scaled by the same alpha.
 --
--- Edge clamp: reads that leave the line, or land in its C_EDGE blanking
--- columns, take the line's own edge pixel (no black seam).
+-- Mirrored sides: reads that leave the line, or land in its C_EDGE blanking
+-- columns, are folded back into the picture about the edge pixel (no black
+-- seam, no held pixel).  The largest offset is below the width in every
+-- mode, so one fold is enough; a clamp behind it catches odd short lines.
 --
--- HARDWARE CONTRACTS: blanking gate; one latency (24) in all modes; read
+-- HARDWARE CONTRACTS: blanking gate; one latency (28) in all modes; read
 -- and write banks latched per line at the avid rise (the read tail runs
 -- past hsync on SD/PAL front porches); U/V swapped on rows whose
 -- hsync->avid parity differs from the previous row's (each row replays
@@ -70,11 +72,11 @@ use work.core_pkg.all;
 use work.all;
 
 architecture ridgeline of program_top is
-    -- data_in -> data_out latency is 24 clocks, already a multiple of 4 as the
+    -- data_in -> data_out latency is 28 clocks, already a multiple of 4 as the
     -- SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 24;
+    constant C_PROCESSING_DELAY_CLKS : natural := 28;
 
-    constant C_LAT  : integer := 24;
+    constant C_LAT  : integer := 28;
     constant C_EDGE : integer := 12;
 
     type t_sine_rom is array (0 to 255) of integer range -256 to 255;
@@ -138,6 +140,19 @@ architecture ridgeline of program_top is
         end case;
     end function;
 
+    -- one speed at every frame rate: motion is stepped once per field, so a
+    -- step is scaled from the 1080p30 one: 60 fields x 4/8, 50 x 5/8,
+    -- 24 / 25 x 10/8 (steps are multiples of 8 or carry 3 fraction bits)
+    function f_speed(s : unsigned; t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return shift_right(s, 1);
+            when 1 | 5 | 8 | 12          => return shift_right(s, 1) + shift_right(s, 3);
+            when 3 | 9 | 11              => return s + shift_right(s, 2);
+            when others                  => return s;
+        end case;
+    end function;
+
     type t_lb_y is array (0 to 2047) of std_logic_vector(11 downto 0);
     type t_lb_c is array (0 to 1023) of std_logic_vector(7 downto 0);
     signal lbY0, lbY1 : t_lb_y := (others => x"100");
@@ -159,15 +174,15 @@ architecture ridgeline of program_top is
     signal s_p_rows : unsigned(9 downto 0);
 
     -- per-frame / quasi-static controls
-    signal s_amp_p, s_sc_p, s_rw_p : unsigned(16 downto 0) := (others => '0');
     signal s_amp  : unsigned(8 downto 0) := (others => '0');            -- 0..511 px
     signal s_gs, s_gr : unsigned(13 downto 0) := (others => '0');       -- glided Scale / Rows (10.4)
     signal s_sc   : unsigned(15 downto 0) := (others => '0');           -- phase step per pixel (Q24)
-    signal s_rw   : unsigned(15 downto 0) := (others => '0');           -- phase step per line / 8 (Q24)
     signal s_gain : unsigned(7 downto 0) := (others => '0');
     signal s_mode : unsigned(1 downto 0) := "00";
+    signal s_mode_live : std_logic := '0';                              -- K5 has been at a real position
     signal s_inky, s_papery : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_paper_blk : std_logic := '0';
+    signal s_dst1, s_dst2 : unsigned(18 downto 0) := (others => '0');   -- drift steps per field
     signal s_fph1, s_fph2, s_lph1, s_lph2 : unsigned(23 downto 0) := (others => '0');
     -- resolution scaling (static per mode, decoded every clock)
     signal s_vxs    : unsigned(2 downto 0)  := to_unsigned(2, 3);
@@ -175,12 +190,12 @@ architecture ridgeline of program_top is
     signal s_amp_r  : unsigned(8 downto 0) := (others => '0');        -- K1 in 1080-line px
     signal s_a168, s_a3r : unsigned(16 downto 0) := (others => '0');
     signal s_scx    : unsigned(16 downto 0) := (others => '0');       -- Scale step x the x step
-    -- Rows line step = (s_rw * y step) >> 8 on a free-running 16-clock serial
-    -- multiplier (s_rw changes only at vsync)
-    signal s_sm_cnt : unsigned(3 downto 0)  := (others => '0');
+    -- free-running serial multiplier, four 16-clock jobs: K1 squared, Scale
+    -- squared, Rows squared, and Rows x the y step
+    signal s_sm_cnt : unsigned(5 downto 0)  := (others => '0');
     signal s_sm_a   : unsigned(15 downto 0) := (others => '0');
-    signal s_sm_b   : unsigned(11 downto 0) := (others => '0');
-    signal s_sm_p   : unsigned(27 downto 0) := (others => '0');
+    signal s_sm_b   : unsigned(13 downto 0) := (others => '0');
+    signal s_sm_p   : unsigned(29 downto 0) := (others => '0');
     signal s_rwx    : unsigned(19 downto 0) := (others => '0');
     signal s_saw_active : std_logic := '0';
 
@@ -193,12 +208,13 @@ architecture ridgeline of program_top is
     signal s_hpar, s_line_par, s_cap_par0, s_cap_par1, s_rowswap : std_logic := '0';
     signal s_w_edge : unsigned(10 downto 0) := to_unsigned(200, 11);    -- line_width - 1 - C_EDGE
     signal s_we13 : signed(12 downto 0) := (others => '0');
+    signal s_we2x : signed(12 downto 0) := (others => '0');             -- 2 x the right fold line
 
     -- x by stage
     type t_x is array (2 to 9) of unsigned(10 downto 0);
     signal s_xs : t_x := (others => (others => '0'));
     -- input luma by stage
-    type t_yc is array (2 to 13) of unsigned(9 downto 0);
+    type t_yc is array (2 to 17) of unsigned(9 downto 0);
     signal s_yc : t_yc := (others => (others => '0'));
     signal s_u2, s_v2 : unsigned(9 downto 0) := to_unsigned(512, 10);
 
@@ -218,9 +234,15 @@ architecture ridgeline of program_top is
     signal s_gx3 : unsigned(9 downto 0) := (others => '0');
     type t_g is array (4 to 7) of unsigned(9 downto 0);
     signal s_gxd : t_g := (others => (others => '0'));
-    signal s_aY8, s_aC8 : signed(12 downto 0) := (others => '0');
+    -- fold at the sides: a = the address, l / r = past the left / right side
+    type t_fold is record
+        a    : signed(12 downto 0);
+        l, r : std_logic;
+    end record;
+    type t_fold_pipe is array (8 to 12) of t_fold;
+    signal s_fY, s_fC : t_fold_pipe := (others => ((others => '0'), '0', '0'));
     signal s_addrY, s_addrC : unsigned(10 downto 0) := (others => '0');
-    signal s_ra0, s_ra1, s_rc10 : unsigned(10 downto 0) := (others => '0');
+    signal s_ra0, s_ra1, s_rc14 : unsigned(10 downto 0) := (others => '0');
 
     -- read side
     signal s_wy12 : unsigned(9 downto 0) := to_unsigned(66, 10);
@@ -293,9 +315,6 @@ begin
             if data_in.avid = '1' then s_rx <= s_rx + 1; s_saw_active <= '1'; else s_rx <= (others => '0'); end if;
             if s_avid_sr(0) = '1' then s_wr_x <= s_wr_x + 1; else s_wr_x <= (others => '0'); end if;
 
-            -- squared curves d*(d/16+1): linear at the bottom, 64x steeper at the top
-            s_amp_p <= s_k_amp * (resize(s_k_amp(9 downto 4), 7) + 1);
-            s_amp_r <= s_amp_p(15 downto 7);                                -- K1: 0..511 px (1080p)
             -- resolution scaling: mode steps (static per mode); K1 to real px
             -- (720p x 2/3 = (a*171 + 128) >> 8, SD x 1/2); Scale step x the x step
             s_vxs <= f_vstep_x(registers_in(8)(3 downto 0));
@@ -311,30 +330,43 @@ begin
                 when others => s_amp <= s_amp_r;
                                s_scx <= resize(s_sc, 17);
             end case;
-            -- Rows line step = (s_rw * y step) >> 8 (1080p: s_rw): load at 0,
-            -- 12 shift-add steps, latch at 13
+            -- true squares of K1, Scale and Rows (Scale and Rows with the glide's
+            -- 4 fraction bits), then Rows x the y step: 14 x 16 bits shift-add,
+            -- load at step 0, 14 steps, latch at 15 (a job's result holds one round, 64 clocks)
             s_sm_cnt <= s_sm_cnt + 1;
-            if s_sm_cnt = 0 then
-                s_sm_a <= s_rw; s_sm_b <= s_vys; s_sm_p <= (others => '0');
-            elsif s_sm_cnt <= 12 then
-                if s_sm_b(0) = '1' then v_sm := ('0' & s_sm_p(27 downto 12)) + ('0' & s_sm_a);
-                else v_sm := '0' & s_sm_p(27 downto 12); end if;
-                s_sm_p <= v_sm & s_sm_p(11 downto 1);
-                s_sm_b <= '0' & s_sm_b(11 downto 1);
-            elsif s_sm_cnt = 13 then
-                s_rwx <= s_sm_p(27 downto 8);
+            if s_sm_cnt(3 downto 0) = 0 then
+                case to_integer(s_sm_cnt(5 downto 4)) is
+                    when 0 => s_sm_a <= resize(unsigned'(s_k_amp & "0000"), 16); s_sm_b <= s_k_amp & "0000";
+                    when 1 => s_sm_a <= resize(s_gs, 16);     s_sm_b <= s_gs;
+                    when 2 => s_sm_a <= resize(s_gr, 16);     s_sm_b <= s_gr;
+                    when others => s_sm_a <= s_sm_p(27 downto 12); s_sm_b <= resize(s_vys, 14);
+                end case;
+                s_sm_p <= (others => '0');
+            elsif s_sm_cnt(3 downto 0) /= 15 then
+                if s_sm_b(0) = '1' then v_sm := ('0' & s_sm_p(29 downto 14)) + ('0' & s_sm_a);
+                else v_sm := '0' & s_sm_p(29 downto 14); end if;
+                s_sm_p <= v_sm & s_sm_p(13 downto 1);
+                s_sm_b <= '0' & s_sm_b(13 downto 1);
+            else
+                case to_integer(s_sm_cnt(5 downto 4)) is
+                    when 0 => s_amp_r <= s_sm_p(27 downto 19);              -- K1: 0..511 px (1080p)
+                    when 1 => s_sc    <= s_sm_p(27 downto 12);              -- K2: 0..7.5 cycles across 1920 px
+                    when 2 => null;                                         -- P12: 0..34 cycles down 1080 lines
+                    when others => s_rwx <= s_sm_p(27 downto 8);
+                end case;
             end if;
-            s_sc_p  <= s_gs(13 downto 4) * (resize(s_gs(13 downto 8), 7) + 1);
-            s_sc    <= s_sc_p(15 downto 0);                                 -- K2: 0..7.5 cycles across 1920 px
-            s_rw_p  <= s_gr(13 downto 4) * (resize(s_gr(13 downto 8), 7) + 1);
-            s_rw    <= s_rw_p(15 downto 0);                                 -- P12: 0..34 cycles down 1080 lines
             s_gain  <= s_k_gain(9 downto 2);
+            -- K3 drift steps, the same speed at every frame rate (all multiples of 8: exact)
+            s_dst1 <= f_speed(resize(unsigned'(s_k_speed(9 downto 3) & "0000000000"), 19), registers_in(8)(3 downto 0));
+            s_dst2 <= f_speed(resize(unsigned'(s_k_speed(9 downto 3) & "00000000000"), 19) + 9472, registers_in(8)(3 downto 0));
             -- K5 detector zones: change only 12 counts inside the new zone
             v_z := s_k_mode(9 downto 8); v_lo := s_k_mode(7 downto 0);
             -- labelled default: at program load the firmware writes the
             -- initial_value_label's INDEX (0..3), not a 0..1023 position, so
-            -- a value below 4 is the detector index itself
-            if s_k_mode < 4 then
+            -- until the knob has first moved a value below 4 is the detector
+            -- index itself; afterwards it is the bottom of the knob
+            if s_k_mode >= 4 then s_mode_live <= '1'; end if;
+            if s_k_mode < 4 and s_mode_live = '0' then
                 s_mode <= s_k_mode(1 downto 0);
             elsif (v_lo >= 12 or v_z = 0) and (v_lo <= 243 or v_z = 3) then
                 s_mode <= v_z;
@@ -346,6 +378,7 @@ begin
 
             s_w_edge <= s_line_width - (C_EDGE + 1);
             s_we13 <= signed(resize(s_w_edge, 13));
+            s_we2x <= signed(resize(s_w_edge & '0', 13));
 
             -- line events
             s_hpar <= not s_hpar;
@@ -369,17 +402,19 @@ begin
             if data_in.vsync_n = '0' and s_prev_vsync_n = '1' then
                 s_wpar <= '0';
                 if s_saw_active = '1' then
-                    s_fph1 <= s_fph1 + resize(s_k_speed(9 downto 3) & "0000000000", 24);
-                    s_fph2 <= s_fph2 + resize(s_k_speed(9 downto 3) & "00000000000", 24) + 9472;
+                    s_fph1 <= s_fph1 + s_dst1;
+                    s_fph2 <= s_fph2 + s_dst2;
                     -- glide Scale and Rows by 1/8 of the gap per frame
                     v_tg := signed(resize(unsigned'(s_k_scale & "0000"), 15)); v_cur := signed(resize(s_gs, 15));
                     v_dg := v_tg - v_cur;
                     v_cur := v_cur + shift_right(v_dg, 3);
-                    s_gs <= unsigned(v_cur(13 downto 0));
+                    if v_dg(14 downto 3) = 0 then s_gs <= s_k_scale & "0000";     -- the last half count: arrive
+                    else s_gs <= unsigned(v_cur(13 downto 0)); end if;
                     v_tg := signed(resize(unsigned'(s_p_rows & "0000"), 15)); v_cur := signed(resize(s_gr, 15));
                     v_dg := v_tg - v_cur;
                     v_cur := v_cur + shift_right(v_dg, 3);
-                    s_gr <= unsigned(v_cur(13 downto 0));
+                    if v_dg(14 downto 3) = 0 then s_gr <= s_p_rows & "0000";     -- the last half count: arrive
+                    else s_gr <= unsigned(v_cur(13 downto 0)); end if;
                 end if;
                 s_lph1 <= s_fph1; s_lph2 <= s_fph2;
                 s_saw_active <= '0';
@@ -414,7 +449,7 @@ begin
     begin
         if rising_edge(clk) then
             s_yc(2) <= s_in_y;
-            for i in 3 to 13 loop s_yc(i) <= s_yc(i - 1); end loop;
+            for i in 3 to 17 loop s_yc(i) <= s_yc(i - 1); end loop;
             s_u2 <= s_in_u; s_v2 <= s_in_v;
             -- 3: input gradient (Push)
             s_gx3 <= f_ad10(s_yc(2), s_yc(3));
@@ -444,11 +479,25 @@ begin
 
     p_addr : process(clk)
         variable v_p : signed(12 downto 0);
-        procedure edge(signal src : in signed(12 downto 0); signal addr : out unsigned(10 downto 0)) is
+        -- fold(8) = the displaced address; folded at 9..12, clamped into addr
+        procedure fold(signal f : inout t_fold_pipe; signal addr : out unsigned(10 downto 0)) is
         begin
-            if src < C_EDGE then addr <= to_unsigned(C_EDGE, 11);
-            elsif src > s_we13 then addr <= s_w_edge;
-            else addr <= unsigned(src(10 downto 0)); end if;
+            f(9).a <= f(8).a; f(9).l <= '0'; f(9).r <= '0';
+            if f(8).a < C_EDGE then f(9).l <= '1'; end if;
+            if f(8).a > s_we13 then f(9).r <= '1'; end if;
+            -- 10: past a side: the same distance back inside
+            f(10) <= f(9);
+            if f(9).l = '1' then f(10).a <= to_signed(2 * C_EDGE, 13) - f(9).a;
+            elsif f(9).r = '1' then f(10).a <= s_we2x - f(9).a; end if;
+            -- 11, 12, 13: a fold that overshoots the other side (lines much
+            -- shorter than any real mode) stops at the edge pixel
+            f(11) <= f(10); f(11).l <= '0'; f(11).r <= '0';
+            if f(10).a < C_EDGE then f(11).l <= '1'; end if;
+            if f(10).a > s_we13 then f(11).r <= '1'; end if;
+            f(12) <= f(11);
+            if f(12).l = '1' then addr <= to_unsigned(C_EDGE, 11);
+            elsif f(12).r = '1' then addr <= s_w_edge;
+            else addr <= unsigned(f(12).a(10 downto 0)); end if;
         end procedure;
     begin
         if rising_edge(clk) then
@@ -480,21 +529,21 @@ begin
             for i in 5 to 7 loop s_gxd(i) <= s_gxd(i - 1); end loop;
             -- 8: address = x + noise (+ the input gradient)
             if s_sw_push = '1' then v_p := signed(resize(s_gxd(7)(9 downto 2), 13)); else v_p := (others => '0'); end if;
-            s_aY8 <= signed(resize(s_xs(7), 13)) + resize(shift_right(s_pn7, 8), 13) + v_p;
-            s_aC8 <= signed(resize(s_xs(7), 13)) + resize(shift_right(s_pnc7, 8), 13) + v_p;
-            -- 9: edge clamp
-            edge(s_aY8, s_addrY);
-            edge(s_aC8, s_addrC);
-            -- 10: luma read addresses: the read bank takes the displaced address,
+            s_fY(8).a <= signed(resize(s_xs(7), 13)) + resize(shift_right(s_pn7, 8), 13) + v_p;
+            s_fC(8).a <= signed(resize(s_xs(7), 13)) + resize(shift_right(s_pnc7, 8), 13) + v_p;
+            -- 9..13: fold at the sides
+            fold(s_fY, s_addrY);
+            fold(s_fC, s_addrC);
+            -- 14: luma read addresses: the read bank takes the displaced address,
             --     the write bank reads its old line at the stage-1 x (see p_wr)
             if s_lw = '1' then s_ra0 <= s_addrY; s_ra1 <= s_wr_x;
             else s_ra0 <= s_wr_x; s_ra1 <= s_addrY; end if;
-            s_rc10 <= s_addrC;
+            s_rc14 <= s_addrC;
         end if;
     end process p_addr;
 
     -- line buffers: luma written at stage 9 (stage-8 word), chroma at 3;
-    -- read at 11 (luma also at 3 from the write bank)
+    -- read at 15 (luma also at 3 from the write bank)
     p_lbY0 : process(clk)
     begin
         if rising_edge(clk) then
@@ -512,28 +561,28 @@ begin
     p_lbU0 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdU0 <= lbU0(to_integer(s_rc10(10 downto 1)));
+            s_rdU0 <= lbU0(to_integer(s_rc14(10 downto 1)));
             if s_avid_sr(1) = '1' and s_lw = '0' then lbU0(to_integer(s_xs(2)(10 downto 1))) <= std_logic_vector(s_u2(9 downto 2)); end if;
         end if;
     end process;
     p_lbU1 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdU1 <= lbU1(to_integer(s_rc10(10 downto 1)));
+            s_rdU1 <= lbU1(to_integer(s_rc14(10 downto 1)));
             if s_avid_sr(1) = '1' and s_lw = '1' then lbU1(to_integer(s_xs(2)(10 downto 1))) <= std_logic_vector(s_u2(9 downto 2)); end if;
         end if;
     end process;
     p_lbV0 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdV0 <= lbV0(to_integer(s_rc10(10 downto 1)));
+            s_rdV0 <= lbV0(to_integer(s_rc14(10 downto 1)));
             if s_avid_sr(1) = '1' and s_lw = '0' then lbV0(to_integer(s_xs(2)(10 downto 1))) <= std_logic_vector(s_v2(9 downto 2)); end if;
         end if;
     end process;
     p_lbV1 : process(clk)
     begin
         if rising_edge(clk) then
-            s_rdV1 <= lbV1(to_integer(s_rc10(10 downto 1)));
+            s_rdV1 <= lbV1(to_integer(s_rc14(10 downto 1)));
             if s_avid_sr(1) = '1' and s_lw = '1' then lbV1(to_integer(s_xs(2)(10 downto 1))) <= std_logic_vector(s_v2(9 downto 2)); end if;
         end if;
     end process;
@@ -546,6 +595,8 @@ begin
         variable v_d  : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
+            -- (stage numbers and signal names in this process leave out the 4
+            -- clocks of the fold: "12" is 16 clocks after the input)
             -- 12: fetch the read bank (the line above); swap U/V when its
             --     hsync->avid parity differs from this line's
             if s_lw = '0' then
@@ -560,12 +611,12 @@ begin
             s_wy12 <= unsigned(v_w(11 downto 4)) & "10";
             s_wa12 <= unsigned(v_w(3 downto 0));
             -- 13: edges of the displaced line above against the input line
-            --     (input x = yc(12), x-1 = yc(13); displaced x = wy12, x-1 = pv13)
+            --     (input x = yc(16), x-1 = yc(17); displaced x = wy12, x-1 = pv13)
             s_pv13 <= s_wy12;
-            s_r1_13 <= f_ad10(s_yc(12), s_pv13);
-            s_r2_13 <= f_ad10(s_yc(13), s_wy12);
+            s_r1_13 <= f_ad10(s_yc(16), s_pv13);
+            s_r2_13 <= f_ad10(s_yc(17), s_wy12);
             s_gh13  <= f_ad10(s_wy12, s_pv13);
-            s_gv13  <= f_ad10(s_yc(12), s_wy12);
+            s_gv13  <= f_ad10(s_yc(16), s_wy12);
             s_y13 <= s_wy12; s_u13 <= s_wu12; s_v13 <= s_wv12;
             s_a13 <= s_wa12 & s_wa12;                                       -- stored alpha x17 (0..255)
             -- 14: detector
@@ -620,23 +671,26 @@ begin
             else
                 s_u20 <= s_u19; s_v20 <= s_v19;
             end if;
-            -- 21: neutral outside avid (so the smoothing's edge taps read black)
-            if s_avid_sr(19) = '1' then
+            -- 21: outside the line the last pixel stays, so that it is its own
+            --     neighbour on the right in the smoothing
+            if s_avid_sr(23) = '1' then
                 s_y21 <= s_y20; s_u21 <= s_u20; s_v21 <= s_v20;
-            else
-                s_y21 <= to_unsigned(64, 10); s_u21 <= to_unsigned(512, 10); s_v21 <= to_unsigned(512, 10);
             end if;
-            -- 22..23: horizontal [1 2 1]/4 on Y/U/V (g1 the centre)
-            s_g1y <= s_y21; s_g2y <= s_g1y;
-            s_g1u <= s_u21; s_g2u <= s_g1u;
-            s_g1v <= s_v21; s_g2v <= s_g1v;
+            -- 22..23: horizontal [1 2 1]/4 on Y/U/V (g1 the centre); the first
+            --     pixel is its own neighbour on the left
+            s_g1y <= s_y21; s_g1u <= s_u21; s_g1v <= s_v21;
+            if s_avid_sr(25) = '0' then
+                s_g2y <= s_y21; s_g2u <= s_u21; s_g2v <= s_v21;
+            else
+                s_g2y <= s_g1y; s_g2u <= s_g1u; s_g2v <= s_g1v;
+            end if;
             v_sy := resize(s_g2y, 12) + shift_left(resize(s_g1y, 12), 1) + resize(s_y21, 12);
             v_su := resize(s_g2u, 12) + shift_left(resize(s_g1u, 12), 1) + resize(s_u21, 12);
             v_sv := resize(s_g2v, 12) + shift_left(resize(s_g1v, 12), 1) + resize(s_v21, 12);
             s_y23 <= v_sy(11 downto 2); s_u23 <= v_su(11 downto 2); s_v23 <= v_sv(11 downto 2);
             -- 24: luma toward black, 64 + 13/16 (y - 64) (white 940 -> 777); gate
             if s_y23 < 64 then v_d := (others => '0'); else v_d := s_y23 - 64; end if;
-            if s_avid_sr(22) = '1' then
+            if s_avid_sr(26) = '1' then
                 s_y24 <= s_y23 - shift_right(v_d, 3) - shift_right(v_d, 4);
                 s_u24 <= s_u23; s_v24 <= s_v23;
             else
