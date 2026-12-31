@@ -4,7 +4,15 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- mondrian.vhd  (v1.0.0 — De Stijl composition generator)
+-- mondrian.vhd  (v1.1.0 — De Stijl composition generator)
+--
+-- v1.1.0 (2026-12-31): K1 Grid Scale is a zoom.  Cells are drawn by lot from
+-- their column and row NUMBER, counted from a fixed place in the painting that
+-- sits at the middle of the screen, and all rectangle arithmetic is local to
+-- the cell, so the same painting grows and shrinks around the middle.  Luma Mod
+-- judges a cell by the luma averaged over a small patch at its centre, with a
+-- hold of +-24, and shows the bits of the last complete field (two banks of
+-- block RAM), so a cell can't change half way down.
 --
 -- v1.0.2 (2026-10-17): resolution scaling.  The position and cell counters
 -- run in virtual 1080-line units, stepped per pixel / per field line from the
@@ -29,11 +37,11 @@
 -- v0.2.1: S11 Luma Mod no longer blacks out dark cells.  The full white
 -- composition (blocks + lines) always shows; a block takes its colour only
 -- where the input luma is bright, else it stays white.  Merged cells follow
--- the luma of the base cell at their origin, so a rectangle is all colour or
--- all white.
+-- the luma of the base cell at their origin (the first one on the screen), so a
+-- rectangle is all colour or all white.
 --
 -- v0.2.3: K3 is now Luma Level, the Luma Mod line between colour and white
--- (0% = colour everywhere but black, 50% = mid-grey, 100% = no colour).  It
+-- (0% = colour everywhere, 50% = mid-grey, 100% = no colour).  It
 -- replaces K3 Sub-Pieces: the sub-piece seed is a constant (K3's old default),
 -- and K2 still re-rolls the sub-pieces through each cell's root seed.  K5 is
 -- Colour Amount only again (v0.2.2's K5-driven threshold is gone).
@@ -89,7 +97,6 @@ architecture mondrian of program_top is
 
     constant LATENCY : natural := 17;
     constant DMAX    : natural := 3;          -- subdivision levels
-    constant MIN_W   : natural := 8;          -- don't split a span narrower than this
 
     constant C_MID   : unsigned(9 downto 0) := to_unsigned(512, 10);
     constant LINE_Y  : unsigned(9 downto 0) := to_unsigned(64, 10);   -- grid-line luma (video black)
@@ -100,18 +107,19 @@ architecture mondrian of program_top is
     constant C_LC : t_lc := (x"9E37", x"7C15", x"D2B9");
 
     --------------------------------------------------------------------------
-    -- Pipeline node: running rectangle bounds + seed + freeze + pixel coords.
+    -- Pipeline node: running rectangle bounds + seed + freeze + pixel coords,
+    -- all counted from the corner of the (merged) cell: 0..512.
     --------------------------------------------------------------------------
     type t_node is record
-        x0, x1, y0, y1 : unsigned(11 downto 0);
-        px, py         : unsigned(11 downto 0);
+        x0, x1, y0, y1 : unsigned(9 downto 0);
+        px, py         : unsigned(9 downto 0);
         seed           : unsigned(15 downto 0);
         frozen         : std_logic;
     end record;
 
     -- decide-stage result: split coordinate + "do it" flag.
     type t_dec is record
-        nx   : unsigned(11 downto 0);
+        nx   : unsigned(9 downto 0);
         doit : std_logic;
     end record;
 
@@ -161,7 +169,11 @@ architecture mondrian of program_top is
         return h;
     end function;
 
-    -- Per-cell hash.  Uses one ADD (carry propagation) amid rotates/xors, NOT just
+    -- Per-cell hash of the cell's two keys: column number x C_KX and row number
+    -- x C_KY, modulo 4096 (kept by adding the constant at every new cell).  The
+    -- two constants give neighbours that agree by chance only: over 62 x 36
+    -- cells and 205 compositions no used bit or value correlates more than 0.02
+    -- with that of a neighbour one or two cells away.  Uses one ADD (carry propagation) amid rotates/xors, NOT just
     -- xor/shift: a purely linear (xor/shift) hash of (x0,y0) leaves the grow-bit
     -- field linearly structured, so whole rows / diagonals of cells merge together.
     -- The single add makes it nonlinear, scattering the merges randomly, while
@@ -196,7 +208,7 @@ architecture mondrian of program_top is
                         sgn      : std_logic;
                         half     : std_logic;
                         jit_mode : unsigned(1 downto 0)) return t_dec is
-        variable lo, hi, w, mag, mid : unsigned(11 downto 0);
+        variable lo, hi, w, mag, mid : unsigned(9 downto 0);
         variable r : t_dec;
     begin
         if orient = '0' then lo := n.x0; hi := n.x1;
@@ -204,16 +216,17 @@ architecture mondrian of program_top is
         w := hi - lo;
         case jit_mode is
             when "00"   => mag := (others => '0');
-            when "01"   => mag := "000" & w(11 downto 3);                     -- w/8
-            when "10"   => mag := "00"  & w(11 downto 2);                     -- w/4
-            when others => mag := ("00" & w(11 downto 2))
-                                + ("000" & w(11 downto 3));                   -- 3w/8
+            when "01"   => mag := "000" & w(9 downto 3);                     -- w/8
+            when "10"   => mag := "00"  & w(9 downto 2);                     -- w/4
+            when others => mag := ("00" & w(9 downto 2))
+                                + ("000" & w(9 downto 3));                   -- 3w/8
         end case;
-        if half = '1' then mag := '0' & mag(11 downto 1); end if;
-        mid := lo + ('0' & w(11 downto 1));                                  -- lo + w/2
+        if half = '1' then mag := '0' & mag(9 downto 1); end if;
+        mid := lo + ('0' & w(9 downto 1));                                   -- lo + w/2
         if sgn = '1' then r.nx := mid - mag;
         else              r.nx := mid + mag; end if;
-        if (dosplit = '1') and (n.frozen = '0') and (w >= to_unsigned(MIN_W, 12)) then
+        -- (no test of the size here: it would change the painting with K1)
+        if (dosplit = '1') and (n.frozen = '0') then
             r.doit := '1';
         else
             r.doit := '0';
@@ -221,11 +234,12 @@ architecture mondrian of program_top is
         return r;
     end function;
 
-    -- Descend stage: step into the pixel's half and fold the choice into the seed.
-    function descend(n : t_node; orient, doit : std_logic; nx : unsigned(11 downto 0))
+    -- Descend stage: step into the pixel's half and fold the choice (first or
+    -- second half, never the split position) into the seed.
+    function descend(n : t_node; orient, doit : std_logic; nx : unsigned(9 downto 0))
         return t_node is
         variable r : t_node;
-        variable lo, hi, pix : unsigned(11 downto 0);
+        variable lo, hi, pix : unsigned(9 downto 0);
     begin
         r := n;
         if doit = '1' then
@@ -233,10 +247,9 @@ architecture mondrian of program_top is
             else                 lo := n.y0; hi := n.y1; pix := n.py; end if;
             if pix < nx then
                 hi := nx;
-                r.seed := n.seed xor ("00000000" & nx(7 downto 0));
             else
                 lo := nx;
-                r.seed := (n.seed xor ("00000000" & nx(7 downto 0))) xor x"5A5A";
+                r.seed := n.seed xor x"5A5A";
             end if;
             if orient = '0' then r.x0 := lo; r.x1 := hi;
             else                 r.y0 := lo; r.y1 := hi; end if;
@@ -278,40 +291,55 @@ architecture mondrian of program_top is
     --------------------------------------------------------------------------
     -- Position + per-frame parameters
     --------------------------------------------------------------------------
-    signal pixel_x, pixel_y : unsigned(11 downto 0) := (others => '0');
-
     -- Resolution scaling: the counters below run in virtual 1080-line units.
-    -- x accumulators are Q.1 (half units; steps 2/3/4 = 1.0/1.5/2.0 per
-    -- pixel), y accumulators Q.8 (per field line).  pixel_x/pixel_y and the
-    -- cell origins are the integer parts.
+    -- The x accumulator is Q.1 (half units; steps 2/3/4 = 1.0/1.5/2.0 per
+    -- pixel), the y accumulator Q.8 (per field line).
     signal s_xs   : unsigned(2 downto 0)  := to_unsigned(2, 3);
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
-    signal pix_xa : unsigned(12 downto 0) := (others => '0');
-    signal pix_ya : unsigned(19 downto 0) := (others => '0');
-    signal cellx_la : unsigned(12 downto 0) := (others => '0');
+    signal cellx_la : unsigned(12 downto 0) := (others => '0');   -- place inside the cell
     signal celly_la : unsigned(19 downto 0) := (others => '0');
     signal s_cx_new : std_logic := '1';   -- first pixel of a cell column
-    signal s_cx_ctr : std_logic := '0';   -- this pixel crossed the cell centre
-    signal s_cy_new : std_logic := '1';   -- first line of a cell row
+    signal s_cx_first : std_logic := '1'; -- in the first column on the screen
+    signal s_cy_first : std_logic := '1'; -- in the first row on the screen
+    signal s_ln_first : std_logic := '1'; -- on the field's first active line
+    signal s_ln_av    : std_logic := '0'; -- this line had picture
     signal s_lwy    : unsigned(11 downto 0) := to_unsigned(3, 12);  -- horizontal-seam half-width
     signal prev_hsync_n     : std_logic := '1';
     signal prev_vsync_n     : std_logic := '1';
 
     -- Continuous-scale cell counters (advanced as the raster scans -> arbitrary
-    -- cell sizes with no divide/multiply).  org = cell origin px, loc = position
-    -- within cell, idx = cell column index.
-    signal cellx_org : unsigned(11 downto 0) := (others => '0');
-    signal cellx_idx : unsigned(6 downto 0)  := (others => '0');
-    signal celly_org : unsigned(11 downto 0) := (others => '0');
+    -- cell sizes with no divide/multiply).  Column and row are numbered from the
+    -- cell at the middle of the screen (0; to the left and above negative), so a
+    -- cell keeps its number while K1 zooms.  cix / ciy = number, modulo 64;
+    -- s_kx / s_ky = the hash keys, number x constant modulo 4096.
+    constant C_KX : unsigned(11 downto 0) := to_unsigned(1867, 12);
+    constant C_KY : unsigned(11 downto 0) := to_unsigned(1133, 12);
+    signal cix, ciy   : unsigned(5 downto 0)  := (others => '0');
+    signal s_kx, s_ky : unsigned(11 downto 0) := (others => '0');
+
+    -- Start of the grid, worked out in every vertical blanking.  The middle of
+    -- the screen always shows the same point of the painting: 3/8 across and 5/8
+    -- down cell (0,0).  sa = place of that point's cell corner seen from the
+    -- screen's first pixel, plus one cell at a time until it is not negative:
+    -- then sa is the place inside the first cell and the count is its number.
+    signal sq   : unsigned(2 downto 0) := (others => '0');
+    signal sa   : signed(11 downto 0)  := (others => '0');
+    signal sn   : unsigned(5 downto 0) := (others => '0');
+    signal sk   : unsigned(11 downto 0) := (others => '0');
+    signal s_x0_la : unsigned(8 downto 0)  := (others => '0');
+    signal s_x0_ix : unsigned(5 downto 0)  := (others => '0');
+    signal s_x0_kx : unsigned(11 downto 0) := (others => '0');
+    signal s_yoff  : unsigned(10 downto 0) := (others => '0');   -- bottom field: half a field step
 
     -- Continuous grid scale: cell size is any 32..256 px.  Stored as unsigned (and
-    -- pre-derived 2x / size-1 / centre) ONCE per frame so the per-pixel datapath
+    -- pre-derived 2x / centre) ONCE per frame so the per-pixel datapath
     -- never re-derives them with to_unsigned — keeps the netlist sparse for routing.
     signal s_csz   : unsigned(11 downto 0) := to_unsigned(64, 12);   -- cell size
     signal s_csz2  : unsigned(11 downto 0) := to_unsigned(128, 12);  -- 2x cell size
     signal s_cszc  : unsigned(11 downto 0) := to_unsigned(32, 12);   -- cell centre
     signal s_density    : unsigned(7 downto 0) := to_unsigned(160, 8);
     signal s_jit_mode   : unsigned(1 downto 0) := to_unsigned(1, 2);
+    signal s_k4live     : std_logic := '0';   -- K4 has left the label's own number
     signal s_color_amt  : unsigned(7 downto 0) := to_unsigned(55, 8);   -- white<->colour threshold
     signal s_line_w     : unsigned(11 downto 0) := to_unsigned(3, 12);  -- grid-line half-width (px)
     signal s_comp_seed  : unsigned(15 downto 0) := x"1234";
@@ -323,13 +351,13 @@ architecture mondrian of program_top is
     signal s_notsq      : std_logic := '0';   -- S9: 0 = square grid, 1 = cell merge
     signal s_vid_en     : std_logic := '0';
     signal s_lumamod    : std_logic := '0';   -- S11: colour only where cell luma > threshold, else white
-    -- Luma Mod line, set by K3 Luma Level: T = 64 + r - r/8 (r = K3), so
-    -- 64 (black) at 0%, 512 (mid-grey) at 50%, 960 (white) at 100%; a cell is
-    -- coloured when its luma is above T.  Two free-running stages off the SPI
-    -- register, latched at vsync.
+    -- Luma Mod line, set by K3 Luma Level: T = 36 + r - r/16 (r = K3), so mid-grey
+    -- (516) at 50%.  A coloured cell turns white at T - 24, a white one coloured
+    -- above T + 24; at 0% even black passes and at 100% nothing does.  Free-running
+    -- stages off the SPI register.
     signal s_lsum       : unsigned(9 downto 0) := (others => '0');
-    signal s_lthr_f     : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_luma_thr   : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_lthr_hi    : unsigned(9 downto 0) := to_unsigned(540, 10);
+    signal s_lthr_lo    : unsigned(9 downto 0) := to_unsigned(492, 10);
     -- K1 cell size, free-running off the SPI register (32..256 over the whole
     -- travel: 32 + r/4 - r/32) so the vsync latch is only a -1 and two shifts.
     signal s_k1sz       : unsigned(11 downto 0) := to_unsigned(144, 12);
@@ -363,24 +391,46 @@ architecture mondrian of program_top is
     --------------------------------------------------------------------------
     -- Pipeline registers
     --------------------------------------------------------------------------
-    signal s0_x, s0_y   : unsigned(11 downto 0);
-    signal s0_x0, s0_y0 : unsigned(11 downto 0);   -- cell origin (px) for this pixel
+    signal s0_x, s0_y   : unsigned(9 downto 0);    -- place inside the cell
+    signal s0_kx, s0_ky : unsigned(11 downto 0);   -- hash keys of the cell
 
-    -- Per-cell Luma Mod: one dark bit per base-cell column for the current cell
-    -- row (cell_hide) and the row above (cell_hide_up), sampled at the cell
-    -- centre on each cell-row's top line (and on the field's first active line,
-    -- for a top row that starts in vblank) and held across the cell.  A merged
-    -- (Not-Square) cell takes the bit of the base cell at its ORIGIN -- left
-    -- and/or up of the pixel -- so a fused rectangle is coloured or white as one.
-    -- The winner's bit rides hide_pipe from S1b (stage 2) to S10a (stage 13),
-    -- where the colour pick turns a dark cell's blocks white.
-    signal cell_hide    : std_logic_vector(0 to 63) := (others => '0');
-    signal cell_hide_up : std_logic_vector(0 to 63) := (others => '0');
-    signal s0_hc, s0_hu, s0_hcl, s0_hul : std_logic := '0';  -- this/left column, this/up row
+    -- Per-cell Luma Mod: one dark bit per base cell, addressed by the cell's
+    -- number, in two banks: the picture reads the bank of the last complete
+    -- field while this field writes the other one, and they change places in the
+    -- vertical blanking.  So every line of a cell shows the same state.
+    --   s_lacc = the input luma averaged along the line (x8, over ~16 pixels);
+    --   it is compared with the line on every pixel up to 8 units past the cell
+    --   centre and every line down to the centre: the last one counts, which is
+    --   the centre patch, or for a cell cut by the screen's edge what is seen.
+    --   A cell cut at the left or top with its centre outside is judged on its
+    --   visible right end / first line.
+    -- Even and odd rows sit in separate RAMs, so this row's bit and the row
+    -- above's come out together.  Address = bank, row / 2, column.
+    -- A merged (Not-Square) cell takes the bit of the base cell at its ORIGIN --
+    -- left and/or up of the pixel, or the first one on the screen -- so a fused
+    -- rectangle is coloured or white as one.  The winner's bit rides hide_pipe
+    -- from S1b (stage 2) to S10a (stage 13), where the colour pick turns a dark
+    -- cell's blocks white.
+    type t_hbit is array (0 to 4095) of std_logic_vector(0 downto 0);
+    signal r_hev, r_hod   : t_hbit := (others => (others => '0'));
+    signal s_hev_q, s_hod_q : std_logic_vector(0 downto 0) := (others => '0');
+    signal s_rb         : std_logic := '0';                         -- bank shown
+    signal s_seen       : std_logic := '0';                         -- picture since the last swap
+    signal s_ro         : unsigned(4 downto 0) := (others => '0');  -- odd-row RAM: row / 2
+    signal s_yq         : unsigned(9 downto 0) := (others => '0');
+    signal s_lacc       : unsigned(12 downto 0) := (others => '0');
+    signal s_c8         : unsigned(8 downto 0) := to_unsigned(40, 9);  -- cell centre + 8
+    signal s_x0late     : std_logic := '0';                         -- first column's centre is off screen
+    signal s_yok        : std_logic := '0';
+    signal s0_we, s0_cnew, s0_cfirst, s0_rfirst : std_logic := '0';
+    signal s0_ix, s0_iy : unsigned(5 downto 0) := (others => '0');
+    signal w1_we, w1_old, w1_hi, w1_lo, w2_we : std_logic := '0';
+    signal w1_ix, w1_iy : unsigned(5 downto 0) := (others => '0');
+    signal w2_a         : unsigned(11 downto 0) := (others => '0');
+    signal w2_odd       : std_logic := '0';
+    signal w2_d         : std_logic_vector(0 downto 0) := (others => '0');
     signal s1a_h        : std_logic_vector(0 to 3) := (others => '0');   -- per 2x2 candidate
     signal hide_pipe    : std_logic_vector(2 to 13) := (others => '0');
-    signal s_first      : std_logic := '0';   -- first active line of the field
-    signal s_firstav    : std_logic := '0';
 
     -- generated avid, aligned with the colour pipeline (gv_pipe(0) = S0)
     signal gv_pipe : std_logic_vector(0 to LATENCY - 1) := (others => '0');
@@ -399,21 +449,19 @@ architecture mondrian of program_top is
     signal vdly_q2  : std_logic_vector(31 downto 0) := (others => '0');
     attribute no_rw_check : boolean;
     attribute no_rw_check of vdly_ram : signal is true;
+    attribute no_rw_check of r_hev : signal is true;     -- read and write in different banks
+    attribute no_rw_check of r_hod : signal is true;
 
-    -- S1a: 2x2 candidate hashes + base origin + edge validity (hash folded into
-    -- S1a to drop the separate S1a2 stage's registers and ease routing).
+    -- S1a: 2x2 candidate hashes (hash folded into S1a to drop the separate S1a2
+    -- stage's registers and ease routing).
     signal s1a_hk            : t_u16_4;
-    signal s1a_x0, s1a_y0    : unsigned(11 downto 0);
-    signal s1a_px, s1a_py    : unsigned(11 downto 0);
-    signal s1a_left_ok       : std_logic;
-    signal s1a_up_ok         : std_logic;
+    signal s1a_px, s1a_py    : unsigned(9 downto 0);
 
     -- S1b: winning candidate, selected (node built in S1c to keep paths short).
     signal s1b_hkw           : unsigned(15 downto 0);
     signal s1b_bigx, s1b_bigy : std_logic;
     signal s1b_ckx, s1b_cky  : std_logic;
-    signal s1b_x0, s1b_y0    : unsigned(11 downto 0);
-    signal s1b_px, s1b_py    : unsigned(11 downto 0);
+    signal s1b_px, s1b_py    : unsigned(9 downto 0);
 
     signal s1_n : t_node;                                  -- selected (merged) cell node
 
@@ -428,13 +476,13 @@ architecture mondrian of program_top is
     signal d0_n, d1_n, d2_n         : t_node;
     signal d0_or, d1_or, d2_or     : std_logic;
     signal d0_dt, d1_dt, d2_dt     : std_logic;
-    signal d0_nx, d1_nx, d2_nx     : unsigned(11 downto 0);
+    signal d0_nx, d1_nx, d2_nx     : unsigned(9 downto 0);
 
     -- descend-stage output nodes
     signal n0, n1, n2 : t_node;
 
     -- leaf metrics, split across two stages
-    signal s10a_m1, s10a_m2 : unsigned(11 downto 0);
+    signal s10a_m1, s10a_m2 : unsigned(9 downto 0);
     signal s10a_seed        : unsigned(15 downto 0);
 
     signal s10_seam    : std_logic;
@@ -479,10 +527,11 @@ begin
             s_k1sz <= to_unsigned(32, 12) + resize(v_k(9 downto 2), 12)
                       - resize(v_k(9 downto 5), 12);
 
-            -- Luma Mod line from K3 Luma Level, free-running: 64 + r - r/8
-            v_k      := unsigned(registers_in(2));
-            s_lsum   <= v_k - shift_right(v_k, 3);              -- 0..896
-            s_lthr_f <= s_lsum + to_unsigned(64, 10);           -- 64..960
+            -- Luma Mod line from K3 Luma Level, free-running: 36 + r - r/16 +- 24
+            v_k       := unsigned(registers_in(2));
+            s_lsum    <= v_k - shift_right(v_k, 4);             -- 0..960
+            s_lthr_hi <= s_lsum + to_unsigned(60, 10);          -- 60..1020
+            s_lthr_lo <= s_lsum + to_unsigned(12, 10);          -- 12..972
 
             -- Source line width (avid run), kept from the last active line; the
             -- generated avid uses it, latched once per field at vsync (stable
@@ -496,40 +545,80 @@ begin
                 s_xcnt <= (others => '0');
             end if;
 
-            -- X position + X cell counter (origin / local / column index).  Counting
-            -- as we scan gives arbitrary (continuous) cell sizes with no divide.
-            -- Counts the GENERATED avid, so the picture and data_out.avid agree.
-            -- (Virtual units: at 1080p the step is 1 and this is the old
-            -- integer counter; flags replace the old loc = 0 / loc = centre
-            -- tests, which a fractional step could jump over.)
+            -- X cell counter (place inside the cell / column number / hash key).
+            -- Counting as we scan gives arbitrary (continuous) cell sizes with no
+            -- divide.  Counts the GENERATED avid, so the picture and
+            -- data_out.avid agree.
             if v_h_edge = '1' then
-                pix_xa    <= (others => '0');
-                cellx_org <= (others => '0');
-                cellx_la  <= (others => '0');
-                cellx_idx <= (others => '0');
-                s_cx_new  <= '1';
-                s_cx_ctr  <= '0';
+                cellx_la   <= "000" & s_x0_la & '0';
+                cix        <= s_x0_ix;
+                s_kx       <= s_x0_kx;
+                s_cx_new   <= '1';
+                s_cx_first <= '1';
             elsif g_avid = '1' then
-                pix_xa <= pix_xa + s_xs;
                 v_nx   := cellx_la + s_xs;
                 if v_nx(12 downto 1) >= s_csz then
-                    cellx_la  <= v_nx - (s_csz & '0');
-                    cellx_org <= cellx_org + s_csz;
-                    cellx_idx <= cellx_idx + 1;
-                    s_cx_new  <= '1';
-                    s_cx_ctr  <= '0';
+                    cellx_la   <= v_nx - (s_csz & '0');
+                    cix        <= cix + 1;
+                    s_kx       <= s_kx + C_KX;
+                    s_cx_new   <= '1';
+                    s_cx_first <= '0';
                 else
                     cellx_la <= v_nx;
                     s_cx_new <= '0';
-                    if v_nx(12 downto 1) >= s_cszc and cellx_la(12 downto 1) < s_cszc then
-                        s_cx_ctr <= '1';
-                    else
-                        s_cx_ctr <= '0';
-                    end if;
                 end if;
             end if;
 
-            if g_avid = '1' then s_firstav <= '1'; end if;
+            if g_avid = '1' then
+                s_seen  <= '1';
+                s_ln_av <= '1';
+            end if;
+
+            -- Start of the grid (see the signal declarations): a dozen to a
+            -- hundred clocks after the vertical sync
+            case to_integer(sq) is
+                when 1 =>
+                    if s_xs = 4 then sa <= to_signed(-720, 12);
+                    else             sa <= to_signed(-960, 12); end if;
+                    sn <= (others => '0');
+                    sk <= (others => '0');
+                    sq <= sq + 1;
+                when 2 =>
+                    sa <= sa + signed(resize(s_csz(11 downto 2), 12));
+                    sq <= sq + 1;
+                when 3 | 6 =>
+                    sa <= sa + signed(resize(s_csz(11 downto 3), 12));
+                    sq <= sq + 1;
+                when 5 =>
+                    sa <= sa + signed(resize(s_csz(11 downto 1), 12));
+                    sq <= sq + 1;
+                when 4 =>
+                    if sa(11) = '1' then
+                        sa <= sa + signed(s_csz);
+                        sn <= sn - 1;
+                        sk <= sk - C_KX;
+                    else
+                        s_x0_la <= unsigned(sa(8 downto 0));
+                        s_x0_ix <= sn;
+                        s_x0_kx <= sk;
+                        sa <= to_signed(-540, 12) + signed(resize(s_yoff(10 downto 8), 12));
+                        sn <= (others => '0');
+                        sk <= (others => '0');
+                        sq <= sq + 1;
+                    end if;
+                when 7 =>
+                    if sa(11) = '1' then
+                        sa <= sa + signed(s_csz);
+                        sn <= sn - 1;
+                        sk <= sk - C_KY;
+                    else
+                        celly_la <= unsigned(sa) & s_yoff(7 downto 0);
+                        ciy      <= sn;
+                        s_ky     <= sk;
+                        sq       <= (others => '0');
+                    end if;
+                when others => null;
+            end case;
 
             if v_v_edge = '1' then
                 -- per-mode steps; the bottom field starts half a field step
@@ -538,14 +627,19 @@ begin
                 s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
                 s_ys <= v_ys;
                 if data_in.field_n = '0' then
-                    pix_ya   <= resize(v_ys(11 downto 1), 20);
-                    celly_la <= resize(v_ys(11 downto 1), 20);
+                    s_yoff <= v_ys(11 downto 1);
                 else
-                    pix_ya   <= (others => '0');
-                    celly_la <= (others => '0');
+                    s_yoff <= (others => '0');
                 end if;
-                celly_org <= (others => '0');
-                s_cy_new  <= '1';
+                sq         <= to_unsigned(1, 3);
+                s_cy_first <= '1';
+                s_ln_first <= '1';
+                -- the Luma Mod banks change places once per picture (a serrated
+                -- vsync has many edges)
+                if s_seen = '1' then
+                    s_rb <= not s_rb;
+                end if;
+                s_seen <= '0';
 
                 -- Grid Scale (K1): continuous cell size, 32..256 px.
                 s_csz   <= s_k1sz;
@@ -559,9 +653,11 @@ begin
 
                 -- Split Jitter (K4, 4 labels).  At program load the firmware
                 -- writes the initial_value_label's INDEX (0..3), not a 0..1023
-                -- position, so a value below the label count IS the label.
+                -- position, so until the knob has moved a value below the label
+                -- count IS the label; from then on it is the first step.
                 v_k := unsigned(registers_in(3));
-                if v_k < 4 then
+                if v_k >= 4 then s_k4live <= '1'; end if;
+                if v_k < 4 and s_k4live = '0' then
                     s_jit_mode <= v_k(1 downto 0);
                 else
                     s_jit_mode <= v_k(9 downto 8);
@@ -569,9 +665,6 @@ begin
 
                 -- Colour Amount: 8-bit threshold; higher -> more coloured blocks.
                 s_color_amt <= unsigned(registers_in(4)(9 downto 2));
-
-                -- Luma Mod line (K3 Luma Level)
-                s_luma_thr  <= s_lthr_f;
 
                 -- Line Width (K6): continuous half-width 1..16 px per leaf edge,
                 -- so a shared seam is 2..32 px -- bold enough for 1080p.
@@ -592,29 +685,89 @@ begin
 
                 s_density  <= unsigned(registers_in(7)(9 downto 2));
 
-                -- Luma Mod samples the first active line too (idempotent under
-                -- a serrated vsync); cleared at the hsync that ends that line
-                s_first   <= '1';
-                s_firstav <= '0';
-            elsif v_h_edge = '1' then
-                if s_firstav = '1' then s_first <= '0'; end if;
-                pix_ya <= pix_ya + s_ys;
-                -- Y cell counter advances per line
+            elsif v_h_edge = '1' and s_ln_av = '1' then
+                -- Y cell counter advances after every line with picture
+                s_ln_first <= '0';
                 v_ny := celly_la + s_ys;
                 if v_ny(19 downto 8) >= s_csz then
-                    celly_la  <= v_ny - (s_csz & x"00");
-                    celly_org <= celly_org + s_csz;
-                    s_cy_new  <= '1';
+                    celly_la   <= v_ny - (s_csz & x"00");
+                    ciy        <= ciy + 1;
+                    s_ky       <= s_ky + C_KY;
+                    s_cy_first <= '0';
                 else
                     celly_la <= v_ny;
-                    s_cy_new <= '0';
                 end if;
             end if;
+            if v_h_edge = '1' then s_ln_av <= '0'; end if;
         end if;
     end process p_position;
 
-    pixel_x <= pix_xa(12 downto 1);
-    pixel_y <= pix_ya(19 downto 8);
+    --------------------------------------------------------------------------
+    -- Luma Mod: averaged luma, compared with the line and stored per cell (see
+    -- the signal declarations).
+    --------------------------------------------------------------------------
+    p_luma : process(clk)
+        variable v_ciy : unsigned(5 downto 0);
+        variable v_d   : std_logic;
+    begin
+        if rising_edge(clk) then
+            s_yq <= unsigned(data_in.y);
+            if g_avr = '1' then
+                s_lacc <= s_yq & "000";
+            elsif g_avq = '1' then
+                s_lacc <= s_lacc - s_lacc(12 downto 3) + s_yq;
+            end if;
+
+            -- quasi-static helpers
+            s_c8 <= resize(s_cszc(7 downto 0), 9) + 8;
+            if s_x0_la > s_c8 then s_x0late <= '1'; else s_x0late <= '0'; end if;
+            if celly_la(19 downto 8) <= s_cszc or s_ln_first = '1' then
+                s_yok <= '1';
+            else
+                s_yok <= '0';
+            end if;
+            v_ciy := ciy;
+            if ciy(0) = '0' then v_ciy := ciy - 1; end if;   -- even row: the odd row above it
+            s_ro <= v_ciy(5 downto 1);
+
+            -- alongside S0
+            if g_avid = '1' and s_yok = '1' and
+               (cellx_la(12 downto 1) <= s_c8 or (s_cx_first = '1' and s_x0late = '1')) then
+                s0_we <= '1';
+            else
+                s0_we <= '0';
+            end if;
+            s0_ix <= cix;
+            s0_iy <= ciy;
+
+            -- old bit and both compares, then the new bit
+            w1_we <= s0_we;
+            w1_ix <= s0_ix;
+            w1_iy <= s0_iy;
+            if s0_iy(0) = '1' then w1_old <= s_hod_q(0); else w1_old <= s_hev_q(0); end if;
+            if s_lacc(12 downto 3) >  s_lthr_hi then w1_hi <= '1'; else w1_hi <= '0'; end if;
+            if s_lacc(12 downto 3) <= s_lthr_lo then w1_lo <= '1'; else w1_lo <= '0'; end if;
+            v_d := (w1_old and not w1_hi) or (not w1_old and w1_lo);
+            w2_we   <= w1_we;
+            w2_odd  <= w1_iy(0);
+            w2_a    <= (not s_rb) & w1_iy(5 downto 1) & w1_ix;
+            w2_d(0) <= v_d;
+        end if;
+    end process p_luma;
+
+    p_hbit : process(clk)
+    begin
+        if rising_edge(clk) then
+            if w2_we = '1' and w2_odd = '0' then
+                r_hev(to_integer(w2_a)) <= w2_d;
+            end if;
+            s_hev_q <= r_hev(to_integer(unsigned'(s_rb & ciy(5 downto 1) & cix)));
+            if w2_we = '1' and w2_odd = '1' then
+                r_hod(to_integer(w2_a)) <= w2_d;
+            end if;
+            s_hod_q <= r_hod(to_integer(unsigned'(s_rb & s_ro & cix)));
+        end if;
+    end process p_hbit;
 
     --------------------------------------------------------------------------
     -- Generated avid (see the signal declarations).  g_ph is the hsync->avid
@@ -668,19 +821,18 @@ begin
     p_pipe : process(clk)
         variable v_x0, v_y0   : unsigned(11 downto 0);
         variable v_x0L, v_y0U : unsigned(11 downto 0);
-        variable v_col        : integer range 0 to 127;
+        variable v_own, v_up  : std_logic;
         variable v_bigx, v_bigy, v_cov : std_logic_vector(0 to 3);
         variable v_rnk        : integer range 0 to 2;
         variable vv           : integer_vector(0 to 3);
         variable v_m01, v_m23 : integer;
         variable v_i01, v_i23, v_kw : integer range 0 to 3;
-        variable v_wx0, v_wx1, v_wy0, v_wy1 : unsigned(11 downto 0);
         variable dtmp       : t_dec;
         variable n          : t_node;
-        variable lw, lh     : unsigned(11 downto 0);
-        variable lx, ly     : unsigned(11 downto 0);
-        variable bb, dd     : unsigned(11 downto 0);
-        variable m1, m2     : unsigned(11 downto 0);
+        variable lw, lh     : unsigned(9 downto 0);
+        variable lx, ly     : unsigned(9 downto 0);
+        variable bb, dd     : unsigned(9 downto 0);
+        variable m1, m2     : unsigned(9 downto 0);
         variable v_colbyte  : unsigned(7 downto 0);
         variable v_sel      : unsigned(1 downto 0);
         variable v_pidx     : integer range 0 to 4;
@@ -732,55 +884,47 @@ begin
             vdly_wa <= vdly_wa + 1;
             vdly_ra <= vdly_ra + 1;
 
-            -- S0: latch pixel position + cell origin + per-cell Luma Mod sample/hold.
-            s0_x  <= pixel_x;
-            s0_y  <= pixel_y;
-            s0_x0 <= cellx_org;
-            s0_y0 <= celly_org;
-            v_col := to_integer(cellx_idx);
-            if v_col > 63 then v_col := 63; end if;
-            -- this column's bits for the current row and the row above; on the
-            -- first pixel of a column the previous pixel's bits are the left
-            -- column's, so the left neighbour costs no second 64:1 read
-            if s_cx_new = '1' then
-                s0_hcl <= s0_hc;
-                s0_hul <= s0_hu;
-            end if;
-            s0_hc <= cell_hide(v_col);
-            s0_hu <= cell_hide_up(v_col);
-            -- sample one dark bit per cell, at the cell centre on the cell-row's
-            -- top line (active video only: the centre flag holds its last value
-            -- through hblank and must not resample the blanking level there);
-            -- the old bit moves to the row-above array
-            if g_avid = '1' and (s_cy_new = '1' or s_first = '1') and s_cx_ctr = '1' then
-                cell_hide_up(v_col) <= cell_hide(v_col);
-                if unsigned(data_in.y) <= s_luma_thr then
-                    cell_hide(v_col) <= '1';
-                else
-                    cell_hide(v_col) <= '0';
-                end if;
-            end if;
+            -- S0: latch the place inside the cell and the cell's keys (the Luma
+            -- Mod bits of this row and the row above come out of p_hbit with it).
+            s0_x      <= cellx_la(10 downto 1);
+            s0_y      <= celly_la(17 downto 8);
+            s0_kx     <= s_kx;
+            s0_ky     <= s_ky;
+            s0_cnew   <= s_cx_new;
+            s0_cfirst <= s_cx_first;
+            s0_rfirst <= s_cy_first;
 
-            -- S1a: base origin + 2x2 candidate origins + hashes + edge validity.  The
-            -- single-add hash is short enough to share this stage; the old separate
-            -- S1a2 stage was folded in here to cut registers / ease routing.  There
-            -- are only two distinct x origins (x0, x0-cell) and two y, so the four
-            -- candidate hashes come from the 2x2 product.
-            v_x0  := s0_x0;
-            v_y0  := s0_y0;
-            v_x0L := s0_x0 - s_csz;   -- left-neighbour origin
-            v_y0U := s0_y0 - s_csz;   -- up-neighbour origin
-            s1a_x0 <= v_x0;
-            s1a_y0 <= v_y0;
+            -- S1a: 2x2 candidate hashes.  The single-add hash is short enough to
+            -- share this stage; the old separate S1a2 stage was folded in here to
+            -- cut registers / ease routing.  There are only two distinct column
+            -- keys (this column's and the left one's) and two row keys, so the
+            -- four candidate hashes come from the 2x2 product.  Cells beyond the
+            -- screen's edge count too: a merged cell keeps its shape when K1
+            -- pushes its first half off the screen.
+            v_x0  := s0_kx;
+            v_y0  := s0_ky;
+            v_x0L := s0_kx - C_KX;   -- left neighbour
+            v_y0U := s0_ky - C_KY;   -- up neighbour
             s1a_px <= s0_x;
             s1a_py <= s0_y;
-            if v_x0 >= s_csz then s1a_left_ok <= '1'; else s1a_left_ok <= '0'; end if;
-            if v_y0 >= s_csz then s1a_up_ok   <= '1'; else s1a_up_ok   <= '0'; end if;
-            -- Luma Mod bits in candidate order (gx,gy) (gx-1,gy) (gx,gy-1) (gx-1,gy-1)
-            s1a_h(0) <= s0_hc;
-            s1a_h(1) <= s0_hcl;
-            s1a_h(2) <= s0_hu;
-            s1a_h(3) <= s0_hul;
+            -- Luma Mod bits in candidate order (gx,gy) (gx-1,gy) (gx,gy-1) (gx-1,gy-1).
+            -- On the first pixel of a column the previous pixel's bits are the left
+            -- column's; the first column and row on the screen stand in for the
+            -- ones beyond the edge.
+            if s0_iy(0) = '1' then v_own := s_hod_q(0); v_up := s_hev_q(0);
+            else                   v_own := s_hev_q(0); v_up := s_hod_q(0); end if;
+            if s0_rfirst = '1' then v_up := v_own; end if;
+            s1a_h(0) <= v_own;
+            s1a_h(2) <= v_up;
+            if s0_cnew = '1' then
+                if s0_cfirst = '1' then
+                    s1a_h(1) <= v_own;
+                    s1a_h(3) <= v_up;
+                else
+                    s1a_h(1) <= s1a_h(0);
+                    s1a_h(3) <= s1a_h(2);
+                end if;
+            end if;
             s1a_hk(0) <= init_seed(s_comp_seed, v_x0,  v_y0);
             s1a_hk(1) <= init_seed(s_comp_seed, v_x0L, v_y0);
             s1a_hk(2) <= init_seed(s_comp_seed, v_x0,  v_y0U);
@@ -795,9 +939,9 @@ begin
                 v_bigy(k) := s_notsq and s1a_hk(k)(6) and s1a_hk(k)(2);
             end loop;
             v_cov(0) := '1';
-            v_cov(1) := v_bigx(1) and s1a_left_ok;
-            v_cov(2) := v_bigy(2) and s1a_up_ok;
-            v_cov(3) := v_bigx(3) and v_bigy(3) and s1a_left_ok and s1a_up_ok;
+            v_cov(1) := v_bigx(1);
+            v_cov(2) := v_bigy(2);
+            v_cov(3) := v_bigx(3) and v_bigy(3);
             for k in 0 to 3 loop
                 v_rnk := 0;
                 if v_bigx(k) = '1' then v_rnk := v_rnk + 1; end if;
@@ -824,29 +968,24 @@ begin
             s1b_bigy <= v_bigy(v_kw);
             if CK_X(v_kw) = 1 then s1b_ckx <= '1'; else s1b_ckx <= '0'; end if;
             if CK_Y(v_kw) = 1 then s1b_cky <= '1'; else s1b_cky <= '0'; end if;
-            s1b_x0 <= s1a_x0;
-            s1b_y0 <= s1a_y0;
             s1b_px <= s1a_px;
             s1b_py <= s1a_py;
 
-            -- S1c: build the winning (merged) cell node — origin shifted up-left by
-            -- the candidate offset, extent 1 or 2 cells.  A grown cell is one root
+            -- S1c: build the winning (merged) cell node, counted from its own
+            -- corner: extent 1 or 2 cells, and the pixel one cell further in when
+            -- the winner is the left / up neighbour.  A grown cell is one root
             -- (one seed) spanning 2 cells, so it subdivides as a unit and the old
             -- grid line between the fused cells is no longer forced.
-            if s1b_ckx = '1' then v_wx0 := s1b_x0 - s_csz;
-            else                  v_wx0 := s1b_x0; end if;
-            if s1b_cky = '1' then v_wy0 := s1b_y0 - s_csz;
-            else                  v_wy0 := s1b_y0; end if;
-            if s1b_bigx = '1' then v_wx1 := v_wx0 + s_csz2;
-            else                   v_wx1 := v_wx0 + s_csz; end if;
-            if s1b_bigy = '1' then v_wy1 := v_wy0 + s_csz2;
-            else                   v_wy1 := v_wy0 + s_csz; end if;
-            s1_n.x0     <= v_wx0;
-            s1_n.x1     <= v_wx1;
-            s1_n.y0     <= v_wy0;
-            s1_n.y1     <= v_wy1;
-            s1_n.px     <= s1b_px;
-            s1_n.py     <= s1b_py;
+            s1_n.x0 <= (others => '0');
+            s1_n.y0 <= (others => '0');
+            if s1b_bigx = '1' then s1_n.x1 <= s_csz2(9 downto 0);
+            else                   s1_n.x1 <= s_csz(9 downto 0); end if;
+            if s1b_bigy = '1' then s1_n.y1 <= s_csz2(9 downto 0);
+            else                   s1_n.y1 <= s_csz(9 downto 0); end if;
+            if s1b_ckx = '1' then s1_n.px <= s1b_px + s_csz(9 downto 0);
+            else                  s1_n.px <= s1b_px; end if;
+            if s1b_cky = '1' then s1_n.py <= s1b_py + s_csz(9 downto 0);
+            else                  s1_n.py <= s1b_py; end if;
             s1_n.seed   <= s1b_hkw;
             s1_n.frozen <= '0';
 

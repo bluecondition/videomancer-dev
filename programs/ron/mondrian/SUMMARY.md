@@ -1,4 +1,47 @@
-# MONDRIAN (v1.0.0 — De Stijl composition generator)
+# MONDRIAN (v1.1.0 — De Stijl composition generator)
+
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+* **K1 Grid Scale is a zoom.** A cell's lot is drawn from its column and row
+  number (`s_kx`, `s_ky`: number x 1867 / 1133 modulo 4096), not from its pixel
+  position, and the split position is no longer folded into the seed. The point
+  at the middle of the screen is always 3/8 across and 5/8 down cell (0,0); a
+  small state machine in vertical blanking (`sq`) works out where the first cell
+  starts. Rows count lines with picture only. Rectangles are worked out inside
+  the cell (10 bits instead of 12), and the "don't split below 8 px" test is
+  gone, because it would change the painting with K1. Merged cells keep their
+  shape when their first half leaves the screen. K1 762 -> 766 used to change
+  66 % of the pixels; now the same blocks grow by one unit. Every painting is a
+  new one. The renders equal a whole-number model of the engine pixel for pixel
+  (1080p, K1 0, 600, 762 and 1023). Neighbouring cells: no used bit or value
+  correlates above 0.02 (62 x 36 cells, 205 compositions).
+* **Default Composition 603 -> 605**, picked from twenty new paintings (large
+  red, yellow and blue blocks). The presets keep their K2 values.
+* **Luma Mod is steady.** The luma is averaged along the line over about 16
+  pixels and compared 24 above / below the K3 line depending on the cell's old
+  bit; the patch sits at the cell's centre (or at what is seen of a cell cut by
+  the screen's edge). The bits live in two banks of block RAM: the picture shows
+  the last complete field's, so a cell never changes part way down (no more
+  dashes). On the noisy still (720p) the change per frame
+  falls from 2.3 / 3.7 / 5.4 (default, smallest cells, Classic with 90 % colour)
+  to 0.00 on all, after 8 fields of settling. No wrong pixel and no merged cell
+  of two minds in 40 frames of moving pictures (street 720p, dance 1080p).
+* **K3 Luma Level** loads at 50 % (power-up picture unchanged, S11 works at
+  once). The line is now 36 + r - r/16: at 0 % even black passes, at 100 %
+  nothing does.
+* **Presets:** Bold Primaries K1 200 -> 820, Video Windows 300 -> 720 (written
+  before the knob was turned round). Init added in front.
+* **K4 at the bottom** is Centered, not Wild: the label's number counts only
+  until the knob has moved (`s_k4live`).
+* **Left out:** the suggested hold of 3 counts on K1 and K2. Pot noise was never
+  seen on the hardware, and a held K2 could store a preset that loads as a
+  different painting.
+* `no_rw_check` on `r_hev` / `r_hod`: reads and writes always use opposite banks
+  (top address bit).
+* HD Analog (route test, seeds 5 / 1): 85.54 / 83.24 MHz, HD Standalone 82.05,
+  4,199 LC (was about 4,940), 4 block RAM. No motion of its own, so no speed
+  change. Latency 24 clocks as before.
+- Build (stock LZX flow on core 1.0.3, seed 5, 8 of 8): MHz HD Analog 85.54, SD Analog 85.44, HD HDMI 83.40, SD HDMI 86.11, HD Dual 83.49, SD Dual 86.27, HD Standalone 82.05, SD Standalone 82.15; HD HDMI HSYNC -1.32 ns.
 
 **STATUS: FINAL except presets — signed off by Ron 2026-10-10** ("finalize
 this program"). v1.0.0 is v0.2.3's logic with the defaults captured from the
@@ -145,16 +188,9 @@ delay cells; that is inferred, not ablated. The old hybrid vmprog is kept at
 * Hardware check: yellow reads as yellow (the palette is stored
   U/V-swapped), no coloured lines over the primaries, Video Fill and Luma Mod
   work, and S9 merges read well.
+* (v1.1.0 settled the row count, the zoom and the Luma Mod flicker.)
 * Merged cells: with K4 at Centered, a 2-wide cell's level-0 split lands on
   the grid line the merge removed.
-* Y counters count ~41 vblank lines on 1080p, so the top cell row is a
-  mode-dependent sliver. Count active lines only, and optionally centre the
-  grid.
-* K1 seeds by cell origin, so each size step re-rolls the composition.
-  Seeding by cell index would turn K1 into a zoom.
-* Luma Mod: a single-pixel sample against the threshold with no
-  hysteresis, so cells near the threshold may flicker between colour and
-  white.
 * S8 Black Blocks is weak (~3% of leaves at the default K5). The
   Boogie Woogie idea is on the table.
 * SD interlace: cells come out 2:1 tall (Y counts field lines).

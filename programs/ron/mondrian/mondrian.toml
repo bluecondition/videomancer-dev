@@ -3,15 +3,15 @@
 # A mostly-white canvas recursively divided into clean axis-aligned rectangles
 # by thick black grid lines, with a scattering of blocks filled in primary red,
 # yellow and blue (optionally black) — in the style of Piet Mondrian.  A repaint
-# of the Quilt subdivision engine.  Static image; K2 (Composition) re-randomises
-# the layout.  P12 (Density) is the master recursion control; K5 (Colour Amount)
-# sets how much colour vs white.  With S11 Luma Mod on, blocks take colour only
+# of the Quilt subdivision engine.  Static image; K1 (Grid Scale) zooms the
+# painting around the middle of the screen, K2 (Composition) deals a new one.
+# P12 (Density) is the master recursion control; K5 (Colour Amount) sets how much colour vs white.  With S11 Luma Mod on, blocks take colour only
 # where the input luma is above K3 (Luma Level), else they stay white.
 
 [program]
 processing_delay_clks = 24
 program_id = "com.czartroniks.mondrian"
-program_version = "1.0.4"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Mondrian"
 author = "czartroniks"
@@ -41,7 +41,7 @@ parameter_id = "rotary_potentiometer_2"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 603
+initial_value = 605
 name_label = "Composition"
 suffix_label = ""
 
@@ -50,7 +50,7 @@ parameter_id = "rotary_potentiometer_3"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 0
+initial_value = 512
 display_min_value = 0
 display_max_value = 100
 name_label = "Luma Level"
@@ -132,6 +132,21 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 762
+rotary_potentiometer_2 = 605
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 531
+rotary_potentiometer_6 = 156
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 875
+
+[[preset]]
 name = "Classic"
 rotary_potentiometer_1 = 600       # medium grid
 rotary_potentiometer_2 = 300
@@ -148,7 +163,7 @@ linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Bold Primaries"
-rotary_potentiometer_1 = 200       # big blocks
+rotary_potentiometer_1 = 820       # big blocks
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 480
 rotary_potentiometer_4 = 0         # centered, clean rectangles
@@ -193,7 +208,7 @@ linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Video Windows"
-rotary_potentiometer_1 = 300       # big-ish cells so video shows
+rotary_potentiometer_1 = 720       # big-ish cells so video shows
 rotary_potentiometer_2 = 420
 rotary_potentiometer_3 = 560
 rotary_potentiometer_4 = 200
