@@ -8,19 +8,22 @@
 -- displacement + oil paint / Kuwahara smoothing.  Three knobs each; the
 -- switches and the slider decide how the two combine.
 --
---   K1 Scale    noise cell size 4 .. 512 px (octave steps)
+--   K1 Scale    noise cell size 4 .. 512 px (exponential, 1024 steps an
+--               octave, eased; the field zooms about the screen centre)
 --   K2 Drift    noise field scrolls vertically
---   K3 Stroke   noise cells stretched horizontally x1 .. x8
+--   K3 Stroke   noise cells stretched horizontally x1 .. x8 (same steps)
 --   K4 Brush    window 4 .. 64 px each side (exponential, 64 sizes); the
 --               vertical brush drags about N/2 lines
 --   K5 Edge     0 = plain box blur .. 100 = hard nearest-mean pick; also
 --               where the vertical brush stops at an edge
---   K6 Relief   brush-stroke relief (difference of the two window means)
+--   K6 Relief   brush-stroke relief: left minus right window mean (light from
+--               the side), plus this line minus the lines above (light from
+--               above): bright strokes stand up
 --
 --   S7  Noise   warps the picture / steers which window is picked
 --   S8  Field   smooth value noise / hard cells
 --   S9  Pick    nearest mean / farthest mean (haloed oil)
---   S10 Relief  light from the left / from the right
+--   S10 Relief  light from the upper right / from the upper left
 --   S11 Knife   plain / luma posterized to 8 steps
 --   P12 Amount  Warp: displacement amplitude, up to +-255 px.
 --               Steer: share of the picture whose pick the noise flips,
@@ -55,6 +58,9 @@
 -- and the brush window / vertical drag by the x / y step (index offsets into
 -- the exponential Brush table), so cells, warp and strokes keep their size
 -- relative to the screen height at SD and 720p.  1080p is unchanged.
+-- v1.1.0: Scale and Stroke sweep (1024 steps an octave, zoom about the screen
+-- centre); relief runs on to both sides; light from above (a second column
+-- average, stS); drift has the same speed in every video format.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -96,6 +102,25 @@ architecture impasto of program_top is
         else
             return unsigned(v(9 downto 0));
         end if;
+    end function;
+
+    -- x times 2 or 3.  The two top bits are written out: 2x + x on sign-extended
+    -- operands puts one net on both inputs of a cell, and the router can hang.
+    function f_x23(x : signed; b : std_logic) return signed is
+        constant N  : integer := x'length;
+        variable xx : unsigned(N - 1 downto 0);
+        variable a, g, lo : unsigned(N downto 0);
+        variable v  : signed(N + 1 downto 0);
+    begin
+        xx := unsigned(x);
+        a := (others => '0'); g := (others => '0');
+        a(N - 1 downto 1) := xx(N - 2 downto 0);
+        for i in 0 to N - 1 loop g(i) := xx(i) and b; end loop;
+        lo := a + g;
+        v(N - 1 downto 0) := signed(lo(N - 1 downto 0));
+        if b = '1' then v(N) := lo(N); else v(N) := xx(N - 1); end if;
+        v(N + 1) := xx(N - 1);
+        return v;
     end function;
 
     -- Resolution scaling: per-mode steps from the video timing ID.
@@ -244,6 +269,25 @@ architecture impasto of program_top is
         end case;
     end function;
 
+    -- lattice step (Q18 cells per virtual px) for a 4 px cell x 2^(m/64);
+    -- octaves are shifts (tremor's table)
+    type t_step_rom is array (0 to 63) of integer range 0 to 16384;
+    type t_fine is array (0 to 15) of unsigned(10 downto 0);
+    constant C_FINE : t_fine := (to_unsigned(0, 11), to_unsigned(11, 11), to_unsigned(22, 11), to_unsigned(33, 11), 
+        to_unsigned(44, 11), to_unsigned(55, 11), to_unsigned(66, 11), to_unsigned(77, 11), 
+        to_unsigned(88, 11), to_unsigned(99, 11), to_unsigned(110, 11), to_unsigned(121, 11), 
+        to_unsigned(132, 11), to_unsigned(143, 11), to_unsigned(154, 11), to_unsigned(165, 11));   -- f x 11
+    constant C_STEP : t_step_rom := (
+        16384, 16208, 16033, 15860, 15689, 15520, 15353, 15188,
+        15024, 14862, 14702, 14544, 14387, 14232, 14079, 13927,
+        13777, 13629, 13482, 13337, 13193, 13051, 12910, 12771,
+        12634, 12498, 12363, 12230, 12098, 11968, 11839, 11711,
+        11585, 11460, 11337, 11215, 11094, 10975, 10856, 10739,
+        10624, 10509, 10396, 10284, 10173, 10064,  9955,  9848,
+         9742,  9637,  9533,  9431,  9329,  9228,  9129,  9031,
+         8933,  8837,  8742,  8648,  8555,  8463,  8371,  8281
+    );
+
     type t_lb_y is array (0 to 2047) of std_logic_vector(9 downto 0);
     type t_lb_c is array (0 to 1023) of std_logic_vector(15 downto 0);
     type t_ring16 is array (0 to 127) of std_logic_vector(15 downto 0);
@@ -253,12 +297,14 @@ architecture impasto of program_top is
     signal lbC : t_lb_c := (others => x"8080");           -- U8 (odd col) & V8 (even col before), offset binary
     signal stY : t_lb_y := (others => "0001000000");      -- vertical brush state
     signal stC : t_st_c := (others => x"00");             -- U on odd columns, V on even, signed
+    type t_st_s is array (0 to 511) of std_logic_vector(15 downto 0);
+    signal stS : t_st_s := (others => x"1000");           -- average of the lines above per 4 px, 10.6 (light from above)
     signal dring : t_ring16 := (others => x"0040");       -- steer & avid & Y, read C_DLY back
     signal bring : t_ring32 := (others => x"00000000");   -- Y10 U8 V8, read N-1 back (box sums)
     signal rring : t_ring32 := (others => x"00000000");   -- sums >> rsh, read C_DLY-2-N back (right)
     signal lring : t_ring32 := (others => x"00000000");   -- sums >> rsh, read C_DLY-1 back (left)
     -- Collision-free RAMs: the rings read >= 1 behind the write, the state RAMs
-    -- read 6 columns ahead of the write.  The line buffer CAN collide (a read
+    -- read 6 columns ahead of the write (stS: two 4-px groups ahead).  The line buffer CAN collide (a read
     -- displaced ~66 px left lands on the column being written): p_pix
     -- substitutes the written data for that read.
     attribute no_rw_check : boolean;
@@ -266,6 +312,7 @@ architecture impasto of program_top is
     attribute no_rw_check of lbC : signal is true;
     attribute no_rw_check of stY : signal is true;
     attribute no_rw_check of stC : signal is true;
+    attribute no_rw_check of stS : signal is true;
     attribute no_rw_check of dring : signal is true;
     attribute no_rw_check of bring : signal is true;
     attribute no_rw_check of rring : signal is true;
@@ -274,6 +321,7 @@ architecture impasto of program_top is
     signal s_rdC : std_logic_vector(15 downto 0) := x"8080";
     signal s_stq_y : std_logic_vector(9 downto 0) := (others => '0');
     signal s_stq_c : std_logic_vector(7 downto 0) := x"00";
+    signal s_sts_q : std_logic_vector(15 downto 0) := x"1000";
     signal s_dring_q : std_logic_vector(15 downto 0) := x"0040";
     signal s_bring_q : std_logic_vector(31 downto 0) := (others => '0');
     signal s_rring_q, s_lring_q : std_logic_vector(31 downto 0) := (others => '0');
@@ -283,9 +331,29 @@ architecture impasto of program_top is
     signal s_k_scale, s_k_drift, s_k_stroke, s_k_brush, s_k_edge, s_k_relief : unsigned(9 downto 0);
     signal s_sw_steer, s_sw_blocky, s_sw_far, s_sw_right, s_sw_knife : std_logic;
     signal s_p_amount : unsigned(9 downto 0);
-    signal s_k      : unsigned(3 downto 0) := to_unsigned(5, 4);       -- y cell shift 2..9
-    signal s_kx     : unsigned(3 downto 0) := to_unsigned(5, 4);       -- x cell shift = k + stroke, max 10
-    signal s_ymask  : unsigned(9 downto 0) := (others => '1');         -- rows per 4096-line wrap - 1
+    -- noise lattice: eased Scale / Stroke positions (octaves x 64 x 16) and
+    -- the steps they give, Q18 cells
+    signal s_ie     : unsigned(12 downto 0) := to_unsigned(3072, 13);  -- Scale, 0..7168 (3072 = 32 px)
+    signal s_je     : unsigned(11 downto 0) := (others => '0');        -- Stroke, 0..3072
+    signal s_id     : signed(13 downto 0) := (others => '0');
+    signal s_jd     : signed(12 downto 0) := (others => '0');
+    signal s_ix     : unsigned(13 downto 0) := to_unsigned(3072, 14); -- Scale + Stroke, 1/1024 octaves
+    signal s_rom_a  : unsigned(5 downto 0) := (others => '0');
+    signal s_rom_q, s_rom_q2 : unsigned(14 downto 0) := to_unsigned(16384, 15);
+    signal s_sr     : unsigned(16 downto 0) := (others => '0');        -- octave shifter
+    signal s_sc     : unsigned(3 downto 0) := (others => '0');
+    signal s_sy, s_sx : unsigned(16 downto 0) := to_unsigned(8192, 17); -- step per virtual px, y / x
+    signal s_xstep  : unsigned(17 downto 0) := to_unsigned(8192, 18);  -- per real px
+    signal s_ystep  : unsigned(18 downto 0) := to_unsigned(8192, 19);  -- per field line
+    signal s_x0, s_xacc : unsigned(27 downto 0) := (others => '0');    -- lattice x at column 0 / now
+    signal s_yacc, s_ydr : unsigned(27 downto 0) := (others => '0');   -- lattice y; drift
+    signal s_xm     : unsigned(10 downto 0) := to_unsigned(1894, 11);  -- width - noise lead, virtual px (per mode)
+    signal s_xc     : unsigned(27 downto 0) := (others => '0');        -- half that width in 32 px cells
+    signal s_kda, s_kdb, s_kd8 : unsigned(10 downto 0) := (others => '0'); -- Drift x eighths of the 1080p30 step
+    signal s_spd    : unsigned(1 downto 0) := "10";                    -- fields a second: 60 / 50 / 30 / 24, 25
+    signal s_ma, s_macc : unsigned(27 downto 0) := (others => '0');    -- serial multiplier
+    signal s_mb     : unsigned(10 downto 0) := (others => '0');
+    signal s_mret   : unsigned(4 downto 0) := (others => '0');
     signal s_amp    : unsigned(7 downto 0) := (others => '0');
     signal s_sthr   : unsigned(7 downto 0) := (others => '0');         -- Steer coverage threshold
     signal s_n      : unsigned(6 downto 0) := to_unsigned(16, 7);      -- brush window N, 4..64
@@ -312,28 +380,22 @@ architecture impasto of program_top is
     signal s_lthr, s_rthr : unsigned(10 downto 0) := (others => '0');  -- edge-window column bounds
     signal s_edge   : unsigned(7 downto 0) := (others => '0');
     signal s_relief : unsigned(7 downto 0) := (others => '0');
-    signal s_nphase : unsigned(15 downto 0) := (others => '0');
-    signal s_vstep  : unsigned(2 downto 0) := "111";
+    signal s_vstep  : unsigned(4 downto 0) := "11111";
     -- resolution scaling (free-running from the timing ID)
     signal s_xs     : unsigned(2 downto 0) := to_unsigned(2, 3);       -- x step, Q.1
     signal s_ys     : unsigned(11 downto 0) := to_unsigned(256, 12);   -- y step per field line, Q.8
-    signal s_xlead  : unsigned(11 downto 0) := to_unsigned(26, 12);    -- C_NLEAD px in Q.1 virtual units
     signal s_bih, s_biv : unsigned(5 downto 0) := (others => '0');     -- Brush table index, x / y
     signal s_ampr   : unsigned(7 downto 0) := (others => '0');         -- warp amplitude, virtual px
     signal s_amp_a, s_amp_b : unsigned(7 downto 0) := (others => '0');
-    signal s_vxa    : unsigned(11 downto 0) := to_unsigned(26, 12);    -- noise column, Q.1 virtual
-    signal s_lya    : unsigned(18 downto 0) := (others => '0');        -- field line, Q.8 virtual
 
     -- tracking / per-line
-    signal s_rx, s_line, s_line_width : unsigned(10 downto 0) := to_unsigned(720, 11);
-    signal s_rxn    : unsigned(10 downto 0) := to_unsigned(C_NLEAD, 11); -- noise column (virtual) = s_rx + C_NLEAD
+    signal s_rx, s_line_width : unsigned(10 downto 0) := to_unsigned(720, 11);
     signal s_x15    : unsigned(10 downto 0) := (others => '0');          -- s_rx, 15 clocks late
     signal s_prev_hsync_n, s_prev_vsync_n, s_prev_avid : std_logic := '1';
     signal s_saw_active : std_logic := '0';
     signal s_brun   : unsigned(11 downto 0) := (others => '0');       -- blank run (frame start detect)
     signal s_vfirst : std_logic := '1';                                -- first line: vertical brush restarts
     signal s_lstep  : unsigned(2 downto 0) := "111";
-    signal s_ly     : unsigned(11 downto 0) := (others => '0');
     signal s_cy     : unsigned(9 downto 0) := (others => '0');
     signal s_cyn    : unsigned(9 downto 0) := (others => '0');
     signal s_fy     : unsigned(6 downto 0) := (others => '0');
@@ -361,12 +423,13 @@ architecture impasto of program_top is
     signal s_lok6, s_rok6 : std_logic := '0';
     signal s_dl7, s_dr7 : unsigned(9 downto 0) := (others => '0');
     signal s_wl7, s_wr7 : unsigned(9 downto 0) := (others => '0');
+    signal s_lok7   : std_logic := '1';
+    signal s_wlh, s_wrh : unsigned(9 downto 0) := (others => '0');     -- the last whole window at each side
     signal s_cl7, s_cr7 : signed(7 downto 0) := (others => '0');
     signal s_rl7    : signed(10 downto 0) := (others => '0');
     signal s_flip7  : std_logic := '0';
     signal s_pick8, s_avg8 : unsigned(9 downto 0) := (others => '0');
     signal s_pc8, s_ac8 : signed(7 downto 0) := (others => '0');
-    signal s_pr8h, s_pr8l : signed(15 downto 0) := (others => '0');   -- relief product, hi / lo nibble of Relief
     signal s_e9     : signed(10 downto 0) := (others => '0');
     signal s_ec9    : signed(8 downto 0) := (others => '0');
     signal s_avg9   : unsigned(9 downto 0) := (others => '0');
@@ -393,9 +456,23 @@ architecture impasto of program_top is
     signal s_vcm14  : signed(8 downto 0) := (others => '0');
     signal s_ny15   : unsigned(9 downto 0) := (others => '0');
     signal s_nc15, s_nc16 : signed(7 downto 0) := (others => '0');
-    type t_rf is array (9 to 15) of signed(11 downto 0);               -- relief, +-2038: 12 bits
-    signal s_rf     : t_rf := (others => (others => '0'));
-    signal s_t16    : signed(12 downto 0) := (others => '0');
+    -- relief: horizontal difference carried from stage 7, the vertical one
+    -- (light from above) joined at 13, product at 14
+    type t_rl is array (8 to 12) of signed(10 downto 0);
+    signal s_rld    : t_rl := (others => (others => '0'));
+    signal s_ph     : std_logic_vector(10 to 14) := (others => '0');   -- last column of a 4 px group, by stage
+    signal s_s211, s_s2h, s_s2n : unsigned(15 downto 0) := x"1000";
+    signal s_hs12, s_hy12 : unsigned(11 downto 0) := (others => '0');  -- 4-px sum of the window mean: running, done
+    signal s_ds13   : signed(16 downto 0) := (others => '0');
+    signal s_q14    : signed(18 downto 0) := (others => '0');
+    signal s_sh15   : signed(16 downto 0) := (others => '0');
+    signal s_dvh    : signed(10 downto 0) := (others => '0');
+    signal s_dvg    : signed(11 downto 0) := (others => '0');
+    signal s_iv     : signed(12 downto 0) := (others => '0');          -- vertical difference x 4, interpolated
+    signal s_rs13   : signed(11 downto 0) := (others => '0');
+    signal s_pr14h, s_pr14l : signed(16 downto 0) := (others => '0');  -- product, hi / lo nibble of Relief
+    signal s_rf15   : signed(12 downto 0) := (others => '0');          -- relief, up to +-4076
+    signal s_t16    : signed(13 downto 0) := (others => '0');
     signal s_wy17   : unsigned(9 downto 0) := (others => '0');
     signal s_wc17, s_wcp17 : unsigned(7 downto 0) := x"80";              -- this column's chroma, the one before
     signal s_wcnt   : unsigned(10 downto 0) := (others => '0');
@@ -404,7 +481,7 @@ architecture impasto of program_top is
     signal s_steer  : std_logic := '0';
 
     -- noise pipeline (mirrors tremor)
-    signal s_cx1    : unsigned(9 downto 0) := (others => '0');
+    signal s_cx1    : signed(9 downto 0) := (others => '0');
     signal s_fx1    : unsigned(6 downto 0) := (others => '0');
     signal s_ka, s_kb, s_kc, s_kd : unsigned(15 downto 0) := (others => '0');
     signal s_ha3, s_hb3, s_hc3, s_hd3 : unsigned(15 downto 0) := (others => '0');
@@ -447,12 +524,18 @@ architecture impasto of program_top is
     -- pixel, so it continues the colour leading up to it with no black seam.
     constant C_EDGE : integer := 12;
     signal s_w_edge : unsigned(10 downto 0) := to_unsigned(200, 11);   -- line_width - 1 - C_EDGE
-    function f_edge_addr(v : signed; we : unsigned(10 downto 0)) return unsigned is
+    -- In Steer, where nothing is displaced, those outer columns show the
+    -- picture reflected at the inset instead, so the paint runs to the edge.
+    signal s_w2e : unsigned(11 downto 0) := (others => '0');            -- 2 x s_w_edge
+    function f_edge_addr(v : signed; we : unsigned(10 downto 0); w2 : unsigned(11 downto 0); mir : std_logic) return unsigned is
+        variable n, m : unsigned(10 downto 0);
     begin
+        n := to_unsigned(2 * C_EDGE, 11) - unsigned(v(10 downto 0));
+        m := resize(w2 - unsigned(v(11 downto 0)), 11);
         if v < C_EDGE then
-            return to_unsigned(C_EDGE, 11);
+            if mir = '1' then return n; else return to_unsigned(C_EDGE, 11); end if;
         elsif v > signed(resize(we, v'length)) then
-            return we;
+            if mir = '1' then return m; else return we; end if;
         else
             return unsigned(v(10 downto 0));
         end if;
@@ -472,9 +555,6 @@ begin
     s_sw_right  <= registers_in(6)(3);
     s_sw_knife  <= registers_in(6)(4);
     s_p_amount <= unsigned(registers_in(7));
-    -- virtual noise coordinates: integer parts of the accumulators
-    s_rxn  <= s_vxa(11 downto 1);
-    s_line <= s_lya(18 downto 8);
 
     --------------------------------------------------------------------------
     -- Rings.  After clock t: s_acc* = S(t-1), the N-sums ending at input pixel
@@ -512,8 +592,8 @@ begin
     -- Control + input side
     --------------------------------------------------------------------------
     p_ctrl : process(clk)
-        variable v_k : integer range 2 to 10;
         variable v_b : std_logic_vector(21 downto 0);
+        variable v_id : signed(13 downto 0);
         variable v_dl, v_dr : unsigned(9 downto 0);
         variable v_m20 : unsigned(19 downto 0);
         variable v_m19 : signed(18 downto 0);
@@ -523,23 +603,47 @@ begin
         variable v_ec : signed(7 downto 0);
         variable v_my : signed(12 downto 0);
         variable v_mc : signed(10 downto 0);
+        variable v_ra, v_rb : unsigned(9 downto 0);
+        variable v_rs : signed(12 downto 0);
+        variable v_h  : signed(11 downto 0);
+        variable v_hs : unsigned(11 downto 0);
+        variable v_pr : signed(20 downto 0);
     begin
         if rising_edge(clk) then
             s_prev_hsync_n <= data_in.hsync_n; s_prev_vsync_n <= data_in.vsync_n; s_prev_avid <= data_in.avid;
             if data_in.avid = '1' then
-                s_rx <= s_rx + 1; s_vxa <= s_vxa + s_xs; s_saw_active <= '1';
+                s_rx <= s_rx + 1; s_xacc <= s_xacc + resize(s_xstep, 28); s_saw_active <= '1';
             else
-                s_rx <= (others => '0'); s_vxa <= s_xlead;
+                s_rx <= (others => '0'); s_xacc <= s_x0;
             end if;
-            -- resolution scaling: steps, the noise lead in virtual units, the
+            -- resolution scaling: steps, the noise window in virtual units, the
             -- Brush indices and the warp amplitude, all free-running
             s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
+            -- (columns run C_NLEAD px ahead: 2 x half width - C_NLEAD x x step;
+            -- SD shows a 1440-unit window)
             case to_integer(s_xs) is
-                when 4      => s_xlead <= to_unsigned(4 * C_NLEAD, 12);
-                when 3      => s_xlead <= to_unsigned(3 * C_NLEAD, 12);
-                when others => s_xlead <= to_unsigned(2 * C_NLEAD, 12);
+                when 4      => s_xm <= to_unsigned(1440 - 4 * C_NLEAD, 11); s_xc <= to_unsigned(720 * 8192, 28);
+                when 3      => s_xm <= to_unsigned(1920 - 3 * C_NLEAD, 11); s_xc <= to_unsigned(960 * 8192, 28);
+                when others => s_xm <= to_unsigned(1920 - 2 * C_NLEAD, 11); s_xc <= to_unsigned(960 * 8192, 28);
             end case;
+            -- drift per field in eighths of the 1080p30 step: 60 fields 4/8, 50
+            -- 5/8, 30 8/8, 24 and 25 10/8
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd <= "00";
+                when 1 | 5 | 8 | 12          => s_spd <= "01";
+                when 3 | 9 | 11              => s_spd <= "11";
+                when others                  => s_spd <= "10";
+            end case;
+            if s_spd(1) = '1' then s_kda <= '0' & s_k_drift(9 downto 3) & "000"; else s_kda <= "00" & s_k_drift(9 downto 3) & "00"; end if;
+            case to_integer(s_spd) is
+                when 1      => s_kdb <= resize(s_k_drift(9 downto 3), 11);
+                when 3      => s_kdb <= resize(s_k_drift(9 downto 3) & '0', 11);
+                when others => s_kdb <= (others => '0');
+            end case;
+            s_kd8 <= s_kda + s_kdb;
+            s_rom_q <= to_unsigned(C_STEP(to_integer(s_rom_a)), 15);
+            s_rom_q2 <= s_rom_q;
             if s_k_brush(9 downto 4) > f_boff_x(registers_in(8)(3 downto 0)) then
                 s_bih <= s_k_brush(9 downto 4) - f_boff_x(registers_in(8)(3 downto 0));
             else
@@ -615,33 +719,28 @@ begin
             s_dl7 <= v_dl; s_dr7 <= v_dr;
             if s_lok6 = '1' then s_wl7 <= s_wl6; s_cl7 <= s_cl6; else s_wl7 <= s_wr6; s_cl7 <= s_cr6; end if;
             if s_rok6 = '1' then s_wr7 <= s_wr6; s_cr7 <= s_cr6; else s_wr7 <= s_wl6; s_cr7 <= s_cl6; end if;
-            if (s_lok6 and s_rok6) = '1' then
-                s_rl7 <= signed('0' & s_wl6) - signed('0' & s_wr6);
-            else
-                s_rl7 <= (others => '0');
-            end if;
+            -- relief: left mean - right mean.  A window off the picture stands
+            -- still where it was last whole (on the left: on the line before), so
+            -- the relief runs on to the sides without a step
+            s_lok7 <= s_lok6;
+            if s_lok6 = '1' and s_lok7 = '0' then s_wlh <= s_wl6; end if;
+            if s_rok6 = '1' then s_wrh <= s_wr6; end if;
+            if s_lok6 = '1' then v_ra := s_wl6; else v_ra := s_wlh; end if;
+            if s_rok6 = '1' then v_rb := s_wr6; else v_rb := s_wrh; end if;
+            s_rl7 <= signed('0' & v_ra) - signed('0' & v_rb);
             s_flip7 <= s_sw_far xor (s_sw_steer and s_st6);
-            -- stage 8: pick (the luma decision picks the chroma too), average,
-            -- relief product
+            -- stage 8: pick (the luma decision picks the chroma too), average
             if s_dl7 <= s_dr7 then v_near := '1'; else v_near := '0'; end if;
             v_sel := v_near xor s_flip7;
             if v_sel = '1' then s_pick8 <= s_wl7; s_pc8 <= s_cl7; else s_pick8 <= s_wr7; s_pc8 <= s_cr7; end if;
             s_avg8 <= resize(shift_right(resize(s_wl7, 11) + resize(s_wr7, 11), 1), 10);
             s_ac8 <= resize(shift_right(resize(s_cl7, 9) + resize(s_cr7, 9), 1), 8);
-            -- (split on the Relief nibbles, sign applied after the product: the negate+mux in
-            -- front of an 11x9 multiply was the HD critical path)
-            s_pr8h <= s_rl7 * signed('0' & s_relief(7 downto 4));
-            s_pr8l <= s_rl7 * signed('0' & s_relief(3 downto 0));
-            -- stage 9: pick - avg, relief term (up to +-2038: 12 bits)
+            s_rld(8) <= s_rl7;
+            for i in 9 to 12 loop s_rld(i) <= s_rld(i - 1); end loop;
+            -- stage 9: pick - avg
             s_e9  <= signed('0' & s_pick8) - signed('0' & s_avg8);
             s_ec9 <= resize(s_pc8, 9) - resize(s_ac8, 9);
             s_avg9 <= s_avg8; s_ac9 <= s_ac8;
-            if s_sw_right = '1' then
-                s_rf(9) <= -resize(shift_right(shift_left(resize(s_pr8h, 20), 4) + resize(s_pr8l, 20), 7), 12);
-            else
-                s_rf(9) <= resize(shift_right(shift_left(resize(s_pr8h, 20), 4) + resize(s_pr8l, 20), 7), 12);
-            end if;
-            for i in 10 to 15 loop s_rf(i) <= s_rf(i - 1); end loop;
             -- stage 10: edge products (chroma on the top Edge nibble)
             s_pe10  <= s_e9 * signed('0' & s_edge);
             s_pec10 <= s_ec9 * signed('0' & s_edge(7 downto 4));
@@ -658,6 +757,52 @@ begin
             s_dc12 <= resize(s_hc11, 9) - resize(s_stc11, 9);
             s_syd(12) <= s_sy11; s_stcd(12) <= s_stc11;
             for i in 13 to 14 loop s_syd(i) <= s_syd(i - 1); s_stcd(i) <= s_stcd(i - 1); end loop;
+            -- light from above: a second column average without the restart, one
+            -- per 4 px, against this line's mean of both windows (not the pick, whose
+            -- edges jump from line to line).  11: the group's sum and its column
+            -- average (first line: the sum itself)
+            s_ph(10) <= s_col9(1) and s_col9(0) and s_ad(9);
+            for i in 11 to 14 loop s_ph(i) <= s_ph(i - 1); end loop;
+            s_s211 <= unsigned(s_sts_q);
+            v_hs := s_hs12 + s_avg10;
+            if s_ph(10) = '1' or s_ad(10) = '0' then s_hs12 <= (others => '0'); else s_hs12 <= v_hs; end if;
+            if s_ph(10) = '1' then
+                s_hy12 <= v_hs;
+                if s_vfirst = '1' then s_s2h <= v_hs & "0000"; else s_s2h <= s_s211; end if;
+            end if;
+            -- 13..16: average += step x (2 + vb) / 2^vk, as the brush does
+            s_ds13 <= signed(resize(s_hy12 & "0000", 17)) - signed(resize(s_s2h, 17));
+            s_q14 <= f_x23(s_ds13, s_vb);
+            case to_integer(s_vk) is
+                when 2 =>      s_sh15 <= s_q14(18 downto 2);
+                when 3 =>      s_sh15 <= resize(s_q14(18 downto 3), 17);
+                when 4 =>      s_sh15 <= resize(s_q14(18 downto 4), 17);
+                when 5 =>      s_sh15 <= resize(s_q14(18 downto 5), 17);
+                when others => s_sh15 <= resize(s_q14(18 downto 6), 17);
+            end case;
+            if s_ph(14) = '1' then
+                s_s2n <= unsigned(signed(s_s2h) + s_sh15(15 downto 0));
+            end if;
+            -- the step runs in a straight line from group to group (x 4, four
+            -- clocks); it starts from nothing on every line
+            if s_ad(12) = '0' then
+                s_dvh <= (others => '0'); s_dvg <= (others => '0'); s_iv <= (others => '0');
+            else
+                if s_ph(12) = '1' then
+                    s_dvg <= resize(s_ds13(16 downto 6), 12) - resize(s_dvh, 12);
+                    s_dvh <= s_ds13(16 downto 6);
+                end if;
+                s_iv <= s_iv + resize(s_dvg, 13);
+            end if;
+            -- 13: both reliefs (S10 turns the horizontal one round); 14, 15:
+            -- x Relief / 128, split on the nibbles
+            if s_sw_right = '1' then v_h := (not s_rld(12)) & '1'; else v_h := s_rld(12) & '0'; end if;
+            v_rs := signed(resize(s_iv(12 downto 2), 12) & '1') + resize(v_h, 13);
+            s_rs13 <= v_rs(12 downto 1);
+            s_pr14h <= s_rs13 * signed('0' & s_relief(7 downto 4));
+            s_pr14l <= s_rs13 * signed('0' & s_relief(3 downto 0));
+            v_pr := shift_left(resize(s_pr14h, 21), 4) + resize(s_pr14l, 21);
+            s_rf15 <= v_pr(19 downto 7);
             -- stage 13: restart test (a step past +-T, or the first line of the
             -- frame); step x (2 + vb) + stochastic rounding offset
             if s_dy12 > s_vtp or s_dy12 < s_vtn or s_dc12 > s_vtcp or s_dc12 < s_vtcn or s_vfirst = '1' then
@@ -665,13 +810,8 @@ begin
             else
                 s_rst13 <= '0';
             end if;
-            if s_vb = '1' then
-                v_my := shift_left(resize(s_dy12, 13), 1) + resize(s_dy12, 13);
-                v_mc := shift_left(resize(s_dc12, 11), 1) + resize(s_dc12, 11);
-            else
-                v_my := shift_left(resize(s_dy12, 13), 1);
-                v_mc := shift_left(resize(s_dc12, 11), 1);
-            end if;
+            v_my := f_x23(s_dy12, s_vb);
+            v_mc := f_x23(s_dc12, s_vb);
             s_qy13 <= v_my + signed(resize(s_lfsr(5 downto 0) and s_vmask, 13));
             s_qc13 <= v_mc + signed(resize(s_lfsr(13 downto 8) and s_vmask, 11));
             s_dy13 <= s_dy12; s_dc13 <= s_dc12;
@@ -693,7 +833,7 @@ begin
             s_ny15 <= unsigned(v_e(9 downto 0));
             v_e := resize(s_stcd(14), 11) + resize(s_vcm14, 11); s_nc15 <= v_e(7 downto 0);
             -- stage 16: + relief
-            s_t16 <= signed(resize(s_ny15, 13)) + resize(s_rf(15), 13);
+            s_t16 <= signed(resize(s_ny15, 14)) + resize(s_rf15, 14);
             s_nc16 <= s_nc15;
             -- stage 17: clamp 64..940, optional knife (8 steps, the top one 940);
             -- chroma back to offset binary, paired with the column before (an odd
@@ -727,35 +867,22 @@ begin
                 s_vfirst <= '0';
             end if;
 
-            -- per-line: row keys (the row after the last one before the 4096-line
-            -- wrap is row 0, so a drifting field has no seam)
-            v_k := to_integer(s_k);
+            -- per-line: row keys (the hash input holds the row mod 512, so a
+            -- drifting field has no seam)
             case to_integer(s_lstep) is
                 when 0 =>
-                    s_ly <= resize(s_line, 12) + resize(s_nphase(15 downto 4), 12);
+                    s_cy <= s_yacc(27 downto 18);
+                    s_fy <= s_yacc(17 downto 11);
                     s_lstep <= s_lstep + 1;
                 when 1 =>
-                    s_cy <= resize(shift_right(s_ly, v_k), 10);
-                    case v_k is
-                        when 2 => s_fy <= s_ly(1 downto 0) & "00000";
-                        when 3 => s_fy <= s_ly(2 downto 0) & "0000";
-                        when 4 => s_fy <= s_ly(3 downto 0) & "000";
-                        when 5 => s_fy <= s_ly(4 downto 0) & "00";
-                        when 6 => s_fy <= s_ly(5 downto 0) & "0";
-                        when 7 => s_fy <= s_ly(6 downto 0);
-                        when 8 => s_fy <= s_ly(7 downto 1);
-                        when others => s_fy <= s_ly(8 downto 2);
-                    end case;
+                    s_rk0 <= C_SEED + shift_left(resize(s_cy, 16), 7);
+                    s_cyn <= s_cy + 1;
                     s_lstep <= s_lstep + 1;
                 when 2 =>
-                    s_rk0 <= C_SEED + shift_left(resize(s_cy, 16), 7);
-                    s_cyn <= (s_cy + 1) and s_ymask;
-                    s_lstep <= s_lstep + 1;
-                when 3 =>
                     s_rk0p <= s_rk0 + 1;
                     s_rk1  <= C_SEED + shift_left(resize(s_cyn, 16), 7);
                     s_lstep <= s_lstep + 1;
-                when 4 =>
+                when 3 =>
                     s_rk1p <= s_rk1 + 1;
                     s_lstep <= "111";
                 when others => null;
@@ -766,7 +893,6 @@ begin
                 when 0 =>
                     s_ampr <= s_p_amount(9 downto 2);
                     s_sthr <= resize(s_p_amount(9 downto 3), 8);
-                    if s_k_scale(9 downto 7) = 7 then s_k <= to_unsigned(9, 4); else s_k <= resize(s_k_scale(9 downto 7), 4) + 2; end if;
                     -- window from the x-scaled index, vertical drag from the
                     -- y-scaled one (both the plain K4 index at 1080p)
                     v_b := f_brush(s_bih);
@@ -778,24 +904,8 @@ begin
                     s_vb  <= v_b(0);
                     s_edge <= s_k_edge(9 downto 2);
                     s_relief <= s_k_relief(9 downto 2);
-                    s_nphase <= s_nphase + resize(s_k_drift(9 downto 3), 16);
                     s_vstep <= s_vstep + 1;
                 when 1 =>
-                    if to_integer(s_k) + to_integer(s_k_stroke(9 downto 8)) > 10 then
-                        s_kx <= to_unsigned(10, 4);
-                    else
-                        s_kx <= s_k + resize(s_k_stroke(9 downto 8), 4);
-                    end if;
-                    case to_integer(s_k) is
-                        when 2 => s_ymask <= to_unsigned(1023, 10);
-                        when 3 => s_ymask <= to_unsigned(511, 10);
-                        when 4 => s_ymask <= to_unsigned(255, 10);
-                        when 5 => s_ymask <= to_unsigned(127, 10);
-                        when 6 => s_ymask <= to_unsigned(63, 10);
-                        when 7 => s_ymask <= to_unsigned(31, 10);
-                        when 8 => s_ymask <= to_unsigned(15, 10);
-                        when others => s_ymask <= to_unsigned(7, 10);
-                    end case;
                     s_rmyl <= s_rm; s_rmyr <= s_rm; s_rmcl <= s_rm; s_rmcr <= s_rm;
                     s_ndel <= s_n - 1;
                     s_rdel <= to_unsigned(C_DLY - 2, 7) - s_n;
@@ -826,20 +936,110 @@ begin
                 when 5 =>
                     s_vtcp <= signed(resize(s_vtc, 10));
                     s_vtcn <= -signed(resize(s_vtc, 10));
-                    s_vstep <= "111";
+                    -- noise lattice.  Scale: 7 octaves (K x 7 / 16 in 1/64
+                    -- octaves), Stroke: 3; both ease by 1/8 of the gap
+                    s_id <= signed(resize(s_k_scale & "000", 14)) - signed(resize(s_k_scale, 14)) + signed(resize(s_k_scale(9 downto 7), 14));
+                    s_jd <= signed(resize(s_k_stroke & '0', 13)) + signed(resize(s_k_stroke, 13)) + signed(resize(s_k_stroke(9 downto 8), 13));
+                    s_vstep <= to_unsigned(25, 5);
+                when 25 =>
+                    -- a whole octave (4, 8 .. 512 px) catches the knob 8/1024 around it
+                    v_id := s_id + 8;
+                    if v_id(9 downto 4) = 0 then s_id <= v_id(13 downto 10) & "0000000000"; end if;
+                    s_vstep <= to_unsigned(6, 5);
+                when 6 =>
+                    s_id <= s_id - signed(resize(s_ie, 14));
+                    s_jd <= s_jd - signed(resize(s_je, 13));
+                    s_vstep <= s_vstep + 1;
+                when 7 =>
+                    if s_id < 8 and s_id > -8 then s_ie <= unsigned(signed(s_ie) + s_id(12 downto 0));
+                    else s_ie <= unsigned(signed(s_ie) + resize(shift_right(s_id, 3), 13)); end if;
+                    if s_jd < 8 and s_jd > -8 then s_je <= unsigned(signed(s_je) + s_jd(11 downto 0));
+                    else s_je <= unsigned(signed(s_je) + resize(shift_right(s_jd, 3), 12)); end if;
+                    s_vstep <= s_vstep + 1;
+                when 8 =>
+                    s_ix <= resize(s_ie, 14) + resize(s_je, 14);
+                    s_rom_a <= s_ie(9 downto 4);
+                    s_vstep <= s_vstep + 1;
+                when 9 | 10 | 13 | 14 =>
+                    s_vstep <= s_vstep + 1;             -- table read
+                when 11 =>
+                    s_sr <= s_rom_q2 & "00"; s_sc <= '0' & s_ie(12 downto 10);
+                    s_vstep <= s_vstep + 1;
+                when 12 =>
+                    if s_sc = 0 then
+                        -- the last 1/16 of a table step: x (1 - f x 11 / 16384)
+                        s_rom_a <= s_ix(9 downto 4);
+                        s_ma <= resize(s_sr, 28); s_mb <= C_FINE(to_integer(s_ie(3 downto 0))); s_macc <= (others => '0');
+                        s_mret <= to_unsigned(23, 5); s_vstep <= to_unsigned(22, 5);
+                    else
+                        s_sr <= '0' & s_sr(16 downto 1); s_sc <= s_sc - 1;
+                    end if;
+                when 23 =>
+                    s_sy <= s_sr - s_macc(27 downto 14);
+                    s_vstep <= to_unsigned(13, 5);
+                when 15 =>
+                    s_sr <= s_rom_q2 & "00"; s_sc <= s_ix(13 downto 10);
+                    s_vstep <= s_vstep + 1;
+                when 16 =>
+                    if s_sc = 0 then
+                        s_ma <= resize(s_sr, 28); s_mb <= C_FINE(to_integer(s_ix(3 downto 0))); s_macc <= (others => '0');
+                        s_mret <= to_unsigned(24, 5); s_vstep <= to_unsigned(22, 5);
+                    else
+                        s_sr <= '0' & s_sr(16 downto 1); s_sc <= s_sc - 1;
+                    end if;
+                when 24 =>
+                    s_sx <= s_sr - s_macc(27 downto 14);
+                    s_vstep <= to_unsigned(17, 5);
+                when 17 =>
+                    -- x step per real px = step x (x step / 2); y step per
+                    -- field line = step x (y step / 256)
+                    case to_integer(s_xs) is
+                        when 4      => s_xstep <= s_sx & '0';
+                        when 3      => s_xstep <= resize(s_sx, 18) + resize(s_sx(16 downto 1), 18);
+                        when others => s_xstep <= resize(s_sx, 18);
+                    end case;
+                    s_ma <= resize(s_sy, 28); s_mb <= s_ys(10 downto 0); s_macc <= (others => '0');
+                    s_mret <= to_unsigned(18, 5); s_vstep <= to_unsigned(22, 5);
+                when 18 =>
+                    s_ystep <= s_macc(26 downto 8);
+                    -- drift = (Drift / 8) / 16 virtual lines x eighths / 8
+                    s_ma <= resize(s_sy, 28); s_mb <= s_kd8; s_macc <= (others => '0');
+                    s_mret <= to_unsigned(19, 5); s_vstep <= to_unsigned(22, 5);
+                when 19 =>
+                    s_ydr <= s_ydr + resize(s_macc(27 downto 7), 28);
+                    -- x at column 0: the screen centre holds one lattice point
+                    -- at every size (where 32 px cells from the left put it)
+                    s_ma <= resize(s_sx, 28); s_mb <= s_xm; s_macc <= (others => '0');
+                    s_mret <= to_unsigned(20, 5); s_vstep <= to_unsigned(22, 5);
+                when 20 =>
+                    s_x0 <= s_xc - resize(s_macc(27 downto 1), 28);
+                    s_ma <= resize(s_sy, 28); s_mb <= to_unsigned(540, 11); s_macc <= (others => '0');
+                    s_mret <= to_unsigned(21, 5); s_vstep <= to_unsigned(22, 5);
+                when 21 =>
+                    s_yacc <= s_ydr - s_macc + to_unsigned(540 * 8192, 28);
+                    s_vstep <= (others => '1');
+                when 22 =>
+                    -- serial shift-add multiplier: macc = ma x mb, then mret
+                    if s_mb = 0 then
+                        s_vstep <= s_mret;
+                    else
+                        if s_mb(0) = '1' then s_macc <= s_macc + s_ma; end if;
+                        s_ma <= s_ma(26 downto 0) & '0';
+                        s_mb <= '0' & s_mb(10 downto 1);
+                    end if;
                 when others => null;
             end case;
 
             s_w_edge <= s_line_width - (C_EDGE + 1);
+            s_w2e <= s_w_edge & '0';
             s_rthr <= s_w_edge - resize(s_n, 11);
             if s_prev_avid = '1' and data_in.avid = '0' then
-                s_line_width <= s_rx; s_lya <= s_lya + s_ys;
+                s_line_width <= s_rx; s_yacc <= s_yacc + resize(s_ystep, 28);
             end if;
             if data_in.hsync_n = '0' and s_prev_hsync_n = '1' then
                 s_lstep <= (others => '0');
             end if;
             if data_in.vsync_n = '0' and s_prev_vsync_n = '1' then
-                s_lya <= (others => '0');
                 if s_saw_active = '1' then s_vstep <= (others => '0'); end if;
                 s_saw_active <= '0';
             end if;
@@ -873,35 +1073,33 @@ begin
         end if;
     end process;
 
+    -- light from above: read with the column at stage 9, written with the
+    -- group's last column at stage 17
+    p_stS : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_sts_q <= stS(to_integer(s_col9(10 downto 2)));
+            if s_we17 = '1' and s_wcnt(1 downto 0) = "11" then
+                stS(to_integer(s_wcnt(10 downto 2))) <= std_logic_vector(s_s2n);
+            end if;
+        end if;
+    end process;
+
     --------------------------------------------------------------------------
     -- Noise + address pipeline (stages 1..17), as in tremor.  The noise is
-    -- evaluated at s_rxn = s_rx + C_NLEAD (a 13 px shift of the field), so the
+    -- evaluated C_NLEAD px ahead of the column (s_x0 includes them), so the
     -- steer bit at stage 13 belongs to the pixel entering the dring.
     --------------------------------------------------------------------------
     p_noise : process(clk)
-        variable v_kx : integer range 2 to 10;
         variable v_t, v_b : signed(10 downto 0);
     begin
         if rising_edge(clk) then
-            v_kx := to_integer(s_kx);
-            s_cx1 <= resize(shift_right(s_rxn, v_kx), 10);
-            case v_kx is
-                -- (fractions from the Q.1 accumulator: s_vxa = 2 x s_rxn at
-                -- 1080p, so these are the old slices there)
-                when 2 => s_fx1 <= s_vxa(2 downto 0) & "0000";
-                when 3 => s_fx1 <= s_vxa(3 downto 0) & "000";
-                when 4 => s_fx1 <= s_vxa(4 downto 0) & "00";
-                when 5 => s_fx1 <= s_vxa(5 downto 0) & "0";
-                when 6 => s_fx1 <= s_vxa(6 downto 0);
-                when 7 => s_fx1 <= s_vxa(7 downto 1);
-                when 8 => s_fx1 <= s_vxa(8 downto 2);
-                when 9 => s_fx1 <= s_vxa(9 downto 3);
-                when others => s_fx1 <= s_vxa(10 downto 4);
-            end case;
-            s_ka <= s_rk0  + resize(s_cx1, 16);
-            s_kb <= s_rk0p + resize(s_cx1, 16);
-            s_kc <= s_rk1  + resize(s_cx1, 16);
-            s_kd <= s_rk1p + resize(s_cx1, 16);
+            s_cx1 <= signed(s_xacc(27 downto 18));
+            s_fx1 <= s_xacc(17 downto 11);
+            s_ka <= s_rk0  + unsigned(resize(s_cx1, 16));
+            s_kb <= s_rk0p + unsigned(resize(s_cx1, 16));
+            s_kc <= s_rk1  + unsigned(resize(s_cx1, 16));
+            s_kd <= s_rk1p + unsigned(resize(s_cx1, 16));
             if s_sw_blocky = '1' then s_fxd(2) <= (others => '0'); else s_fxd(2) <= s_fx1; end if;
             for i in 3 to 7 loop s_fxd(i) <= s_fxd(i - 1); end loop;
             s_ha3 <= f_round1(s_ka); s_hb3 <= f_round1(s_kb); s_hc3 <= f_round1(s_kc); s_hd3 <= f_round1(s_kd);
@@ -931,7 +1129,7 @@ begin
             -- (none at 0, half the picture at 100); rides the dring to the pick
             if s_n12 < s_sthr then s_steer <= '1'; else s_steer <= '0'; end if;
             s_u16 <= signed(resize(s_x15, 13)) + resize(s_off15, 13);
-            s_addr17 <= f_edge_addr(s_u16, s_w_edge);
+            s_addr17 <= f_edge_addr(s_u16, s_w_edge, s_w2e, s_sw_steer);
         end if;
     end process p_noise;
 

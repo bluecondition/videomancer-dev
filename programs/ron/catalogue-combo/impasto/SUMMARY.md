@@ -7,20 +7,62 @@ confirmation on record. v0.2.0 is the first finalizing pass, built from a
 review of v0.1.3; Ron flashed it and said "looks good" (2026-10-12), then
 asked for the colour brush and the vertical brush (v0.3.0).
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **Relief out to both sides** (p_brush stage 7). Where one brush window is off
+  the picture, the relief now uses that side's last whole window mean (`s_wrh`;
+  on the left the one of the line before, `s_wlh`) instead of being 0. The
+  centre pixel in its place, the first idea, was grainy and still left a step.
+  In Steer the outer 12 columns are mirrored at the inset; Warp keeps the clamp.
+  Palette Knife at 720p, mean change from column to column: 31.6 at the left
+  line and 35.1 at the right one before, 9.6 and 16.1 now, typical 7,
+  mid-picture up to 16.5.
+- **Scale and Stroke sweep.** The noise front end is Tremor's: K1 over 7
+  octaves (4 to 512 px at 1080p), K3 over 3 (x1 to x8), both eased by 1/8 of
+  the gap a field, the field zooming about the screen centre (sequencer states
+  5 to 25, one serial multiplier). `C_STEP` holds 64 steps an octave as in
+  Tremor; `C_FINE` divides each by 16, because one table step moved the picture
+  by 50 in a single field. A whole octave catches K1 one count around it. Both
+  displays are 0 to 100 %, since an even range can't show a logarithmic size.
+  Default 410 is 439 (32 px) and Stroke 96 is 0 (x1), with the same pattern to
+  the pixel; Wet Canvas has the same cell size, its cells lie elsewhere.
+- **Light from above** (`stS`, 2 EBR). A second column average per 4 px, without
+  the restarts and with the vertical brush's time constant, is taken from the
+  line's mean of both windows; the difference runs in straight lines from group
+  to group (`s_iv`, about 7 px late) and is added to the side relief before the K6
+  gain. The mean of both windows instead of the picked one, because the pick
+  jumps from line to line and made edges fuzzy. Bright strokes have a light top
+  and a dark underside.
+- **S10 labels changed over** (Right, Left; the switch positions look as
+  before). With light from above, bright paint stands up, and then the first
+  position is lit from the upper right.
+- **Router stall cured** (`f_x23`). 2x + x on sign-extended operands put one net
+  on both inputs of a cell (two places in v1.0.1, one more here), and seed 2
+  hung on one connection. The two top bits are now written out; same values.
+- **Same speed in every format.** Drift steps in eighths of the 1080p30 step
+  (`s_kd8`: 60 fields 4/8, 50 5/8, 30 8/8, 24 and 25 10/8).
+
+1080p30 against v1.0.1: the same picture with K6 at 0; the power-up picture 46
+and Halo Oil 7, from the light from above. Checked with the review's models:
+7,222 cells (was 5,978) and 27 RAM on HD Analog, 94.2 / 94.2 / 94.6 MHz (seeds
+1 / 2 / 3); latency 24.
+
+Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 94.17, SD Analog 96.23, HD HDMI 94.17, SD HDMI 99.21, HD Dual 80.09, SD Dual 94.86, HD Standalone 97.95, SD Standalone 94.96; HD HDMI HSYNC -0.14 ns.
+
 ## Controls (v0.3.0)
 
 | Control | Does |
 |---|---|
-| K1 Scale | noise cell size 4–512 px, octave steps |
+| K1 Scale | noise cell size 4–512 px, exponential, smooth (v1.1.0) |
 | K2 Drift | noise field scrolls vertically |
-| K3 Stroke | noise cells stretched horizontally ×1–×8 |
+| K3 Stroke | noise cells stretched horizontally ×1–×8, smooth (v1.1.0) |
 | K4 Brush | window 4–64 px each side, exponential (0% 4, 50% 16, 75% 33, 100% 64); the vertical brush drags ~N/2 lines |
 | K5 Edge | 0 = plain box blur of both windows … 100 = hard nearest-mean pick; also the step that stops the vertical brush |
-| K6 Relief | brush-stroke relief (left mean − right mean), up to 2× |
+| K6 Relief | brush-stroke relief (left mean − right mean, plus this line − the lines above), up to 2× |
 | S7 Noise | Warp: noise displaces the picture / Steer: noise flips the pick |
 | S8 Field | smooth value noise / hard cells |
 | S9 Pick | nearest mean / farthest mean (haloed oil) |
-| S10 Relief | light from the left / right |
+| S10 Relief | light from the upper right / upper left |
 | S11 Knife | luma posterized to 8 steps |
 | P12 Amount | Warp: displacement up to ±255 px. Steer: share of the picture flipped, none at 0 up to half at 100 |
 

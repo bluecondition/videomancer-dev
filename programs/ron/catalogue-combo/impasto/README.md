@@ -8,16 +8,16 @@ Edge-keeping brush smoothing with stroke relief, warped by drifting value noise;
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | Scale | 4–512 px | noise cell size 4–512 px, octave steps |
-| K2 | Drift | 0–100% | noise field scrolls vertically |
-| K3 | Stroke | 1–8x | noise cells stretched horizontally ×1–×8 |
+| K1 | Scale | 0–100% | noise cell size, smoothly from 4 px to 512 px at 1080p, each seventh of the knob doubling it (43% = 32 px). The field zooms about the middle of the screen |
+| K2 | Drift | 0–100% | noise field scrolls vertically, at the same speed in every video format |
+| K3 | Stroke | 0–100% | noise cells stretched horizontally, smoothly from ×1 to ×8 (33% = ×2, 67% = ×4) |
 | K4 | Brush | 0–100% | window 4–64 px each side, exponential (0% 4, 50% 16, 75% 33, 100% 64); the vertical brush drags about half that many lines |
 | K5 | Edge | 0–100% | 0 = plain box blur of both windows … 100 = hard nearest-mean pick; also the step that stops the vertical brush |
-| K6 | Relief | 0–100% | brush-stroke relief (left mean − right mean), up to 2× |
+| K6 | Relief | 0–100% | brush-stroke relief, up to 2×: light from the side and from above, so bright strokes stand up in every direction. 0 = none |
 | S7 | Noise | Warp / Steer | Warp: noise displaces the picture / Steer: noise flips the pick |
 | S8 | Field | Smooth / Blocky | smooth value noise / hard cells |
 | S9 | Pick | Nearest / Farthest | nearest mean / farthest mean (haloed oil) |
-| S10 | Relief | Left / Right | light from the left / right |
+| S10 | Relief | Right / Left | light from the upper right / upper left |
 | S11 | Knife | Off / On | luma posterized to 8 steps |
 | P12 | Amount | 0–100% | Warp: displacement up to ±255 px. Steer: share of the picture flipped, none at 0 up to half at 100 |
 
