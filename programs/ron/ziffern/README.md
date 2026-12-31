@@ -8,13 +8,13 @@ A Kraftwerk-style wall of green pixel digits 1-9 in four depth planes; the slide
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | Color | 0–360deg | Digit colour |
-| K2 | Change Rate | 0–100% | How often digits change; zero freezes them |
-| K3 | Number Set | 0–100 | Picks a different random arrangement of digits |
+| K1 | Color | 0–360deg | Digit colour, gliding round the whole colour wheel |
+| K2 | Change Rate | 0–100% | How often digits change; the bottom 6% freezes them |
+| K3 | Number Set | 0–100 | Picks a different random wall: other digits, other depths |
 | K4 | Size | 0–100% | Digit size |
 | K5 | Spacing | 0–100% | Gap between digits |
 | K6 | Glow | 0–100% | Digit brightness plus glowing halo |
-| S7 | Luma Mod | Off / On | On: bright areas pop digits forward, dark stay far |
+| S7 | Luma Mod | Off / On | On: bright areas of the video pop digits forward, dark areas stay far. Works at every Zoom; the further down the slider, the further they pop |
 | S8 | Background | Black / Tint | Background: black or dark tint |
 | S9 | Video | Off / On | On: shows video in the black areas |
 | S10 | Font | Plain / Alien | Font: plain or alien |
@@ -23,12 +23,13 @@ A Kraftwerk-style wall of green pixel digits 1-9 in four depth planes; the slide
 
 ## Presets
 
-Kraftwerk Green, Slow Drift, Full Throw, Amber Terminal, Luma Pop, Burn.
+Init, Kraftwerk Green, Slow Drift, Full Throw, Amber Terminal, Luma Pop, Burn.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 12 clocks (`processing_delay_clks`).
+- Input-to-output latency: 16 clocks (`processing_delay_clks`).
+- The digits change at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

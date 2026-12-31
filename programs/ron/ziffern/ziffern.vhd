@@ -27,7 +27,9 @@
 -- Depth: NP=4 planes composited front-to-back, each at its own cell size that
 -- scales from dense/far to large/near at a different speed (front fastest); the
 -- numbers are SPLIT across the planes (a balanced per-cell hash assigns each cell
--- to one plane) so each number lives at one depth.  P12=100% = all far/dense/small
+-- to one plane) so each number lives at one depth.  Depth, digit and change time
+-- all come from that hash; it mixes with additions, so neighbouring cells have
+-- nothing to do with each other.  P12=100% = all far/dense/small
 -- (one plane), pull toward 0% = enlarge in perspective at different speeds,
 -- 0% = all co-planar at the front.  Movement only when P12 moves.
 --
@@ -45,7 +47,8 @@
 --
 -- Luma Mod (S7): the planes become a SIZE LADDER instead of a zoom envelope
 -- (back rung pinned at the far wall; others at 1/4, 1/2, full of the
--- P12-scaled zoom-in).  Each plane samples the incoming video's luma once
+-- zoom-in, which starts a third of the way at P12 100% and grows as P12 comes
+-- down).  Each plane samples the incoming video's luma once
 -- per cell (top-left pixel, held in a 256x2 buffer) and draws its cells only
 -- where the 2-bit level (vy(9:8)) matches its rung -- dark areas stay a far
 -- dense wall, bright areas pop individual numbers forward proportionally.
@@ -61,6 +64,9 @@
 -- near cells half size); the far cell came from the width (SD smaller).
 -- 1080p is bit-identical (both steps are exactly the old step there).
 --
+-- Speed: the digits change at the same rate in every format.  The change clock
+-- counts eighths of the 30 fields/s step (4/8 at 60 fields, 5/8 at 50, 10/8 at 24).
+--
 -- Author: czartroniks
 
 library ieee;
@@ -74,9 +80,9 @@ use work.video_stream_pkg.all;
 use work.video_timing_pkg.all;
 
 architecture ziffern of program_top is
-    -- data_in -> data_out latency is 12 clocks, already a multiple of 4 as the
-    -- SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 12;
+    -- data_in -> data_out latency is 16 clocks (a multiple of 4 as the SDK
+    -- requires); must match processing_delay_clks in the TOML.
+    constant C_PROCESSING_DELAY_CLKS : natural := 16;
 
     -- NP=5 dies in synthesis: yosys abc9 "Boxes are not in a topological order"
     -- crash mapping the 5-plane netlist (BRAM boxes + carries).  4 is the max
@@ -115,7 +121,8 @@ architecture ziffern of program_top is
     constant C_RECIP : t_recip := gen_recip;
 
     --------------------------------------------------------------------------
-    -- Hue ring (16 entries; index = hue_knob(9 downto 6)).  U/V-swapped, green=7.
+    -- Hue ring (16 entries, at K1 = 32 + 64 n; blended in between, 15 back to 0).
+    -- U/V-swapped, green=7.
     --------------------------------------------------------------------------
     constant C_NHUE : integer := 16;
     type t_hue is array (0 to C_NHUE - 1) of unsigned(9 downto 0);
@@ -214,6 +221,15 @@ architecture ziffern of program_top is
         v := v xor shift_left(v, 8);
         v := v xor shift_right(v, 5);
         return v;
+    end function;
+
+    -- One round of the cell hash: xor-fold, then add a shifted copy.  The carries
+    -- are what separates neighbours (xor and shifts alone keep them related).
+    function hround(x : unsigned(15 downto 0); f, a : natural) return unsigned is
+        variable v : unsigned(15 downto 0);
+    begin
+        v := x xor shift_right(x, f);
+        return v + shift_left(v, a);
     end function;
 
     function spreadcr(col, row : signed(8 downto 0)) return unsigned is
@@ -324,7 +340,19 @@ architecture ziffern of program_top is
     signal e_ps  : unsigned(17 downto 0) := (others => '0');   -- this plane's pitch step
 
     signal s_seed  : unsigned(15 downto 0) := (others => '0');
-    signal s_T     : unsigned(23 downto 0) := (others => '0');
+    signal s_T     : unsigned(26 downto 0) := (others => '0');   -- Q24.3 change clock
+    signal s_tstep : unsigned(7 downto 0) := (others => '0');    -- its step, in eighths
+    signal s_rate  : unsigned(1 downto 0) := "00";  -- fields/s: 0 = 30, 1 = 60, 2 = 50, 3 = 24/25
+
+    -- K1 blend between two neighbouring hues: 64 samples of the hue ring are
+    -- summed per field, s_hp(5:0) of them from the next entry
+    signal s_hp    : unsigned(9 downto 0) := (others => '0');
+    signal s_hcnt  : unsigned(5 downto 0) := (others => '0');
+    signal s_hrun  : std_logic_vector(0 to 2) := (others => '0');
+    signal s_hend  : std_logic_vector(0 to 3) := (others => '0');
+    signal s_hidx  : unsigned(3 downto 0) := (others => '0');
+    signal s_hry, s_hru, s_hrv : unsigned(9 downto 0) := (others => '0');
+    signal s_hay, s_hau, s_hav : unsigned(15 downto 0) := (others => '0');
 
     signal s_ny_raw : unsigned(9 downto 0) := (others => '0');  -- staged hue Y (LUT mux only)
     signal s_num_y, s_num_u, s_num_v : unsigned(9 downto 0) := (others => '0');
@@ -366,12 +394,21 @@ architecture ziffern of program_top is
     signal r_as_d    : std_logic := '0';
     signal s1_addr : t_u8arr := (others => (others => '0'));
     signal s1_wr   : t_slarr := (others => '0');
-    signal sA_lvl  : t_lvl2 := (others => (others => '0'));
+    signal h1_addr : t_u8arr := (others => (others => '0'));
+    signal h2_lvl, h3_lvl, sA_lvl : t_lvl2 := (others => (others => '0'));
 
     signal sA_gen8 : t_slv8arr := (others => (others => '0'));
-    signal sA_base : t_u16arr := (others => (others => '0'));
     signal sA_gx, sA_gy : t_u3arr := (others => (others => '0'));
     signal sA_owned, sA_render : t_slarr := (others => '0');
+
+    -- cell hash rounds and what travels beside them
+    signal h1_h, h2_h, h3_h, sA_h : t_u16arr := (others => (others => '0'));
+    signal h1_gx, h1_gy, h2_gx, h2_gy, h3_gx, h3_gy : t_u3arr := (others => (others => '0'));
+    signal h1_render, h2_render, h3_render : t_slarr := (others => '0');
+    type t_u15arr is array (0 to NP - 1) of unsigned(14 downto 0);
+    signal sB_w : t_u15arr := (others => (others => '0'));
+    signal sB_gx, sB_gy : t_u3arr := (others => (others => '0'));
+    signal sB_vis : t_slarr := (others => '0');
 
     signal s2_idx : t_idxarr := (others => 0);
     signal s2_gx, s2_gy : t_u3arr := (others => (others => '0'));
@@ -388,12 +425,12 @@ architecture ziffern of program_top is
     signal s_litw : std_logic_vector(0 to 6) := (others => '0');
 
     -- sync delay pipeline (aligned through the glow window to the colour
-    -- stage: S0..S4 + lit + 3-tap centre = 10 deep): [field avid vsync hsync]
-    type t_syncp is array (0 to 9) of std_logic_vector(3 downto 0);
+    -- stage: S0..S4 + lit + 3-tap centre = 14 deep): [field avid vsync hsync]
+    type t_syncp is array (0 to 13) of std_logic_vector(3 downto 0);
     signal s_syncp : t_syncp := (others => (others => '0'));
 
     -- incoming video delayed to align with the colour stage (S9 video key)
-    type t_vidp is array (0 to 9) of unsigned(9 downto 0);
+    type t_vidp is array (0 to 13) of unsigned(9 downto 0);
     signal s_vy, s_vu, s_vv : t_vidp := (others => (others => '0'));
 
     signal s5_y, s5_u, s5_v : unsigned(9 downto 0) := (others => '0');
@@ -522,6 +559,12 @@ begin
                     when E_RT =>
                         e_a <= resize(s_rr, 18); e_lo <= resize(s_t10, 18);
                         e_hi <= (others => '0'); e_cnt <= 0; e_run <= '1';
+                        -- Luma Mod: the front rung stands a third of the way in
+                        -- at P12 100% and moves at half pace until the plain
+                        -- zoom position (progress 680) catches up with it
+                        if e_lm = '1' and e_ez < to_unsigned(680 * 64, 17) then
+                            e_ez <= shift_right(e_ez, 1) + to_unsigned(340 * 64, 17);
+                        end if;
                         e_st <= E_CZ;
                     when E_CZ =>
                         if e_pl = 0 then s_rt <= v_pr(20 downto 10); end if;
@@ -586,7 +629,6 @@ begin
     p_frame : process(clk)
         variable v_Gbg, v_Gfg : unsigned(11 downto 0);
         variable v_sf, v_sn : unsigned(17 downto 0);
-        variable v_hidx : integer range 0 to 15;
         variable v_t10 : unsigned(9 downto 0);
         variable v_t1  : unsigned(7 downto 0);
         variable v_d : unsigned(11 downto 0);
@@ -622,20 +664,21 @@ begin
                 end if;
             else s_delta <= (others => '0'); end if;
 
+            -- change-clock step: K2 / 64 per field at 30 fields/s, in eighths
+            case s_rate is
+                when "00"   => s_tstep <= '0' & s_change_rate(9 downto 6) & "000";
+                when "01"   => s_tstep <= "00" & s_change_rate(9 downto 6) & "00";
+                when "10"   => s_tstep <= ("00" & s_change_rate(9 downto 6) & "00")
+                                          + resize(s_change_rate(9 downto 6), 8);
+                when others => s_tstep <= ('0' & s_change_rate(9 downto 6) & "000")
+                                          + ("000" & s_change_rate(9 downto 6) & '0');
+            end case;
+
             if s_vsync_pulse = '1' then
                 s_seed <= mix16(resize(s_seed_knob, 16) xor x"1B7F");
                 -- no +1 floor: K2 at 0% = digits frozen (replaces the old
                 -- Animate switch, freeing S7 for Luma Mod)
-                s_T <= s_T + resize(shift_right(s_change_rate, 6), 24);
-
-                -- uniform across planes; only the raw LUT reads here --
-                -- the 50%->100% K6 brightness sum is computed NEXT cycle in
-                -- p_numy off the REGISTERED s_ny_raw (LUT-mux + scale8 + add
-                -- in one cone was STA-timed every cycle and capped Fmax)
-                v_hidx := to_integer(s_hue_knob(9 downto 6));
-                s_ny_raw <= C_HUE_Y(v_hidx);
-                s_num_u <= C_HUE_U(v_hidx);
-                s_num_v <= C_HUE_V(v_hidx);
+                s_T <= s_T + resize(s_tstep, 27);
 
                 -- K4 Size: piecewise step scale, font 0.5x (K4=0) .. 1x (512)
                 -- .. ~1.49x (1023).  The top is a hard visual ceiling: 1.49 *
@@ -670,6 +713,44 @@ begin
 
 
 
+
+    -- K1 Color, blended.  After each vsync pulse the ring entry below the knob and
+    -- the one above it are summed 64 times in the ratio of the knob's position
+    -- between them; the sum / 64 is the digit colour of the field (uniform across
+    -- planes).  At K1 = 32 + 64 n it is exactly entry n.
+    p_hue : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_hrun(1 to 2) <= s_hrun(0 to 1);
+            s_hend(1 to 3) <= s_hend(0 to 2);
+            s_hend(0) <= '0';
+            if s_vsync_pulse = '1' then
+                s_hp <= s_hue_knob - 32;
+                s_hcnt <= (others => '0');
+                s_hrun(0) <= '1';
+            elsif s_hrun(0) = '1' then
+                s_hcnt <= s_hcnt + 1;
+                if s_hcnt = 63 then s_hrun(0) <= '0'; s_hend(0) <= '1'; end if;
+            end if;
+            if s_hcnt < s_hp(5 downto 0) then s_hidx <= s_hp(9 downto 6) + 1;
+            else                              s_hidx <= s_hp(9 downto 6); end if;
+            s_hry <= C_HUE_Y(to_integer(s_hidx));
+            s_hru <= C_HUE_U(to_integer(s_hidx));
+            s_hrv <= C_HUE_V(to_integer(s_hidx));
+            if s_vsync_pulse = '1' then
+                s_hay <= (others => '0'); s_hau <= (others => '0'); s_hav <= (others => '0');
+            elsif s_hrun(2) = '1' then
+                s_hay <= s_hay + resize(s_hry, 16);
+                s_hau <= s_hau + resize(s_hru, 16);
+                s_hav <= s_hav + resize(s_hrv, 16);
+            end if;
+            if s_hend(2) = '1' then
+                s_ny_raw <= s_hay(15 downto 6);
+                s_num_u  <= s_hau(15 downto 6);
+                s_num_v  <= s_hav(15 downto 6);
+            end if;
+        end if;
+    end process;
 
     -- Digit Y from the staged hue: idle 50%, K6 drives toward 100%.
     p_numy : process(clk)
@@ -720,6 +801,12 @@ begin
                 when 1 | 2 | 10 => s_tx <= "00"; s_ys <= to_unsigned(512, 11);                   -- 1080i
                 when others     => s_tx <= "00"; s_t1080p <= '1'; s_ys <= to_unsigned(256, 11);  -- 1080p
             end case;
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_rate <= "01";   -- 60 fields/s
+                when 1 | 5 | 8 | 12          => s_rate <= "10";   -- 50
+                when 3 | 9 | 11              => s_rate <= "11";   -- 24, 25
+                when others                  => s_rate <= "00";   -- 30
+            end case;
             -- virtual W/2: measured_h/2 * x step
             case s_tx is
                 when "00"   => s_wv2 <= shift_right(s_measured_h, 1);
@@ -754,7 +841,7 @@ begin
             s_vy(0) <= unsigned(data_in.y);
             s_vu(0) <= unsigned(data_in.u);
             s_vv(0) <= unsigned(data_in.v);
-            for k in 1 to 9 loop
+            for k in 1 to 13 loop
                 s_syncp(k) <= s_syncp(k - 1);
                 s_vy(k) <= s_vy(k - 1);
                 s_vu(k) <= s_vu(k - 1);
@@ -869,10 +956,14 @@ begin
 
     --------------------------------------------------------------------------
     -- Luma-mod level buffers: one tiny 256x2 1W1R memory per plane (written
-    -- at each cell's top-left pixel, read every pixel by cell column).
+    -- at each cell's top-left pixel, read every pixel by cell column).  The read
+    -- address is one clock behind the write address, and a write only happens
+    -- when the cell column has just changed: the two never meet (no_rw_check).
     --------------------------------------------------------------------------
     g_lvl : for i in 0 to NP - 1 generate
         signal lvlbuf : t_lvlbuf := (others => (others => '0'));
+        attribute no_rw_check : boolean;
+        attribute no_rw_check of lvlbuf : signal is true;
     begin
         p_lvl : process(clk)
         begin
@@ -881,80 +972,102 @@ begin
                     lvlbuf(to_integer(s1_addr(i)))
                         <= std_logic_vector(s_vy(1)(9 downto 8));
                 end if;
-                sA_lvl(i) <= lvlbuf(to_integer(s1_addr(i)));
+                h1_addr(i) <= s1_addr(i);
+                h2_lvl(i)  <= lvlbuf(to_integer(h1_addr(i)));
+                h3_lvl(i)  <= h2_lvl(i);
+                sA_lvl(i)  <= h3_lvl(i);
             end if;
         end process;
     end generate;
 
     --------------------------------------------------------------------------
-    -- SA: per-cell hash -> staggered generation index + balanced plane split.
+    -- H1..H3: the cell hash, one round per clock.  Checked over 28 number sets and
+    -- twelve neighbour directions: depth, change time and digit of nearby cells
+    -- agree no more often than chance.
     --------------------------------------------------------------------------
     p_hashMix : process(clk)
-        variable v_h : unsigned(15 downto 0);
-        variable v_pc : integer range 0 to 4;
-        variable v_rate : integer range 0 to 10;
-        variable v_gen  : unsigned(23 downto 0);
-        variable v_hi : unsigned(7 downto 0);
-        variable v_pof : integer range 0 to NP - 1;
+        variable v_x : unsigned(15 downto 0);
     begin
         if rising_edge(clk) then
             for i in 0 to NP - 1 loop
-                v_h := mix16(s1_base(i) xor s_seed);
-                v_pc := 0;
-                for b in 8 to 11 loop
-                    if v_h(b) = '1' then v_pc := v_pc + 1; end if;
-                end loop;
-                v_rate := 6 + v_pc;                                  -- 6..10
-                v_gen  := shift_right(s_T + resize(v_h(7 downto 0), 24), v_rate);
-                sA_gen8(i) <= std_logic_vector(v_gen(7 downto 0));
-                -- balanced NP-way split (well-mixed high byte -> equal shares)
-                v_hi := v_h(15 downto 8);
-                v_pof := NP - 1;
-                for k in NP - 2 downto 0 loop
-                    if v_hi < to_unsigned(((k + 1) * 256) / NP, 8) then
-                        v_pof := k;
-                    end if;
-                end loop;
-                if v_pof = i then sA_owned(i) <= '1'; else sA_owned(i) <= '0'; end if;
-                sA_base(i) <= s1_base(i);
-                sA_gx(i) <= s1_gx(i); sA_gy(i) <= s1_gy(i);
-                sA_render(i) <= s1_render(i);
+                v_x := s1_base(i) xor s_seed;
+                h1_h(i) <= v_x + shift_left(v_x, 3);
+                h2_h(i) <= hround(h1_h(i), 5, 7);
+                h3_h(i) <= hround(h2_h(i), 7, 4);
+                h1_gx(i) <= s1_gx(i); h1_gy(i) <= s1_gy(i); h1_render(i) <= s1_render(i);
+                h2_gx(i) <= h1_gx(i); h2_gy(i) <= h1_gy(i); h2_render(i) <= h1_render(i);
+                h3_gx(i) <= h2_gx(i); h3_gy(i) <= h2_gy(i); h3_render(i) <= h2_render(i);
             end loop;
         end if;
     end process;
 
     --------------------------------------------------------------------------
-    -- S2: digit glyph index.
+    -- SA: hash -> staggered generation index + balanced plane split.
+    --------------------------------------------------------------------------
+    p_gen : process(clk)
+        variable v_h : unsigned(15 downto 0);
+        variable v_pc : integer range 0 to 4;
+        variable v_rate : integer range 0 to 10;
+        variable v_gen  : unsigned(23 downto 0);
+    begin
+        if rising_edge(clk) then
+            for i in 0 to NP - 1 loop
+                v_h := h3_h(i) xor shift_right(h3_h(i), 7);
+                v_pc := 0;
+                for b in 8 to 11 loop
+                    if v_h(b) = '1' then v_pc := v_pc + 1; end if;
+                end loop;
+                v_rate := 6 + v_pc;                                  -- 6..10
+                v_gen  := shift_right(s_T(26 downto 3) + resize(v_h(7 downto 0), 24), v_rate);
+                sA_gen8(i) <= std_logic_vector(v_gen(7 downto 0));
+                sA_h(i) <= v_h;
+                -- four equal shares: the top two bits name the plane
+                if v_h(15 downto 14) = to_unsigned(i, 2) then sA_owned(i) <= '1';
+                else sA_owned(i) <= '0'; end if;
+                sA_gx(i) <= h3_gx(i); sA_gy(i) <= h3_gy(i);
+                sA_render(i) <= h3_render(i);
+            end loop;
+        end if;
+    end process;
+
+    --------------------------------------------------------------------------
+    -- SB: stir the generation into the hash.  S2: digit glyph index.
     --------------------------------------------------------------------------
     p_hashB : process(clk)
-        variable v_h : unsigned(15 downto 0);
+        variable v_t : unsigned(14 downto 0);
+        variable v_g : unsigned(14 downto 0);
+        variable v_q : unsigned(7 downto 0);
         variable v_m : unsigned(11 downto 0);
         variable v_off : integer range 0 to 8;
     begin
         if rising_edge(clk) then
             for i in 0 to NP - 1 loop
-                v_h := mix16(sA_base(i) xor s_seed xor (unsigned(sA_gen8(i)) & unsigned(sA_gen8(i))));
-                -- balanced 1-of-9 pick: (h8 * 9) >> 8 -> each glyph gets 28
-                -- or 29 of 256 hash values (the old 16->9 table gave 8 and 9
-                -- half the share of 1..7)
-                v_m := shift_left(resize(v_h(11 downto 4), 12), 3)
-                       + resize(v_h(11 downto 4), 12);
-                v_off := to_integer(v_m(11 downto 8));
-                if s_font_sel = '1' then s2_idx(i) <= v_off + 16;
-                else                     s2_idx(i) <= v_off; end if;
-                s2_gx(i) <= sA_gx(i); s2_gy(i) <= sA_gy(i);
+                v_g := resize(unsigned(sA_gen8(i)), 15);
+                v_t := sA_h(i)(14 downto 0) xor shift_left(v_g, 4) xor shift_left(v_g, 7);
+                sB_w(i) <= v_t + shift_left(v_t, 7);
+                sB_gx(i) <= sA_gx(i); sB_gy(i) <= sA_gy(i);
                 -- Luma Mod: ownership is LUMA-selected, not hash-split --
                 -- plane i draws cells whose sampled level is 3-i (dark ->
                 -- back/far rung, bright -> front/zoomed-in rung).
                 if s_lumamod = '1' then
                     if sA_lvl(i) = std_logic_vector(to_unsigned(NP - 1 - i, 2)) then
-                        s2_vis(i) <= sA_render(i);
+                        sB_vis(i) <= sA_render(i);
                     else
-                        s2_vis(i) <= '0';
+                        sB_vis(i) <= '0';
                     end if;
                 else
-                    s2_vis(i) <= sA_owned(i) and sA_render(i);
+                    sB_vis(i) <= sA_owned(i) and sA_render(i);
                 end if;
+
+                -- balanced 1-of-9 pick: (q * 9) >> 8 -> each glyph gets 28
+                -- or 29 of 256 hash values
+                v_q := sB_w(i)(8 downto 1) xor sB_w(i)(9 downto 2) xor sB_w(i)(14 downto 7);
+                v_m := shift_left(resize(v_q, 12), 3) + resize(v_q, 12);
+                v_off := to_integer(v_m(11 downto 8));
+                if s_font_sel = '1' then s2_idx(i) <= v_off + 16;
+                else                     s2_idx(i) <= v_off; end if;
+                s2_gx(i) <= sB_gx(i); s2_gy(i) <= sB_gy(i);
+                s2_vis(i) <= sB_vis(i);
             end loop;
         end if;
     end process;
@@ -993,7 +1106,9 @@ begin
     -- S5w: composite the planes' lit bits and slide them through a 7-tap
     -- window.  The colour stage outputs the window CENTRE (litw(3)); taps
     -- 2/4, 1/5, 0/6 are the pixels 1..3 SCREEN px away, giving a glow that
-    -- fades with true screen distance regardless of digit size.
+    -- fades with true screen distance regardless of digit size.  Outside the
+    -- picture nothing is lit, so the end of one line throws no glow on the start
+    -- of the next.
     --------------------------------------------------------------------------
     p_lit : process(clk)
         variable v_any : std_logic;
@@ -1003,6 +1118,7 @@ begin
             for i in 0 to NP - 1 loop
                 if s4_center(i) = '1' then v_any := '1'; end if;
             end loop;
+            v_any := v_any and s_syncp(9)(2);
             s_litw <= v_any & s_litw(0 to 5);
         end if;
     end process;
@@ -1021,11 +1137,11 @@ begin
         if rising_edge(clk) then
             if s_video = '1' then
                 if s_bg_tint = '1' then
-                    v_bgy := resize(shift_right(resize(s_bg_y,11) + resize(s_vy(9),11), 1), 10);
-                    v_bgu := resize(shift_right(resize(s_bg_u,11) + resize(s_vu(9),11), 1), 10);
-                    v_bgv := resize(shift_right(resize(s_bg_v,11) + resize(s_vv(9),11), 1), 10);
+                    v_bgy := resize(shift_right(resize(s_bg_y,11) + resize(s_vy(13),11), 1), 10);
+                    v_bgu := resize(shift_right(resize(s_bg_u,11) + resize(s_vu(13),11), 1), 10);
+                    v_bgv := resize(shift_right(resize(s_bg_v,11) + resize(s_vv(13),11), 1), 10);
                 else
-                    v_bgy := s_vy(9); v_bgu := s_vu(9); v_bgv := s_vv(9);
+                    v_bgy := s_vy(13); v_bgu := s_vu(13); v_bgv := s_vv(13);
                 end if;
             else
                 v_bgy := s_bg_y; v_bgu := s_bg_u; v_bgv := s_bg_v;
@@ -1059,7 +1175,7 @@ begin
             end if;
 
             s5_y <= v_y; s5_u <= v_u; s5_v <= v_v;
-            s5_sync <= s_syncp(9);
+            s5_sync <= s_syncp(13);
         end if;
     end process;
 

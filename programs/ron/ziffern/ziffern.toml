@@ -11,9 +11,9 @@
 # Forked structurally from the ziggurat accumulator-coordinate engine.
 
 [program]
-processing_delay_clks = 12
+processing_delay_clks = 16
 program_id = "com.czartroniks.ziffern"
-program_version = "1.0.3"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Ziffern"
 author = "czartroniks"
@@ -32,7 +32,7 @@ parameter_id = "rotary_potentiometer_1"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 382          # hue around the wheel (483 = ~170 deg green)
+initial_value = 352          # hue around the wheel, blended (480 = ~170 deg green)
 display_min_value = 0
 display_max_value = 360
 name_label = "Color"
@@ -141,6 +141,21 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 352
+rotary_potentiometer_2 = 329
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 215
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 582
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
 name = "Kraftwerk Green"
 rotary_potentiometer_1 = 480
 rotary_potentiometer_2 = 300
@@ -158,7 +173,7 @@ linear_potentiometer_12 = 1023
 [[preset]]
 name = "Slow Drift"
 rotary_potentiometer_1 = 480
-rotary_potentiometer_2 = 60
+rotary_potentiometer_2 = 100
 rotary_potentiometer_3 = 200
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 450
@@ -187,7 +202,7 @@ linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Amber Terminal"
-rotary_potentiometer_1 = 160
+rotary_potentiometer_1 = 224
 rotary_potentiometer_2 = 200
 rotary_potentiometer_3 = 50
 rotary_potentiometer_4 = 512
