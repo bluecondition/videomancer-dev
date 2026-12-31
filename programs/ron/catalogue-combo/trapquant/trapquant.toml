@@ -5,16 +5,16 @@
 # the interaction.  See trapquant.vhd.
 
 [program]
-processing_delay_clks = 16
+processing_delay_clks = 20
 program_id = "com.czartroniks.trapquant"
 program_name = "Trapquant"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Mirror", "Computer"]
 program_type = "processing"
-description = "Straight-sided keystone (top/bottom width, slide, tilt, mirror tiles) posterized with centred dither; bands ride the trapezoid."
+description = "Your picture leaning back like a road, mirrored to the sides and cut to a few shades. The slider tilts it to a vanishing point."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -51,22 +51,14 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
 name_label = "Luma"
-control_mode = "linear"
-display_min_value = 1
-display_max_value = 8
-initial_value = 788
-display_float_digits = 0
-suffix_label = " b"
+value_labels = ["2 levels", "3 levels", "4 levels", "5 levels", "6 levels", "8 levels", "16 levels", "Full"]
+initial_value_label = "16 levels"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Chroma"
-control_mode = "linear"
-display_min_value = 1
-display_max_value = 8
-initial_value = 853
-display_float_digits = 0
-suffix_label = " b"
+value_labels = ["2 levels", "3 levels", "4 levels", "5 levels", "6 levels", "8 levels", "16 levels", "Full"]
+initial_value_label = "16 levels"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
@@ -118,17 +110,13 @@ initial_value = 618
 display_float_digits = 1
 suffix_label = "%"
 
-# Presets translated from v0.1.4 so each keeps its picture: K1/K2 are now the
-# real widths (v0.1 knobs set the source step, i.e. 1/width), Slide is a
-# fraction of the width, and K4/K5 sit at their bit-depth zone centres.
-
 [[preset]]
 name = "Default"
 rotary_potentiometer_1 = 511
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 552
-rotary_potentiometer_4 = 788
-rotary_potentiometer_5 = 853
+rotary_potentiometer_4 = 832
+rotary_potentiometer_5 = 832
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 0
@@ -139,26 +127,26 @@ linear_potentiometer_12 = 618
 
 [[preset]]
 name = "Road Ahead"
-rotary_potentiometer_1 = 690
-rotary_potentiometer_2 = 0
-rotary_potentiometer_3 = 552
-rotary_potentiometer_4 = 292
-rotary_potentiometer_5 = 853
+rotary_potentiometer_1 = 40
+rotary_potentiometer_2 = 560
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 704
+rotary_potentiometer_5 = 448
 rotary_potentiometer_6 = 900
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 700
+linear_potentiometer_12 = 560
 
 [[preset]]
 name = "Screen Bands"
 rotary_potentiometer_1 = 168
 rotary_potentiometer_2 = 569
 rotary_potentiometer_3 = 552
-rotary_potentiometer_4 = 146
-rotary_potentiometer_5 = 146
+rotary_potentiometer_4 = 320
+rotary_potentiometer_5 = 320
 rotary_potentiometer_6 = 0
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -172,8 +160,8 @@ name = "Soft Lean"
 rotary_potentiometer_1 = 546
 rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 612
-rotary_potentiometer_4 = 877
-rotary_potentiometer_5 = 853
+rotary_potentiometer_4 = 960
+rotary_potentiometer_5 = 832
 rotary_potentiometer_6 = 300
 toggle_switch_7 = 1
 toggle_switch_8 = 0

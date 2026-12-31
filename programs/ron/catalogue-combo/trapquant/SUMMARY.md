@@ -9,6 +9,28 @@ v0.2.0 was flashed 2026-10-13: it bars on HD HDMI at 1-bit chroma, so
 v0.2.1 (below) is the follow-up; not committed. v0.1.4 sources and vmprog are in
 `.trapquant_work/v014/` (also git 3fa438d).
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **K4 / K5 spaced by look** (`f_zone`, `f_xn`, `f_xn1`, `f_lrep`, `f_crep`; p_pix stages 6..12): 2 / 3 / 4 / 5 / 6 / 8 / 16 levels and full instead of
+  1..8 bits. The quantizer is Shearposter's v1.1.0 one, so both programs behave alike: luma times N, dither and Ramp added in parts of a level;
+  chroma as sign and strength about 512, on 2 and 3 levels pushed out from ~40 codes off grey. 2 and 4 luma levels give the old 1- and 2-bit picture
+  (d = 0.6). The Bayer, Lines and Ramp offsets are fractions of the real step at every setting, and the six multiplier states for them are gone.
+  Full, and S11 Keep, pass the value itself. Labelled now: the label index counts only until the knob has shown a real position.
+- **Power-up as today**: 16 luma and 16 chroma levels at 100 % dither, d = 20 of 1023 at 1080p30 (a fine dither, no steps); K6 down shows the steps.
+- **9-tap chroma filter** on the three lowest chroma settings (2, 3 and 4 levels); its running sums are loaded afresh at every line's first pixel.
+- **S9 Ramp without seams** (line state 22): the shift is `step(9:0) xor step(10)`, a triangle of the row's step instead of a sawtooth. Same
+  strength, half the cycles.
+- **P12 vanishing point** (frame states 23..28, line states 1..30): the floor is 1/16 of the screen instead of 1/4, and from 400 counts off the middle
+  the narrow side is eased down to it, whatever K1 and K2 are. Step 17 bits, source x 28 bits, 17-step divider, five folds for Mirror. K1 and K2 keep
+  their 25 %. With the default Bottom of 25 % the lower end is reached at P12 = 416 already.
+- **Road Ahead** has new values (top 23 %, bottom 144 %). Screen Bands is at 4 / 4 levels, the nearest to its old look (d = 26, a little more
+  colour); Soft Lean at Full (d = 3).
+- **Outer columns**: the first and last pixel are their own neighbours in both smoothings.
+- **Same speed**: nothing to do, the program has no motion of its own.
+- Latency 16 -> 20 (one more table and the chroma steps; luma, chroma and syncs together). 5,464 cells, 18 RAM, no transparency cells. HD Analog
+  85.9 / 83.8 MHz (seeds 1 / 2).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 85.85, SD Analog 84.18, HD HDMI 88.24, SD HDMI 90.47, HD Dual 87.86, SD Dual 87.11, HD Standalone 83.19, SD Standalone 90.65; HD HDMI HSYNC -0.95 ns.
+
 ## v0.2.1 (2026-10-13): HD HDMI bars at 1-bit chroma
 
 Ron flashed v0.2.0 and saw noisy bars on HD HDMI with K5 Chroma at 1 b.
