@@ -1,5 +1,24 @@
 # Sliver (Straightedge)
 
+## v1.1.0, 2026-12-31 (review of the published set)
+
+- **Ink: the picture stays inside the wedges.** Tone = min(triangle(slivers), 16 - triangle(mosaic)) (`x7_sum`, `x7_mos`,
+  `f_tri16`, `x8_v`): the ground is always black, the mosaic only cuts black triangles out of white wedges. The other
+  formula, min(triangle(slivers), triangle(slivers + mosaic)), left grey hairlines along every cut-out edge. Camera at
+  0 % and a black input are identical to v1.0.0.
+- **Grey: every layer is a step.** The straight line that clipped at three films is a table, `C_SV_TONE` (sliver.py
+  `FILMS` = 64, 350, 610, 780, 860, 900, 922, 934, 940 for 0 to 8 films), read into `x8_g`. Three layers are now 780
+  instead of 940, so a fourth, fifth and sixth still show. A lower ladder (340, 580, 750 ..) took the sparkle out of
+  the default picture.
+- **K4 at the bottom of its travel** gives 2 wedges: the label index is read only until the knob has been above 4
+  counts once (`s_live3`).
+- **Same speed on every source**: `f_spd` / `s_spd` scale the wheel step and the Osc counter; 1080p30 is unchanged.
+- Preset 0 is now **Init**.
+- Hardware numbers: 6,706 cells, 22 block RAMs on HD Analog, 94.5 MHz on seed 14 (the TOML seed), 93.2 on seed 1.
+  Latency 24, declared 24. Black input at 1080p30: Pinwheel and Herrera identical, the Grey ones differ by 1.6 to 4.5
+  codes (the new steps).
+- Build (stock LZX flow on core 1.0.3, seed 14, 8 of 8): MHz HD Analog 94.48, SD Analog 85.46, HD HDMI 93.34, SD HDMI 87.02, HD Dual 94.68, SD Dual 87.97, HD Standalone 85.90, SD Standalone 87.59; HD HDMI HSYNC +0.21 ns.
+
 **v0.1.0 built 2026-11-17, not flashed.** Flash `out/rev_b/ron/straightedge/sliver.vmprog`.
 
 ## What it draws

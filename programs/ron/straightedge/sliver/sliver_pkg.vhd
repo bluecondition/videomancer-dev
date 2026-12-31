@@ -110,4 +110,23 @@ package sliver_pkg is
     constant C_SV_OPF : t_c_sv_opf := (
         "00", "01", "10", "11", "00", "01"
     );
+    type t_c_sv_tone is array (0 to 255) of unsigned(15 downto 0);
+    constant C_SV_TONE : t_c_sv_tone := (
+        x"0040", x"0052", x"0064", x"0076", x"0088", x"0099", x"00AB", x"00BD", x"00CF", x"00E1", x"00F3", x"0105", x"0117", x"0128", x"013A", x"014C",
+        x"015E", x"016E", x"017F", x"018F", x"019F", x"01AF", x"01C0", x"01D0", x"01E0", x"01F0", x"0201", x"0211", x"0221", x"0231", x"0242", x"0252",
+        x"0262", x"026D", x"0277", x"0282", x"028D", x"0297", x"02A2", x"02AC", x"02B7", x"02C2", x"02CC", x"02D7", x"02E2", x"02EC", x"02F7", x"0301",
+        x"030C", x"0311", x"0316", x"031B", x"0320", x"0325", x"032A", x"032F", x"0334", x"0339", x"033E", x"0343", x"0348", x"034D", x"0352", x"0357",
+        x"035C", x"035F", x"0361", x"0364", x"0366", x"0369", x"036B", x"036E", x"0370", x"0373", x"0375", x"0378", x"037A", x"037D", x"037F", x"0382",
+        x"0384", x"0385", x"0387", x"0388", x"038A", x"038B", x"038C", x"038E", x"038F", x"0390", x"0392", x"0393", x"0395", x"0396", x"0397", x"0399",
+        x"039A", x"039B", x"039C", x"039C", x"039D", x"039E", x"039F", x"039F", x"03A0", x"03A1", x"03A2", x"03A2", x"03A3", x"03A4", x"03A5", x"03A5",
+        x"03A6", x"03A6", x"03A7", x"03A7", x"03A8", x"03A8", x"03A8", x"03A9", x"03A9", x"03A9", x"03AA", x"03AA", x"03AB", x"03AB", x"03AB", x"03AC",
+        x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC",
+        x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC",
+        x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC",
+        x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC",
+        x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC",
+        x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC",
+        x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC",
+        x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC", x"03AC"
+    );
 end package sliver_pkg;

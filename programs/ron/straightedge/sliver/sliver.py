@@ -13,6 +13,7 @@ Package contents:
   C_SV_DKQ      6 x 12   its apex distance at Spread 100 %: pixels (Q3) = (Sd * DKQ) >> 9, Sd = P12 (Q3) on the raster
   C_SV_RATE     6 x 6    its turn rate in sixteenths (signed)
   C_SV_OPF      6 x 2    its opening: 0 = x1, 1 = x3/4, 2 = x5/4, 3 = x1/2
+  C_SV_TONE   256 x 16   Grey: the luma of a stack of films (16 per film): every further film adds a smaller step
 """
 import math
 import os
@@ -25,6 +26,7 @@ PHI_DEG = [332.0, 128.0, 188.0, 52.0, 256.0, 100.0]
 DK = [911.0, 816.0, 977.0, 708.0, 721.0, 689.0]
 RATE = [16, -12, 11, -8, 20, -5]
 OPF = [0, 1, 2, 3, 0, 1]
+FILMS = [64, 350, 610, 780, 860, 900, 922, 934, 940]      # luma of 0 .. 8 films
 
 
 def exp2_rom():
@@ -45,6 +47,15 @@ def dphi_tab():
 
 def dk_tab():
     return [int(round(d * 8 * 512 / 8184.0)) for d in DK]
+
+
+def tone_rom():
+    out = []
+    for i in range(256):
+        k = min(i // 16, 8)
+        a, b = FILMS[k], FILMS[min(k + 1, 8)]
+        out.append(a + ((b - a) * (i % 16) + 8) // 16)
+    return out
 
 
 def vhd_table(name, typ, depth, width, vals):
@@ -71,6 +82,7 @@ def main():
              vhd_table("C_SV_DKQ", "unsigned", 6, 12, dk_tab()),
              vhd_table("C_SV_RATE", "signed", 6, 6, RATE),
              vhd_table("C_SV_OPF", "unsigned", 6, 2, OPF),
+             vhd_table("C_SV_TONE", "unsigned", 256, 16, tone_rom()),
              "end package sliver_pkg;", ""]
     with open(os.path.join(HERE, "sliver_pkg.vhd"), "w") as f:
         f.write("\n".join(parts))

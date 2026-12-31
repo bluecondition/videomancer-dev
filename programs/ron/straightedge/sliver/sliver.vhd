@@ -12,8 +12,9 @@
 --   coverage  = clamp(c1 + c2 - 1), c = clamp(e + 1/2): exact for the slab between the two edges, so a needle
 --               thins to nothing at its point.  Bowtie = |c1 + c2 - 1| (the wedge and its mirror).
 --               Fine = the same with the edges moved out and in by half the line width, subtracted.
---   tone      = Grey: every sliver adds a third of white (clipped), Ink: the slivers XOR (a triangle of the
---               summed coverage)
+--   tone      = Grey: every sliver adds a film of light, each further one a smaller step (a table), Ink: the
+--               slivers XOR (a triangle of the summed coverage) and the camera's mosaic cuts black triangles out
+--               of them, never out of the ground
 --   motion    = theta_w, one 24-bit accumulator per sliver (in the edge table's block RAM), advanced once per
 --               field by rate_w * speed: every sliver wheels about the gathering point at its own rate
 --   camera    = the box-filtered luma sampled once per 32 x 32 virtual-px block into a two-bank block-RAM
@@ -25,7 +26,8 @@
 --   K2  Y        +-576 virtual px                                                     (glided)
 --   K3  Scale    the half-angle of every sliver, 2.8 .. 28 degrees, exponential       (glided)
 --   K4  Count    2 .. 6 slivers (stepped, hysteresis)
---   K5  Drift    bipolar speed: +-24 counts still, else 2^-12 .. 2^-6 turn per field  (speed glided)
+--   K5  Drift    bipolar speed: +-24 counts still, else 2^-12 .. 2^-6 turn per field of 1080p30,
+--                the same speed in every format                                      (speed glided)
 --   K6  Camera   how far the camera's luma reaches up the film steps                  (glided)
 --   S7  Glide    Off = the knob value of this field, On = 1/16 of the gap per field (Drift 1/8)
 --   S8  Form     Wedge / Bowtie
@@ -80,6 +82,7 @@ architecture sliver of program_top is
         return v;
     end function;
     signal s_lbl3 : unsigned(9 downto 0) := (others => '0');   -- K4, label number -> zone middle
+    signal s_live3 : std_logic := '0';                          -- K4 has shown a position: 0 .. 4 are positions too
     constant C_LAT : integer := 20;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
 
     -- TOML defaults: the glides start there
@@ -122,6 +125,17 @@ architecture sliver of program_top is
             when others             => return '0';
         end case;
     end function;
+    -- one speed in every format: the motion of a field in eighths of its 1080p30 step (60 fields a second 4,
+    -- 50 fields 5, 30 fields 8, 24 and 25 fields 10)
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
+    end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
     begin
         if v(7) = '1' then return not v(6 downto 0); else return v(6 downto 0); end if;
@@ -134,6 +148,11 @@ architecture sliver of program_top is
         if sub = '1' then v_b := '0' & (not b) & '1'; else v_b := '0' & b & '0'; end if;
         v_r := v_a + v_b;
         return v_r(a'length downto 1);
+    end function;
+    -- a triangle of a sum of coverages: 0 at an even number of whole layers, 16 at an odd one
+    function f_tri16(v : unsigned(4 downto 0)) return unsigned is
+    begin
+        if v > 16 then return resize(to_unsigned(32, 6) - resize(v, 6), 5); else return v; end if;
     end function;
     -- luma of a coverage 0 .. 16: 64 + (o * 876 + 8) / 16
     function f_luma(o : unsigned(4 downto 0)) return unsigned is
@@ -240,7 +259,8 @@ architecture sliver of program_top is
     signal z_R    : unsigned(12 downto 0) := (others => '0');
     signal z_av   : unsigned(12 downto 0) := (others => '0');
     signal z_vn, z_vz, z_rn : std_logic := '0';
-    signal z_spd  : unsigned(17 downto 0) := (others => '0');
+    signal z_spd  : unsigned(18 downto 0) := (others => '0');
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);          -- motion of a field, eighths of the 1080p30 step
     signal z_ra   : unsigned(4 downto 0) := (others => '0');
     signal z_m2   : unsigned(22 downto 0) := (others => '0');
     signal z_phi  : unsigned(23 downto 0) := (others => '0');
@@ -295,8 +315,9 @@ architecture sliver of program_top is
     signal x5_a, x5_b, x5_c : unsigned(5 downto 0) := (others => '0');
     signal x6_sum : unsigned(6 downto 0) := (others => '0');
     signal x7_tot : unsigned(7 downto 0) := (others => '0');
+    signal x7_sum, x7_mos : unsigned(4 downto 0) := (others => '0');
     signal x8_v   : unsigned(4 downto 0) := (others => '0');
-    signal x8_tc  : unsigned(5 downto 0) := (others => '0');
+    signal x8_g   : unsigned(15 downto 0) := to_unsigned(64, 16);
 
     -- [E] the mosaic (camera)
     signal m_yv   : unsigned(18 downto 0) := (others => '0');      -- this line's virtual y, Q8
@@ -318,7 +339,7 @@ architecture sliver of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; 128 and 96 per whole one both close after 2048
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -362,7 +383,9 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl3 <= f_lbl5(unsigned(registers_in(3)));
+            if unsigned(registers_in(3)) >= 5 then s_live3 <= '1'; end if;
+            if s_live3 = '1' then s_lbl3 <= unsigned(registers_in(3));
+            else s_lbl3 <= f_lbl5(unsigned(registers_in(3))); end if;
         end if;
     end process;
 
@@ -439,7 +462,7 @@ begin
         variable v_t   : signed(27 downto 0);
         variable v_r   : unsigned(15 downto 0);
         variable v_i   : unsigned(18 downto 0);
-        variable v_sp  : unsigned(17 downto 0);
+        variable v_sp  : unsigned(18 downto 0);
         variable v_hw  : unsigned(6 downto 0);
         variable v_last : std_logic;
     begin
@@ -449,6 +472,7 @@ begin
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             s_ilr <= f_il(s_tid);
+            s_spd <= f_spd(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -698,7 +722,7 @@ begin
                             when 19 => z_ex <= unsigned(f_acc(24 downto 14));
                             when 20 => r_ex_a <= z_ex(7 downto 0);
                             when 23 =>
-                                v_sp := resize(r_exf(15 downto 3), 18);
+                                v_sp := resize(r_exf(15 downto 3), 19);
                                 if z_vz = '1' then z_spd <= (others => '0');
                                 else
                                     case to_integer(z_ex(10 downto 8)) is
@@ -713,6 +737,14 @@ begin
                             when others => null;
                         end case;
                     when others =>
+                        if q_ph = 1 then           -- the speed for this format's field rate
+                            case to_integer(s_spd) is
+                                when 4      => z_spd <= shift_right(z_spd, 1);
+                                when 5      => z_spd <= shift_right(z_spd, 1) + shift_right(z_spd, 3);
+                                when 10     => z_spd <= z_spd + shift_right(z_spd, 2);
+                                when others => null;
+                            end case;
+                        end if;
                         if q_ph = 19 then c_G <= unsigned(f_acc(25 downto 14)); end if;
                 end case;
             elsif q_run = '1' then
@@ -1028,14 +1060,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);    -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);    -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1133,8 +1165,7 @@ begin
         variable v_ds : signed(10 downto 0);
         variable v_o, v_i, v_d : signed(6 downto 0);
         variable v_po, v_pi : unsigned(4 downto 0);
-        variable v_t : unsigned(5 downto 0);
-        variable v_tot : unsigned(7 downto 0);
+        variable v_t, v_s : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
             -- mosaic, stage 1: the grid address of the pixel's block (the bank written last field); the
@@ -1198,17 +1229,15 @@ begin
             -- 7: plus the mosaic's films (Grey Fine: a line counts as two films)
             if s_fine = '1' and s_ink = '0' then x7_tot <= resize(x6_sum & '0', 8) + resize(x6_mos, 8);
             else x7_tot <= resize(x6_sum, 8) + resize(x6_mos, 8); end if;
-            -- 8: Grey: films add, clipped at three (white).  Ink: the layers XOR: a triangle of the sum.
-            if x7_tot >= 48 then x8_tc <= to_unsigned(48, 6); else x8_tc <= x7_tot(5 downto 0); end if;
-            v_t := resize(x7_tot(4 downto 0), 6);
-            if v_t > 16 then x8_v <= resize(to_unsigned(32, 6) - v_t, 5); else x8_v <= v_t(4 downto 0); end if;
-            -- 9: luma.  Grey: 64 + 18.25 per sixteenth of a film
-            if s_ink = '1' then
-                s_y23 <= f_luma(x8_v);
-            else
-                s_y23 <= to_unsigned(64, 10) + shift_left(resize(x8_tc, 10), 4) + shift_left(resize(x8_tc, 10), 1)
-                         + resize(shift_right(x8_tc, 2), 10);
-            end if;
+            x7_sum <= x6_sum(4 downto 0); x7_mos <= x6_mos(4 downto 0);
+            -- 8: Grey: the films' tone (a ROM: every further film adds a smaller step).  Ink: the slivers XOR (a
+            -- triangle of their sum) and the mosaic cuts black triangles out of them, never out of the ground:
+            -- the lesser of the slivers and what the mosaic leaves
+            x8_g <= C_SV_TONE(to_integer(x7_tot));
+            v_s := f_tri16(x7_sum); v_t := to_unsigned(16, 5) - f_tri16(x7_mos);
+            if v_t < v_s then x8_v <= v_t; else x8_v <= v_s; end if;
+            -- 9: luma
+            if s_ink = '1' then s_y23 <= f_luma(x8_v); else s_y23 <= x8_g(9 downto 0); end if;
         end if;
     end process p_pix;
 
