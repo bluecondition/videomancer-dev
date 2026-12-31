@@ -7,8 +7,8 @@ far, a pinpoint, and grows eightfold into a big flare as its shell
 approaches, sweeping radially outward with speed proportional to its distance
 from centre, the classic warp/hyperspace field. The stars themselves (a
 white-hot point in a coloured glow, long thin rays), twinkle, the shimmer
-palettes, B&W mode, the Deep Space nebula background and Luma Mode (video
-brightness → star density and size) are shared with starfield. The vanishing
+palettes, B&W mode, the Deep Space nebula background and Luma Mode (the
+picture's brightness sets the light of the stars in front of it) are shared with starfield. The vanishing
 point can wander in a slow Lissajous (K6 Drift), scaled to the measured
 picture so it never leaves the frame. Direction reverses the flow: stars
 recede and vanish into the deep.
@@ -26,7 +26,8 @@ respawns a fresh population exactly while its fade envelope passes through
 zero. Each shell has its own look (six kernel ROMs); a star gets brighter with
 depth through the envelope. Twinkle × shell-fade × size gain form the
 envelope multiply; the tail (max tree, Brightness, tone ROM, palette) is
-starfield's. All frame set-up (quadratic Warp speed curve, Lissajous
+starfield's. The nebula is read twice from one ROM (4x and turned 8x
+stretch, two drifts), as in starfield. All frame set-up (quadratic Warp speed curve, Lissajous
 parabola-sine, amplitude and half-dimension scaling, centre×k line origins)
 runs through ONE shared serial 13×16 multiplier in a 256-step vblank sequencer
 (8 clocks a step, power-of-2 slot layout). Raster width/height are measured
@@ -37,28 +38,52 @@ Six shells (not starfield's 8) is the HX4K fit budget: 8 shells synthesized to
 
 ## Controls
 - **K1 Layers** — 1..6 active zoom shells
-- **K2 Density** — star density (in Luma Mode: the luma → density gain, 0..7.5×)
+- **K2 Density** — star density (in both modes)
 - **K3 Brightness** — works like an exposure: less light = smaller cores and shorter halos
 - **K4 Palette** — 8 colour sets (Ron's spec 2026-10-07): Silver (white, silver, blue), Candle (white with yellow/orange), Twilight (blue/purple/pink), Neon (green and magenta), Ember (red/pink/orange), Honey (all yellow hues), Rainbow (R/G/B, ±45° shimmer), B&W. Entries carry a per-entry luma dim (×1, 7/8, 3/4, 1/2) for silver/gold/amber, applied to star pixels only.
 - **K5 Size** — how far the stars shine: a gain on the star's light, 0..3 levels, dithered per star
 - **K6 Drift** — vanishing-point Lissajous amplitude (0 = locked centre)
 - **T7 Direction** — Toward / Away
 - **T8 Video** — Off / On: the stars shine over the input picture: their luma is added, the video's colour under them is hidden by the star's weight (a quarter from weight 24, all from 64), so a star keeps its own colour. Deep Space = faint blue-violet cast on the video. Lively mood rides the Warp slider at >= 50%.
-- **T9 Luma Mode** — video luma → star density, and a gentle size boost: luma adds up to one dithered glow level (~+40% at white, ~+20% mid grey; was +2 whole levels)
+- **T9 Luma Mode** — K2 places the stars as in manual mode; their light is at most twice the softened video tone in front of them, so dark areas are empty and no star is cut at an edge
 - **T10 Background** — Off / Deep Space (nebula + gradient)
-- **T11 Gate** — Luma Mode: steeper luma-to-density map ((luma−256)×2); manual mode: thins the field to the two bold magnitude classes
-- **Slider Warp** — flow speed, quadratic: a shell takes ~73 s from far to
-  near at 10 %, ~2.8 s at 50 %, ~0.7 s at full (three octaves of zoom; the
-  outward speed on screen is within 13 % of v1.1's) — the headline
+- **T11 Gate** — Luma Mode: steeper tone ((luma−256)×4), dark greys stay empty; manual mode: thins the field to the two bold magnitude classes
+- **Slider Warp** — flow speed, quadratic: a shell takes ~2.4 min from far to
+  near at 10 %, ~5.7 s at 50 %, ~1.4 s at full (three octaves of zoom), the same
+  in every format; at 0 it creeps on, an octave in ~2 min — the headline
   performance control
 
 ## Presets
-- Cruise
-- Hyperspace
-- Star Drift
-- Nebula Dive
-- Retreat
-- Tunnel Weave
+Init (power-up), Cruise, Hyperspace, Star Portrait (Luma Mode + Gate), Star
+Drift (Video on), Retreat (Away, nebula), Tunnel Weave. Set from pictures, not
+yet captured on hardware.
+
+## v1.3.0, 2026-12-31: approved changes of the published-set review
+- **Nebula without rows**: starfield 3.3.0's cure (same ROM read on alternate
+  clocks, the second reading twice as large, turned, at half the drift; scaled
+  to the old mean and contrast, without the tile's two lowest bits). No block RAM. The blue at power-up is
+  otherwise as before.
+- **Luma Mode shows the picture** (`hit_thr_r`, `lbright_r`, `x0_ram`): the
+  camera no longer decides where a star may stand, only its light. K2 places
+  the stars as in manual mode (up to 75 % of the cells at any tone; 1.2.0 had
+  70 % at white and half of that at mid grey, 1.1.5 12 % at white), and each star gets at most 2 x (tone - black), with Gate 4 x (tone - 256). The
+  tone is softened along the line and down the lines (8-unit columns, 1/8 a
+  line). The column words share the line-origin RAM (`x0_ram`, now 256 x 32),
+  so SD Dual keeps its last block RAM. The luma size boost is gone.
+- **Warp 0 creeps** (sequencer step 5): 6 - (P12 / 32) is added to the step
+  while that is above 0. From P12 19 % up unchanged.
+- **Same speed in every format** (`step15`, `ph27`, `dphx`, `dphy`): flow,
+  drift, nebula, twinkle, fade and shimmer step 4 (60 fields), 5 (50), 8 (30) or
+  10 (24, 25) eighths per field, by the timing ID. 1080p30 is unchanged.
+- **Presets**: each its own scene; Star Portrait replaces Nebula Dive; Init
+  added. Star Drift has the Luma switch off (the review's start values had it
+  on: the stars then sat only on the bright parts of the live picture).
+- **Free room**: `no_rw_check` on `vdly_ram` (its pointers are always 13 apart).
+- Checks: at 1080p30 power-up without the nebula, and Direction Away at P12
+  900, are identical to 1.2.0 (d 0.00). LZX latency check PASS (20 = 20).
+- Size and speed: HD Analog 7329 cells, 27 RAM, 91.25 MHz (seed 1), 90.50 (seed 2); SD
+  Dual 7575 cells, 31 RAM, 80.55 MHz (27 needed).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 91.25, SD Analog 87.61, HD HDMI 87.32, SD HDMI 87.70, HD Dual 83.27, SD Dual 80.55, HD Standalone 86.39, SD Standalone 84.90; HD HDMI HSYNC -0.57 ns.
 
 ## v1.1.0 (2026-10-06) — finalization pass
 - `program_type` → `processing`: Luma Mode reads input luma, and `synthesis`
