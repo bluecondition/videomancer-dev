@@ -13,7 +13,7 @@ A digital camera-pointed-at-the-monitor loop: last frame's output is read back t
 | K3 | Hue | -100–100% | Hue rotation per generation, plus colour bloomed from brightness (mono goes rainbow) |
 | K4 | Drift | -100–100% | Echoes rise (right) or fall (left) |
 | K5 | Live | 0–100% | How much live video enters: key level, or mix/add amount |
-| K6 | Blend | Key / Mix / Add / Lighten | How live video is laid over the echoes |
+| K6 | Blend | Key / Mix / Add / Lighten | How live video is laid over the echoes. Key: only its bright parts; Mix: a crossfade; Add: added on top, and where the sum passes white it folds back into darker rings; Lighten: the brighter of the echo and the live picture (as dimmed by K5) shows |
 | S7 | Edges | Black / Wrap | Outside the frame is black, or the frame tiles |
 | S8 | Mirror | Off / On | Folds the echoes about the centre line (kaleidoscope) |
 | S9 | Pixels | Smooth / Blocks | Bilinear-smooth echoes, or deliberately blocky (Fairlight look) |
@@ -23,7 +23,7 @@ A digital camera-pointed-at-the-monitor loop: last frame's output is read back t
 
 ## Presets
 
-Tunnel, Mandala, Smoke Trails, Negative Rings, Overdrive, Fairlight.
+Init (the power-up setting), Tunnel, Mandala, Smoke Trails, Negative Rings, Overdrive, Fairlight.
 
 ## Technical notes
 

@@ -9,7 +9,7 @@
 [program]
 processing_delay_clks = 12
 program_id = "com.czartroniks.feedback"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Feedback"
 author = "czartroniks"
@@ -132,6 +132,21 @@ suffix_label = "%"
 # --- Presets (placeholders until captured from hardware) ---
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 330
+rotary_potentiometer_2 = 560
+rotary_potentiometer_3 = 600
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 650
+
+[[preset]]
 name = "Tunnel"
 rotary_potentiometer_1 = 330
 rotary_potentiometer_2 = 560
@@ -174,7 +189,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 690
+linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Negative Rings"
@@ -212,11 +227,11 @@ rotary_potentiometer_1 = 640
 rotary_potentiometer_2 = 470
 rotary_potentiometer_3 = 720
 rotary_potentiometer_4 = 512
-rotary_potentiometer_5 = 560
+rotary_potentiometer_5 = 297
 rotary_potentiometer_6 = 700
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 700
+linear_potentiometer_12 = 245

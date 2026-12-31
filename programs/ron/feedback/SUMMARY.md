@@ -17,6 +17,37 @@ colour bloom, crisp contrast, and negative.
   packed LC), output bit-identical to v0.1.3 in every mode (see "Stock-SDK
   fit, take 2" below). Build with router1, seed 1.
 
+## v1.1.0, 2026-12-31: approved changes of the published review
+
+- **Lighten picks the brighter of the echo and the camera as K5 has dimmed it**
+  (`p_mix` X3 / X4). Before, the echo was compared with the full camera level
+  and then replaced by the dimmed one, so below K5 100 % every round darkened
+  the picture. X3 now always forms black + camera x K5 in Lighten, carries the
+  echo one stage on (`x3_fy/fu/fv`), and X4 compares and picks. Latency
+  unchanged. `street`, 720p60, 60 fields, mean luma old -> new: K5 350 192 ->
+  237, 512 281 -> 339, 700 370 -> 427, 1023 589 -> 592; echoes now build up at
+  all four.
+- **Preset Smoke Trails: P12 690 -> 600.** With the cure above the old value
+  buried the picture in grey echoes; at 600 the trails are full and the people
+  stay visible.
+- **Add folds its luma** (X4): a sum above 940 becomes 1880 - sum. Mean luma at
+  P12 350 / 450 / 650: 842 / 906 / 936 -> 765 / 794 / 792, and the people and
+  contour rings stay visible instead of a white patch. Colour still saturates
+  towards pink or orange at the power-up Hue, as before; only the luma folds.
+- **Preset Fairlight**: K5 560 -> 297, P12 700 -> 245. Mean luma 1018 -> 495,
+  contrast 10 -> 176 after 60 fields: large coloured pixels with the people in
+  them.
+- **Outer pixel columns**: the edge pixel is its own neighbour in the luma
+  [1 2 1] (`x5_y` holds the last pixel, `d7_y` loads the first).
+- Preset "Init" in front.
+- Same speed in every format: left out, the program has no motion of its own;
+  what moves is the feedback, one generation per field.
+- Check, 720p60 `street`, 60 fields, published values: power-up and Tunnel d
+  0.03, Mandala and Negative Rings 0.08, Overdrive 0.27 (outer columns only).
+- HD Analog 6435 cells, 26 RAM, 91.8 / 80.5 / 84.5 MHz (router1 seeds 1 / 2 / 3);
+  HD HDMI 86.0 / 81.6 (1 / 2). Latency 12.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 91.84, SD Analog 78.69, HD HDMI 85.98, SD HDMI 76.57, HD Dual 81.55, SD Dual 76.95, HD Standalone 92.19, SD Standalone 94.01; HD HDMI HSYNC -0.96 ns.
+
 ## Build (2026-10-08, builder default router2)
 
 | Config    | Fmax (MHz) | LC          | Seed |

@@ -4,7 +4,7 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- feedback.vhd  (v0.1.4 -- "Feedback": a digital camera-at-the-monitor loop)
+-- feedback.vhd  (v1.1.0 -- "Feedback": a digital camera-at-the-monitor loop)
 --
 -- A video feedback exploration.  Videomancer has no frame buffer, so the
 -- loop runs through a coarse store: last frame's OUTPUT, averaged into a
@@ -72,6 +72,10 @@
 --   * Booth mixer products (3 partials); 13-bit vertical bilinear products.
 --   * Sequencer step-ready flag kept as a register (sq_rdy), so the step
 --     decode is pc + 1 bit instead of pc + two 5-bit zero tests (HD timing).
+--
+-- v1.1.0 (2026-12-31): Lighten compares the echo with the camera as dimmed by
+-- K5; Add folds its luma above 940 instead of running to white; the outer
+-- pixel columns are no longer darkened by the output smoothing.
 --
 -- Author: czartroniks
 
@@ -367,11 +371,10 @@ architecture feedback of program_top is
     signal x1_dy, x1_du, x1_dv : signed(10 downto 0) := (others => '0');
     signal x1_c : unsigned(4 downto 0) := (others => '0');
     signal x1_fy, x1_fu, x1_fv : unsigned(9 downto 0) := C_BLKY;
-    signal x1_lt : std_logic := '0';
     signal x2_py, x2_pu, x2_pv : signed(16 downto 0) := (others => '0');
     signal x2_fy, x2_fu, x2_fv : unsigned(9 downto 0) := C_BLKY;
-    signal x2_lt : std_logic := '0';
     signal x3_ay, x3_au, x3_av : signed(12 downto 0) := (others => '0');
+    signal x3_fy, x3_fu, x3_fv : unsigned(9 downto 0) := C_BLKY;   -- echo, for Lighten
     signal x4_ay, x4_au, x4_av : unsigned(9 downto 0) := C_BLKY;
     signal x5_y, x5_u, x5_v : unsigned(9 downto 0) := C_BLKY;
     signal x5_bl : std_logic := '1';
@@ -1173,10 +1176,11 @@ begin
     --------------------------------------------------------------------------
     -- Mixer and output.  Live video is only 3 registers deep at X1.
     --   Key / Mix : out = fb + (live - fb) * c/32   (c = soft key / K5)
-    --   Add       : out = fb + (live - black) * c/32
-    --   Lighten   : out = black + (live - black) * c/32 where live is
-    --               brighter than fb, else fb
-    -- All four are base + addend through one adder per channel.
+    --   Add       : out = fb + (live - black) * c/32, luma above 940 folded
+    --               back down (1880 - sum): rings instead of a white patch
+    --   Lighten   : the brighter of fb and black + (live - black) * c/32
+    -- All four are base + addend through one adder per channel; Lighten
+    -- picks the winner one stage later, where the dimmed camera is known.
     --------------------------------------------------------------------------
     p_mix : process(clk)
         variable v_d : signed(11 downto 0);
@@ -1184,7 +1188,7 @@ begin
         variable v_c : std_logic;
         variable v_ay, v_au, v_av : signed(12 downto 0);
         variable v_lb : std_logic;
-        variable v_lz : std_logic;
+        variable v_fold : signed(12 downto 0);
         variable v_ysum : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
@@ -1213,7 +1217,6 @@ begin
                 x1_dv <= signed(resize(unsigned(pipe(2).v), 11)) - 512;
             end if;
             if k_mode = "00" then x1_c <= k2_a; else x1_c <= k_m5; end if;
-            if unsigned(pipe(2).y) > fb_y then x1_lt <= '1'; else x1_lt <= '0'; end if;
             x1_fy <= fb_y; x1_fu <= fb_u; x1_fv <= fb_v;
 
             -- X2 (k=5): products
@@ -1221,43 +1224,51 @@ begin
             x2_pu <= smul5(x1_du, x1_c);
             x2_pv <= smul5(x1_dv, x1_c);
             x2_fy <= x1_fy; x2_fu <= x1_fu; x2_fv <= x1_fv;
-            x2_lt <= x1_lt;
 
             -- X3 (k=6): base + rounded addend (the mixer is inside the loop:
             -- a floor here would pump a drift every generation).
             -- floor((p + 16) / 32) = (p >> 5) + p(4): one adder, carry-in.
-            if k_mode = "11" and x2_lt = '1' then v_lb := '1'; else v_lb := '0'; end if;
-            if k_mode = "11" and x2_lt = '0' then v_lz := '1'; else v_lz := '0'; end if;
+            if k_mode = "11" then v_lb := '1'; else v_lb := '0'; end if;
+            x3_fy <= x2_fy; x3_fu <= x2_fu; x3_fv <= x2_fv;
             v_q := resize(shift_right(x2_py, 5), 13); v_c := x2_py(4);
-            if v_lz = '1' then v_q := (others => '0'); v_c := '0'; end if;
             if v_lb = '1' then x3_ay <= to_signed(64, 13) + v_q + signed'("0" & v_c);
             else               x3_ay <= signed(resize(x2_fy, 13)) + v_q + signed'("0" & v_c); end if;
             v_q := resize(shift_right(x2_pu, 5), 13); v_c := x2_pu(4);
-            if v_lz = '1' then v_q := (others => '0'); v_c := '0'; end if;
             if v_lb = '1' then x3_au <= to_signed(512, 13) + v_q + signed'("0" & v_c);
             else               x3_au <= signed(resize(x2_fu, 13)) + v_q + signed'("0" & v_c); end if;
             v_q := resize(shift_right(x2_pv, 5), 13); v_c := x2_pv(4);
-            if v_lz = '1' then v_q := (others => '0'); v_c := '0'; end if;
             if v_lb = '1' then x3_av <= to_signed(512, 13) + v_q + signed'("0" & v_c);
             else               x3_av <= signed(resize(x2_fv, 13)) + v_q + signed'("0" & v_c); end if;
 
-            -- X4 (k=7): clamp
+            -- X4 (k=7): clamp; Add folds its luma; Lighten keeps the echo
+            -- where it is at least as bright as the dimmed camera
             v_ay := x3_ay; v_au := x3_au; v_av := x3_av;
-            if v_ay < 64 then v_ay := to_signed(64, 13); elsif v_ay > 1019 then v_ay := to_signed(1019, 13); end if;
+            v_fold := to_signed(1880, 13) - x3_ay;
+            if k_mode = "10" and x3_ay > 940 then
+                if x3_ay > 1816 then v_ay := to_signed(64, 13); else v_ay := v_fold; end if;
+            elsif x3_ay < 64 then v_ay := to_signed(64, 13);
+            elsif x3_ay > 1019 then v_ay := to_signed(1019, 13); end if;
             if v_au < 64 then v_au := to_signed(64, 13); elsif v_au > 960 then v_au := to_signed(960, 13); end if;
             if v_av < 64 then v_av := to_signed(64, 13); elsif v_av > 960 then v_av := to_signed(960, 13); end if;
-            x4_ay <= unsigned(v_ay(9 downto 0)); x4_au <= unsigned(v_au(9 downto 0)); x4_av <= unsigned(v_av(9 downto 0));
+            if k_mode = "11" and x3_ay <= signed(resize(x3_fy, 13)) then
+                x4_ay <= x3_fy; x4_au <= x3_fu; x4_av <= x3_fv;
+            else
+                x4_ay <= unsigned(v_ay(9 downto 0)); x4_au <= unsigned(v_au(9 downto 0)); x4_av <= unsigned(v_av(9 downto 0));
+            end if;
 
-            -- X5 (k=8): blanking gate (avid of pipe(6) is this pixel)
+            -- X5 (k=8): blanking gate (avid of pipe(6) is this pixel).  Luma
+            -- holds the line's last pixel: it is that pixel's right-hand
+            -- neighbour below; the output is gated by d6_bl.
             if pipe(6).avid = '0' then
-                x5_y <= C_BLKY; x5_u <= C_MID; x5_v <= C_MID; x5_bl <= '1';
+                x5_u <= C_MID; x5_v <= C_MID; x5_bl <= '1';
             else
                 x5_y <= x4_ay; x5_u <= x4_au; x5_v <= x4_av; x5_bl <= '0';
             end if;
 
-            -- k=9: centre tap; k=10: luma [1 2 1]/4, re-gated on blanking
+            -- k=9: centre tap; k=10: luma [1 2 1]/4, re-gated on blanking.
+            -- The first pixel is its own left-hand neighbour.
             d6_y <= x5_y; d6_u <= x5_u; d6_v <= x5_v; d6_bl <= x5_bl;
-            d7_y <= d6_y;
+            if d6_bl = '1' then d7_y <= x5_y; else d7_y <= d6_y; end if;
             if d6_bl = '1' then
                 s_io.y <= std_logic_vector(C_BLKY);
             else
