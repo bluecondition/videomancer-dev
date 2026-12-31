@@ -2,7 +2,7 @@
 import math
 from pipe import *
 import make, cpu38, elem
-TITLE, VERSION = "Latex", "0.1.0"
+TITLE, VERSION = "Latex", "0.1.1"
 DESC = "The picture is printed on a rubber sheet. Fingers take hold of it, pull, and let go."
 CATS = ["Warp", "Material"]
 ABOUT = """
@@ -51,7 +51,8 @@ NOTES = dict(mark="Approve",
   light      the slope of the curve times how high the finger stands is the slope of the sheet, and it already lies along the light: brightness is one subtraction, the bright spot two small
              tables. The slope along the pull says how far the rubber is stretched or squeezed
   sheet      grid and rings are drawn where the picture comes from, so the grid lines grow broad where the sheet is stretched and fine where it is squeezed
-  processor  918 of 1,024 words. The field part needs about 4,500 clocks, a line 78""",
+  processor  924 of 1,024 words. The field part needs about 4,500 clocks, a line 78""",
+    history="v0.1.1 (2026-12-31): in SD the pulls came out a third too narrow and beside their fingers, because a test for 720p in the processor's program was true for SD as well; the grid lines of 576p and PAL were a little too broad for the same reason. HD is unchanged.",
     learned=["In axes turned along the light a bell curve splits into two factors, and the slope along the light, which is all the light needs, comes for nothing.",
              "A block of ten pixels (five fingers, two axes) works as well as a power of two: every picture width is a multiple of ten.",
              "Twenty registers with a load enable of their own each (the fingers' numbers) were more than the placer could pack: SD Analog ran into the stock 300-second limit on all three seeds, at 7,097 cells. With one entry for each ring, its words shifted in one after the other, a ring has a single enable: the same route takes 52 seconds.",

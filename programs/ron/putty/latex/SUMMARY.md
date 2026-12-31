@@ -1,7 +1,10 @@
 LATEX (programs/ron/putty)
-v0.1.0 built 2026-12-30. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
+v0.1.1 built 2026-12-31. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
 The idea, the controls and the six looks are the page's sketch (made by the builder, seen and marked by Ron). How they are done here, and everything under
 "Differs from the sketch", are the builder's own decisions.
+
+v0.1.1 (2026-12-31): in SD the pulls came out a third too narrow and beside their fingers, because a test for 720p in the processor's program was
+true for SD as well; the grid lines of 576p and PAL were a little too broad for the same reason. HD is unchanged.
 
 What it does
   The picture is printed on a sheet of rubber. Up to five fingers take hold of it, pull, and let go: the sheet snaps back and trembles, or goes back
@@ -38,7 +41,7 @@ Engine (one latency in every mode: processing_delay_clks 76)
   light      the slope of the curve times how high the finger stands is the slope of the sheet, and it already lies along the light: brightness is one subtraction, the bright spot two small
              tables. The slope along the pull says how far the rubber is stretched or squeezed
   sheet      grid and rings are drawn where the picture comes from, so the grid lines grow broad where the sheet is stretched and fine where it is squeezed
-  processor  918 of 1,024 words. The field part needs about 4,500 clocks, a line 78
+  processor  924 of 1,024 words. The field part needs about 4,500 clocks, a line 78
 
 Learned here
   - In axes turned along the light a bell curve splits into two factors, and the slope along the light, which is all the light needs, comes for

@@ -1,6 +1,6 @@
 """notes.py <name>: README.md and SUMMARY.md of a putty program from its program file (prog/<name>.py, NOTES = {..}), the log of the stock build (logs/<name>.log)
 and the pin reading (logs/<name>.hs).   NOTES: mark ("Approve" / "Maybe"), what, law {control: text}, engine, learned [..], formats, sketch [..], checked, open [..], weak [..]"""
-import os, re, sys, textwrap
+import os, re, sys, textwrap, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make
 R, W = make.R, make.W
@@ -51,7 +51,7 @@ def main(name):
     r += ["- " + t for t in N.get("tech", [(lambda b: STORE["line" if b.lined else "ring" if b.ringed else "copy"])(make.pipes(m)[1])])]
     r += ["- The same picture at 1080p, 1080i, 720p and SD.", "- Built and timed at the full 74.25 MHz HD pixel clock.", "", "## License", "", "GPL-3.0-only. Copyright (C) 2026 czartroniks.", ""]
     open(R + "/programs/ron/putty/%s/README.md" % name, "w").write("\n".join(r))
-    s = ["%s (programs/ron/putty)" % m.TITLE.upper(), "v%s built %s. Concept round 38 (thirty warps). Ron marked it %s on 2026-12-30 and wrote \"Build the approved and maybe\"." % (m.VERSION, N.get("date", "2026-12-30"), N["mark"]),
+    s = ["%s (programs/ron/putty)" % m.TITLE.upper(), "v%s built %s. Concept round 38 (thirty warps). Ron marked it %s on 2026-12-30 and wrote \"Build the approved and maybe\"." % (m.VERSION, N.get("date") or time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(W + "/logs/%s.log" % name))), N["mark"]),
          "The idea, the controls and the six looks are the page's sketch (made by the builder, seen and marked by Ron). How they are done here, and everything under", "\"Differs from the sketch\", are the builder's own decisions.", "",
          *([fill(N["history"])[2:].replace("\n  ", "\n"), ""] if N.get("history") else []), "What it does", fill(N["what"]), "", "Controls"]
     rows = [("K%d %s" % (i + 1, k[0]), k[2], k[1]) for i, k in enumerate(m.KNOBS)] + [("K6 Camera", "the camera over the printed test sheet, in 16 steps", 100)] + [("S%d %s" % (i + 7, k[0]), "%s / %s: %s" % (k[1], k[2], k[3]), None) for i, k in enumerate(m.SWITCHES)]

@@ -470,7 +470,12 @@ class Comp:
                 s.ev(a)
             else:
                 s.ev(ast.copy_location(ast.BinOp(a, ast.Sub(), b), n))
+            if not isinstance(o, (ast.Lt, ast.Gt, ast.LtE, ast.GtE, ast.Eq)):
+                raise SystemExit("this comparison is not made: " + s.line)
             s.emit(JP if isinstance(o, (ast.Lt, ast.Gt)) else JN, ("lab", e))         # a < b fails when a - b >= 0
+            if isinstance(o, ast.Eq):                                                   # equal: not below, and not above either
+                s.emit(SUB, ("lit", 1))
+                s.emit(JP, ("lab", e))
             return
         s.ev(n)
         s.emit(JP, ("lab", e))

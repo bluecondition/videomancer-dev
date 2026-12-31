@@ -1,10 +1,10 @@
-# Latex - putty set, concept round 38, 2026-12-30 (v0.1.0).  The picture is printed on a rubber sheet. Fingers take hold of it, pull, and let go.  See latex.vhd.
+# Latex - putty set, concept round 38, 2026-12-30 (v0.1.1).  The picture is printed on a rubber sheet. Fingers take hold of it, pull, and let go.  See latex.vhd.
 
 [program]
 processing_delay_clks = 76
 program_id = "com.czartroniks.latex"
 program_name = "Latex"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

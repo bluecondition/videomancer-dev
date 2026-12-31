@@ -1376,6 +1376,7 @@ class Base:
         wm, wm4, k12, sd, md = P.ext("s_rw", 0, 1916), P.ext("s_rw4", 0, 1920), P.ext("s_k12", 0, 1), P.ext("s_sdv", 0, 1), P.ext("s_mdv", 0, 1)
         # across: folded at the middles of the outermost columns
         u = P.reg((b.along() + dx.q(2)).lim(-1916, 3832), "c_u") if u is None else u
+        assert u.f == 2, "the place across needs two fraction bits"
         d = P.reg(wm.add(u.flip(~u.neg), ~u.neg), "c_d").lim(-1917, 1916)
         r = P.reg(wm4.add(d.flip(~d.neg), ~d.neg).lim(0, 1920), "c_r").u().wide(13)
         c0, c1, fu = b._pair(r[12, 4], r[3, 0], "c_x")
