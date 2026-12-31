@@ -1,5 +1,21 @@
 # Tomogram: a moving plane cut through the Menger sponge family
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **P12 Depth deepens evenly** (`tomogram.vhd`, p_lvl state 1): a level of holes grows in over its whole step of 12 depth units instead of half of it: the clamp to 0 .. 6 takes (dd + 3) / 2
+  instead of dd. Settled pictures at 720p, P12 0 to 1023 in steps of 64, difference from one to the next:
+  before 0 26 66 34 0 0 17 63 16 0 11 38 0 0 0 0, now 24 25 33 31 33 16 0 60 0 15 12 11 27 0 0 0. The two rests that are left inside the travel come from the hole dither (four shades a level);
+  the longest is 95 counts by the program's formulas (it was 166).
+  At 0 % the second size of holes is a shade paler. The top of the slider still rests (from about 880 at 1080p, 790 at 720p): the next level is finer than the pixels allow. The slider's
+  law in the microprogram is unchanged.
+- **Same speed in every format** (1080p30 is the reference): `s_spd` = 4 / 5 / 8 / 10 eighths at 60 / 50 / 30 / 24-25 fields; the slice, tilt and sway phases have three more fraction bits (Q3) and step
+  by `s_ipsl`, `s_spd` x 64 and `s_ipph`; the Osc drift `s_ot` counts eighths (14 bits). Times given for 60 Hz further down (23, 17 and 31 s) are now twice as long. At 480p
+  the picture after 48 fields equals the published one after 24, bit for bit.
+- Old against new at 1080p30, street: power-up and all eight presets d = 0 once the glide has settled (Snow Lines and Deep Zoom differ for
+  about a second after they are chosen, while P12 travels); Osc d = 0.
+- Size 6,334 cells, 26 RAM (HD Analog). Fmax HD Analog 91.6 MHz (seed 14, pinned), 88.9 (seed 1). Latency check PASS, 28.
+- Build (stock LZX flow on core 1.0.3, seed 14, 8 of 8): MHz HD Analog 91.60, SD Analog 88.14, HD HDMI 95.11, SD HDMI 89.74, HD Dual 81.97, SD Dual 87.33, HD Standalone 90.88, SD Standalone 78.21; HD HDMI HSYNC -0.62 ns.
+
 **v0.1.0 built 2026-11-26, not flashed.** Tenbit 2. A plane drifts and tilts through a three-dimensional fold
 fractal (the Menger sponge and seven relatives) and the screen shows the cut, like a CT scan: a crystalline lattice
 of stars, triangles, diamonds and squares, holes inside holes over five to six scales, every region toned by the

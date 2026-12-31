@@ -2,7 +2,7 @@
 
 A moving plane cut through the Menger sponge family: crystalline lace of stars, squares and triangles.
 
-**P12 (Depth):** the recursion depth: at 0% only the two largest levels of holes appear, bold triangles and diamonds on plain matter; sliding up fades in each finer level in turn until, at 100%, the lace reaches down to the single pixel.
+**P12 (Depth):** the recursion depth: at 0% only the two largest levels of holes appear, bold triangles and diamonds on plain matter; sliding up grows in each finer level in turn, evenly, until the lace reaches down to the single pixel near the top. The last stretch changes nothing more: finer holes would be smaller than a pixel.
 
 ## Controls
 
@@ -28,7 +28,8 @@ Sponge Scan, Hexagram, Carpet, Tetra Glow, Snow Lines, Deep Zoom, Vicsek Ember, 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 24 clocks (`processing_delay_clks`).
+- Input-to-output latency: 28 clocks (`processing_delay_clks`).
+- Everything moves at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

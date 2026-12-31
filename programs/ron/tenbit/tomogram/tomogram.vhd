@@ -210,7 +210,7 @@ architecture tomogram of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a step: 16 and 12 each, both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -251,7 +251,10 @@ architecture tomogram of program_top is
     signal c_bias  : unsigned(8 downto 0) := (others => '0');
 
     -- LFO phases
-    signal z_psl, z_ptl, z_pph : unsigned(15 downto 0) := (others => '0');
+    signal z_psl, z_ptl, z_pph : unsigned(18 downto 0) := (others => '0');   -- slice, tilt and sway phases, Q3
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_ipsl : unsigned(8 downto 0) := to_unsigned(376, 9);
+    signal s_ipph : unsigned(8 downto 0) := to_unsigned(280, 9);
 
     -- field engine
     type t_rf is array (0 to 63) of signed(31 downto 0);
@@ -423,6 +426,13 @@ begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
             s_xsr <= f_xs(s_tid);
+            -- the motion's step per field in eighths of the 30-field step (47, 64 and 35): the same speed in every format
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd <= to_unsigned(4, 4);  s_ipsl <= to_unsigned(188, 9); s_ipph <= to_unsigned(140, 9);
+                when 1 | 5 | 8 | 12          => s_spd <= to_unsigned(5, 4);  s_ipsl <= to_unsigned(235, 9); s_ipph <= to_unsigned(175, 9);
+                when 3 | 9 | 11              => s_spd <= to_unsigned(10, 4); s_ipsl <= to_unsigned(470, 9); s_ipph <= to_unsigned(350, 9);
+                when others                  => s_spd <= to_unsigned(8, 4);  s_ipsl <= to_unsigned(376, 9); s_ipph <= to_unsigned(280, 9);
+            end case;
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -467,9 +477,9 @@ begin
                     when 3      => s_oxs <= to_unsigned(153, 9);
                     when others => s_oxs <= to_unsigned(102, 9);
                 end case;
-                z_psl <= z_psl + 47;
-                z_ptl <= z_ptl + 64;
-                z_pph <= z_pph + 35;
+                z_psl <= z_psl + s_ipsl;
+                z_ptl <= z_ptl + (s_spd & "000000");
+                z_pph <= z_pph + s_ipph;
                 if s_xsr = 4 then c_sd <= '1'; else c_sd <= '0'; end if;
                 -- line width in pixels: 4 at 1080, 3 at 720p, 2 at SD (about 4 virtual px everywhere)
                 if s_xsr = 4 then c_wl2 <= '0'; else c_wl2 <= '1'; end if;
@@ -590,9 +600,9 @@ begin
                             when 3  => u_ctl <= signed(resize(s_g5, 32));
                             when 4  => u_ctl <= signed(resize(s_g6, 32));
                             when 5  => u_ctl <= signed(resize(s_gp, 32));
-                            when 6  => u_ctl <= signed(resize(z_psl, 32));
-                            when 7  => u_ctl <= signed(resize(z_ptl, 32));
-                            when 8  => u_ctl <= signed(resize(z_pph, 32));
+                            when 6  => u_ctl <= signed(resize(z_psl(18 downto 3), 32));
+                            when 7  => u_ctl <= signed(resize(z_ptl(18 downto 3), 32));
+                            when 8  => u_ctl <= signed(resize(z_pph(18 downto 3), 32));
                             when 9  => u_ctl <= signed(resize(s_xsr, 32));
                             when 10 => u_ctl <= signed(resize(f_ys(s_tid), 32));
                             when 11 => u_ctl <= signed(resize(f_rc(s_tid), 32));
@@ -704,12 +714,13 @@ begin
 
     ---------------------------------------------------------------------------
     -- Level loop (after END, 8 levels x 8 clocks): log2 of the level's pixel size L += 406 (base 3) / 256
-    -- (base 2); alpha = min(Nyquist ramp (5806 - L) / 64, depth clamp(dd)), line alpha = min((5330 - L) / 128,
+    -- (base 2); alpha = min(Nyquist ramp (5806 - L) / 64, depth clamp((dd + 3) / 2)), line alpha = min((5330 - L) / 128,
     -- depth / 3); dd -= 12 per level
     ---------------------------------------------------------------------------
     p_lvl : process(clk)
         variable v_lv : integer range 0 to 7;
         variable v_an : signed(13 downto 0);
+        variable v_dh : signed(8 downto 0);
     begin
         if rising_edge(clk) then
             if u_done = '1' then
@@ -723,7 +734,8 @@ begin
                     when 0 =>
                         if c_bases(v_lv) = '1' then y_l <= y_l + 406; else y_l <= y_l + 256; end if;
                     when 1 =>
-                        if y_dd < 0 then y_dc <= (others => '0'); elsif y_dd > 6 then y_dc <= to_unsigned(6, 3); else y_dc <= unsigned(y_dd(2 downto 0)); end if;
+                        v_dh := shift_right(y_dd + 3, 1);          -- a level grows in over its whole step of 12, not half of it
+                        if v_dh < 0 then y_dc <= (others => '0'); elsif v_dh > 6 then y_dc <= to_unsigned(6, 3); else y_dc <= unsigned(v_dh(2 downto 0)); end if;
                         y_d1 <= to_signed(5806, 14) - y_l;
                         y_d2 <= to_signed(5330, 14) - y_l;
                     when 2 =>
@@ -806,11 +818,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
