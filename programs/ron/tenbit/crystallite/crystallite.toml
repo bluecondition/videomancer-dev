@@ -1,4 +1,4 @@
-# Crystallite - Tenbit 6, 2026-11-28 (v0.1.1).  A nearest-point search: a Voronoi diagram of drifting hashed points
+# Crystallite - Tenbit 6, 2026-11-28.  A nearest-point search: a Voronoi diagram of drifting hashed points
 # (nearest and second nearest of a 2 x 2 cell window, Euclid or Manhattan), drawn as glass, cracks, facets, cones,
 # cells, bevelled plates, inlay and shatter; the camera as a stained-glass mosaic.  See crystallite.vhd and crystallite.py.
 
@@ -6,7 +6,7 @@
 processing_delay_clks = 48
 program_id = "com.czartroniks.crystallite"
 program_name = "Crystallite"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -191,7 +191,7 @@ linear_potentiometer_12 = 640
 [[preset]]
 name = "Honeycomb"
 rotary_potentiometer_1 = 576
-rotary_potentiometer_2 = 230
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 300
 rotary_potentiometer_5 = 420

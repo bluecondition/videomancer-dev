@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Crystallite v0.1.1 -- Tenbit 6: a nearest-point search.  A Voronoi diagram of drifting hashed points drawn as
+-- Crystallite v1.1.0 -- Tenbit 6: a nearest-point search.  A Voronoi diagram of drifting hashed points drawn as
 -- glass, cracks, facets, cones, cells, bevelled plates, inlay and shatter; the camera as a stained-glass mosaic.
 --
 -- The machine:
@@ -11,7 +11,7 @@
 --              light angle, the wash and ring phases, the pan; every law through the exp2 ROM and one shifter
 --              (Q8 log constants, no multiplier)
 --   per line   the V DDA: the line's cell row and sub-row, the nearer neighbour row, the Offset half-cell shift of
---              odd rows, the camera-map write flag (the line through its row's centre)
+--              odd rows
 --   per sample every 4th pixel, 4 candidates over 4 clocks through ONE hash and ONE distance lane: 2 columns x 2
 --              rows (own row, nearer neighbour row); cell -> 32-bit hash (3 add / xor-shift rounds) -> point (Q10)
 --              -> key (Euclid dx^2 + dy^2, Manhattan (|dx| + |dy|)^2, 14 bits) -> a sequential top-2 merge;
@@ -19,23 +19,25 @@
 --              the camera map at the winner's cell, the wash indices of the winner's cell; the plate value
 --              (Bh (16 - k) + Bc k) / 16: K6 cross-fades the hashed tone to the camera level held for the plate
 --   per pixel  D interpolated between samples (same winner: linear; winners facing across one boundary: signed,
---              the crack where it crosses 0; otherwise the nearer sample held); line coverage, halo, Nest inset,
+--              the crack where it crosses 0; otherwise the nearer sample held); line coverage, halo (S9's a share
+--              of the cell size, one 7 x 8 product), Nest inset,
 --              Shatter echoes, facet shade (a hashed plate tilt against the light), cone rings, cell cores; the
 --              Mode as a recipe -> level 0..127 and hue -> the palette ROM (2-px dither); [1 2 1] / 4 on Y, U, V;
 --              the line coverage takes a vertical [1 2 1] down the two lines above (no one-row lines)
---   stored     the feeder tables (4 copies x 256 x 16), the camera map (64 x 64 x 4, cell space, written as the
---              beam crosses each cell centre), the palette (1024 x 32), the exp2 ROM (256 x 16), the avid and
---              sync rings (256 x 4 each), the coverage of the two lines above (2 x 2048 x 4): 23 EBR
+--   stored     the feeder tables (4 copies x 256 x 16), the camera map (two banks of 64 x 64 x 4, cell space:
+--              one is written up to each cell's centre while the other is shown, so a plate has one tone for the
+--              whole field), the palette (1024 x 32), the exp2 ROM (256 x 16), the avid and
+--              sync rings (256 x 4 each), the coverage of the two lines above (2 x 2048 x 4): 27 EBR
 --
 --   K1  Mode      Glass / Cracks / Facets / Cones / Cells / Plates / Inlay / Shatter
---   K2  Jitter    lattice .. fully perturbed (Offset caps it: a plain honeycomb)
+--   K2  Jitter    lattice .. the most perturbed that Drift (and Offset: a near honeycomb) allows
 --   K3  Grain     stretched tall .. square .. stretched wide
 --   K4  Line      boundary width 2 .. 18 virtual px
 --   K5  Drift     orbit amplitude and speed (still .. churning)
 --   K6  Camera    each plate's value cross-fades from its hashed tone (0) to the camera at its own cell (100 %)
 --   S7  Metric    Euclid / Manhattan
 --   S8  Lattice   Square / Offset (odd rows shifted half a cell, the jitter capped: honeycomb)
---   S9  Halo      Off / On (a 32-px glow of the line colour into every plate)
+--   S9  Halo      Off / On (a glow of the line colour into every plate, a third of the cell size wide)
 --   S10 Palette   Glaze / Ember
 --   S11 Source    Video / Osc
 --   P12 SHATTER   cell size: a handful of great plates .. fine grain
@@ -100,6 +102,16 @@ architecture crystallite of program_top is
             when others              => return to_unsigned(4, 3);
         end case;
     end function;
+    -- eighths of the 1080p30 motion step per field: every format moves at the 1080p30 speed
+    function f_espd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 1 | 5 | 8 | 12 => return to_unsigned(5, 4);
+            when 7 | 13         => return to_unsigned(8, 4);
+            when 3 | 9 | 11     => return to_unsigned(10, 4);
+            when others         => return to_unsigned(4, 4);
+        end case;
+    end function;
     -- 256 log2(ys / 256): the per-field-line V step relative to 1080p
     function f_lys(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -113,6 +125,21 @@ architecture crystallite of program_top is
             when others     => return to_unsigned(0, 10);
         end case;
     end function;
+    -- the camera level above the floor by palette & max(m - 2, 0): Glaze 12 m; Ember 12 m, from 4 on 6 m + 24
+    type t_camc is array (0 to 31) of std_logic_vector(7 downto 0);
+    function f_camc_init return t_camc is
+        variable t : t_camc;
+        variable x : integer;
+    begin
+        for p in 0 to 1 loop
+            for m in 0 to 15 loop
+                if p = 0 or m < 4 then x := 12 * m; else x := 6 * m + 24; end if;
+                t(16 * p + m) := std_logic_vector(to_unsigned(x, 8));
+            end loop;
+        end loop;
+        return t;
+    end function;
+    constant C_CAMC : t_camc := f_camc_init;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
     begin
         if v(7) = '1' then return not v(6 downto 0); else return v(6 downto 0); end if;
@@ -210,14 +237,15 @@ architecture crystallite of program_top is
     signal s_lc    : unsigned(2 downto 0) := (others => '0');
     signal s_acc, s_sum8 : unsigned(10 downto 0) := (others => '0');
 
-    -- the camera map in cell space: 64 x 64 x 4, slot (cell row mod 64, cell column mod 64), written as the beam crosses
-    -- each cell's centre (the write waits out the one clock whose read is consumed, so no read meets it)
-    type t_cm is array (0 to 4095) of std_logic_vector(3 downto 0);
+    -- the camera map in cell space: 2 banks x 64 x 64 x 4, slot (cell row mod 64, cell column mod 64).  One bank is
+    -- written while the other is read; they change places at the start of the blanking zone (no read meets a write)
+    type t_cm is array (0 to 8191) of std_logic_vector(3 downto 0);
     signal cm : t_cm := (others => x"0");
     attribute no_rw_check of cm : signal is true;
-    signal m_we2, m_pend : std_logic := '0';
-    signal m_wa2, m_pa : unsigned(11 downto 0) := (others => '0');
-    signal m_wd2, m_pd : std_logic_vector(3 downto 0) := x"0";
+    signal m_bk : std_logic := '0';                                -- the bank being written
+    signal s_bl, w_go, w_run, w_fb, w_fst : std_logic := '0';      -- the write sequencer: 8-px average ready, first block, first line
+    signal w_n  : unsigned(1 downto 0) := "00";
+    signal w_u  : unsigned(6 downto 0) := (others => '0');         -- U at the 8-px block's start, half cells
     -- the coverage of the two lines above (the vertical [1 2 1] on the line coverage)
     type t_cb is array (0 to 2047) of std_logic_vector(3 downto 0);
     signal cb1, cb2 : t_cb := (others => x"0");
@@ -225,13 +253,12 @@ architecture crystallite of program_top is
     attribute no_rw_check of cb2 : signal is true;
     signal cb1_q, cb2_q, cb1_wd, cb2_wd : std_logic_vector(3 downto 0) := x"0";
     signal cb_ra, cb_wx, cb_wa : unsigned(10 downto 0) := (others => '0');
-    signal cb_we, cb_av : std_logic := '0';
+    signal cb_we, cb_av, cb_par : std_logic := '0';
     signal cb1_f, cb2_f, y2a_b1 : unsigned(3 downto 0) := (others => '0');
     signal y2a_p : unsigned(5 downto 0) := (others => '0');
     signal cb_ln : unsigned(1 downto 0) := (others => '0');
-    signal m_wa, m_ra : unsigned(11 downto 0) := (others => '0');
+    signal m_wa, m_ra : unsigned(12 downto 0) := (others => '0');
     signal m_wd, m_q : std_logic_vector(3 downto 0) := x"0";
-    signal l_ctr, cur_ctr, m_b19 : std_logic := '0';              -- the line passes its cell row's centre
     signal m_we : std_logic := '0';
 
     -- the feeder tables: A (h - 128) / 256 and B (t - 128) / 128, rebuilt every field (written in the zone only)
@@ -251,7 +278,7 @@ architecture crystallite of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; 16 and 12 per eighth both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -294,9 +321,13 @@ architecture crystallite of program_top is
     signal z_e    : unsigned(12 downto 0) := (others => '0');
     signal z_ea   : unsigned(3 downto 0) := (others => '0');
     signal z_exa  : unsigned(7 downto 0) := (others => '0');
-    signal z_bre, z_lng, z_wph, z_rph : unsigned(15 downto 0) := (others => '0');
-    signal z_t0, z_t1 : unsigned(15 downto 0) := (others => '0');
-    signal z_pu   : unsigned(31 downto 0) := (others => '0');
+    -- the motion clocks, Q3: tk_n ticks at each field's start, an eighth of the 1080p30 step per tick
+    signal tk_n   : unsigned(3 downto 0) := (others => '0');
+    signal s_tk   : std_logic := '0';
+    signal q_bre, q_lng, q_wph, q_rph, q_t0, q_t1 : unsigned(18 downto 0) := (others => '0');
+    signal q_pu   : unsigned(34 downto 0) := (others => '0');
+    signal z_bre, z_lng, z_wph, z_rph, z_t0, z_t1 : unsigned(15 downto 0);
+    signal z_pu   : unsigned(31 downto 0);
     signal z_lys  : unsigned(9 downto 0) := (others => '0');
     signal c_core : unsigned(11 downto 0) := (others => '0');          -- the Cells nucleus: 0.3 S (Q3 px)
     signal c_kux  : unsigned(16 downto 0) := to_unsigned(4096, 17);   -- 2^20 / Sx (Q20 cell per virtual px)
@@ -306,8 +337,10 @@ architecture crystallite of program_top is
     signal c_aq   : unsigned(9 downto 0) := to_unsigned(500, 10);
     signal c_bq   : unsigned(7 downto 0) := to_unsigned(52, 8);       -- = the K5 default (420) / 8
     signal c_hw   : unsigned(7 downto 0) := to_unsigned(24, 8);       -- leading half-width, virtual px Q3
+    signal c_hg   : unsigned(7 downto 0) := to_unsigned(64, 8);        -- S9's glow: slope ~ 1 / S (64 = 32 px at S 98)
+    signal y1_e   : unsigned(6 downto 0) := (others => '0');
+    signal y2a_hp : unsigned(14 downto 0) := (others => '0');
     signal c_sx, c_sy : unsigned(11 downto 0) := to_unsigned(100, 12); -- cell size, virtual px
-    signal c_sexp : unsigned(3 downto 0) := to_unsigned(7, 4);
     signal c_dg   : unsigned(15 downto 0) := to_unsigned(7500, 16);    -- the crack-distance gain S x 75
     signal c_hwi  : unsigned(9 downto 0) := to_unsigned(96, 10);       -- the Nest outline's distance (Q3)
     signal c_kq   : unsigned(3 downto 0) := to_unsigned(15, 4);    -- K6: 0 .. 15 (the camera's share in 16ths)
@@ -387,6 +420,7 @@ architecture crystallite of program_top is
     signal p_sec : unsigned(3 downto 0) := (others => '0');
     signal p_wa, p_wb : unsigned(3 downto 0) := (others => '0');
     signal p_mc  : unsigned(7 downto 0) := (others => '0');
+    signal p_wh  : unsigned(7 downto 0) := (others => '0');
     signal p_mr  : unsigned(7 downto 0) := (others => '0');
     signal m_cq  : unsigned(3 downto 0) := (others => '0');
     signal p_cam : unsigned(5 downto 0) := (others => '0');
@@ -413,11 +447,10 @@ architecture crystallite of program_top is
     signal y1_base : unsigned(8 downto 0) := (others => '0');
     signal y1_par : std_logic := '0';
     signal y1_ccv : unsigned(3 downto 0) := (others => '0');
-    signal y1_hal2 : unsigned(3 downto 0) := (others => '0');
     signal y2a_bk, y2a_t2 : signed(11 downto 0) := (others => '0');
     signal y2a_prod : signed(12 downto 0) := (others => '0');
     signal y2a_lnl : unsigned(7 downto 0) := (others => '0');
-    signal y2a_m1, y2a_m2, y2a_hue : unsigned(3 downto 0) := (others => '0');
+    signal y2a_m1, y2a_hue : unsigned(3 downto 0) := (others => '0');
     signal y2_cn : unsigned(5 downto 0) := (others => '0');
     signal y2a_j, y3a_j : unsigned(1 downto 0) := (others => '0');
     signal y3a_q1, y3a_q2 : unsigned(12 downto 0) := (others => '0');
@@ -429,7 +462,9 @@ architecture crystallite of program_top is
     signal y3a_hue : unsigned(3 downto 0) := (others => '0');
     signal p_vs : unsigned(19 downto 0) := (others => '0');
     signal z_l0 : unsigned(11 downto 0) := (others => '0');
-    signal z_pp, z_ka, z_kb, z_aa, z_lim, z_ae : unsigned(12 downto 0) := (others => '0');
+    signal z_pp, z_ka, z_kb, z_lim : unsigned(12 downto 0) := (others => '0');
+    signal z_aj : unsigned(10 downto 0) := (others => '0');
+    signal z_ai : unsigned(3 downto 0) := (others => '0');
     signal z_g0, z_g1 : signed(10 downto 0) := (others => '0');
     signal z_pv : unsigned(31 downto 0) := (others => '0');
     signal z_k36, z_lk : unsigned(12 downto 0) := (others => '0');
@@ -481,6 +516,8 @@ architecture crystallite of program_top is
     signal y_q  : std_logic_vector(3 downto 0) := "1111";
 
 begin
+    z_bre <= q_bre(18 downto 3); z_lng <= q_lng(18 downto 3); z_wph <= q_wph(18 downto 3); z_rph <= q_rph(18 downto 3);
+    z_t0 <= q_t0(18 downto 3); z_t1 <= q_t1(18 downto 3); z_pu <= q_pu(34 downto 3);
 
     ---------------------------------------------------------------------------
     -- Memories
@@ -510,25 +547,9 @@ begin
     begin
         if rising_edge(clk) then
             m_q <= cm(to_integer(m_ra));
-            if m_we2 = '1' then cm(to_integer(m_wa2)) <= m_wd2; end if;
+            if m_we = '1' then cm(to_integer(m_wa)) <= m_wd; end if;
         end if;
     end process p_cm;
-
-    -- the map write waits out the clock whose read is consumed (the read registered at the end of k_ph 3)
-    p_cmw : process(clk)
-    begin
-        if rising_edge(clk) then
-            m_we2 <= '0';
-            if m_we = '1' or m_pend = '1' then
-                if k_ph /= 2 then
-                    m_we2 <= '1'; m_pend <= '0';
-                    if m_we = '1' then m_wa2 <= m_wa; m_wd2 <= m_wd; else m_wa2 <= m_pa; m_wd2 <= m_pd; end if;
-                elsif m_we = '1' then
-                    m_pend <= '1'; m_pa <= m_wa; m_pd <= m_wd;
-                end if;
-            end if;
-        end if;
-    end process p_cmw;
 
     -- the line coverage of the two lines above (read for the stage-34 pixel, written from Y2b)
     p_cb1 : process(clk)
@@ -600,6 +621,7 @@ begin
         variable v_f  : unsigned(10 downto 0);
         variable v_lb : unsigned(12 downto 0);
         variable v_uv : unsigned(31 downto 0);
+        variable v_aj : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
@@ -654,14 +676,19 @@ begin
                 elsif v_k(6 downto 3) /= "0000" and v_k(6 downto 3) /= "1111" then
                     c_mode <= v_k(9 downto 7);
                 end if;
-                -- the free-running modulators
-                z_bre <= z_bre + 40;      -- breathing, 27 s
-                z_lng <= z_lng + 27;      -- the light, 40 s per turn
-                z_wph <= z_wph + 24;      -- the wash, 45 s
-                z_rph <= z_rph + 182;     -- the cones' rings, 6 s
-                z_t0  <= z_t0 + 48 + shift_left(resize(c_bq, 16), 1);   -- orbit clocks, faster with K5 Drift:
-                z_t1  <= z_t1 + 28 + resize(c_bq, 16);                  --   7 / 14 s at the default, 3.6 / 7 s at 100 %
-                z_pu  <= z_pu + 291;      -- pan: 1/60 cell per second (V at 0.625 of U)
+                -- the free-running modulators: this field's ticks
+                tk_n <= f_espd(s_tid); s_tk <= '1';
+            end if;
+            if s_tk = '1' then
+                q_bre <= q_bre + 40;      -- breathing, 55 s
+                q_lng <= q_lng + 27;      -- the light, 81 s per turn
+                q_wph <= q_wph + 24;      -- the wash, 91 s
+                q_rph <= q_rph + 182;     -- the cones' rings, 12 s
+                q_t0  <= q_t0 + 48 + shift_left(resize(c_bq, 19), 1);   -- orbit clocks, faster with K5 Drift:
+                q_t1  <= q_t1 + 28 + resize(c_bq, 19);                  --   14 / 27 s at the default, 7 / 14 s at 100 %
+                q_pu  <= q_pu + 291;      -- pan: 1/120 cell per second (V at 0.625 of U)
+                tk_n  <= tk_n - 1;
+                if tk_n = 1 then s_tk <= '0'; end if;
             end if;
             g_wm1 <= s_w - 1;
             s_oys <= f_oys(s_tid);
@@ -716,7 +743,7 @@ begin
             if zr_zone = '1' and zr_hi = '1' then
                 case to_integer(zr_zc) is
                     -- log2 S = 9 - 4.06 p (Q8 octaves: 2304 .. 1266, S = 512 .. 31) + breathing +-0.03 octave; the K4 half-width
-                    -- law; the jitter A = 0.547 J, at most 0.55 - 2 B (the 2 x 2 window's exactness); the grain (+-1.6 octaves
+                    -- law; the jitter's limit 0.55 - 2 B (the 2 x 2 window's exactness); the grain (+-1.6 octaves
                     -- on one axis, deadband +-8 around 512); one adder per term per state
                     when 30 =>
                         if z_bre(15) = '1' then v_t := not z_bre; else v_t := z_bre; end if;
@@ -724,18 +751,15 @@ begin
                         z_pp  <= resize(s_gp(12 downto 3), 13) + resize(s_gp(12 downto 9), 13);       -- p + p / 64
                         z_ka  <= resize(shift_right(s_g4(12 downto 3), 1), 13) + resize(shift_right(s_g4(12 downto 3), 2), 13);
                         z_kb  <= resize(shift_right(s_g4(12 downto 3), 5), 13) + resize(shift_right(s_g4(12 downto 3), 6), 13);
-                        z_aa  <= resize(shift_right(s_g2(12 downto 3), 1), 13) + resize(shift_right(s_g2(12 downto 3), 4), 13);
                         z_lim <= to_unsigned(563, 13) - shift_left(resize(s_g5(12 downto 6), 13), 1);
                         z_g0  <= signed(resize(s_g3(12 downto 3), 11)) - 512;
                         z_pv  <= shift_right(z_pu, 1) + shift_right(z_pu, 3);
                     when 31 =>
                         z_lgs <= z_l0 - resize(z_pp, 12);
                         z_e   <= z_ka + z_kb;                                                            -- 0.797 k4
-                        z_ae  <= z_aa - resize(shift_right(s_g2(12 downto 3), 6), 13);
                         if c_off = '1' and z_lim > 112 then z_lim <= to_unsigned(112, 13); end if;   -- Offset: a plain honeycomb
                         if z_g0 > 8 then z_g1 <= z_g0 - 8; elsif z_g0 < -8 then z_g1 <= z_g0 + 8; else z_g1 <= (others => '0'); end if;
                     when 32 =>
-                        if z_ae > z_lim then c_aq <= resize(z_lim, 10); else c_aq <= resize(z_ae, 10); end if;
                         z_gq <= shift_right(z_g1, 1) + shift_right(z_g1, 2) + shift_right(z_g1, 4);
                     when 33 =>
                         if z_gq(10) = '0' then
@@ -750,10 +774,11 @@ begin
                     when 34 =>                                                     -- 2^20 / Sx (kU, for the anisotropy only)
                         if c_off = '1' then z_lgy <= z_lgy - 53; end if;
                     when 38 => c_kux <= resize(r_ex_s, 17);
+                    when 39 =>                                                    -- (at least 18: the ramp stays inside D's range)
+                        if r_ex_s(7 downto 0) < 18 then c_hg <= to_unsigned(18, 8); else c_hg <= r_ex_s(7 downto 0); end if;
                     when 40 => c_dv <= shift_left(resize(r_ex_s, 18), 2);
                     when 41 => c_du <= shift_left(resize(r_ex_s, 18), 1);
                     when 44 => c_dg <= r_ex_s;
-                               c_sexp <= z_lgs(11 downto 8);
                     when 45 => c_core <= resize(r_ex_s, 12);
                     when 46 => c_hw <= resize(r_ex_s, 8);
                     when 47 =>
@@ -763,6 +788,13 @@ begin
                         c_wph  <= z_wph(15 downto 8);
                         c_rph  <= z_rph(15 downto 8);
                         c_bq   <= resize(s_g5(12 downto 6), 8);                     -- B = K5 / 8 cell (Q10: 0 .. 127)
+                    -- the jitter A = limit x (K2 + 1) / 1024: ten serial steps, all of K2 between the lattice and the limit
+                    when 48 => z_aj <= resize(z_lim(9 downto 0), 11); z_ai <= (others => '0');
+                    when 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 =>
+                        if s_g2(3 + to_integer(z_ai)) = '1' then v_aj := resize(z_aj, 11) + resize(z_lim(9 downto 0), 11); else v_aj := z_aj; end if;
+                        z_aj <= '0' & v_aj(10 downto 1);
+                        if z_ai /= 9 then z_ai <= z_ai + 1; end if;
+                    when 60 => c_aq <= z_aj(9 downto 0);
                     when others => null;
                 end case;
             end if;
@@ -773,6 +805,8 @@ begin
                 case to_integer(zr_zc(3 downto 0)) is
                     when 1 =>                                                      -- (34) 2^20 / Sx (kU)
                         z_lk <= to_unsigned(5120, 13); z_lsel <= "00"; z_lsub <= '1'; z_lw <= '1';
+                    when 2 =>                                                      -- (35) 6291 / S, the glow's slope (64 at the default P12)
+                        z_lk <= to_unsigned(3230, 13); z_lsel <= "10"; z_lsub <= '1'; z_lw <= '1';
                     when 3 =>                                                      -- (36) dV = 2^20 / Sy x ys / 256 (/ 4)
                         z_lk <= z_k36; z_lsel <= "01"; z_lsub <= '1'; z_lw <= '1';
                     when 4 =>                                                      -- (37) dU = 2^20 / Sx x (virtual px per pixel)
@@ -901,7 +935,7 @@ begin
     -- screen (one pole per line, 1/4 .. 1/16 by mode; the first line of a field
     -- loads directly; the state lives in the cell store), slewed across (two
     -- one-pole filters, 1/4 per pixel), then sampled into the camera map at each
-    -- map cell's centre on the map row's sampling line
+    -- map cell's centre (p_beam)
     ---------------------------------------------------------------------------
     p_src : process(clk)
         variable v_l : unsigned(7 downto 0);
@@ -911,11 +945,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_tk = '1' then s_ot <= s_ot + 1; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s;
 
@@ -930,7 +964,9 @@ begin
             s_lav <= data_in.avid;
             s_lc  <= s_wcol(2 downto 0);
             if data_in.avid = '1' then s_wcol <= s_wcol + 1; else s_wcol <= (others => '0'); end if;
+            s_bl <= '0';
             if s_lav = '1' then
+                if s_lc = 7 then s_bl <= '1'; end if;
                 if s_lc = 0 then s_acc <= resize(s_lin, 11); else s_acc <= s_acc + s_lin; end if;
                 if s_lc = 7 then s_sum8 <= s_acc + s_lin; end if;
             end if;
@@ -946,7 +982,6 @@ begin
     -- offsets, the first column centres, the two rows' map rows
     ---------------------------------------------------------------------------
     p_line : process(clk)
-        variable v_f : signed(11 downto 0);
         variable v_j : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
@@ -972,9 +1007,6 @@ begin
                 x_jta <= shift_left(resize(l_vn(31 downto 20), 32), 16) + shift_left(resize(l_vn(31 downto 20), 32), 8);
                 if l_vn(19) = '1' then v_j := l_vn(31 downto 20) + 1; else v_j := l_vn(31 downto 20) - 1; end if;
                 x_jtb <= shift_left(resize(v_j, 32), 16) + shift_left(resize(v_j, 32), 8);
-                -- this line crosses its cell row's centre (the camera map is written here)
-                v_f := signed(resize(l_vn(19 downto 10), 12)) - signed(resize(c_dv(17 downto 10), 12));
-                if l_vn(19) = '1' and v_f < 512 then l_ctr <= '1'; else l_ctr <= '0'; end if;
                 l_vn  <= l_vn + resize(c_dv, 32);
             end if;
         end if;
@@ -988,6 +1020,8 @@ begin
         variable v_ub : unsigned(12 downto 0);
         variable v_d  : unsigned(12 downto 0);
         variable v_u  : unsigned(31 downto 0);
+        variable v_kc : signed(6 downto 0);
+        variable v_kr, v_wc, v_wr : unsigned(6 downto 0);
     begin
         if rising_edge(clk) then
             if x_dab = "01" then v_d := to_unsigned(1, 13); elsif x_dab = "11" then v_d := (others => '1'); else v_d := (others => '0'); end if;
@@ -1000,22 +1034,43 @@ begin
             if g_start = '1' then
                 k_ph <= "00";
                 b_u  <= x_ua0 + resize(c_du, 32);
-                cur_fy <= x_fy; cur_cj <= x_cj; cur_ctr <= l_ctr; cur_jta <= x_jta; cur_jtb <= x_jtb;
+                cur_fy <= x_fy; cur_cj <= x_cj; cur_jta <= x_jta; cur_jtb <= x_jtb;
                 l_rot <= '1';
             else
                 k_ph <= k_ph + 1;
                 if g_avid = '1' then b_u <= b_u + resize(c_du, 32); end if;
             end if;
             if l_go = '1' then l_rot <= '0'; end if;
-            -- the camera map: on the line through its row's centre, each cell's slot takes the slewed camera luma as
-            -- the beam crosses the cell's centre (the half-cell bit of U rises)
+            -- the camera map: every 8-px average goes to the cell whose centre the beam reaches next, in the row whose
+            -- centre comes next (the own row above its centre, the row below after it); the last write before the
+            -- centre stays.  The field's first line also writes the row whose centre lies above it and each line's
+            -- first average the column whose centre lies left of it, so plates cut by the screen's edge have their
+            -- tone too.  Four slots per average: w_n(0) = the column before, w_n(1) = the row before.
+            if s_zgo = '1' then m_bk <= not m_bk; end if;
+            if s_zone = '1' then w_fst <= '1'; elsif l_go = '1' then w_fst <= '0'; end if;
+            w_go <= s_bl;
+            if s_zone = '0' and l_end = 8 then w_go <= '1'; end if;                -- the line's end: the last column once more
             m_we <= '0';
-            if g_avid = '1' and cur_ctr = '1' and b_u(19) = '1' and m_b19 = '0' then
-                m_we <= '1';
-                m_wa <= cur_cj(5 downto 0) & b_u(25 downto 20);
-                m_wd <= std_logic_vector(s_sum8(10 downto 7));
+            if w_go = '1' then
+                w_run <= '1'; w_n <= "00";
+            elsif w_run = '1' then
+                w_n  <= w_n + 1;
+                m_we <= (w_fb or not w_n(0)) and (w_fst or not w_n(1));
+                if w_n = 3 then w_run <= '0'; w_fb <= '0'; end if;
             end if;
-            if g_avid = '1' then m_b19 <= b_u(19); else m_b19 <= '1'; end if;
+            -- (half cells: +1 = the next centre, -1 = the one before; the neighbour row sits half a cell aside in Offset)
+            v_kc := (others => w_n(0)); v_kc(0) := '1';
+            if (cur_fy(9) xor w_n(1)) = '1' then v_kc := v_kc + signed(v_d(6 downto 0)); end if;
+            v_wc := w_u + unsigned(v_kc);
+            v_kr := (others => w_n(1)); v_kr(0) := '1';
+            v_wr := (cur_cj(5 downto 0) & cur_fy(9)) + v_kr;
+            m_wa <= m_bk & v_wr(6 downto 1) & v_wc(6 downto 1);
+            m_wd <= std_logic_vector(s_sum8(10 downto 7));
+            if g_start = '1' then
+                w_u <= x_ua0(25 downto 19); w_fb <= '1';
+            elsif w_n = 3 or g_avid = '0' then
+                w_u <= b_u(25 downto 19);
+            end if;
         end if;
     end process p_beam;
 
@@ -1148,7 +1203,7 @@ begin
                 p0.c1 <= r_t1.id(8) & r_t1.id(1 downto 0); p0.c2 <= r_t2.id(8) & r_t2.id(1 downto 0);
                 -- the winner cell's row (A = the line's row, B = the neighbour row), its camera-map slot
                 if r_t1.id(8) = '0' then v_r := cur_cj(7 downto 0); elsif cur_fy(9) = '1' then v_r := cur_cj(7 downto 0) + 1; else v_r := cur_cj(7 downto 0) - 1; end if;
-                m_ra <= v_r(5 downto 0) & r_t1.id(5 downto 0);
+                m_ra <= (not m_bk) & v_r(5 downto 0) & r_t1.id(5 downto 0);
                 p_mc <= r_t1.id(7 downto 0); p_mr <= v_r;
             end if;
             -- D: four serial steps of delta x G (G = S x 75, per field), four bits of G per step
@@ -1173,16 +1228,21 @@ begin
             end case;
             -- D (Q3 virtual px) = delta x G / 2^14, saturating at 1023: final after the k3 step, taken at k0
             if p_acc(31 downto 24) /= 0 then v_d := (others => '1'); else v_d := p_acc(23 downto 14); end if;
+            -- the wash phase + five bits of the plate's hash (up to four hue steps, so great plates differ too): the plates
+            -- step one after another
+            if k_ph = 2 then p_wh <= c_wph + resize(r_t1.tn(4 downto 0), 8); end if;
             if k_ph = 3 then
-                -- the wash: about one cycle across the screen at any zoom (the cell coordinates x 2^(sexp - 4))
-                v_w := shift_left(p_mc + shift_left(p_mr, 1), to_integer(c_sexp) - 4) + c_wph;
+                -- the wash: half a hue per column, one per row, whatever the cell size, so a plate keeps its colour in a zoom
+                v_w := shift_left(p_mc + shift_left(p_mr, 1), 2) + p_wh;
                 if v_w(7) = '1' then p_wa <= not v_w(6 downto 3); else p_wa <= v_w(6 downto 3); end if;
-                v_w := shift_left(shift_left(p_mc, 1) + shift_left(p_mr, 1) + p_mr, to_integer(c_sexp) - 4) - c_wph;
+                v_w := shift_left(shift_left(p_mc, 1) + shift_left(p_mr, 1) + p_mr, 2) - p_wh;
                 if v_w(7) = '1' then p_wb <= not v_w(6 downto 3); else p_wb <= v_w(6 downto 3); end if;
             end if;
             m_cq <= unsigned(m_q);
             -- the plate value: K6 cross-fades the hashed tone Bh to the camera level Bc held for the plate,
-            -- Bh + ((Bc - Bh) k) / 16 (= (Bh (16 - k) + Bc k) / 16); Bc = floor + 12 max(m - 2, 0) (Glaze 36, Ember 12);
+            -- Bh + ((Bc - Bh) k) / 16 (= (Bh (16 - k) + Bc k) / 16); Bc = 36 + 12 max(m - 2, 0) (Glaze), 12 + C_CAMC (Ember:
+            -- the same up to the middle, then half as steep: a white picture stops at the full colour, white-hot is left to
+            -- the lines);
             -- the plate's own hue step fades the same way.  k0: Bh ; k1: floor - Bh, m - 2 ; k2: Bc - Bh ;
             -- k3: (Bc - Bh) k, the hue step ; k0: the load
             if k_ph = 0 then
@@ -1198,7 +1258,7 @@ begin
                 else p_nb <= to_signed(12, 10) - signed(resize(p_bh, 10)); end if;
             end if;
             if k_ph = 2 then
-                p_dd <= signed(resize(shift_left(resize(p_mm, 8), 3) + shift_left(resize(p_mm, 8), 2), 10)) + p_nb;
+                p_dd <= signed(resize(unsigned(C_CAMC(to_integer(c_pal & p_mm))), 10)) + p_nb;
             end if;
             if k_ph = 3 then
                 p_qs <= p_dd * signed('0' & c_kq);
@@ -1241,7 +1301,6 @@ begin
         variable v_q   : unsigned(12 downto 0);
         variable v_eh, v_ei, v_en : signed(11 downto 0);
         variable v_ca, v_cb : unsigned(3 downto 0);
-        variable v_bs  : unsigned(11 downto 0);
         variable v_s6  : unsigned(5 downto 0);
     begin
         if rising_edge(clk) then
@@ -1281,9 +1340,7 @@ begin
             v_lv := shift_right(signed(resize(c_hw8, 12)) - signed(resize(x2.d, 12)), 1);   -- the line: (hw + 1 px - D) / 2,
             if v_lv < 0 then y1_cov <= (others => '0'); elsif v_lv > 8 then y1_cov <= to_unsigned(8, 4); else y1_cov <= unsigned(v_lv(3 downto 0)); end if;   -- a 2-px ramp each side
             v_eh := signed(resize(x2.d, 12)) - signed(resize(c_hw, 12));                -- D - hw
-            if v_eh <= 0 then y1_hal2 <= to_unsigned(8, 4);                             -- S9 Halo: a 32-px glow of the line colour
-            elsif v_eh >= 256 then y1_hal2 <= (others => '0');
-            else y1_hal2 <= to_unsigned(8, 4) - unsigned(v_eh(7 downto 5)); end if;
+            if v_eh <= 0 then y1_e <= (others => '0'); else y1_e <= unsigned(v_eh(9 downto 3)); end if;   -- (S9 Halo: whole px from the line)
             if v_eh <= 0 then y1_halo <= to_unsigned(8, 4);                             -- the halo: 16 px ramp
             elsif v_eh >= 128 then y1_halo <= (others => '0');
             else y1_halo <= to_unsigned(8, 4) - unsigned(v_eh(7 downto 4)); end if;
@@ -1294,10 +1351,9 @@ begin
             if v_ei < 0 then v_ca := (others => '0'); elsif v_ei > 8 then v_ca := to_unsigned(8, 4); else v_ca := unsigned(v_ei(3 downto 0)); end if;
             if v_en < 0 then v_cb := (others => '0'); elsif v_en > 8 then v_cb := to_unsigned(8, 4); else v_cb := unsigned(v_en(3 downto 0)); end if;
             if v_ca < v_cb then y1_ins <= v_ca; else y1_ins <= v_cb; end if;
-            -- one barrel for Shatter and Cones: 4 D >> (sexp - 4) (the cones' D >> (sexp - 3) is its bits 10 .. 3)
-            v_bs := shift_right(shift_left(resize(x2.d, 12), 2), to_integer(c_sexp) - 4);
+            -- (Shatter's echoes and the cones' rings: a fixed spacing in D, the same at every cell size)
             -- Shatter: echo lines parallel to the cracks (a soft tent per period), fading with D
-            v_r := v_bs(7 downto 0) - c_rph;
+            v_r := x2.d(7 downto 0) - c_rph;
             if v_r(7) = '1' then v_x := not v_r; else v_x := v_r; end if;
             if v_x(6 downto 5) /= "11" or x2.d(9) = '1' then y1_ech <= (others => '0');
             elsif x2.d(8) = '0' then y1_ech <= '0' & v_x(4 downto 2);
@@ -1305,7 +1361,7 @@ begin
             v_x := shift_left(resize(x2.sec, 8), 4) + c_l8;                              -- the facet: cos(sector - light)
             if v_x(7) = '1' then v_sh := signed(resize(v_x(6 downto 0), 8)) - 64; else v_sh := to_signed(64, 8) - signed(resize(v_x(6 downto 0), 8)); end if;
             y1_sh <= v_sh;
-            v_r := v_bs(10 downto 3) + c_rph;                                            -- the cones: rings of D (~ 8 per cell)
+            v_r := resize(x2.d(9 downto 3), 8) + c_rph;                                  -- the cones: rings of D
             if v_r(7) = '1' then y1_ring <= not v_r(6 downto 1); else y1_ring <= v_r(6 downto 1); end if;
             y1_hue <= x2.tn(3 downto 2) + x2.wa;
             if c_pal = '0' and x2.d(9 downto 7) /= "000" then y1_base <= resize(x2.cam, 9) + 8;            -- the Glaze dome
@@ -1321,6 +1377,7 @@ begin
             if s_gav_sr(31) = '1' then cb_wx <= cb_wx + 1; else cb_wx <= (others => '0'); end if;
             cb1_f <= unsigned(cb1_q); cb2_f <= unsigned(cb2_q);
             cb_av <= s_gav_sr(32);
+            if cb_av = '1' and s_gav_sr(32) = '0' then cb_par <= not cb_par; end if;
             if s_zone = '1' then cb_ln <= "00";
             elsif cb_av = '1' and s_gav_sr(32) = '0' and cb_ln /= 2 then cb_ln <= cb_ln + 1; end if;
 
@@ -1361,13 +1418,17 @@ begin
                 if y1_d < 16 then v_c := to_unsigned(8, 4) - resize(y1_d(3 downto 1), 4); else v_c := (others => '0'); end if;
             end if;
             if c_mode = 4 then v_c := y1_ccv; end if;                                    -- Cells: no line, the nucleus
-            if c_nest = '1' and y1_hal2 > v_c then v_c := y1_hal2; end if;
+            v_ci := y1_ins;
+            if c_mode = 7 and y1_ech > y1_ins then v_ci := y1_ech; end if;
+            if v_ci > v_c then v_c := v_ci; end if;
             y2a_m1 <= v_c;
+            -- S9 Halo: 8 at the line .. 0 a third of the cell size away, with a dither of a half and a quarter step by pixel
+            -- and line (the output's and the coverage's [1 2 1] cancel it exactly: no terraces in great plates)
+            y2a_hp <= y1_e * c_hg + (y1_j(0) & cb_par & "000000");
             -- the two lines above: b2 + 2 b1 (the field's second line takes 3 b1)
             if cb_ln = 1 then y2a_p <= resize(cb1_f, 6) + shift_left(resize(cb1_f, 6), 1);
             else y2a_p <= resize(cb2_f, 6) + shift_left(resize(cb1_f, 6), 1); end if;
             y2a_b1 <= cb1_f;
-            if c_mode = 7 and y1_ech > y1_ins then y2a_m2 <= y1_ech; else y2a_m2 <= y1_ins; end if;
             if c_mode = 6 then
                 if y1_cov > 4 then y2a_hue <= "0011";
                 elsif y1_par = '0' then y2a_hue <= y1_hue;                            -- the plates keep their glass
@@ -1378,11 +1439,13 @@ begin
             end if;
             y2a_j <= y1_j;
 
-            -- Y2b (stage 35): the plate level (clipped 0 .. 127), the coverage c = max of the halves and 8 - c
+            -- Y2b (stage 35): the plate level (clipped 0 .. 127), the coverage c with S9's glow and 32 - c
             if c_mode = 5 then v_lv := y2a_bk - resize(shift_right(y2a_prod, 4), 12);
             else v_lv := y2a_bk + y2a_t2; end if;
             if v_lv < 0 then y2_pl <= (others => '0'); elsif v_lv > 127 then y2_pl <= to_unsigned(127, 8); else y2_pl <= unsigned(v_lv(7 downto 0)); end if;
-            if y2a_m2 > y2a_m1 then v_c := y2a_m2; else v_c := y2a_m1; end if;
+            v_c := y2a_m1;
+            if y2a_hp(14 downto 11) /= "0000" then v_ci := (others => '0'); else v_ci := to_unsigned(8, 4) - ('0' & y2a_hp(10 downto 8)); end if;
+            if c_nest = '1' and v_ci > v_c then v_c := v_ci; end if;
             -- the vertical [1 2 1] down the two lines above: s = c(-2) + 2 c(-1) + c, 0 .. 32 (the field's first line 4 c)
             if cb_ln = 0 then v_s6 := shift_left(resize(v_c, 6), 2); else v_s6 := y2a_p + resize(v_c, 6); end if;
             y2_c <= v_s6; y2_cn <= to_unsigned(32, 6) - v_s6;
@@ -1400,11 +1463,9 @@ begin
             v_l := y3_lev + resize(y3_j(0) & '0', 9);                                  -- a 2-pixel dither of half a level
             if v_l(8 downto 7) /= "00" then v_l := to_unsigned(127, 9); end if;
             r_pal_a <= c_pal & y3_hue & v_l(6 downto 2);
-            -- (stage 39: the palette block RAM) ; stage 40: fabric copy ; stage 41: black off the generated avid
+            -- (stage 39: the palette block RAM) ; stage 40: fabric copy ; stage 41: held outside the generated avid
             p_col <= r_pal_q;
-            if s_gav_sr(38) = '0' then
-                s_y46 <= C_KY; s_u46 <= C_KU; s_v46 <= C_KV;
-            else
+            if s_gav_sr(38) = '1' then                                                  -- (outside the line the last pixel stays)
                 s_y46 <= unsigned(p_col(31 downto 22)); s_u46 <= unsigned(p_col(21 downto 12)); s_v46 <= unsigned(p_col(11 downto 2));
             end if;
         end if;
@@ -1421,7 +1482,12 @@ begin
         variable v_dl : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            o_y1 <= s_y46; o_y2 <= o_y1; o_u1 <= s_u46; o_u2 <= o_u1; o_v1 <= s_v46; o_v2 <= o_v1;
+            o_y1 <= s_y46; o_u1 <= s_u46; o_v1 <= s_v46;
+            if s_gav_sr(40) = '0' then      -- the first pixel is its own neighbour on the left, as the last is on the right
+                o_y2 <= s_y46; o_u2 <= s_u46; o_v2 <= s_v46;
+            else
+                o_y2 <= o_y1; o_u2 <= o_u1; o_v2 <= o_v1;
+            end if;
             -- 43: the FIR around o_y1 (the stage-42 pixel)
             v_s := resize(s_y46, 12) + shift_left(resize(o_y1, 12), 1) + resize(o_y2, 12); s_y41 <= v_s(11 downto 2);
             v_s := resize(s_u46, 12) + shift_left(resize(o_u1, 12), 1) + resize(o_u2, 12); s_u41 <= v_s(11 downto 2);
