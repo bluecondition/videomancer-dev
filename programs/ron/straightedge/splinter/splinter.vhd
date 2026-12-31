@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Splinter v0.1.0 -- Straightedge.  The pinwheel tiling of John Conway and Charles Radin (1994): a right
+-- Splinter v1.1.0 -- Straightedge.  The pinwheel tiling of John Conway and Charles Radin (1994): a right
 -- triangle with legs 1 and 2 splits into five copies of itself, each turned by atan(1/2), so the triangles
 -- point in infinitely many directions (the facade of Federation Square, Melbourne).  Luma only (U = V = 512).
 --
@@ -23,10 +23,12 @@
 --
 --   K1  X        the zoom's eye, +-480 virtual px                   (glided)
 --   K2  Y        +-270 virtual px                                   (glided)
---   K3  Scale    the great triangles' size, 2.5 .. 3.5 levels over the floor (glided)
+--   K3  Scale    the great triangles' size, 2.5 .. 3.5 levels over the floor; with Shatter in its upper half
+--                also the size of the pieces (glided)
 --   K4  Gap      the kerf: a hairline .. exploded shards            (glided)
 --   K5  Drift    bipolar speed (Hypnos), still at the centre: the endless spiral zoom
---   K6  Camera   the luma sizes a white splinter in every level-8 piece (glided)
+--   K6  Camera   the luma sizes a white splinter in every level-8 piece (its area follows the luma) and dims the
+--                lightest tiles beneath (glided)
 --   S7  Glide    Off / On      S8 Lines  Finest / All      S9 Tone   Grey / Ink
 --   S10 Weight   Bold / Fine   S11 Source Video / Osc
 --   P12 Shatter  how far the triangles have broken (glided)
@@ -109,6 +111,16 @@ architecture splinter of program_top is
             when others              => return to_unsigned(3, 2);
         end case;
     end function;
+    -- the motion of one field in eighths of the 1080p30 step: every source runs at the same speed
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
+    end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
     begin
         if v(7) = '1' then return not v(6 downto 0); else return v(6 downto 0); end if;
@@ -167,6 +179,12 @@ architecture splinter of program_top is
             when others => return to_unsigned(940, 10);
         end case;
     end function;
+    -- how far the splinter's edge stands out of the piece's incentre at luma level k: 392 sqrt(k / 15), so its AREA
+    -- follows the brightness; at most 360, an outline always stays
+    type t_lev16 is array (0 to 15) of integer range 0 to 1023;
+    constant C_GROW : t_lev16 := (0, 101, 143, 175, 202, 226, 248, 268, 286, 304, 320, 336, 351, 360, 360, 360);
+    -- the lightest Grey tile steps down by 12 codes a level beneath its splinters
+    constant C_LIGHT : t_lev16 := (800, 788, 776, 764, 752, 740, 728, 716, 704, 692, 680, 668, 656, 644, 632, 620);
     function f_ltone(c : unsigned(2 downto 0)) return unsigned is
     begin
         case to_integer(c) is
@@ -283,7 +301,8 @@ architecture splinter of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths: 128 and 96 per 1080p30 field both close after 2048
+    signal s_spd : unsigned(3 downto 0) := to_unsigned(8, 4);  -- the motion of a field, eighths of the 1080p30 step
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -312,6 +331,7 @@ architecture splinter of program_top is
     signal cg_we : std_logic := '0';
     signal cg_wa, cg_ra : unsigned(11 downto 0) := (others => '0');
     signal cg_wd, cg_q, cg_f : unsigned(3 downto 0) := (others => '0');
+    signal cg_f1, cg_f2 : unsigned(3 downto 0) := (others => '0');          -- the level at stages 21, 22
 
     -- [S] the cascade (index = level): coordinates 1.(17 - n) at level n, midpoint convention (a register X
     -- stands for X + 1/2 LSB); only the low 18 - n bits of level n are driven
@@ -431,6 +451,7 @@ begin
             s_xsr <= f_vstep_x(s_tid);
             s_aar <= f_aa(s_tid);
             s_kvr <= f_kv(s_tid);
+            s_spd <= f_spd(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -502,6 +523,7 @@ begin
     -- and its emulator.
     ---------------------------------------------------------------------------
     with e_irf(3 downto 0) select w_in <=
+        resize(s_spd, 16)           when x"6",
         resize(s_w, 16)             when x"8",
         resize(s_h, 16)             when x"9",
         resize(s_ys, 16)            when x"A",
@@ -747,14 +769,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1079,8 +1101,9 @@ begin
             k18_useg <= k17_useg; k19_useg <= k18_useg; k20_useg <= k19_useg;
             -- 19 the grid's register, 20 its fabric copy
             cg_f <= cg_q;
-            -- 21: the margin to the splinter's edge: inset 392 - 24 luma (1.10)
-            v_ic := resize(cg_f & "0000", 9) + resize(cg_f & "000", 9);
+            cg_f1 <= cg_f; cg_f2 <= cg_f1;
+            -- 21: the margin to the splinter's edge: inset 392 - 392 sqrt(luma) (1.10)
+            v_ic := to_unsigned(C_GROW(to_integer(cg_f)), 9);
             k21_mi <= signed(resize(k20_dk, 16)) + signed(resize(v_ic, 16)) - 392;
             if k20_useg = '1' then k21_pix <= resize(c_pk8, 13); else k21_pix <= resize(c_pk7, 13); end if;
             if cg_f = 0 then k21_nz <= '0'; else k21_nz <= '1'; end if;
@@ -1118,7 +1141,9 @@ begin
                 if s_ink = '1' then b23_a <= to_unsigned(940, 10); else b23_a <= f_ltone(l_tc(22)(2 downto 0)); end if;
                 b23_c <= l22_c1 - l22_c2; b23_c2 <= v_cs;
             else
-                if s_ink = '0' then b23_a <= f_tone(l_tc(22)(2 downto 0));
+                if s_ink = '0' then
+                    if l_tc(22)(2 downto 0) = 3 then b23_a <= to_unsigned(C_LIGHT(to_integer(cg_f2)), 10);
+                    else b23_a <= f_tone(l_tc(22)(2 downto 0)); end if;
                 elsif l_tc(22)(3) = '1' then b23_a <= to_unsigned(64, 10);
                 else b23_a <= to_unsigned(940, 10); end if;
                 b23_c <= v_cs; b23_c2 <= l22_c1;

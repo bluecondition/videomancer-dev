@@ -1,6 +1,22 @@
 SPLINTER (Straightedge)
 v0.1.0 built 2026-11-17, not flashed.  Flash out/rev_b/ron/straightedge/splinter.vmprog.
 
+v1.1.0, 2026-12-31 (review of the published set)
+- The picture shows in its mid-tones: a splinter's edge stands 392 sqrt(level / 15) out of the piece's incentre
+  (C_GROW, stage 21 of p_kap), so its AREA follows the brightness: level 4 of 15 covers 27 % (was 6), level 8 53 %
+  (was 24).  Capped at 360, so an outline always stays.  Grey Bold: the lightest tile (tone 800) steps down by 12
+  codes a level beneath its splinters (C_LIGHT, level carried to stage 22 in cg_f1 / cg_f2).
+- Scale works at the top of Shatter: in the slider's upper half AT gets + (256 .. 511 by K3) x (2 P12 - 1)
+  (splinter.py, THE SHATTER THRESHOLDS).  At 100 %: K3 0 is the old dust bit for bit, K3 100 % pieces up to two levels
+  bigger.  An offset of 0 .. 511 left K3's lower half dead.  Below half way nothing changes; the preset Splinters has
+  K3 at 0 and keeps its picture, Ink Pinwheel (P12 540) and Wireframe (620) have a few more unbroken pieces.
+- Same speed on every source: the engine's zoom step and the Osc counter are scaled by s_spd (IN SPD, eighths of the
+  1080p30 step); 1080p30 is unchanged.
+- Preset 0 is now Init.
+- Hardware numbers: 6,449 cells, 18 block RAMs on HD Analog, 82.4 MHz on seed 18 (the TOML seed), 84.3 on seed 1.  Latency 44, declared 44.
+  Black input at 1080p30: power-up and all presets identical to v1.0.0 (Ink Pinwheel and Wireframe while the slider
+  glides in; settled they show the few bigger pieces).
+
 WHAT IT DRAWS
 The pinwheel tiling of John Conway and Charles Radin (1994), the tiling on the facade of Federation Square,
 Melbourne: a right triangle with legs 1 and 2 splits into five copies of itself, each turned by atan(1/2), so
@@ -148,3 +164,6 @@ The wrap of the zoom phase (one level, where the levels relabel) is clean in the
   small bursts on every fourth 1/256-level step (about every 15 fields at the default Drift), not singly.
   The GHDL tester's 720p / 2 vertical blank (4,608 clocks) is shorter than the engine (up to 7,336 clocks), so a
   wrap render there would show stale table values on the first lines; hardware blanks are far longer.
+
+
+Build (stock LZX flow on core 1.0.3, seed 18, 8 of 8): MHz HD Analog 82.43, SD Analog 87.00, HD HDMI 85.80, SD HDMI 85.19, HD Dual 87.00, SD Dual 86.11, HD Standalone 87.00, SD Standalone 84.28; HD HDMI HSYNC -0.22 ns.

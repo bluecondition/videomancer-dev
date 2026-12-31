@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-SPLINTER v0.1.0 (Straightedge) - build hook.  Writes splinter_pkg.vhd next to this file (pure python: the
+SPLINTER v1.1.0 (Straightedge) - build hook.  Writes splinter_pkg.vhd next to this file (pure python: the
 builder runs it with the system python3).  The integer model
 imports this file and runs the same microprogram through emulate(), so the per-field arithmetic has one source.
 
@@ -46,7 +46,7 @@ GCAP = 5898                                         # 0.36 units (2.14)
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, W=8, H=9, YS=10, ROM=11, XS=13, AA=14)
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SPD=6, P12=7, W=8, H=9, YS=10, ROM=11, XS=13, AA=14)
 CONDS = dict(LT=0, GLIDE=1, ALL=2, SRC=3, GE=8, NGLIDE=9, NALL=10, NSRC=11)
 OUTS = dict(ADR=0, X0=1, Y0=2, DXX=3, DYX=4, DXY=5, DYY=6, PHI=7, LH=8, AT=9, TA=10, TW=11, PK7=12, PK8=13,
             RA=14, RX=15, RY=16, EX=17, EY=18, G6=19, KICK=20, RS=21)
@@ -199,6 +199,7 @@ def PROGRAM():
     a.ST('u'); a.SHR(4); a.ADD('u'); a.ST('ls'); a.SHR(6); a.ST('t5'); a.MULI(64); a.ST('t4')
     a.LD('ls'); a.SUB('t4'); a.MULI(2); a.ADDI(EXPB); a.OUT('ADR'); a.IN('ROM'); a.SHR(8); a.ST('t4')
     a.LD('t5'); a.ADDI(P2B); a.OUT('ADR'); a.IN('ROM'); a.MUL('t4'); a.ST('spd')
+    a.IN('SPD'); a.MUL('spd'); a.ADDI(4); a.SHR(3); a.ST('spd')   # eighths of the 1080p30 step: one speed on every source
     a.LD('v'); a.SKIP('LT'); a.JMP(dpos)
     a.LD('ph'); a.SUB('spd'); a.SKIP('GE'); a.ADD(1 << 18); a.JMP(dwrap)
     a.label(dpos)
@@ -235,10 +236,13 @@ def PROGRAM():
     a.OUT('KICK')
 
     # ---- THE SHATTER THRESHOLDS (1/256 level above the floor): LH = the great size (2.5 .. 3.5 levels),
-    #      AT = LH - (LH + 320) P12; both go out less 128
+    #      AT = LH - (LH + 320) P12, in the slider's upper half + (256 .. 511 by the Scale) x (2 P12 - 1), so
+    #      Scale sizes the pieces up there too (at 100 %: -64, still all dust, .. 191); both go out less 128
     a.LD('a3'); a.SHR(8); a.ADDI(640); a.ST('LH'); a.SUBI(128); a.OUT('LH')
-    a.LD('ap'); a.SHR(6); a.ST('t4'); a.LD('LH'); a.ADDI(320); a.MUL('t4'); a.SHR(10); a.ST('t4')
-    a.LD('LH'); a.SUB('t4'); a.SUBI(128); a.OUT('AT')
+    a.LD('ap'); a.SHR(6); a.ST('t4'); a.LD('LH'); a.ADDI(320); a.MUL('t4'); a.SHR(10); a.ST('t5')
+    a.LD('t4'); a.SUBI(512); a.clamp_lo0(); a.ST('t3')
+    a.LD('a3'); a.SHR(8); a.ADDI(256); a.MUL('t3'); a.SHR(9); a.ST('t3')
+    a.LD('LH'); a.SUB('t5'); a.ADD('t3'); a.SUBI(128); a.OUT('AT')
 
     # ---- THE KERF: half-width 1 .. 6 virtual px (Q4) + a proportional inset 0.17 k^3 units (2.14)
     a.LD('a4'); a.SHR(6); a.ST('k4'); a.MULI(80); a.SHR(10); a.ADDI(16); a.ST('g4')
@@ -308,7 +312,7 @@ STRICT = False
 
 
 def emulate(inp, flags, rf=None, max_instr=200000):
-    """inp: dict over INS names (K1.. raw knobs, W, H, YS, XS, AA); flags: GLIDE, ALL, SRC.
+    """inp: dict over INS names (K1.. raw knobs, SPD, W, H, YS, XS, AA); flags: GLIDE, ALL, SRC.
     rf: the register file (list of 256 ints, updated in place; None = the power-up file).
     Returns (outs dict by OUTS name, rf, clocks, tab, rot): tab = {addr: value}, rot = {addr: (gx, gy)}."""
     if rf is None:
