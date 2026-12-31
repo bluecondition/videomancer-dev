@@ -1,6 +1,36 @@
 # Orbifold — summary
 
+## v1.1.0, 2026-12-31 (approved review items)
+- **Zoom restart with the camera on** (S11-S14): level 0 and the finest drawn level get their own camera weight
+  `min(luma, fade * 4) << gain` (`s_clip0`, `s_clipF`, `s13_V0`, `s13_VF`), so the weight is 0 when the ring is gone.
+  480p, still source, defaults: change per frame at the restart 252 -> 54 (neighbours 62 and 74). P12 0: 241 -> 39.
+  Discs: 266 -> 26. **Mixed** also jumped without the camera, because circles and stars swapped at each restart:
+  `q_odd` toggles with the wrap of `zphase`, so a ring keeps its shape (289 -> 117, neighbours 106 and 119).
+- **K2 Radius** (states 10/11): `K2 * tmax >> 10` on the serial multiplier. tmax 318 (Sparkle 512, Cross 448), not the
+  proposed 362: at 362 every shape was black at 100 % with the camera off. The default moves from 318 to 512 (50 %) and
+  the ring presets from 490 to 789, same radius (bit-exact before the smoothing). %-displays on K2 and K3.
+- **Small rings**: cells end at 8 real pixels (size class 6.0 at 1080, 5.41 at 720p, 5.0 at SD: `q_szl`, `s_dvis` = finest
+  level drawn), over the last half octave. Stack dims that level (luma in vblank, chroma x k/8 before S18, `s_kF`); XOR
+  thins it, because a dim ring would still cut the others. No line thinner than 1.5 pixels (`q_hm`, `q_hwl`): thin
+  settings used to break into dashes. [1 2 1]/4 on Y, U, V before the blanking gate, line ends are their own neighbour.
+- **S11 Camera** replaces Phosphor: U/V x2 about 512, held within 64..960; luma stays the level's own.
+- **Camera delay in block RAM** (`r_yram`, `r_cram`, 2 EBR) instead of a 12-deep register chain. `no_rw_check` on both:
+  the read addresses trail the write address by a constant 11 and 16 of 32, so they never meet.
+- **K1 / K4**: the label index counts only until the knob has shown a real position (`q_k1live`, `q_k4live`).
+- Latency 20 -> 24 (all modes). Presets: Polka Bloom, Climax retuned, Phosphor Lace became Camera Lace; camera on in
+  Polka Bloom, Camera Lace, Halftone, Climax. Eight presets already, so there is no Init preset.
+- **Same speed at every frame rate** (1080p30 keeps its speed): `zphase`, `orb_t`, `pul_t` (states 9, 40-42) count
+  eighths of a step, `q_spd` = 4 at 60 fields a second, 5 at 50, 8 at 30, 10 at 24/25. The glide `q_ag` is unchanged.
+  720p60, P12 0, K6 1023: 40 new fields = 20 old ones, difference 0.
+- **Slimmer** (7295 -> 7124 cells with the speed change included): radii saturate at 511 (past every corner) and the
+  squares drop their 3 lowest bits (1080p30: 0.0 to 0.2 codes mean difference), one gain mux for the camera weight.
+- Size: HD Analog 7124 cells / 14 RAM (was 6444 / 12), SD Standalone 7052 / 16, HD Standalone 6906 / 13. Seed 2: HD Analog
+  109 MHz, HD Standalone 100 MHz.
+- Checks: LZX latency test PASS (24 = 24). Power-up against 1.0.1: 0.00 before the smoothing, d 20 to 32 with it (edges only).
+
 v0.3.0 (2026-10-04) finalization rework. Status: timing-closed, NOT yet flashed.
+
+Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 109.25, SD Analog 105.27, HD HDMI 99.93, SD HDMI 100.14, HD Dual 81.65, SD Dual 92.10, HD Standalone 99.83, SD Standalone 98.79; HD HDMI HSYNC -2.65 ns.
 
 ## Controls
 K1 Shape (Circle/Square/Diamond/Octagon/Star/Sparkle/Cross/Mixed), K2 Radius,
