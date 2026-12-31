@@ -1,4 +1,22 @@
 GNOMON (Straightedge)
+
+v1.1.0, 2026-12-31 (changes Ron approved on the review page; built centrally, not flashed yet)
+- ink-blank: in Bold Ink a tile on the two brightest camera steps was sent as plain white. It now gets the Fine Ink value
+  (256 - 16 x max of shadow line and post line), so bright parts are line drawing and dark parts solid ink. gnomon.vhd, p_pix
+  stages 16 (s16_mxl takes the shadow lines on every step in Bold) and 18 (s17_fi instead of 256).
+- sun-angle: K2 is Sun Angle (was Y). gnomon.py: A = 16 x a2 + drift + A0, one turn over the travel, 30 degrees at the centre
+  as before. The drift phase now has 2^23 steps to a turn; with Drift still it eases back to 0 the short way (1/16 per field,
+  Glide Off: at once), so K2 alone points the sun. Y (the field up and down) is gone.
+- pan-ends: K1 spans +-1 cell (was +-1.25): 0 and 1023 are the same picture in Grid and Stagger. K1 and K2 glide the short way
+  round (HG with wr = 1: the gap modulo 65536).
+- same-speed: the Drift step and the Osc lattice are counted in eighths of a 1080p30 field (s_ospd 4 / 5 / 8 / 10 at 60 / 50 /
+  30 / 24-25 fields a second; the engine reads it as input FR). 1080p30 is bit for bit as before; 720p60 and SD run half as fast
+  as in 1.0.0.
+- init-preset: "Init" = the power-up settings, first. The six other presets keep their values.
+- Checks: 1080p30, faces: power-up and all presets d = 0 against 1.0.0 except Brickwork (Ink, d = 20, the outlines). 803 of
+  1024 words, about 3,700 clocks. 6,518 cells, 18 block RAMs, HD Analog 91.3 MHz (seed 30), 89.3 (seed 1).
+(The control list and the numbers below are 1.0.0's where they differ.)
+
 v0.1.0 built 2026-11-22, not flashed. Flash out/rev_b/ron/straightedge/gnomon.vmprog.
 
 WHAT IT DRAWS
@@ -116,3 +134,6 @@ CUT / DEVIATIONS
   posts per pixel; at 2.0 nine suffice.
 - Tile borders are hard (axis-aligned) edges.
 - P12 is linear (0.15 + 1.85 p cells): 50 % = 1.08 cells.
+
+
+Build (stock LZX flow on core 1.0.3, seed 30, 8 of 8): MHz HD Analog 91.28, SD Analog 87.27, HD HDMI 92.63, SD HDMI 89.79, HD Dual 86.69, SD Dual 91.92, HD Standalone 87.27, SD Standalone 88.07; HD HDMI HSYNC -0.29 ns.

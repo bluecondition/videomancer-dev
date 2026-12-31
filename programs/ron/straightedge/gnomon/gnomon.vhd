@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Gnomon v0.1.0 -- Straightedge.  A plain of square posts seen from straight above at low sun (the gnomon of a
+-- Gnomon -- Straightedge.  A plain of square posts seen from straight above at low sun (the gnomon of a
 -- sundial; de Chirico's raking shadows): every post casts a long flat parallelogram shadow, all parallel.  The
 -- sun circles, so the shadows swing round together like clock hands; as they lengthen they run under the
 -- neighbouring posts and lock into striped bars at the lattice's rational directions.  Every edge on the screen
@@ -14,14 +14,17 @@
 --   posts sit half a cell over in Stagger) -- ten candidate slots.  Shadow = the union (max of the slots' edge
 --   distances), the post's own top painted over it.
 --
---   K1  X       lattice pan, +-1.25 cells          K2  Y   the same, vertically (up = up)
+--   K1  X       lattice pan, +-1 cell: both ends are the same picture
+--   K2  Sun Angle   the sun's direction, one full turn (Drift turns it on from there)
 --   K3  Scale   pitch 50 .. 400 virtual px (exponential)
 --   K4  Post    post half size 0.04 .. 0.45 cell: pins to blocks that almost touch
---   K5  Drift   the sun's azimuth turns; centre +-24 = still; 2^-12 .. 2^-6 turn per field; wraps at one turn
+--   K5  Drift   the sun's azimuth turns; centre +-24 = still, on K2's angle; 2^-12 .. 2^-6 turn per 1080p30
+--               field (the same speed in every format); wraps at one turn
 --   K6  Camera  each post's height in four steps from the held luma at its centre (bright = low, short shadow)
 --   S7  Glide   Off = the knobs act this field;  On = 1/16 of the gap per field (Drift speed 1/8)
 --   S8  Form    Grid / Stagger (alternate rows half a cell over)
---   S9  Tone    Grey (grey ground, black shadows, white tops) / Ink (white ground and tops, black shadows)
+--   S9  Tone    Grey (grey ground, black shadows, white tops) / Ink (white ground and tops, black shadows; bright
+--               tiles are drawn in thin outline)
 --   S10 Weight  Bold (filled) / Fine (the shadows' and the posts' outlines: an architect's plan)
 --   S11 Source  Video / Osc (the shell's drifting triangle lattice at twice the camera level)
 --   P12 Sun     the shadow length 0.15 .. 2 cells
@@ -71,7 +74,6 @@ architecture gnomon of program_top is
     constant C_DEF_K5  : integer := 650;
     constant C_DEF_K6  : integer := 1023;
     constant C_DEF_P12 : integer := 660;
-    constant C_A0      : integer := 87381;   -- rest azimuth: 30 degrees of a 2^20 turn
 
     ---------------------------------------------------------------------------
     -- [A] timing-ID steps
@@ -190,6 +192,7 @@ architecture gnomon of program_top is
     signal s_tid  : std_logic_vector(3 downto 0) := (others => '0');
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
+    signal s_ospd : unsigned(3 downto 0) := "1000";               -- motion per field in eighths of a 1080p30 field's
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_idle : unsigned(9 downto 0) := (others => '0');
     signal s_zone, s_zone_d, s_zgo : std_logic := '0';
@@ -370,7 +373,7 @@ architecture gnomon of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field: x 16 and x 12 both close
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -459,6 +462,12 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            case s_tid is                                       -- 30 / 24-25 / 50 / 60 fields a second: one speed
+                when x"7" | x"D" | x"F" => s_ospd <= "1000";
+                when x"3" | x"9" | x"B" => s_ospd <= "1010";
+                when x"1" | x"5" | x"8" | x"C" => s_ospd <= "0101";
+                when others => s_ospd <= "0100";
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -537,8 +546,9 @@ begin
     with e_irf(3 downto 0) select w_in <=
         resize(s_ys, 16)            when x"8",
         resize(s_xs, 16)            when x"9",
+        resize(s_ospd, 16)          when x"A",
         r_ex_q                      when x"B",
-        (others => '0')             when x"A" | x"C" | x"D" | x"E" | x"F",
+        (others => '0')             when x"C" | x"D" | x"E" | x"F",
         resize(unsigned(registers_in(to_integer(unsigned(e_irf(2 downto 0))))), 16) when others;
 
     e_out <= '1' when e_run = '1' and e_ph = "10" and x_out = '1' else '0';
@@ -1001,7 +1011,7 @@ begin
             if v_t(5) = '1' then s15_pl <= (others => '0'); else s15_pl <= unsigned(v_t(4 downto 0)); end if;
             s15_ct <= s14_ct;
             -- 16 .. 18: the tone.  Bold Grey: 16 ct + 160 - 10 max + 2 st (16 - ct) [st: the tile's camera step];
-            -- Bold Ink: 16 ct + 256 - 16 max (a bright tile white);  Fine Grey: 160 + 32 st - 10 cl;
+            -- Bold Ink: 16 ct + 256 - 16 max (a bright tile: 256 - 16 max(cl, pl), its outlines);  Fine Grey: 160 + 32 st - 10 cl;
             -- Fine Ink: 256 - 16 (st bright ? pl : max(cl, pl))
             if s_ink = '1' then
                 s16_a <= resize(s15_ct & "0000", 9) + to_unsigned(256, 9);
@@ -1012,7 +1022,7 @@ begin
             end if;
             s16_q <= resize(s15_cl & "000", 9) + resize(s15_cl & '0', 9);
             s16_w <= to_unsigned(16, 9) - resize(s15_ct, 9);
-            if s15_cl > s15_pl and s_tone(15)(1) = '0' then s16_mxl <= s15_cl; else s16_mxl <= s15_pl; end if;
+            if s15_cl > s15_pl and (s_tone(15)(1) = '0' or s_fine = '0') then s16_mxl <= s15_cl; else s16_mxl <= s15_pl; end if;
             s16_pl <= s15_pl;
             s17_m1 <= s16_a - s16_b;
             v_ws := (others => '0');
@@ -1025,7 +1035,7 @@ begin
             s17_pl <= s16_pl;
             if s_fine = '0' then
                 if s_ink = '1' then
-                    if s_tone(17)(1) = '1' then s18_m <= to_unsigned(256, 9); else s18_m <= s17_m1; end if;
+                    if s_tone(17)(1) = '1' then s18_m <= s17_fi; else s18_m <= s17_m1; end if;
                 else
                     s18_m <= s17_m1 + resize(s17_ws & '0', 9);
                 end if;
@@ -1090,14 +1100,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 

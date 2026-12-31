@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-GNOMON v0.1.0 (Straightedge) - build hook.  Writes gnomon_pkg.vhd next to this file (pure python: the builder
+GNOMON (Straightedge) - build hook.  Writes gnomon_pkg.vhd next to this file (pure python: the builder
 runs it with the system python3).  The integer model imports this file
 and runs the same microprogram through emulate(), so the per-field arithmetic has one source.
 
@@ -33,7 +33,7 @@ def tab_rom():
 
 TAB = tab_rom()
 DEFAULTS = dict(k1=512, k2=512, k3=512, k4=300, k5=650, k6=1023, p12=660)
-A0 = 87381                                        # rest azimuth: 30 degrees of a 2^20 turn
+A0 = 87381 + (1 << 19)                            # azimuth at K2 = 0; the centre of K2 adds half a turn: 30 degrees
 TURN = 1 << 20
 THR = (88, 120, 153)                              # camera step thresholds (8-bit level) at K6 100 %
 # the engine's output targets (OUT TA 0, then OUT TD once per target, in this order)
@@ -48,7 +48,7 @@ T = {n: i for i, n in enumerate(TARGETS)}
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, YS=8, XS=9, ROM=11, ZERO=15)
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, YS=8, XS=9, FR=10, ROM=11, ZERO=15)
 CONDS = dict(LT=0, GLIDE=1, STAG=2, GE=8, NGLIDE=9, NSTAG=10)
 OUTS = dict(ADR=0, TA=1, TD=2)
 
@@ -137,7 +137,7 @@ def PROGRAM():
     for n, v in (('a1', D['k1']), ('a2', D['k2']), ('a3', D['k3']), ('a4', D['k4']), ('a5', D['k5']),
                  ('a6', D['k6']), ('ap', D['p12'])):
         a.reg(n, v * 64)
-    a.reg('th', 0)                                 # the sun's azimuth drift, 2^20 = one turn
+    a.reg('th', 0)                                 # the sun's azimuth drift on top of K2, 2^23 = one turn
     C = a.const
 
     a.JMP('main')
@@ -165,16 +165,26 @@ def PROGRAM():
     a.label('main')
     # ---- knob holds (a knob has to move 2 counts) and glides (Q6).  Glide On: 1/16 of the gap per field, never
     #      under half a count, landing exactly (the Drift speed: 1/8, landing exactly); Off: the held value.
-    def glide(h, acc, sh, mn, snap):
+    def glide(h, acc, sh, mn, snap, wr=None):
         sn, ad, dn = a.new(), a.new(), a.new()
         a.LD(h); a.MULI(64); a.ST('tg'); a.SKIP('GLIDE'); a.JMP(sn)
-        a.SUB(acc); a.ST('gd'); a.abs_('x0'); a.SUBI(snap + 1); a.SKIP('GE'); a.JMP(sn)
+        a.SUB(acc); a.ST('gd')
+        if wr:                                      # the gap modulo the whole travel, -32768 .. 32767
+            nw = a.new()
+            a.LD(wr); a.SUBI(1); a.SKIP('GE'); a.JMP(nw)
+            a.LD('gd'); a.ADD(C(32768)); a.SKIP('GE'); a.ADD(C(65536)); a.SUB(C(65536)); a.SKIP('GE'); a.ADD(C(65536))
+            a.SUB(C(32768)); a.ST('gd')
+            a.label(nw); a.LD('gd')
+        a.abs_('x0'); a.SUBI(snap + 1); a.SKIP('GE'); a.JMP(sn)
         a.LD('gd'); a.SHR(sh); a.ST('gs')
         if mn:
             a.abs_('x0'); a.SUBI(mn); a.SKIP('LT'); a.JMP(ad)
             a.LDI(mn); a.ST('gs'); a.LD('gd'); a.SKIP('LT'); a.JMP(ad); a.LDI(-mn); a.ST('gs')
         a.label(ad)
-        a.LD(acc); a.ADD('gs'); a.ST(acc); a.JMP(dn)
+        a.LD(acc); a.ADD('gs')
+        if wr:                                      # stays in 0 .. 65535 (the other knobs never leave it)
+            a.SKIP('GE'); a.ADD(C(65536)); a.SUB(C(65536)); a.SKIP('GE'); a.ADD(C(65536))
+        a.ST(acc); a.JMP(dn)
         a.label(sn)
         a.LD('tg'); a.ST(acc)
         a.label(dn)
@@ -186,20 +196,23 @@ def PROGRAM():
         a.label(k)
 
     a.JMP('hgx')
-    a.label('HG')                                  # kin = the knob, hh = its hold, aa = its glide
+    a.label('HG')                                  # kin = the knob, hh = its hold, aa = its glide; wr = 1: the ends
+    #                                                of the travel are the same place, so the glide goes the short way
     a.LD('kin'); a.SUB('hh'); a.ADDI(1); a.SKIP('GE'); a.JMP('hgu'); a.SUBI(3); a.SKIP('GE'); a.JMP('hgk')
     a.label('hgu'); a.LD('kin'); a.ST('hh')
     a.label('hgk')
-    glide('hh', 'aa', 4, 32, 32)
+    glide('hh', 'aa', 4, 32, 32, 'wr')
     a.RET()
     a.label('hgx')
     for inp, h, acc in (('K1', 'h1', 'a1'), ('K2', 'h2', 'a2'), ('K3', 'h3k', 'a3'), ('K4', 'h4', 'a4'),
                         ('K6', 'h6', 'a6'), ('P12', 'hp', 'ap')):
+        a.LDI(1 if inp in ('K1', 'K2') else 0); a.ST('wr')
         a.IN(inp); a.ST('kin'); a.LD(h); a.ST('hh'); a.LD(acc); a.ST('aa'); a.CALL('HG')
         a.LD('hh'); a.ST(h); a.LD('aa'); a.ST(acc)
     hold('K5', 'h5'); glide('h5', 'a5', 3, 0, 8)
 
-    # ---- Drift: |v| < 24 still; else 2^(-12 + ls / 64) turn per field, ls = (|v| - 24) * 0.78 (top 2^-6)
+    # ---- Drift: |v| < 24 still; else 2^(-12 + ls / 64) turn per 1080p30 field, ls = (|v| - 24) * 0.78 (top 2^-6);
+    #      FR = the eighths of that step for this timing (4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25 fields a second)
     a.LD('a5'); a.SHR(6); a.SUBI(512); a.ST('v'); a.abs_('x0'); a.SUBI(24); a.SKIP('GE'); a.JMP('still')
     a.ST('u'); a.SHR(2); a.ST('x0'); a.LD('u'); a.SUB('x0'); a.ST('ls'); a.LD('u'); a.SHR(5); a.ADD('ls')
     a.ST('ls')
@@ -208,17 +221,33 @@ def PROGRAM():
     a.label('dl')
     a.LD('kk'); a.SUBI(1); a.SKIP('GE'); a.JMP('dd'); a.ST('kk'); a.LD('w'); a.ADD('w'); a.ST('w'); a.JMP('dl')
     a.label('dd')
+    a.IN('FR'); a.MUL('w'); a.ST('w')
     a.LD('v'); a.SKIP('LT'); a.JMP('dpos')
-    a.LD('th'); a.SUB('w'); a.SKIP('LT'); a.JMP('dst'); a.ADD(C(TURN)); a.JMP('dst')
+    a.LD('th'); a.SUB('w'); a.SKIP('LT'); a.JMP('dst'); a.ADD(C(8 * TURN)); a.JMP('dst')
     a.label('dpos')
-    a.LD('th'); a.ADD('w'); a.SUB(C(TURN)); a.SKIP('LT'); a.JMP('dst'); a.ADD(C(TURN))
+    a.LD('th'); a.ADD('w'); a.SUB(C(8 * TURN)); a.SKIP('LT'); a.JMP('dst'); a.ADD(C(8 * TURN)); a.JMP('dst')
+    # still: the drift eases back to 0 the short way, so K2 alone points the sun (1/16 of the gap per field, never
+    # under half a knob count, landing exactly; Glide Off: at once)
+    a.label('still')
+    a.LDI(0); a.SKIP('GLIDE'); a.JMP('dst')
+    a.LD('th'); a.SUB(C(4 * TURN)); a.SKIP('LT'); a.JMP('su')
+    a.LD('th'); a.SHR(4); a.ST('x1'); a.SUB(C(4096)); a.SKIP('LT'); a.JMP('sd1'); a.LD(C(4096)); a.ST('x1')
+    a.label('sd1')
+    a.LD('th'); a.SUB('x1'); a.SKIP('GE'); a.LDI(0); a.JMP('dst')
+    a.label('su')
+    a.LD(C(8 * TURN)); a.SUB('th'); a.SHR(4); a.ST('x1'); a.SUB(C(4096)); a.SKIP('LT'); a.JMP('su1')
+    a.LD(C(4096)); a.ST('x1')
+    a.label('su1')
+    a.LD('th'); a.ADD('x1'); a.SUB(C(8 * TURN)); a.SKIP('LT'); a.JMP('sz'); a.ADD(C(8 * TURN)); a.JMP('dst')
+    a.label('sz')
+    a.LDI(0)
     a.label('dst')
     a.ST('th')
-    a.label('still')
 
-    # ---- the sun's azimuth A = th + 30 degrees; quadrant q; folded into the first quadrant: cf, sf (Q15) and
+    # ---- the sun's azimuth A = K2 (one turn over its travel, 30 degrees at the centre) + the drift; quadrant q; folded into the first quadrant: cf, sf (Q15) and
     #      the mirror flags sgx (cos < 0), sgy (sin < 0)
-    a.LD('th'); a.ADD(C(A0)); a.ST('A'); a.SUB(C(TURN)); a.SKIP('LT'); a.ST('A')
+    a.LD('a2'); a.MULI(16); a.ST('x0'); a.LD('th'); a.SHR(3); a.ADD('x0'); a.ADD(C(A0)); a.ST('A')
+    a.SUB(C(TURN)); a.SKIP('LT'); a.ST('A'); a.LD('A'); a.SUB(C(TURN)); a.SKIP('LT'); a.ST('A')
     a.LD('A'); a.SHR(18); a.ST('q'); a.MULI(1024); a.MULI(256); a.ST('x0'); a.LD('A'); a.SUB('x0'); a.ST('aq')
     a.CALL('SIN18'); a.ST('sa')
     a.LD(C(1 << 18)); a.SUB('aq'); a.CALL('SIN18'); a.ST('ca')
@@ -275,14 +304,13 @@ def PROGRAM():
     # ---- the line engine: ly steps ys (ys - P at a row crossing), ly cf (Q8.12)
     a.LD('ys'); a.SUB('P8'); a.ST('ysw'); a.MUL('cf'); a.SHR(3); a.ST('vsiw')
     a.LD('ys'); a.MUL('cf'); a.SHR(3); a.ST('vsi')
-    # ---- pan: +-1.25 cells (Y up = up)
-    a.LD('P3'); a.MULI(5); a.ST('P5')
+    # ---- pan: +-1 cell over K1's travel, so both ends are the same picture
+    a.LD('P3'); a.MULI(4); a.ST('P5')
     a.LD('a1'); a.SHR(3); a.ST('x0'); a.LD(C(4096)); a.SUB('x0'); a.MUL('P5'); a.SHR(14); a.ST('ox3')
-    a.LD('a2'); a.SHR(3); a.SUB(C(4096)); a.MUL('P5'); a.SHR(9); a.ST('oy8')
     # ---- line 0's local y (Q8) into its row, and the row's parity
     a.LD('P8'); a.ST('m0'); a.ADD('m0'); a.ST('m1'); a.ADD('m1'); a.ST('m2'); a.ADD('m2'); a.ST('m3')
     a.ADD('m3'); a.ST('m4'); a.LD('hw8'); a.ST('hw')
-    a.LD('ys'); a.SHR(1); a.SUB(C(138240)); a.ADD('oy8'); a.CALL('RED'); a.ST('ly0'); a.LD('rpar'); a.ST('par0')
+    a.LD('ys'); a.SHR(1); a.SUB(C(138240)); a.CALL('RED'); a.ST('ly0'); a.LD('rpar'); a.ST('par0')
     # ---- pixel 0's local x (Q3), even rows and odd rows (Stagger: half a cell over)
     a.LD('P3'); a.ST('m0'); a.ADD('m0'); a.ST('m1'); a.ADD('m1'); a.ST('m2'); a.ADD('m2'); a.ST('m3')
     a.ADD('m3'); a.ST('m4'); a.LD('half3'); a.ST('hw')
@@ -350,7 +378,7 @@ def _sx(v, bits):
 
 
 def emulate(inp, flags, rf=None, max_instr=200000, check=False):
-    """inp: dict over INS names (K1 .. K6, P12 raw knobs, YS, XS); flags: GLIDE, STAG.
+    """inp: dict over INS names (K1 .. K6, P12 raw knobs, YS, XS, FR); flags: GLIDE, STAG.
     rf: the register file (list of 256 ints, updated in place; None = the power-up file).
     Returns (out: dict target name -> signed 32-bit word, rf, clocks)."""
     if rf is None:
