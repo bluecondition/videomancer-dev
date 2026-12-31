@@ -21,6 +21,11 @@
 -- prefetch leads by 6 px there instead of 8 (8 only holds to 2.29).
 -- Parked logos 1/3 enter 480 units left of the right wall (1440 at HD).
 --
+-- v1.1.0 (2026-12-31): Count has a fifth choice, Trail (one logo and three
+-- copies of it along its path, see "Trail walker" in p_physics); logos too big to fit side by side
+-- glide over each other instead of jamming; motion and the corner strobe run
+-- at the same speed in every video format.
+--
 -- Up to 4 instances of a 384 x 174 1-bit "DVD VIDEO" bitmap drift across the
 -- screen, bouncing off the active-area edges and off each other.  Each wall
 -- hit and each new logo-on-logo collision advances that logo's color index
@@ -81,7 +86,8 @@
 --             reverses the logo — a growing logo shoved off a wall doesn't
 --   Phase 2 : serial pair engine, one pair per clock, 5-stage pipe:
 --             fetch -> deltas -> abs -> hit/penetration diff -> accumulate
---             (no hits in Mix mode)
+--             (no hits in Mix mode, in Trail, or when two logos can't fit
+--             side by side)
 --   Phase 3 : commit positions, set separating directions on collision
 --             axes, advance colors, trigger the corner party
 --
@@ -105,7 +111,7 @@
 -- Parameters:
 --   reg(0)    : Angle     (shallow .. steep: Y weight 25..100%, X = 125% - Y)
 --   reg(1)    : Size      (0.5x .. 3x, deadbanded + glided)
---   reg(2)    : Count     (top 2 bits → 1, 2, 3 or 4 active logos)
+--   reg(2)    : Count     (five zones: 1, 2, 3, 4 logos, Trail)
 --   reg(3)    : Clr Step  (top 3 bits: step 1..7 per bounce, 8th = random)
 --   reg(4)    : Tint      (top 3 bits: rotates the 8-color palette)
 --   reg(5)    : Bright    (logo brightness 25..100%, both color modes)
@@ -183,23 +189,32 @@ architecture dvdlogo of program_top is
     signal s_mix_logos  : std_logic;    -- 0 = bounce off each other, 1 = mix
     signal s_speed_pot  : unsigned(9 downto 0);
 
-    -- 2-bit count = (s_count_raw[9:8]); active mask = "i <= count"
-    signal s_count    : unsigned(1 downto 0);
+    -- 2-bit count; active mask = "i <= count"
+    -- (five zones of K3; the fifth, Trail, shows all four logos)
+    signal s_count    : unsigned(1 downto 0) := (others => '0');
+    signal s_trail    : std_logic := '0';
+    signal s_was_trail : std_logic := '0';      -- Trail at the last physics step
+    -- '1' = two logos plus 200 units don't fit side by side: no pair hits
+    signal s_too_big  : std_logic := '0';
     signal s_active   : std_logic_vector(0 to N_LOGOS - 1) := (others => '0');
 
     signal s_step_sel : unsigned(2 downto 0);   -- 0..6 = step 1..7, 7 = random
     signal s_tint     : unsigned(2 downto 0);
 
     -- Master speed (px/frame, Q8) and the 25..100% weights (Q8, 64..256)
-    signal s_speed_q8 : unsigned(12 downto 0) := (others => '0');
+    -- (already in this format's step per field: 1080p30 runs at the plain
+    -- figure, 60 fields take half steps, 50 5/8, 24 and 25 10/8)
+    signal s_speed_q8 : unsigned(13 downto 0) := (others => '0');
+    signal s_eighths  : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_spd_full : unsigned(12 downto 0) := (others => '0');
     signal s_wx       : unsigned(8 downto 0) := to_unsigned(256, 9);
     signal s_wy       : unsigned(8 downto 0) := to_unsigned(256, 9);
     signal s_gain     : unsigned(8 downto 0) := to_unsigned(256, 9);
 
     -- Velocity magnitudes (Q8) from the serial multiplier, and the signed
     -- +/- forms the predictor muxes between.
-    signal s_vx_q8  : unsigned(12 downto 0) := (others => '0');
-    signal s_vy_q8  : unsigned(12 downto 0) := (others => '0');
+    signal s_vx_q8  : unsigned(13 downto 0) := (others => '0');
+    signal s_vy_q8  : unsigned(13 downto 0) := (others => '0');
     signal s_vx_pos : signed(20 downto 0) := (others => '0');
     signal s_vx_neg : signed(20 downto 0) := (others => '0');
     signal s_vy_pos : signed(20 downto 0) := (others => '0');
@@ -282,6 +297,7 @@ architecture dvdlogo of program_top is
     signal s_max_pos_y : signed(12 downto 0) := to_signed(0, 13);
     signal s_max_tol_x : signed(12 downto 0) := to_signed(0, 13);
     signal s_max_tol_y : signed(12 downto 0) := to_signed(0, 13);
+    signal s_big_sum   : signed(13 downto 0) := to_signed(1720, 14);
     -- Park x of logos 1/3: 480 units left of the right wall (1440 at HD,
     -- 960 in the 1440-wide SD window).
     signal s_park_x    : signed(11 downto 0) := to_signed(1440, 12);
@@ -322,8 +338,20 @@ architecture dvdlogo of program_top is
     signal s_vy_sign   : std_logic_vector(0 to N_LOGOS - 1) := C_INIT_VY;
     signal s_color_idx : t_color_arr := C_INIT_COLOR;
 
-    -- Corner party: frames left, and the palette offset it strobes through.
-    signal s_party    : unsigned(6 downto 0) := (others => '0');
+    -- Trail (K3 fifth zone): gap between the copies along each axis, in whole
+    -- virtual units (x weight / y weight x size / 2, about a third of a logo),
+    -- and the little walker that places the copies (see p_physics).
+    signal s_tgx, s_tgy : signed(12 downto 0) := to_signed(64, 13);
+    signal s_t_go     : std_logic := '0';
+    signal s_t_st     : unsigned(2 downto 0) := (others => '0');
+    signal s_t_axis   : std_logic := '0';       -- '0' = x, '1' = y
+    signal s_t_k      : unsigned(1 downto 0) := "01";
+    signal s_t_pos, s_t_max, s_t_gap : signed(13 downto 0) := (others => '0');
+    signal s_t_dir, s_t_neg, s_t_over : std_logic := '0';
+
+    -- Corner party: time left (1/8 of a 1080p30 frame), and the palette offset
+    -- it strobes through.
+    signal s_party    : unsigned(9 downto 0) := (others => '0');
     signal s_party_ph : unsigned(2 downto 0) := (others => '0');
 
     -- ========================================================================
@@ -393,7 +421,8 @@ architecture dvdlogo of program_top is
     --   slot = grp(4) & logo(3:2) & chan(1:0)
     --   grp 0: chan 0/1/2 = palette Y/U/V x gain; chan 3 = speed x X weight
     --          (logo 0), speed x Y weight (1), scale x 384 (2), x 174 (3)
-    --   grp 1: chan 0 = x_i x step, chan 1 = y_i x step, chan 2 = step x
+    --   grp 1: chan 3 = X weight x scale (logo 0), Y weight x scale (1): Trail gaps
+--          chan 0 = x_i x step, chan 1 = y_i x step, chan 2 = step x
     --          virtual y step (the V beam step; every logo stores the same)
     -- ========================================================================
     signal s_mslot : unsigned(4 downto 0) := (others => '0');
@@ -653,6 +682,14 @@ begin
             s_max_tol_x <= s_max_pos_x - to_signed(C_CORNER_TOL, 13);
             s_max_tol_y <= s_max_pos_y - to_signed(C_CORNER_TOL, 13);
             s_lwh_diff  <= resize(s_lw, 14) - resize(s_lh, 14);
+            -- 2 x width against the screen less 200 units: below that gap two
+            -- logos would rattle between each other and the walls.
+            s_big_sum   <= signed(resize(s_measured_h, 14)) - 200;
+            if shift_left(resize(s_lw, 14), 1) > s_big_sum then
+                s_too_big <= '1';
+            else
+                s_too_big <= '0';
+            end if;
             if s_xs = 4 then
                 s_park_x <= to_signed(960, 12);
             else
@@ -677,7 +714,6 @@ begin
     s_mix_logos  <= registers_in(6)(4);
     s_speed_pot  <= unsigned(registers_in(7));
 
-    s_count    <= s_count_raw(9 downto 8);
     s_tint     <= s_tint_pot(9 downto 7);
     s_step_sel <= s_step_pot(9 downto 7);
 
@@ -691,11 +727,34 @@ begin
     p_controls : process(clk)
         variable v_base : unsigned(14 downto 0);
         variable v_k    : unsigned(8 downto 0);
+        variable v_c5   : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
             v_base := resize(to_unsigned(128, 8) + s_speed_pot(6 downto 0), 15);
             v_base := shift_left(v_base, to_integer(s_speed_pot(9 downto 7)));
-            s_speed_q8 <= v_base(14 downto 2);
+            s_spd_full <= v_base(14 downto 2);
+            case to_integer(s_eighths) is
+                when 4      => s_speed_q8 <= resize(shift_right(s_spd_full, 1), 14);
+                when 5      => s_speed_q8 <= resize(shift_right(s_spd_full, 1), 14) + shift_right(s_spd_full, 3);
+                when 10     => s_speed_q8 <= resize(s_spd_full, 14) + shift_right(s_spd_full, 2);
+                when others => s_speed_q8 <= resize(s_spd_full, 14);
+            end case;
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13         => s_eighths <= to_unsigned(8, 4);     -- 30
+                when 1 | 5 | 8 | 12 => s_eighths <= to_unsigned(5, 4);     -- 50
+                when 3 | 9 | 11     => s_eighths <= to_unsigned(10, 4);    -- 24, 25
+                when others         => s_eighths <= to_unsigned(4, 4);     -- 60
+            end case;
+
+            -- Count: five even zones of K3
+            v_c5 := shift_left(resize(s_count_raw, 13), 2) + resize(s_count_raw, 13);
+            if v_c5(12) = '1' then
+                s_count <= "11";
+                s_trail <= '1';
+            else
+                s_count <= v_c5(11 downto 10);
+                s_trail <= '0';
+            end if;
 
             v_k  := resize(s_angle_pot(9 downto 2), 9);
             v_k  := to_unsigned(64, 9) + v_k - shift_right(v_k, 2);
@@ -710,7 +769,7 @@ begin
             s_vy_neg <= -signed(resize(s_vy_q8, 21));
 
             if s_party /= 0 then
-                s_party_ph <= s_party(3 downto 1);
+                s_party_ph <= s_party(6 downto 4);
             else
                 s_party_ph <= (others => '0');
             end if;
@@ -906,7 +965,12 @@ begin
             v_ch := s_mslot(1 downto 0);
 
             if s_mcyc = 0 then
-                v_eff  := s_color_idx(v_i) + s_tint + s_party_ph;
+                if s_trail = '1' then           -- the copies: one colour on each
+                    v_eff := s_color_idx(0) + s_mslot(3 downto 2);
+                else
+                    v_eff := s_color_idx(v_i);
+                end if;
+                v_eff  := v_eff + s_tint + s_party_ph;
                 s_mneg <= '0';
                 if s_mslot(4) = '1' then
                     s_ma <= resize(s_step_f, 26);
@@ -914,8 +978,15 @@ begin
                         s_mb <= resize(unsigned(s_logo_x(v_i)(10 downto 0)), 12);
                     elsif v_ch = "10" then
                         s_mb <= s_ys;
-                    else
+                    elsif v_ch = "01" then
                         s_mb <= resize(unsigned(s_logo_y(v_i)(10 downto 0)), 12);
+                    else                        -- Trail gaps
+                        s_ma <= resize(s_scale_f, 26);
+                        if s_mslot(2) = '0' then
+                            s_mb <= resize(s_wx, 12);
+                        else
+                            s_mb <= resize(s_wy, 12);
+                        end if;
                     end if;
                 elsif v_ch = "11" then
                     case v_i is
@@ -958,6 +1029,10 @@ begin
                         s_dy(v_i) <= -signed(resize(v_off, 20));
                     elsif v_ch = "10" then
                         s_vstep <= s_macc(23 downto 8);   -- step x ys (Q12)
+                    elsif s_mslot(2) = '0' then
+                        s_tgx <= signed(resize(s_macc(18 downto 9), 13));
+                    else
+                        s_tgy <= signed(resize(s_macc(18 downto 9), 13));
                     end if;
                 else
                     case v_ch is
@@ -978,9 +1053,9 @@ begin
                         when others =>
                             case v_i is
                                 when 0 =>
-                                    s_vx_q8 <= v_res(12 downto 0);
+                                    s_vx_q8 <= v_res(13 downto 0);
                                 when 1 =>
-                                    s_vy_q8 <= v_res(12 downto 0);
+                                    s_vy_q8 <= v_res(13 downto 0);
                                 when 2 =>
                                     s_lw <= signed(resize(v_res(10 downto 0), 13));
                                 when others =>
@@ -1011,12 +1086,14 @@ begin
         variable v_d               : signed(13 downto 0);
         variable v_step            : unsigned(2 downto 0);
         variable v_corner          : std_logic;
+        variable v_t               : signed(13 downto 0);
     begin
         if rising_edge(clk) then
             if s_timing.avid = '1' then
                 s_saw_avid <= '1';
             end if;
 
+            s_t_go <= '0';
             case to_integer(s_ph_phase) is
 
                 -- ----------------------------------------------------
@@ -1132,7 +1209,8 @@ begin
                             v_step := s_step_sel + 1;
                         end if;
 
-                        if s_active(i) = '1' then
+                        if s_active(i) = '1'
+                           and (i = 0 or (s_trail or s_was_trail) = '0') then
                             s_logo_x(i)  <= s_pred_x(i)(19 downto 8);
                             s_logo_y(i)  <= s_pred_y(i)(19 downto 8);
                             s_logo_xf(i) <= unsigned(s_pred_x(i)(7 downto 0));
@@ -1158,7 +1236,8 @@ begin
                                 end if;
                             end if;
                         else
-                            -- Inactive: park at initial state.  When the
+                            -- Inactive (or a Trail copy, placed by the walker
+                            -- below): park at initial state.  When the
                             -- user raises Count, this logo enters the
                             -- screen at a known non-overlapping spot.
                             if i = 1 or i = 3 then
@@ -1177,15 +1256,92 @@ begin
 
                     if v_corner = '1' then
                         s_party <= (others => '1');
-                    elsif s_party /= 0 and s_pause = '0' then
-                        s_party <= s_party - 1;
+                    elsif s_pause = '0' then
+                        if s_party(9 downto 3) = 0 then
+                            s_party <= (others => '0');
+                        else
+                            s_party <= s_party - s_eighths;
+                        end if;
                     end if;
+                    s_was_trail <= s_trail;
+                    s_t_go      <= s_trail;
+                    s_t_axis    <= '0';
+                    s_t_k       <= "01";
 
                     s_ph_phase <= to_unsigned(0, 2);
 
                 when others =>
                     s_ph_phase <= to_unsigned(0, 2);
             end case;
+
+            -- ----------------------------------------------------
+            -- Trail walker.  Copy k stands one gap further back along the
+            -- leader's path than copy k-1: step back by the gap against the
+            -- direction of travel, and where that leaves the screen fold it at
+            -- the wall and turn the direction round -- the way the leader came.
+            -- One op per clock, x for copies 1..3, then y; it is done long
+            -- before the first active line.
+            -- ----------------------------------------------------
+            if s_t_axis = '0' then
+                s_t_max <= resize(s_max_pos_x, 14);
+                s_t_gap <= resize(s_tgx, 14);
+            else
+                s_t_max <= resize(s_max_pos_y, 14);
+                s_t_gap <= resize(s_tgy, 14);
+            end if;
+            s_t_neg <= s_t_pos(13);
+            if s_t_pos > s_t_max then s_t_over <= '1'; else s_t_over <= '0'; end if;
+            if s_t_go = '1' then
+                s_t_st <= to_unsigned(1, 3);
+            else
+                case to_integer(s_t_st) is
+                    when 1 =>                               -- the leader
+                        if s_t_axis = '0' then
+                            s_t_pos <= resize(s_logo_x(0), 14);
+                            s_t_dir <= s_vx_sign(0);
+                        else
+                            s_t_pos <= resize(s_logo_y(0), 14);
+                            s_t_dir <= s_vy_sign(0);
+                        end if;
+                        s_t_st <= to_unsigned(2, 3);
+                    when 2 =>                               -- one gap back
+                        if s_t_dir = '1' then
+                            s_t_pos <= s_t_pos - s_t_gap;
+                        else
+                            s_t_pos <= s_t_pos + s_t_gap;
+                        end if;
+                        s_t_st <= to_unsigned(3, 3);
+                    when 3 =>                               -- (wall flags)
+                        s_t_st <= to_unsigned(4, 3);
+                    when 4 =>
+                        if s_t_neg = '1' then               -- fold at the near wall
+                            s_t_pos <= -s_t_pos;
+                            s_t_dir <= not s_t_dir;
+                            s_t_st  <= to_unsigned(3, 3);
+                        elsif s_t_over = '1' then           -- ... at the far wall
+                            s_t_pos <= shift_left(s_t_max, 1) - s_t_pos;
+                            s_t_dir <= not s_t_dir;
+                            s_t_st  <= to_unsigned(3, 3);
+                        else
+                            if s_t_axis = '0' then
+                                s_logo_x(to_integer(s_t_k)) <= s_t_pos(11 downto 0);
+                            else
+                                s_logo_y(to_integer(s_t_k)) <= s_t_pos(11 downto 0);
+                            end if;
+                            s_t_k <= s_t_k + 1;
+                            if s_t_k /= 3 then
+                                s_t_st <= to_unsigned(2, 3);
+                            elsif s_t_axis = '0' then
+                                s_t_axis <= '1';
+                                s_t_k    <= "01";
+                                s_t_st   <= to_unsigned(1, 3);
+                            else
+                                s_t_st <= to_unsigned(0, 3);
+                            end if;
+                        end if;
+                    when others => null;
+                end case;
+            end if;
 
             -- ----------------------------------------------------
             -- Wall / near-wall compare flags (free-running).
@@ -1260,7 +1416,7 @@ begin
             s_pd_k     <= s_pc_k;
             s_pd_sx    <= s_pc_sx;
             s_pd_sy    <= s_pc_sy;
-            if s_mix_logos = '0' and
+            if s_mix_logos = '0' and s_trail = '0' and s_too_big = '0' and
                s_active(C_PAIR_I(s_pc_k)) = '1' and
                s_active(C_PAIR_J(s_pc_k)) = '1' and
                s_pc_adx < unsigned(s_lw) and

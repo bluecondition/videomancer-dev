@@ -15,7 +15,7 @@ Per-pixel render: lit flags → gated per-logo palette offsets → pairwise sums
 ## Controls
 - **K1 Angle** — travel direction, shallow to steep (splits P12's speed between X and Y)
 - **K2 Size** — logo size 50–300% (glided; same height fraction in every mode)
-- **K3 Count** — number of active logos (1–4)
+- **K3 Count** — five zones: 1, 2, 3, 4 logos, Trail (one logo and three copies along its path)
 - **K4 Clr Step** — colour advance per bounce (1–7, or Random)
 - **K5 Tint** — rotates the 8-colour palette
 - **K6 Bright** — logo brightness (25–100%), both colour modes
@@ -24,16 +24,31 @@ Per-pixel render: lit flags → gated per-logo palette offsets → pairwise sums
 - **S9 BG** — Video / Black background
 - **S10 Pause** — freeze position + colour
 - **S11 Overlap** — Bounce (logos collide) vs Mix (pass through, colours add)
-- **P12 Speed** — master speed, exponential 0.125–32 px/frame (1080-line units per field)
+- **P12 Speed** — master speed, exponential 0.125–32 units per 1/30 s (1080-line units), the same in every format
 
 ## Presets
-- Classic DVD
-- Fast Chaos — random colour steps, high speed
+- Init — the power-up setting
+- Classic DVD — the same settings today
+- Fast Chaos — four logos, random colour steps, high speed
 - Lone Drifter — one logo, slow
-- Glass Mix — logos pass through and mix
+- Glass Mix — four larger logos pass through each other and mix
 - Jumbo — two 3× logos
 
 ## Status
+v1.1.0, 2026-12-31: approved changes of the published-set review.
+- **Jumbo no longer strobes**: `s_too_big` (2 x logo width > screen width - 200 units) drops pair hits in stage D of the pair engine; each logo then bounces off the walls alone and changes colour only there. Below the limit nothing changes.
+- **Presets**: Fast Chaos and Glass Mix are back at four logos (K3 = 716, the middle of the new "4" zone), Glass Mix at 167 % size.
+- **Trail** (K3, fifth zone; the knob is now five zones, `raw * 5 >> 10`, label indexes 0..4 decode by the same rule as before because index 0 is the default): one logo and three copies, each one palette colour further on. No history RAM: a walker (one op per clock, after the commit phase) steps back from the leader by a fixed gap per copy, X weight x size and Y weight x size (about a third of a logo), and folds the path at the walls, which is the way the leader came. The gap so stays the same at every speed and in every format. Copies take no pair hits and no wall bounces and are parked again when Trail is left.
+- **Same speed in every format**: speed and the corner strobe count in eighths of a 1080p30 frame (60 fields 4, 50 fields 5, 30 frames 8, 24/25 frames 10); 1080p30 is unchanged bit for bit.
+
+Checks: 1080p30 with the published settings unchanged bit for bit (power-up and
+all presets, first frames); Jumbo over 300 fields: colour changes only at the
+walls (2 against 46 before, counted every third field), four logos at 300 %: 6
+against 66. After 61 fields at 60 the logo stands where the old one stood after
+30. Latency 12, HSYNC in step. HD Analog 6,908 cells, 18 block RAMs, 98.7 MHz
+on seed 1 (94.3 on seed 2); HD Dual 7,028 cells, 88.7 MHz on seed 1 (81.1 on
+seed 2).
+
 v1.0.2 (2026-10-17): **resolution scaling** — not flashed. Positions, walls, speed, logo size and the 16-unit corner tolerance are now in virtual 1080-line units: the logo-space beam accumulators step per pixel by step × (1.0 / 1.5 / 2.0) and per field line by step × 1080/lines (the serial multiplier's spare grp-1 chan-2 slot makes that product; interlaced fields step two frame lines; the field_n-keyed bottom-field half-step is inert on hardware, where the cores tie field_n high, so SD fields are line-doubled), and the measured walls are in the same units (SD 1440 × 1080). So at 720p and SD the logo is the same fraction of the screen height as at 1080p, unstretched at SD (it was 2:1 tall), bouncing off the real edges with proportional speed. The SD 1.25× cap is removed (3× = 1152 × 522 fits the 1440 × 1080 SD window). Away from 1080p a logo can step 4 logo px per screen px (SD 0.5×), past the 2-word prefetch's 2.29 limit with its 8-px lead, so 720p/SD lead by 6 px (cycle model: correct for every step ≤ 4); 1080p keeps 8. Parked logos 1/3 enter 480 units left of the right wall (1440 at HD as before, 960 at SD). Verified: 1080p render bit-identical to v1.0.1; 720p logo lands at the same virtual position/size as 1080p; SD at the same physics step count matches (sheet r 0.98, re-rendered with field_n tied high as on hardware); SD at ~0.65× with 4 logos (3.07 logo px per screen px) renders cleanly. Physics still steps once per FIELD, so 480i makes two steps per frame (60 Hz motion, as before). Build `./build_programs.sh ron dvdlogo` (router2): HD Analog 80.82, HD HDMI 80.75, HD Dual 82.83 MHz (seed 1); SD 78.99 / 85.17 (HDMI seed 2 after a seed-1 router stall) / 86.90; 6743/7680 LC (88%, was 85%), 18/32 RAM.
 
 v1.0.0 (2026-10-02): **FINAL except presets** — Ron: "I like the way it looks and runs." Same bitstreams as v0.3.0 (repacked with the version bump). The current presets are placeholders; Ron will dial them in on hardware (capture with ./capture_preset.sh).
@@ -41,3 +56,6 @@ v1.0.0 (2026-10-02): **FINAL except presets** — Ron: "I like the way it looks 
 v0.3.0 (2026-10-02): K2 Size (0.5–3×). K1/K2 X/Y speed merged into K1 Angle to free the knob (P12 already sets magnitude). Pause now steps physics at zero velocity so a resize while paused stays on screen. Wall contact counts as a bounce only when it reverses the logo. Timing fixes: Size deadband/glide one op per stage; wall-compare flags precomputed during a 1024-clock post-predict wait (which also lets walls use this field's size). 6/6 seed 1 (HD 83.0 / 80.3 / 79.6 MHz), 85% LC. HW-validated.
 
 v0.2.0 (2026-10-02): contract fixes (real avid out, blanking gate, black = 64, serrated-vsync guard, U/V-swapped palette, luma cap), sub-pixel P12 speed, corner party, least-penetration collisions, Bright/Tint/Step live in both colour modes, Matte live over video. HW-validated.
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 98.68, SD Analog 91.93, HD HDMI 96.16, SD HDMI 90.82, HD Dual 88.68, SD Dual 89.90, HD Standalone 92.89, SD Standalone 91.61; HD HDMI HSYNC -1.96 ns.
