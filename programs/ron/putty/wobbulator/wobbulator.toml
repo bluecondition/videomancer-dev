@@ -1,0 +1,188 @@
+# Wobbulator - putty set, concept round 38, 2026-12-30 (v0.1.0).  The picture on an old tube while someone holds magnets to it. The beam's own lines show how it bends.  See wobbulator.vhd.
+
+[program]
+processing_delay_clks = 56
+program_id = "com.czartroniks.wobbulator"
+program_name = "Wobbulator"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Analog"]
+program_type = "processing"
+description = "The picture on an old tube while someone holds magnets to it. The beam's own lines show how it bends."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how far the lines are pushed to the sides, in long S-curves
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Side Wave"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 389
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the waves run
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 327
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how far they are pushed up and down
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Upright Wave"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 368
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# colour of the tube. At 0 a colour tube, then once round the wheel
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Phosphor"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# from no lines at all, through many fine ones, to a few thick ones
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Beam Lines"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 491
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the whole raster turns
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Turn"
+value_labels = ["Still", "Turning"]
+initial_value_label = "Still"
+
+# a magnet wanders over the tube and drags the picture round
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Magnet"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# a second wave, three times as fine
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Ripple"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the picture goes on in mirror images, or the raster ends and the dark tube shows
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Raster"
+value_labels = ["Endless", "Edges"]
+initial_value_label = "Endless"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# from a flat sheet through a fan to a closed ring of two mirrored pictures
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Curl"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 348
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Closed Ring"
+rotary_potentiometer_1 = 184
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 512
+toggle_switch_7 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Green Tube"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 563
+rotary_potentiometer_4 = 368
+rotary_potentiometer_5 = 818
+toggle_switch_10 = 1
+linear_potentiometer_12 = 225
+
+[[preset]]
+name = "Two Magnets"
+rotary_potentiometer_1 = 358
+rotary_potentiometer_2 = 368
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 573
+rotary_potentiometer_5 = 614
+toggle_switch_8 = 1
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Flower"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 430
+rotary_potentiometer_3 = 798
+rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 409
+toggle_switch_7 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Hum Bars"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 716
+linear_potentiometer_12 = 82

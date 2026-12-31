@@ -71,7 +71,7 @@ def readme():
     print("README: %d of 20 built" % k)
 
 
-TOOLS = "pipe.py cpu38.py base38.py polar.py make.py notes.py ship.py emu.py cosim.py cosim.cpp p38.py pack.sh hs.sh where.py peek.py sk.py crit.sh num.py words.py cfg.sh same.py elem.py probe.py".split()
+TOOLS = "pipe.py cpu38.py base38.py polar.py make.py notes.py ship.py emu.py cosim.py cosim.cpp p38.py pack.sh hs.sh where.py peek.py sk.py crit.sh num.py words.py cfg.sh same.py elem.py probe.py edges.py".split()
 
 
 def tools():
@@ -98,6 +98,7 @@ Copies of the working files in `.putty_work/` (not in git). Each program's `.vhd
 | `num.py` | the compiled pixel path worked out in numbers, whole pictures at once: a 1080p picture in 15 seconds, every control or every format on one sheet in a minute |
 | `same.py` | one picture from the exact simulation of the chip and from the numbers, pixel by pixel (0 differences is normal; with the stored copy 1 to 2 pixels in 1,000 differ, on the lines where it is being written) |
 | `probe.py` | single registers of the simulated chip against the numbers, along one line: finds where a difference begins |
+| `edges.py` | the outer pixel columns of the simulated chip's pictures against their neighbours (the output's smoothing also uses the pixels just outside the picture) |
 | `p38.py`, `sk.py` | pictures of a program in the fast simulator, beside its sketch; the six sketch stills on one sheet |
 | `pack.sh`, `where.py`, `crit.sh`, `hs.sh` | cells of HD Analog; the same signal by signal; the slowest path, hop by hop; HD HDMI pin reading |
 | `words.py`, `cfg.sh` | the processor's words, source line by source line; one configuration built the stock way |
