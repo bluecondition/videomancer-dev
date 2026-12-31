@@ -4,7 +4,14 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- Wizard Invaders (v0.7.7)
+-- Wizard Invaders
+--
+-- v1.1.0 (2026-12-31): the march builds up to the last alien and from wave to
+-- wave (K4 over its whole travel); bombs are 16x32 zigzag bolts and shots
+-- 16x32 sparks; on BG Black the TV screens show the live picture; left alone
+-- for 10 s the wizard plays by himself (p_attract); one speed in every video
+-- format (ticks of 1/30 s, s_rate); VSYNC edges without a picture before them
+-- are ignored (s_seen).
 --
 -- v0.7.7 (2026-10-18): fit for the stock SDK's SD Standalone core again,
 -- bit-exact with v0.7.6 (formally proven equivalent).  Compares against a
@@ -56,10 +63,12 @@
 --     resets the game (after the same death) — when the lowest live alien
 --     row reaches the bottom of the shields
 --   * Clearing the wave: rainbow puff, the wizard grows to ~6.4x and flies
---     up and away trailing his rainbow shadow, then the game resets
+--     up and away trailing his rainbow shadow, then the next wave starts 64
+--     units lower and quicker (up to the fourth wave)
 --   * S9 Cellophane = the arcade colour overlay (red top band, bottom band
 --     green); K3 Hue rotates the sprite colour / overlay palette
---   * Switch 11 force-resets the wave
+--   * Switch 11 starts again from the first wave
+--   * S8 BG Black: every TV screen is a window onto the live picture
 --
 -- Designed for HD (1920x1080 at the full 74.25 MHz clock); every other mode
 -- draws the same game in virtual 1080-line units (see v0.7.6).  Layout
@@ -88,8 +97,10 @@
 -- The wizard is drawn by a sprite-space DDA (p_zoom/p_dda: u = u_start +
 -- h*k), which gives the win flight's zoom without per-pixel multiplies.
 --
--- Physics FSM (vsync-triggered):
---   Phase 0 : vsync edge — latch reset / run / fire flags only
+-- Physics FSM (starts on the first vsync edge after a picture; the clocks in
+-- Phase 1 run once per tick due, and 24/25 Hz sources take a second pass for
+-- their second tick):
+--   Phase 0 : field start — latch reset / run / fire flags only
 --   Phase 1 : reset, or tick step counter + animation + bomb cooldown
 --             (collision snapshot lands)
 --   Phase 2 : commit bullet hits (alien kill + explosion, bunker chunk)
@@ -162,10 +173,10 @@ architecture invaders of program_top is
     -- Player ship + projectiles
     constant C_SHIP_W       : integer := 128;
     constant C_SHIP_H       : integer := 128;
-    constant C_BULLET_W     : integer := 8;
-    constant C_BULLET_H     : integer := 16;
-    constant C_BOMB_W       : integer := 6;
-    constant C_BOMB_H       : integer := 14;
+    -- Shots (star sparks) and bombs (zigzag bolts) both fill a 16 x 32 cell,
+    -- so their box tests are plain bit tests; the shape inside the cell is
+    -- drawn in S4 and the collisions follow the drawn pixels.
+    constant C_BULLET_W     : integer := 16;
     -- Up to 4 wand-shots and 4 bombs in flight (5 shots pushed v0.5 to 91%
     -- LC and flaky HD timing; 4 was chosen).  (The render-time collision
     -- rework freed the serial hit-scan logic).
@@ -173,8 +184,9 @@ architecture invaders of program_top is
     constant C_BOMBS        : integer := 4;
     -- Wand offset inside the wizard sprite (upper-right of the 128x128
     -- bitmap; mirrored to upper-left when wizard faces left)
-    constant C_WAND_OFFSET_X : integer := 88;
-    constant C_WAND_OFFSET_Y : integer := 32;
+    -- (left edge of the 16-wide spark cell, centred on the wand hand; the
+    -- cell's 32 rows end 32 rows below the sprite's top)
+    constant C_WAND_OFFSET_X : integer := 84;
 
     -- Bunkers.  Chunks are 32 × 32 (16 per bunker, was 32) — even coarser
     -- destruction to free more LCs for the dynamic-init logic.
@@ -490,21 +502,45 @@ architecture invaders of program_top is
     -- 6 vsync ticks per animation frame ≈ 100 ms × 4 frames = 400 ms burst
     constant C_EXPL_FRAME_TIME : integer := 6;
 
-    -- Alien-step-period LUT indexed by top 4 bits of the Alien-Spd pot.
-    -- Pot = 0 → 12 frames (the previous default), pot = 1023 → 1 frame
-    -- per step (fastest).  Saturates at the bottom so pot values above
-    -- the 12th step still hold at 1.
-    type t_period_lut is array (0 to 15) of unsigned(5 downto 0);
-    constant C_PERIOD_LUT : t_period_lut := (
-        to_unsigned(12, 6), to_unsigned(11, 6),
-        to_unsigned(10, 6), to_unsigned( 9, 6),
-        to_unsigned( 8, 6), to_unsigned( 7, 6),
-        to_unsigned( 6, 6), to_unsigned( 5, 6),
-        to_unsigned( 4, 6), to_unsigned( 3, 6),
-        to_unsigned( 2, 6), to_unsigned( 1, 6),
-        to_unsigned( 1, 6), to_unsigned( 1, 6),
-        to_unsigned( 1, 6), to_unsigned( 1, 6)
-    );
+    -- Motion rate: the game keeps its 1080p30 speed in every format.  Per
+    -- field the game clock gets 4 (60 fields/s), 5 (50), 8 (30) or 10 (24, 25)
+    -- eighths of a 30-Hz tick.  "00" = 4, "01" = 5, "10" = 8, "11" = 10.
+    function f_rate(t : std_logic_vector(3 downto 0)) return std_logic_vector is
+    begin
+        case to_integer(unsigned(t)) is
+            when 1 | 5 | 8 | 12 => return "01";
+            when 7 | 13         => return "10";
+            when 3 | 9 | 11     => return "11";
+            when others         => return "00";
+        end case;
+    end function;
+    -- Self-play glide, units per field: 5, 6, 10, 12.
+    function f_glide(r : std_logic_vector(1 downto 0)) return unsigned is
+    begin
+        case r is
+            when "00"   => return "0101";
+            when "01"   => return "0110";
+            when "10"   => return "1010";
+            when others => return "1100";
+        end case;
+    end function;
+    -- 4 x speed x eighths / 8: quarter units a projectile moves per field.
+    function f_step4(v : unsigned(3 downto 0); r : std_logic_vector(1 downto 0))
+        return unsigned is
+        variable a, b : unsigned(7 downto 0);
+    begin
+        if r(1) = '1' then
+            a := '0' & v & "000";
+            b := "000" & v & '0';
+        else
+            a := "00" & v & "00";
+            b := "0000" & v;
+        end if;
+        if r(0) = '0' then
+            b := (others => '0');
+        end if;
+        return a + b;
+    end function;
 
     -- ------------------------------------------------------------------
     -- Resolution scaling: per-mode steps from the video timing ID.
@@ -583,7 +619,8 @@ architecture invaders of program_top is
     signal s_bomb_rate_pot  : unsigned(9 downto 0);
     signal s_trail_pot      : unsigned(9 downto 0);
     signal s_hue_pot        : unsigned(9 downto 0);
-    signal s_bomb_speed     : unsigned(4 downto 0) := to_unsigned(4, 5);
+    signal s_bomb_q         : unsigned(7 downto 0) := (others => '0');
+    signal s_bomb_acc       : unsigned(7 downto 0) := (others => '0');
     signal s_sw_fire        : std_logic;
     signal s_sw_bg_black    : std_logic;
     signal s_sw_color       : std_logic;
@@ -600,8 +637,22 @@ architecture invaders of program_top is
     -- every toggle produces a visible shot.
     signal s_fire_idx      : unsigned(2 downto 0) := (others => '0');
 
-    signal s_step_period   : unsigned(5 downto 0) := to_unsigned(16, 6);
-    signal s_bullet_speed  : unsigned(4 downto 0) := to_unsigned(12, 5);
+    -- Projectile steps (all shots share one, all bombs share one): quarter
+    -- units per field, and an accumulator whose bits 7..2 are this field's
+    -- whole-unit step and bits 1..0 the fraction carried on.
+    signal s_bul_q         : unsigned(7 downto 0) := (others => '0');
+    signal s_bul_acc       : unsigned(7 downto 0) := (others => '0');
+    -- March pacing: every tick adds s_st_inc (8 + kills + 2 per cleared wave)
+    -- to s_st_acc; a step falls due when it reaches 8 x s_st_c0, the number of
+    -- ticks per step at the start of the first wave (K4: 17 .. 2).
+    signal s_st_c0         : unsigned(4 downto 0) := to_unsigned(7, 5);
+    signal s_st_inc        : unsigned(5 downto 0) := to_unsigned(8, 6);
+    signal s_st_acc        : unsigned(7 downto 0) := (others => '0');
+    signal s_st_sum        : unsigned(7 downto 0) := (others => '0');
+    signal s_st_sub        : unsigned(5 downto 0) := (others => '0');
+    signal s_st_zero       : std_logic := '0';
+    signal s_st_go         : std_logic := '0';
+    signal s_wave          : unsigned(1 downto 0) := (others => '0');
     signal s_bomb_cd_reset : unsigned(7 downto 0) := to_unsigned(60, 8);
     signal s_form_step     : signed(11 downto 0) := to_signed(12, 12);
     -- K2 Trail: edge-shadow rest width and max stretch.
@@ -611,6 +662,16 @@ architecture invaders of program_top is
     -- Timing + auto-measured resolution
     -- ========================================================================
     signal s_timing        : t_video_timing_port;
+    -- Field start, one clock wide: the first vsync edge after a picture.
+    -- (An analog vsync can show several edges per field; the others are
+    -- dropped.)
+    signal s_seen          : std_logic := '1';
+    signal s_fr            : std_logic := '0';
+    signal s_w_due         : std_logic := '1';
+    -- Game clock (f_rate): one s_tick_stb per 1/30 s.
+    signal s_rate          : std_logic_vector(1 downto 0) := "10";
+    signal s_tk_sum        : unsigned(4 downto 0) := (others => '0');
+    signal s_tick_stb      : std_logic := '0';
     -- Real pixel / line counts: only the 4x4 Bayer dissolve uses them (a
     -- pixel-scale texture); everything else uses the virtual coordinates.
     signal s_h_count       : unsigned(11 downto 0);
@@ -702,7 +763,6 @@ architecture invaders of program_top is
     signal s_form_x        : signed(11 downto 0) := to_signed(C_FORM_X_INIT, 12);
     signal s_form_y        : signed(11 downto 0) := to_signed(C_FORM_Y_INIT, 12);
     signal s_form_dir      : std_logic := '1';
-    signal s_step_counter  : unsigned(5 downto 0) := (others => '0');
     signal s_alien_frame   : std_logic := '0';
 
     -- Ship X + facing tracker
@@ -714,6 +774,25 @@ architecture invaders of program_top is
     signal s_sm_acc        : unsigned(20 downto 0) := (others => '0');
     signal s_ship_x        : signed(11 downto 0) := to_signed(416, 12);
     signal s_ship_x_prev   : signed(11 downto 0) := to_signed(416, 12);
+
+    -- Self-play (p_attract): after C_IDLE ticks (10 s) without an S7 flip or a
+    -- slider move of more than 8 counts the wizard hunts by himself.
+    constant C_IDLE        : integer := 300;
+    signal s_p12_ref       : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_p12_d         : signed(10 downto 0) := (others => '0');
+    signal s_p12_moved     : std_logic := '0';
+    signal s_idle          : unsigned(8 downto 0) := (others => '0');
+    signal s_hunt          : std_logic := '0';
+    -- '1' = ship_x is the slider's place; '0' = it steps toward s_mv_d's goal.
+    signal s_direct        : std_logic := '1';
+    signal s_h_need        : std_logic := '1';
+    signal s_h_col         : unsigned(2 downto 0) := (others => '0');
+    signal s_h_t1          : signed(11 downto 0) := (others => '0');
+    signal s_mv_l          : signed(12 downto 0) := (others => '0');
+    signal s_mv_d          : signed(12 downto 0) := (others => '0');
+    signal s_mv_e          : signed(12 downto 0) := (others => '0');
+    signal s_mv_near       : std_logic := '0';
+    signal s_h_fire        : std_logic := '0';
     -- '0' = sprite as authored (faces left visually based on the bitmap);
     -- '1' = mirrored (faces right).  Set by p_facing so the wizard ends
     -- up facing the direction of travel.
@@ -912,6 +991,13 @@ architecture invaders of program_top is
     -- '1' = animations advance this frame (not reset, not paused) — the
     -- world itself (s_ph_run) is also frozen during death and the win.
     signal s_ph_anim       : std_logic := '0';
+    -- The FSM runs one pass per field.  s_ph_tick: this pass holds a game
+    -- tick; s_ph_more: a second tick is due in this field (24 / 25 Hz), done
+    -- by a second pass (s_ph_first = '0') without hits, shots or bomb moves.
+    signal s_ph_tick       : std_logic := '0';
+    signal s_ph_more       : std_logic := '0';
+    signal s_ph_first      : std_logic := '1';
+    signal s_ph_step       : std_logic := '0';
     signal s_ph_fire       : std_logic := '0';
 
     -- ========================================================================
@@ -1035,6 +1121,13 @@ architecture invaders of program_top is
                                 := (others => '0');
     signal s_stg3_in_bomb    : std_logic_vector(0 to C_BOMBS - 1)
                                 := (others => '0');
+    -- place inside the 16 x 32 cell of the shot / bomb covering the pixel
+    signal s_stg3_bul_x      : unsigned(3 downto 0) := (others => '0');
+    signal s_stg3_bul_y      : unsigned(4 downto 0) := (others => '0');
+    signal s_stg3_bomb_x     : unsigned(3 downto 0) := (others => '0');
+    signal s_stg3_bomb_y     : unsigned(4 downto 0) := (others => '0');
+    signal s_stg4_bul_lit    : std_logic := '0';
+    signal s_stg4_bomb_lit   : std_logic := '0';
     signal s_stg3_in_bunker  : std_logic_vector(0 to C_BUNKER_COUNT - 1)
                                 := (others => '0');
     signal s_stg3_bnk_addr   : unsigned(9 downto 0) := (others => '0');
@@ -1106,6 +1199,8 @@ architecture invaders of program_top is
 
     -- S5: combined per-region pixel flags
     signal s_stg5_on_alien   : std_logic := '0';
+    signal s_stg5_on_win     : std_logic := '0';   -- unlit glass of a live TV
+    signal s_out_win         : std_logic := '0';
     signal s_stg5_on_ship    : std_logic := '0';
     signal s_stg5_on_eye     : std_logic := '0';
     signal s_stg5_on_bullet  : std_logic := '0';
@@ -1174,6 +1269,8 @@ architecture invaders of program_top is
     signal s_vid_y         : std_logic_vector(9 downto 0) := (others => '0');
     signal s_vid_u         : std_logic_vector(9 downto 0) := (others => '0');
     signal s_vid_v         : std_logic_vector(9 downto 0) := (others => '0');
+    -- The same picture at WINLUMA for the aliens' TV screens (BG Black).
+    signal s_win_y         : std_logic_vector(9 downto 0) := (others => '0');
 
     signal s_wet_y : std_logic_vector(9 downto 0);
     signal s_wet_u : std_logic_vector(9 downto 0);
@@ -1196,11 +1293,44 @@ begin
             -- counters.  Virtual: 1920 x 1080 at HD, 1440 x 1080 at SD.  A
             -- bottom field ends half a step lower, so only other fields are
             -- measured (HD inputs and progressive sources: every field).
-            if s_timing.hsync_start = '1' and s_vx > 0 then
-                s_measured_h <= s_vx;
+            -- The width is taken once per field, from its first line, and
+            -- rounded to 8 units (every raster is a multiple of 8 wide): a
+            -- line that is a pixel short must not move the shields.
+            if s_fr = '1' then
+                s_w_due <= '1';
+            elsif s_timing.hsync_start = '1' and s_vx > 0 and s_w_due = '1' then
+                s_measured_h <= shift_left(resize(s_vx(11 downto 3), 12) +
+                                           resize(s_vx(2 downto 2), 12), 3);
+                s_w_due <= '0';
             end if;
             if s_timing.vsync_start = '1' and s_vy > 0 and s_bot = '0' then
                 s_measured_v <= s_vy;
+            end if;
+        end if;
+    end process;
+
+    -- ========================================================================
+    -- Field start + game clock
+    -- ========================================================================
+    p_field : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_fr <= s_timing.vsync_start and s_seen;
+            if s_timing.avid = '1' then
+                s_seen <= '1';
+            elsif s_timing.vsync_start = '1' then
+                s_seen <= '0';
+            end if;
+            -- s_tk_sum: bits 4..3 = ticks due in this field (0, 1 or 2),
+            -- bits 2..0 = the eighths carried on.
+            s_rate <= f_rate(registers_in(8)(3 downto 0));
+            if s_fr = '1' then
+                case s_rate is
+                    when "00"   => s_tk_sum <= resize(s_tk_sum(2 downto 0), 5) + 4;
+                    when "01"   => s_tk_sum <= resize(s_tk_sum(2 downto 0), 5) + 5;
+                    when "10"   => s_tk_sum <= resize(s_tk_sum(2 downto 0), 5) + 8;
+                    when others => s_tk_sum <= resize(s_tk_sum(2 downto 0), 5) + 10;
+                end case;
             end if;
         end if;
     end process;
@@ -1308,8 +1438,12 @@ begin
             -- start the formation just under the band (all 3 rows visible,
             -- arcade layout).  Otherwise (cramped SD modes) park the bottom
             -- row 2 px above the bunker so it descends from the top.
-            if s_bunker_y >= s_band_top_y + to_signed(C_FORM_H + 8, 12) then
-                s_form_y_init <= s_band_top_y + to_signed(8, 12);
+            -- Every cleared wave starts 64 units lower, up to 192 (the
+            -- test leaves room for that).
+            if s_bunker_y >= s_band_top_y + to_signed(C_FORM_H + 200, 12) then
+                s_form_y_init <= s_band_top_y +
+                                 signed(shift_left(resize(s_wave, 12), 6) or
+                                        to_unsigned(8, 12));
             else
                 s_form_y_init <= s_bunker_y - to_signed(C_FORM_H + 2, 12);
             end if;
@@ -1351,31 +1485,38 @@ begin
     s_ship_pos_pot   <= unsigned(registers_in(7));
 
     p_speeds : process(clk)
-        variable v_period_raw : unsigned(5 downto 0);
-        variable v_boost      : unsigned(5 downto 0);
-        variable v_bul        : unsigned(4 downto 0);
-        variable v_bomb       : unsigned(4 downto 0);
+        variable v_bul        : unsigned(3 downto 0);
+        variable v_bomb       : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
-            -- Alien step period via LUT (pot=0 → 12 frames, pot≥0xC00 → 1),
-            -- with a per-kill boost so the march speeds up a little with
-            -- EVERY alien destroyed (saturates at 1 for the finale pace).
-            v_period_raw := C_PERIOD_LUT(
-                                to_integer(s_alien_spd_pot(9 downto 6)));
-            v_boost := resize(s_dead_count, 6);
-            if v_period_raw <= v_boost + to_unsigned(1, 6) then
-                s_step_period <= to_unsigned(1, 6);
+            -- March pace.  K4 sets the ticks per step at the start, 17 (slow)
+            -- .. 2 in sixteen steps; every kill adds an eighth of the starting
+            -- pace, up to the very last alien, and every cleared wave a
+            -- quarter.  s_st_go: this tick's sum reaches 8 x c0, a step is due
+            -- and s_st_sub carries the rest on (zero if that is another whole
+            -- step: the march never does more than one step per tick).
+            s_st_c0  <= resize(not s_alien_spd_pot(9 downto 6), 5) + 2;
+            s_st_inc <= resize(s_dead_count, 6) + shift_left(resize(s_wave, 6), 1) + 8;
+            s_st_sum <= s_st_acc + s_st_inc;
+            s_st_sub <= ('0' & s_st_sum(7 downto 3)) - ('0' & s_st_c0);
+            s_st_go  <= not s_st_sub(5);
+            if s_st_sub(4 downto 0) >= s_st_c0 then
+                s_st_zero <= '1';
             else
-                s_step_period <= v_period_raw - v_boost;
+                s_st_zero <= '0';
             end if;
-            -- Speeds in virtual units per frame (the old HD-raster doubling
-            -- of SD-scale speeds; every raster is virtual-HD now).  Shot
-            -- 12..26 units/frame, bomb 4..18 — all < 32 so render-time
+            -- Speeds in virtual units per tick: shot 12..26, bomb 4..18, both
+            -- even; f_step4 makes them quarter units per FIELD.  The step
+            -- stays at or below 33 while a shot is 32 tall, so render-time
             -- collisions can't skip a chunk row.
-            v_bul  := resize(s_bullet_spd_pot(9 downto 7), 5) + to_unsigned(6, 5);
-            v_bomb := resize(s_bomb_spd_pot(9 downto 7), 5) + to_unsigned(2, 5);
-            s_bullet_speed <= shift_left(v_bul, 1);
-            s_bomb_speed   <= shift_left(v_bomb, 1);
+            v_bul  := resize(s_bullet_spd_pot(9 downto 7), 4) + 6;
+            v_bomb := resize(s_bomb_spd_pot(9 downto 7), 4) + 2;
+            s_bul_q  <= f_step4(v_bul, s_rate);
+            s_bomb_q <= f_step4(v_bomb, s_rate);
+            if s_fr = '1' then
+                s_bul_acc  <= s_bul_q + s_bul_acc(1 downto 0);
+                s_bomb_acc <= s_bomb_q + s_bomb_acc(1 downto 0);
+            end if;
             s_form_step    <= to_signed(2 * C_FORM_STEP_X, 12);
             -- K1 Bomb Rate: frames between drop attempts, 71 (pot 0, ~1.2 s)
             -- down to 8 (pot max, ~7/s — all 4 bomb slots stay busy).
@@ -1445,8 +1586,95 @@ begin
         if rising_edge(clk) then
             -- s_sm_acc holds the finished product on the clock the counter
             -- wraps to 0 (the 10th step landed on the previous edge).
+            if s_direct = '1' then
+                if s_sm_cnt = 0 then
+                    s_ship_x <= signed(resize(s_sm_acc(20 downto 10), 12));
+                end if;
+            elsif s_fr = '1' and s_mv_near = '0' and
+                  (s_hunt = '0' or s_ph_run = '1') then
+                if s_mv_d(12) = '1' then
+                    s_ship_x <= s_ship_x - s_mv_l(11 downto 0);
+                else
+                    s_ship_x <= s_ship_x + s_mv_l(11 downto 0);
+                end if;
+            end if;
+        end if;
+    end process;
+
+    -- ========================================================================
+    -- Self-play
+    -- ========================================================================
+    -- Untouched for C_IDLE ticks, the wizard picks a live column (p_physics:
+    -- s_h_col, a new one after each shot), glides under it at 10 units per
+    -- tick, leads the march a little and fires when he stands there and no
+    -- shot is up.  An S7 flip or a slider move ends it: he dashes to the
+    -- slider's place at 160 units per tick and is on the slider again.
+    p_attract : process(clk)
+        variable v_goal : signed(12 downto 0);
+        variable v_lead : signed(11 downto 0);
+        variable v_l    : signed(12 downto 0);
+    begin
+        if rising_edge(clk) then
+            s_p12_d <= signed('0' & s_ship_pos_pot) - signed('0' & s_p12_ref);
+            if s_p12_d(10 downto 3) = "00000000" or
+               s_p12_d(10 downto 3) = "11111111" then
+                s_p12_moved <= '0';
+            else
+                s_p12_moved <= '1';
+                s_p12_ref   <= s_ship_pos_pot;
+            end if;
+
+            if s_p12_moved = '1' or s_sw_fire /= s_sw_fire_prev then
+                s_idle <= (others => '0');
+            elsif s_tick_stb = '1' and s_sw_pause = '0' and s_hunt = '0' then
+                s_idle <= s_idle + 1;
+            end if;
+            if s_idle = C_IDLE then
+                s_hunt <= '1';
+            else
+                s_hunt <= '0';
+            end if;
+            if s_hunt = '1' then
+                s_direct <= '0';
+            elsif s_fr = '1' and s_mv_near = '1' then
+                s_direct <= '1';
+            end if;
+
+            -- Goal: the column's cell, led by 4 units per pace unit in the
+            -- march direction (not for the column that turns the march next,
+            -- which also keeps him on the screen).
+            v_lead := signed(shift_left(resize(s_st_inc, 12), 2));
+            if (s_form_dir = '1' and s_h_col = 5) or
+               (s_form_dir = '0' and s_h_col = 0) then
+                s_h_t1 <= s_form_x;
+            elsif s_form_dir = '1' then
+                s_h_t1 <= s_form_x + v_lead;
+            else
+                s_h_t1 <= s_form_x - v_lead;
+            end if;
+            if s_hunt = '1' then
+                v_goal := resize(s_h_t1, 13) +
+                          signed(shift_left(resize(s_h_col, 13), 7));
+                v_l    := signed(resize(f_glide(s_rate), 13));
+            else
+                v_goal := signed(resize(s_sm_acc(20 downto 10), 13));
+                v_l    := signed(shift_left(resize(f_glide(s_rate), 13), 4));
+            end if;
+            s_mv_l <= v_l;
             if s_sm_cnt = 0 then
-                s_ship_x <= signed(resize(s_sm_acc(20 downto 10), 12));
+                s_mv_d <= v_goal - resize(s_ship_x, 13);
+            end if;
+            -- near: less than one step to go
+            if s_mv_d(12) = '1' then
+                s_mv_e <= s_mv_d + s_mv_l;
+            else
+                s_mv_e <= s_mv_d - s_mv_l;
+            end if;
+            s_mv_near <= s_mv_e(12) xor s_mv_d(12);
+            if s_bullet_active = (s_bullet_active'range => '0') then
+                s_h_fire <= s_hunt and s_mv_near and not s_h_need;
+            else
+                s_h_fire <= '0';
             end if;
         end if;
     end process;
@@ -1539,7 +1767,7 @@ begin
                 s_trail_on <= '0';
             end if;
 
-            if s_timing.vsync_start = '1' then
+            if s_fr = '1' then
                 s_ship_x_vprev <= s_ship_x;
                 s_spd_prev     <= s_ghost_spd;
 
@@ -1558,7 +1786,10 @@ begin
                     end if;
                 end if;
 
-                -- Hue phase advances one step every few frames (slow shimmer).
+            end if;
+
+            -- Hue phase advances one step every 3 ticks (slow shimmer).
+            if s_tick_stb = '1' then
                 if f_ult(s_ghost_pdiv, 2) = '0' then
                     s_ghost_pdiv <= (others => '0');
                     if f_ult(s_ghost_phase, 6) = '0' then
@@ -1588,11 +1819,11 @@ begin
             -- s_boot_count = 8 as a single-shot init trigger (rather
             -- than the previous "boot_done=0 → reset every vsync" path
             -- which locked the player out of firing during boot).
-            if s_timing.vsync_start = '1' and f_ult(s_boot_count, 9) = '1' then
+            if s_fr = '1' and f_ult(s_boot_count, 9) = '1' then
                 s_boot_count <= s_boot_count + 1;
             end if;
 
-            if s_timing.vsync_start = '1' then
+            if s_fr = '1' then
                 s_fire_pending  <= '0';
                 s_reset_pending <= '0';
             else
@@ -1605,7 +1836,7 @@ begin
             end if;
 
             for i in 0 to C_BULLETS - 1 loop
-                if s_bullet_y(i) <= signed(resize(s_bullet_speed, 12)) then
+                if s_bullet_y(i) <= signed(resize(s_bul_acc(7 downto 2), 12)) then
                     s_bullet_at_top(i) <= '1';
                 else
                     s_bullet_at_top(i) <= '0';
@@ -1666,12 +1897,12 @@ begin
     end process;
 
     -- Bomb-column random source: 16-bit Galois LFSR (x^16+x^14+x^13+x^11+1),
-    -- stepped 3 times per frame so each frame's 3 low bits are fresh.
+    -- stepped 3 times per tick so each tick's 3 low bits are fresh.
     p_rng : process(clk)
         variable v_r : std_logic_vector(15 downto 0);
     begin
         if rising_edge(clk) then
-            if s_ph_phase = to_unsigned(1, 3) then
+            if s_tick_stb = '1' then
                 v_r := s_rng;
                 for i in 0 to 2 loop
                     if v_r(0) = '1' then
@@ -1733,6 +1964,12 @@ begin
     -- ========================================================================
     -- Physics FSM (7 phases, vsync-triggered)
     -- ========================================================================
+    -- Ticks of this pass (s_tk_sum is settled from phase 1 on): the first
+    -- pass takes one if any is due, the second pass (24 / 25 Hz) the other.
+    s_ph_tick  <= s_tk_sum(4) or s_tk_sum(3);
+    s_ph_more  <= s_tk_sum(4);
+    s_tick_stb <= s_ph_tick when s_ph_phase = to_unsigned(1, 3) else '0';
+
     p_physics : process(clk)
         variable v_spawned     : std_logic;
         variable v_x           : signed(11 downto 0);
@@ -1756,7 +1993,7 @@ begin
             -- Explosion animator: advance once every C_EXPL_FRAME_TIME
             -- vsyncs (C_CLOUD_FRAME_TIME for the 4x rainbow cloud); clear the
             -- slot at end of F3.  A spawn later in this process overrides.
-            if s_timing.vsync_start = '1' and s_expl_active = '1' then
+            if s_tick_stb = '1' and s_expl_active = '1' then
                 if s_expl_timer = 0 then
                     if s_expl_frame = "11" then
                         s_expl_active <= '0';
@@ -1801,12 +2038,13 @@ begin
                 -- bunker-bit enables).
                 -- --------------------------------------------------
                 when 0 =>
-                    if s_timing.vsync_start = '1' then
+                    -- (s_tk_sum is this field's from the next clock on)
+                    if s_fr = '1' then
                         s_ph_reset <= s_do_reset;
                         s_ph_run   <= (not s_do_reset) and (not s_sw_pause)
                                       and (not s_frozen);
-                        s_ph_anim  <= (not s_do_reset) and (not s_sw_pause);
-                        s_ph_fire  <= s_fire_pending;
+                        s_ph_fire  <= s_fire_pending or s_h_fire;
+                        s_ph_first <= '1';
                         s_ph_phase <= to_unsigned(1, 3);
                     end if;
 
@@ -1817,24 +2055,33 @@ begin
                 -- the commits start at phase 2.
                 -- --------------------------------------------------
                 when 1 =>
+                    s_ph_anim <= s_ph_tick and (not s_ph_reset) and
+                                 (not s_sw_pause);
+                    s_ph_step <= '0';
                     if s_ph_reset = '1' then
                         s_aliens         <= (others => '1');
                         s_bnk_rst_stb    <= '1';     -- p_bunkers restores
                         s_form_x         <= s_form_x_init;
                         s_form_y         <= s_form_y_init;
                         s_form_dir       <= '1';
-                        s_step_counter   <= (others => '0');
+                        s_st_acc         <= (others => '0');
                         s_bullet_active  <= (others => '0');
                         s_bomb_active    <= (others => '0');
                         s_bomb_cooldown  <= s_bomb_cd_reset;
                         s_alien_frame    <= '0';
                         s_dead_count     <= (others => '0');
-                    elsif s_ph_run = '1' then
-                        if s_step_counter >= s_step_period then
-                            s_step_counter <= (others => '0');
-                            s_alien_frame  <= not s_alien_frame;
+                    elsif s_ph_run = '1' and s_ph_tick = '1' then
+                        if s_st_go = '0' then
+                            s_st_acc <= s_st_sum;
                         else
-                            s_step_counter <= s_step_counter + 1;
+                            s_ph_step     <= '1';
+                            s_alien_frame <= not s_alien_frame;
+                            if s_st_zero = '1' then
+                                s_st_acc <= (others => '0');
+                            else
+                                s_st_acc <= s_st_sub(4 downto 0) &
+                                            s_st_sum(2 downto 0);
+                            end if;
                         end if;
                         if s_bomb_cooldown /= 0 then
                             s_bomb_cooldown <= s_bomb_cooldown - 1;
@@ -1849,7 +2096,7 @@ begin
                 -- p_bunkers to erode.  (Both may retire the same shot.)
                 -- --------------------------------------------------
                 when 2 =>
-                    if s_ph_run = '1' then
+                    if s_ph_run = '1' and s_ph_first = '1' then
                         if s_hit_ab_v = '1' then
                             s_aliens(to_integer(s_hit_ab_alien)) <= '0';
                             s_bullet_active(to_integer(s_hit_ab_bul)) <= '0';
@@ -1891,7 +2138,7 @@ begin
                 -- in flight are cleared so he can't die again on respawn.
                 -- --------------------------------------------------
                 when 3 =>
-                    if s_ph_run = '1' then
+                    if s_ph_run = '1' and s_ph_first = '1' then
                         s_deb_spawn_stb <= '1';
                         if s_hit_mb_v = '1' and s_hit_mb_isbomb = '1' then
                             s_bomb_active(to_integer(s_hit_mb_bomb)) <= '0';
@@ -1913,7 +2160,7 @@ begin
                     -- Falling bunker pieces keep falling during the death
                     -- freeze (they are animation, not game state).
                     s_deb_step_stb <= s_ph_anim;
-                    if s_ph_run = '1' then
+                    if s_ph_run = '1' and s_ph_first = '1' then
                         -- Advance each bullet; on reaching the top, deactivate
                         -- AND park it off-screen so its "at top" flag clears
                         -- before the slot is re-fired.
@@ -1925,7 +2172,7 @@ begin
                                         to_signed(C_BULLET_PARK, 12);
                                 else
                                     s_bullet_y(i) <= s_bullet_y(i) -
-                                        signed(resize(s_bullet_speed, 12));
+                                        signed(resize(s_bul_acc(7 downto 2), 12));
                                 end if;
                             end if;
                         end loop;
@@ -1933,8 +2180,10 @@ begin
                         -- Round-robin wand-shot spawn (after the advance loop
                         -- so a re-fired slot takes the new position): every
                         -- Switch-7 edge spawns at s_fire_idx, replacing the
-                        -- oldest shot if all are in flight.
+                        -- oldest shot if all are in flight.  (Self-play
+                        -- fires here too, then wants a new column.)
                         if s_ph_fire = '1' then
+                            s_h_need <= '1';
                             v_fi := to_integer(s_fire_idx);
                             s_bullet_active(v_fi) <= '1';
                             if s_wizard_facing = '0' then
@@ -1945,8 +2194,7 @@ begin
                                     to_signed(C_SHIP_W - C_WAND_OFFSET_X
                                               - C_BULLET_W, 12);
                             end if;
-                            s_bullet_y(v_fi) <= s_ship_y +
-                                to_signed(C_WAND_OFFSET_Y - C_BULLET_H, 12);
+                            s_bullet_y(v_fi) <= s_ship_y;
                             if f_ult(s_fire_idx, C_BULLETS - 1) = '0' then
                                 s_fire_idx <= (others => '0');
                             else
@@ -1961,10 +2209,17 @@ begin
                                     s_bomb_active(i) <= '0';
                                 else
                                     s_bomb_y(i) <= s_bomb_y(i) +
-                                        signed(resize(s_bomb_speed, 12));
+                                        signed(resize(s_bomb_acc(7 downto 2), 12));
                                 end if;
                             end if;
                         end loop;
+                    end if;
+                    if s_ph_run = '1' and s_ph_tick = '1' then
+                        if s_h_need = '1' and s_bsp_can = '1' and
+                           s_ph_fire = '0' then
+                            s_h_need <= '0';
+                            s_h_col  <= s_bsp_col;
+                        end if;
 
                         -- Bomb spawn from the LOWEST live alien of the
                         -- LFSR-picked column (pre-resolved in p_bomb_pick);
@@ -1972,10 +2227,10 @@ begin
                         -- the cooldown so the next pick retries.
                         if s_bomb_cooldown = 0 and s_aliens_clear = '0' then
                             if s_bsp_can = '1' then
-                                -- col * 128 + 61 and (row + 1) * 128,
+                                -- col * 128 + 56 and (row + 1) * 128,
                                 -- as bit fields (one adder each)
                                 v_cx := "00" & std_logic_vector(s_bsp_col)
-                                        & "0111101";
+                                        & "0111000";
                                 v_x := s_form_x + signed(v_cx);
                                 v_rp1(2) := s_bsp_row(1) and s_bsp_row(0);
                                 v_rp1(1) := s_bsp_row(1) xor s_bsp_row(0);
@@ -1997,7 +2252,7 @@ begin
                         end if;
 
                         -- Formation x predict
-                        if s_step_counter = 0 then
+                        if s_ph_step = '1' then
                             if s_form_dir = '1' then
                                 s_ph_new_fx <= s_form_x + s_form_step;
                             else
@@ -2015,7 +2270,7 @@ begin
                 -- Phase 5: formation commit (+ drop on bounce)
                 -- --------------------------------------------------
                 when 5 =>
-                    if s_ph_run = '1' and s_step_counter = 0 then
+                    if s_ph_run = '1' and s_ph_step = '1' then
                         if s_ph_new_fx >= s_form_x_max then
                             s_form_x   <= s_form_x_max;
                             s_form_dir <= '0';
@@ -2037,13 +2292,20 @@ begin
                 -- this frame's wizard view (p_story updated it at phase 5).
                 -- --------------------------------------------------
                 when 6 =>
-                    if s_ph_run = '1' and s_aliens_clear = '1' then
+                    if s_ph_run = '1' and s_ph_first = '1' and
+                       s_aliens_clear = '1' then
                         s_win_req       <= '1';
                         s_bullet_active <= (others => '0');
                         s_bomb_active   <= (others => '0');
                     end if;
                     s_zs_go    <= '1';
-                    s_ph_phase <= to_unsigned(0, 3);
+                    s_ph_first <= '0';
+                    if s_ph_more = '1' and s_ph_first = '1' then
+                        s_ph_run   <= s_ph_run and not s_frozen;
+                        s_ph_phase <= to_unsigned(1, 3);
+                    else
+                        s_ph_phase <= to_unsigned(0, 3);
+                    end if;
 
                 when others =>
                     s_ph_phase <= to_unsigned(0, 3);
@@ -2063,7 +2325,7 @@ begin
         if rising_edge(clk) then
             -- Private registered vsync: keeps the ~40-register snapshot off
             -- the shared vsync_start net (it was a seed-3 critical path).
-            s_vs_col <= s_timing.vsync_start;
+            s_vs_col <= s_fr;
             if s_vs_col = '1' then
                 s_hit_ab_v     <= s_cl_ab_v;
                 s_hit_ab_alien <= s_cl_ab_alien;
@@ -2207,6 +2469,12 @@ begin
                 end if;
             end if;
 
+            -- Cleared waves in a row (0..3): up at the end of the win flight,
+            -- back to 0 after a landing or an S11 reset (below).
+            if s_reset_pending = '1' then
+                s_wave <= (others => '0');
+            end if;
+
             if s_bnk_rst_stb = '1' then
                 s_dying     <= '0';
                 s_winning   <= '0';
@@ -2269,6 +2537,7 @@ begin
                     if s_dt = to_unsigned(C_D_END - 1, 9) then
                         s_dying <= '0';
                         if s_end_reset = '1' then
+                            s_wave      <= (others => '0');
                             s_req_reset <= '1';
                         end if;
                     end if;
@@ -2299,6 +2568,9 @@ begin
                         end if;
                     end if;
                     if s_wt = to_unsigned(C_W_END - 1, 8) then
+                        if s_wave /= 3 then
+                            s_wave <= s_wave + 1;
+                        end if;
                         s_req_reset <= '1';
                     end if;
                 end if;
@@ -2656,6 +2928,10 @@ begin
         variable v_sr          : unsigned(5 downto 0);
         variable v_sc          : unsigned(5 downto 0);
         variable v_sf          : unsigned(3 downto 0);
+        variable v_bul_x       : unsigned(3 downto 0);
+        variable v_bul_y       : unsigned(4 downto 0);
+        variable v_bomb_x      : unsigned(3 downto 0);
+        variable v_bomb_y      : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
             -- Power-of-two (128) cells: column = form_dx[9:7], row =
@@ -2758,35 +3034,39 @@ begin
             end if;
             s_stg3_hue_col <= unsigned(s_stg2_ship_dx(5 downto 3));
 
-            -- Bullets (each WAND_SHOT 8x16)
-            for i in 0 to C_BULLETS - 1 loop
-                if s_stg2_bull_dx(i)(11 downto 3) = 0 then
-                    v_in_x := '1';
+            -- Shots and bombs: 16 x 32 cells, so in-box is a zero test of the
+            -- delta's high bits.  The lowest-numbered one covering the pixel
+            -- hands its place inside the cell to S4, which draws the shape.
+            v_bul_x := (others => '0');
+            v_bul_y := (others => '0');
+            for i in C_BULLETS - 1 downto 0 loop
+                if s_stg2_bull_dx(i)(11 downto 4) = 0 and
+                   s_stg2_bull_dy(i)(11 downto 5) = 0 and
+                   s_stg2_bull_a(i) = '1' then
+                    s_stg3_in_bullet(i) <= '1';
+                    v_bul_x := unsigned(s_stg2_bull_dx(i)(3 downto 0));
+                    v_bul_y := unsigned(s_stg2_bull_dy(i)(4 downto 0));
                 else
-                    v_in_x := '0';
+                    s_stg3_in_bullet(i) <= '0';
                 end if;
-                if s_stg2_bull_dy(i)(11 downto 4) = 0 then
-                    v_in_y := '1';
-                else
-                    v_in_y := '0';
-                end if;
-                s_stg3_in_bullet(i) <= v_in_x and v_in_y and s_stg2_bull_a(i);
             end loop;
-
-            -- Bombs (rectangles)
-            for i in 0 to C_BOMBS - 1 loop
-                if s_stg2_bomb_dx(i)(11 downto 3) = 0 and f_ult(unsigned(s_stg2_bomb_dx(i)(2 downto 0)), C_BOMB_W) = '1' then
-                    v_in_x := '1';
+            s_stg3_bul_x <= v_bul_x;
+            s_stg3_bul_y <= v_bul_y;
+            v_bomb_x := (others => '0');
+            v_bomb_y := (others => '0');
+            for i in C_BOMBS - 1 downto 0 loop
+                if s_stg2_bomb_dx(i)(11 downto 4) = 0 and
+                   s_stg2_bomb_dy(i)(11 downto 5) = 0 and
+                   s_stg2_bomb_a(i) = '1' then
+                    s_stg3_in_bomb(i) <= '1';
+                    v_bomb_x := unsigned(s_stg2_bomb_dx(i)(3 downto 0));
+                    v_bomb_y := unsigned(s_stg2_bomb_dy(i)(4 downto 0));
                 else
-                    v_in_x := '0';
+                    s_stg3_in_bomb(i) <= '0';
                 end if;
-                if s_stg2_bomb_dy(i)(11 downto 4) = 0 and f_ult(unsigned(s_stg2_bomb_dy(i)(3 downto 0)), C_BOMB_H) = '1' then
-                    v_in_y := '1';
-                else
-                    v_in_y := '0';
-                end if;
-                s_stg3_in_bomb(i) <= v_in_x and v_in_y and s_stg2_bomb_a(i);
             end loop;
+            s_stg3_bomb_x <= v_bomb_x;
+            s_stg3_bomb_y <= v_bomb_y;
 
             -- Bunkers (4 in parallel, shared dy)
             if s_stg2_bnk_dy(11 downto 7) = 0 and f_ult(unsigned(s_stg2_bnk_dy(6 downto 0)), C_BUNKER_H) = '1' then
@@ -2912,6 +3192,11 @@ begin
         variable v_tap_c     : signed(9 downto 0);
         variable v_ring      : unsigned(5 downto 0);
         variable v_hue       : unsigned(3 downto 0);
+        variable v_ax        : unsigned(2 downto 0);
+        variable v_ay        : unsigned(3 downto 0);
+        variable v_sz        : unsigned(4 downto 0);
+        variable v_zt        : unsigned(2 downto 0);
+        variable v_zd        : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
             -- ROM word reads (BRAM-inferred)
@@ -2978,6 +3263,29 @@ begin
             s_stg4_wiz_bit   <= s_stg3_wiz_bit;
             s_stg4_in_bullet <= s_stg3_in_bullet;
             s_stg4_in_bomb   <= s_stg3_in_bomb;
+            -- Shot = a star spark: a thin needle over the cell's full height
+            -- with a diamond in the middle that swells and shrinks (every 2
+            -- ticks).  ax / ay = distance from the cell's centre.
+            v_ax := s_stg3_bul_x(2 downto 0) xor (2 downto 0 => not s_stg3_bul_x(3));
+            v_ay := s_stg3_bul_y(3 downto 0) xor (3 downto 0 => not s_stg3_bul_y(4));
+            v_sz := resize(v_ax, 5) + resize(v_ay, 5);
+            if v_ax = 0 or (v_ax = 1 and f_ult(v_ay, 11) = '1') or
+               (v_sz(4 downto 3) = "00" and
+                (s_phase8(1) = '0' or f_ult(v_sz(2 downto 0), 5) = '1')) then
+                s_stg4_bul_lit <= '1';
+            else
+                s_stg4_bul_lit <= '0';
+            end if;
+            -- Bomb = a lightning bolt: an 8-wide stroke zigzagging over 16
+            -- columns, mirrored every 2 ticks.
+            v_zt := s_stg3_bomb_y(2 downto 0) xor (2 downto 0 => s_stg3_bomb_y(3));
+            v_zd := resize(s_stg3_bomb_x xor (3 downto 0 => s_phase8(1)), 5) -
+                    resize(v_zt, 5);
+            if v_zd(4 downto 3) = "00" then
+                s_stg4_bomb_lit <= '1';
+            else
+                s_stg4_bomb_lit <= '0';
+            end if;
             -- Collision indices ride along to S5.
             s_stg4_alien_idx <= s_stg3_alien_idx;
             s_stg4_chunk_idx <= s_stg3_chunk_idx;
@@ -3051,6 +3359,11 @@ begin
 
             s_stg5_on_alien  <= s_stg4_in_form and s_stg4_dith
                                 and s_stg4_alien_alive and v_alien_bit;
+            -- The glass around the waveform: a window onto the live picture
+            -- when BG is Black.  It follows the TV's own dissolve.
+            s_stg5_on_win    <= s_stg4_in_form and s_stg4_dith and
+                                s_stg4_alien_alive and s_stg4_in_scr and
+                                not v_alien_bit;
             -- (hidden inside the cloud, blinking on respawn, gone after the
             -- win flight leaves the screen)
             s_stg5_on_ship   <= s_stg4_in_ship and v_wizard_bit and s_wiz_vis;
@@ -3067,7 +3380,7 @@ begin
             s_stg5_on_debris <= s_stg4_in_deb and
                                 s_stg4_deb_word(to_integer(s_stg4_deb_bit));
 
-            -- Wand-shots and bombs render as solid rectangles.
+            -- Wand-shots and bombs: in the cell and on the shape (S4).
             -- The id of the (lowest-numbered) shot/bomb covering the pixel
             -- feeds the collision latches.
             v_on_bullet := '0';
@@ -3078,7 +3391,7 @@ begin
                     v_bul_id    := to_unsigned(i, 3);
                 end if;
             end loop;
-            s_stg5_on_bullet <= v_on_bullet;
+            s_stg5_on_bullet <= v_on_bullet and s_stg4_bul_lit;
             s_stg5_bul_id    <= v_bul_id;
 
             v_on_bomb := '0';
@@ -3089,7 +3402,7 @@ begin
                     v_bomb_id := to_unsigned(i, 2);
                 end if;
             end loop;
-            s_stg5_on_bomb <= v_on_bomb;
+            s_stg5_on_bomb <= v_on_bomb and s_stg4_bomb_lit;
             s_stg5_bomb_id <= v_bomb_id;
 
             s_stg5_alien_idx <= s_stg4_alien_idx;
@@ -3199,6 +3512,7 @@ begin
                      s_stg5_on_debris) and s_stg5_wshow;
             s_out_show <= v_fg or s_stg5_on_alien or s_stg5_on_ship or
                           s_stg5_on_cloud or s_stg5_tr_out or s_stg5_tr_gap;
+            s_out_win  <= s_stg5_on_win;
 
             -- Layering, top first: the wizard (fixed purple + white eyeball,
             -- or rainbow bands while electrified) — he sits inside the death
@@ -3263,8 +3577,10 @@ begin
                 s_vid_y <= s_vid_y0;
                 s_vid_u <= s_vid_u0;
                 s_vid_v <= s_vid_v0;
+                s_win_y <= std_logic_vector(('0' & unsigned(s_vid_y0(9 downto 1))) + 32);
             else
                 s_vid_y <= std_logic_vector(to_unsigned(C_BLACK_Y, 10));
+                s_win_y <= std_logic_vector(to_unsigned(C_BLACK_Y, 10));
                 s_vid_u <= std_logic_vector(C_CHROMA_MID);
                 s_vid_v <= std_logic_vector(C_CHROMA_MID);
             end if;
@@ -3280,9 +3596,9 @@ begin
     -- front of the first IO register.
     s_out_avid <= s_sync_pipe(C_DELAY - 1)(2);
 
-    p_wet_select : process(s_out_show, s_sw_bg_black, s_out_avid,
+    p_wet_select : process(s_out_show, s_out_win, s_sw_bg_black, s_out_avid,
                            s_out_y, s_out_u, s_out_v,
-                           s_vid_y, s_vid_u, s_vid_v)
+                           s_vid_y, s_vid_u, s_vid_v, s_win_y)
     begin
         if s_out_avid = '0' then
             s_wet_y <= std_logic_vector(to_unsigned(C_BLACK_Y, 10));
@@ -3292,6 +3608,10 @@ begin
             s_wet_y <= std_logic_vector(s_out_y);
             s_wet_u <= std_logic_vector(s_out_u);
             s_wet_v <= std_logic_vector(s_out_v);
+        elsif s_sw_bg_black = '1' and s_out_win = '1' then
+            s_wet_y <= s_win_y;
+            s_wet_u <= s_vid_u;
+            s_wet_v <= s_vid_v;
         elsif s_sw_bg_black = '1' then
             s_wet_y <= std_logic_vector(to_unsigned(C_BLACK_Y, 10));
             s_wet_u <= std_logic_vector(C_CHROMA_MID);

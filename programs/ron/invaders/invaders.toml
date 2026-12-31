@@ -3,12 +3,14 @@
 # Videomancer-themed Space Invaders: a marching 3x6 wave of CRT-TV aliens,
 # 4 destructible bunkers, the wizard slid by the fader, wand-shots fired on
 # any change of Switch 7, pixel-accurate collisions, arcade cellophane overlay.
+# On BG Black the TVs show the live picture; left alone for ten seconds the
+# wizard plays by himself.
 
 [program]
 processing_delay_clks = 12
 program_id = "com.czartroniks.invaders"
 program_name = "Invaders"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -53,7 +55,7 @@ name_label = "Alien Spd"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 410
+initial_value = 672
 suffix_label = "%"
 
 [[parameter]]
@@ -119,15 +121,28 @@ display_float_digits = 1
 suffix_label = "%"
 
 # --- Presets ---
-# Hand-written placeholders; capture real ones on hardware with
-# ./capture_preset.sh once the controls are signed off.
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 640
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 672
+rotary_potentiometer_5 = 256
+rotary_potentiometer_6 = 384
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Arcade"
 rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 640
 rotary_potentiometer_3 = 0
-rotary_potentiometer_4 = 410
+rotary_potentiometer_4 = 672
 rotary_potentiometer_5 = 256
 rotary_potentiometer_6 = 384
 toggle_switch_7 = 0
@@ -142,7 +157,7 @@ name = "Onslaught"
 rotary_potentiometer_1 = 1023
 rotary_potentiometer_2 = 640
 rotary_potentiometer_3 = 0
-rotary_potentiometer_4 = 768
+rotary_potentiometer_4 = 928
 rotary_potentiometer_5 = 768
 rotary_potentiometer_6 = 896
 toggle_switch_7 = 0
@@ -157,12 +172,57 @@ name = "Video Raid"
 rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 448
-rotary_potentiometer_4 = 410
+rotary_potentiometer_4 = 672
 rotary_potentiometer_5 = 256
 rotary_potentiometer_6 = 384
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Amber Cabinet"
+rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 160
+rotary_potentiometer_4 = 480
+rotary_potentiometer_5 = 128
+rotary_potentiometer_6 = 512
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Stained Glass"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 608
+rotary_potentiometer_4 = 672
+rotary_potentiometer_5 = 256
+rotary_potentiometer_6 = 640
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
+name = "Night Shift"
+rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 800
+rotary_potentiometer_3 = 800
+rotary_potentiometer_4 = 352
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 768
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 512

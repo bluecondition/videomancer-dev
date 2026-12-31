@@ -1,4 +1,4 @@
-# INVADERS (v0.7.7 — stock-SDK fit, bit-exact; v0.7.6 = resolution scaling; v0.7.3 = trail only while moving, fills the gaps between body parts)
+# INVADERS (v1.1.0 — review changes; v0.7.7 = stock-SDK fit, bit-exact; v0.7.6 = resolution scaling; v0.7.3 = trail only while moving, fills the gaps between body parts)
 
 **STATUS: v0.7.3 FINAL except presets — signed off by Ron 2026-10-10**
 ("OK, finalize"; v0.4.0 had been signed off 2026-10-09, and v0.5–v0.7 are his
@@ -8,6 +8,28 @@ HD Analog seed 3, every other config seed 1. The chip is full (~94 % LC):
 any future feature needs a trim first. Earlier ship builds are saved in
 .invaders_work/ (invaders_v040 … v072.vmprog);
 invaders_v073_TIMING_FAIL.vmprog must never be flashed.
+
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **March pacing** (`p_physics` Phase 1, `s_st_c0` / `s_st_inc` / `s_st_acc`). K4 gives the ticks per march step at the start of the first
+  wave: 17 at 0 % down to 2 at 100 %, sixteen even settings (before: a table whose last five entries were alike). An accumulator adds
+  8 + kills + 2 x wave per tick and steps at 8 x that number, so the pace climbs with every single kill (default: 7.0 ticks a step at the start,
+  2.2 for the last TV of wave 1) instead of reaching its limit after five. Each cleared wave starts 64 units lower (`s_form_y_init`, up to 192) and
+  quicker (`s_wave`, up to the fourth wave); a landing or S11 goes back to the first. K4's default went from 410 to 672, Onslaught's from 768
+  to 928: same starting pace as before.
+- **Bombs and shots** (S3 / S4 bomb and bullet tests). Both are 16 x 32 now: a zigzag bolt, 8 units thick, mirrored every two ticks, and a
+  star spark. Plain bit tests on the cell coordinates; hits are still taken from the drawn pixels. Bomb Rate's default unchanged.
+- **Live TV screens** (`s_out_win`, `p_wet_select`). With S8 on Black the glass of every TV, the death TV too, shows the live picture at half
+  brightness and full colour, the waveform on top. Always on; with no source it is black as before.
+- **Self-play** (`p_attract`). After 300 ticks (10 s) without an S7 flip or a slider move of more than 8 counts the wizard glides under a random
+  live TV, aims ahead of its march and fires; then the next one. The first flip or move eases him back to the slider.
+- **Several VSYNC edges per field** (`p_field`, `s_seen`, `s_fr`). A field start counts only after active video. Width is latched once per field
+  from its first line, rounded to 8. 100 fields with 7 edges each give the same board as with one.
+- **One speed in every format** (`f_rate`, `s_tk_sum`). Everything that moves counts in ticks of 1/30 s; shots and bombs step in quarter units per
+  field (`f_step4`), so they stay smooth at 60 fields. 1080p30 runs one tick per field, as before. Not scaled: the trail's easing.
+- **Presets:** Init first, new Amber Cabinet, Stained Glass, Night Shift (seven in all).
+- **Numbers:** HD Analog 6587 cells (6257 before), 28 RAM, 94.8 MHz (seed 1); HD Dual 6712 cells, 29 RAM, 90.2 MHz (seed 1). Latency 12 clocks, unchanged.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 94.81, SD Analog 94.80, HD HDMI 95.46, SD HDMI 87.44, HD Dual 90.24, SD Dual 90.29, HD Standalone 82.24, SD Standalone 87.29; HD HDMI HSYNC -0.14 ns.
 
 ## v0.7.7 — fit for the stock SDK again, bit-exact (2026-10-18, not flashed)
 
