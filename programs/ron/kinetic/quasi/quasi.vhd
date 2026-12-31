@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Quasi v0.1.1 -- Kinetic.  Quasicrystal interference: the sum of up to eight plane waves at the angles
+-- Quasi v1.1.0 -- Kinetic.  Quasicrystal interference: the sum of up to eight plane waves at the angles
 -- j * pi / N.  N = 5 draws Penrose-like ten-fold rosettes, N = 4 and 8 the Ammann-Beenker family, N = 3 a plain
 -- honeycomb; the contour bands of the sum are the picture.
 --
@@ -16,7 +16,7 @@
 --   K1  Scale    wavelength 64 .. 724 virtual px (exponential, glided)
 --   K2  Shape    the colourizer: two-tone .. many contour bands (1 .. 15.5 bands per 4 wave amplitudes)
 --   K3  Depth    phason depth, square law, 0 .. 1 cycle
---   K4  Rate     bipolar, centre = still (60 s per cycle .. 2 cycles per second)
+--   K4  Rate     bipolar, centre = still (2 min per cycle .. 1 cycle per second, in every video format)
 --   K5  Colour   the 16 shared Kinetic palettes (hysteresis; was K6.  Spread, the phase step from wave to
 --                wave, is fixed at 300 = 0.04 cycle, square law)
 --   K6  Camera   camera / Osc strength: source x 0 .. 3.7 (20 % = v0.1.0's x 1, 50 % = x 2.5; the 2026-11-15
@@ -24,9 +24,9 @@
 --   S7  Wave     Smooth (sine) / Angular (triangle: polygonal tiles)
 --   S8  Field    Phason (the offsets breathe) / Drift (a rigid glide of the whole pattern)
 --   S9  Look     Fill (bands) / Lines (the contours alone)
---   S10 Spin     Off / On (the lattice turns, one turn in 102 s)
+--   S10 Spin     Off / On (the lattice turns, one turn in 205 s)
 --   S11 Source   Video / Osc (the source's luma adds to F: the pattern bends around the picture)
---   P12 SYMMETRY N from 3 (honeycomb) through 5 (Penrose) to 8, continuous
+--   P12 SYMMETRY N from 3 (honeycomb) through 5 (Penrose) to 8, continuous; a quarter of the speed near a whole N
 --
 -- Per field (vblank zone): glides, the field constants and, for each of the 8 waves, 6 products on one serial
 -- multiplier (direction, per-pixel and per-line phase steps, the seed that centres the wave on the screen, the
@@ -72,7 +72,8 @@ architecture quasi of program_top is
     constant C_DEF_K5  : integer := 300;
     constant C_DEF_P12 : integer := 410;
 
-    constant C_SPINSTEP : integer := 699051;    -- Q32 cycles per field: one turn in 102 s
+    constant C_SPINSTEP : integer := 699051;    -- Q32 turns per field at 1080p30: one turn in 205 s
+    constant C_RATEK    : integer := 9321;      -- the phason / glide rate per field at 1080p30
 
     ---------------------------------------------------------------------------
     -- [A] timing-ID steps
@@ -124,11 +125,11 @@ architecture quasi of program_top is
             when others     => return to_unsigned(1080, 11);
         end case;
     end function;
-    -- K6 Camera: an 8-bit value gated by one gain bit, 10 bits wide
-    function f_gu8(x : unsigned(7 downto 0); b : std_logic) return unsigned is
-        variable r : unsigned(9 downto 0) := (others => '0');
+    -- K6 Camera: a 10-bit value (Q8.2) gated by one gain bit, 12 bits wide
+    function f_gu8(x : unsigned(9 downto 0); b : std_logic) return unsigned is
+        variable r : unsigned(11 downto 0) := (others => '0');
     begin
-        if b = '1' then r := resize(x, 10); end if;
+        if b = '1' then r := resize(x, 12); end if;
         return r;
     end function;
 
@@ -199,7 +200,7 @@ architecture quasi of program_top is
     signal z_sh   : signed(3 downto 0) := (others => '0');
     signal z_sh4  : unsigned(2 downto 0) := (others => '0');
     signal z_seg  : unsigned(2 downto 0) := (others => '0');
-    signal z_f13  : unsigned(12 downto 0) := (others => '0');
+    signal z_f13, z_fop : unsigned(12 downto 0) := (others => '0');
     signal w_dd   : unsigned(15 downto 0);
     signal w_dt   : unsigned(17 downto 0);
 
@@ -286,7 +287,11 @@ architecture quasi of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(15 downto 0) := to_unsigned(C_RATEK, 16);      -- the rate constant, scaled the same way
+    signal s_spst : unsigned(31 downto 0) := to_unsigned(C_SPINSTEP, 32);   -- the spin step, scaled the same way
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -302,17 +307,22 @@ architecture quasi of program_top is
     signal s_bsum : unsigned(12 downto 0) := (others => '0');
     signal s_bv, s_ev : std_logic := '0';
     signal s_bcol, s_ecol : unsigned(10 downto 0) := (others => '0');
-    signal s_eb8, s_eq : unsigned(7 downto 0) := (others => '0');
-    type t_lb is array (0 to 1023) of unsigned(7 downto 0);
+    signal s_eb8 : unsigned(7 downto 0) := (others => '0');
+    signal s_eq : unsigned(11 downto 0) := (others => '0');
+    signal s_fl : std_logic := '1';                                    -- the field's first active line: load the store
+    signal s_lsh : unsigned(1 downto 0) := "11";                       -- its share of the gap per line: 0 all, 1 1/8, 2 1/16, 3 1/32
+    type t_lb is array (0 to 1023) of unsigned(15 downto 0);                -- Q8.4 in the low 12 bits
     signal lb_ram : t_lb := (others => (others => '0'));
     attribute no_rw_check of lb_ram : signal is true;
-    signal lb_q1, lb_wd : unsigned(7 downto 0) := (others => '0');
+    signal lb_q1, lb_wd : unsigned(15 downto 0) := (others => '0');
     signal lb_wa : unsigned(9 downto 0) := (others => '0');
     signal lb_we : std_logic := '0';
     -- K6 Camera: the IIR output x c_cg (Q4) as gated sums, in step with v0.1.0's lb_h / lb_d1 / lb_d2 / lb_d3
-    signal k_pa, k_pb, k_pc, k_pc1 : unsigned(9 downto 0) := (others => '0');
-    signal k_qa : unsigned(11 downto 0) := (others => '0');
-    signal k_g2, k_g3 : unsigned(13 downto 0) := (others => '0');
+    -- (the store's Q8.2: two bits more than the sum needs, so that the gain does not enlarge its steps)
+    signal k_pa, k_pb, k_pc, k_pc1 : unsigned(11 downto 0) := (others => '0');
+    signal k_qa : unsigned(13 downto 0) := (others => '0');
+    signal k_g2 : unsigned(15 downto 0) := (others => '0');
+    signal k_g3 : unsigned(13 downto 0) := (others => '0');
     signal s6_q, s6_qp, s7_l : unsigned(13 downto 0) := (others => '0');   -- source x gain, Q4
 
     -- [E] coverage
@@ -495,6 +505,12 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13         => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(C_RATEK, 16);         s_spst <= to_unsigned(C_SPINSTEP, 32);
+                when 3 | 9 | 11     => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(C_RATEK * 5 / 4, 16); s_spst <= to_unsigned(C_SPINSTEP * 5 / 4, 32);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4);  s_rk <= to_unsigned(C_RATEK * 5 / 8, 16); s_spst <= to_unsigned(C_SPINSTEP * 5 / 8, 32);
+                when others         => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(C_RATEK / 2, 16);     s_spst <= to_unsigned(C_SPINSTEP / 2, 32);
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -635,7 +651,7 @@ begin
                     when 0  => z_fa <= resize(s_g3(12 downto 3), 40); z_fb <= resize(s_g3(12 downto 3), 16);   -- depth^2
                     when 1  => z_fa <= resize(unsigned(C_KFIX_5), 40); z_fb <= resize(unsigned(C_KFIX_5), 16); -- spread^2 (fixed)
                     when 2  => z_fa <= resize(s_vm, 40);  z_fb <= to_unsigned(897, 16);                 -- rate exponent
-                    when 3  => z_fa <= resize(r_exf, 40); z_fb <= to_unsigned(9321, 16);                -- rate step
+                    when 3  => z_fa <= resize(r_exf, 40); z_fb <= s_rk;                                 -- rate step
                     when 4  => z_fa <= resize(w_dd, 40);  z_fb <= resize(z_f13, 16);                    -- pi / N, interpolated
                     when 5  => z_fa <= resize(c_k32, 40); z_fb <= resize(s_xs, 16);                     -- cycles per pixel
                     when 6  => z_fa <= resize(c_k32, 40); z_fb <= resize(s_ys, 16);                     -- cycles per line
@@ -661,7 +677,7 @@ begin
                 case to_integer(s_zc(7 downto 0)) is
                     when 20 =>                        -- motion: the phason phase (last field's step), the spin
                         if s_drift = '0' then c_ph <= f_addsub(c_ph, resize(c_rstep, 32), s_vneg); end if;
-                        if s_spin = '1' then c_spin <= c_spin + to_unsigned(C_SPINSTEP, 32);
+                        if s_spin = '1' then c_spin <= c_spin + s_spst;
                         else c_spin <= (others => '0'); end if;
                     when 26 =>                        -- symmetry: segment (which wave fades) and the fraction in it
                         v_5 := shift_left(resize(s_gp, 16), 2) + resize(s_gp, 16);
@@ -671,9 +687,16 @@ begin
                     when 27 =>
                         v_e := -signed(resize(z_oct, 12));
                         r_ex_a <= '0' & unsigned(v_e(7 downto 0)); z_sh <= v_e(11 downto 8);
-                        c_f6 <= z_f13(12 downto 7);
+                        -- P12 lingers on the whole numbers: the fraction f becomes f / 4 next to one (1/8 of the way),
+                        -- 5/4 f - 1/8 between them = f / 4 + (0, 6 / 8 or f - 1/8)
+                        if z_f13(12 downto 10) = 0 then z_fop(12 downto 10) <= "000";
+                        else z_fop(12 downto 10) <= z_f13(12 downto 10) - 1; end if;
+                        if z_f13(12 downto 10) = 0 or z_f13(12 downto 10) = 7 then z_fop(9 downto 0) <= (others => '0');
+                        else z_fop(9 downto 0) <= z_f13(9 downto 0); end if;
                         c_jf <= z_seg + 3;
                         c_wmin <= resize(shift_right(shift_left(resize('1' & c_m5, 9), to_integer(c_sh)), 4), 5);
+                    when 28 => z_f13 <= z_fop + shift_right(z_f13, 2);
+                    when 29 => c_f6 <= z_f13(12 downto 7);
                     when 31 =>                        -- wavelength: cycles per h = 2^25 * 2^-oct (Q32)
                         case to_integer(z_sh) is
                             when 0      => c_k32 <= r_exf & "0000000000";
@@ -1044,7 +1067,7 @@ begin
 
     ---------------------------------------------------------------------------
     -- [D] SOURCE FIELD: luma (or the Osc lattice) -> 32-px box, edge-replicated
-    -- and reloaded at every line start -> vertical 1/8 IIR in the line store
+    -- and reloaded at every line start -> vertical 1/32 IIR in the line store
     -- (half horizontal resolution).  The pixel path interpolates its output stream:
     -- stages 6, 7.
     ---------------------------------------------------------------------------
@@ -1052,8 +1075,9 @@ begin
         variable v_l : unsigned(7 downto 0);
         variable v_s : unsigned(7 downto 0);
         variable v_tap : unsigned(7 downto 0);
-        variable v_d : signed(9 downto 0);
-        variable v_a : unsigned(8 downto 0);
+        variable v_d : signed(13 downto 0);
+        variable v_sh, v_q : signed(14 downto 0);
+        variable v_lb : unsigned(9 downto 0);
         variable v_a15 : unsigned(14 downto 0);
     begin
         if rising_edge(clk) then
@@ -1061,11 +1085,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1091,12 +1115,21 @@ begin
             end if;
             s_bv <= s_sv; s_bcol <= s_col;
 
-            -- vertical IIR on the odd columns: q += (box - q + 4) >> 3
-            s_eb8 <= s_bsum(12 downto 5); s_eq <= lb_q1;
+            -- vertical IIR on the odd columns, 12-bit state (Q8.4): q += (16 box - q) >> n, rounded; n = 5 in HD, 4 in
+            -- 480p / 576p, 3 in 480i / 576i (the same share of the picture's height); the field's first line is loaded
+            if s_zone = '1' then s_fl <= '1'; elsif g_hsr = '1' then s_fl <= '0'; end if;
+            if s_fl = '1' then s_lsh <= "00"; elsif s_xs /= 4 then s_lsh <= "11"; elsif s_tid(2) = '1' then s_lsh <= "10"; else s_lsh <= "01"; end if;
+            s_eb8 <= s_bsum(12 downto 5); s_eq <= lb_q1(11 downto 0);
             s_ev <= s_bv and s_bcol(0); s_ecol <= s_bcol;
-            v_d := signed(resize(s_eb8, 10)) - signed(resize(s_eq, 10)) + 4;
-            v_a := unsigned(signed(resize(s_eq, 9)) + resize(shift_right(v_d, 3), 9));
-            lb_wd <= v_a(7 downto 0);
+            v_d := signed(resize(s_eb8 & "0000", 14)) - signed(resize(s_eq, 14));
+            case s_lsh is                              -- (the lowest bit rounds, through the low column's carry)
+                when "00"   => v_sh := v_d & '0';
+                when "01"   => v_sh := resize(v_d(13 downto 2), 15);
+                when "10"   => v_sh := resize(v_d(13 downto 3), 15);
+                when others => v_sh := resize(v_d(13 downto 4), 15);
+            end case;
+            v_q := signed(resize(s_eq & '1', 15)) + v_sh;
+            lb_wd <= "0000" & unsigned(v_q(12 downto 1));
             lb_we <= s_ev; lb_wa <= s_ecol(10 downto 1);
 
             -- pixel path: the IIR output for store address a (source column 2 a + 1) is held in lb_h for two
@@ -1105,15 +1138,16 @@ begin
             -- interpolation of the half-resolution field; pixel 0 has no previous), zero outside pixels 0 .. W + 7
             -- K6 Camera: the gain is applied along this delay chain (k_p* = lb_h's slot, k_qa = lb_d1,
             -- k_g2 = lb_d2, k_g3 = lb_d3), so the source keeps its timing; c_cg = 16 is v0.1.0's x 1
+            v_lb := lb_wd(11 downto 2);
             if lb_we = '1' then
-                k_pa <= f_gu8(lb_wd, c_cg(0)) + shift_left(f_gu8(lb_wd, c_cg(1)), 1);
-                k_pb <= f_gu8(lb_wd, c_cg(2)) + shift_left(f_gu8(lb_wd, c_cg(3)), 1);
-                k_pc <= f_gu8(lb_wd, c_cg(4)) + shift_left(f_gu8(lb_wd, c_cg(5)), 1);
+                k_pa <= f_gu8(v_lb, c_cg(0)) + shift_left(f_gu8(v_lb, c_cg(1)), 1);
+                k_pb <= f_gu8(v_lb, c_cg(2)) + shift_left(f_gu8(v_lb, c_cg(3)), 1);
+                k_pc <= f_gu8(v_lb, c_cg(4)) + shift_left(f_gu8(v_lb, c_cg(5)), 1);
             end if;
-            k_qa <= resize(k_pa, 12) + shift_left(resize(k_pb, 12), 2); k_pc1 <= k_pc;
-            k_g2 <= resize(k_qa, 14) + shift_left(resize(k_pc1, 14), 4);
-            k_g3 <= k_g2;
-            if g_sel = '0' then s6_q <= k_g2; else s6_q <= k_g3; end if;
+            k_qa <= resize(k_pa, 14) + shift_left(resize(k_pb, 14), 2); k_pc1 <= k_pc;
+            k_g2 <= resize(k_qa, 16) + shift_left(resize(k_pc1, 16), 4);
+            k_g3 <= k_g2(15 downto 2);
+            if g_sel = '0' then s6_q <= k_g2(15 downto 2); else s6_q <= k_g3; end if;
             s6_qp <= s6_q;
             if s_st(5) = '1' then v_a15 := s6_q & '1'; else v_a15 := resize(s6_q, 15) + resize(s6_qp, 15) + 16; end if;
             if (s_gav_sr(4) or s_gav_sr(12)) = '1' then s7_l <= v_a15(14 downto 1); else s7_l <= (others => '0'); end if;

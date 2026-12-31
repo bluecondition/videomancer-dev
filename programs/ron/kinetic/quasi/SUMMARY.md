@@ -1,5 +1,26 @@
 # Quasi (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **The camera no longer frays the edges** (`quasi.vhd`, p_src): the line store keeps 12 bits (Q8.4, was 8) and moves by 1/32 of the
+  gap per line in HD, 1/16 in 480p / 576p, 1/8 in 480i / 576i (s_lsh; the same share of the picture's height). The gain (k_pa .. k_g2)
+  works on 10 of the 12 bits, so one step of the store times 3.7 is below one step of the sum F (it was up to 3.7 steps, a comb of one
+  line's height on every contour). The bending's strength is unchanged.
+- **P12 lingers on the whole numbers** (p_ctrl, zone clocks 27 .. 29): the fraction f between two symmetries becomes f / 4 within 1/8 of a
+  whole number and 5/4 f - 1/8 between, one adder (z_fop). Both the angle step (slot 4) and the fading wave (c_f6) read the result.
+  Continuous, monotone, 0 and 1 stay put: raw 435 is N = 5.03 now (was 5.12), raw 512 is 5.50 as before. Preset Contours: P12 703 (was
+  700), so its N stays 6.42.
+- **Top edge** (s_fl): the field's first line is loaded into the store instead of blended. carry.py: 25 rows before, 0 now.
+- **Same speed in every format** (1080p30 is the reference, unchanged): s_rk (phason and Drift through product 3), s_spst (Spin) and
+  s_ospd (Osc lattice, s_ot in eighths) = 4/8 of the 1080p30 step at 60 fields, 5/8 at 50, 10/8 at 24 / 25. One turn of Spin is 205 s, K4
+  runs from 2 min per cycle to 1 cycle per second.
+- Preset Init first (the defaults). Latency 40 (moved centrally), Osc counter wrap (centrally).
+- Checks: 1080p30, black source, published registers, the P12 remap taken out in a copy: power-up and all presets d = 0.00. With it
+  power-up d = 6.8 (raw 410 is N = 5.0005 now, was 5.002), with a camera 30.
+  720p60 after 26 fields = the old picture after 13 (d = 0.3, Drift and Spin on). Latency check PASS, 40.
+- Size 6,804 cells, 25 RAM (HD Analog; one more than before). Fmax HD Analog 93.9 MHz (seed 10, the TOML's), 89.1 (seed 1).
+- Build (stock LZX flow on core 1.0.3, seed 10, 8 of 8): MHz HD Analog 93.90, SD Analog 80.55, HD HDMI 94.32, SD HDMI 80.50, HD Dual 86.99, SD Dual 91.77, HD Standalone 91.07, SD Standalone 92.07; HD HDMI HSYNC -1.39 ns.
+
 **v0.1.1 (K6 camera pass, 2026-11-15), not flashed.** Flash `out/rev_b/ron/kinetic/quasi.vmprog`.
 (v0.1.0 built 2026-11-14; its build notes are kept below.)
 
@@ -31,20 +52,20 @@ freezes it and runs `glide_j` = k_j . d(t) instead, a rigid translation along (1
 | K1 | Scale | wavelength, 64 .. 724 virtual px, exponential, glided (default 138 px) |
 | K2 | Shape | the colourizer: bands per 4 wave amplitudes, 1 .. 15.5, exponential in 32 steps per octave. 0 % = two-tone (the sign of F), default 1.8, 100 % = a dense contour map |
 | K3 | Depth | phason depth, square law, 0 .. 1 cycle of phase swing (default 1/4). 0 = the still, centre-symmetric pattern |
-| K4 | Rate | bipolar, centre = still; exponential, 60 s per cycle just off the deadband to 2 cycles per second |
+| K4 | Rate | bipolar, centre = still; exponential, 2 min per cycle just off the deadband to 1 cycle per second, in every format |
 | K5 | Colour | the 16 shared Kinetic palettes, with hysteresis. Fill: the bands step through ground, A, B, accent. Lines: lines in A, B, A, accent on the ground. Was K6 until v0.1.1 |
 | K6 | Camera | camera / Osc strength, default 50 % (v0.1.1, see "K6 camera pass"): the source term added to F is x 0 .. x 2.9 of v0.1.0's camera level (25 % = v0.1.0, 50 % = x 2) |
 | S7 | Wave | Smooth (sine: round rosettes) / Angular (triangle: straight-edged polygonal tiles). **This replaces the standard Snap**: here the switch shapes the plane waves themselves; the phason modulation stays a sine |
 | S8 | Field | Phason (the offsets breathe: tiles flip in place) / Drift (the whole pattern glides rigidly at Rate; Depth and Spread still set the frozen offsets). **Replaces Linear / Radial**, which have no meaning for eight superposed waves |
 | S9 | Look | Fill (flat bands) / Lines (the contours alone, 3 virtual px, on the ground colour) |
-| S10 | Spin | Off / On: the lattice turns about the centre, one turn in 102 s. Off returns it to upright at once |
+| S10 | Spin | Off / On: the lattice turns about the centre, one turn in 205 s. Off returns it to upright at once |
 | S11 | Source | Video / Osc |
-| P12 | SYMMETRY | the headline: N from 3 to 8, continuous, 20 % of the travel per integer (0 % honeycomb, 20 % four-fold, 40 % Penrose (default), 60 % twelve-fold, 80 % fourteen-fold, 100 % sixteen-fold Ammann-Beenker rosettes). Between integers pi / N slides and the newest wave fades in, so the lattice shears from one symmetry into the next |
+| P12 | SYMMETRY | the headline: N from 3 to 8, continuous, 20 % of the travel per integer (0 % honeycomb, 20 % four-fold, 40 % Penrose (default), 60 % twelve-fold, 80 % fourteen-fold, 100 % sixteen-fold Ammann-Beenker rosettes). Around each integer the slider moves N at a quarter of the speed. Between integers pi / N slides and the newest wave fades in, so the lattice shears from one symmetry into the next |
 
 ## Video
 
 `program_type = "processing"`. The picture's luma is the second modulator and **adds to F** (to the same
-state as the waves): luma -> 32-pixel box (edge-replicated) -> vertical 1/8 IIR in a half-resolution line store
+state as the waves): luma -> 32-pixel box (edge-replicated) -> vertical IIR (1/32 of the gap per line in HD) in a half-resolution line store
 -> added at 1 x (full white = 0.86 wave amplitudes) at K6 Camera = 25 % (v0.1.1: see "K6 camera pass"). Bright areas lift the whole field, so the bands widen,
 merge and bend around the picture's masses while every edge stays a smooth contour. With a black input the
 term is zero and the waves alone run. Source = Osc substitutes the shell's drifting 640 x 540 triangle lattice
