@@ -13,38 +13,33 @@ sidewinder's dual-bank line-buffer displacement engine.
    - *Ripple* (K1): per-pixel interference of two triangle waves at a ~1.6×
      frequency ratio, drifting in opposite directions — the netting/wobble
      of the water surface. One registered per-pixel multiply.
-   - Read address clamps to [1, width]. v1.2: LEFT-edge overshoot no longer
+   - Read address starts at 1. v1.2: LEFT-edge overshoot no longer
      smears the border pixel (often black) — each line's average colour
      (first 64 active pixels, sum >> 6, latched at hsync so it matches the
      line being read back) is painted into the uncovered strip, and
      caustics/murk/tint still apply on top, so the reveal is water-toned
-     haze. Right edge keeps the border-pixel smear. The 64-pixel window is
-     a single constant in p_ctrl if it needs tuning.
+     haze. RIGHT edge (v1.5.0): the picture is mirrored, from 4 columns
+     before its end (`s_wm`, `r6_m`). Both strips are only as wide as the
+     movement (`s_ledge`, `s_marg`), so a still picture keeps every column.
    - v1.2.1: the fill zone extends to reads of source columns < C_LEDGE (6)
      and the average window starts at column 8 — capture sources carry a
      few black blanking-edge columns that showed as a black seam between
      the fill and the picture (and darkened the average).
-2. **Caustics** (K6): two more triangle waves interfere; where their sum
-   tops a knob-controlled threshold, Y gets up to +384. The knob moves the
-   *threshold*, not a gain, so there is no per-pixel gain multiply.
-   - v1.1: the ripple folds *phase-modulate* the caustic waves (±1/8
-     period) so the diamond lattice bends into writhing curves, and a ±32
-     hash dither (x bits ⊕ line ⊕ frame LFSR) roughens the contour edges —
-     the v1.0 grid read as too rigid.
-   - v1.1.1: brightness halved per HW feedback — 1× gain capped at +192
-     (was 2× / +384), glitter cores +256 (was +511).
-   - v1.2.2: the dither's pixel/line LSBs (x·bit0 ⊕ line·bit0) showed as a
-     checkerboard at caustic contours on HW — now x bits ≥ 1 (2-px minimum
-     feature) ⊕ a per-line-stepped LFSR (random vertical phase), amplitude
-     ±16, so it reads as soft grain.
-   - v1.3.0: the caustic field now SWAYS WITH the swell — each line's
-     caustic phase is seeded +base_off×fc (two line-rate multiplies in the
-     hblank sequencer; 16-bit phase wrap makes the mod arithmetic exact),
-     so the light pattern rides the displaced picture instead of staying
-     bolted to screen space. Cost ~570 LCs (72% → 79% util).
-   - *Glitter* (S8): caustic peaks above a fixed level become blown-white
-     cores; a frame LFSR xor'd with phase bits lights ~1/4 of the cores per
-     frame for a twinkle.
+2. **Caustics** (K6), a net of light since v1.5.0: two triangle waves with
+   crossing slants; the light is drawn where they cancel, `|c1 + c2| < width`
+   (K6, 0..190 of 512), slope 2, limited to +192. A sine of each wave's phase
+   bends the other one by ±1/4 and ±1/8 period (two 256 x 10 tables in block
+   RAM), which turns the straight lattice into the curved cells seen on a pool
+   floor; the ripple folds add ±1/32 period of writhe. No dither: the lines
+   have soft flanks of their own.
+   - The light SWAYS WITH the swell: each line's phase is seeded +base_off×fc.
+   - *Glitter* (S8): stars on the crossings of the net where wave 1 is at its
+     lowest (`r5_w1 < s_gth`, `r7_abs < 24`), whatever K6 is. A quarter of the
+     first ripple wave shines, its flanks shrink the stars to nothing so that
+     none is cut off, and which quarter is drawn anew 15 times a second.
+     White: +896 limited to 940, chroma 512 after the tint.
+   - Until v1.4.4 the light was where the two waves piled up (threshold from
+     K6, slanted streaks) and glitter needed the light to stand 300 over it.
 3. **Murk** (S9): per-line accumulator subtracts up to 288 from Y toward
    the bottom of the screen. Step is chosen per resolution from the
    measured lines-per-field, so the gradient depth-matches SD/HD.
@@ -58,8 +53,12 @@ sidewinder's dual-bank line-buffer displacement engine.
    sequencer) so the switch shows even with Ripple/Waves at 0. Each
    channel clamps to [C_LEDGE, width]; the left fill still keys off luma.
    Replaced v1.3's Bypass, which duplicated Depth = 0.
-6. **Depth** (P12): master dry/wet mix (3 interpolators) — the headline
-   fader, from clean video down into the deep.
+6. **Depth** (P12): how deep, not how mixed (v1.5.0). One serial multiplier in
+   the vertical blank (`s_vstep` 10..12) scales ripple, waves, murk step, light
+   limit, prism split and tint by P12/1024 (1023 counts as 1024, so full Depth
+   is exact); the storm chop is scaled per line on the swell's multiplier, and
+   the glitter threshold rises until no star is left. At 0 the picture is the
+   input one line late, chroma at half width as in the line buffer.
 
 ## Controls
 
@@ -70,13 +69,13 @@ sidewinder's dual-bank line-buffer displacement engine.
 | K3 | Speed | bidirectional, centre detent = frozen, quadratic |
 | K4 | Scale | spatial frequency of ripple/caustics/swell, quadratic |
 | K5 | Tint | chroma pull toward the water colour |
-| K6 | Caustics | highlight coverage (threshold) |
+| K6 | Caustics | width and brightness of the net of light |
 | S7 | Hue | Aqua / Abyss tint target |
-| S8 | Glitter | twinkling blown-white caustic cores |
+| S8 | Glitter | white stars on the net's crossings, at any K6 |
 | S9 | Murk | depth-gradient darkening |
 | S10 | Sea | Calm / Storm (swell 3rd harmonic, 1.5× amp, 2× rate) |
 | S11 | Prism | chromatic refraction: U/V split around luma |
-| P12 | Depth | master dry→wet fader |
+| P12 | Depth | all the water's amounts together, 0 → full |
 
 ## Colour convention
 
@@ -112,6 +111,31 @@ warm/olive in sim — correct on hardware.
 - **Chromatic refraction** — DONE in v1.4.0 as S11 Prism.
 - **Waterline mode** (top of screen dry, effect ramps in below a K-set
   line) — murk accumulator already gives the vertical ramp hook.
+
+## v1.5.0, 2026-12-31 (approved review changes)
+- **glitter-dead**: stars on the net's crossings at every K6 (see Caustics above). Taken as asked: full white again,
+  with a limit of 940. Open Ocean and Puddle Shimmer now sparkle, as their switch says.
+- **depth-double-image**: the three dry/wet mixers and the dry delay are gone; P12 scales the water itself.
+- **right-edge-smear**: mirrored from 4 columns before the edge; the left keeps the colour fill.
+- **light-as-a-net**: `s_fyc2` is subtracted per line, the light is the ridge where the waves cancel. Beyond the
+  proposal: with the ripple triangles alone the lines came out as zigzag lightning, so each wave is bent by a sine of
+  the other. The dither went, it only scratched the thin lines.
+- **extra-sync**: `s_vs_arm` (set by active video) lets only the first VSYNC edge start the frame. With
+  `serrate 1` at 1080p30 and 480i the picture is identical to the clean one (it used to differ by 50 and 23).
+- **free-room**: `no_rw_check` on lbY0/1, lbU0/1, lbV0/1. Proof: a bank's output is only used while the other bank is
+  written (`r8_rbank` = not `s_par`), and `s_par` changes only in the blanking.
+- **speed-margin**: the read side starts 3 clocks after the write side and has 13 stages; latency still 16.
+  HD Analog 78.3 / 81.6 / 83.8 MHz (seeds 1-3), HD Dual 79.3, HD HDMI 84.8, HD Standalone 85.1 (seed 1).
+- **init-preset**: seven presets, Init first.
+- **same-speed**: `f_spd` gives the motion per field in eighths of the 1080p30 step; the frame phases `s_rip_f1/2`,
+  `s_caus_f1/2`, `s_sw_f` carry three fraction bits. 1080p30 is bit for bit as before, 720p60 after 2n fields stands
+  where it stood after n. The glitter's draw is timed with the same eighths.
+- Output is neutral in the blanking (it used to carry the last column's colour).
+- Checks at full Depth, K6 = 0, S8 off: old and new bit-identical at 720p apart from the mirrored right edge (default,
+  Storm, Storm + Prism). With K1 = K2 = 0 the left 5 columns now show the picture instead of the fill.
+- 5524 / 7680 LC (6361 before), 25 RAM (two sine tables more), transparency cells 0.
+- The first line of the picture still shows the last line of the field before, as it always did.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 84.93, SD Analog 81.87, HD HDMI 82.62, SD HDMI 81.87, HD Dual 80.76, SD Dual 79.19, HD Standalone 84.33, SD Standalone 85.14; HD HDMI HSYNC -0.59 ns.
 
 ## v1.4.3 — resolution scaling (2026-10-18)
 

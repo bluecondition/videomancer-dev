@@ -1,7 +1,7 @@
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.lagoon"
-program_version = "1.4.4"
+program_version = "1.5.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Lagoon"
 author = "czartroniks"
@@ -127,6 +127,21 @@ name_label = "Depth"
 suffix_label = "%"
 
 # --- Presets ---
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 411
+rotary_potentiometer_2 = 353
+rotary_potentiometer_3 = 800
+rotary_potentiometer_4 = 85
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 403
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Swimming Pool"

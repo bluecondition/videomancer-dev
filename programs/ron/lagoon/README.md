@@ -1,8 +1,8 @@
 # Lagoon
 
-Puts the picture underwater: ripple refraction, a rolling swell, dancing caustic highlights that sway with the waves, and a blue-green grade. The slider dives from dry to deep.
+Puts the picture underwater: ripple refraction, a rolling swell, a net of dancing light that sways with the waves, and a blue-green grade. The slider dives from dry to deep.
 
-**P12 (Depth):** Master dry to wet: blends from untouched video to the full underwater treatment.
+**P12 (Depth):** How deep the picture lies: at 0% it is untouched, and further up the ripples, waves, tint, darkness and light all grow together until the full underwater look.
 
 ## Controls
 
@@ -10,20 +10,20 @@ Puts the picture underwater: ripple refraction, a rolling swell, dancing caustic
 |---|---|---|---|
 | K1 | Ripple | 0–95px | Fine ripple wobble of the picture |
 | K2 | Waves | 0–255px | Big sideways wave sway of the picture |
-| K3 | Speed | -100–100% | Wave speed and direction; centre stops |
+| K3 | Speed | -100–100% | Wave speed and direction, the same in every video format; centre stops |
 | K4 | Scale | 0–100% | Size of ripples, waves and light patterns |
 | K5 | Tint | 0–100% | How strongly colours are tinted toward sea colour |
-| K6 | Caustics | 0–100% | Amount of dancing light caustics |
+| K6 | Caustics | 0–100% | The net of light on the pool floor: from none, through thin lines, to broad bright bands |
 | S7 | Hue | Aqua / Abyss | Aqua or deep abyss tint colour |
-| S8 | Glitter | Off / On | On: twinkling white glitter on the light |
+| S8 | Glitter | Off / On | On: white stars twinkle where the lines of light cross, at any Caustics setting |
 | S9 | Murk | Off / On | On: picture darkens toward the bottom |
 | S10 | Sea | Calm / Storm | Calm or stormy, bigger faster waves |
 | S11 | Prism | Off / On | Chromatic refraction: colour splits to either side of the ripple |
-| P12 | Depth | 0–100% | Depth: dry video to full underwater look |
+| P12 | Depth | 0–100% | Untouched video to the full underwater look; everything grows together |
 
 ## Presets
 
-Swimming Pool, Open Ocean, The Abyss, Storm Surge, Gentle Stream, Puddle Shimmer.
+Init (the power-up picture), Swimming Pool, Open Ocean, The Abyss, Storm Surge, Gentle Stream, Puddle Shimmer.
 
 ## Technical notes
 
