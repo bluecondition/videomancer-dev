@@ -345,27 +345,29 @@ class Run:
         first = dict(R.e.order[:R.e.marks[0]])
         base = dict(R.o[0])
         ports = {p: np.array([first.get(p, base.get(p, 0))] + [R.o[i].get(p, 0) for i in range(H - 1)], np.int64) for p in Q.ports}
-        assert (ports["pit"] == ports["pit"][0]).all() and (ports["nit"] == ports["nit"][0]).all()
-        pit, nit, step = int(ports["pit"][0]) + 1, int(ports["nit"][0]), getattr(m, "ORDER", 1)
+        assert (ports["pit"] == ports["pit"][0]).all()
+        many = ports["nit"] & 255                                            # (a line may have fewer strips than another: the others are then not painted)
+        pit, nit, step = int(ports["pit"][0]) + 1, int(many.max()), getattr(m, "ORDER", 1)
         order = [i for k in range(step) for i in range(k, nit, step)]
         X = pit * nit
-        E = R.QE = QEnv(Q, R.tid, ports, dict(i_slot=np.tile(np.arange(pit), nit)[None, :], i_item=np.repeat(np.array(order, np.int64), pit)[None, :], i_run=np.ones((1, X), np.int64)), np.arange(H), X)
+        E = R.QE = QEnv(Q, R.tid, ports, dict(i_slot=np.tile(np.arange(pit), nit)[None, :], i_item=np.repeat(np.array(order, np.int64), pit)[None, :], i_run=(np.repeat(np.array(order, np.int64), pit)[None, :] < many[:, None]).astype(np.int64)), np.arange(H), X)
         E.ext = {**R.ext, "i_half": lambda E: E.lines & 1}
         q = {n.name: n for n in Q.nodes}
         full = lambda n: E.node(q[n])
         bank = np.full((H, 2048), 255, np.int64)
         x0, x1, ident, go = full("sx0"), full("sx1"), full("sid"), full("go")
         px = np.arange(2048)[None, :]
-        for x in np.flatnonzero(go[0] & 1):
-            a, z = x0[:, x, None], x1[:, x, None]
+        for x in np.flatnonzero((go & 1).any(0)):
+            a, z = x0[:, x, None], np.where(go[:, x] & 1, x1[:, x], -1)[:, None]
             bank = np.where((px >= a) & (px <= z), ident[:, x, None], bank)
         R.bank, R.pitch, R.order = bank, pit, order
         for n in R.P.nodes:
             if n.kind == "tabl" and getattr(n, "given", False):
                 t = np.zeros((H, 4096), np.int64)
                 we, wa, wd = full(n.name + "_we"), full(n.name + "_wa"), full(n.name + "_wd")
-                for x in np.flatnonzero(we[0] & 1):
-                    t[np.arange(H), wa[:, x] & (n.size - 1)] = wd[:, x] & ((1 << n.w) - 1)
+                for x in np.flatnonzero((we & 1).any(0)):
+                    l = np.flatnonzero(we[:, x] & 1)
+                    t[l, wa[l, x] & (n.size - 1)] = wd[l, x] & ((1 << n.w) - 1)
                 R.tabs[n.name] = t
 
     def strip(R, name, at):

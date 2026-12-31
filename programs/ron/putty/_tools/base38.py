@@ -792,6 +792,64 @@ MOVE_B = """
     end process;
 """
 
+COLS_D = """
+    -- where it moves: a mean of 16 pixels in every column (64 pixels wide, SD: 32) on eight lines, against the one two fields before. One place a line; the
+    -- processor reads what the line before gave (ext)
+    type t_mv is array (0 to 511) of std_logic_vector(7 downto 0);
+    signal r_mv   : t_mv := (others => (others => '0'));
+    signal q_mv   : std_logic_vector(7 downto 0) := (others => '0');
+    signal m_ad, m_a1 : unsigned(8 downto 0) := (others => '0');
+    signal m_sum  : unsigned(11 downto 0) := (others => '0');
+    signal m_new, m_old : unsigned(7 downto 0) := (others => '0');
+    signal m_d    : signed(8 downto 0) := (others => '0');
+    signal m_m    : unsigned(3 downto 0) := (others => '0');
+    signal m_f, m_go, m_at, m_e0, m_e1, m_e2 : std_logic := '0';
+    signal m_ln   : unsigned(10 downto 0) := (others => '0');
+    signal m_row  : unsigned(3 downto 0) := (others => '0');
+    signal s_ext  : unsigned(15 downto 0) := (others => '0');
+"""
+
+COLS_B = """
+    ---------------------------------------------------------------------------
+    -- Movement, column by column
+    ---------------------------------------------------------------------------
+    p_mv : process(clk)
+        variable v_d : signed(8 downto 0);
+    begin
+        if rising_edge(clk) then
+            if s_fld = '1' then m_ln <= (others => '0'); elsif s_tick = '1' then m_ln <= m_ln + 1; end if;
+            case to_integer(s_cls) is                                       -- 32 lines of every 128 / 64 / 32
+                when 0 | 2     => m_row <= m_ln(10 downto 7); m_go <= m_ln(6) and not m_ln(5);
+                when 1 | 3 | 5 => m_row <= m_ln(9 downto 6); m_go <= m_ln(5);
+                when others    => m_row <= m_ln(8 downto 5); m_go <= '1';
+            end case;
+            if (s_sd = '1' and l_x(9 downto 5) = m_ln(4 downto 0)) or (s_sd = '0' and l_x(10 downto 6) = m_ln(4 downto 0) and l_x(5) = '0') then m_at <= '1'; else m_at <= '0'; end if;
+            m_ad <= m_f & m_row(2 downto 0) & m_ln(4 downto 0);
+            if l_x(3 downto 0) = 0 then m_sum <= "0000" & n_x_wy; else m_sum <= m_sum + n_x_wy; end if;
+            m_e0 <= '0';
+            if p_av(C_TW) = '1' and l_x(4 downto 0) = 15 then m_e0 <= m_go and m_at and not m_row(3); end if;
+            q_mv <= r_mv(to_integer(m_ad));
+            m_e1 <= m_e0;
+            if m_e0 = '1' then
+                m_new <= m_sum(11 downto 4);
+                m_old <= unsigned(q_mv);
+                m_a1  <= m_ad;
+            end if;
+            if m_e1 = '1' then r_mv(to_integer(m_a1)) <= std_logic_vector(m_new); end if;
+            m_e2 <= m_e1;
+            m_d  <= signed('0' & m_new) - signed('0' & m_old);
+            v_d  := (m_d xor (8 downto 0 => m_d(8))) - 3;                       -- noise does not count
+            if s_fld = '1' then m_f <= not m_f; end if;
+            if s_tick = '1' then
+                s_ext <= "0" & m_m & "00000000000";
+                m_m   <= (others => '0');
+            elsif m_e2 = '1' then
+                if v_d < 0 then m_m <= (others => '0'); elsif v_d > 15 then m_m <= (others => '1'); else m_m <= unsigned(v_d(3 downto 0)); end if;
+            end if;
+        end if;
+    end process;
+"""
+
 PAINT_D = """
     -- the painter: works out one strip after the other for the next line (a pipeline of its own, signals k_*; a strip has C_PITCH clocks or more) and writes its
     -- number over the pixels it covers, eight pixels a clock. Two lines: one is painted while the other is shown
@@ -1191,10 +1249,11 @@ class Base:
             Q.sinks.append((r.a[0], 0))
             assert r.a[0].name == n, n
 
-    def give(b, name, word, at, w=16):
-        """a word of the strip for the table P.given(name, cat(b.lp, number), w)"""
+    def give(b, name, word, at, w=16, ident=None):
+        """a word of the strip for the table P.given(name, cat(b.lp, number), w); ident: its number (as it stands: the item)"""
         Q = b.Q
         k, i = b.late()
+        i = i if ident is None else ident
         assert word.w <= w and name in b.P.names, name
         for n, x in (("wd", X(Q, "ext", (word,), word.lo, word.hi, word.f, w, word.s) if word.w < w else word), ("wa", cat(b.half, i)), ("we", eq(k, at) & b.run)):
             r = Q.reg(x, name + "_" + n)

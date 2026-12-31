@@ -85,8 +85,8 @@ def main():
         late = list(getattr(m, "LATE", ())) + (P.Q.ports + ["go"] if P.Q else [])
         if P.Q:                                                         # the painter: from go on it empties the line and paints; all of it before the next line starts
             st = {}
-            for n, v in e.order:
-                if n in ("pit", "nit"): st[n] = v
+            for n, v in e.order[:e.marks[t[1]]]:                        # (not what is sent after the last line)
+                if n in ("pit", "nit"): st[n] = max(v, st.get(n, 0))
             need = t[0] // 8 + (st["pit"] + 1) * st["nit"] + P.Q.T + (st["pit"] + 1) + 6
             go = max(ck for f in hw for n, _, ck, tk in f if n == "go" and tk)
             print("   painter: starts at clock %d at the latest, needs %d, %d left of the line's %d" % (go, need, t[2] - go - need, t[2]))

@@ -29,7 +29,7 @@ Init, Bullwhip, Torn Apart, Jelly, From Below, Loose Film.
 
 - Program type: processing; core `yuv444_30b`.
 - Input-to-output latency: 32 clocks (`processing_delay_clks`).
-- The bent picture is drawn from a small stored copy (128 x 128 points), so it is softer than the camera and one frame old at most.
+- Every line is drawn from the line before it, read at any place: at the camera's full sharpness and only a line late. The picture moves sideways only.
 - The same picture at 1080p, 1080i, 720p and SD.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 

@@ -4,6 +4,8 @@ import os, re, sys, textwrap
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make
 R, W = make.R, make.W
+STORE = {"copy": "The bent picture is drawn from a small stored copy (128 x 128 points), so it is softer than the camera and one frame old at most.",
+         "line": "Every line is drawn from the line before it, read at any place: at the camera's full sharpness and only a line late. The picture moves sideways only."}
 CF = ["HD Analog", "SD Analog", "HD HDMI", "SD HDMI", "HD Dual", "SD Dual", "HD Standalone", "SD Standalone"]
 
 
@@ -45,7 +47,7 @@ def main(name):
         r.append("| S%d | %s | %s / %s | %s |" % (i + 7, k[0], k[1], k[2], cap(k[3])))
     r += ["| S11 | Source | Video / Osc | The camera, or the test sheet alone |", "| P12 | %s | 0-100%% | See above |" % m.SLIDER[0], "", "## Presets", "", ", ".join(p[0] for p in m.PRESETS) + ".", "", "## Technical notes", "",
           "- Program type: processing; core `yuv444_30b`.", "- Input-to-output latency: %d clocks (`processing_delay_clks`)." % lat]
-    r += ["- " + t for t in N.get("tech", ["The bent picture is drawn from a small stored copy (128 x 128 points), so it is softer than the camera and one frame old at most."])]
+    r += ["- " + t for t in N.get("tech", [STORE["line" if make.pipes(m)[1].lined else "copy"]])]
     r += ["- The same picture at 1080p, 1080i, 720p and SD.", "- Built and timed at the full 74.25 MHz HD pixel clock.", "", "## License", "", "GPL-3.0-only. Copyright (C) 2026 czartroniks.", ""]
     open(R + "/programs/ron/putty/%s/README.md" % name, "w").write("\n".join(r))
     s = ["%s (programs/ron/putty)" % m.TITLE.upper(), "v%s built %s. Concept round 38 (thirty warps). Ron marked it %s on 2026-12-30 and wrote \"Build the approved and maybe\"." % (m.VERSION, N.get("date", "2026-12-30"), N["mark"]),
