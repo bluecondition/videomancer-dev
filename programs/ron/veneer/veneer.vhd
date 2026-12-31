@@ -12,7 +12,7 @@
 --                                          (Stone, Timber, Tide, Moss, Hide, Ember,
 --                                          Orchid, Paper); value always from the picture
 --   VENEER INK (line layers)  flat ink mattes + three independent ink layers:
---                             Outline (region boundaries), Sketch (DoG strokes),
+--                             Outline (region boundaries), Sketch (shading strokes),
 --                             Contour (Canny-lite)
 --
 -- The matte pipeline is ~62% of the HX4K, the texture machinery ~30% and the
@@ -20,16 +20,16 @@
 -- stamps the build constants below.  Built from the FLATLINE proof of concept.
 --
 -- Controls            VENEER                         VENEER INK
---   K1                Texture set (8)                Palette (8)
+--   K1                Texture set (8)                Palette (8); in Source the ink colour
 --   K2                Hue (16 steps)                 Hue
 --   K3                Depth (wash / contrast)        Sketch amount (0 = off)
 --   K4                Colour: Source / Tint / Palette / Patchwork     (both)
---   K5                Drift (px per frame)           Contour amount (0 = off)
+--   K5                Drift (flow speed)             Contour amount (0 = off)
 --   K6                Relief: Flat..Deep             Outline: Off / Thin / Medium / Bold
 --   S7                Fill: Ink / Texture            Ground: Black / Colour
 --   S8                Thresholds: Fixed / Adaptive   (both)
 --   S9                Invert texture                 Ink: Black / White
---   S10               Light: Left / Right            Strokes: Dark Side / Both
+--   S10               Light: Left / Right            Strokes: Dark Side / Both (wide contour)
 --   S11               Detail: Normal / Dense         Paper: Colour / Blank
 --   P12               Levels 2..8                    (both)
 --
@@ -68,14 +68,13 @@ architecture veneer of program_top is
     -- latency: 2 * 37 H steps + 3 (front end) + 7 F stages = 84
     ------------------------------------------------------------------------
     constant C_PROCESSING_DELAY_CLKS : natural := 84;
-    constant C_RING_RD : integer := 79;      -- sync ring read offset
+    constant C_RING_RD : integer := 81;      -- sync ring read offset: 81 + 3 registers = 84
     constant C_NH      : integer := 37;      -- last H stage (hand-off "current")
 
     -- tuning constants (8-bit luma units unless noted)
     constant C_HYST   : integer := 1;        -- spatial hysteresis band (3 dragged level edges sideways on smooth gradients)
     constant C_SAT1   : integer := 10;       -- grey below (octagonal |c|)
     constant C_SAT2   : integer := 36;       -- mid below, high above
-    constant C_TOPG   : integer := 6;        -- lines blanked at the top of frame
     constant C_BLKY   : unsigned(9 downto 0) := to_unsigned(64, 10);
     constant C_MID    : unsigned(9 downto 0) := to_unsigned(512, 10);
 
@@ -348,17 +347,19 @@ architecture veneer of program_top is
     signal k1, k2, k3, k4, k5, k6, p12 : unsigned(9 downto 0) := (others => '0');
     signal s_tex, s_adapt, s_white, s_ground, s_both, s_paper, s_inv, s_light, s_dense : std_logic := '0';
     signal c_il    : std_logic := '0';
+    signal k1_live, k4_live, k6_live : std_logic := '0';   -- the register has held a knob position since power-up
     signal c_lz    : unsigned(1 downto 0) := "00";     -- K6 zone
     signal c_lout, c_sk_on, c_ct_on : std_logic := '0'; -- outline / sketch / contour layer on
     signal c_hrot  : unsigned(3 downto 0) := "0000";   -- hue turn
     signal c_set   : unsigned(2 downto 0) := "000";    -- texture set
     signal c_relief : unsigned(1 downto 0) := "00";
-    signal c_drift : unsigned(3 downto 0) := "0000";
+    signal c_drift : unsigned(7 downto 0) := (others => '0');  -- drift step, 1/8 px per field
+    signal c_rate  : unsigned(1 downto 0) := "10";     -- fields per second: 60 / 50 / 30 / 24, 25
     signal c_col   : unsigned(1 downto 0) := "00";     -- 0 source, 1 tint, 2 palette, 3 patchwork
     signal c_nz    : unsigned(2 downto 0) := "010";
     signal c_nlev  : integer range 2 to 8 := 4;
     signal c_width : unsigned(1 downto 0) := "00";     -- outline 0 thin 1 medium 2 bold
-    signal c_xthr  : unsigned(6 downto 0) := to_unsigned(60, 7);      -- sketch threshold, 1/16 code
+    signal c_xthr  : unsigned(5 downto 0) := to_unsigned(48, 6);      -- sketch threshold, 1/4 code
     signal c_cgain : unsigned(4 downto 0) := "01010";  -- contour pre-gain 2..17
     signal c_depth : unsigned(3 downto 0) := (others => '0');
 
@@ -379,10 +380,13 @@ architecture veneer of program_top is
     signal f_nlev  : integer range 2 to 8 := 4;        -- levels in force this frame
     signal sq      : integer range 0 to 31 := 0;
     signal sq_k    : integer range 0 to 8 := 0;
-    signal sq_i    : unsigned(5 downto 0) := (others => '0');
+    signal sq_i    : unsigned(7 downto 0) := (others => '0');
     signal sq_acc  : unsigned(8 downto 0) := (others => '0');
     signal sq_fdel : unsigned(6 downto 0) := to_unsigned(55, 7);
     signal sq_reload : std_logic := '1';
+    signal sq_dry  : std_logic := '1';                 -- this pass only clears the histogram
+    signal sq_pa   : std_logic := '0';                 -- the counting pass (capped total), before the placing pass
+    signal sq_cap, sq_hc : unsigned(15 downto 0) := (others => '1');  -- cap per luma code, capped count
     signal sq_nprev : integer range 2 to 8 := 2;
     signal sq_hval : unsigned(15 downto 0) := (others => '0');
     signal sq_j, sq_jm : integer range 0 to 8 := 0;      -- thresholds / medians placed
@@ -412,6 +416,7 @@ architecture veneer of program_top is
     attribute keep of ce : signal is true;
     signal meas_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
     signal aline  : unsigned(10 downto 0) := (others => '0');
+    signal tl     : std_logic := '0';                      -- first line of the picture: no rows above it yet
     signal vs_prev, saw_act, vs_edge : std_logic := '0';
     signal hs_prev : std_logic := '1';
     signal par_ph, par_usual, line_off : std_logic := '0';
@@ -436,7 +441,7 @@ architecture veneer of program_top is
     type t_c3s is array (0 to 2) of unsigned(9 downto 0);
     signal c3s : t_c3s := (others => (others => '0'));
     signal x5_g1 : unsigned(11 downto 0) := (others => '0');
-    signal xa10, xa22, xa32, ca32 : unsigned(1 downto 0) := (others => '0');  -- fine-line alpha (stage 10 / 22 / at the ink RAM write)
+    signal xa13, xa25, xa32, ca32 : unsigned(1 downto 0) := (others => '0');  -- fine-line alpha (stage 13 / 25 / at the ink RAM write)
     signal ys17, ys18 : unsigned(7 downto 0) := (others => '0');  -- smoothed luma
     -- chroma class
     signal c_fill : std_logic := '0';
@@ -458,7 +463,7 @@ architecture veneer of program_top is
     signal tmp_c : std_logic_vector(7 downto 0) := (others => '0');
     signal lab21 : unsigned(7 downto 0) := (others => '0');       -- {lum, hue, sat}
     signal cnt18 : unsigned(9 downto 0) := (others => '0');
-    signal hist_ra : unsigned(5 downto 0) := (others => '0');
+    signal hist_ra : unsigned(7 downto 0) := (others => '0');
     signal hs_c : std_logic_vector(0 to 2) := (others => '0');
     signal hq20 : unsigned(15 downto 0) := (others => '0');
     signal tmp_ra : unsigned(8 downto 0) := (others => '0');
@@ -519,7 +524,7 @@ architecture veneer of program_top is
     type t_o6  is array (0 to 1) of unsigned(5 downto 0);
     type t_o2  is array (0 to 1) of unsigned(1 downto 0);
     signal nx : t_o12 := (others => (others => '0'));            -- x offset of the next line (px)
-    signal ndr : unsigned(11 downto 0) := (others => '0');       -- octave 2 drift
+    signal ndr : unsigned(14 downto 0) := (others => '0');       -- octave 2 drift, 1/8 px
     signal tly : unsigned(10 downto 0) := (others => '0');       -- line being displayed
     signal tv : t_s20 := (others => (others => '0'));            -- DDA value 11.9 (one pixel ahead)
     signal tstp : t_s16 := (others => (others => '0'));          -- DDA step
@@ -558,10 +563,13 @@ architecture veneer of program_top is
     ------------------------------------------------------------------------
     signal o1_y, o1_u, o1_v : unsigned(9 downto 0) := (others => '0');
     signal o1_a : unsigned(1 downto 0) := (others => '0');
-    signal o1_bg, o1_noink : std_logic := '0';
+    signal o1_bg : std_logic := '0';
+    signal ik_d, ik_l : std_logic_vector(29 downto 0) :=               -- dark ground, line ink (Y, U, V)
+        std_logic_vector(to_unsigned(64, 10)) & std_logic_vector(to_unsigned(512, 10)) & std_logic_vector(to_unsigned(512, 10));
     signal o3_y, o3_u, o3_v : unsigned(9 downto 0) := (others => '0');
     signal o3_py, o3_pu, o3_pv : signed(10 downto 0) := (others => '0');
     signal o4_y, o4_u, o4_v : unsigned(9 downto 0) := (others => '0');
+    signal vo1, vo3, vo4, vg1 : std_logic := '0';                      -- picture pixel in O1 / O3 / O4 / G1
     signal g1_y, g1_u, g1_v, g2_y, g2_u, g2_v : unsigned(9 downto 0) := (others => '0');
     signal o6_y, o6_u, o6_v : unsigned(9 downto 0) := (others => '0');
     signal o7_y, o7_u, o7_v : unsigned(9 downto 0) := (others => '0');
@@ -574,7 +582,9 @@ begin
     ------------------------------------------------------------------------
     -- controls: free-running decode.  Stepped knobs take a new zone only when
     -- the knob sits at least 8 counts inside it (hysteresis without adders);
-    -- a labelled default arrives as the label INDEX (< n) at power-up.
+    -- a labelled default arrives as the label INDEX (< n) at power-up: it is read
+    -- as one only until the knob (or a preset) has sent a position.  VENEER INK's
+    -- defaults are all the first choice, which position 0 selects anyway.
     ------------------------------------------------------------------------
     p_ctl : process(clk)
         variable v_q7 : unsigned(12 downto 0);
@@ -598,6 +608,13 @@ begin
                 s_both <= registers_in(6)(3); s_paper <= registers_in(6)(4);
             end if;
 
+            -- field rate: motion keeps the speed it has at 1080p30 in every format
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 1 | 5 | 8 | 12 => c_rate <= "01";
+                when 7 | 13         => c_rate <= "10";
+                when 3 | 9 | 11     => c_rate <= "11";
+                when others         => c_rate <= "00";
+            end case;
             -- interlaced timings (field lines)
             case to_integer(unsigned(registers_in(8)(3 downto 0))) is
                 when 0 | 8 | 1 | 2 | 10 => c_il <= '1';
@@ -607,26 +624,34 @@ begin
             -- (v1.0.0: each zone decode also latches at the very ends of its knob, so a control resting at full scale
             -- or at zero from power-up selects its end zone; the in-zone hysteresis alone rejected them.)
             -- K1 Texture set / palette, 8 zones
-            if k1 < 8 then c_set <= k1(2 downto 0);
-            elsif (k1(6 downto 3) /= "0000" and k1(6 downto 3) /= "1111") or k1(9 downto 3) = "1111111" then c_set <= k1(9 downto 7); end if;
+            if k1 >= 8 then k1_live <= '1'; end if;
+            if C_HAS_TEX and k1_live = '0' and k1 < 8 then c_set <= k1(2 downto 0);
+            elsif (k1(6 downto 3) /= "0000" and k1(6 downto 3) /= "1111") or k1(9 downto 3) = "1111111" or k1(9 downto 3) = "0000000" then c_set <= k1(9 downto 7); end if;
             -- K2 Hue: turns every colour by 16 steps of 22.5 degrees
             if (k2(5 downto 2) /= "0000" and k2(5 downto 2) /= "1111") or k2(9 downto 2) = "11111111" or k2(9 downto 2) = "00000000" then c_hrot <= k2(9 downto 6); end if;
             -- K3: Depth (VENEER) / Sketch amount (VENEER INK): off in the bottom 3%,
-            -- then the threshold falls 6.0 -> 1.6 codes (in 1/16 code: 96 - 2.25 e)
+            -- then the threshold falls 12 -> 3.5 codes (in 1/4 code: 48 - 1.125 e)
             c_depth <= k3(9 downto 6);
             if C_HAS_SKETCH and k3(9 downto 5) /= "00000" then c_sk_on <= '1'; else c_sk_on <= '0'; end if;
-            c_xthr <= to_unsigned(96, 7) - resize(shift_left(resize(k3(9 downto 5), 7), 1), 7) - resize(shift_right(k3(9 downto 5), 2), 7);
+            c_xthr <= to_unsigned(48, 6) - resize(k3(9 downto 5), 6) - resize(k3(9 downto 8), 6);
             -- K4 Colour: Source / Tint / Palette / Patchwork
-            if k4 < 4 then c_col <= k4(1 downto 0);
+            if k4 >= 4 then k4_live <= '1'; end if;
+            if C_HAS_TEX and k4_live = '0' and k4 < 4 then c_col <= k4(1 downto 0);
             elsif (k4(7 downto 3) /= "00000" and k4(7 downto 3) /= "11111") or k4(9 downto 3) = "1111111" or k4(9 downto 3) = "0000000" then c_col <= k4(9 downto 8); end if;
-            -- K5: Drift, 0..15 px per frame (VENEER) / Contour amount (VENEER INK): off
+            -- K5: Drift, 0..15 px per 1/30 s (VENEER) / Contour amount (VENEER INK): off
             -- in the bottom 3%, then the Canny pre-gain 2..17
-            c_drift <= k5(9 downto 6);
+            case c_rate is
+                when "00"   => c_drift <= "00" & k5(9 downto 6) & "00";                              -- 4/8
+                when "01"   => c_drift <= ("00" & k5(9 downto 6) & "00") + resize(k5(9 downto 6), 8); -- 5/8
+                when "10"   => c_drift <= '0' & k5(9 downto 6) & "000";                              -- 8/8
+                when others => c_drift <= ('0' & k5(9 downto 6) & "000") + resize(k5(9 downto 6) & '0', 8); -- 10/8
+            end case;
             if C_HAS_CANNY and k5(9 downto 5) /= "00000" then c_ct_on <= '1'; else c_ct_on <= '0'; end if;
             c_cgain <= resize(k5(9 downto 6), 5) + 2;
             -- K6: Relief, Flat / Soft / Embossed / Deep (VENEER) / Outline, Off / Thin /
             -- Medium / Bold (VENEER INK)
-            if k6 < 4 then c_lz <= k6(1 downto 0);
+            if k6 >= 4 then k6_live <= '1'; end if;
+            if C_HAS_TEX and k6_live = '0' and k6 < 4 then c_lz <= k6(1 downto 0);
             elsif (k6(7 downto 3) /= "00000" and k6(7 downto 3) /= "11111") or k6(9 downto 3) = "1111111" or k6(9 downto 3) = "0000000" then c_lz <= k6(9 downto 8); end if;
             c_relief <= c_lz;
             if C_HAS_OUTLINE and c_lz /= "00" then c_lout <= '1'; else c_lout <= '0'; end if;
@@ -692,7 +717,7 @@ begin
         end if;
     end process p_front;
 
-    -- sync ring: the output syncs are the input syncs 80 clocks later, so they
+    -- sync ring: the output syncs are the input syncs 84 clocks later, so they
     -- line up with the video whatever the pipeline does
     p_ring : process(clk)
     begin
@@ -789,14 +814,15 @@ begin
             if seq_hist = '1' then
                 v_a := hist_sa; v_we := hist_swe; v_wd := (others => '0');
             else
-                v_a := "00" & hist_ra; v_we := ce_d and hs_c(2); v_wd := hq20 + 1;
+                v_a := hist_ra; v_we := ce_d and hs_c(2);
+                if hq20 = x"FFFF" then v_wd := hq20; else v_wd := hq20 + 1; end if;     -- saturate
             end if;
             hist_q <= hist(to_integer(v_a));
             if v_we = '1' then hist(to_integer(v_a)) <= v_wd; end if;
         end if;
     end process p_hist;
 
-    -- delay ring: {smoothed luma (stage 5), sketch alpha (stage 10), chroma class}
+    -- delay ring: {smoothed luma (stage 5), sketch alpha (stage 13), chroma class}
     -- come back 12 H steps
     -- later (write and read pointers are 10 apart, never equal)
     p_dring : process(clk)
@@ -804,7 +830,7 @@ begin
         if rising_edge(clk) then
             dr_q <= dring(to_integer(dr_w - 10));
             if ce = '1' then
-                dring(to_integer(dr_w)) <= std_logic_vector(x5_g1(11 downto 4)) & std_logic_vector(xa10) & '0' & std_logic_vector(cc0);
+                dring(to_integer(dr_w)) <= std_logic_vector(x5_g1(11 downto 4)) & std_logic_vector(xa13) & '0' & std_logic_vector(cc0);
             end if;
         end if;
     end process p_dring;
@@ -830,7 +856,12 @@ begin
                 -- valid / first chains
                 ----------------------------------------------------------
                 hv_c(0) <= f0_avid and f0p_avid and f0_x(0);
-                if f0_x = 1 then hf_c(0) <= '1'; else hf_c(0) <= '0'; end if;
+                if f0_x = 1 then
+                    hf_c(0) <= '1';
+                    if aline = 0 then tl <= '1'; else tl <= '0'; end if;
+                else
+                    hf_c(0) <= '0';
+                end if;
                 for i in 1 to C_NH loop
                     hv_c(i) <= hv_c(i - 1); hf_c(i) <= hf_c(i - 1);
                 end loop;
@@ -852,20 +883,26 @@ begin
                 hx_d1 <= hx;
                 ny(0) <= unsigned(lby_q4); ny(1) <= unsigned(lby_q3); ny(2) <= unsigned(lby_q2);
                 ny(3) <= unsigned(lby_q1); ny(4) <= h0_y;
+                -- first line: the buffers still hold the bottom of the frame before, so
+                -- the newest row stands in for every row above it (here, in the chroma
+                -- row, in the vertical mode and in the contour), and it is this row that
+                -- gets stored: the picture starts at the very top edge
+                if tl = '1' then ny(0) <= h0_y; ny(1) <= h0_y; ny(2) <= h0_y; ny(3) <= h0_y; end if;
                 h1_u <= h0_u; h1_v <= h0_v;
                 cq_u <= resize(shift_right(resize(h0_u, 9) + resize(h1_u, 9) + 1, 1), 8);
                 cq_v <= resize(shift_right(resize(h0_v, 9) + resize(h1_v, 9) + 1, 1), 8);
                 cq_v1 <= hv_c(0) and hx(0);
                 c1_r1 <= lbc_q1;
+                if tl = '1' then c1_r1 <= std_logic_vector(h0_u) & std_logic_vector(h0_v); end if;
 
                 -- SMOOTHER = the 3x3 binomial of the line block (x5_g1, stage 5),
                 -- through the delay ring -> stage 17 -> ys18.  The ring also carries
-                -- the sketch alpha (stage 10 -> 22).
+                -- the sketch alpha (stage 13 -> 25).
                 dr_w <= dr_w + 1;
                 dr_c <= dr_q;
                 ys17 <= unsigned(dr_c(15 downto 8));
                 ys18 <= ys17;
-                xa22 <= unsigned(dr_c(7 downto 6));
+                xa25 <= unsigned(dr_c(7 downto 6));
 
                 ----------------------------------------------------------
                 -- CHROMA CLASS: quarter-res 2(v) x 2(h) box (8 px x 2 lines at
@@ -874,7 +911,7 @@ begin
                 -- clean chroma specks.
                 ----------------------------------------------------------
                 if hf_c(1) = '1' then c_fill <= '1'; end if;
-                if hx_d1(0) = '1' then
+                if hx_d1(0) = '1' and hv_c(1) = '1' then             -- rests on the last quarter past the end of the line
                     v_vs := resize(unsigned(c1_r1(15 downto 8)), 9) + resize(cq_u, 9);
                     cvs_u <= v_vs;
                     cvs_v <= resize(unsigned(c1_r1(7 downto 0)), 9) + resize(cq_v, 9);
@@ -920,7 +957,7 @@ begin
                 end if;
                 hs_c(0) <= '0';
                 if hv_c(18) = '1' and cnt18(2 downto 0) = "000" then
-                    hist_ra <= ys18(7 downto 2); hs_c(0) <= '1';
+                    hist_ra <= ys18; hs_c(0) <= '1';
                     hcnt <= hcnt + 1;
                 end if;
                 hs_c(1) <= hs_c(0); hs_c(2) <= hs_c(1);
@@ -992,6 +1029,7 @@ begin
                 ----------------------------------------------------------
                 mv(0) <= rm26; mv(1) <= unsigned(lbl_q1); mv(2) <= unsigned(lbl_q2);
                 mv(3) <= unsigned(lbl_q3); mv(4) <= unsigned(lbl_q4);
+                if tl = '1' then mv(1) <= rm26; mv(2) <= rm26; mv(3) <= rm26; mv(4) <= rm26; end if;
                 for i in 0 to 4 loop v_s5(i) := mv(i)(7 downto 5); v_c5(i) := mv(i)(4 downto 0); end loop;
                 mv_cl <= f_cnt5(v_s5); mv_cc <= f_cnt5c(v_c5);
                 mvc <= mv;
@@ -1079,13 +1117,16 @@ begin
                 if cw3(1) /= cw3(2) or da31 = '1' then t32 <= '1'; else t32 <= '0'; end if;
                 if cw3(1) /= cw3(0) then dr32 <= '1'; else dr32 <= '0'; end if;
                 inkq32 <= lbink_q;
+                if tl = '1' then inkq32 <= (others => '0'); end if;
                 -- 3-wide windows for the outline footprint (centre = sr(1))
                 srt(0) <= t32; srt(1) <= srt(0); srt(2) <= srt(1);
                 srdr(0) <= dr32; srdr(1) <= srdr(0); srdr(2) <= srdr(1);
                 srt1(0) <= inkq32(1); srt1(1) <= srt1(0); srt1(2) <= srt1(1);
                 srt2(0) <= inkq32(0); srt2(1) <= srt2(0); srt2(2) <= srt2(1);
                 srxs(0) <= unsigned(inkq32(5 downto 4)); srxs(1) <= srxs(0);
-                srxc(0) <= unsigned(inkq32(3 downto 2)); srxc(1) <= srxc(0);
+                -- S10 Both: a contour sample also inks its left neighbour and the row above
+                srxc(0) <= unsigned(inkq32(3 downto 2)) or (ca32 and (s_both & s_both));
+                srxc(1) <= srxc(0) or ((unsigned(inkq32(3 downto 2)) or ca32) and (s_both & s_both));
                 if hf_c(32) = '1' then
                     srt(1) <= t32; srt(2) <= t32; srdr(1) <= dr32; srdr(2) <= dr32;
                     srt1(1) <= inkq32(1); srt1(2) <= inkq32(1); srt2(1) <= inkq32(0); srt2(2) <= inkq32(0);
@@ -1134,7 +1175,7 @@ begin
 
     ------------------------------------------------------------------------
     -- LINE BLOCK on the raw rows.  g1 = 3x3 binomial of rows r-3..r-1 (centre
-    -- r-2): it is both the SMOOTHER of the matte path and the fine scale of
+    -- r-2): it is both the SMOOTHER of the matte path and the fine picture of
     -- the sketch.  c3s (the vertical [1 2 1] column sums) is shared with the
     -- contour's Sobel.
     ------------------------------------------------------------------------
@@ -1152,63 +1193,92 @@ begin
     end process p_g1;
 
     ------------------------------------------------------------------------
-    -- SKETCH: DoG ink.  3x3 vs 5x5 binomial in 1/16 code, ink on the dark side
-    -- where -DoG >= threshold (6.0 .. 1.6 codes over K2; the 99th percentile of
-    -- |DoG| on a photo is ~10 codes), alpha 1..3 over the next 2 codes, at
-    -- stage 10; then the delay ring (-> 22) and ten registers (-> 32).
+    -- SKETCH: pen strokes on the dark side of every luma edge.  The smoothed luma
+    -- (3x3, row r-2) is compared with a much broader blur; where it lies more than
+    -- c_xthr under it (12 .. 3.5 codes over K3) there is ink, alpha 1..3 over the
+    -- next 2 codes.  The broad blur is two one-poles along the row (1/2, 1/4 per
+    -- half-res column: 4 columns late) and one down the screen (1/4 per line: 3
+    -- lines late) whose state lives in a block RAM, one word per 2 columns.  A
+    -- stroke needs a neighbour in its row (camera grain makes single dots).
+    -- Alpha at stage 13; the delay ring (-> 25) and seven registers (-> 32).
     ------------------------------------------------------------------------
     g_sketch : if C_HAS_SKETCH generate
-        signal x2_a, x2_b : unsigned(8 downto 0) := (others => '0');
-        signal x2_y2 : unsigned(7 downto 0) := (others => '0');
-        signal x3_c5 : unsigned(9 downto 0) := (others => '0');          -- vertical [1 4 6 4 1] / 4
-        type t_c5s is array (0 to 4) of unsigned(9 downto 0);
-        signal c5s : t_c5s := (others => (others => '0'));
-        signal x6_g1, x7_g1, x8_g1 : unsigned(11 downto 0) := (others => '0');
-        signal x7_a, x7_b : unsigned(10 downto 0) := (others => '0');
-        signal x7_c : unsigned(9 downto 0) := (others => '0');
-        signal x8_g2 : unsigned(13 downto 0) := (others => '0');         -- 5x5 sum / 4
-        signal x9_d : signed(12 downto 0) := (others => '0');            -- DoG, 1/16 code
-        type t_xa_d is array (23 to 32) of unsigned(1 downto 0);
+        type t_sbr is array (0 to 511) of std_logic_vector(15 downto 0);
+        signal sbr : t_sbr := (others => x"1000");
+        -- (the word written is two cells behind the one read; the read that meets a
+        -- write while the address rests after the end of a line is never used)
+        attribute no_rw_check of sbr : signal is true;
+        signal sbr_q : std_logic_vector(15 downto 0) := (others => '0');
+        signal b1, b2 : unsigned(11 downto 0) := (others => '0');         -- one-poles along the row, 8.4
+        signal b2_q, b3_s, b4_n : unsigned(11 downto 0) := (others => '0'); -- state: read, held, new
+        signal b3_d : signed(12 downto 0) := (others => '0');
+        signal od2, od3, od4 : std_logic := '0';                           -- second column of a word
+        signal b_wa : unsigned(8 downto 0) := (others => '0');
+        type t_g8 is array (6 to 9) of unsigned(7 downto 0);
+        signal fg : t_g8 := (others => (others => '0'));                   -- the 3x3 blur, waiting
+        signal x10_d : signed(10 downto 0) := (others => '0');            -- broad - fine, 1/4 code
+        signal x11_a, x12_a, x13_a : unsigned(1 downto 0) := (others => '0');
+        type t_xa_d is array (26 to 32) of unsigned(1 downto 0);
         signal xa_d : t_xa_d := (others => (others => '0'));
     begin
+        p_sketch_ram : process(clk)
+        begin
+            if rising_edge(clk) then
+                sbr_q <= sbr(to_integer(hx_d1(9 downto 1)));
+                if ce_d = '1' and od4 = '1' then sbr(to_integer(b_wa)) <= std_logic_vector(resize(b4_n, 16)); end if;
+            end if;
+        end process p_sketch_ram;
+
         p_sketch : process(clk)
-            variable v_t : signed(12 downto 0);
-            variable v_c5 : unsigned(11 downto 0);
+            variable v_t : signed(10 downto 0);
+            variable v_d : signed(12 downto 0);
+            variable v_m : unsigned(1 downto 0);
         begin
             if rising_edge(clk) then
                 if ce = '1' then
-                    x2_a <= resize(ny(0), 9) + resize(ny(4), 9);
-                    x2_b <= resize(ny(1), 9) + resize(ny(3), 9);
-                    x2_y2 <= ny(2);
-                    v_c5 := resize(x2_a, 12) + shift_left(resize(x2_b, 12), 2) + shift_left(resize(x2_y2, 12), 2) + shift_left(resize(x2_y2, 12), 1);
-                    x3_c5 <= v_c5(11 downto 2);
-                    c5s(0) <= x3_c5;
-                    for i in 1 to 4 loop c5s(i) <= c5s(i - 1); end loop;
-                    if hf_c(3) = '1' then for i in 1 to 4 loop c5s(i) <= x3_c5; end loop; end if;
-                    -- g1 (stage 5) waits for the 5-wide window: c5 centre at u+6 -> g2 at 8
-                    x6_g1 <= x5_g1; x7_g1 <= x6_g1; x8_g1 <= x7_g1;
-                    x7_a <= resize(c5s(0), 11) + resize(c5s(4), 11);
-                    x7_b <= resize(c5s(1), 11) + resize(c5s(3), 11);
-                    x7_c <= c5s(2);
-                    x8_g2 <= resize(x7_a, 14) + shift_left(resize(x7_b, 14), 2) + shift_left(resize(x7_c, 14), 2) + shift_left(resize(x7_c, 14), 1);
-                    -- DoG in 1/16 code: g1 (sum of 16) - g2 / 16
-                    x9_d <= signed(resize(x8_g1, 13)) - signed(resize(x8_g2(13 downto 2), 13));
-                    -- S10 (ink build): strokes on both sides of an edge (|DoG|)
-                    if s_both = '1' and x9_d > 0 then v_t := x9_d - signed(resize(c_xthr, 13));
-                    else v_t := -x9_d - signed(resize(c_xthr, 13)); end if;
-                    if v_t < 0 then xa10 <= (others => '0');
-                    elsif v_t >= 32 then xa10 <= "11";           -- 2+ codes past the threshold
-                    elsif v_t >= 16 then xa10 <= "10";
-                    else xa10 <= "01"; end if;
-                    xa_d(23) <= xa22;
-                    for i in 24 to 32 loop xa_d(i) <= xa_d(i - 1); end loop;
+                    -- along the row (both rest at the last column after the line's end)
+                    if hf_c(0) = '1' then b1 <= h0_y & "0000";
+                    elsif hv_c(0) = '1' then
+                        v_d := signed(resize(h0_y & "0000", 13)) - signed('0' & b1);
+                        v_d := signed('0' & b1) + shift_right(v_d, 1); b1 <= unsigned(v_d(11 downto 0));
+                    end if;
+                    if hf_c(1) = '1' then b2 <= b1;
+                    elsif hv_c(1) = '1' then
+                        v_d := signed('0' & b1) - signed('0' & b2);
+                        v_d := signed('0' & b2) + shift_right(v_d, 2); b2 <= unsigned(v_d(11 downto 0));
+                    end if;
+                    -- down the screen, once per word: read (2), difference (3), new state (4)
+                    b2_q <= unsigned(sbr_q(11 downto 0));
+                    od2 <= cq_v1; od3 <= od2; od4 <= od3;
+                    if tl = '1' then b3_s <= b2; b3_d <= (others => '0');  -- first line: start from the picture
+                    else b3_s <= b2_q; b3_d <= signed('0' & b2) - signed('0' & b2_q); end if;
+                    if od3 = '1' then
+                        v_d := signed('0' & b3_s) + shift_right(b3_d, 2); b4_n <= unsigned(v_d(11 downto 0));
+                    end if;
+                    if hf_c(3) = '1' then b_wa <= (others => '0'); elsif od4 = '1' then b_wa <= b_wa + 1; end if;
+                    -- the difference, the ink and the single-dot filter
+                    fg(6) <= x5_g1(11 downto 4);
+                    for i in 7 to 9 loop fg(i) <= fg(i - 1); end loop;
+                    x10_d <= signed('0' & b4_n(11 downto 2)) - signed(resize(fg(9) & "00", 11));
+                    -- S10: strokes on both sides of an edge (the light side needs twice the step)
+                    if s_both = '1' and x10_d < 0 then v_t := -x10_d - signed(shift_left(resize(c_xthr, 11), 1));
+                    else v_t := x10_d - signed(resize(c_xthr, 11)); end if;
+                    if v_t < 0 then x11_a <= "00";
+                    elsif v_t >= 8 then x11_a <= "11";
+                    elsif v_t >= 4 then x11_a <= "10";
+                    else x11_a <= "01"; end if;
+                    x12_a <= x11_a; x13_a <= x12_a;
+                    v_m := x11_a or x13_a;
+                    if x12_a > v_m then xa13 <= v_m; else xa13 <= x12_a; end if;
+                    xa_d(26) <= xa25;
+                    for i in 27 to 32 loop xa_d(i) <= xa_d(i - 1); end loop;
                 end if;
             end if;
         end process p_sketch;
         xa32 <= xa_d(32);
     end generate;
     g_nosketch : if not C_HAS_SKETCH generate
-        xa10 <= "00"; xa32 <= "00";
+        xa13 <= "00"; xa32 <= "00";
     end generate;
 
     ------------------------------------------------------------------------
@@ -1311,6 +1381,7 @@ begin
                     cnt9_d <= cnt9; cnt9_dd <= cnt9_d;
                     -- stage 10: current row + RAM rows (rho-1, rho-2) and dir(rho-1)
                     n10_m0 <= n9_m4; n10_mq <= lbmag_q; n10_dq <= lbdir_q; n10_dir <= n9_dir;
+                    if tl = '1' then n10_mq <= std_logic_vector(n9_m4) & std_logic_vector(n9_m4); n10_dq <= std_logic_vector(n9_dir) & "00"; end if;
                     n11_m0 <= n10_m0; n11_m1 <= unsigned(n10_mq(7 downto 4));
                     if hv_c(13) = '1' then
                         if hf_c(13) = '1' then cnt14 <= (others => '0'); else cnt14 <= cnt14 + 1; end if;
@@ -1359,16 +1430,20 @@ begin
     ------------------------------------------------------------------------
     -- per-frame sequencer (vblank): thresholds and bin centroids.
     --   Fixed    : equal steps between 16 and 235
-    --   Adaptive : equal-population (percentile) placement in ONE pass over
-    --              last frame's 64-bin histogram; the representative luma of a
-    --              bin is its median sample.  Both are low-passed 1/4 per frame
-    --              and kept monotonic.
+    --   Adaptive : equal-population (percentile) placement in two passes over
+    --              last frame's 256-bin histogram.  One luma code counts for at
+    --              most 1/32 of the frame, so a dark backdrop or any other large
+    --              flat tone takes one level and the picture gets the others.
+    --              Pass A adds up the capped counts, pass B places and clears; the
+    --              representative luma of a bin is its median sample.  Both are
+    --              low-passed 1/4 per frame and kept monotonic.
     -- Register files are written only through a value bus + a registered
     -- one-hot enable, and every state does one operation (timing).
     ------------------------------------------------------------------------
     p_seq : process(clk)
         variable v_rem : unsigned(4 downto 0);
         variable v_t : signed(10 downto 0);
+        variable v_q : signed(10 downto 0);
     begin
         if rising_edge(clk) then
             hist_swe <= '0';
@@ -1426,16 +1501,17 @@ begin
                         sq <= 3;
                     when 3 =>
                         if sq_k = 8 then
-                            if s_adapt = '1' and sq_reload = '0' then sq <= 10; else sq <= 0; end if;
+                            -- the pass runs every frame; on a reload frame (power-up, a new level
+                            -- count, every Fixed frame) it only walks the histogram and clears it, so
+                            -- the next pass never reads two frames against one frame's count
+                            sq_cap <= resize(shift_right(htot, 5), 16);
+                            sq_cum <= (others => '0'); sq_i <= (others => '0');
+                            seq_hist <= '1';
+                            if s_adapt = '1' and sq_reload = '0' then sq_dry <= '0'; sq_pa <= '1'; sq <= 14;
+                            else sq_dry <= '1'; sq_pa <= '0'; sq <= 12; end if;
                         else
                             sq_k <= sq_k + 1; sq <= 2;
                         end if;
-                    when 10 =>
-                        -- population step = samples of the frame / levels
-                        seq_hist <= '1';
-                        dv_q <= htot; dv_rem <= (others => '0');
-                        dv_n <= to_unsigned(17, 5); div_busy <= '1';
-                        sq <= 12;
                     when 12 =>
                         if div_busy = '0' then
                             sq_step <= dv_q;
@@ -1444,30 +1520,34 @@ begin
                             sq <= 14;
                         end if;
                     when 14 =>
-                        hist_sa <= resize(sq_i, 8); sq <= 15;
+                        hist_sa <= sq_i; sq <= 15;
                     when 15 => sq <= 16;
                     when 16 =>
-                        sq_hval <= hist_q; hist_swe <= '1';                 -- read, then clear
+                        sq_hval <= hist_q;                                  -- read, then clear (pass B)
+                        if sq_pa = '0' then hist_swe <= '1'; end if;
                         sq <= 17;
                     when 17 =>
-                        sq_cum <= sq_cum + resize(sq_hval, 18);
+                        if sq_hval > sq_cap then sq_hc <= sq_cap; else sq_hc <= sq_hval; end if;
+                        sq <= 28;
+                    when 28 =>
+                        sq_cum <= sq_cum + resize(sq_hc, 18);
                         sq <= 18;
                     when 18 =>
                         -- which placement fires for this bin (one compare each)
-                        if sq_j < f_nlev - 1 and sq_cum >= sq_tt then pl_thr <= '1'; else pl_thr <= '0'; end if;
-                        if sq_jm < f_nlev and sq_cum >= sq_mt then pl_med <= '1'; else pl_med <= '0'; end if;
+                        if sq_dry = '0' and sq_pa = '0' and sq_j < f_nlev - 1 and sq_cum >= sq_tt then pl_thr <= '1'; else pl_thr <= '0'; end if;
+                        if sq_dry = '0' and sq_pa = '0' and sq_jm < f_nlev and sq_cum >= sq_mt then pl_med <= '1'; else pl_med <= '0'; end if;
                         sq <= 22;
                     when 22 =>
                         -- fetch the register being updated (and the one below it)
                         if pl_thr = '1' then
                             pl_old <= thr(sq_j + 1); pl_prev2 <= thr(sq_j) + 2;
-                            pl_new <= shift_left(resize(sq_i, 9), 2) + 4;      -- upper edge of this bin
+                            pl_new <= resize(sq_i, 9);                         -- the crossing code
                             sq <= 23;
                         elsif pl_med = '1' then
                             pl_old <= '0' & cen(sq_jm); pl_prev2 <= (others => '0');
-                            pl_new <= shift_left(resize(sq_i, 9), 2) + 2;      -- centre of this bin
+                            pl_new <= resize(sq_i, 9);                         -- the median code
                             sq <= 23;
-                        elsif sq_i = 63 then
+                        elsif sq_i = 255 then
                             sq <= 19;
                         else
                             sq_i <= sq_i + 1; sq <= 14;
@@ -1481,7 +1561,12 @@ begin
                     when 25 =>
                         -- low-pass 1/4 of the way (previews: all the way)
                         if C_SIM_FAST then pl_lp <= signed(resize(pl_new, 11));
-                        else pl_lp <= signed(resize(pl_old, 11)) + resize(shift_right(pl_dif, 2), 11); end if;
+                        else
+                            v_q := resize(shift_right(pl_dif, 2), 11);
+                            -- a positive step under 4 still moves one code (no stall below the target)
+                            if pl_dif(9) = '0' and pl_dif(9 downto 2) = 0 and pl_dif(1 downto 0) /= "00" then v_q(0) := '1'; end if;
+                            pl_lp <= signed(resize(pl_old, 11)) + v_q;
+                        end if;
                         sq <= 26;
                     when 26 =>
                         -- monotonic (thresholds only) ...
@@ -1501,13 +1586,22 @@ begin
                         sq <= 20;                                              -- land the write
                     when 20 => sq <= 18;                                   -- write landed; re-check
                     when 19 =>
-                        -- anything not reached: white
-                        seq_hist <= '0';
-                        if sq_j < f_nlev - 1 then
+                        if sq_pa = '1' then
+                            -- end of the counting pass: population step = capped total / levels
+                            sq_pa <= '0';
+                            dv_q <= sq_cum; dv_rem <= (others => '0');
+                            dv_n <= to_unsigned(17, 5); div_busy <= '1';
+                            sq <= 12;
+                        elsif sq_dry = '1' then
+                            seq_hist <= '0';
+                            sq <= 0;
+                        elsif sq_j < f_nlev - 1 then
+                            -- anything not reached: white
                             thr_wd <= to_unsigned(235, 9); thr_we(sq_j + 1) <= '1'; sq_j <= sq_j + 1; sq <= 21;
                         elsif sq_jm < f_nlev then
                             cen_wd <= to_unsigned(235, 8); cen_we(sq_jm) <= '1'; sq_jm <= sq_jm + 1; sq <= 21;
                         else
+                            seq_hist <= '0';
                             sq <= 0;
                         end if;
                     when 21 => sq <= 19;
@@ -1526,7 +1620,7 @@ begin
     --     line just ahead of the beam (so there is no row lattice at all, and
     --     the filters simply run on from frame to frame)
     --   the node grid is sheared one pixel every other line (no vertical
-    --     column structure) and octave 2 drifts K5 pixels per frame
+    --     column structure) and octave 2 drifts (K5)
     --   between nodes: a linear DDA, then one pixel-rate pole rounds the kinks
     -- At a line start three nodes per octave are fetched; after the second the
     -- DDA is rolled forward to its phase inside the first cell (blanking); from
@@ -1714,11 +1808,11 @@ begin
                 if c_il = '1' or tly(0) = '0' then nx(1) <= nx(1) - 1; end if;
             end if;
 
-            -- frame start (vblank): drift (K5 pixels per frame), grids back to line 0
+            -- frame start (vblank): drift (K5), grids back to line 0
             if vs_edge = '1' then
                 tly <= (others => '1'); run <= '0';
-                ndr <= ndr - resize(c_drift, 12);
-                nx(0) <= (others => '0'); nx(1) <= ndr;
+                ndr <= ndr - resize(c_drift, 15);
+                nx(0) <= (others => '0'); nx(1) <= ndr(14 downto 3);
                 pend <= (others => "00"); pre <= "00"; est <= 0;
             end if;
         end if;
@@ -1818,12 +1912,15 @@ begin
             f5_ts <= f5_ts + resize(f4_t, 10) - resize(shift_right(f5_ts, 2), 10);
             f5_px0 <= px(0);
             -- T6
-            -- relief: K6 amount (x0, x1/2, x1, x2), S10 light from the left / right
+            -- relief: K6 amount (x0, x1, x2, x4 limited), S10 light from the left / right
             case c_relief is
                 when "00"   => v_rel := (others => '0');
-                when "01"   => v_rel := resize(shift_right(f5_rel, 1), 9);
-                when "10"   => v_rel := resize(f5_rel, 9);
-                when others => v_rel := shift_left(resize(f5_rel, 9), 1);
+                when "01"   => v_rel := resize(f5_rel, 9);
+                when "10"   => v_rel := shift_left(resize(f5_rel, 9), 1);
+                when others =>
+                    if f5_rel(6) = f5_rel(5) then v_rel := shift_left(resize(f5_rel, 9), 2);
+                    elsif f5_rel(6) = '0' then v_rel := to_signed(127, 9);
+                    else v_rel := to_signed(-127, 9); end if;
             end case;
             if s_tex = '0' then f6_e <= resize(f5_tc, 9);
             elsif s_light = '1' then f6_e <= resize(f5_tc, 9) - v_rel;
@@ -1855,6 +1952,38 @@ begin
     -- it is read at H stage 37 like the luma)
     g_notex : if not C_HAS_TEX generate
         f8_u <= ua37; f8_v <= va37; f8_ey <= (others => '0');
+    end generate;
+
+    ------------------------------------------------------------------------
+    -- INK COLOUR (ink build).  With K4 on Source the fill keeps the picture's own
+    -- colours and K1 picks the ink instead: Stone is plain black / white, the
+    -- others are tinted.  The dark ground takes the dark ink whichever ink S9 has
+    -- on the lines.  Latched per frame.
+    ------------------------------------------------------------------------
+    g_ink : if not C_HAS_TEX generate
+        type t_inks is array (0 to 7) of std_logic_vector(29 downto 0);
+        function f_ink(y, u, v : integer) return std_logic_vector is
+        begin
+            return std_logic_vector(to_unsigned(y, 10)) & std_logic_vector(to_unsigned(u, 10)) & std_logic_vector(to_unsigned(v, 10));
+        end function;
+        --                         Stone                  Timber (sepia)         Tide (navy)            Moss (green)
+        constant C_DARK : t_inks := (f_ink( 64, 512, 512), f_ink(200, 440, 588), f_ink(168, 712, 456), f_ink(196, 456, 420),
+        --                         Hide (olive)           Ember (dark red)       Orchid (plum)          Paper (petrol)
+                                     f_ink(224, 408, 532), f_ink(180, 448, 680), f_ink(176, 632, 624), f_ink(196, 572, 408));
+        constant C_LIGHT : t_inks := (f_ink(775, 512, 512), f_ink(760, 440, 556), f_ink(740, 592, 456), f_ink(752, 456, 448),
+                                      f_ink(764, 392, 528), f_ink(712, 464, 600), f_ink(712, 576, 576), f_ink(744, 560, 432));
+        signal i_set : unsigned(2 downto 0) := "000";
+    begin
+        p_ink : process(clk)
+        begin
+            if rising_edge(clk) then
+                if vs_edge = '1' then
+                    if c_col = "00" then i_set <= c_set; else i_set <= "000"; end if;
+                end if;
+                ik_d <= C_DARK(to_integer(i_set));
+                if s_white = '1' then ik_l <= C_LIGHT(to_integer(i_set)); else ik_l <= C_DARK(to_integer(i_set)); end if;
+            end if;
+        end process p_ink;
     end generate;
 
     ------------------------------------------------------------------------
@@ -1897,22 +2026,19 @@ begin
             -- the rounded mean of this and the next sample (horizontal AA)
             v_a3 := resize(ho_c_a, 3) + resize(ho_n_a, 3) + 1;
             if ce = '1' then o1_a <= v_a3(2 downto 1); else o1_a <= ho_c_a; end if;
-            o1_noink <= '0';
-            if aline < C_TOPG then o1_a <= (others => '0'); o1_bg <= '1'; o1_noink <= '1'; end if;
 
             ----------------------------------------------------------
             -- O2/O3: ink delta scaled by the alpha code; O4: compose
             ----------------------------------------------------------
             if o1_bg = '1' then
-                v_cy := C_BLKY; v_cu := C_MID; v_cv := C_MID;
+                v_cy := unsigned(ik_d(29 downto 20)); v_cu := unsigned(ik_d(19 downto 10)); v_cv := unsigned(ik_d(9 downto 0));
             else
                 v_cy := o1_y; v_cu := o1_u; v_cv := o1_v;
             end if;
-            if s_white = '1' then v_dy := to_signed(775, 11) - signed(resize(v_cy, 11));
-            else v_dy := to_signed(64, 11) - signed(resize(v_cy, 11)); end if;
-            v_du := to_signed(512, 11) - signed(resize(v_cu, 11));
-            v_dv := to_signed(512, 11) - signed(resize(v_cv, 11));
-            if o1_noink = '1' then v_a2 := "00"; else v_a2 := o1_a; end if;
+            v_dy := signed('0' & ik_l(29 downto 20)) - signed(resize(v_cy, 11));
+            v_du := signed('0' & ik_l(19 downto 10)) - signed(resize(v_cu, 11));
+            v_dv := signed('0' & ik_l(9 downto 0)) - signed(resize(v_cv, 11));
+            v_a2 := o1_a;
             case v_a2 is
                 when "00"   => o3_py <= (others => '0'); o3_pu <= (others => '0'); o3_pv <= (others => '0');
                 when "01"   => o3_py <= shift_right(v_dy, 2); o3_pu <= shift_right(v_du, 2); o3_pv <= shift_right(v_dv, 2);
@@ -1922,15 +2048,21 @@ begin
             o3_y <= v_cy; o3_u <= v_cu; o3_v <= v_cv;
             -- the blend is convex (0..1023): SLICE the 12-bit sum, never resize a
             -- signed value to 10 bits (that keeps the sign and drops bit 9)
-            v_sum := signed(resize(o3_y, 12)) + resize(o3_py, 12); o4_y <= unsigned(v_sum(9 downto 0));
-            v_sum := signed(resize(o3_u, 12)) + resize(o3_pu, 12); o4_u <= unsigned(v_sum(9 downto 0));
-            v_sum := signed(resize(o3_v, 12)) + resize(o3_pv, 12); o4_v <= unsigned(v_sum(9 downto 0));
+            -- (ink build: O4 rests on the last pixel of the line, which is then its own
+            -- right-hand neighbour below; the texture runs on past the line by itself)
+            vo1 <= hv_c(C_NH); vo3 <= vo1; vo4 <= vo3; vg1 <= vo4;
+            if C_HAS_TEX or vo3 = '1' then
+                v_sum := signed(resize(o3_y, 12)) + resize(o3_py, 12); o4_y <= unsigned(v_sum(9 downto 0));
+                v_sum := signed(resize(o3_u, 12)) + resize(o3_pu, 12); o4_u <= unsigned(v_sum(9 downto 0));
+                v_sum := signed(resize(o3_v, 12)) + resize(o3_pv, 12); o4_v <= unsigned(v_sum(9 downto 0));
+            end if;
 
             ----------------------------------------------------------
             -- O5..O7: [1 2 1] on Y/U/V, luma toward black
             ----------------------------------------------------------
             g1_y <= o4_y; g1_u <= o4_u; g1_v <= o4_v;
             g2_y <= g1_y; g2_u <= g1_u; g2_v <= g1_v;
+            if not C_HAS_TEX and vg1 = '0' then g2_y <= o4_y; g2_u <= o4_u; g2_v <= o4_v; end if;   -- first pixel: its own left neighbour
             v_sy := resize(g2_y, 12) + shift_left(resize(g1_y, 12), 1) + resize(o4_y, 12);
             v_su := resize(g2_u, 12) + shift_left(resize(g1_u, 12), 1) + resize(o4_u, 12);
             v_sv := resize(g2_v, 12) + shift_left(resize(g1_v, 12), 1) + resize(o4_v, 12);

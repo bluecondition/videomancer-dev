@@ -16,7 +16,7 @@ sets of generative organic textures, related to the colour or not).
 | Build constants | `C_HAS_TEX` | `C_HAS_OUTLINE`, `C_HAS_SKETCH`, `C_HAS_CANNY` |
 
 One source (`veneer.vhd`, master = the texture build), `variants.py` stamps the constants
-and generates both TOMLs. They are two bitstreams because the measured costs do not add up
+(the TOMLs are edited by hand). They are two bitstreams because the measured costs do not add up
 to one chip (standalone yosys, LUT4 + carry + FF; routed LC is about 0.94 x that + the core's
 1137 LC share already included in the routed figures):
 
@@ -53,7 +53,13 @@ all three line layers in the build that has room for them.
 | 30..37 | label delay; bin centroid luma; set ROM lookups (recipe at 33, colours at 36); ink layers; hand-off |
 
 Thresholds (per frame, vblank): Fixed = equal steps; Adaptive = equal-population placement
-in one pass over last frame's 64-bin histogram, low-passed 1/4 per frame.
+over last frame's 256-bin histogram, low-passed 1/4 per frame (at least one code). One code
+counts for at most 1/32 of the frame (pass A adds up the capped counts, pass B places and
+clears), so a dark backdrop takes one level and not most of them.
+
+First line of a field: the line buffers still hold the bottom of the frame before, so the
+newest row stands in for all rows above it (flag `tl`) in the luma window, the chroma row, the
+vertical mode, the contour and the ink history. The picture starts at line 0.
 
 ## 3. Texture machinery (`veneer` build; F domain, full pixel rate)
 
@@ -89,8 +95,11 @@ trying recipes at true 1080p in seconds.
 
 - **Outline**: the cleaned label differs from the left / right neighbour or the cleaned row
   above; footprint thin / 2x2 / 3x3 from a two-line bit history.
-- **Sketch**: DoG of the 3x3 and 5x5 binomials in 1/16 code; ink on the dark side where
-  -DoG passes the K3 threshold (6.0 down to 1.6 codes), alpha over the next 2 codes.
+- **Sketch**: the 3x3 binomial against a broad blur (two one-poles along the row, 1/2 and 1/4
+  per half-res column; one down the screen, 1/4 per line, state in a 512 x 16 RAM, one word per
+  4 px). Ink where the picture lies more than the K3 threshold (12 down to 3.5 codes) under the
+  blur, alpha over the next 2 codes; a sample needs an inked neighbour in its row (grain).
+- **Ink colour**: K1 in Source (two eight-entry tables, dark and light); else black / white.
 - **Contour**: Canny-lite (Sobel, |gx|+|gy| x K5 gain to 4 bits, NMS along the quantized
   direction, hysteresis from the left and the row above).
 - The three alphas share one 8-bit ink history line buffer and the strongest wins, so any

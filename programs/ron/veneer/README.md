@@ -12,10 +12,10 @@ Re-renders video as flat regions filled with generative organic textures (stone,
 | K2 | Hue | 0–360deg | Turns every colour around the colour wheel in 16 steps. |
 | K3 | Depth | 0–100% | Texture fill: how strong the texture's contrast and relief are. Ink fill: how much wash shows in the flat regions; 0% gives plain flat mattes. |
 | K4 | Colour | Source / Tint / Palette / Patchwork | Where the region colours come from: Source uses each region's own colour, Tint turns its hue, Palette uses the texture set's two colours for each brightness level, and Patchwork mixes level, hue and saturation so neighbouring regions get different textures. |
-| K5 | Drift | 0–100% | Sets the textures flowing; 0% holds them still and higher settings move them faster. |
-| K6 | Relief | Flat / Soft / Embossed / Deep | Shading from the texture's slope: Flat, Soft, Embossed or Deep. |
+| K5 | Drift | 0–100% | Sets the textures flowing; 0% holds them still and higher settings move them faster. The speed is the same in every video format. |
+| K6 | Relief | Flat / Soft / Embossed / Deep | How strongly the texture is carved: Flat has no shading, Soft lifts it gently, Embossed is clearly raised and Deep is cut hard into the picture. |
 | S7 | Fill | Ink / Texture | Ink fills each region with its flat colour on a black ground for the darkest level; Texture fills them with the chosen texture set. |
-| S8 | Thresholds | Fixed / Adaptive | Fixed splits brightness into equal steps; Adaptive sets the steps from the picture so each level covers about the same area. |
+| S8 | Thresholds | Fixed / Adaptive | Fixed splits brightness into equal steps; Adaptive sets the steps from the picture so each level covers about the same area. A large flat tone, such as a dark backdrop, counts as one level and the rest of the picture gets the others. |
 | S9 | Invert | Normal / Invert | Invert flips the texture so dark lines become light and the relief turns over. |
 | S10 | Light | Left / Right | Chooses whether the relief is lit from the left or the right. |
 | S11 | Detail | Normal / Dense | Dense doubles the texture detail, giving twice as many bands and veins. |
