@@ -1,6 +1,31 @@
 # Tumbler (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Camera calmed** (`tumbler.vhd`, p_ctrl zc 44): gain c_kq = 3/16 k (max 190) instead of 5/8 k (638), and the doubling for
+  Osc is gone (stage 14). White turns a cube 0.95 turn at 100 % (was 3.2, Osc 6). With Flip 0 plain walls are tidy rows, people are
+  cubes turned another way (faces clip, 720p, 40 fields).
+- **The picture shades the cubes** (p_pix stages 10, 11, 20; ring wr): cubes darker than mid grey (128 of 239) go toward black by
+  (c_th - scaled source) / 16 sixteenths: black 11/16 at full Camera, none at Camera 0. Edges Off: it adds to the line / frame
+  weight, so the Inset stays visible; Edges On: the stronger of accent line and shade wins, the shade goes to black, not to the
+  accent. A first version that shaded everything below white made the default murky (mean luma 383 -> 265 on faces) and was
+  dropped; now 292 on faces, 320 on street.
+- **All-black input**: the shade fades out within half a second (c_th, s_any, zc 45), so without a picture the quilt is
+  exactly the published one (black source: d = 0.00 at fields 5 and 23). My addition: otherwise the program would open at a third of its
+  brightness when nothing is plugged in.
+- **Preset Cube Picture**: K1 0 (was 300); Camera stays at 100 %, which is now right for it.
+- Preset Init first (the defaults). Latency 36 (moved centrally), Osc counter 11 bits (centrally).
+- Old against new at the published registers: all differ by the two camera items (street: power-up d 185, Necker Snap 284, Neon Ripple
+  176, Tall Blocks 159, Flat Tiles 133, Cube Picture 283); K6 = 0 is the published picture. 1080p30 and 480i show the same picture as 720p.
+- Size 6,897 cells, 16 RAM (HD Analog). Fmax HD Analog 81.9 MHz (seed 3, the TOML's), 84.8 (seed 1). Latency check PASS, 36.
+- **Same speed in every format** (1080p30 is the reference and is unchanged, d = 0 on black and on the Osc lattice): s_sp8 = eighths of
+  the 1080p30 step per field from the timing ID (p_ctrl), 4 at 60 fields, 5 at 50, 8 at 30, 10 at 24 / 25. The wave takes it
+  through the rate constant c_rk (zc 14 product), the Osc lattice through s_ot (14 bits, counts eighths). 720p60 after 60 fields shows
+  what the old version showed after 30 (d = 0).
+
 v0.1.0 built 2026-11-14, all six configs, not flashed.
+
+Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 81.93, SD Analog 88.79, HD HDMI 82.22, SD HDMI 85.29, HD Dual 85.24, SD Dual 92.98, HD Standalone 82.43, SD Standalone 81.57; HD HDMI HSYNC -0.80 ns.
 
 ## What it draws
 
@@ -31,9 +56,9 @@ a lattice diagonal, shading each cube through the blends on its way to the next 
 | K1 | Scale | column pitch 48 .. 400 virtual px, exponential, glided (default 200: 9.6 columns) |
 | K2 | Shape | cube proportion: flat tiles (lattice slope 3) .. tall blocks (1.125); default 69 % = regular hexagons |
 | K3 | Inset | a framed panel inside every rhombus: frame width 0 .. 0.31 Hc, drawn 6/16 toward the line colour |
-| K4 | Rate | bipolar, centre = still (+-8 deadband); 60 s per cycle .. 2 cycles per second, exponential |
+| K4 | Rate | bipolar, centre = still (+-8 deadband); 2 min per cycle .. 1 cycle per second in every format, exponential |
 | K5 | Colour | the 16 shared palettes with hysteresis: ground, A, B = the three face tones; accent = the edge line (was K6 until v0.1.1) |
-| K6 | Camera | camera strength 0 .. 100 %, default 50 %: gain k / 256 on the held luma (0 = as with a black input, 25 % = the v0.1.0 strength, 50 % = twice it, 100 % = four times); scales Osc too. Spread (K5 until v0.1.1) is fixed at 520 (0.13 cycle per column) |
+| K6 | Camera | camera strength 0 .. 100 %, default 100 %: turns the cubes (white: 0.95 turn at 100 %) and shades the ones darker than mid grey (see v1.1.0); scales Osc too. Spread (K5 until v0.1.1) is fixed at 520 (0.13 cycle per column) |
 | S7 | Wave | Smooth / Snap |
 | S8 | Field | Linear (diagonal fronts) / Radial (octagonal rings from the centre cube) |
 | S9 | Edges | Off (black hairline seam, 2 virtual px) / On (accent-colour line, Hc/8 + 3 px wide) |

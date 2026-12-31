@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Tumbler v0.1.0 -- Kinetic.
+-- Tumbler v1.1.0 -- Kinetic.
 --
 -- The tumbling-blocks (rhombille) tiling and the reversible Necker cube: every hexagonal cell is a cube of three
 -- rhombi in three tones; turn the cube's light and the tones rotate, so the cubes tumble and invert.
@@ -20,14 +20,15 @@
 --            a line (black hairline, or the accent colour) and an inset frame blend toward the line colour,
 --            coverage in eighths from the linear forms
 --   source   luma smeared along x (1/16), sampled once per cube on the first line of the row above it into a
---            256-entry RAM by half-column index, held for the whole cube
+--            256-entry RAM by half-column index, held for the whole cube; it turns the cube (white: one turn at full
+--            Camera) and shades it: cubes darker than mid grey go toward black (none while the whole input is black)
 --
 --   K1  Scale    column pitch 48 .. 400 virtual px (exponential, glided)
 --   K2  Shape    flat tiles .. tall blocks (the lattice slope m = 3 .. 1.125)
 --   K3  Inset    a framed panel inside every rhombus, none .. 0.31 Hc
---   K4  Rate     bipolar, centre = still; 60 s per cycle .. 2 cycles per second
---   K5  Spread   phase step per column 0 .. 1/2 cycle (square law)
---   K6  Colour   the 16 shared palettes (ground, A, B = the three face tones; accent = the edge line)
+--   K4  Rate     bipolar, centre = still; 2 min per cycle .. 1 cycle per second, the same in every video format
+--   K5  Colour   the 16 shared palettes (ground, A, B = the three face tones; accent = the edge line)
+--   K6  Camera   how strongly the held source turns and shades the cubes (0: the wave alone)
 --   S7  Wave     Smooth / Snap
 --   S8  Field    Linear / Radial
 --   S9  Edges    Off (black hairline) / On (accent line)
@@ -44,8 +45,7 @@
 --   [F] output conditioning: luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1] with resync, luma 13/16, blanking gate
 -- One latency (C_LAT = 30) in every mode.  Colours in the hardware convention (u = Cr, v = Cb).
 
--- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K5 = Colour (was K6); K5 Spread fixed at 520 (C_KFIX_5).
--- 2026-11-15: K6 camera top +25 %
+-- Spread (phase step per column) is fixed at 520 (C_KFIX_5).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -167,7 +167,7 @@ architecture tumbler of program_top is
     signal fr : t_r16 := (others => (others => '0'));          -- {face, source}: stage 7 -> 13
     attribute no_rw_check of fr : signal is true;
     signal fr_q : std_logic_vector(15 downto 0) := (others => '0');
-    signal wr : t_r16 := (others => (others => '0'));          -- line weight: stage 7 -> 21
+    signal wr : t_r16 := (others => (others => '0'));          -- {shade flag, weight}: stage 12 -> 21
     attribute no_rw_check of wr : signal is true;
     signal wr_q : std_logic_vector(15 downto 0) := (others => '0');
     signal cr : t_r16 := (others => (others => '0'));          -- chroma 8 back for the running 8-sums
@@ -225,8 +225,10 @@ architecture tumbler of program_top is
     signal s_kt  : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_kgd : signed(13 downto 0) := (others => '0');
     signal s_kg  : unsigned(12 downto 0) := to_unsigned(4096, 13);
-    -- K6 top +25 % (2026-11-15): per-field multiplier gain = 1.25 k / 2 (max 638; the product is taken / 128)
-    signal c_kq  : unsigned(9 downto 0) := to_unsigned(320, 10);
+    -- per-field multiplier gain = 3/16 k (max 190; the product is taken / 128)
+    signal c_kq  : unsigned(9 downto 0) := to_unsigned(190, 10);
+    signal c_th  : unsigned(7 downto 0) := (others => '0');            -- the shade's gain (= c_kq with a picture)
+    signal s_any : std_logic := '0';                                   -- something in this field was lighter than black
 
     -- field serial multiplier (24 iterations), serial shifter, sequencer scratch
     signal f_a, f_acc, z_fa : unsigned(47 downto 0) := (others => '0');
@@ -288,7 +290,9 @@ architecture tumbler of program_top is
 
     -- [C] source
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; closes after 2048 of them
+    signal s_sp8 : unsigned(3 downto 0) := to_unsigned(8, 4);           -- eighths of the 1080p30 step per field
+    signal c_rk  : unsigned(20 downto 0) := to_unsigned(1193046, 21);   -- the rate product's constant, scaled alike
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_sv  : unsigned(7 downto 0) := (others => '0');
@@ -325,7 +329,11 @@ architecture tumbler of program_top is
     signal m8_a, m8_b : unsigned(13 downto 0) := (others => '0');
     signal q9_src : unsigned(9 downto 0) := (others => '0');
     signal q8_face, q9_face : unsigned(1 downto 0) := "00";
-    signal q7_wt  : unsigned(4 downto 0) := (others => '0');
+    signal q7_wt, q8_wt, q9_wt, q10_wt, q11_wt, q12_wt : unsigned(4 downto 0) := (others => '0');
+    signal q10_dk : unsigned(3 downto 0) := (others => '0');       -- the camera's shade, sixteenths toward black
+    signal q11_dk : std_logic := '0';
+    signal q20_ky : unsigned(9 downto 0) := to_unsigned(64, 10);   -- the colour the pixel is blended toward
+    signal q20_kc : t_u8 := (others => to_unsigned(128, 8));
     signal s_neg  : std_logic_vector(9 to 14) := (others => '0');
     signal q11_w  : unsigned(9 downto 0) := (others => '0');
     signal q12_p0, q12_p1, q12_p2, q12_p3 : unsigned(11 downto 0) := (others => '0');
@@ -396,7 +404,7 @@ begin
         if rising_edge(clk) then
             fr(to_integer(rc + 2)) <= "0000" & std_logic_vector(q9_face) & std_logic_vector(q9_src);   -- stage 9 -> 13
             fr_q <= fr(to_integer(rc));
-            wr(to_integer(rc + 12)) <= "00000000000" & std_logic_vector(q7_wt);
+            wr(to_integer(rc + 7)) <= "0000000000" & q11_dk & std_logic_vector(q12_wt);
             wr_q <= wr(to_integer(rc));
             cr(to_integer(rc + 6)) <= std_logic_vector(q23_c(1)) & std_logic_vector(q23_c(2));
             cr_q <= cr(to_integer(rc));
@@ -426,6 +434,13 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            -- speed: 1080p30's in every format.  Eighths of its step per field: 60 fields 4, 50 fields 5, 30 frames 8, 24 / 25 10
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_sp8 <= to_unsigned(4, 4);  c_rk <= to_unsigned(596523, 21);
+                when 1 | 5 | 8 | 12          => s_sp8 <= to_unsigned(5, 4);  c_rk <= to_unsigned(745654, 21);
+                when 3 | 9 | 11              => s_sp8 <= to_unsigned(10, 4); c_rk <= to_unsigned(1491308, 21);
+                when others                  => s_sp8 <= to_unsigned(8, 4);  c_rk <= to_unsigned(1193046, 21);
+            end case;
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -452,6 +467,7 @@ begin
             end if;
 
             -- Rate: bipolar with a +-8 deadband
+            if s_sv(7 downto 4) /= 0 then s_any <= '1'; end if;
             s_k4 <= unsigned(registers_in(3));
             v_s := signed(resize(s_k4, 11)) - 512;
             s_vneg <= v_s(10);
@@ -536,7 +552,7 @@ begin
                     when 6  => z_fa(9 downto 0)  <= c_in3;                z_fb <= resize(c_sig, 24);          -- inset, slanted units
                     when 7  => z_fa(6 downto 0)  <= c_hw3;                z_fb <= resize(c_sig, 24);          -- line, slanted units
                     when 12 => z_fa(8 downto 0)  <= s_vm;                 z_fb <= to_unsigned(900, 24);       -- rate exponent
-                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= to_unsigned(1193046, 24);   -- rate (14)
+                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= resize(c_rk, 24);   -- rate (14)
                 end case;
             end if;
             if z_ld = '1' then
@@ -617,8 +633,16 @@ begin
                     when 43 =>
                         if C_SIM_SNAP or (s_kgd < 8 and s_kgd > -8) then s_kg <= s_kt & "000";
                         else s_kg <= unsigned(signed(s_kg) + resize(shift_right(s_kgd, 3), 13)); end if;
-                    -- K6 top +25 %: k / 2 + k / 8 (k = s_kg / 8), so source x c_kq / 128 = 1.25 x source x k / 256
-                    when 44 => c_kq <= resize(s_kg(12 downto 4), 10) + resize(s_kg(12 downto 6), 10);
+                    -- camera gain 3/16 k (k = s_kg / 8, max 190): white at 100 % turns a cube once (0.95 turn)
+                    when 44 => c_kq <= resize(s_kg(12 downto 6), 10) + resize(s_kg(12 downto 7), 10);
+                    -- the shade's gain: the camera's, but it fades out in half a second while the whole input is black
+                    -- (no picture: the quilt in full colour, the wave alone) and back in with the first light
+                    when 45 =>
+                        s_any <= '0';
+                        if s_any = '1' then
+                            if resize(c_th, 9) + 8 < resize(c_kq(7 downto 0), 9) then c_th <= c_th + 8; else c_th <= c_kq(7 downto 0); end if;
+                        elsif c_th >= 8 then c_th <= c_th - 8;
+                        else c_th <= (others => '0'); end if;
                     when 36 =>                       -- the line colour: black hairline, or the accent
                         if s_edge = '1' then c_ky <= c_cy; c_kc <= c_cc;
                         else c_ky <= to_unsigned(64, 10); c_kc <= (others => to_unsigned(128, 8)); end if;
@@ -674,7 +698,7 @@ begin
                         if signed(resize(c_locE, 19)) + c_xmp >= 0 then c_wrE <= '1'; else c_wrE <= '0'; end if;
                         if signed(resize(c_locO, 19)) + c_xmp >= 0 then c_wrO <= '1'; else c_wrO <= '0'; end if;
                         z_first <= '1';
-                    -- rate: 2^(m * 6.9 / 503) / 3600 cycles per field
+                    -- rate: 2^(m * 6.9 / 503) / 3600 cycles per 1080p30 frame
                     when 444 => z_e <= f_acc(18 downto 8);
                     when 445 => r_ex_a <= z_e(7 downto 0); z_sh <= z_e(10 downto 8);
                     when 447 => z_mt <= r_ex_q;
@@ -797,11 +821,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 per 1080p30 field
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- 96
+            if s_zgo = '1' then s_ot <= s_ot + s_sp8; end if;
             v_tx := f_tri7(s_ox(15 downto 8)); v_ty := f_tri7(s_oy(15 downto 8));
             v_s := resize(v_tx, 8) + resize(v_ty, 8);
             v_o := v_s - shift_right(v_s, 3);
@@ -902,6 +926,8 @@ begin
         variable v_pc  : signed(12 downto 0);
         variable v_oy  : signed(11 downto 0);
         variable v_oc  : signed(9 downto 0);
+        variable v_dk  : signed(9 downto 0);
+        variable v_sw  : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
             v_hc := signed(resize(c_p(15 downto 5), 14));
@@ -993,7 +1019,7 @@ begin
             v_fw := resize(v_cf(3 downto 1), 5) + resize(v_cf(3 downto 2), 5);
             if v_lw > v_fw then q7_wt <= v_lw; else q7_wt <= v_fw; end if;
             q7_face <= q6_face;
-            -- 7 .. 9: K6 Camera: held source x the glided gain (1.25 k / 256 since 2026-11-15, as c_kq / 128)
+            -- 7 .. 9: K6 Camera: held source x the glided gain (c_kq / 128)
             m7_p0 <= f_gu(c_kq, q6_src(0), 12) + shift_left(f_gu(c_kq, q6_src(1), 12), 1);
             m7_p1 <= f_gu(c_kq, q6_src(2), 12) + shift_left(f_gu(c_kq, q6_src(3), 12), 1);
             m7_p2 <= f_gu(c_kq, q6_src(4), 12) + shift_left(f_gu(c_kq, q6_src(5), 12), 1);
@@ -1002,10 +1028,23 @@ begin
             m8_b <= resize(m7_p2, 14) + shift_left(resize(m7_p3, 14), 2);
             q8_face <= q7_face;
             v_m18 := resize(m8_a, 18) + shift_left(resize(m8_b, 18), 4);
-            -- up to 255 x 638 / 128 = 1271: kept modulo 1024, exact for psi (x48 and x96 are multiples of 16, and
-            -- 1024 x 16 is a whole turn)
-            q9_src <= v_m18(16 downto 7);
+            q9_src <= v_m18(16 downto 7);                              -- up to 239 x 190 / 128 = 354
             q9_face <= q8_face;
+            -- 10: the shade: cubes darker than mid grey (128 of 239) go toward black, black by 11 sixteenths at full
+            -- Camera, none at Camera 0; 11: Edges Off: it adds to the line / frame weight, which goes to black too;
+            -- Edges On: the stronger of the two (accent line or shade).  q11_dk = this pixel goes to black, not to the
+            -- line colour (it leaves one pixel ahead of its weight, see stage 20)
+            v_dk := signed(resize(c_th, 10)) - signed(q9_src);
+            q8_wt <= q7_wt; q9_wt <= q8_wt; q10_wt <= q9_wt;
+            if v_dk(9) = '1' then q10_dk <= (others => '0'); else q10_dk <= unsigned(v_dk(7 downto 4)); end if;
+            v_sw := resize(q10_dk, 5);
+            if s_edge = '0' then v_sw := v_sw + q10_wt; end if;
+            q11_wt <= q10_wt; q11_dk <= '0';
+            if s_edge = '0' or resize(q10_dk, 5) > q10_wt then
+                q11_dk <= '1';
+                if v_sw(4) = '1' then q11_wt <= "10000"; else q11_wt <= v_sw; end if;
+            end if;
+            q12_wt <= q11_wt;
             -- index: column + row / 2 (Linear) or octagonal max + min / 2 (Radial), less the phase
             if s_rad = '0' then
                 v_sel := q6_lin; q7_xb <= (others => '0');
@@ -1037,10 +1076,8 @@ begin
             q13_fs <= fr_q(11 downto 0);
             v_p := resize(q13_qa, 18) + shift_left(resize(q13_qb, 18), 4);
             q14_aw <= v_p(17 downto 3);
-            -- 14: source term (Video x48: white = 0.64 turn; Osc x96) + the face's third of a turn
-            -- (the held source is 10 bits since the K6 camera gain: 256 = the shipped 1x; psi wraps mod a turn)
+            -- 14: source term (x48: white at full Camera = 354 -> 0.95 turn, Osc alike) + the face's third of a turn
             v_st := shift_left(resize(unsigned(q13_fs(9 downto 0)), 14), 5) + shift_left(resize(unsigned(q13_fs(9 downto 0)), 14), 4);
-            if s_src = '1' then v_st := v_st(12 downto 0) & '0'; end if;
             case q13_fs(11 downto 10) is
                 when "01"   => q14_st <= v_st + 5461;
                 when "10"   => q14_st <= v_st + 10922;
@@ -1056,8 +1093,11 @@ begin
             if s_three = '1' then tt_ra <= r_tn_q(14 downto 8); else tt_ra <= r_tn_q(6 downto 0); end if;
             q20_y <= unsigned(tt_q(25 downto 16));
             q20_c(1) <= unsigned(tt_q(15 downto 8)); q20_c(2) <= unsigned(tt_q(7 downto 0));
-            -- 21: line colour - face colour
-            q21_dy <= signed(resize(c_ky, 11)) - signed(resize(q20_y, 11));
+            -- 20: blend toward the line colour, or toward black where the camera's shade is the stronger
+            if wr_q(5) = '1' then q20_ky <= to_unsigned(64, 10); q20_kc <= (others => to_unsigned(128, 8));
+            else q20_ky <= c_ky; q20_kc <= c_kc; end if;
+            -- 21: that colour - face colour
+            q21_dy <= signed(resize(q20_ky, 11)) - signed(resize(q20_y, 11));
             q21_y <= q20_y; q21_c <= q20_c;
             q21_wt <= unsigned(wr_q(4 downto 0));
             -- 22: * weight as gated sums
@@ -1072,7 +1112,7 @@ begin
             elsif q22_w4 = '1' then q23_y <= c_ky;
             else q23_y <= unsigned(v_oy(9 downto 0)); end if;
             for i in 1 to 2 loop
-                q21_dc(i) <= signed(resize(c_kc(i), 9)) - signed(resize(q20_c(i), 9));
+                q21_dc(i) <= signed(resize(q20_kc(i), 9)) - signed(resize(q20_c(i), 9));
                 q22_p0c(i) <= f_gs(q21_dc(i), q21_wt(0), 11) + shift_left(f_gs(q21_dc(i), q21_wt(1), 11), 1);
                 q22_p1c(i) <= f_gs(q21_dc(i), q21_wt(2), 11) + shift_left(f_gs(q21_dc(i), q21_wt(3), 11), 1);
                 v_pc := resize(q22_p0c(i), 13) + shift_left(resize(q22_p1c(i), 13), 2);
