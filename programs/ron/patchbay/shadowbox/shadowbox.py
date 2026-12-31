@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-SHADOWBOX v0.1.0 (Patchbay) - build hook.  Writes shadowbox_pkg.vhd next to this file (pure python: the builder
+SHADOWBOX (Patchbay) - build hook.  Writes shadowbox_pkg.vhd next to this file (pure python: the builder
 runs it with the system python3).  The integer model imports this file and
 runs the same microprogram through emulate(), so the per-field arithmetic has one source.
 
@@ -31,6 +31,7 @@ operand.  It runs once per field (started at the vblank zone).  OUT n latches AC
   10 F64  fall-off cap         11 WX / 12 WY / 13 W0  fall-off plane (Q.12, 1/64 brightness)
   14 HR1  dx | dw0 << 5        15 HR2  dw1 | dw2 << 7   (cell steps of the hill phases, Q8.8)
   16 O1  ridge 1 phase at cell 0   17 DO  ridge-to-ridge phase step at cell 0   18 OS  sea phase at cell 0 (Q8.8)
+  19 FL   dark floor under the picture's levels (8-bit luma codes)
   24 / 25 disc 1 x / y   26 / 27 disc 2 x / y (virtual px; x from cell 0's centre)
 """
 import math
@@ -172,11 +173,11 @@ ROM = sb_rom()
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, YS=8, XS=9, ALO=10, ROM=11, AHI=12, AN=13, NS=14,
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SPD=6, P12=7, YS=8, XS=9, ALO=10, ROM=11, AHI=12, AN=13, NS=14,
            KSC=15)
 CONDS = dict(LT=0, SRC=1, BACK=2, GE=8, NSRC=9, NBACK=10)
 OUTS = dict(ADR=0, LO=1, HI=2, SPF=3, GC=4, GH=5, SLW=6, KR=7, C13=8, SHD=9, F64=10, WX=11, WY=12, W0=13,
-            HR1=14, HR2=15, O1=16, DO=17, OS=18, X1=24, Y1=25, X2=26, Y2=27)
+            HR1=14, HR2=15, O1=16, DO=17, OS=18, FL=19, X1=24, Y1=25, X2=26, Y2=27)
 
 
 class Asm:
@@ -256,15 +257,16 @@ class Asm:
 # ---------------------------------------------------------------------------------------------------------
 # the per-field microprogram
 # ---------------------------------------------------------------------------------------------------------
-DEFAULTS = dict(k1=658, k2=743, k3=460, k4=64, k5=512, k6=1023, p12=409)
+DEFAULTS = dict(k1=658, k2=462, k3=460, k4=64, k5=512, k6=1023, p12=409)
 Q32 = 1 << 32
 QT = 1 << 30
 PH0 = -int(round(0.13497 * Q32))            # lamp phase offset: theta = 60 deg sin(phase + PH0) = -45 deg at 0
 HOLD = 96                                  # knob glide rests within 1.5 counts (pot noise)
 C_LO0, C_HI0 = 0, 1024
-RIDGE_V1, RIDGE_VD = 10, -4                # ridge k drifts 10 - 4 (k - 1) Q8.8 profile entries a field
+FL_MAX, FL_MIN, FL_SPAN = 64, 16, 40       # dark floor: 64 while the picture's top is 40 codes or more above it
+RIDGE_V1, RIDGE_VD = 10, -4                # ridge k drifts 10 - 4 (k - 1) Q8.8 profile entries a 1080p30 field
 SEA_V = 12
-DISCS = [  # (phase init, rate (Q32 turns / field), centre, amplitude, OUT)
+DISCS = [  # (phase init, rate (Q32 turns / 1080p30 field), centre, amplitude, OUT)
     (0, int(Q32 / (60.0 * 59.94)), 560, 380, 'X1'),
     (1 << 30, int(Q32 / (37.0 * 59.94)), 300, 60, 'Y1'),
     (3 << 29, int(Q32 / (80.0 * 59.94)), 1420, 300, 'X2'),
@@ -279,7 +281,8 @@ def PROGRAM():
     for n, k in (('2', 'k2'), ('3', 'k3'), ('5', 'k5'), ('6', 'k6'), ('p', 'p12')):
         a.reg('a' + n, D[k] * 64)
     a.reg('lo', C_LO0); a.reg('hi', C_HI0); a.reg('ph', 0)
-    a.reg('o1', 37 * 256); a.reg('od', 37 * 256); a.reg('os', 0)
+    a.reg('o1', 37 * 256 * 8); a.reg('od', 37 * 256 * 8); a.reg('os', 0)      # Q8.11: eighths of a step
+    a.reg('fl', FL_MAX * 256)
     for i, d in enumerate(DISCS):
         a.reg('q%d' % i, d[0])
 
@@ -359,7 +362,24 @@ def PROGRAM():
     a.label('nmd')
     a.LD('e'); a.RET()
 
+    # ---- SCL: ACC (a 1080p30 step, >= 0) x spd / 8, spd = 4, 5, 8 or 10 by the format's field rate: the same
+    #      speed in every format.  sh < 0: half; sq >= 0: a quarter more
+    a.label('SCL')
+    a.ST('sct'); a.LD('sh'); a.SKIP('LT'); a.JMP('sc8')
+    a.LD('sct'); a.SHR(1); a.ST('sct')
+    a.label('sc8')
+    a.LD('sq'); a.SKIP('GE'); a.JMP('sc1')
+    a.LD('sct'); a.SHR(2); a.ADD('sct'); a.RET()
+    a.label('sc1')
+    a.LD('sct'); a.RET()
+
     a.label('main')
+    a.IN('SPD'); a.ST('spd'); a.SUBI(8); a.ST('sh'); a.SKIP('GE'); a.JMP('spl')
+    a.LD('spd'); a.SUBI(10); a.JMP('sps')
+    a.label('spl')
+    a.LD('spd'); a.SUBI(5)
+    a.label('sps')
+    a.ST('sq')
     for inp, n in (('K2', '2'), ('K3', '3'), ('K5', '5'), ('K6', '6'), ('P12', 'p')):
         a.LD('a' + n); a.ST('aa'); a.IN(inp); a.CALL('HG'); a.ST('a' + n)
     a.LDI(1); a.ST('gk')
@@ -367,7 +387,7 @@ def PROGRAM():
     # ---- auto-range: quantile trackers with a deadband (keep 0.4 .. 3.1 % of the cells outside each limit).
     #      ALO / AHI / AN are the field's counts / 4
     a.IN('AN'); a.SHR(2); a.ST('n4'); a.IN('AN'); a.SHR(5); a.ST('n32'); a.IN('AN'); a.SHR(8); a.ST('n256')
-    a.LD('hi'); a.SUB('lo'); a.ST('sp')
+    a.LD('hi'); a.ST('hp'); a.SUB('lo'); a.ST('sp')
     a.SHR(6); a.maxc(64); a.ST('d1')
     a.LD('sp'); a.SHR(2); a.maxc(1024); a.ST('d4')
     for lim, inp, sg in (('lo', 'ALO', -1), ('hi', 'AHI', 1)):
@@ -392,6 +412,17 @@ def PROGRAM():
         else:
             a.LD('hi'); a.SUB('lo'); a.SUBI(256); a.SKIP('GE'); a.LDI(0); a.ADDI(256); a.ADD('lo'); a.minc(65535)
             a.ST('hi')
+    # ---- dark floor: 64 codes while the picture's top stands 40 codes above it; it glides down to 16 as the whole
+    #      picture gets dim (half a code a field, but never while the range is still opening; back up one a field),
+    #      and the limits move with it
+    a.LD('hi'); a.ADD('fl'); a.SUB(C(FL_SPAN * 256)); a.minc(FL_MAX * 256); a.maxc(FL_MIN * 256)
+    a.SUB('fl'); a.minc(256); a.maxc(-128); a.ST('t')
+    a.LD('hp'); a.SUB('hi'); a.SKIP('LT'); a.JMP('flk')
+    a.LD('t'); a.maxc(0); a.ST('t')
+    a.label('flk')
+    a.LD('fl'); a.ADD('t'); a.ST('fl'); a.SHR(8); a.OUT('FL')
+    a.LD('hi'); a.SUB('t'); a.ST('hi')
+    a.LD('lo'); a.SUB('t'); a.SKIP('GE'); a.LDI(0); a.ST('lo')
     a.LD('lo'); a.OUT('LO'); a.LD('hi'); a.OUT('HI')
 
     # ---- camera weight and gains: the camera fades out on a flat source (span < 6 codes); span floor 20 codes
@@ -424,16 +455,13 @@ def PROGRAM():
     a.IN('XS'); a.MUL(C(11584)); a.ST('dn'); a.CALL('DIVF'); a.minc(4096); a.ST('x'); a.LDI(9); a.CALL('NRM')
     a.MULI(16); a.ADD('x'); a.MULI(128); a.ADD('slv'); a.OUT('SLW')
 
-    # ---- lamp: bipolar speed (deadband +-24) on an exp2 curve, phase, theta = 60 deg sin(phase + PH0)
-    a.LD('a2'); a.SHR(6); a.SUBI(512); a.ST('v'); a.SKIP('LT'); a.JMP('vab')
-    a.LDI(0); a.SUB('v')
-    a.label('vab')
-    a.SUBI(24); a.SKIP('GE'); a.JMP('still')
-    a.MULI(149); a.SHR(7); a.ADDI(1088); a.CALL('EXPV'); a.ST('rt')
-    a.LD('v'); a.SKIP('LT'); a.JMP('vpos')
-    a.LDI(0); a.SUB('rt'); a.ST('rt')
-    a.label('vpos')
-    a.LD('ph'); a.ADD('rt'); a.ST('ph')
+    # ---- lamp: swing speed K2 / 2 on an exp2 curve, phase, theta = 60 deg sin(phase + PH0).  Below 24 (K2 under
+    #      5 %) the phase eases to 0 the short way round: the lamp comes to rest at the upper left (-45 deg)
+    a.LD('a2'); a.SHR(7); a.SUBI(24); a.SKIP('GE'); a.JMP('rest')
+    a.MULI(149); a.SHR(7); a.ADDI(1088); a.CALL('EXPV'); a.CALL('SCL')
+    a.ADD('ph'); a.ST('ph'); a.JMP('still')
+    a.label('rest')
+    a.LD('ph'); a.SHR(4); a.ST('t'); a.LD('ph'); a.SUB('t'); a.ST('ph')
     a.label('still')
     a.LD('ph'); a.ADD(C(PH0)); a.CALL('SIN'); a.MUL(C(21845)); a.ST('th')
     a.LD('th'); a.CALL('SIN'); a.ST('sth')
@@ -476,7 +504,7 @@ def PROGRAM():
     a.label('fe')
     a.LD('f'); a.SHR(8); a.OUT('F64')
     a.IN('XS'); a.MUL('sth'); a.MUL('f'); a.SHR(13); a.MUL(C(1165)); a.SHR(20); a.ST('t'); a.LDI(0); a.SUB('t')
-    a.OUT('WX')
+    a.OUT('WX'); a.ST('wx')
     a.IN('YS'); a.MUL('cth'); a.SHR(9); a.MUL('f'); a.SHR(13); a.MUL(C(4660)); a.SHR(20); a.OUT('WY')
     a.IN('XS'); a.SUBI(4); a.SKIP('GE'); a.JMP('x96')
     a.LDI(720); a.JMP('x0d')
@@ -484,7 +512,7 @@ def PROGRAM():
     a.LDI(960)
     a.label('x0d')
     a.MUL('sth'); a.ST('t'); a.LD('cth'); a.MULI(540); a.ST('t2'); a.LD('t'); a.SUB('t2'); a.SHR(12)
-    a.MUL('f'); a.SHR(9); a.MUL(C(1165)); a.SHR(11); a.ST('t'); a.LD('f'); a.MULI(8); a.ADD('t'); a.OUT('W0')
+    a.MUL('f'); a.SHR(9); a.MUL(C(1165)); a.SHR(11); a.ST('t'); a.LD('f'); a.MULI(8); a.ADD('t'); a.ADD('wx'); a.OUT('W0')
 
     # ---- the paper hills: cell steps of the phases (Q8.8), ridge / sea offsets (drift + the raster's start)
     a.IN('XS'); a.MULI(4); a.ST('dx'); a.MULI(407); a.SHR(4); a.MULI(32); a.ADD('dx'); a.OUT('HR1')
@@ -497,12 +525,12 @@ def PROGRAM():
     a.label('xhd')
     a.ST('xo')
     for o, v, f, out in (('o1', RIDGE_V1, 407, 'O1'), ('od', RIDGE_VD, 68, 'DO'), ('os', SEA_V, 749, 'OS')):
-        a.LD(o); a.ADDI(v); a.ST(o)
-        a.LD('xo'); a.MULI(f); a.SHR(4); a.ADD(o); a.OUT(out)
+        a.LDI(v); a.MUL('spd'); a.ADD(o); a.ST(o); a.SHR(3); a.ST('t')
+        a.LD('xo'); a.MULI(f); a.SHR(4); a.ADD('t'); a.OUT(out)
     # ---- the discs (disc 1: the Osc's moon; disc 2: the hills' sun and the Osc's sun), x relative to cell 0
     for i, (init, rate, c0, amp, out) in enumerate(DISCS):
         q = 'q%d' % i
-        a.LD(q); a.ADD(C(rate)); a.ST(q); a.CALL('SIN'); a.MULI(amp); a.SHR(15); a.ADDI(c0)
+        a.LD(C(rate)); a.CALL('SCL'); a.ADD(q); a.ST(q); a.CALL('SIN'); a.MULI(amp); a.SHR(15); a.ADDI(c0)
         if out[0] == 'X':
             a.SUB('xo')
         a.OUT(out)

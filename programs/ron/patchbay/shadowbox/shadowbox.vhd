@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Shadowbox v0.1.1 -- Patchbay: the camera rebuilt as a stack of cut-paper sheets in a deep frame.
+-- Shadowbox -- Patchbay: the camera rebuilt as a stack of cut-paper sheets in a deep frame.
 --
 -- The patch:
 --   camera luma -> 8-px cell box -> two vertical slews per cell (cell store) -> auto-range (field quantile
@@ -13,7 +13,8 @@
 --   sheet colour x (shade, fall-off away from the lamp, fibre grain); Back = a lightbox (each covering sheet
 --     dims the lamp: colour from a lamp ramp)
 --
---   K1  Sheets   2 .. 8 (stepped)            K2  Lamp     bipolar swing speed of the lamp across the top
+--   K1  Sheets   2 .. 8 (stepped)            K2  Swing    speed of the lamp's swing across the top (0: rests
+--                                                         at the upper left)
 --   K3  Soft     shadow edge / penumbra      K4  Paper    eight colour sets (Back: the lamp colour)
 --   K5  Smooth   reach of the slews          K6  Camera   camera vs paper hills before the cut
 --   S7  Order    Light near / Dark near      S8  Lamp     Front / Back (lightbox)
@@ -77,6 +78,7 @@ architecture shadowbox of program_top is
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_ksc  : unsigned(11 downto 0) := to_unsigned(256, 12);
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal s_idle : unsigned(9 downto 0) := (others => '0');
     signal s_zone, s_zone_d, s_zgo : std_logic := '0';
     signal s_avq  : std_logic := '0';
@@ -98,6 +100,7 @@ architecture shadowbox of program_top is
     -- [B] switches and stepped knobs (field latched)
     signal s_order, s_back, s_torn, s_key, s_src : std_logic := '0';
     signal s_n1r, s_n1 : unsigned(2 downto 0) := to_unsigned(7, 3);   -- sheets - 1 (8: the default)
+    signal s_k1live : std_logic := '0';
     signal s_setr, s_set : unsigned(2 downto 0) := (others => '0');
     signal c_nmax : unsigned(15 downto 0) := to_unsigned(49151, 16);   -- N * 8192 - 1
 
@@ -160,6 +163,7 @@ architecture shadowbox of program_top is
     signal c_o1s  : unsigned(15 downto 0) := to_unsigned(9583, 16);    -- hill phases at cell 0 (Q8.8)
     signal c_dos  : unsigned(15 downto 0) := to_unsigned(9485, 16);
     signal c_oss  : unsigned(15 downto 0) := to_unsigned(199, 16);
+    signal c_fl   : unsigned(6 downto 0) := to_unsigned(64, 7);
     signal c_x1, c_x2 : signed(12 downto 0) := (others => '0');
     signal c_y1, c_y2 : signed(12 downto 0) := (others => '0');
 
@@ -304,6 +308,7 @@ architecture shadowbox of program_top is
     signal p11_ink : std_logic := '0';
     signal p11_lp : unsigned(2 downto 0) := (others => '0');
     signal p12_shade : unsigned(5 downto 0) := (others => '0');
+    signal p12_flu : unsigned(4 downto 0) := (others => '0');
     signal p12_lit, p12_ink, p13_lit, p14_lit, p13_ink : std_logic := '0';
     signal p13_f, p14_f, p15_f, p16_f : unsigned(6 downto 0) := to_unsigned(64, 7);
     signal p15_y  : unsigned(9 downto 0) := (others => '0');
@@ -418,6 +423,13 @@ begin
                 when others => s_ksc <= s_ys;
             end case;
 
+            case to_integer(unsigned(s_tid)) is              -- motion: eighths of the 1080p30 step per field
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd <= to_unsigned(4, 4);
+                when 1 | 5 | 8 | 12          => s_spd <= to_unsigned(5, 4);
+                when 3 | 9 | 11              => s_spd <= to_unsigned(10, 4);
+                when others                  => s_spd <= to_unsigned(8, 4);
+            end case;
+
             -- the vblank zone: no avid for 1023 clocks; it ends with the first avid sample
             if data_in.avid = '1' then
                 s_idle <= (others => '0'); s_zone <= '0';
@@ -439,11 +451,12 @@ begin
 
             -- K1 Sheets: 7 zones (2 .. 8); K4 Paper: 8 zones.  A new zone is taken only 8 counts inside it,
             -- except at the two ends of the range.
-            -- v0.1.1: at program load the firmware writes a labelled default as its label INDEX (0 .. 6), not a
-            -- knob position (memory labelled-default-index-trap), so a value under 7 is taken as the index itself.
+            -- At program load the firmware writes a labelled default as its label INDEX (0 .. 6), not a knob
+            -- position: a value under 7 is the index until the knob has first been above it, the first zone after that.
             vk := unsigned(registers_in(0));
             v7 := shift_left(resize(vk, 13), 3) - resize(vk, 13);
-            if vk < 7 then
+            if vk >= 7 then s_k1live <= '1'; end if;
+            if vk < 7 and s_k1live = '0' then
                 s_n1r <= vk(2 downto 0) + 1;
             elsif (v7(9 downto 0) >= 56 and v7(9 downto 0) <= 967) or (v7(12 downto 10) = "000" and v7(9 downto 0) < 56)
                or (v7(12 downto 10) = "110" and v7(9 downto 0) > 967) then
@@ -487,6 +500,7 @@ begin
     -- ACC = 37 bits; MUL = ACC(17:0) x operand(17:0), both signed.  OUT n latches ACC into constant n.
     ---------------------------------------------------------------------------
     with e_irf(3 downto 0) select w_in <=
+        signed(resize(s_spd, 18))                       when x"6",
         signed(resize(s_ys, 18))                        when x"8",
         signed(resize(s_xs, 18))                        when x"9",
         signed(resize(k_lo(17 downto 2), 18))           when x"A",
@@ -624,6 +638,7 @@ begin
                     when 16 => c_o1s <= unsigned(e_acc(15 downto 0));
                     when 17 => c_dos <= unsigned(e_acc(15 downto 0));
                     when 18 => c_oss <= unsigned(e_acc(15 downto 0));
+                    when 19 => c_fl <= unsigned(e_acc(6 downto 0));
                     when 24 => c_x1 <= e_acc(12 downto 0);
                     when 25 => c_y1 <= e_acc(12 downto 0);
                     when 26 => c_x2 <= e_acc(12 downto 0);
@@ -713,9 +728,9 @@ begin
         variable v_np  : signed(12 downto 0);
     begin
         if rising_edge(clk) then
-            -- stage 1: (Y >> 2) - 64, the cell index, the cell phase
+            -- stage 1: (Y >> 2) - floor (64; down to 16 while the whole picture is dim), the cell index, the cell phase
             v_l := unsigned(data_in.y(9 downto 2));
-            if v_l > 64 then s_lin <= v_l - 64; else s_lin <= (others => '0'); end if;
+            if v_l > c_fl then s_lin <= v_l - c_fl; else s_lin <= (others => '0'); end if;
             s_lav   <= data_in.avid;
             s_lcell <= s_wcol(10 downto 3);
             if data_in.avid = '1' then s_wcol <= s_wcol + 1; else s_wcol <= (others => '0'); end if;
@@ -1024,7 +1039,7 @@ begin
         variable v_th  : unsigned(2 downto 0);
         variable v_sh  : unsigned(12 downto 0);
         variable v_f   : signed(8 downto 0);
-        variable v_flu : unsigned(4 downto 0);
+        variable v_shd : unsigned(5 downto 0);
         variable v_gb  : unsigned(6 downto 0);
         variable v_g3  : std_logic_vector(2 downto 0);
         variable v_yy  : signed(11 downto 0);
@@ -1164,7 +1179,8 @@ begin
             p11_lp <= v_lp;
             -- 12 shade (6 bits), lit edge, palette address
             v_sh := shift_right(p11_sm, to_integer(c_shd(6 downto 4)));
-            if v_sh > 40 then p12_shade <= to_unsigned(40, 6); else p12_shade <= v_sh(5 downto 0); end if;
+            if v_sh > 40 then v_shd := to_unsigned(40, 6); else v_shd := v_sh(5 downto 0); end if;
+            if s_back = '1' then p12_shade <= '0' & v_shd(5 downto 1); else p12_shade <= v_shd; end if;   -- lightbox: half
             if p11_code < c_shd(12 downto 11) and pq(11)(5 downto 3) /= 0 and c_shd(13) = '1' and s_back = '0' then
                 p12_lit <= '1';
             else
@@ -1179,9 +1195,10 @@ begin
             end if;
             -- 13 brightness factor F (1/64): 64 - shade - fall-off + grain; keyline ink 12.  Every operand is
             --    unsigned and zero-extended (a sign-extended operand put one net on two LUT inputs: router1 hangs)
-            if o_fw(19) = '1' then v_flu := (others => '0');
-            elsif o_fw(18 downto 17) /= "00" or unsigned(o_fw(16 downto 12)) > c_f64 then v_flu := c_f64;
-            else v_flu := unsigned(o_fw(16 downto 12)); end if;
+            --    (the fall-off is registered one stage ahead; W0 is one pixel ahead to match)
+            if o_fw(19) = '1' then p12_flu <= (others => '0');
+            elsif o_fw(18 downto 17) /= "00" or unsigned(o_fw(16 downto 12)) > c_f64 then p12_flu <= c_f64;
+            else p12_flu <= unsigned(o_fw(16 downto 12)); end if;
             v_g3 := o_lfsr(2 downto 0) xor std_logic_vector(pq(12)(5 downto 3));
             case v_g3 is                  -- 64 + g - (g >> 2), g = signed 3 bits
                 when "000" => v_gb := to_unsigned(64, 7); when "001" => v_gb := to_unsigned(65, 7);
@@ -1191,10 +1208,8 @@ begin
             end case;
             if p12_ink = '1' then
                 v_f := to_signed(12, 9);
-            elsif s_back = '1' then
-                v_f := signed(resize(v_gb, 9)) - signed(resize(v_flu, 9));
             else
-                v_f := signed(resize(v_gb, 9)) - signed(resize(p12_shade, 9)) - signed(resize(v_flu, 9));
+                v_f := signed(resize(v_gb, 9)) - signed(resize(p12_shade, 9)) - signed(resize(p12_flu, 9));
             end if;
             if v_f < 0 then p13_f <= (others => '0'); else p13_f <= unsigned(v_f(6 downto 0)); end if;
             p13_lit <= p12_lit;

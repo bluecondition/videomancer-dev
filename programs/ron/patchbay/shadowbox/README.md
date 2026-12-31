@@ -9,13 +9,13 @@ The camera rebuilt as cut-paper sheets in a deep frame, each casting a shadow on
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Sheets | 2 / 3 / 4 / 5 / 6 / 7 / 8 | How many paper sheets the picture is cut into, from 2 to 8. |
-| K2 | Lamp | -100–100 | Speed and direction of the lamp swinging across the top of the frame, which sweeps every shadow with it. At the centre the lamp stands still at the upper left. |
+| K2 | Swing | 0–100% | How fast the lamp swings to and fro across the top of the frame, sweeping every shadow with it. At 0 the lamp comes to rest at the upper left. |
 | K3 | Soft | 0–100% | Shadow softness, from hard cut-out shadows to a wide, light blur. |
 | K4 | Paper | Dusk / Forest / Kraft / Pop / White / Night / Print / Pastel | The paper colours: Dusk, Forest, Kraft, Pop, White, Night, Print or Pastel. With the lamp switch on Back it sets the lamp's colour. |
 | K5 | Smooth | 0–100% | How much the picture is simplified before cutting. Low keeps fine detail such as hair as cut shapes; high leaves big plain shapes. |
-| K6 | Camera | 0–100% | Mix between the picture and a built-in landscape of paper hills. At 0 only the hills, at the middle the subject sinks into the hills, at 100% only the subject. |
+| K6 | Camera | 0–100% | Mix between the picture and a built-in landscape of paper hills. At 0 only the hills, at the middle the subject sinks into the hills, at 100% only the subject. A dim picture is cut from its dark tones too; only an empty or completely flat picture brings the hills up by itself. |
 | S7 | Order | Light near / Dark near | Which tones sit on the top sheet: Light near puts the light parts of the picture nearest, Dark near the dark parts. |
-| S8 | Lamp | Front / Back | Front lights the paper from the front. Back turns it into a lightbox, with the sheets acting as filters over a lamp. |
+| S8 | Lamp | Front / Back | Front lights the paper from the front. Back turns it into a lightbox, with the sheets acting as filters over a lamp; the shadows are half as strong there, as if they fell inside the stack. |
 | S9 | Edge | Cut / Torn | Cut gives clean edges; Torn gives every sheet a ragged, torn-paper edge. |
 | S10 | Keyline | Off / On | On draws a thin dark ink line along every sheet edge, for a linocut look. |
 | S11 | Source | Video / Osc | Video cuts the sheets from the input picture; Osc uses a built-in scene of sun and moon over a sea swell instead. |
@@ -28,7 +28,8 @@ Shadowbox, Deep Box, Forest Linocut, White Relief, Lightbox, Paper Hills, Init.
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 24 clocks (`processing_delay_clks`).
+- Input-to-output latency: 28 clocks (`processing_delay_clks`).
+- The lamp and the hills move at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

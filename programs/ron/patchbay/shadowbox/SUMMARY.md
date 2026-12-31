@@ -1,4 +1,23 @@
 SHADOWBOX (Patchbay)
+v1.1.0, 2026-12-31 (approved changes of the published-set review)
+  - Shadows in Back (S8, the lightbox): stage 12 halves the shade there instead of leaving it out, so K3 Soft and
+    P12 Depth work in Back too. The lit cut edge stays off in Back.
+  - Dim pictures: the dark floor taken off the camera's luma was a fixed 64 of 255. It is now c_fl (OUT 19), from the
+    microprogram: 64 while the picture's top stands 40 codes or more above it, gliding down to 16 as the whole
+    picture gets dim (half a code a field, never while the auto-range is still opening; back up one code a field;
+    LO and HI move with it). Normal pictures keep the published cut bit for bit. The street clip at 30 % brightness:
+    floor 33, camera at full weight; at 15 %: floor 16, camera at full weight. Black or a flat card: the hills.
+  - K2 is now Swing, 0 .. 100 %: speed = K2 / 2 where |K2 - 512| was used, same curve; under 5 % the lamp's phase
+    eases to 0 the short way round, so it rests at the upper left. Converted: 659 -> 294, 743 -> 462, 820 -> 616.
+  - K1 Sheets: the label-index decode holds only until the knob has first been at 7 or above (s_k1live).
+  - Same speed in every format: 1080p30 is unchanged. IN 6 is now s_spd, the eighths of a 1080p30 step per field; SCL
+    scales the lamp's and the discs' steps, the hills' offsets count eighths (Q8.11).
+  - Timing: the fall-off value is registered one stage ahead of the brightness sum (p12_flu; W0 starts one pixel
+    ahead to match, so the picture is the same).
+  - Numbers: 6,745 cells, 24 block RAMs, HD Analog 87.0 / 79.6 / 81.2 MHz (seeds 1 / 2 / 3), HD Dual 79.5 / 84.9 MHz
+    (seeds 1 / 2). 800 of 1,024 program words. At 1080p30 power-up and every preset are d = 0.00 against
+    v1.0.0, except Lightbox (8.7: its new shadows). Nothing left out.
+
 v0.1.1 built 2026-12-05 (defaults captured from Ron's hardware, K1 label-index fix), not flashed with these
 defaults. v0.1.0 (same day) was flashed by Ron; he dialled in the look these defaults now hold.
 
@@ -36,7 +55,7 @@ WHAT IT DRAWS
 
 CONTROLS
   K1  Sheets   comparator bank: 2 .. 8 sheets (stepped, hysteresis with end exceptions), default 8
-  K2  Lamp     lamp LFO: bipolar swing speed with a centre deadband (centre = still, upper left); default slow
+  K2  Swing    lamp LFO: swing speed, 0 (rests at the upper left) .. fast; default slow
   K3  Soft     shadow kernel: hard cut-out shadow (0 %) to a wide, light penumbra (100 %)
   K4  Paper    palette ROM: Dusk, Forest, Kraft, Pop, White, Night, Print, Pastel (with S8 Back: the lamp colour)
   K5  Smooth   cell slews: low keeps fur and hair as cut detail, high leaves big plain shapes
@@ -119,6 +138,8 @@ CUT / DEVIATIONS
   - In the sims the first ~4 px at the left edge are black. The generated avid starts a few clocks after the
     source's (the encoder-parity rule).
 
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.00, SD Analog 84.81, HD HDMI 81.79, SD HDMI 85.59, HD Dual 79.50, SD Dual 80.21, HD Standalone 81.89, SD Standalone 78.51; HD HDMI HSYNC -2.42 ns.
 
 ## Status
 

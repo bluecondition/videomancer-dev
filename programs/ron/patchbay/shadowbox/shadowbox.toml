@@ -8,7 +8,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.shadowbox"
 program_name = "Shadowbox"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -26,13 +26,13 @@ initial_value_label = "8"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Lamp"
+name_label = "Swing"
 control_mode = "linear"
-display_min_value = -100
+display_min_value = 0
 display_max_value = 100
-initial_value = 659
+initial_value = 294
 display_float_digits = 0
-suffix_label = ""
+suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
@@ -113,7 +113,7 @@ suffix_label = "%"
 [[preset]]
 name = "Shadowbox"
 rotary_potentiometer_1 = 682
-rotary_potentiometer_2 = 743
+rotary_potentiometer_2 = 462
 rotary_potentiometer_3 = 460
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 512
@@ -128,7 +128,7 @@ linear_potentiometer_12 = 409
 [[preset]]
 name = "Deep Box"
 rotary_potentiometer_1 = 950
-rotary_potentiometer_2 = 743
+rotary_potentiometer_2 = 462
 rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 512
@@ -143,7 +143,7 @@ linear_potentiometer_12 = 1023
 [[preset]]
 name = "Forest Linocut"
 rotary_potentiometer_1 = 682
-rotary_potentiometer_2 = 743
+rotary_potentiometer_2 = 462
 rotary_potentiometer_3 = 460
 rotary_potentiometer_4 = 192
 rotary_potentiometer_5 = 512
@@ -158,7 +158,7 @@ linear_potentiometer_12 = 560
 [[preset]]
 name = "White Relief"
 rotary_potentiometer_1 = 682
-rotary_potentiometer_2 = 743
+rotary_potentiometer_2 = 462
 rotary_potentiometer_3 = 620
 rotary_potentiometer_4 = 576
 rotary_potentiometer_5 = 512
@@ -173,7 +173,7 @@ linear_potentiometer_12 = 700
 [[preset]]
 name = "Lightbox"
 rotary_potentiometer_1 = 682
-rotary_potentiometer_2 = 743
+rotary_potentiometer_2 = 462
 rotary_potentiometer_3 = 460
 rotary_potentiometer_4 = 64
 rotary_potentiometer_5 = 700
@@ -188,7 +188,7 @@ linear_potentiometer_12 = 409
 [[preset]]
 name = "Paper Hills"
 rotary_potentiometer_1 = 682
-rotary_potentiometer_2 = 820
+rotary_potentiometer_2 = 616
 rotary_potentiometer_3 = 460
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 512
@@ -203,7 +203,7 @@ linear_potentiometer_12 = 600
 [[preset]]
 name = "Init"
 rotary_potentiometer_1 = 1023
-rotary_potentiometer_2 = 659
+rotary_potentiometer_2 = 294
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 1023
