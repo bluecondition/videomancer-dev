@@ -1,4 +1,4 @@
-# PIXEL BEACH (v3.24.0 — "Shorebreak": side-on 8-bit beach on real wave physics)
+# PIXEL BEACH (v3.25.0 — "Shorebreak": side-on 8-bit beach on real wave physics)
 
 **STATUS: FINAL except presets — signed off by Ron 2026-10-10** ("this looks
 good", "let's not wait for presets"). Ship build = v3.24.0 with the
@@ -21,13 +21,13 @@ solid colour (16 or 8 px), with no dithering.
 |---|---|---|
 | K1 | Rhythm | Tempo of the waves and of the slow surge cycle |
 | K2 | Tide | Water level ±4 rows; walks the shoreline up and down the sand, and widens/narrows the wash |
-| K3 | Foam | Foam injection strength (crest, whitecaps, spray, droplets) |
-| K4 | Chop | Secondary short wave + per-column crest jitter |
+| K3 | Foam | How much foam and how long it lasts: bare at 0, a full surf at 60 %, the whole break white at 100 % |
+| K4 | Chop | Small extra short wave + per-column crest jitter |
 | K5 | Swell | Sea energy: wave height and surge depth; also deepens the wash |
-| K6 | Time | Physics speed: 1–4 physics ticks per field |
+| K6 | Time | Physics speed: 1–4 physics ticks per 1/30 s |
 | S7 | Gulls | Three low-res gulls (with reflections); they roost when it's dark |
 | S8 | Pixels | 16 px / 8 px cells |
-| S9 | Storm | +50% wave energy, hotter foam |
+| S9 | Storm | +50% wave energy, whitecaps |
 | S10 | Sky | Day / Night (moon, night palette, full star field) |
 | S11 | Crab | On: the crab wanders the sand. Off: it sinks into a 1-row hole. On again: a hole opens somewhere new and it climbs out top row first. Holes fade like wet sand. |
 | P12 | Sun | Sun (or moon) height; in Day the palette follows it Day → Golden → Sunset, the sky fades to dark, and stars come out once the sun has set |
@@ -72,6 +72,34 @@ wash leaves a cell and dries over about 3 s.
   #161–168 crab).
 
 Resources: 7458–7496 / 7680 LC (97.2%), 25/32 EBR.
+
+## v3.25.0, 2026-12-31 (approved changes of the published-set review)
+
+- **The big swell is back** (`p_fsm` FP7, FP8). Since v3.6 the shared multiplier delivers in the next state, but the swell and the chop were
+  read two states late: the wave got the chop's product, the chop the surge's, and height x sine 1 (K5, Storm, the roll per wave) was never
+  used. Both are read one state earlier now. Every wave rolls its own height, K5 sets how tall, Storm adds half again, K4 is a small extra
+  chop of one row at most. Values of K4, K5 and Storm at power-up unchanged; the waves are several rows taller than before.
+- **K3 Foam over its whole travel** (FP0, FPA, FF5, FF8, `p_pix`). Injection is K3 squared (0-255) instead of 160-223; the fade per tick grows
+  from 1 at 60 % to 39 at 0 %, so 0 % is bare; above 75 % the third row of a breaking wave turns white too, above 88 % the body in broken
+  columns. Storm's whitecaps get the full amount instead of a quarter. Default 412 -> 614. The wash depth keeps its own share (`p_wsh`: same value at the new
+  default as before at the old one).
+- **The beach glides with the sun** (`f_skych`, SKA-SKD, `p_palY/U/V`). The four palettes sit in the free half of the sky colour ROM;
+  once per game tick the sky's own blend engine mixes 18 colours into a small palette RAM in the blanking, which the pixel path reads in place of the ROM. Day at
+  P12 992 and up, Golden at 480, Sunset at 224 and down, as before; Night (S10) pinned.
+- **One speed in every format** (`s_tkn`, `fcnt`, `p_vseq`). Gulls, crab, wash, twinkle and physics run in game ticks of 1/30 s: none in some fields at 50 / 60
+  Hz, two in some at 24 / 25 Hz.
+- **Several VSYNC edges per field** (`s_seen`): only the first edge after a picture counts.
+- **Presets:** Init (the new defaults), Calm Morning, Golden Hour, Storm Front, Moonlit Tide, Big Pixels.
+- **no_rw_check** on the three palette RAMs: written only by the first physics tick of a field, in the vertical blanking; read only in the picture.
+- **Registered enables for the prep states** (`sf`, FP0-FP12 and FE2): the wave and knob registers no longer wait for the decode of the whole state
+  vector, which was the slowest path of every HD configuration. Same picture bit for bit. HD Dual 70.9 / 74.3 / 73.6 MHz before, 80.1 / 81.0 / 78.0 after (seeds 1-3).
+- **Numbers** (LZX's current core, seed 4): HD Analog 6,672 cells, 18 block RAMs, 77.3 MHz; HD HDMI 6,672 / 18, 79.6; HD Dual 6,836 / 19, 78.3;
+  HD Standalone 6,764 / 18, 79.9. SD Dual, the largest in RAM, takes 22.
+- **Seed 4** instead of 1: seed 1 leaves HD Standalone at 74.27 MHz. HSYNC pin against its clock (`tools/hdmi_pin_skew.py`): HD HDMI +1.22 ns, HD Dual -1.52
+  (HDMI) and +1.90 (analog), HD Analog +0.58 (HDMI) and -0.99 (analog). Seeds 2, 3, 6, 7 and 8 put HD HDMI's within 0.5 ns; an earlier build of this program at +0.48 showed coloured lines on hardware.
+- **Checked** (compiled model): 720p60 and 1080p30 show the same waves after the same time; seven / eleven VSYNC edges per field give the same picture as one
+  (480i, 1080p30); the sun slider glides without a step at 640 and 320. Not checked: the new wave heights on hardware (dial K4, K5, S9 there).
+- Build (stock LZX flow on core 1.0.3, seed 4, 8 of 8): MHz HD Analog 77.32, SD Analog 85.06, HD HDMI 79.61, SD HDMI 77.03, HD Dual 78.25, SD Dual 77.06, HD Standalone 79.94, SD Standalone 79.88; HD HDMI HSYNC +1.22 ns.
 
 ## Resolution scaling (v3.24.2, 2026-10-18)
 

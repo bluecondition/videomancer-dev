@@ -39,16 +39,17 @@
 -- Controls (bold, always-on):
 --   K1 Rhythm  tempo of both the waves and the slow surge cycle
 --   K2 Tide    water level +-4 rows: walks the shoreline up and down the sand
---   K3 Foam    foam injection strength
---   K4 Chop    secondary short-period wave + per-column crest jitter
+--   K3 Foam    how much foam is injected and how long it lasts: bare waves at
+--              0, a full surf near 60 %, white water over the whole break at 100
+--   K4 Chop    a small extra short-period wave + per-column crest jitter
 --   K5 Swell   sea energy: wave amplitude AND surge depth.  Max is the
 --              designed climax: storm faces walling up and dumping.
---   K6 Time    physics speed: 1-4 physics ticks per field
+--   K6 Time    physics speed: 1-4 physics ticks per game tick (1/30 s)
 --   S7 Gulls   three low-res gulls flapping across the sky
 --   (stars)    once the sun is down (or S10 Night) a sparse field of one-cell
 --              stars fills the upper sky, each twinkling on its own phase
 --   S8 Pixels  16 px / 8 px cells
---   S9 Storm   +50% wave energy, hotter foam injection
+--   S9 Storm   +50% wave energy, whitecaps on every steep front
 --   S10 Sky    Day / Night
 --   S11 Crab   a red crab wanders the whole sand area below the beach line,
 --              pausing, sometimes walking off the left edge; when the wash
@@ -57,7 +58,8 @@
 --              On = a hole opens somewhere new and it climbs out top row
 --              first; holes fade like wet sand
 --   P12 Sun    sun (or moon, S10) elevation: slider rides it through the sky;
---              in Day the palette follows it down Day -> Golden -> Sunset.
+--              in Day the palette glides with it, Day -> Golden -> Sunset
+--              (blended once per game tick into the palette RAM p_pix reads).
 --
 -- Swell noise (v3.2): a 16-bit LFSR re-rolls each wave's height (+-40%) at
 -- every wave-phase wrap and jitters the phase rate, so no two waves match.
@@ -76,6 +78,13 @@
 -- State BRAMs (256 x 16 each, canonical 1W1R, FSM writes in vblank only, read
 -- address muxed FSM/display by fsm_run): eta, u, foam & wet packed.
 -- One shared 13x10 multiplier (registered in/out) serves flux and swell.
+--
+-- v3.25.0 (2026-12-31): the big swell is back (its product was read one FSM
+-- state late, so only the chop reached the waves), K3 acts over its whole
+-- travel, the beach colours glide with the sun, one speed in every video
+-- format (game ticks of 1/30 s: s_tkn, fcnt), and VSYNC edges without a
+-- picture before them are ignored (s_seen).  The registers of the physics
+-- prep states have registered enables (sf): +8 MHz, same picture.
 --
 -- v3.24.2 (2026-10-18): resolution scaling.  The cell lattice runs in virtual
 -- 1080-line units (x step 1/1.5/2 per pixel, y step per field line from the
@@ -501,12 +510,13 @@ architecture pixelbeach of program_top is
         to_signed(96,8), to_signed(89,8), to_signed(68,8), to_signed(37,8),
         to_signed(0,8), to_signed(-37,8), to_signed(-68,8), to_signed(-89,8),
         to_signed(-96,8), to_signed(-89,8), to_signed(-68,8), to_signed(-37,8));
-    -- Sky keyframes split per channel for the one-channel-at-a-time lerp, plus
-    -- the FSM's sine in the unused corner, so the whole sunset engine and the
-    -- wave oscillators share ONE registered ROM port (one block RAM pair).
-    -- Address = night(8) & target(7:6) [00 hi, 01 lo, 10 glow] & channel(5:4)
-    -- & keyframe(3:0); target 11 (night 0) = SIN_LUT(0..63) in the low 8 bits.
-    type t_skych is array (0 to 511) of unsigned(9 downto 0);
+    -- Every colour the FSM blends, one channel per word, so the whole sunset
+    -- engine and the wave oscillators share ONE registered ROM port.
+    -- 0..511: sky keyframes, address = night(8) & target(7:6) [00 hi, 01 lo,
+    -- 10 glow] & channel(5:4) & keyframe(3:0); target 11 (night 0) =
+    -- SIN_LUT(0..63) in the low 8 bits.
+    -- 512..1023: the four palettes, palette(8:7) & channel(6:5) & index(4:0).
+    type t_skych is array (0 to 1023) of unsigned(9 downto 0);
     function f_skych return t_skych is
         variable r : t_skych := (others => (others => '0'));
         variable w : std_logic_vector(29 downto 0);
@@ -524,9 +534,30 @@ architecture pixelbeach of program_top is
         for i in 0 to 63 loop
             r(192 + i) := unsigned(resize(SIN_LUT(i), 10));
         end loop;
+        for p in 0 to 3 loop
+            for i in 0 to 31 loop
+                w := PAL_ROM(p * 32 + i);
+                r(512 + p * 128 + i)      := unsigned(w(29 downto 20));
+                r(512 + p * 128 + 32 + i) := unsigned(w(19 downto 10));
+                r(512 + p * 128 + 64 + i) := unsigned(w(9 downto 0));
+            end loop;
+        end loop;
         return r;
     end function;
     constant SKY_CH : t_skych := f_skych;
+
+    -- The palette on screen: 32 colours, one RAM per channel, blended from the
+    -- ROM palettes by P12 once per game tick (p_fsm, first physics tick, in
+    -- vertical blanking).  Starts as the Day palette.
+    type t_pram is array (0 to 31) of std_logic_vector(15 downto 0);
+    function f_pram(hi : natural) return t_pram is
+        variable r : t_pram;
+    begin
+        for i in 0 to 31 loop
+            r(i) := "000000" & PAL_ROM(i)(hi downto hi - 9);
+        end loop;
+        return r;
+    end function;
 
     -- Blocky sun: 6x6 circle in an 8x8 cell field, row-major, bit 63 = (0,0)
     constant SUN_PAT : std_logic_vector(63 downto 0) :=
@@ -648,6 +679,13 @@ architecture pixelbeach of program_top is
     signal e_rd_d, fw_rd_d : std_logic_vector(15 downto 0) := (others => '0');
     type t_grad is array (0 to 7) of std_logic_vector(15 downto 0);
     signal gradY_mem, gradU_mem, gradV_mem : t_grad := (others => (others => '0'));
+    signal palY_mem : t_pram := f_pram(29);
+    signal palU_mem : t_pram := f_pram(19);
+    signal palV_mem : t_pram := f_pram(9);
+    attribute ram_style : string;
+    attribute ram_style of palY_mem : signal is "block";
+    attribute ram_style of palU_mem : signal is "block";
+    attribute ram_style of palV_mem : signal is "block";
 
     -- No read ever lands on an address while it is being written (every FSM
     -- read re-issues its address >= 2 states before use; display banks and
@@ -663,6 +701,10 @@ architecture pixelbeach of program_top is
     attribute no_rw_check of gradY_mem : signal is true;
     attribute no_rw_check of gradU_mem : signal is true;
     attribute no_rw_check of gradV_mem : signal is true;
+    -- (written only by the field's first physics tick, in vertical blanking)
+    attribute no_rw_check of palY_mem  : signal is true;
+    attribute no_rw_check of palU_mem  : signal is true;
+    attribute no_rw_check of palV_mem  : signal is true;
 
     -- Per-cell sand wetness: 4-bit counter for every (column, row below the
     -- sand surface) cell, address = x_idx & depth row (16 rows covers the
@@ -773,7 +815,18 @@ architecture pixelbeach of program_top is
     signal prev_hsync_n : std_logic := '1';
     signal prev_vsync_n : std_logic := '1';
     signal r_hedge      : std_logic := '0';
+    -- game-tick counter (1/30 s): every animation clock
     signal fcnt         : unsigned(9 downto 0) := (others => '0');
+    -- An analog vsync can show several edges per field: only the first one
+    -- after a picture counts.
+    signal s_seen       : std_logic := '1';
+    -- Game clock: the beach keeps its 1080p30 speed in every format.  Each
+    -- field adds 4 (60 fields/s), 5 (50), 8 (30) or 10 (24, 25) eighths of a
+    -- tick; s_tkn = the sum for the next field: bits 4..3 ticks, 2..0 rest.
+    signal s_tka        : unsigned(2 downto 0) := (others => '0');
+    signal s_tkn        : unsigned(4 downto 0) := "01000";
+    signal s_tk2        : std_logic := '0';     -- a second tick in this field
+    signal s_pass2      : std_logic := '0';     -- ... is being sequenced
     signal field_tgl    : std_logic := '0';
 
     signal x_loc     : unsigned(4 downto 0) := (others => '0');
@@ -830,7 +883,10 @@ architecture pixelbeach of program_top is
     signal b_floor   : signed(11 downto 0) := to_signed(-720, 12);
     signal slope_c   : signed(11 downto 0) := to_signed(24, 12);
     signal chopj     : unsigned(5 downto 0) := (others => '0');
-    signal pal_sel   : unsigned(1 downto 0) := (others => '0');
+    -- palette blend: pal_a + (pal_b - pal_a) * pal_t / 256
+    signal pal_d     : signed(10 downto 0) := (others => '0');
+    signal pal_a, pal_b : unsigned(1 downto 0) := (others => '0');
+    signal pal_t     : unsigned(8 downto 0) := (others => '0');
     signal sun_x0    : unsigned(7 downto 0) := to_unsigned(58, 8);
     signal sun_cell  : unsigned(7 downto 0) := to_unsigned(3, 8);
     signal ncols_m1  : unsigned(7 downto 0) := to_unsigned(79, 8);
@@ -864,7 +920,7 @@ architecture pixelbeach of program_top is
     -- Physics FSM
     ----------------------------------------------------------------------------
     type t_fst is (FI, CP0, CP1, CP2,
-                   FP0, FP1, FP2, FP3, FP4, FP5, FP6, FP7, FP8, FP9,
+                   FP0, FPA, FP1, FP2, FP3, FP4, FP5, FP6, FP7, FP8, FP9,
                    FP10, FP11, FP12,
                    SK0, SKA, SKB, SKC, SKD, SKG,
                    FE0, FE1, FE2,
@@ -874,7 +930,7 @@ architecture pixelbeach of program_top is
     signal fst : t_fst := FI;
     -- 37 states in binary encoding made every FSM register's clock-enable a
     -- ~7-LUT decode of the state vector -- the v3.2 post-route critical path.
-    -- One-hot turns each enable into a single state bit.
+    -- The prep states' registers have registered enables instead (sf, below).
     -- "none": forbid yosys fsm_detect/fsm_extract from touching this state
     -- register.  Post-synthesis simulation proved the extraction pass was
     -- MIS-COMPILING the 40-state machine (dropped gating -> free-running
@@ -882,6 +938,8 @@ architecture pixelbeach of program_top is
     -- muxes are timing-safe here because the FSM runs at half rate (27 ns).
     attribute fsm_encoding : string;
     attribute fsm_encoding of fst : signal is "none";
+    -- one registered enable per prep state (FP0 .. FP12, FE2)
+    signal sf  : std_logic_vector(13 downto 0) := (others => '0');
 
     signal ticks_left : unsigned(5 downto 0) := (others => '0');
     -- hard per-field tick budget: ticks_run resets ONLY on the (HW-verified
@@ -893,6 +951,8 @@ architecture pixelbeach of program_top is
 
     -- physics knobs (registered in PREP)
     signal p_inj  : unsigned(7 downto 0) := to_unsigned(90, 8);
+    signal p_fade : unsigned(5 downto 0) := to_unsigned(1, 6);  -- foam fade floor
+    signal p_wsh  : unsigned(7 downto 0) := to_unsigned(147, 8); -- wash depth share
     signal p_inc1 : unsigned(4 downto 0) := to_unsigned(6, 5);
     signal p_inc2 : unsigned(6 downto 0) := to_unsigned(15, 7);
     signal p_amp  : unsigned(8 downto 0) := to_unsigned(192, 9);
@@ -925,12 +985,17 @@ architecture pixelbeach of program_top is
     -- sunset colour engine (computed once per kick via the shared mult):
     -- sky hi/lo = lerp between adjacent P12 keyframes; ocean deep = base
     -- scaled toward black/neutral by dscale
-    signal sky_a  : unsigned(8 downto 0) := (others => '0');   -- SKY_CH port
+    signal sky_a  : unsigned(9 downto 0) := (others => '0');   -- SKY_CH port
     signal sky_q  : unsigned(9 downto 0) := (others => '0');
     signal sk_a   : unsigned(9 downto 0) := (others => '0');   -- keyframe k value
     signal sk_hi  : unsigned(9 downto 0) := (others => '0');   -- this channel's sky top
     signal sk_ch  : unsigned(1 downto 0) := (others => '0');   -- 0 Y, 1 U, 2 V
     signal sk_tg  : unsigned(1 downto 0) := (others => '0');   -- 00 hi, 10 glow, 01 lo
+    signal sk_pal : std_logic := '0';                          -- palette phase
+    signal pw_we  : std_logic_vector(2 downto 0) := "000";     -- one per channel
+    signal pw_wa  : unsigned(4 downto 0) := (others => '0');
+    signal pw_wd  : std_logic_vector(15 downto 0) := (others => '0');
+    signal run_1st : std_logic := '1';                         -- field's first tick
     signal g_acc, g_d : signed(10 downto 0) := (others => '0');
     signal gk : unsigned(2 downto 0) := (others => '0');
     signal grad_we : std_logic_vector(2 downto 0) := "000";    -- one per channel
@@ -1044,6 +1109,7 @@ architecture pixelbeach of program_top is
     signal p1_b512  : std_logic := '0';   -- top row of the DEEP band
     signal p1_fM    : std_logic := '0';   -- mid-layer foam gate
     signal p1_fD    : std_logic := '0';   -- deep-layer foam gate
+    signal p1_ft3, p1_ft4 : std_logic := '0';   -- K3 above 75 / 88 %: deeper foam
     signal p1_gullw : std_logic := '0';   -- white gull (flying right)
     signal p1_mir   : std_logic := '0';   -- mirrored sun disc on the ocean
     signal p1_stk   : std_logic := '0';   -- horizon streak (sun-wide, ocean only)
@@ -1062,7 +1128,7 @@ architecture pixelbeach of program_top is
     signal p1_sprayh    : std_logic := '0';
 
     signal p2_idx : unsigned(4 downto 0) := C_I_SKYHI;
-    signal p3_yuv : std_logic_vector(29 downto 0) := (others => '0');
+    signal p3_y, p3_u, p3_v : std_logic_vector(15 downto 0) := (others => '0');
     signal p4_y, p4_u, p4_v : std_logic_vector(C_DW - 1 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------------
@@ -1078,6 +1144,7 @@ begin
     ----------------------------------------------------------------------------
     p_position : process(clk)
         variable v_h_edge, v_v_edge : std_logic;
+        variable v_e8 : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             prev_hsync_n <= data_in.hsync_n;
@@ -1088,9 +1155,23 @@ begin
             if data_in.hsync_n = '0' and prev_hsync_n = '1' then v_h_edge := '1'; end if;
             if data_in.vsync_n = '0' and prev_vsync_n = '1' then v_v_edge := '1'; end if;
             r_hedge <= v_h_edge;
-            if v_v_edge = '1' then
+            if v_v_edge = '1' and s_seen = '1' then
                 field_tgl <= not field_tgl;
+                s_tka     <= s_tkn(2 downto 0);
+                fcnt      <= fcnt + s_tkn(4 downto 3);
             end if;
+            if data_in.avid = '1' then
+                s_seen <= '1';
+            elsif v_v_edge = '1' then
+                s_seen <= '0';
+            end if;
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 1 | 5 | 8 | 12 => v_e8 := to_unsigned(5, 4);
+                when 7 | 13         => v_e8 := to_unsigned(8, 4);
+                when 3 | 9 | 11     => v_e8 := to_unsigned(10, 4);
+                when others         => v_e8 := to_unsigned(4, 4);
+            end case;
+            s_tkn <= resize(s_tka, 5) + v_e8;
 
             -- X lattice
             if v_h_edge = '1' then
@@ -1128,7 +1209,6 @@ begin
                 frame_act <= '0';
                 band      <= (others => '0');
                 bacc      <= resize(skystep_q, 15);
-                fcnt      <= fcnt + 1;
 
                 -- latch controls once per field
                 lk1  <= unsigned(registers_in(0));
@@ -1204,13 +1284,21 @@ begin
         variable v_st    : unsigned(2 downto 0);
         variable v_vy    : unsigned(1 downto 0);
         variable v_cbase : unsigned(7 downto 0);
+        variable v_pt    : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             crab_lfsr <= crab_lfsr(14 downto 0)
                          & (crab_lfsr(15) xor crab_lfsr(13)
                             xor crab_lfsr(12) xor crab_lfsr(10));
-            if prev_vsync_n = '1' and data_in.vsync_n = '0' then
-                vstep <= (others => '0');
+            -- one run per game tick: none in a field without a tick, two in a
+            -- field with two (24 / 25 Hz, the second right after the first)
+            if prev_vsync_n = '1' and data_in.vsync_n = '0' and s_seen = '1' then
+                sw_tick <= '0';
+                s_pass2 <= '0';
+                s_tk2   <= s_tkn(4);
+                if s_tkn(4 downto 3) /= "00" then
+                    vstep <= (others => '0');
+                end if;
             end if;
 
             case to_integer(vstep) is
@@ -1233,7 +1321,7 @@ begin
                     rmax_a <= to_signed(96, 15)
                               + signed(resize(shift_right(v_tf, 2), 15));  -- tide
                     rmax_b <= shift_right(v_swp, 1)                         -- taller wave
-                              + signed(resize(shift_right(p_inj, 1), 15)); -- more foam
+                              + signed(resize(shift_right(p_wsh, 1), 15)); -- more foam
                     if wph(11) = '1' then
                         reach_r <= (others => '0');
                     elsif wph(10) = '0' then
@@ -1248,7 +1336,6 @@ begin
                         sw_tick <= '1';
                     else
                         sw_div  <= sw_div + 1;
-                        sw_tick <= '0';
                     end if;
                     vstep    <= vstep + 1;
                 when 1 =>
@@ -1282,23 +1369,33 @@ begin
                     w_edge <= signed(resize(shift_right(n_cols, 1), 10))
                               + resize(shift_right(tide_q, 4), 10);
                     chopj <= lk4(9 downto 4);
-                    -- palette rides the sun: Night switch pins the night set;
-                    -- in Day the palette follows P12 down through sunset
-                    if s_night = '1' then
-                        pal_sel <= "11";
-                    elsif lp12 > to_unsigned(640, 10) then
-                        pal_sel <= "00";
-                    elsif lp12 > to_unsigned(320, 10) then
-                        pal_sel <= "01";
-                    else
-                        pal_sel <= "10";
-                    end if;
+                    pal_d <= signed('0' & lp12) - to_signed(480, 11);
                     vstep <= vstep + 1;
                 when 3 =>
                     -- 8px: a long soft tail (half a row per column, ending 15
                     -- columns past w_edge); 16px keeps its 2-rows-per-column end
                     if s_size8 = '1' then w_tail <= w_edge + 15;
                     else                  w_tail <= w_edge; end if;
+                    -- palette rides the sun, gliding: Day at P12 >= 992, Golden
+                    -- at 480, Sunset at <= 223 (p_fsm blends the table by
+                    -- pal_t / 256).  The Night switch pins the night set.
+                    if s_night = '1' then
+                        pal_a <= "11";
+                        pal_b <= "11";
+                    else
+                        pal_a <= "01";
+                        pal_b <= pal_d(10) & '0';
+                    end if;
+                    if pal_d(10) = '1' then
+                        v_pt := unsigned(not pal_d(9 downto 0));
+                    else
+                        v_pt := '0' & unsigned(pal_d(9 downto 1));
+                    end if;
+                    if v_pt(9 downto 8) /= "00" then
+                        pal_t <= to_unsigned(256, 9);
+                    else
+                        pal_t <= v_pt(8 downto 0);
+                    end if;
                     ncols_m1 <= resize(n_cols - 1, 8);
                     -- quantize the width so per-field +-1/2 jitter on n_cols
                     -- (HW active-pixel-count noise) can't wobble the sun's x
@@ -1363,8 +1460,7 @@ begin
                         gulls_on <= s_gulls;
                     end if;
 
-                    -- physics rate: K6 zones 1/4x, 1/2x, 1x, 2x
-                    -- physics rate: 4/8/16/32 ticks per field.  The display
+                    -- physics rate: K6 zones 1 .. 4 physics ticks per game tick.  The display
                     -- reads its own snapshot banks, so ticks are free to run
                     -- beside active video -- the budget is the whole frame
                     case lk6(9 downto 8) is
@@ -1373,8 +1469,16 @@ begin
                         when "10"   => v_ticks := "000011";
                         when others => v_ticks := "000100";
                     end case;
-                    fsm_ticks <= v_ticks;
-                    kick_t    <= not kick_t;
+                    -- (one kick per field; it does a second game tick's
+                    -- physics too)
+                    if s_pass2 = '0' then
+                        if s_tk2 = '1' then
+                            fsm_ticks <= shift_left(v_ticks, 1);
+                        else
+                            fsm_ticks <= v_ticks;
+                        end if;
+                        kick_t <= not kick_t;
+                    end if;
                     vstep <= vstep + 1;
                 when 5 =>
                     st_d  <= sun_q15 - skyband_q;
@@ -1674,6 +1778,12 @@ begin
                     else                      hole_shd <= "00";   -- SAND2
                     end if;
                     vstep <= vstep + 1;
+                when 16 =>
+                    if s_tk2 = '1' then
+                        s_tk2   <= '0';
+                        s_pass2 <= '1';
+                        vstep   <= (others => '0');
+                    end if;
                 when others =>
                     null;
             end case;
@@ -1707,6 +1817,26 @@ begin
             -- every FSM CEN (the stall comparator in front of that fan-out
             -- was a 26-29 ns path); m_stall only feeds this one D input.
             fsm_en <= (not fsm_ce) and (not m_stall);
+            -- registered enables of the prep states: fst never changes in the
+            -- clock right before an fsm_en, so these are always current
+            sf <= (others => '0');
+            case fst is
+                when FP0  => sf(0) <= '1';
+                when FPA  => sf(1) <= '1';
+                when FP1  => sf(2) <= '1';
+                when FP2  => sf(3) <= '1';
+                when FP3  => sf(4) <= '1';
+                when FP4  => sf(5) <= '1';
+                when FP5  => sf(6) <= '1';
+                when FP6  => sf(7) <= '1';
+                when FP7  => sf(8) <= '1';
+                when FP8  => sf(9) <= '1';
+                when FP10 => sf(10) <= '1';
+                when FP11 => sf(11) <= '1';
+                when FP12 => sf(12) <= '1';
+                when FE2  => sf(13) <= '1';
+                when others => null;
+            end case;
             if fsm_en = '1' then
             if field_seen /= field_tgl then
                 field_seen <= field_tgl;
@@ -1718,6 +1848,7 @@ begin
             ed_we  <= '0';
             fwd_we <= '0';
             grad_we  <= "000";
+            pw_we    <= "000";
 
             case fst is
                 when FI =>
@@ -1726,6 +1857,7 @@ begin
                        and ticks_run < fsm_ticks then
                         kick_seen  <= kick_t;
                         fsm_run    <= '1';
+                        run_1st    <= '1';
                         ticks_left <= fsm_ticks;
                         ncf        <= n_cols;
                         vi         <= (others => '0');
@@ -1760,79 +1892,33 @@ begin
                 ----------------------------------------------------------------
                 -- PREP: knob curves, LFSR noise, wave/chop/surge oscillators,
                 -- forced boundary height.  Shared-mult schedule (operands set
-                -- in state N are readable as mp in state N+2):
-                --   FP3: amp*amp_mod  FP5: sin1*amp_eff  FP6: sin2*chop
-                --   FP7: sin3*surge
+                -- in state N, product read in state N+1 or later):
+                --   FP0: K3*K3/2      FP4: amp*amp_mod  FP6: sin1*amp_eff
+                --   FP7: sin2*chop    FP8: sin3*surge
                 ----------------------------------------------------------------
                 when FP0 =>
-                    t_r    <= lp12(5 downto 2);
-                    p_inc1 <= to_unsigned(2, 5) + ("0" & lk1(9 downto 6));
-                    p_inc3 <= to_unsigned(1, 4) + resize(lk1(9 downto 8), 4);
-                    p_camp <= lk4(9 downto 2);
-                    if s_storm = '1' then
-                        -- Storm: +50% wave energy, hotter foam
-                        v_pa := ("0" & lk5(9 downto 1)) + ("00" & lk5(9 downto 2));
-                        if v_pa > to_unsigned(511, 10) then
-                            v_pa := to_unsigned(511, 10);
-                        end if;
-                        p_amp <= v_pa(8 downto 0);
-                        p_inj <= to_unsigned(160, 8) + ("00" & lk3(9 downto 4));
-                    else
-                        p_amp <= lk5(9 downto 1);
-                        p_inj <= to_unsigned(96, 8) + ("0" & lk3(9 downto 3));
-                    end if;
-                    surge_amp <= ("0" & lk5(9 downto 2)) + to_unsigned(32, 9);
-                    fst       <= FP1;
+                    -- K3 Foam: injection = K3 squared
+                    ma  <= signed(resize(lk3, 12));
+                    mb  <= signed('0' & lk3(9 downto 1));
+                    fst <= FPA;
+                when FPA =>
+                    fst <= FP1;
                 when FP1 =>
-                    lfsr <= lfsr(14 downto 0)
-                            & (lfsr(15) xor lfsr(13) xor lfsr(12) xor lfsr(10));
-                    p_inc2 <= ("0" & p_inc1 & "0") + resize(p_inc1(4 downto 1), 7);
-                    -- wave rate = knob rate + THIS WAVE's rolled period
-                    -- offset (+-8 -> ~2:1 period spread wave to wave) + a
-                    -- per-tick +-1 dither.  Registered ahead of the phase add.
-                    v_iw := signed(resize(p_inc1, 7)) + resize(wave_jit, 7);
-                    if v_iw < to_signed(1, 7) then
-                        v_iw := to_signed(1, 7);
-                    end if;
-                    v_i1 := resize(unsigned(v_iw(5 downto 0)), 10);
-                    if lfsr(0) = '1' then v_i1 := v_i1 + 1; end if;
-                    if lfsr(1) = '1' and v_i1 /= 0 then v_i1 := v_i1 - 1; end if;
-                    inc_j  <= v_i1;
-                    th_mid <= signed(resize(surge_amp(8 downto 1), 12));
-                    fst    <= FP2;
+                    fst <= FP2;
                 when FP2 =>
-                    -- wrap = carry out of the 11-bit add (no compare chain)
-                    v_ph11 := ("0" & ph1) + ("0" & inc_j);
-                    ph1 <= v_ph11(9 downto 0);
-                    if v_ph11(10) = '1' then
-                        wave_new <= '1';
-                    end if;
-                    ph2 <= ph2 + resize(p_inc2, 10);
-                    ph3 <= ph3 + resize(p_inc3, 10);
-                    th_hi <= th_mid + signed(resize(surge_amp(8 downto 2), 12));
                     fst <= FP3;
                 when FP3 =>
-                    -- each new wave rolls its own height (x0.5..x1.5) and
-                    -- its own period (+-8 on the phase rate)
-                    if wave_new = '1' then
-                        amp_mod  <= to_unsigned(128, 9) + ("0" & lfsr(7 downto 0));
-                        wave_jit <= signed('0' & lfsr(11 downto 8)) - to_signed(8, 5);
-                        wave_new <= '0';
-                    end if;
-                    sky_a  <= "011" & ph1(9 downto 4);   -- sine corner
-                    fst    <= FP4;
+                    sky_a <= "0011" & ph1(9 downto 4);   -- sine corner
+                    fst   <= FP4;
                 when FP4 =>
-                    sin_v1 <= signed(sky_q(7 downto 0));   -- sine(ph1), issued in FP3
-                    sky_a  <= "011" & ph2(9 downto 4);
-                    ma     <= signed(resize(p_amp, 12));
-                    mb     <= signed(resize(amp_mod, 10));
-                    fst    <= FP5;
+                    sky_a <= "0011" & ph2(9 downto 4);
+                    ma    <= signed(resize(p_amp, 12));
+                    mb    <= signed(resize(amp_mod, 10));
+                    fst   <= FP5;
                 when FP5 =>
-                    sin_v2 <= signed(sky_q(7 downto 0));   -- sine(ph2), issued in FP4
-                    sky_a  <= "011" & ph3(9 downto 4);
-                    fst    <= FP6;
+                    sky_a <= "0011" & ph3(9 downto 4);
+                    fst   <= FP6;
                 when FP6 =>
-                    sin_v3 <= signed(sky_q(7 downto 0));   -- sine(ph3), issued in FP5
                     -- mp = amp * amp_mod (Q8 factor)
                     v_ae := unsigned(mp(17 downto 8));
                     if v_ae > to_unsigned(511, 10) then
@@ -1841,34 +1927,26 @@ begin
                     ma  <= resize(sin_v1, 12);
                     mb  <= signed(resize(v_ae, 10));
                     fst <= FP7;
+                -- (each product is read in the state after its operands: the FSM
+                -- stalls until it is ready)
                 when FP7 =>
                     ma  <= resize(sin_v2, 12);
                     mb  <= signed(resize(p_camp, 10));
                     fst <= FP8;
                 when FP8 =>
-                    swell_a <= resize(shift_right(mp, 7), 12);   -- wave component
                     ma      <= resize(sin_v3, 12);
                     mb      <= signed(resize(surge_amp, 10));
                     fst     <= FP9;
                 when FP9 =>
-                    chop_v <= resize(shift_right(mp, 9), 12);
-                    fst    <= FP10;
+                    fst <= FP10;
                 when FP10 =>
-                    -- surge level 0..surge_amp (half-offset sine)
-                    surge_off <= resize(shift_right(mp, 8), 12)
-                                 + signed(resize(surge_amp(8 downto 1), 12));
                     fst <= FP11;
                 when FP11 =>
-                    -- swell too big -> waves lower: damp the wave component
-                    -- through the top half of the surge cycle (thresholds
-                    -- pre-registered in FP1/FP2)
-                    if surge_off > th_hi then
-                        swell_a <= swell_a - shift_right(swell_a, 2);
-                    end if;
                     fst <= FP12;
                 when FP12 =>
-                    swell <= swell_a + chop_v + surge_off;
-                    fst   <= SK0;
+                    -- colours once per field, in the first physics tick (the
+                    -- later ones can run beside active video)
+                    if run_1st = '1' then fst <= SK0; else fst <= FVL0; end if;
 
                 ----------------------------------------------------------------
                 -- Sunset colour engine, one channel at a time through ONE ROM
@@ -1878,21 +1956,30 @@ begin
                 -- gradient bands hi -> glow go to that channel's band RAM,
                 -- then the ocean-strip colour (lo).  mp is valid in the state
                 -- after ma is set (the FSM stalls on the serial multiplier).
+                -- Then the same four states blend the 18 palette colours
+                -- (sk_pal: pal_a -> pal_b by pal_t) into the palette RAM.
                 ----------------------------------------------------------------
                 when SK0 =>
-                    mb    <= signed(resize(t_r, 10));
+                    mb    <= signed(shift_left(resize(t_r, 10), 4));
+                    sk_pal <= '0';
                     sk_ch <= "00";
                     sk_tg <= "00";
                     fst   <= SKA;
                 when SKA =>
-                    sky_a <= s_night & sk_tg & sk_ch & lp12(9 downto 6);
+                    if sk_pal = '1' then
+                        sky_a <= '1' & pal_a & sk_ch & vi(4 downto 0);
+                    else
+                        sky_a <= '0' & s_night & sk_tg & sk_ch & lp12(9 downto 6);
+                    end if;
                     fst   <= SKB;
                 when SKB =>
                     sk_a <= sky_q;                                 -- keyframe k
-                    if lp12(9 downto 6) = "1111" then
-                        sky_a <= s_night & sk_tg & sk_ch & "1111";
+                    if sk_pal = '1' then
+                        sky_a <= '1' & pal_b & sk_ch & vi(4 downto 0);
+                    elsif lp12(9 downto 6) = "1111" then
+                        sky_a <= '0' & s_night & sk_tg & sk_ch & "1111";
                     else
-                        sky_a <= s_night & sk_tg & sk_ch & (lp12(9 downto 6) + 1);
+                        sky_a <= '0' & s_night & sk_tg & sk_ch & (lp12(9 downto 6) + 1);
                     end if;
                     fst <= SKC;
                 when SKC =>
@@ -1900,8 +1987,26 @@ begin
                     fst <= SKD;
                 when SKD =>
                     v_lr := resize(unsigned(signed('0' & sk_a)
-                                            + resize(shift_right(mp, 4), 11)), 10);
-                    if sk_tg = "00" then                           -- sky top
+                                            + resize(shift_right(mp, 8), 11)), 10);
+                    if sk_pal = '1' then                           -- palette
+                        case sk_ch is
+                            when "00"   => pw_we <= "001";
+                            when "01"   => pw_we <= "010";
+                            when others => pw_we <= "100";
+                        end case;
+                        pw_wa <= vi(4 downto 0);
+                        pw_wd <= "000000" & std_logic_vector(v_lr);
+                        fst   <= SKA;
+                        if sk_ch /= "10" then
+                            sk_ch <= sk_ch + 1;
+                        else
+                            sk_ch <= "00";
+                            vi    <= vi + 1;
+                            if vi(4 downto 0) = 17 then
+                                fst <= FE0;
+                            end if;
+                        end if;
+                    elsif sk_tg = "00" then                        -- sky top
                         sk_hi <= v_lr;
                         sk_tg <= "10";
                         fst   <= SKA;
@@ -1917,7 +2022,10 @@ begin
                             when others => skylo_v <= std_logic_vector(v_lr);
                         end case;
                         if sk_ch = "10" then
-                            fst <= FE0;
+                            sk_pal <= '1';                         -- (vi = 0 here)
+                            sk_ch  <= "00";
+                            mb     <= signed(resize(pal_t, 10));
+                            fst    <= SKA;
                         else
                             sk_ch <= sk_ch + 1;
                             sk_tg <= "00";
@@ -1954,8 +2062,6 @@ begin
                 when FE1 =>
                     fst <= FE2;
                 when FE2 =>
-                    sun_q_f <= to_unsigned(64, 12)
-                               + resize(unsigned(mp(19 downto 8)), 12);
                     fst <= FVL0;
                 ----------------------------------------------------------------
                 -- V pass: velocity update, interfaces 0 .. ncf-2
@@ -2119,6 +2225,8 @@ begin
                     v_f := resize(foam_pend, 10) + resize(add_next, 10);
                     if brk_r = '1' then
                         v_f := v_f + resize(p_inj, 10);
+                    elsif cap_r = '1' and s_storm = '1' then     -- Storm: whitecaps
+                        v_f := v_f + resize(p_inj, 10);
                     elsif cap_r = '1' then
                         v_f := v_f + resize(p_inj(7 downto 2), 10);
                     end if;
@@ -2163,8 +2271,10 @@ begin
                     if ticks_left = to_unsigned(1, 6) then
                         v_fp := resize(foam_adj, 10)
                               - resize(foam_adj(8 downto 6), 10);
-                        if v_fp /= 0 then
-                            v_fp := v_fp - 1;
+                        if v_fp > resize(p_fade, 10) then
+                            v_fp := v_fp - resize(p_fade, 10);
+                        else
+                            v_fp := (others => '0');
                         end if;
                     else
                         v_fp := resize(foam_adj, 10);
@@ -2210,6 +2320,7 @@ begin
                     fw_wd <= x"00FF";
                     fst   <= FB1;
                 when FB1 =>
+                    run_1st   <= '0';
                     ticks_run <= ticks_run + 1;
                     if ticks_left > 1
                        and (ticks_run + 1) < fsm_ticks then
@@ -2219,6 +2330,113 @@ begin
                         fst <= FI;
                     end if;
             end case;
+
+            -- What the prep states load, outside the case: each block has its
+            -- own registered enable (sf), so no wave or knob register waits
+            -- for the decode of the whole state vector.
+            if sf(0) = '1' then   -- FP0
+                t_r    <= lp12(5 downto 2);
+                p_inc1 <= to_unsigned(2, 5) + ("0" & lk1(9 downto 6));
+                p_inc3 <= to_unsigned(1, 4) + resize(lk1(9 downto 8), 4);
+                p_camp <= lk4(9 downto 2);
+                if s_storm = '1' then
+                    -- Storm: +50% wave energy, hotter foam
+                    v_pa := ("0" & lk5(9 downto 1)) + ("00" & lk5(9 downto 2));
+                    if v_pa > to_unsigned(511, 10) then
+                        v_pa := to_unsigned(511, 10);
+                    end if;
+                    p_amp <= v_pa(8 downto 0);
+                    p_wsh <= to_unsigned(147, 8) + ("00" & lk3(9 downto 4));
+                else
+                    p_amp <= lk5(9 downto 1);
+                    p_wsh <= to_unsigned(71, 8) + ("0" & lk3(9 downto 3));
+                end if;
+                -- K3 Foam: injection = K3 squared (FPA), and the fade
+                -- rises below ~60 % (1 .. 39 per tick), so 0 % is bare;
+                -- above 75 % the white water gets deeper (p1_ft3, p1_ft4)
+                if lk3(9 downto 5) >= 19 then
+                    p_fade <= to_unsigned(1, 6);
+                else
+                    p_fade <= shift_left(to_unsigned(19, 6)
+                              - resize(lk3(9 downto 5), 6), 1) + 1;
+                end if;
+                surge_amp <= ("0" & lk5(9 downto 2)) + to_unsigned(32, 9);
+            end if;
+            if sf(1) = '1' then   -- FPA
+                p_inj <= unsigned(mp(18 downto 11));
+            end if;
+            if sf(2) = '1' then   -- FP1
+                lfsr <= lfsr(14 downto 0)
+                        & (lfsr(15) xor lfsr(13) xor lfsr(12) xor lfsr(10));
+                p_inc2 <= ("0" & p_inc1 & "0") + resize(p_inc1(4 downto 1), 7);
+                -- wave rate = knob rate + THIS WAVE's rolled period
+                -- offset (+-8 -> ~2:1 period spread wave to wave) + a
+                -- per-tick +-1 dither.  Registered ahead of the phase add.
+                v_iw := signed(resize(p_inc1, 7)) + resize(wave_jit, 7);
+                if v_iw < to_signed(1, 7) then
+                    v_iw := to_signed(1, 7);
+                end if;
+                v_i1 := resize(unsigned(v_iw(5 downto 0)), 10);
+                if lfsr(0) = '1' then v_i1 := v_i1 + 1; end if;
+                if lfsr(1) = '1' and v_i1 /= 0 then v_i1 := v_i1 - 1; end if;
+                inc_j  <= v_i1;
+                th_mid <= signed(resize(surge_amp(8 downto 1), 12));
+            end if;
+            if sf(3) = '1' then   -- FP2
+                -- wrap = carry out of the 11-bit add (no compare chain)
+                v_ph11 := ("0" & ph1) + ("0" & inc_j);
+                ph1 <= v_ph11(9 downto 0);
+                if v_ph11(10) = '1' then
+                    wave_new <= '1';
+                end if;
+                ph2 <= ph2 + resize(p_inc2, 10);
+                ph3 <= ph3 + resize(p_inc3, 10);
+                th_hi <= th_mid + signed(resize(surge_amp(8 downto 2), 12));
+            end if;
+            if sf(4) = '1' then   -- FP3
+                -- each new wave rolls its own height (x0.5..x1.5) and
+                -- its own period (+-8 on the phase rate)
+                if wave_new = '1' then
+                    amp_mod  <= to_unsigned(128, 9) + ("0" & lfsr(7 downto 0));
+                    wave_jit <= signed('0' & lfsr(11 downto 8)) - to_signed(8, 5);
+                    wave_new <= '0';
+                end if;
+            end if;
+            if sf(5) = '1' then   -- FP4
+                sin_v1 <= signed(sky_q(7 downto 0));   -- sine(ph1), issued in FP3
+            end if;
+            if sf(6) = '1' then   -- FP5
+                sin_v2 <= signed(sky_q(7 downto 0));   -- sine(ph2), issued in FP4
+            end if;
+            if sf(7) = '1' then   -- FP6
+                sin_v3 <= signed(sky_q(7 downto 0));   -- sine(ph3), issued in FP5
+            end if;
+            if sf(8) = '1' then   -- FP7
+                swell_a <= resize(shift_right(mp, 7), 12);   -- wave: sin1 * height
+            end if;
+            if sf(9) = '1' then   -- FP8
+                chop_v  <= resize(shift_right(mp, 9), 12);   -- chop: sin2 * K4
+            end if;
+            if sf(10) = '1' then   -- FP10
+                -- surge level 0..surge_amp (half-offset sine)
+                surge_off <= resize(shift_right(mp, 8), 12)
+                             + signed(resize(surge_amp(8 downto 1), 12));
+            end if;
+            if sf(11) = '1' then   -- FP11
+                -- swell too big -> waves lower: damp the wave component
+                -- through the top half of the surge cycle (thresholds
+                -- pre-registered in FP1/FP2)
+                if surge_off > th_hi then
+                    swell_a <= swell_a - shift_right(swell_a, 2);
+                end if;
+            end if;
+            if sf(12) = '1' then   -- FP12
+                swell <= swell_a + chop_v + surge_off;
+            end if;
+            if sf(13) = '1' then   -- FE2
+                sun_q_f <= to_unsigned(64, 12)
+                           + resize(unsigned(mp(19 downto 8)), 12);
+            end if;
             end if;  -- fsm_ce
         end if;
     end process p_fsm;
@@ -2318,6 +2536,37 @@ begin
             end if;
         end if;
     end process p_fw_mem;
+
+    -- palette on screen (written by the SK states; P3 of the pixel path reads)
+    p_palY : process(clk)
+    begin
+        if rising_edge(clk) then
+            p3_y <= palY_mem(to_integer(p2_idx));
+            if pw_we(0) = '1' then
+                palY_mem(to_integer(pw_wa)) <= pw_wd;
+            end if;
+        end if;
+    end process p_palY;
+
+    p_palU : process(clk)
+    begin
+        if rising_edge(clk) then
+            p3_u <= palU_mem(to_integer(p2_idx));
+            if pw_we(1) = '1' then
+                palU_mem(to_integer(pw_wa)) <= pw_wd;
+            end if;
+        end if;
+    end process p_palU;
+
+    p_palV : process(clk)
+    begin
+        if rising_edge(clk) then
+            p3_v <= palV_mem(to_integer(p2_idx));
+            if pw_we(2) = '1' then
+                palV_mem(to_integer(pw_wa)) <= pw_wd;
+            end if;
+        end if;
+    end process p_palV;
 
     -- vertical sky gradient (8 bands, written per frame by FG states)
     p_gradY : process(clk)
@@ -2804,6 +3053,17 @@ begin
             p1_sky2  <= not sgn15(row_q - skyband_q);   -- same subtract as the streak
             p1_wat <= wat_c;
             if foam_cur > to_unsigned(96, 8)  then p1_fhi <= '1'; else p1_fhi <= '0'; end if;
+            if foam_cur > to_unsigned(96, 8) and lk3(9 downto 8) = "11" then
+                p1_ft3 <= '1';
+            else
+                p1_ft3 <= '0';
+            end if;
+            if foam_cur > to_unsigned(96, 8) and lk3(9 downto 7) = "111"
+               and (x_idx(2 downto 1) xor fcnt(6 downto 5)) /= "10" then
+                p1_ft4 <= '1';
+            else
+                p1_ft4 <= '0';
+            end if;
             if foam_cur > to_unsigned(32, 8)  then p1_fmid <= '1'; else p1_fmid <= '0'; end if;
             if foam_cur > to_unsigned(120, 8) then p1_fspray <= '1'; else p1_fspray <= '0'; end if;
             if foam_cur > to_unsigned(12, 8)  then p1_fcrest <= '1'; else p1_fcrest <= '0'; end if;
@@ -2911,10 +3171,10 @@ begin
                 elsif p1_b128 = '1' then
                     if p1_fhi = '1' then v_idx := C_I_FOAM; else v_idx := C_I_AQUA; end if;
                 elsif p1_ba192 = '1' then
-                    v_idx := C_I_AQUA;
+                    if p1_ft3 = '1' then v_idx := C_I_FOAM; else v_idx := C_I_AQUA; end if;
                 elsif p1_bm448 = '1' then
                     -- MID band; its top row carries its own foam line
-                    if p1_b256 = '1' and p1_fM = '1' then
+                    if (p1_b256 = '1' and p1_fM = '1') or p1_ft4 = '1' then
                         v_idx := C_I_FOAM;
                     else
                         v_idx := C_I_MID;
@@ -2963,9 +3223,8 @@ begin
             p2_sky <= v_sky;
 
             ------------------------------------------------------------------
-            -- P3: palette lookup
+            -- P3: palette lookup (p3_y/u/v: the palette RAMs' read registers)
             ------------------------------------------------------------------
-            p3_yuv <= PAL_ROM(to_integer(pal_sel & p2_idx));
             p3_sky <= p2_sky;
 
             ------------------------------------------------------------------
@@ -2983,9 +3242,9 @@ begin
             elsif p3_sky = "11" then
                 p4_y <= sun_y_r; p4_u <= sun_u_r; p4_v <= sun_v_r;
             else
-                p4_y <= p3_yuv(29 downto 20);
-                p4_u <= p3_yuv(19 downto 10);
-                p4_v <= p3_yuv(9 downto 0);
+                p4_y <= p3_y(9 downto 0);
+                p4_u <= p3_u(9 downto 0);
+                p4_v <= p3_v(9 downto 0);
             end if;
         end if;
     end process p_pix;

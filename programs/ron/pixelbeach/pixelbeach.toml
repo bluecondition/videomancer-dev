@@ -1,7 +1,7 @@
 [program]
 processing_delay_clks = 0
 program_id = "com.czartroniks.pixelbeach"
-program_version = "3.24.4"
+program_version = "3.25.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Pixel Beach"
 author = "czartroniks"
@@ -38,7 +38,7 @@ name_label = "Foam"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 412
+initial_value = 614
 suffix_label = "%"
 
 [[parameter]]
@@ -113,25 +113,22 @@ suffix_label = "%"
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed for all 8 configs).
-# Chosen for HDMI pin skew (tools/hdmi_pin_skew.py). v3.24.2 (resolution scaling)
-# moved seed 6's HD HDMI HSYNC to -0.35 ns (the U/V-swap zone); seed 1 keeps every
-# HD pin >= 0.96 ns from the clock (HD HDMI -0.96, HD Analog HDMI +1.22, HD Dual
-# HDMI -1.24) and builds all 8 (screened 2026-10-18).
-seed = 1
+# v3.25.0: every HD configuration routes at 77.3 MHz or more, and the HDMI encoder's
+# HSYNC pin stays clear of its clock on HD HDMI (+1.22 ns) and HD Dual (-1.52 ns).
+seed = 4
 
 # ---------------------------------------------------------------------------
 # PRESETS
 # ---------------------------------------------------------------------------
 
-# Init: the initial values above. A factory preset lets firmware 1.0.1 and
-# 1.0.2 start a new user preset (long press on Init); without one the STATE
-# long press only offers OVERWRITE?/DELETE? (CRS #1891, #1909).
+# Init: the initial values above (presets.py init keeps it equal). A factory preset
+# lets firmware 1.0.1 and 1.0.2 start a new user preset (long press on Init).
 
 [[preset]]
 name = "Init"
 rotary_potentiometer_1 = 400
 rotary_potentiometer_2 = 449
-rotary_potentiometer_3 = 412
+rotary_potentiometer_3 = 614
 rotary_potentiometer_4 = 418
 rotary_potentiometer_5 = 519
 rotary_potentiometer_6 = 758
@@ -141,3 +138,88 @@ toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 1023
+
+# Calm Morning: low tide, small lazy waves, a pale warm sky
+
+[[preset]]
+name = "Calm Morning"
+rotary_potentiometer_1 = 250
+rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 480
+rotary_potentiometer_4 = 150
+rotary_potentiometer_5 = 230
+rotary_potentiometer_6 = 560
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 860
+
+# Golden Hour: the sun touches the horizon
+
+[[preset]]
+name = "Golden Hour"
+rotary_potentiometer_1 = 400
+rotary_potentiometer_2 = 520
+rotary_potentiometer_3 = 640
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 560
+rotary_potentiometer_6 = 758
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 480
+
+# Storm Front: tallest swell, white water over the whole break, no birds, no crab
+
+[[preset]]
+name = "Storm Front"
+rotary_potentiometer_1 = 620
+rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 800
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 900
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 620
+
+# Moonlit Tide: night palette, moon high, tide in
+
+[[preset]]
+name = "Moonlit Tide"
+rotary_potentiometer_1 = 330
+rotary_potentiometer_2 = 640
+rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 250
+rotary_potentiometer_5 = 480
+rotary_potentiometer_6 = 758
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 900
+
+# Big Pixels: 16-pixel blocks after sundown
+
+[[preset]]
+name = "Big Pixels"
+rotary_potentiometer_1 = 400
+rotary_potentiometer_2 = 449
+rotary_potentiometer_3 = 640
+rotary_potentiometer_4 = 418
+rotary_potentiometer_5 = 650
+rotary_potentiometer_6 = 758
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 300

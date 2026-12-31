@@ -1,8 +1,8 @@
 # Pixel Beach
 
-A side-on 8-bit beach driven by real shallow-water physics: waves roll in, steepen, crash into foam and drain back, and a wash sheet comes down over the sand, leaving wet sand that dries where it touched. Sky, sun or moon, gulls, twinkling stars after sunset, and a red crab that wanders the sand and runs from the wash.
+A side-on 8-bit beach driven by real shallow-water physics: swells of ever different height roll in, steepen, crash into foam and drain back, and a wash sheet comes down over the sand, leaving wet sand that dries where it touched. Sky, sun or moon, gulls, twinkling stars after sunset, and a red crab that wanders the sand and runs from the wash.
 
-**P12 (Sun):** Rides the sun (or the moon, with S10 Night) up and down the sky; in Day the palette follows it through golden and sunset, the sky fades to dark and the stars come out.
+**P12 (Sun):** Rides the sun (or the moon, with S10 Night) up and down the sky; in Day the sky, the sea and the sand glide with it through gold and sunset into the dark, and the stars come out.
 
 ## Controls
 
@@ -10,16 +10,20 @@ A side-on 8-bit beach driven by real shallow-water physics: waves roll in, steep
 |---|---|---|---|
 | K1 | Rhythm | 0–100% | Tempo of the waves and surges |
 | K2 | Tide | 0–100% | Water level, moves the shoreline |
-| K3 | Foam | 0–100% | Amount of white foam |
-| K4 | Chop | 0–100% | Extra small choppy waves |
-| K5 | Swell | 0–100% | Wave size and energy |
-| K6 | Time | 0–100% | Physics speed: 1-4 physics ticks per field |
+| K3 | Foam | 0–100% | White water: none at 0, a full surf near 60%, foam over the whole break at 100% |
+| K4 | Chop | 0–100% | Small choppy waves on top of the swell |
+| K5 | Swell | 0–100% | Height of the waves, from a lazy ripple to walls of water |
+| K6 | Time | 0–100% | How fast the water moves, in four steps |
 | S7 | Gulls | Off / On | On: flapping gulls in the sky |
 | S8 | Pixels | 16px / 8px | Big 16px or small 8px pixels |
-| S9 | Storm | Off / On | On: stormier, bigger waves |
+| S9 | Storm | Off / On | On: waves half as tall again, with whitecaps |
 | S10 | Sky | Day / Night | Day or night sky |
 | S11 | Crab | Off / On | On: a red crab wanders the sand and runs from the wash; Off: it burrows into a fading hole |
 | P12 | Sun | 0–100% | Sun or moon height; sunset colours, then stars |
+
+## Presets
+
+Init, Calm Morning, Golden Hour, Storm Front, Moonlit Tide, Big Pixels. Init is the power-up state.
 
 ## Technical notes
 
