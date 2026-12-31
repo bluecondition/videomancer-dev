@@ -28,8 +28,8 @@
 --            per-pixel by the static field.
 --   LIGHT -> TV STATIC: per-pixel (or 1/2/4/8 px chunk) random black/white,
 --            density thresholded by inverted luma so the content reads
---            through the noise; boils per frame by default; optional
---            rainbow fringe tints it with the local band hue.
+--            through the noise; dissolves at the K5 rate; K6 Fringe tints
+--            it with the local band hue.
 --   OUTLINE: black contour wherever the dark/light class flips —
 --            horizontal via a class history, vertical via a {class,age}
 --            ping-pong line buffer.  S9 selects Thin / Thick.
@@ -49,16 +49,23 @@
 -- P12 "Flip" rotates the posterized class wheel: class = (level*128 + 64 +
 -- wobble/4 + dither + flip) mod 1024, dark when < 512 (levels sit at slot
 -- centres).  Mid-travel bands the luma extremes and statics the midtones;
--- full travel is the exact inversion.
+-- full travel is the exact inversion.  When the wobble is small, the luma
+-- inside each level helps to fill the slots, so the slider has no dead
+-- stretches: the border travels through an area by brightness.
+--
+-- Speed: drift, chevron crawl and boil step in eighths of their 30 fields/s
+-- step (4/8 at 60 fields, 5/8 at 50, 10/8 at 24), so they run at the 1080p30
+-- pace in every format.
 --
 -- Controls:
 --   K1 Band Size (right = bigger; exponential, glided, zooms about the
 --      screen centre)
 --   K2 Wave (STAGED: grows the chevron, then stretches it — frequency
 --      halves while amplitude climbs, full-swing 512 px swells at the end;
---      serration strength rides the same knob)
+--      serration strength rides the same knob, in seven steps)
 --   K3 Drift (BIDIRECTIONAL: centre stopped, left up, right down)
---   K4 Static Size K5 Boil (rate / manual pattern)  K6 Fringe
+--   K4 Static Size K5 Boil (rate / manual pattern)
+--   K6 Fringe (band colour in the static: 0 = black and white .. full)
 --      S11 Boil: K5 sets the boil RATE — the grain DISSOLVES cell by cell
 --      from one random pattern into the next (~4 s simmer .. a fresh
 --      pattern every frame).  S11 Still: K5 scrubs the grain by hand,
@@ -233,7 +240,7 @@ architecture cleave of program_top is
     signal seed_a : unsigned(9 downto 0) := "0110100101";
     signal seed_b : unsigned(9 downto 0) := "1110011110";
     signal s_frac : unsigned(9 downto 0) := (others => '0');
-    signal bacc   : unsigned(12 downto 0) := (others => '0');
+    signal bacc   : unsigned(15 downto 0) := (others => '0');   -- Q13.3
 
     -- band phase: 10 integer + 8 fractional bits (continuous K1 zoom)
     signal bph_v : unsigned(17 downto 0) := (others => '0');
@@ -262,8 +269,15 @@ architecture cleave of program_top is
     signal s_hmask  : std_logic_vector(5 downto 0) := "111111";
     signal s_age    : unsigned(2 downto 0) := "101";
 
-    signal scroll_acc : unsigned(15 downto 0) := (others => '0');
-    signal wobt       : unsigned(9 downto 0) := (others => '0');
+    signal scroll_acc : unsigned(17 downto 0) := (others => '0');  -- Q15.3
+    signal wobt       : unsigned(12 downto 0) := (others => '0');  -- Q10.3
+    -- fields per second (0 = 30, 1 = 60, 2 = 50, 3 = 24/25) and the per-field
+    -- steps in eighths of the 30 fields/s step
+    signal s_rate     : unsigned(1 downto 0) := "00";
+    signal s_sstep    : unsigned(15 downto 0) := (others => '0');
+    signal s_wbstep   : unsigned(4 downto 0) := to_unsigned(16, 5);
+    signal s_bst      : unsigned(16 downto 0) := (others => '0');
+    signal s_bstc     : unsigned(15 downto 0) := (others => '0');
 
     -- measured raster (active lines / pixels) for the centre-anchored zoom
     signal w_meas : unsigned(11 downto 0) := to_unsigned(1920, 12);
@@ -288,14 +302,17 @@ architecture cleave of program_top is
     signal s_wstep  : unsigned(4 downto 0) := to_unsigned(16, 5);
     signal s_wamp   : integer range 0 to 6 := 3;
     signal s_wfrac  : unsigned(1 downto 0) := "00";
-    signal s_jbase  : unsigned(1 downto 0) := "10";
+    signal s_jbase  : unsigned(2 downto 0) := "100";
     signal rd3s     : signed(10 downto 0) := (others => '0');
     signal s_spd    : unsigned(11 downto 0) := (others => '0');
     signal s_dneg   : std_logic := '0';
     signal s_gsel   : unsigned(1 downto 0) := "01";
     signal k5g      : unsigned(9 downto 0) := to_unsigned(1023, 10);
     signal s_bstep  : unsigned(12 downto 0) := to_unsigned(8064, 13);
-    signal s_frsel  : unsigned(2 downto 0) := (others => '0');
+    signal k6g      : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal s_fill   : unsigned(2 downto 0) := "101";  -- slot fill, see s5
+    signal s_frt    : unsigned(8 downto 0) := to_unsigned(16, 9);  -- 0..256
+    signal s_live4  : std_logic := '0';   -- K4 has moved since the load
     signal s_flip   : unsigned(9 downto 0) := (others => '0');
 
     signal sw_patch, sw_boost, sw_thick, sw_vert, sw_boil : std_logic := '0';
@@ -424,11 +441,12 @@ architecture cleave of program_top is
     signal r10_du, r10_dv : signed(9 downto 0) := (others => '0');
     signal r10_thr : unsigned(7 downto 0) := (others => '0');
     signal r10_dark, r10_ctr, r10_pol : std_logic := '0';
-    -- s11: fringe shift
+    -- s11: fringe partial products (tint * low 4 / high 5 bits of s_frt)
     signal r11_hn  : unsigned(9 downto 0) := (others => '0');
     signal r11_py  : unsigned(9 downto 0) := C_BLKY;
     signal r11_du, r11_dv : signed(9 downto 0) := (others => '0');
-    signal r11_fu, r11_fv : signed(9 downto 0) := (others => '0');
+    signal r11_ful, r11_fvl : signed(14 downto 0) := (others => '0');
+    signal r11_fuh, r11_fvh : signed(15 downto 0) := (others => '0');
     signal r11_thr : unsigned(7 downto 0) := (others => '0');
     signal r11_dark, r11_ctr, r11_pol : std_logic := '0';
     -- s12: ink decision, light luma, blanking flag
@@ -453,6 +471,7 @@ begin
         variable v_man : unsigned(7 downto 0);
         variable v_bm  : unsigned(5 downto 0);
         variable v_ol  : std_logic_vector(8 downto 0);
+        variable v_jk  : unsigned(5 downto 0);
     begin
         if rising_edge(clk) then
             rk1  <= unsigned(registers_in(0)(9 downto 0));
@@ -484,7 +503,9 @@ begin
             -- shift from the top 3 bits with a 2-bit mantissa (25% sub-
             -- steps), wavelength constant 64 px in the lower half and a
             -- CONTINUOUS unit-step stretch (step 16 down to 2) in the top
-            -- half — every change is accumulator-phase-continuous.
+            -- half — every change is accumulator-phase-continuous.  Stages
+            -- 5 and 6 share one octave (128, 160, 192, 240, then 256), so
+            -- the wave only ever grows.
             case to_integer(k2g(9 downto 7)) is
                 when 0      => s_wamp <= 6;
                 when 1      => s_wamp <= 5;
@@ -495,7 +516,14 @@ begin
                 when 6      => s_wamp <= 1;
                 when others => s_wamp <= 0;
             end case;
-            s_wfrac <= k2g(6 downto 5);
+            if k2g(9 downto 7) = "101" then
+                if k2g(6 downto 2) >= 15 then s_wfrac <= "01";    -- from 700
+                else                          s_wfrac <= "00"; end if;
+            elsif k2g(9 downto 7) = "110" then
+                s_wfrac <= '1' & k2g(6);
+            else
+                s_wfrac <= k2g(6 downto 5);
+            end if;
             if k2g(9) = '0' then
                 s_wstep <= to_unsigned(16, 5);
             elsif k2g(8 downto 5) >= 14 then
@@ -503,7 +531,27 @@ begin
             else
                 s_wstep <= to_unsigned(16, 5) - resize(k2g(8 downto 5), 5);
             end if;
-            s_jbase  <= k2g(9 downto 8);
+            -- how much of the class slot the luma fills (s5): the rest of
+            -- what wobble/4 and the dither leave open of the 128
+            case s_wamp is
+                when 5 | 6  => s_fill <= "000";     -- wobble/4 up to +/-4
+                when 4      => s_fill <= "001";     -- +/-4 .. 7
+                when 3      => s_fill <= "010";     -- +/-8 .. 15
+                when 2      =>                      -- +/-16, 20, 24, 30
+                    if    s_wfrac = "00" then s_fill <= "010";
+                    elsif s_wfrac = "11" then s_fill <= "100";
+                    else                      s_fill <= "011"; end if;
+                when others => s_fill <= "101";     -- +/-32 and more: full
+            end case;
+            -- serration step 0..6: four strengths with one in between for
+            -- 64 counts around K2 = 256, 512 and 768
+            v_jk := resize(k2g(9 downto 5), 6) + 1;
+            if v_jk(2 downto 1) = "00" and v_jk(5 downto 3) /= 0
+               and v_jk(5) = '0' then
+                s_jbase <= (v_jk(4 downto 3) & '0') - 1;
+            else
+                s_jbase <= k2g(9 downto 8) & '0';
+            end if;
 
             -- Per-pixel band and wobble steps scaled by the x step (xs/2;
             -- at 1080p xs = 2 and these are the unscaled K1/K2 steps).  The
@@ -538,8 +586,10 @@ begin
 
             -- Labelled default: at program load the firmware writes the
             -- initial_value_label's INDEX (0..3) into the register, not a
-            -- 0..1023 position, so a value below 4 is the label index itself.
-            if rk4 < 4 then
+            -- 0..1023 position, so a value below 4 is the label index itself
+            -- until the knob has moved once; then it is the knob's bottom.
+            if rk4 >= 4 then s_live4 <= '1'; end if;
+            if rk4 < 4 and s_live4 = '0' then
                 s_gsel <= rk4(1 downto 0);
             else
                 s_gsel <= rk4(9 downto 8);
@@ -558,7 +608,42 @@ begin
                 when 6      => s_bstep <= shift_left(resize(v_bm, 13), 6);
                 when others => s_bstep <= shift_left(resize(v_bm, 13), 7);
             end case;
-            s_frsel  <= rk6(9 downto 7);
+            -- K6 Fringe: 0..256 / 256 of the band colour, evenly
+            s_frt    <= resize(shift_right(resize(k6g, 11) + 2, 2), 9);
+
+            -- per-field steps for this frame rate
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_rate <= "01";   -- 60
+                when 1 | 5 | 8 | 12          => s_rate <= "10";   -- 50
+                when 3 | 9 | 11              => s_rate <= "11";   -- 24, 25
+                when others                  => s_rate <= "00";   -- 30
+            end case;
+            case s_rate is
+                when "00" =>
+                    s_sstep  <= shift_left(resize(s_spd, 16), 3);
+                    s_wbstep <= to_unsigned(16, 5);
+                    s_bst    <= shift_left(resize(s_bstep, 17), 3);
+                when "01" =>
+                    s_sstep  <= shift_left(resize(s_spd, 16), 2);
+                    s_wbstep <= to_unsigned(8, 5);
+                    s_bst    <= shift_left(resize(s_bstep, 17), 2);
+                when "10" =>
+                    s_sstep  <= shift_left(resize(s_spd, 16), 2) + resize(s_spd, 16);
+                    s_wbstep <= to_unsigned(10, 5);
+                    s_bst    <= shift_left(resize(s_bstep, 17), 2) + resize(s_bstep, 17);
+                when others =>
+                    s_sstep  <= shift_left(resize(s_spd, 16), 3)
+                                + shift_left(resize(s_spd, 16), 1);
+                    s_wbstep <= to_unsigned(20, 5);
+                    s_bst    <= shift_left(resize(s_bstep, 17), 3)
+                                + shift_left(resize(s_bstep, 17), 1);
+            end case;
+            -- at most one new grain pattern per field
+            if s_bst(16) = '1' then
+                s_bstc <= (others => '1');
+            else
+                s_bstc <= s_bst(15 downto 0);
+            end if;
             -- (rp12+1)/2 reaches 512 at full travel = the EXACT class
             -- complement (511 left the blackest level unflipped, flickering
             -- on the boundary at slider max)
@@ -579,7 +664,7 @@ begin
         variable v_h_edge, v_v_edge : std_logic;
         variable v_kd, v_ks, v_kn : signed(11 downto 0);
         variable v_b0 : unsigned(17 downto 0);
-        variable v_bs : unsigned(13 downto 0);
+        variable v_bs : unsigned(16 downto 0);
         variable v_si : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
@@ -603,18 +688,18 @@ begin
                 py          <= (others => '0');
                 vy_a        <= (others => '0');
                 seq_cnt     <= to_unsigned(1, 6);   -- steps + bph0 via vblank mult
-                wob_va      <= wobt & x"00";
+                wob_va      <= wobt & "00000";
                 -- per-mode virtual steps for this field (field_n is tied
                 -- high on hardware: no bottom-field offset)
                 s_tid <= registers_in(8)(3 downto 0);
                 s_xs  <= f_vstep_x(registers_in(8)(3 downto 0));
                 s_ys  <= f_vstep_y(registers_in(8)(3 downto 0));
                 if s_dneg = '1' then
-                    scroll_acc <= scroll_acc - resize(s_spd, 16);
+                    scroll_acc <= scroll_acc - s_sstep;
                 else
-                    scroll_acc <= scroll_acc + resize(s_spd, 16);
+                    scroll_acc <= scroll_acc + s_sstep;
                 end if;
-                wobt <= wobt + 2;
+                wobt <= wobt + s_wbstep;
 
                 -- K2 glide: ease toward the pot by diff/8 per frame, with
                 -- a +/-1 nudge so it always reaches the target (no snap)
@@ -657,18 +742,27 @@ begin
                     k5g  <= unsigned(v_kn(9 downto 0));
                 end if;
 
+                -- K6 glide, as K2
+                v_kd := signed(resize(rk6, 12)) - signed(resize(k6g, 12));
+                v_ks := shift_right(v_kd, 3);
+                if v_ks = 0 and v_kd > 0 then
+                    v_ks := to_signed(1, 12);
+                end if;
+                v_kn := signed(resize(k6g, 12)) + v_ks;
+                k6g  <= unsigned(v_kn(9 downto 0));
+
                 -- Static grain: each cell shows seed_a's pattern until the
                 -- dissolve fraction passes its own mask value, then seed_b's.
                 if sw_boil = '1' then
                     -- Boil: the fraction ramps at the K5 rate; on wrap the
                     -- new pattern becomes the old one and a fresh one queues
-                    v_bs := resize(bacc, 14) + resize(s_bstep, 14);
-                    bacc <= v_bs(12 downto 0);
-                    if v_bs(13) = '1' then
+                    v_bs := resize(bacc, 17) + resize(s_bstc, 17);
+                    bacc <= v_bs(15 downto 0);
+                    if v_bs(16) = '1' then
                         seed_a <= seed_b;
                         seed_b <= lfsr(9 downto 0);
                     end if;
-                    s_frac <= v_bs(12 downto 3);
+                    s_frac <= v_bs(15 downto 6);
                 else
                     -- Still: K5 position = pattern index + dissolve fraction
                     v_si   := k5g(9 downto 6);
@@ -680,7 +774,7 @@ begin
                 px     <= (others => '0');
                 vx_a   <= (others => '0');
                 bph_h  <= bph0;
-                wob_ha <= wobt & '0';
+                wob_ha <= wobt(12 downto 2);
                 if line_act = '1' then
                     line_act <= '0';
                     py       <= py + 1;
@@ -735,7 +829,7 @@ begin
                         m_plr  <= resize(h_meas(10 downto 1), 12);
                     end if;
                 elsif seq_cnt = 45 then
-                    v_b0    := (scroll_acc(14 downto 0) & "000") - m_acc(17 downto 0);
+                    v_b0    := scroll_acc - m_acc(17 downto 0);
                     bph0    <= v_b0;
                     bph_v   <= v_b0;
                     seq_cnt <= (others => '0');
@@ -763,8 +857,10 @@ begin
         variable v_hr   : unsigned(9 downto 0);
         variable v_p3   : unsigned(9 downto 0);
         variable v_dith : signed(11 downto 0);
+        variable v_q5, v_l7 : signed(11 downto 0);
+        variable v_ja, v_jb : signed(9 downto 0);
         variable v_cls  : signed(11 downto 0);
-        variable v_jsel : unsigned(2 downto 0);
+        variable v_jsel : unsigned(3 downto 0);
         variable v_dark : std_logic;
         variable v_wrp  : signed(11 downto 0);
         variable v_prvc : std_logic;
@@ -773,8 +869,7 @@ begin
         variable v_bt9  : unsigned(8 downto 0);
         variable v_thrx : signed(9 downto 0);
         variable v_idx4 : unsigned(3 downto 0);
-        variable v_fu   : signed(9 downto 0);
-        variable v_fv   : signed(9 downto 0);
+        variable v_fsu, v_fsv : signed(16 downto 0);
         variable v_sx   : unsigned(9 downto 0);
         variable v_lc   : unsigned(9 downto 0);
         variable v_dk6  : std_logic_vector(5 downto 0);
@@ -970,8 +1065,35 @@ begin
             r5_pf <= v_p3 xor shift_right(v_p3, 4);
 
             -- class dither from the 1px hash (K4-independent boundary)
-            v_dith := shift_left(signed(resize(r4_q1b(3 downto 0), 12)), 2)
-                    - to_signed(32, 12);
+            -- +/-32 with a big wave.  As the wave shrinks, the luma inside
+            -- its level takes over more of the 128-wide slot (l7), with less
+            -- dither on top: the border between the worlds then travels
+            -- through each area by brightness, so the slider always moves
+            -- something and the areas stay clean.  Never more than +/-64
+            -- together with wobble/4: that would split the levels at both
+            -- ends of the slider.
+            v_l7 := signed(resize(r4_l(6 downto 0), 12));
+            v_q5 := signed(resize(r4_q1b(4 downto 0), 12));
+            case s_fill is
+                when "000"  =>     -- 7/8 luma, +/-4
+                    v_dith := v_l7 - shift_right(v_l7, 3)
+                            + shift_right(v_q5, 2) - to_signed(60, 12);
+                when "001"  =>     -- 3/4 luma, +/-8
+                    v_dith := v_l7 - shift_right(v_l7, 2)
+                            + shift_right(v_q5, 1) - to_signed(56, 12);
+                when "010"  =>     -- 1/2 luma, +/-16
+                    v_dith := shift_right(v_l7, 1)
+                            + v_q5 - to_signed(48, 12);
+                when "011"  =>     -- 3/8 luma, +/-16
+                    v_dith := shift_right(v_l7, 2) + shift_right(v_l7, 3)
+                            + v_q5 - to_signed(38, 12);
+                when "100"  =>     -- 1/4 luma, +/-16
+                    v_dith := shift_right(v_l7, 2)
+                            + v_q5 - to_signed(31, 12);
+                when others =>
+                    v_dith := shift_left(signed(resize(r4_q1b(3 downto 0), 12)), 2)
+                            - to_signed(32, 12);
+            end case;
             r5_c2  <= r4_c1 + v_dith;
 
             r5_jsv <= r4_jsv;
@@ -990,20 +1112,30 @@ begin
             -- is 64 — the old +/-8 floor was invisible); per-patch
             -- boost/cut when Patchwork is on (+/-16..+/-256)
             if sw_patch = '1' then
-                v_jsel := resize(s_jbase, 3)
-                        + resize(r5_pf(1 downto 0), 3) + 1;
+                v_jsel := resize(s_jbase, 4)
+                        + resize(r5_pf(1 downto 0) & '0', 4) + 2;
             else
-                v_jsel := resize(s_jbase, 3) + 2;
+                v_jsel := resize(s_jbase, 4) + 4;
             end if;
+            v_jb := (others => '0');
             case to_integer(v_jsel) is
-                when 1      => r6_jit <= resize(shift_right(r5_jsv, 5), 10);
-                when 2      => r6_jit <= resize(shift_right(r5_jsv, 4), 10);
-                when 3      => r6_jit <= resize(shift_right(r5_jsv, 3), 10);
-                when 4      => r6_jit <= resize(shift_right(r5_jsv, 2), 10);
-                when 5      => r6_jit <= resize(shift_right(r5_jsv, 2), 10)
-                                       + resize(shift_right(r5_jsv, 3), 10);
-                when others => r6_jit <= resize(shift_right(r5_jsv, 1), 10);
+                when 2      => v_ja := resize(shift_right(r5_jsv, 5), 10);
+                when 3      => v_ja := resize(shift_right(r5_jsv, 5), 10);
+                               v_jb := resize(shift_right(r5_jsv, 6), 10);
+                when 4      => v_ja := resize(shift_right(r5_jsv, 4), 10);
+                when 5      => v_ja := resize(shift_right(r5_jsv, 4), 10);
+                               v_jb := resize(shift_right(r5_jsv, 5), 10);
+                when 6      => v_ja := resize(shift_right(r5_jsv, 3), 10);
+                when 7      => v_ja := resize(shift_right(r5_jsv, 3), 10);
+                               v_jb := resize(shift_right(r5_jsv, 4), 10);
+                when 8      => v_ja := resize(shift_right(r5_jsv, 2), 10);
+                when 9      => v_ja := resize(shift_right(r5_jsv, 2), 10);
+                               v_jb := resize(shift_right(r5_jsv, 4), 10);
+                when 10 | 11 => v_ja := resize(shift_right(r5_jsv, 2), 10);
+                               v_jb := resize(shift_right(r5_jsv, 3), 10);
+                when others => v_ja := resize(shift_right(r5_jsv, 1), 10);
             end case;
+            r6_jit <= v_ja + v_jb;
 
             v_cls    := r5_c2 + signed(resize(s_flip, 12));
             r6_class <= unsigned(v_cls(9 downto 0));
@@ -1179,28 +1311,12 @@ begin
             r10_pol  <= r9_pol;
 
             -----------------------------------------------------------------
-            -- s11: fringe chroma shift (case).
+            -- s11: fringe = band colour * s_frt / 256, partial products.
             -----------------------------------------------------------------
-            case to_integer(s_frsel) is
-                when 0      => v_fu := shift_right(r10_du, 7);
-                                v_fv := shift_right(r10_dv, 7);
-                when 1      => v_fu := shift_right(r10_du, 6);
-                                v_fv := shift_right(r10_dv, 6);
-                when 2      => v_fu := shift_right(r10_du, 5);
-                                v_fv := shift_right(r10_dv, 5);
-                when 3      => v_fu := shift_right(r10_du, 4);
-                                v_fv := shift_right(r10_dv, 4);
-                when 4      => v_fu := shift_right(r10_du, 3);
-                                v_fv := shift_right(r10_dv, 3);
-                when 5      => v_fu := shift_right(r10_du, 2);
-                                v_fv := shift_right(r10_dv, 2);
-                when 6      => v_fu := shift_right(r10_du, 1);
-                                v_fv := shift_right(r10_dv, 1);
-                when others => v_fu := r10_du;
-                                v_fv := r10_dv;
-            end case;
-            r11_fu <= v_fu;
-            r11_fv <= v_fv;
+            r11_ful <= r10_du * signed('0' & s_frt(3 downto 0));
+            r11_fvl <= r10_dv * signed('0' & s_frt(3 downto 0));
+            r11_fuh <= r10_du * signed('0' & s_frt(8 downto 4));
+            r11_fvh <= r10_dv * signed('0' & s_frt(8 downto 4));
 
             r11_hn <= r10_hn;
             r11_py <= r10_py; r11_du <= r10_du; r11_dv <= r10_dv;
@@ -1218,7 +1334,11 @@ begin
             end if;
 
             r12_py <= r11_py; r12_du <= r11_du; r12_dv <= r11_dv;
-            r12_fu <= r11_fu; r12_fv <= r11_fv;
+            -- (l + 16 h) / 256: the low 4 bits of l only carry into nothing
+            v_fsu := resize(r11_fuh, 17) + resize(shift_right(r11_ful, 4), 17);
+            v_fsv := resize(r11_fvh, 17) + resize(shift_right(r11_fvl, 4), 17);
+            r12_fu <= v_fsu(13 downto 4);
+            r12_fv <= v_fsv(13 downto 4);
             r12_dark <= r11_dark; r12_ctr <= r11_ctr;
             r12_blank <= not pipe(LATENCY - 2).avid;
 
