@@ -4,8 +4,16 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- afterimage.vhd  (v1.0.2 -- "Afterimage": 1-bit frame-store feedback)
+-- afterimage.vhd  (v1.1.0 -- "Afterimage": 1-bit frame-store feedback)
 --
+-- v1.1.0: Persist is a loss per frame that halves every eighth of the slider
+--         (16-bit rank against 65536 - loss, p_ctrl / P1); frozen, the loss is
+--         32 times smaller.  Bayer fade steps its pattern in bit-reversed frame
+--         order.  Paper and Game Boy print the dark parts (s_pol).  With Ink on
+--         Video, cells the camera lights now show the video and older ink the
+--         palette's colour (bank_n + line_n, 9 more EBR).  Phosphor and Amber
+--         have dark glass papers.  The outer pixel columns are no longer mixed
+--         with black.
 -- v1.0.2: resolution scaling.  Cells stay the 1080p size relative to screen
 --         height and keep their shape: SD (4:3, timing ID 0/4/8/12) uses 3/4
 --         of the column count (192x128 .. 24x16) instead of the old W<1280
@@ -27,8 +35,8 @@
 --
 -- The picture IS the bit store: every cell is drawn as ink or paper, so
 -- the block is honestly the primitive (Game Boy camera / 1-bit Mac look).
--- Feedback = stochastic: a cell's old ink survives with probability P12
--- (per-cell hash < persistence), so trails dissolve grain by grain.
+-- Feedback = stochastic: a cell's old ink survives with a probability set by
+-- P12 (per-cell hash), so trails dissolve grain by grain.
 -- Displaced source addresses (zoom / drift / spin) use stochastic rounding
 -- of the fractional cell offset so sub-cell velocities exist even at 1 bit.
 --
@@ -43,9 +51,11 @@
 --   K6 Diffuse: fraction of cells whose feedback source is randomly
 --      displaced +/-3 cells (random-walk diffusion of the trails)
 --   S7 Invert, S8 Fade grain/Bayer (random vs ordered dissolve), S9 Mirror
---      feedback, S10 Ink solid/video,
+--      feedback, S10 Ink solid/video (video = where the camera lights now,
+--      the trails stay in the ink colour),
 --   S11 Input live/freeze
---   P12 Persist: survival probability 25%..100%
+--   P12 Persist: loss per frame 75 % at the bottom, halved every eighth of
+--      the travel, none at the top
 --
 -- Store organisation: {row(7), col(8)} -> 32768 x 1 bit per bank, read
 -- every clock for display (cell of the current pixel); the feedback read
@@ -55,7 +65,7 @@
 -- the cell row's middle line.  All feedback math runs on a pulse-tagged
 -- pixel-rate pipeline (no per-cell holds), one op per stage.
 --
--- 16 EBR, 0 multipliers.  Generated colours stored U/V-swapped.
+-- 25 EBR, 0 multipliers.  Generated colours stored U/V-swapped.
 --
 -- Author: czartroniks
 
@@ -87,23 +97,23 @@ architecture afterimage of program_top is
     -- 0 Mono  1 Paper  2 Game Boy  3 Phosphor  4 Amber  5 Blueprint
     -- 6 Ember  7 Neon
     type t_pal is array (0 to 7) of unsigned(9 downto 0);
-    constant INK_Y : t_pal := (to_unsigned(768,10), to_unsigned( 64,10),
+    constant INK_Y : t_pal := (to_unsigned(768,10), to_unsigned( 90,10),
         to_unsigned(198,10), to_unsigned(651,10), to_unsigned(681,10),
         to_unsigned(768,10), to_unsigned(568,10), to_unsigned(533,10));
-    constant INK_U : t_pal := (to_unsigned(512,10), to_unsigned(512,10),
+    constant INK_U : t_pal := (to_unsigned(512,10), to_unsigned(516,10),
         to_unsigned(452,10), to_unsigned(212,10), to_unsigned(701,10),
         to_unsigned(512,10), to_unsigned(783,10), to_unsigned(809,10));
-    constant INK_V : t_pal := (to_unsigned(512,10), to_unsigned(512,10),
+    constant INK_V : t_pal := (to_unsigned(512,10), to_unsigned(506,10),
         to_unsigned(464,10), to_unsigned(275,10), to_unsigned(156,10),
         to_unsigned(512,10), to_unsigned(221,10), to_unsigned(677,10));
-    constant PAP_Y : t_pal := (to_unsigned( 64,10), to_unsigned(768,10),
-        to_unsigned(608,10), to_unsigned( 64,10), to_unsigned( 64,10),
+    constant PAP_Y : t_pal := (to_unsigned( 64,10), to_unsigned(740,10),
+        to_unsigned(608,10), to_unsigned(100,10), to_unsigned(100,10),
         to_unsigned(268,10), to_unsigned(146,10), to_unsigned(118,10));
-    constant PAP_U : t_pal := (to_unsigned(512,10), to_unsigned(512,10),
-        to_unsigned(503,10), to_unsigned(512,10), to_unsigned(512,10),
+    constant PAP_U : t_pal := (to_unsigned(512,10), to_unsigned(537,10),
+        to_unsigned(503,10), to_unsigned(452,10), to_unsigned(560,10),
         to_unsigned(413,10), to_unsigned(652,10), to_unsigned(498,10));
-    constant PAP_V : t_pal := (to_unsigned(512,10), to_unsigned(512,10),
-        to_unsigned(228,10), to_unsigned(512,10), to_unsigned(512,10),
+    constant PAP_V : t_pal := (to_unsigned(512,10), to_unsigned(462,10),
+        to_unsigned(228,10), to_unsigned(464,10), to_unsigned(452,10),
         to_unsigned(711,10), to_unsigned(465,10), to_unsigned(600,10));
 
     function rotl16(x : unsigned(15 downto 0); k : natural) return unsigned is
@@ -146,7 +156,12 @@ architecture afterimage of program_top is
     signal s_dsel : unsigned(1 downto 0) := (others => '0');
     signal s_psel : unsigned(2 downto 0) := (others => '0');
     signal s_jp8  : unsigned(7 downto 0) := (others => '0');
-    signal s_p9   : unsigned(8 downto 0) := to_unsigned(64, 9);
+    signal s_pol  : std_logic := '0';  -- light paper: the dark parts are the ink
+    signal s_lb   : unsigned(9 downto 0) := to_unsigned(768, 10);     -- Persist: loss per frame, 1024ths, in its octave
+    signal s_le   : unsigned(2 downto 0) := (others => '0');          -- the octave
+    signal s_keep : std_logic := '0';                                 -- slider at the top: nothing is lost
+    signal s_la   : unsigned(15 downto 0) := to_unsigned(49152, 16);
+    signal s_loss : unsigned(15 downto 0) := to_unsigned(49152, 16);  -- loss per frame, 65536ths
     signal sw_inv, sw_ord, sw_mir, sw_vid, sw_frz : std_logic := '0';
     signal m_zoom, m_spin : std_logic := '0';
     signal s_sd : std_logic := '0';   -- 4:3 SD timing (480i/p, 576i/p)
@@ -175,7 +190,8 @@ architecture afterimage of program_top is
     signal g_cm1  : signed(9 downto 0) := to_signed(255, 10);  -- cols-1
     signal g_t1   : unsigned(13 downto 0) := (others => '1');  -- 2H - 2*rows
     signal par    : std_logic := '0';
-    signal fcnt   : unsigned(5 downto 0) := (others => '0');
+    signal fcnt   : unsigned(11 downto 0) := (others => '0');
+    signal s_ford : unsigned(11 downto 0) := (others => '0');   -- frame number in scattered order (Bayer fade)
     signal seed1 : unsigned(15 downto 0) := x"1234";
     signal seed2 : unsigned(15 downto 0) := x"9ABC";
     signal seed3 : unsigned(15 downto 0) := x"5678";
@@ -186,6 +202,7 @@ architecture afterimage of program_top is
     signal yacc : unsigned(11 downto 0) := (others => '0');
     signal r    : unsigned(7 downto 0) := (others => '0');
     signal mid_done, sample_line : std_logic := '0';
+    signal row_1  : std_logic := '1';   -- the cell row's first line
     signal af   : std_logic := '0';
     signal lp0, lp1, lp2 : unsigned(9 downto 0) := C_BLKY;
     signal wp0  : std_logic := '0';
@@ -224,7 +241,8 @@ architecture afterimage of program_top is
     signal p0_v : std_logic := '0';
     signal p0_qx, p0_qy : signed(3 downto 0) := (others => '0');
     signal p0_fx, p0_fy : unsigned(5 downto 0) := (others => '0');
-    signal p0_t6, p0_t8 : unsigned(5 downto 0) := (others => '0');
+    signal p0_t6 : unsigned(5 downto 0) := (others => '0');
+    signal p0_rank : unsigned(15 downto 0) := (others => '0');   -- the highest ranks lose their ink this frame
     signal p0_h1, p0_h2, p0_h3 : unsigned(15 downto 0) := (others => '0');
     signal p0_c  : unsigned(7 downto 0) := (others => '0');
     signal p0_r  : unsigned(6 downto 0) := (others => '0');
@@ -279,8 +297,24 @@ architecture afterimage of program_top is
     signal c3_s, c3_surv, c3_fbv : std_logic := '0';
     signal c3_wa : unsigned(14 downto 0) := (others => '0');
 
-    signal disp4 : std_logic := '0';
-    signal w4, wv4 : std_logic := '0';
+    -- "Lit by the camera now", one bit per cell beside the ink bit: with Ink on Video these cells show the video, older
+    -- ink the palette's colour.  One bank: it is written on the row's sample line, half way down, so the first line of
+    -- the row copies its bits into a line store and the row's other lines show those.
+    signal bank_n : t_bank := (others => "0");
+    type t_line is array (0 to 255) of std_logic_vector(0 downto 0);
+    signal line_n : t_line := (others => "0");
+    signal rd_n, rdn_f, rd_l, rdl_f : std_logic_vector(0 downto 0) := "0";
+    signal ra2, ra3, lwa4 : unsigned(7 downto 0) := (others => '0');
+    signal lwe4 : std_logic := '0';
+    signal lwd4 : std_logic := '0';
+    -- bank_n: written cell = the one that has ended, read cell = the current one; equal only after a line's last cell, in
+    -- blanking, where the value read is shown nowhere.  line_n: what is read on the line that writes it is not used.
+    attribute no_rw_check : boolean;
+    attribute no_rw_check of bank_n : signal is true;
+    attribute no_rw_check of line_n : signal is true;
+
+    signal disp4, new4 : std_logic := '0';
+    signal w4, wv4, n4 : std_logic := '0';
     signal waddr4 : unsigned(14 downto 0) := (others => '0');
 
     --------------------------------------------------------------------------
@@ -320,8 +354,22 @@ begin
             s_dsel <= rk4(9 downto 8);
             s_psel <= rk5(9 downto 7);
             s_jp8  <= rk6(9 downto 2);
-            -- persistence 64..256 of 256 -> 25%..100% (256 = never clears)
-            s_p9   <= to_unsigned(64, 9) + resize(rp12(9 downto 2), 9) - resize(rp12(9 downto 4), 9);
+            if rk5(9 downto 7) = 1 or rk5(9 downto 7) = 2 then s_pol <= '1'; else s_pol <= '0'; end if;
+
+            -- Persist: the share of the ink that goes per frame is 0.75 * 2^(-P12/128), so the trails last twice as
+            -- long every eighth of the travel (straight line inside an eighth); the top 4 counts lose nothing.
+            -- Frozen, 32 times less goes.
+            s_lb   <= to_unsigned(768, 10) - resize(rp12(6 downto 0), 10) - shift_left(resize(rp12(6 downto 0), 10), 1);
+            s_le   <= rp12(9 downto 7);
+            if rp12(9 downto 2) = 255 then s_keep <= '1'; else s_keep <= '0'; end if;
+            s_la   <= shift_right(s_lb & "000000", to_integer(s_le));
+            if s_keep = '1' then
+                s_loss <= (others => '0');
+            elsif sw_frz = '1' then
+                s_loss <= shift_right(s_la, 5);
+            else
+                s_loss <= s_la;
+            end if;
 
             sw_inv <= rsw(0);   -- S7  Invert
             sw_ord <= rsw(1);   -- S8  Fade grain/Bayer
@@ -350,6 +398,7 @@ begin
         variable v_gs : unsigned(1 downto 0);
         variable v_first : std_logic;
         variable v_d, v_n : signed(10 downto 0);
+        variable v_f6 : unsigned(5 downto 0);
     begin
         if rising_edge(clk) then
             prev_hsync_n <= data_in.hsync_n;
@@ -384,6 +433,7 @@ begin
                     if v_y >= ('0' & g_h) then
                         yacc        <= resize(v_y - ('0' & g_h), 12);
                         r           <= r + 1;
+                        row_1       <= '1';
                         mid_done    <= '0';
                         -- a row only ONE line tall (rows > H/2: next line
                         -- also ends its row, i.e. yacc + 2*rows >= 2H) has
@@ -397,7 +447,8 @@ begin
                             sample_line <= '0';
                         end if;
                     else
-                        yacc <= v_y(11 downto 0);
+                        yacc  <= v_y(11 downto 0);
+                        row_1 <= '0';
                         if mid_done = '0' and v_y >= ("00" & g_h(11 downto 1)) then
                             sample_line <= '1';
                             mid_done    <= '1';
@@ -450,6 +501,7 @@ begin
                 py          <= (others => '0');
                 yacc        <= (others => '0');
                 r           <= (others => '0');
+                row_1       <= '1';
                 mid_done    <= '0';
                 sample_line <= '0';
                 par         <= not par;
@@ -514,6 +566,15 @@ begin
                 wc0 <= c(7 downto 0);
             end if;
 
+            -- Bayer fade: the frame counter with its bits reversed, so that each frame takes an even sprinkle of the
+            -- pattern's 64 ranks.  The lower half (same order, one frame later every 64) spreads losses under one
+            -- rank per frame over the frames.
+            v_f6 := fcnt(5 downto 0) + fcnt(11 downto 6);
+            for i in 0 to 5 loop
+                s_ford(6 + i) <= fcnt(5 - i);
+                s_ford(i)     <= v_f6(5 - i);
+            end loop;
+
             -- single-line-row threshold, free-running from the frame latch
             g_t1 <= shift_left(resize(g_h, 14), 1) - shift_left(resize(g_rows, 14), 1);
         end if;
@@ -534,6 +595,7 @@ begin
         variable v_issue : std_logic;
         variable v_iy, v_iu, v_iv, v_py, v_pu, v_pv : unsigned(9 downto 0);
         variable v_ysum : unsigned(11 downto 0);
+        variable v_surv : unsigned(16 downto 0);
     begin
         if rising_edge(clk) then
             pipe(0) <= data_in;
@@ -610,7 +672,11 @@ begin
             p0_v  <= wp0;
             p0_qx <= f4_qx; p0_fx <= f4_fx; p0_qy <= f4_qy; p0_fy <= f4_fy;
             if s_dsel = "11" then p0_t6 <= f4_h2(13 downto 8); else p0_t6 <= f4_t6; end if;
-            p0_t8 <= f4_t8;
+            if sw_ord = '1' then
+                p0_rank <= (f4_t8 xor s_ford(11 downto 6)) & s_ford(5 downto 0) & "1111";
+            else
+                p0_rank <= f4_h1(7 downto 0) & f4_h3(15 downto 12) & f4_h2(15 downto 14) & f4_h1(15) & f4_h1(8);
+            end if;
             p0_h1 <= f4_h1; p0_h2 <= f4_h2; p0_h3 <= f4_h3;
             p0_c  <= wc0;   p0_r  <= f4_r;
             p0_l  <= lp2;
@@ -621,13 +687,10 @@ begin
             p1_v   <= p0_v;
             p1_t14 <= (p0_t6 & "0000") - ("000" & p0_t6 & '0');
             p1_vl  <= signed(resize(p0_l, 12)) - to_signed(64, 12) + s_exp;
-            -- survival: random grain, or ordered (Bayer index rolled by the
-            -- frame counter so every cell survives a fraction p of frames)
-            if sw_ord = '1' then
-                if ('0' & (p0_t8 xor fcnt) & "00") < s_p9 then p1_surv <= '1'; else p1_surv <= '0'; end if;
-            else
-                if resize(p0_h1(7 downto 0), 9) < s_p9 then p1_surv <= '1'; else p1_surv <= '0'; end if;
-            end if;
+            -- survival: the rank (random grain, or the Bayer index rolled by the
+            -- frame counter) must stay below 65536 - loss
+            v_surv := resize(p0_rank, 17) + resize(s_loss, 17);
+            p1_surv <= not v_surv(16);
             if p0_h2(7 downto 0) < s_jp8 then p1_jon <= '1'; else p1_jon <= '0'; end if;
             p1_jx <= map3(p0_h1(11 downto 9));
             p1_jy <= map3(p0_h1(14 downto 12));
@@ -642,7 +705,8 @@ begin
             -- P2: dither decision, mode offset + jitter
             -----------------------------------------------------------------
             p2_v <= p1_v;
-            if p1_vl > signed(resize(p1_t14, 12)) then p2_s <= '1'; else p2_s <= '0'; end if;
+            -- bright = ink on a dark paper, dark = ink on a light one
+            if p1_vl > signed(resize(p1_t14, 12)) then p2_s <= not s_pol; else p2_s <= s_pol; end if;
             p2_surv <= p1_surv;
             case s_mode is
                 when "001"  => v_ox := -resize(p1_sx, 6); v_oy := -resize(p1_sy, 6);  -- zoom in
@@ -717,11 +781,16 @@ begin
             -- k=2: EBR reads (both banks, unconditional)
             rd_a <= bank_a(to_integer(raddr));
             rd_b <= bank_b(to_integer(raddr));
+            rd_n <= bank_n(to_integer(raddr));
+            rd_l <= line_n(to_integer(raddr(7 downto 0)));
+            ra2  <= raddr(7 downto 0);
             rtag2 <= rtag1;
             c2_s <= c1_s; c2_surv <= c1_surv; c2_fbv <= c1_fbv; c2_wa <= c1_wa;
 
             -- k=3: fabric re-register
             rda_f <= rd_a; rdb_f <= rd_b;
+            rdn_f <= rd_n; rdl_f <= rd_l;
+            ra3   <= ra2;
             rtag3 <= rtag2;
             c3_s <= c2_s; c3_surv <= c2_surv; c3_fbv <= c2_fbv; c3_wa <= c2_wa;
 
@@ -729,14 +798,19 @@ begin
             if par = '0' then v_rd := rdb_f(0); else v_rd := rda_f(0); end if;
             if rtag3 = '0' then
                 disp4 <= v_rd;
+                if row_1 = '1' then new4 <= rdn_f(0); else new4 <= rdl_f(0); end if;
                 wv4   <= '0';
             else
                 v_fbk := v_rd and c3_surv and c3_fbv;
                 v_sf  := c3_s and not sw_frz;
                 w4     <= v_sf or v_fbk;
+                n4     <= c3_s;     -- also while frozen: the kept ink still shows the video where the camera lights it
                 wv4    <= '1';
                 waddr4 <= c3_wa;
             end if;
+            lwe4 <= row_1 and not rtag3;
+            lwa4 <= ra3;
+            lwd4 <= rdn_f(0);
 
             -- k=5: single write per bank into the frame's write bank
             if wv4 = '1' then
@@ -745,7 +819,9 @@ begin
                 else
                     bank_b(to_integer(waddr4)) <= (0 => w4);
                 end if;
+                bank_n(to_integer(waddr4)) <= (0 => n4);
             end if;
+            if lwe4 = '1' then line_n(to_integer(lwa4)) <= (0 => lwd4); end if;
 
             -----------------------------------------------------------------
             -- Colour: palette (k=4), compose (k=5), gate (k=6), luma LPF, output (k=8)
@@ -761,7 +837,7 @@ begin
             end if;
 
             if disp4 = '1' then
-                if sw_vid = '1' then
+                if sw_vid = '1' and new4 = '1' then
                     col5_y <= unsigned(pipe(4).y); col5_u <= unsigned(pipe(4).u); col5_v <= unsigned(pipe(4).v);
                 else
                     col5_y <= ink4_y; col5_u <= ink4_u; col5_v <= ink4_v;
@@ -772,8 +848,9 @@ begin
             blank5 <= not pipe(4).avid;
 
             -- k=6: blanking gate
+            -- (luma keeps the last pixel: the low-pass below has it as its own neighbour)
             if blank5 = '1' then
-                g6_y <= C_BLKY; g6_u <= C_MID; g6_v <= C_MID;
+                g6_u <= C_MID; g6_v <= C_MID;
             else
                 g6_y <= col5_y; g6_u <= col5_u; g6_v <= col5_v;
             end if;
@@ -783,7 +860,8 @@ begin
             d7_y <= g6_y; d7_u <= g6_u; d7_v <= g6_v; d7_bl <= g6_bl;
 
             -- k=8: horizontal [1 2 1]/4 on luma only, re-gated on blanking
-            d8_y <= d7_y;
+            -- (the first pixel is its own neighbour on the left)
+            if d7_bl = '1' then d8_y <= g6_y; else d8_y <= d7_y; end if;
             if d7_bl = '1' then
                 s_io.y <= std_logic_vector(C_BLKY);
             else
