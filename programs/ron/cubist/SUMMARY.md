@@ -1,5 +1,17 @@
 # Cubist — dev notes
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+- **S11 / camera stickers: no black strip at the right edge.** `vd_y/u/v` in the pixel pipe register `data_in` only while its avid is high, so the last pixel of a line holds through the 15 clocks the program's window is late. Backdrop chroma has two registers more (`vb_*`): it sat two pixels left of its luma. Raw video stays shallow.
+- **K4 Spin Speed** (was empty): `MR = (64 + K4^2/512) * rate` in frame_ucode.py scales all three automatic spins. 1x is K4 182, today's 1080p30 pace (yaw 30 s a turn); 0 is half that, the top 16.5 times. The phases `AP` carry ten fraction bits. CTL port 9, the unused field number, now reads K4.
+- **Graded backdrop is back:** `bg_ly`, luma 644 at the top to 408 at the bottom, stepped per active line from the timing ID (`s_bgst`), the same in every format.
+- **K6 Size 50-170 %** (was 50-90 %): slope 60627 = 3 x 20209 (a 14-bit immediate can't hold it, and it goes in as the wide operand of MUL). Old 972 = new 324, the same 88 %. 170 % is the ceiling: the softness byte reads 252 there and the divider's |SU x SV| >> 8 is at 2.0 M of 2^21. Emulated: 1500 random angles, sizes and formats without an overflow, at most 14,636 cycles (an NTSC field has about 16,600).
+- **Same speed in every format:** `s_rate` (eighths of a 1/30 s step per field) comes in through CTL port 8 with the interlace flag. Spins and layer turns use it (turn position `TT` has three more bits); knob glide and size glide don't.
+- **Presets:** Corner is gone; Glass Cube, Tumble, Red Screens, Solved and Big Screens are new, plus Init (the same picture as Hero, which stays as approved).
+- Random turns: the engine reads the free-running LFSR a few clocks later than before, so the drawn faces differ from the published build; the odds don't.
+- Microcode 950 of 1024 words. The emulator gives the published engine's registers over 300 fields at default speed and size (0 different). `test_ucode.py` is older than the layer turns (it looks for labels that are gone) and was not extended.
+- **Size:** HD Analog 6339 cells / 27 block RAMs, SD Dual 6575 / 31. Seed 1: HD Analog 78.46, HD HDMI 83.69, HD Dual 84.62, HD Standalone 81.45 MHz. `lat.sh` PASS (20 / 20). At 1080p30 the cube is the same picture as before, only the backdrop differs; at 720p60 it stands after 60 fields where the old one stood after 30. The oversized cube was looked at in 720p and 480i, still and turning.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 78.46, SD Analog 79.78, HD HDMI 83.69, SD HDMI 81.45, HD Dual 84.62, SD Dual 80.30, HD Standalone 81.45, SD Standalone 78.14; HD HDMI HSYNC -0.81 ns.
+
 ## Resolution scaling (v0.5.6, 2026-10-18)
 - Interlace came from `data_in.field_n` toggling, which core_top ties high:
   on hardware (and in the field_n-high sims) SD was drawn in 243 field

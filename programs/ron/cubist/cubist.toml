@@ -1,5 +1,7 @@
 # Cubist — a glossy Rubik's cube that turns its own layers.
 #
+# v1.1.0: K4 is the speed of the automatic spins; K6 grows the cube past the
+# screen (50-170%); graded grey backdrop; one speed in every video format.
 # v0.5.6: resolution scaling -- interlace from the timing ID (SD cube was
 # twice as tall), SD pixel-aspect x correction.
 # v0.5.3: slight fixed bevel on the outline corners (the 7% K4 setting);
@@ -23,7 +25,7 @@
 [program]
 processing_delay_clks = 20
 program_id = "com.czartroniks.cubist"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Cubist"
 author = "czartroniks"
@@ -71,6 +73,17 @@ name_label = "Roll"
 suffix_label = "deg"
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_4"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 182
+display_min_value = 0
+display_max_value = 100
+name_label = "Spin Speed"
+suffix_label = "%"
+
+[[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Video"
 value_labels = ["Off", "White", "Yellow", "Red", "Orange", "Green", "Blue", "All"]
@@ -81,9 +94,9 @@ parameter_id = "rotary_potentiometer_6"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 972
+initial_value = 324
 display_min_value = 50
-display_max_value = 90
+display_max_value = 170
 name_label = "Size"
 suffix_label = "%"
 
@@ -135,13 +148,13 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
-name = "Hero"
+name = "Init"
 rotary_potentiometer_1 = 880
 rotary_potentiometer_2 = 68
 rotary_potentiometer_3 = 0
-rotary_potentiometer_4 = 512
+rotary_potentiometer_4 = 182
 rotary_potentiometer_5 = 0
-rotary_potentiometer_6 = 972
+rotary_potentiometer_6 = 324
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 0
@@ -150,16 +163,91 @@ toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
-name = "Corner"
-rotary_potentiometer_1 = 896
-rotary_potentiometer_2 = 94
+name = "Hero"
+rotary_potentiometer_1 = 880
+rotary_potentiometer_2 = 68
 rotary_potentiometer_3 = 0
-rotary_potentiometer_4 = 512
+rotary_potentiometer_4 = 182
 rotary_potentiometer_5 = 0
-rotary_potentiometer_6 = 972
+rotary_potentiometer_6 = 324
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 400
+
+[[preset]]
+name = "Glass Cube"
+rotary_potentiometer_1 = 880
+rotary_potentiometer_2 = 68
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 182
+rotary_potentiometer_5 = 960
+rotary_potentiometer_6 = 324
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 400
+
+[[preset]]
+name = "Tumble"
+rotary_potentiometer_1 = 880
+rotary_potentiometer_2 = 68
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 440
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 324
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Red Screens"
+rotary_potentiometer_1 = 880
+rotary_potentiometer_2 = 94
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 182
+rotary_potentiometer_5 = 448
+rotary_potentiometer_6 = 324
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 250
+
+[[preset]]
+name = "Solved"
+rotary_potentiometer_1 = 880
+rotary_potentiometer_2 = 94
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 182
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 341
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 400
+
+[[preset]]
+name = "Big Screens"
+rotary_potentiometer_1 = 880
+rotary_potentiometer_2 = 68
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 120
+rotary_potentiometer_5 = 960
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 250

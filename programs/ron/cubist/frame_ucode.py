@@ -5,8 +5,8 @@ Runs once per field in vertical blanking on the engine in cubist.vhd
 (assembled by uasm.py, emulated by uemu.py).  Each field it:
 
   1. reads the controls: knobs 1-3 (orientation, deadbanded and glided),
-     switches S7 run (off = solved) / S8-S10 auto yaw, pitch, roll, slider =
-     layer-turn speed;
+     K4 = speed of the automatic spins, switches S7 run (off = solved) /
+     S8-S10 auto yaw, pitch, roll, slider = layer-turn speed;
   2. steps the layer turn: a random face (never the same one twice running)
      turns a quarter turn in a random direction with an eased angle, then the
      sticker state is permuted and the next turn starts;
@@ -56,7 +56,7 @@ DS, DA = RET2, TH                           # sign and magnitude of D
 C_HX, C_HY, C_HZ = -57, 81, 236             # half-vector, Q8
 KEY = (-107, 154, 184)                      # key light direction, Q8-ish
 FILL = (141, -141, 161)
-RATES = (72, 45, 28)                        # auto yaw/pitch/roll, per field
+RATES = (72, 45, 28)                        # auto yaw/pitch/roll per 1/30 s, K4 at 1x
 C_AMB = 62
 
 _n = [0]
@@ -195,6 +195,21 @@ RAW, RATE = TRG, TRG + 3                    # scratch until the trig runs
 for k in range(3):
     a.emit('CTL', dst=RAW + k, imm=CTLR['k%d' % (k + 1)])
     a.emit('LDI', dst=RATE + k, imm=RATES[k])
+# spin speed: MR = m * rate.  m = 64 + K4^2 / 512 (128 = 1x: yaw once in 30 s;
+# 0.5x at 0, 16x at the top), rate = eighths of a 1/30 s step this field takes
+# (4 at 60 fields, 5 at 50, 8 at 30, 10 at 24/25), so 1x is 1024 and the
+# phases AP carry ten fraction bits.
+MR = T10
+a.emit('CTL', dst=T0, imm=CTLR['k4'])
+a.emit('MUL', a=T0, b=T0)
+a.emit('MRD', dst=T0, imm=0)
+a.emit('SHR', dst=T0, a=T0, imm=9)
+a.emit('LDI', dst=T1, imm=64)
+a.emit('ADD', dst=T0, a=T0, b=T1)
+a.emit('CTL', dst=T1, imm=CTLR['ilrate'])
+a.emit('SHR', dst=T1, a=T1, imm=1)
+a.emit('MUL', a=T0, b=T1)
+a.emit('MRD', dst=MR, imm=0)
 a.emit('SHR', dst=T11, a=SW, imm=1)               # S8.. walk down to bit 0
 a.emit('LDI', dst=T7, imm=0)                      # k
 a.label('kn')
@@ -233,8 +248,10 @@ a.emit('AND', dst=T1, a=T11, imm=1)
 a.emit('JNZ', a=T1, imm='kn_auto')
 a.emit('JMP', imm='kn_next')
 a.label('kn_auto')
-a.emit('LDX', dst=T2, a=T7, imm=AP[0])
 a.emit('LDX', dst=T3, a=T7, imm=RATE)
+a.emit('MUL', a=T3, b=MR)
+a.emit('MRD', dst=T3, imm=0)
+a.emit('LDX', dst=T2, a=T7, imm=AP[0])
 a.emit('ADD', dst=T2, a=T2, b=T3)
 a.emit('STX', a=T7, b=T2, imm=AP[0])
 a.label('kn_next')
@@ -278,13 +295,17 @@ a.emit('LDI', dst=TT, imm=0)
 a.emit('LDI', dst=TACT, imm=1)
 a.emit('JMP', imm='t_theta')
 
-a.label('t_adv')                                  # slider = turn speed
+a.label('t_adv')                                  # slider = turn speed (TT: 3 fraction bits)
 a.emit('SHL', dst=T0, a=SLD, imm=2)
 a.emit('ADD', dst=T0, a=T0, b=SLD)
 a.emit('LDI', dst=T1, imm=410)
 a.emit('ADD', dst=T0, a=T0, b=T1)
+a.emit('CTL', dst=T1, imm=CTLR['ilrate'])
+a.emit('SHR', dst=T1, a=T1, imm=1)                # rate, eighths
+a.emit('MUL', a=T0, b=T1)
+a.emit('MRD', dst=T0, imm=0)
 a.emit('ADD', dst=TT, a=TT, b=T0)
-a.emit('BIT', dst=T0, a=TT, imm=16)
+a.emit('BIT', dst=T0, a=TT, imm=19)
 a.emit('JNZ', a=T0, imm='t_done')
 a.emit('JMP', imm='t_theta')
 
@@ -341,7 +362,7 @@ a.emit('LDI', dst=TH, imm=0)
 a.emit('JMP', imm='t_trig')
 
 a.label('t_theta')                                # eased: 45 deg (1 - cos pi t)
-a.emit('SHR', dst=T0, a=TT, imm=1)
+a.emit('SHR', dst=T0, a=TT, imm=4)
 call('TRIG_COS')
 a.emit('LDI', dst=T2, imm=4096)
 a.emit('ADD', dst=T2, a=T2, b=T2)                 # 8192
@@ -356,7 +377,8 @@ a.emit('NEG', dst=TH, a=TH)
 ANG = TRG + 8                                     # 40..43
 a.label('t_trig')
 for k in range(3):
-    a.emit('ADD', dst=ANG + k, a=GA[k], b=AP[k])
+    a.emit('SHR', dst=T0, a=AP[k], imm=10)
+    a.emit('ADD', dst=ANG + k, a=GA[k], b=T0)
 a.emit('MOV', dst=ANG + 3, a=TH)
 a.emit('LDI', dst=T6, imm=0)                      # k
 a.emit('LDI', dst=T7, imm=0)                      # 2k
@@ -408,9 +430,12 @@ for n, (p0, p1, rc, rs) in enumerate(((0, 1, C_ROL, S_ROL), (1, 2, C_PIT, S_PIT)
     a.emit('JLT', a=T7, b=T0, imm=lb)
 
 # ---------------------------------------------------- 5. framing
-# Zoom from K6: the cube's body diagonal (5.196 cubies) is 50..90% of the
-# frame height, so it fits at every orientation.  Z = px per cubie in Q4
-# = hf * F / 4096 with F = 6308 + k6*20209/4096 (3.08*hf at 100%).
+# Zoom from K6: the cube's body diagonal (5.196 cubies) is 50..170% of the
+# frame height.  It fits at every orientation up to 100% (K6 = 426); above
+# that the screen's edges cut it off.  Z = px per cubie in Q4 = hf * F / 4096
+# with F = 6308 + k6*60627/4096 (3.08*hf at 100%).  170% is the ceiling: the
+# AA byte below reads 252 there, and |SU x SV| >> 8 is 2.0 M of the divider's
+# 2^21.
 # The glided zoom persists in table-RAM word 255 (every register is reused
 # within a field; the pixel path reads sticker words only): it moves 1/8 per
 # field toward the knob and ignores moves under 12 (about a Q4 pixel), so pot
@@ -419,7 +444,9 @@ a.emit('CTL', dst=T0, imm=CTLR['hf'])
 a.emit('CTL', dst=T1, imm=CTLR['k6'])
 a.emit('LDI', dst=T2, imm=5052); a.emit('SHL', dst=T2, a=T2, imm=2)
 a.emit('ADD', dst=T2, a=T2, b=ONE)               # 20209 (14-bit immediates)
-a.emit('MUL', a=T1, b=T2)
+a.emit('ADD', dst=T3, a=T2, b=T2)
+a.emit('ADD', dst=T2, a=T2, b=T3)                 # x 3 = 60627
+a.emit('MUL', a=T2, b=T1)
 a.emit('MRD', dst=T3, imm=12)
 a.emit('LDI', dst=T2, imm=6308)
 a.emit('ADD', dst=T3, a=T3, b=T2)
@@ -466,13 +493,11 @@ a.emit('LDI', dst=T4, imm=5)
 a.emit('MIN', dst=T1, a=T1, b=T4)
 a.emit('SUB', dst=T4, a=T4, b=T1)
 a.emit('SLW', imm=SLOTW['pxe'], a=T4, b=ZERO)
-# DDA line stepping: interlace walks frame lines two at a time, and the field
-# with field_n = '0' starts on frame line 1
-a.emit('CTL', dst=T0, imm=CTLR['ilace'])
-a.emit('CTL', dst=T1, imm=CTLR['field'])
-a.emit('ADD', dst=YST, a=ONE, b=T0)
-a.emit('SUB', dst=T2, a=ONE, b=T1)
-a.emit('MIN', dst=Y0, a=T0, b=T2)
+# DDA line stepping: interlace walks frame lines two at a time, every field
+# from frame line 1 (the hardware's field_n never changes)
+a.emit('CTL', dst=T0, imm=CTLR['ilrate'])
+a.emit('AND', dst=Y0, a=T0, imm=1)
+a.emit('ADD', dst=YST, a=ONE, b=Y0)
 
 # ---------------------------------------------------- 6. the two boxes
 # BLOCK (box 1) straight off the basis: projected axes (Q6 px per cubie,

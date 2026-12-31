@@ -6,13 +6,15 @@
 --
 -- cubist.vhd
 --
--- CUBIST v0.1 -- a photoreal-clean Rubik's cube floating on a soft backdrop.
--- This stage: static SOLVED cube, whole-cube rotation on K1/K2/K3
--- (yaw/pitch/roll, glide-smoothed), auto-zoom framing, satin-black body with
--- rounded cubies, inset rounded stickers, gap AO, silhouette AA with rounded
--- outline corners, gradient+vignette backdrop.  Layer turns, specular rig,
--- MANUAL/AUTO modes and the solver stack on top of this datapath in later
--- stages (see SUMMARY.md).
+-- CUBIST v1.1.0 -- a photoreal-clean Rubik's cube floating on a soft backdrop.
+-- K1/K2/K3 whole-cube angles (yaw/pitch/roll, glide-smoothed), K4 speed of the
+-- automatic spins, K5 live video in the stickers of one colour or all, K6 size
+-- (50-170 % of the height by the body diagonal: at the top the screen cuts the
+-- cube off), S7 random layer turns / solved, S8-S10 automatic yaw, pitch and
+-- roll, S11 graded grey or live video behind the cube, P12 turn speed.
+-- Satin-black body with rounded cubies, inset rounded stickers, gap AO,
+-- silhouette AA with rounded outline corners.  Spins and turns step in eighths
+-- of a 1/30 s per field (s_rate, from the timing ID): one speed in every format.
 --
 -- ARCHITECTURE (streaming, no line buffer; orthographic camera):
 --   GEOMETRY ENGINE (vblank): a small microcoded processor (frame_ucode.py,
@@ -29,8 +31,7 @@
 --   PIXEL PIPE (C_LATENCY stages): cell split, rounded-rect SDFs for sticker
 --     / cubie gaps / face bevel + silhouette (sqrt-free: squared distances by
 --     table, linearized near the zero crossing), half-vector tilt/specular
---     rig, analytic AA, gradient + vignette backdrop, alpha compose,
---     blanking gate.
+--     rig, analytic AA, graded backdrop, alpha compose, blanking gate.
 --
 -- Q formats: angles 12b/turn; sin/cos Q12; basis vectors Q2.12; cube spans
 -- +/-1.5 units (one cubie = 4096); camera at D = 13.0 (Q12).  UV in Q12
@@ -56,8 +57,8 @@ use work.video_stream_pkg.all;
 architecture cubist of program_top is
     -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
-    -- data_in -> data_out latency is 16 clocks, already a multiple of 4 as the
-    -- SDK requires; must match processing_delay_clks in the TOML.
+    -- depth of the picture pipe; with the four clocks above the program's
+    -- latency is 20 (processing_delay_clks in the TOML).
     constant C_PROCESSING_DELAY_CLKS : natural := 16;
 
     constant C_LATENCY : integer := 16;
@@ -505,13 +506,16 @@ architecture cubist of program_top is
     signal s_ycnt       : unsigned(10 downto 0) := (others => '0');  -- active line ctr
     signal s_H          : unsigned(10 downto 0) := to_unsigned(480, 11);
     signal s_ilace      : std_logic := '0';
-    signal s_field      : std_logic := '0';   -- latched field_n at vsync
     -- resolution scaling (v0.5.6), decoded from the timing ID every clock:
     -- interlace (core_top ties field_n high, so a field_n toggle never
     -- shows on hardware) and the SD pixel-aspect x correction, Q12 offset
     -- from 1.0 (0 at HD; +455 = x1.111 on 480 lines, -256 = x0.9375 on 576)
     signal s_tid_il     : std_logic := '0';
     signal s_xa         : signed(10 downto 0) := (others => '0');
+    -- same speed in every format: this field's share of a 1/30 s step, eighths
+    signal s_rate       : unsigned(3 downto 0) := to_unsigned(8, 4);
+    -- the backdrop's luma step per active line, 1/256 (236 codes down the screen)
+    signal s_bgst       : unsigned(7 downto 0) := to_unsigned(56, 8);
 
     signal s_k1, s_k2, s_k3 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_sw   : std_logic_vector(4 downto 0) := "00001";
@@ -1088,22 +1092,15 @@ architecture cubist of program_top is
     signal n_y, n_u, n_v : unsigned(9 downto 0) := (others => '0');
     signal pf_consume : std_logic := '0';
     signal s_qx0 : unsigned(21 downto 0) := (others => '0');
-    signal bg_vy : unsigned(9 downto 0) := (others => '0');
-    signal bg_bx : unsigned(11 downto 0) := (others => '0');
-    signal bg_bup : std_logic := '0';
-    signal bg_wide : std_logic := '0';
-    signal bg_vg, bg_v0, bg_st : unsigned(17 downto 0) := (others => '0');
-
-    ----------------------------------------------------------------------
-    -- background accumulators (second differences: no multiplies)
-    ----------------------------------------------------------------------
-    signal bg_uq   : unsigned(17 downto 0) := to_unsigned(506*256, 18);
-    signal bg_vq   : unsigned(17 downto 0) := to_unsigned(516*256, 18);
-    signal bg_u    : unsigned(9 downto 0) := to_unsigned(506, 10);
-    signal bg_v    : unsigned(9 downto 0) := to_unsigned(516, 10);
-    -- delayed to meet pixel pipe stage M
-    type t_bg_sr is array (0 to 13) of unsigned(9 downto 0);
-    signal bgy_sr : t_bg_sr := (others => (others => '0'));
+    signal bg_ly : unsigned(17 downto 0) := to_unsigned(644 * 256, 18);   -- backdrop luma, 10.8
+    constant C_BG_U : unsigned(9 downto 0) := to_unsigned(508, 10);
+    constant C_BG_V : unsigned(9 downto 0) := to_unsigned(514, 10);
+    -- the incoming picture for the stickers and the backdrop (S11): the last
+    -- pixel of a line stays while the line's avid is low, because the program's
+    -- own window ends 15 clocks later.  Chroma twice more for the backdrop,
+    -- whose luma passes the silhouette blend.
+    signal vd_y, vd_u, vd_v : unsigned(7 downto 0) := x"80";
+    signal vb_u1, vb_v1, vb_u2, vb_v2 : unsigned(7 downto 0) := x"80";
 
     ----------------------------------------------------------------------
     -- output + sync delay
@@ -1173,153 +1170,153 @@ architecture cubist of program_top is
         x"D8604001", x"9800C039", x"D001C000", x"08608000", x"0840A000", x"0850C000",
         x"D001C000", x"78000000", x"78100001", x"C990000B", x"C9A0000C", x"C880000A",
         x"CA000000", x"7A300048", x"CA100001", x"7A40002D", x"CA200002", x"7A50001C",
-        x"20D32001", x"78900000", x"F0212020", x"F0A12010", x"18304280", x"A0106010",
-        x"08306000", x"90000051", x"183000C0", x"78400003", x"A0106114", x"08A04000",
-        x"98010056", x"90000057", x"08A04000", x"F8012290", x"28214006", x"F0B12013",
-        x"183042C0", x"28306008", x"28306008", x"20306008", x"2030600B", x"10B160C0",
-        x"98010062", x"90000063", x"08B04000", x"F80122D3", x"D831A001", x"98006067",
-        x"9000006B", x"F0412016", x"F0512023", x"10408140", x"F8012116", x"20D1A001",
-        x"10912040", x"78200003", x"A011208A", x"D8232001", x"98004072", x"900000B2",
-        x"9803C089", x"C820000D", x"78700005", x"D8304007", x"78400006", x"A810613A",
-        x"185067C0", x"9800A081", x"20204003", x"1870E040", x"9800E075", x"1033E040",
-        x"78400006", x"A0206101", x"78300000", x"09C06000", x"09F06000", x"C820000D",
-        x"21D0400F", x"D9D3A001", x"79B00000", x"79E00001", x"900000C1", x"28234002",
-        x"10204680", x"7830019A", x"102040C0", x"11B36080", x"2023600F", x"20204001",
-        x"D8204001", x"98004093", x"900000C1", x"78200014", x"50038080", x"58C00000",
-        x"78200038", x"10C18080", x"78D00005", x"80218000", x"80318001", x"80418002",
-        x"80518003", x"80604000", x"80706000", x"80808000", x"8090A000", x"9803A0A7",
-        x"B0006180", x"B00081C0", x"B000A200", x"B0004240", x"900000AB", x"B00041C0",
-        x"B0006200", x"B0008240", x"B000A180", x"78200004", x"10C18080", x"18D1A040",
-        x"9801A099", x"79E00000", x"79B00000", x"900000BF", x"78200000", x"78300000",
-        x"78400009", x"B00040C0", x"10204040", x"18408040", x"980080B5", x"78400009",
-        x"10306040", x"78500006", x"A0206175", x"79E00000", x"79B00000", x"7BB00000",
-        x"900000CB", x"20236001", x"78E000C4", x"900000DF", x"78401000", x"10408100",
-        x"103060C0", x"1BB080C0", x"9803A0CA", x"900000CB", x"1BB00EC0", x"12826580",
-        x"129285C0", x"12A2A600", x"0AB76000", x"78800000", x"78900000", x"F0210028",
-        x"78E000D4", x"90000001", x"F80120E0", x"F0210028", x"78E000D8", x"900000DF",
-        x"F80120E1", x"10810040", x"10912040", x"10912040", x"78200004", x"A0310091",
-        x"900000E3", x"78401000", x"28408002", x"10204100", x"90000001", x"7AC01000",
-        x"7AD00000", x"7AE00000", x"7AF00000", x"7B001000", x"7B100000", x"7B200000",
-        x"7B300000", x"7B401000", x"78900000", x"F061202C", x"F071202D", x"5000C940",
-        x"58200008", x"5000E900", x"58300008", x"5000C900", x"58400008", x"5000E940",
-        x"58500008", x"182040C0", x"10408140", x"F80120AC", x"F801212D", x"78200003",
-        x"10912080", x"78200009", x"A03120AD", x"78900000", x"F061202D", x"F071202E",
-        x"5000C8C0", x"58200008", x"5000E880", x"58300008", x"5000C880", x"58400008",
-        x"5000E8C0", x"58500008", x"182040C0", x"10408140", x"F80120AD", x"F801212E",
-        x"78200003", x"10912080", x"78200009", x"A0412080", x"78900000", x"F061202E",
-        x"F071202C", x"5000C840", x"58200008", x"5000E800", x"58300008", x"5000C800",
-        x"58400008", x"5000E840", x"58500008", x"182040C0", x"10408140", x"F80120AE",
-        x"F801212C", x"78200003", x"10912080", x"78200009", x"A0412093", x"C8200005",
-        x"C830000E", x"784013BC", x"28408002", x"10408040", x"50006100", x"58500008",
-        x"784018A4", x"1050A100", x"50004140", x"58600008", x"788000FF", x"83510000",
-        x"C870000A", x"9800E13E", x"1830CD40", x"A0406038", x"08406000", x"90000139",
-        x"184000C0", x"7850000C", x"A040817F", x"20306003", x"1356A0C0", x"9000013F",
-        x"0B50C000", x"B0010D40", x"CB600006", x"2B66C006", x"CB700007", x"2B76E006",
-        x"783000B7", x"5006A0C0", x"58200008", x"D82040FF", x"78300000", x"08504000",
-        x"78600008", x"A050A18F", x"2050A001", x"10306040", x"9000014B", x"78600006",
-        x"A050A192", x"10306040", x"78600005", x"A0506196", x"0830C000", x"90000157",
-        x"08306000", x"1860C0C0", x"8800C012", x"C8200008", x"C8300009", x"13802080",
-        x"184020C0", x"A0504120", x"0B908000", x"90000161", x"0B904000", x"C8D0000F",
-        x"5006A340", x"58D00008", x"10D1AD40", x"78900000", x"78800056", x"F0A1202C",
-        x"F0B1202D", x"F0C1202E", x"50014340", x"58200000", x"2020400A", x"F8010080",
-        x"50016D40", x"58200000", x"2020400A", x"18200080", x"F8010083", x"F8010306",
-        x"78400000", x"78303FC7", x"500140C0", x"58200008", x"10408080", x"78300051",
-        x"500160C0", x"58200008", x"10408080", x"783000EC", x"500180C0", x"58200008",
-        x"10408080", x"F8010109", x"78400000", x"78303F95", x"500140C0", x"58200008",
-        x"10408080", x"7830009A", x"500160C0", x"58200008", x"10408080", x"783000B8",
-        x"500180C0", x"58200008", x"10408080", x"F801010C", x"78400000", x"7830008D",
-        x"500140C0", x"58200008", x"10408080", x"78303F73", x"500160C0", x"58200008",
-        x"10408080", x"783000A1", x"500180C0", x"58200008", x"10408080", x"F801010F",
-        x"10810040", x"78200003", x"10912080", x"78200009", x"A05120A7", x"78200004",
-        x"08338000", x"A86380AB", x"78200002", x"A06380AA", x"18338080", x"900001AB",
-        x"10338080", x"27E06001", x"DFF06001", x"10AFC040", x"78200003", x"A06140B1",
-        x"78A00000", x"10B14040", x"A06160B4", x"78B00000", x"78C00000", x"10619F80",
-        x"F020C056", x"F800C0BC", x"10718280", x"F080E056", x"109182C0", x"F0D12056",
-        x"500109C0", x"58200008", x"5001A980", x"58300008", x"102040C0", x"F800E0BC",
-        x"5001A9C0", x"58200008", x"50010980", x"58300008", x"182040C0", x"F80120BC",
-        x"78200003", x"10C18080", x"78200012", x"A06180B5", x"20278001", x"14E78080",
-        x"2027E001", x"1517E080", x"2027A001", x"14F7A080", x"20280001", x"15280080",
-        x"2027C001", x"1507C080", x"20282001", x"15382080", x"202AC001", x"168AC080",
-        x"202B2001", x"16BB2080", x"202AE001", x"169AE080", x"202B4001", x"16CB4080",
-        x"202B0001", x"16AB0080", x"202B6001", x"16DB6080", x"F02FC056", x"20304001",
-        x"7850004E", x"1050BF80", x"F800A0C0", x"78500068", x"1050BF80", x"F800A080",
-        x"980FE1EF", x"08604000", x"900001F0", x"18600080", x"1546C180", x"980FE1F4",
-        x"08606000", x"900001F5", x"186000C0", x"1EE6C180", x"F02FC059", x"20304001",
-        x"78500051", x"1050BF80", x"F800A0C0", x"7850006B", x"1050BF80", x"F800A080",
-        x"980FE201", x"08604000", x"90000202", x"18600080", x"1556E180", x"980FE206",
-        x"08606000", x"90000207", x"186000C0", x"1EF6E180", x"78900000", x"78B00070",
-        x"08212000", x"78E0020D", x"90000026", x"20406001", x"D8506001", x"F0608042",
-        x"9800A213", x"0860C000", x"90000214", x"18600180", x"78700008", x"78200000",
-        x"A880E198", x"78200001", x"F8016080", x"F060805C", x"9800A21D", x"0860C000",
-        x"9000021E", x"18600180", x"78700008", x"78200000", x"A880E1A2", x"78200001",
-        x"F8016086", x"10B16040", x"10912040", x"78200006", x"A081208A", x"F02FC05C",
-        x"980FE22B", x"08304000", x"9000022C", x"18300080", x"7FC00000", x"A08000EF",
-        x"7FC00001", x"7FD00000", x"7AC00002", x"7AD00003", x"7AE00004", x"7AF00006",
-        x"7B00003F", x"7B100080", x"7B2000FF", x"7B3000B0", x"7B40000C", x"0A0F8000",
-        x"7A20003C", x"9804023D", x"9000023E", x"7A200056", x"7BA00070", x"98040241",
-        x"90000242", x"7BA00076", x"7A100000", x"10274840", x"F0304000", x"98006247",
-        x"9000039E", x"08242000", x"78E0024A", x"90000026", x"22306001", x"12346880",
-        x"DB506001", x"22408001", x"12448880", x"DB608001", x"2250A001", x"1254A880",
-        x"DB70A001", x"F0348000", x"9806C257", x"0A606000", x"90000258", x"1A6000C0",
-        x"F0348003", x"9806C25C", x"0A706000", x"9000025D", x"1A7000C0", x"F034A000",
-        x"9806E261", x"0A806000", x"90000262", x"1A8000C0", x"F034A003", x"9806E266",
-        x"0A906000", x"90000267", x"1A9000C0", x"F2A44018", x"F2B44019", x"F0346012",
-        x"9806A26D", x"08506000", x"9000026E", x"185000C0", x"12A54140", x"F0346015",
-        x"9806A273", x"08506000", x"90000274", x"185000C0", x"12B56140", x"F0348012",
-        x"9806C279", x"08506000", x"9000027A", x"185000C0", x"1AA54140", x"F0348015",
-        x"9806C27F", x"08506000", x"90000280", x"185000C0", x"1AB56140", x"F034A012",
-        x"9806E285", x"08506000", x"90000286", x"185000C0", x"1AA54140", x"F034A015",
-        x"9806E28B", x"08506000", x"9000028C", x"185000C0", x"1AB56140", x"5004CA40",
-        x"58200000", x"5004EA00", x"58300000", x"182040C0", x"78F00000", x"A0A00096",
-        x"78F00001", x"18200080", x"23B04008", x"08252000", x"78E0029A", x"9000001B",
-        x"08A06000", x"18200A00", x"78E0029E", x"9000001B", x"08B06000", x"182009C0",
-        x"78E002A2", x"9000001B", x"08C06000", x"0824C000", x"78E002A6", x"9000001B",
-        x"08D06000", x"22A54002", x"22B56002", x"78900003", x"2891200C", x"78800FFF",
-        x"10912200", x"A0A14030", x"08214000", x"900002B1", x"18200280", x"A0A16034",
-        x"08316000", x"900002B5", x"183002C0", x"A0A040F8", x"08204000", x"900002B9",
-        x"08206000", x"A0A120BE", x"08414000", x"08516000", x"88001F53", x"900002C4",
-        x"78600020", x"10414180", x"20408006", x"10516180", x"2050A006", x"88003F53",
-        x"88009F40", x"18600A80", x"50008180", x"58700000", x"28672004", x"1860CAC0",
-        x"5000A180", x"58800000", x"1070E200", x"2070E004", x"8800FF44", x"5000AE00",
-        x"58800000", x"C8600003", x"50008180", x"58700000", x"188101C0", x"88011F41",
-        x"A0B18019", x"08218000", x"900002DA", x"18200300", x"A0B1A01D", x"0831A000",
-        x"900002DE", x"18300340", x"A0B040E1", x"08204000", x"900002E2", x"08206000",
-        x"A0B120A7", x"08418000", x"0851A000", x"88001F54", x"900002ED", x"78600020",
-        x"10418180", x"20408006", x"1051A180", x"2050A006", x"88003F54", x"88009F42",
-        x"18600A80", x"50008180", x"58700000", x"28672004", x"1860CAC0", x"5000A180",
-        x"58800000", x"1070E200", x"2070E004", x"8800FF45", x"5000AE00", x"58800000",
-        x"C8600003", x"50008180", x"58700000", x"188101C0", x"88011F43", x"50038D00",
-        x"58800000", x"50040BC0", x"58200000", x"10810080", x"10810CC0", x"10210840",
-        x"80A04000", x"78B00000", x"78C00000", x"782000F8", x"10204840", x"80D04000",
-        x"0821A000", x"D8204007", x"10410080", x"80508000", x"1870AC00", x"9800E314",
-        x"18714C00", x"9800E31A", x"10474080", x"F0508000", x"9800A31B", x"78500001",
-        x"10B16140", x"9000031B", x"78C00001", x"2021A003", x"D8204007", x"10410080",
-        x"80508000", x"1870AC00", x"9800E323", x"18714C00", x"9800E329", x"10474080",
-        x"F0508000", x"9800A32A", x"78500002", x"10B16140", x"9000032A", x"78C00002",
-        x"2021A006", x"D8204007", x"10410080", x"80508000", x"1870AC00", x"9800E332",
-        x"18714C00", x"9800E338", x"10474080", x"F0508000", x"9800A339", x"78500004",
-        x"10B16140", x"90000339", x"78C00003", x"2021A009", x"D8204007", x"10410080",
-        x"80508000", x"1870AC00", x"9800E341", x"18714C00", x"9800E347", x"10474080",
-        x"F0508000", x"9800A348", x"78500008", x"10B16140", x"90000348", x"78C00004",
-        x"18248880", x"78600003", x"18205F80", x"9800434D", x"10602800", x"1824A880",
-        x"78700003", x"18205F80", x"98004352", x"10702800", x"78200000", x"1030C1C0",
-        x"A8D06BE5", x"78200001", x"78400001", x"1830E100", x"9800635A", x"90000365",
-        x"78200002", x"78400001", x"1830C100", x"9800635F", x"90000365", x"78200003",
-        x"78400002", x"1830E100", x"98006364", x"90000365", x"78200004", x"2831400A",
-        x"28204007", x"10306080", x"28218004", x"10306080", x"103062C0", x"88007F46",
-        x"F0346009", x"9806A370", x"08B06000", x"90000371", x"18B000C0", x"F0348009",
-        x"9806C375", x"08C06000", x"90000376", x"18C000C0", x"F034A009", x"9806E37A",
-        x"08D06000", x"9000037B", x"18D000C0", x"D82183FF", x"28204006", x"D831603F",
-        x"102040C0", x"88005F47", x"D821A3FF", x"28204006", x"20316006", x"D830600F",
-        x"102040C0", x"88005F48", x"F034600C", x"9806A38A", x"08B06000", x"9000038B",
-        x"18B000C0", x"F034600F", x"9806A38F", x"08C06000", x"90000390", x"18C000C0",
-        x"7850003E", x"A8E002D5", x"20316002", x"184160C0", x"1050A100", x"A8E00318",
-        x"20318002", x"1050A0C0", x"A0E0AC9B", x"08564000", x"9000039C", x"0850A000",
-        x"8800BF49", x"17DFA040", x"12142040", x"A0942BC3", x"1A002800", x"18241F00",
-        x"9800423A", x"880FA00F", x"88000019", x"C0000000", x"00000000", x"00000000",
-        x"00000000", x"00000000", x"00000000", x"00000000", x"00000000", x"00000000",
-        x"00000000", x"00000000", x"00000000", x"00000000", x"00000000", x"00000000",
-        x"00000000", x"00000000", x"00000000", x"00000000", x"00000000", x"00000000",
+        x"C8200009", x"50004080", x"58200000", x"20204009", x"78300040", x"102040C0",
+        x"C8300008", x"20306001", x"500040C0", x"58C00000", x"20D32001", x"78900000",
+        x"F0212020", x"F0A12010", x"18304280", x"A010601A", x"08306000", x"9000005B",
+        x"183000C0", x"78400003", x"A010611E", x"08A04000", x"98010060", x"90000061",
+        x"08A04000", x"F8012290", x"28214006", x"F0B12013", x"183042C0", x"28306008",
+        x"28306008", x"20306008", x"2030600B", x"10B160C0", x"9801006C", x"9000006D",
+        x"08B04000", x"F80122D3", x"D831A001", x"98006071", x"90000077", x"F0512023",
+        x"5000A300", x"58500000", x"F0412016", x"10408140", x"F8012116", x"20D1A001",
+        x"10912040", x"78200003", x"A0112094", x"D8232001", x"9800407E", x"900000C2",
+        x"9803C095", x"C820000D", x"78700005", x"D8304007", x"78400006", x"A8206106",
+        x"185067C0", x"9800A08D", x"20204003", x"1870E040", x"9800E081", x"1033E040",
+        x"78400006", x"A020610D", x"78300000", x"09C06000", x"09F06000", x"C820000D",
+        x"21D0400F", x"D9D3A001", x"79B00000", x"79E00001", x"900000D1", x"28234002",
+        x"10204680", x"7830019A", x"102040C0", x"C8300008", x"20306001", x"500040C0",
+        x"58200000", x"11B36080", x"2023600F", x"20204004", x"D8204001", x"980040A3",
+        x"900000D1", x"78200014", x"50038080", x"58C00000", x"78200038", x"10C18080",
+        x"78D00005", x"80218000", x"80318001", x"80418002", x"80518003", x"80604000",
+        x"80706000", x"80808000", x"8090A000", x"9803A0B7", x"B0006180", x"B00081C0",
+        x"B000A200", x"B0004240", x"900000BB", x"B00041C0", x"B0006200", x"B0008240",
+        x"B000A180", x"78200004", x"10C18080", x"18D1A040", x"9801A0A9", x"79E00000",
+        x"79B00000", x"900000CF", x"78200000", x"78300000", x"78400009", x"B00040C0",
+        x"10204040", x"18408040", x"980080C5", x"78400009", x"10306040", x"78500006",
+        x"A0306145", x"79E00000", x"79B00000", x"7BB00000", x"900000DB", x"20236004",
+        x"78E000D4", x"900000F2", x"78401000", x"10408100", x"103060C0", x"1BB080C0",
+        x"9803A0DA", x"900000DB", x"1BB00EC0", x"2022C00A", x"12826080", x"2022E00A",
+        x"12928080", x"2023000A", x"12A2A080", x"0AB76000", x"78800000", x"78900000",
+        x"F0210028", x"78E000E7", x"90000001", x"F80120E0", x"F0210028", x"78E000EB",
+        x"900000F2", x"F80120E1", x"10810040", x"10912040", x"10912040", x"78200004",
+        x"A03100A4", x"900000F6", x"78401000", x"28408002", x"10204100", x"90000001",
+        x"7AC01000", x"7AD00000", x"7AE00000", x"7AF00000", x"7B001000", x"7B100000",
+        x"7B200000", x"7B300000", x"7B401000", x"78900000", x"F061202C", x"F071202D",
+        x"5000C940", x"58200008", x"5000E900", x"58300008", x"5000C900", x"58400008",
+        x"5000E940", x"58500008", x"182040C0", x"10408140", x"F80120AC", x"F801212D",
+        x"78200003", x"10912080", x"78200009", x"A0412080", x"78900000", x"F061202D",
+        x"F071202E", x"5000C8C0", x"58200008", x"5000E880", x"58300008", x"5000C880",
+        x"58400008", x"5000E8C0", x"58500008", x"182040C0", x"10408140", x"F80120AD",
+        x"F801212E", x"78200003", x"10912080", x"78200009", x"A0412093", x"78900000",
+        x"F061202E", x"F071202C", x"5000C840", x"58200008", x"5000E800", x"58300008",
+        x"5000C800", x"58400008", x"5000E840", x"58500008", x"182040C0", x"10408140",
+        x"F80120AE", x"F801212C", x"78200003", x"10912080", x"78200009", x"A04120A6",
+        x"C8200005", x"C830000E", x"784013BC", x"28408002", x"10408040", x"10508100",
+        x"10408140", x"500080C0", x"58500008", x"784018A4", x"1050A100", x"50004140",
+        x"58600008", x"788000FF", x"83510000", x"C870000A", x"9800E153", x"1830CD40",
+        x"A050600D", x"08406000", x"9000014E", x"184000C0", x"7850000C", x"A0508154",
+        x"20306003", x"1356A0C0", x"90000154", x"0B50C000", x"B0010D40", x"CB600006",
+        x"2B66C006", x"CB700007", x"2B76E006", x"783000B7", x"5006A0C0", x"58200008",
+        x"D82040FF", x"78300000", x"08504000", x"78600008", x"A050A1A4", x"2050A001",
+        x"10306040", x"90000160", x"78600006", x"A050A1A7", x"10306040", x"78600005",
+        x"A05061AB", x"0830C000", x"9000016C", x"08306000", x"1860C0C0", x"8800C012",
+        x"C8200008", x"DB904001", x"13802E40", x"C8D0000F", x"5006A340", x"58D00008",
+        x"10D1AD40", x"78900000", x"78800056", x"F0A1202C", x"F0B1202D", x"F0C1202E",
+        x"50014340", x"58200000", x"2020400A", x"F8010080", x"50016D40", x"58200000",
+        x"2020400A", x"18200080", x"F8010083", x"F8010306", x"78400000", x"78303FC7",
+        x"500140C0", x"58200008", x"10408080", x"78300051", x"500160C0", x"58200008",
+        x"10408080", x"783000EC", x"500180C0", x"58200008", x"10408080", x"F8010109",
+        x"78400000", x"78303F95", x"500140C0", x"58200008", x"10408080", x"7830009A",
+        x"500160C0", x"58200008", x"10408080", x"783000B8", x"500180C0", x"58200008",
+        x"10408080", x"F801010C", x"78400000", x"7830008D", x"500140C0", x"58200008",
+        x"10408080", x"78303F73", x"500160C0", x"58200008", x"10408080", x"783000A1",
+        x"500180C0", x"58200008", x"10408080", x"F801010F", x"10810040", x"78200003",
+        x"10912080", x"78200009", x"A05120B7", x"78200004", x"08338000", x"A86380BB",
+        x"78200002", x"A06380BA", x"18338080", x"900001BB", x"10338080", x"27E06001",
+        x"DFF06001", x"10AFC040", x"78200003", x"A0714081", x"78A00000", x"10B14040",
+        x"A0716084", x"78B00000", x"78C00000", x"10619F80", x"F020C056", x"F800C0BC",
+        x"10718280", x"F080E056", x"109182C0", x"F0D12056", x"500109C0", x"58200008",
+        x"5001A980", x"58300008", x"102040C0", x"F800E0BC", x"5001A9C0", x"58200008",
+        x"50010980", x"58300008", x"182040C0", x"F80120BC", x"78200003", x"10C18080",
+        x"78200012", x"A0718085", x"20278001", x"14E78080", x"2027E001", x"1517E080",
+        x"2027A001", x"14F7A080", x"20280001", x"15280080", x"2027C001", x"1507C080",
+        x"20282001", x"15382080", x"202AC001", x"168AC080", x"202B2001", x"16BB2080",
+        x"202AE001", x"169AE080", x"202B4001", x"16CB4080", x"202B0001", x"16AB0080",
+        x"202B6001", x"16DB6080", x"F02FC056", x"20304001", x"7850004E", x"1050BF80",
+        x"F800A0C0", x"78500068", x"1050BF80", x"F800A080", x"980FE1FF", x"08604000",
+        x"90000200", x"18600080", x"1546C180", x"980FE204", x"08606000", x"90000205",
+        x"186000C0", x"1EE6C180", x"F02FC059", x"20304001", x"78500051", x"1050BF80",
+        x"F800A0C0", x"7850006B", x"1050BF80", x"F800A080", x"980FE211", x"08604000",
+        x"90000212", x"18600080", x"1556E180", x"980FE216", x"08606000", x"90000217",
+        x"186000C0", x"1EF6E180", x"78900000", x"78B00070", x"08212000", x"78E0021D",
+        x"90000026", x"20406001", x"D8506001", x"F0608042", x"9800A223", x"0860C000",
+        x"90000224", x"18600180", x"78700008", x"78200000", x"A880E1A8", x"78200001",
+        x"F8016080", x"F060805C", x"9800A22D", x"0860C000", x"9000022E", x"18600180",
+        x"78700008", x"78200000", x"A880E1B2", x"78200001", x"F8016086", x"10B16040",
+        x"10912040", x"78200006", x"A081209A", x"F02FC05C", x"980FE23B", x"08304000",
+        x"9000023C", x"18300080", x"7FC00000", x"A08000FF", x"7FC00001", x"7FD00000",
+        x"7AC00002", x"7AD00003", x"7AE00004", x"7AF00006", x"7B00003F", x"7B100080",
+        x"7B2000FF", x"7B3000B0", x"7B40000C", x"0A0F8000", x"7A20003C", x"9804024D",
+        x"9000024E", x"7A200056", x"7BA00070", x"98040251", x"90000252", x"7BA00076",
+        x"7A100000", x"10274840", x"F0304000", x"98006257", x"900003AE", x"08242000",
+        x"78E0025A", x"90000026", x"22306001", x"12346880", x"DB506001", x"22408001",
+        x"12448880", x"DB608001", x"2250A001", x"1254A880", x"DB70A001", x"F0348000",
+        x"9806C267", x"0A606000", x"90000268", x"1A6000C0", x"F0348003", x"9806C26C",
+        x"0A706000", x"9000026D", x"1A7000C0", x"F034A000", x"9806E271", x"0A806000",
+        x"90000272", x"1A8000C0", x"F034A003", x"9806E276", x"0A906000", x"90000277",
+        x"1A9000C0", x"F2A44018", x"F2B44019", x"F0346012", x"9806A27D", x"08506000",
+        x"9000027E", x"185000C0", x"12A54140", x"F0346015", x"9806A283", x"08506000",
+        x"90000284", x"185000C0", x"12B56140", x"F0348012", x"9806C289", x"08506000",
+        x"9000028A", x"185000C0", x"1AA54140", x"F0348015", x"9806C28F", x"08506000",
+        x"90000290", x"185000C0", x"1AB56140", x"F034A012", x"9806E295", x"08506000",
+        x"90000296", x"185000C0", x"1AA54140", x"F034A015", x"9806E29B", x"08506000",
+        x"9000029C", x"185000C0", x"1AB56140", x"5004CA40", x"58200000", x"5004EA00",
+        x"58300000", x"182040C0", x"78F00000", x"A0A000A6", x"78F00001", x"18200080",
+        x"23B04008", x"08252000", x"78E002AA", x"9000001B", x"08A06000", x"18200A00",
+        x"78E002AE", x"9000001B", x"08B06000", x"182009C0", x"78E002B2", x"9000001B",
+        x"08C06000", x"0824C000", x"78E002B6", x"9000001B", x"08D06000", x"22A54002",
+        x"22B56002", x"78900003", x"2891200C", x"78800FFF", x"10912200", x"A0B14000",
+        x"08214000", x"900002C1", x"18200280", x"A0B16004", x"08316000", x"900002C5",
+        x"183002C0", x"A0B040C8", x"08204000", x"900002C9", x"08206000", x"A0B1208E",
+        x"08414000", x"08516000", x"88001F53", x"900002D4", x"78600020", x"10414180",
+        x"20408006", x"10516180", x"2050A006", x"88003F53", x"88009F40", x"18600A80",
+        x"50008180", x"58700000", x"28672004", x"1860CAC0", x"5000A180", x"58800000",
+        x"1070E200", x"2070E004", x"8800FF44", x"5000AE00", x"58800000", x"C8600003",
+        x"50008180", x"58700000", x"188101C0", x"88011F41", x"A0B18029", x"08218000",
+        x"900002EA", x"18200300", x"A0B1A02D", x"0831A000", x"900002EE", x"18300340",
+        x"A0B040F1", x"08204000", x"900002F2", x"08206000", x"A0B120B7", x"08418000",
+        x"0851A000", x"88001F54", x"900002FD", x"78600020", x"10418180", x"20408006",
+        x"1051A180", x"2050A006", x"88003F54", x"88009F42", x"18600A80", x"50008180",
+        x"58700000", x"28672004", x"1860CAC0", x"5000A180", x"58800000", x"1070E200",
+        x"2070E004", x"8800FF45", x"5000AE00", x"58800000", x"C8600003", x"50008180",
+        x"58700000", x"188101C0", x"88011F43", x"50038D00", x"58800000", x"50040BC0",
+        x"58200000", x"10810080", x"10810CC0", x"10210840", x"80A04000", x"78B00000",
+        x"78C00000", x"782000F8", x"10204840", x"80D04000", x"0821A000", x"D8204007",
+        x"10410080", x"80508000", x"1870AC00", x"9800E324", x"18714C00", x"9800E32A",
+        x"10474080", x"F0508000", x"9800A32B", x"78500001", x"10B16140", x"9000032B",
+        x"78C00001", x"2021A003", x"D8204007", x"10410080", x"80508000", x"1870AC00",
+        x"9800E333", x"18714C00", x"9800E339", x"10474080", x"F0508000", x"9800A33A",
+        x"78500002", x"10B16140", x"9000033A", x"78C00002", x"2021A006", x"D8204007",
+        x"10410080", x"80508000", x"1870AC00", x"9800E342", x"18714C00", x"9800E348",
+        x"10474080", x"F0508000", x"9800A349", x"78500004", x"10B16140", x"90000349",
+        x"78C00003", x"2021A009", x"D8204007", x"10410080", x"80508000", x"1870AC00",
+        x"9800E351", x"18714C00", x"9800E357", x"10474080", x"F0508000", x"9800A358",
+        x"78500008", x"10B16140", x"90000358", x"78C00004", x"18248880", x"78600003",
+        x"18205F80", x"9800435D", x"10602800", x"1824A880", x"78700003", x"18205F80",
+        x"98004362", x"10702800", x"78200000", x"1030C1C0", x"A8D06BF5", x"78200001",
+        x"78400001", x"1830E100", x"9800636A", x"90000375", x"78200002", x"78400001",
+        x"1830C100", x"9800636F", x"90000375", x"78200003", x"78400002", x"1830E100",
+        x"98006374", x"90000375", x"78200004", x"2831400A", x"28204007", x"10306080",
+        x"28218004", x"10306080", x"103062C0", x"88007F46", x"F0346009", x"9806A380",
+        x"08B06000", x"90000381", x"18B000C0", x"F0348009", x"9806C385", x"08C06000",
+        x"90000386", x"18C000C0", x"F034A009", x"9806E38A", x"08D06000", x"9000038B",
+        x"18D000C0", x"D82183FF", x"28204006", x"D831603F", x"102040C0", x"88005F47",
+        x"D821A3FF", x"28204006", x"20316006", x"D830600F", x"102040C0", x"88005F48",
+        x"F034600C", x"9806A39A", x"08B06000", x"9000039B", x"18B000C0", x"F034600F",
+        x"9806A39F", x"08C06000", x"900003A0", x"18C000C0", x"7850003E", x"A8E002E5",
+        x"20316002", x"184160C0", x"1050A100", x"A8E00328", x"20318002", x"1050A0C0",
+        x"A0E0ACAB", x"08564000", x"900003AC", x"0850A000", x"8800BF49", x"17DFA040",
+        x"12142040", x"A0942BD3", x"1A002800", x"18241F00", x"9800424A", x"880FA00F",
+        x"88000019", x"C0000000", x"00000000", x"00000000", x"00000000", x"00000000",
         x"00000000", x"00000000", x"00000000", x"00000000", x"00000000", x"00000000",
         x"00000000", x"00000000", x"00000000", x"00000000", x"00000000", x"00000000",
         x"00000000", x"00000000", x"00000000", x"00000000", x"00000000", x"00000000",
@@ -1486,7 +1483,6 @@ begin
                 s_ycnt <= (others => '0');
                 s_sawact <= '0';
                 s_fstart <= '1';
-                s_field <= data_in.field_n;
                 s_ilace <= s_tid_il;
             end if;
         end if;
@@ -1505,6 +1501,21 @@ begin
                 when 4      => s_xa <= to_signed(512, 11);    -- 480p: 1080/480 / 2
                 when 8 | 12 => s_xa <= to_signed(-256, 11);   -- 576: 1080/576 / 2
                 when others => s_xa <= to_signed(0, 11);
+            end case;
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_rate <= to_unsigned(4, 4);    -- 60 fields
+                when 1 | 5 | 8 | 12          => s_rate <= to_unsigned(5, 4);    -- 50
+                when 3 | 9 | 11              => s_rate <= to_unsigned(10, 4);   -- 24, 25
+                when others                  => s_rate <= to_unsigned(8, 4);    -- 30
+            end case;
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0          => s_bgst <= to_unsigned(249, 8);    -- 243 lines a field
+                when 8          => s_bgst <= to_unsigned(210, 8);    -- 288
+                when 4          => s_bgst <= to_unsigned(126, 8);    -- 480
+                when 12         => s_bgst <= to_unsigned(105, 8);    -- 576
+                when 5 | 6 | 14 => s_bgst <= to_unsigned(84, 8);     -- 720
+                when 1 | 2 | 10 => s_bgst <= to_unsigned(112, 8);    -- 540
+                when others     => s_bgst <= to_unsigned(56, 8);     -- 1080
             end case;
         end if;
     end process p_tid;
@@ -1957,15 +1968,13 @@ begin
         signed(resize(s_hf, 32)) when 5,
         signed(resize(s_cx, 32)) when 6,
         signed(resize(s_cy, 32)) when 7,
-        (0 => s_ilace, others => '0')    when 8,
-        -- the engine runs in the blanking BEFORE the next field, whose
-        -- parity is the opposite of the one just shown
-        (0 => not s_field, others => '0') when 9,
+        signed(resize(s_rate & s_ilace, 32)) when 8,
+        -- K4 spin speed and K6 size, read live: one CTL a field, no latch
+        signed(resize(unsigned(registers_in(3)), 32)) when 9,
         (0 => s_zfirst, others => '0')   when 10,
         signed(resize(unsigned(s_sw), 32))  when 11,
         signed(resize(s_sld, 32))        when 12,
         signed(resize(s_lfsr, 32))       when 13,
-        -- K6 size, read live: one CTL a field, so no latch is needed
         signed(resize(unsigned(registers_in(5)), 32)) when 14,
         resize(s_xa, 32)                 when 15,
         (others => '0')                  when others;
@@ -2275,18 +2284,18 @@ begin
     ------------------------------------------------------------------------
     -- background: gradient + horizontal vignette, all accumulators
     ------------------------------------------------------------------------
-    -- backdrop: a soft vertical luma sweep over a flat cool grey (the
-    -- horizontal vignette and chroma drift went to make room for the turns)
-    -- backdrop: a flat cool grey.  The vertical sweep went for timing: a
-    -- CONSTANT backdrop luma folds away the silhouette blend's subtract and
-    -- the backdrop pipeline registers (~116 LC at 98% full, seed odds 1/8 ->
-    -- 3/8; a cheaper sweep saved only 52 LC and nothing in odds).
+    -- backdrop: a soft vertical luma sweep over a flat cool grey, 644 at the
+    -- top of the screen to 408 at the bottom in every format (stepped once per
+    -- active line, by the timing ID; the horizontal vignette and chroma drift
+    -- went to make room for the turns)
     p_bg : process(clk)
     begin
         if rising_edge(clk) then
-            bg_vy <= to_unsigned(530, 10);
-            bg_u <= to_unsigned(508, 10);
-            bg_v <= to_unsigned(514, 10);
+            if s_fstart = '1' then
+                bg_ly <= to_unsigned(644 * 256, 18);
+            elsif dd_wrap = '1' then
+                bg_ly <= bg_ly - s_bgst;
+            end if;
         end if;
     end process p_bg;
 
@@ -2773,6 +2782,15 @@ begin
             x12_sl <= x11_sl;
             x12_ca <= x11_ca;
 
+            ------------------------------------------------------ incoming video
+            if data_in.avid = '1' then
+                vd_y <= unsigned(data_in.y(9 downto 2));
+                vd_u <= unsigned(data_in.u(9 downto 2));
+                vd_v <= unsigned(data_in.v(9 downto 2));
+            end if;
+            vb_u1 <= vd_u; vb_u2 <= vb_u1;
+            vb_v1 <= vd_v; vb_v2 <= vb_v1;
+
             ------------------------------------------------------ stage M
             -- add the highlight (already in video units), then take the
             -- distance to the backdrop for the silhouette blend
@@ -2780,8 +2798,8 @@ begin
                               + resize(signed('0' & x12_spec), 14));
             -- S11: the backdrop is the incoming video instead of the sweep
             -- (its luma enters HERE so the silhouette blends into it)
-            if s_sw(4) = '1' then v_bgy := unsigned(data_in.y(9 downto 2)) & "00";
-            else                  v_bgy := bg_vy; end if;
+            if s_sw(4) = '1' then v_bgy := vd_y & "00";
+            else                  v_bgy := bg_ly(17 downto 8); end if;
             x13_dy <= signed(resize(v_my, 11)) - signed(resize(v_bgy, 11));
             x13_bg <= v_bgy;
             x13_asil <= x12_asil;
@@ -2803,20 +2821,20 @@ begin
                              + resize(shift_right(x14_pn, 4), 12));
             if x14_asil < 8 then
                 if s_sw(4) = '1' then          -- video backdrop, pre-swapped
-                    n_u <= unsigned(data_in.v(9 downto 2)) & "00";
-                    n_v <= unsigned(data_in.u(9 downto 2)) & "00";
+                    n_u <= vb_v2 & "00";
+                    n_v <= vb_u2 & "00";
                 else
-                    n_u <= bg_u;
-                    n_v <= bg_v;
+                    n_u <= C_BG_U;
+                    n_v <= C_BG_V;
                 end if;
             elsif x14_vid = '1' then
-                -- incoming video, straight in (a fixed 16-pixel offset nobody
+                -- incoming video, straight in (a fixed 15-pixel offset nobody
                 -- can see through a sticker window), pre-swapped so the output
                 -- swap hands the encoder data_in's own U/V: the dry path is
                 -- never swapped
-                n_y <= unsigned(data_in.y(9 downto 2)) & "00";
-                n_u <= unsigned(data_in.v(9 downto 2)) & "00";
-                n_v <= unsigned(data_in.u(9 downto 2)) & "00";
+                n_y <= vd_y & "00";
+                n_u <= vd_v & "00";
+                n_v <= vd_u & "00";
             elsif x14_ston = '1' then
                 n_u <= unsigned(sd_cvd(7 downto 0)) & "00";
                 n_v <= unsigned(sd_cvd(15 downto 8)) & "00";
