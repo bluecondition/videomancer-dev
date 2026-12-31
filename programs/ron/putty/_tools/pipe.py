@@ -340,12 +340,12 @@ class Pipe:
         return X(s, "par", (name,), math.floor(lo * 2 ** f), math.ceil(hi * 2 ** f), f)
 
     # ---- registers
-    def hold(s, x, en, name=None, strict=False):
-        """follows x where en is 1, else keeps what it had one pixel to the left. It also follows x outside the picture, unless strict (for two numbers that share a wire by the pixel's parity)"""
+    def hold(s, x, en, name=None, strict=False, by=1):
+        """follows x where en is 1, else keeps what it had one pixel to the left (by=2: two pixels, for colours in pairs). It also follows x outside the picture, unless strict (for two numbers that share a wire by the pixel's parity)"""
         r = s.reg(x, name)
         n = r.a[0]
-        n.e = mux(en | ~s.av if s.pre == "n_" and not strict else en, x, r.px(1))
-        n.held = True
+        n.e = mux(en | ~s.av if s.pre == "n_" and not strict else en, x, r.px(by))
+        n.held = by
         n.refs = []
         s._refs(n.e, n, 1, set())
         return r
@@ -754,7 +754,7 @@ class Pipe:
                 txt = " ".join(" ".join(q) for q in n.emit(n.t, s.pre + n.name, **{k: "zz" for k in n.uses}))
                 for p in s.ports:
                     if "o_%s " % p in txt or "p_%s;" % p in txt or "p_%s " % p in txt:
-                        put(p, n.t)
+                        put(p, n.t - (getattr(n, "lead", 0) if "o_%s " % p in txt else 0))      # (lead: a source that needs its start values that many clocks earlier)
             elif n.kind in ("ram", "rom", "tabl", "rom2"):
                 for x in (n.addr.values() if isinstance(n.addr, dict) else [n.addr]):
                     walk(x, n.t - 2, set())
@@ -936,7 +936,7 @@ class Pipe:
                     D.append("signal g_%s, h_%s : std_logic := '0';" % (g, g))
                     aw = size.bit_length() - 1
                     pa = wire("%s when g_%s = '1' else %s" % (ex(n.addr, aw, n.t - 2), g, ex(o_.addr, aw, o_.t - 2)), aw)
-                    C.append("if p_ax(%d) = '1' then g_%s <= not g_%s; else g_%s <= '%d'; end if;" % (n.t - 2, g, g, g, n.even))
+                    C.append("if p_ax(%d) = '0' and p_ax(%d) = '1' then g_%s <= '%d'; else g_%s <= not g_%s; end if;" % (n.t - 2, n.t - 3, g, n.even, g, g))      # (it goes on after the line: the second reader comes later)
                     C.append("h_%s <= g_%s;" % (g, g))
                     C.append("q_%s <= unsigned(C_%s(to_integer(%s)));" % (g, g, pa))
                     C.append("if h_%s = '1' then %s <= q_%s; else %s <= q_%s; end if;" % (g, b, g, s.pre + o_.name, g))

@@ -2,7 +2,7 @@
 import math
 from pipe import *
 import make, cpu38, polar
-TITLE, VERSION = "Safecracker", "0.1.0"
+TITLE, VERSION = "Safecracker", "0.1.1"
 DESC = "The picture is cut into dial rings. They turn to their stops, click, and now and then come home."
 CATS = ["Warp", "Glitch", "Pattern"]
 ABOUT = """
@@ -47,6 +47,7 @@ NOTES = dict(mark="Maybe",
   table      the rings' angles, the width of their marks and sixteen colours, written by the processor; one read a pixel, angle and colour by turns
   spiral     the angle is added to the sum in widths of a ring. The wave along it is a parabola each way
   processor  975 of 1,024 words. A line needs 381 clocks on average, 568 at most (a line of standard video has 858)""",
+    history="v0.1.1 (2026-12-31): the first and the last pixel column took a quarter of their brightness and colour from wrong places just outside the picture. Now the edge pixel itself is repeated there. Every other pixel is the same as before.",
     learned=["The first version was too big (8,053 cells). Following the distance by counting, and letting sums go up and down with it, replaced a square root and three products: 1,360 cells less.",
              "Rounding in a number carried from line to line adds up: a thin streak ran from the middle to the right on one line. One more in the operand and a floor at zero took it away.",
              "A table that two things read by turns can serve both a pixel's angle and, 24 pixels later, its colour, if the colour's place is held back by the same amount.",
@@ -142,7 +143,7 @@ def pipe(P, b):
     hit = P.reg(lt(mux(lg, fd >> 1, fd).q(0), w), "mh")
     zn = P.reg(outer & ~zb & lt(fe[8, 4], mux(lg, f("m2", 0, 31, 0), f("m1", 0, 31, 0))) & (lg | ~(eq(w, 15) | w[3] & a[7])), "zn")
     ma = P.reg(hit & zn & mk, "ma")
-    b.out(P.reg(mux(ma, P.k(230), y1), "ye"), P.reg(mux(ma, P.k(0, 1), k1), "ke"))
+    b.out(P.reg(mux(ma, P.k(230), y1), "ye"), P.reg(mux(ma, P.k(0, 1), k1), "ke"), edge=True)
 
 
 EXTRA_D = "\n    signal s_sdv, s_sp, s_mk : unsigned(0 downto 0) := \"0\";\n"

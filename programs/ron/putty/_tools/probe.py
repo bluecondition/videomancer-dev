@@ -8,7 +8,7 @@ W = make.W
 a = sys.argv[1:]
 name = a[0]
 kw = dict(q.split("=") for q in a[1:] if "=" in q)
-pre, tid, line, n = [int(kw.pop(k, v)) for k, v in (("pre", 0), ("tid", 6), ("line", 300), ("n", 3))]
+pre, tid, line, n, at = [int(kw.pop(k, v)) for k, v in (("pre", 0), ("tid", 6), ("line", 300), ("n", 3), ("at", -1))]       # (at: show 24 values from this pixel on)
 ov = {k: float(v) for k, v in kw.items()}
 sig = [q for q in a[1:] if "=" not in q]
 m = make.load(name)
@@ -61,14 +61,21 @@ if R.store:
 if hasattr(R.m, "prepare"):
     R.m.prepare(R, R.f, n)
 E = R.blocks({s: nodes[s] for s in sig}, rows=[line])
+if at >= 0:                                                            # (with the columns after the picture)
+    z = num.Env(R.P, R.W, R.tid, R.ports, R.f, R.store, R.tabs, np.array([line]), {})
+    z.drop, z.ly, z.lk, z.bank, z.ext = {c[1]: c[3] for c in R.P.code if c[0] == "par"}, R.ly, R.lk, R.bank, R.ext
+    z.close()
+    E = {s: np.broadcast_to(z.node(nodes[s]), (1, z.x.shape[1]))[:, num.M:] for s in sig}
 for i, s in enumerate(sig):
     x = nodes[s]
     t = x.t
-    h = v[c0 + t:c0 + t + R.W, 2 + i]
-    e = E[s][0]
+    h = v[c0 + t:c0 + t + R.W + 8 * (at >= 0), 2 + i]
+    e = E[s][0][:len(h)]
     h, e = h & ((1 << x.w) - 1), e & ((1 << x.w) - 1)
     b = np.flatnonzero(h != e)
     sh = lambda q: (num.sx(q, x.w) if x.x.s else q) / 2.0 ** x.x.f
-    if len(b) or len(sig) < 12:
+    if at >= 0:
+        print("%-6s t %3d from %d:\n  chip  %s\n  model %s" % (s, t, at, " ".join("%g" % z for z in sh(h[at:at + 24])), " ".join("%g" % z for z in sh(e[at:at + 24]))))
+    elif len(b) or len(sig) < 12:
         k = b[0] if len(b) else 0
         print("%-6s t %3d: %5d of %d differ%s" % (s, t, len(b), R.W, "" if not len(b) else ", first at %d; chip %s, model %s" % (k, sh(h[k:k + 9]), sh(e[k:k + 9]))))

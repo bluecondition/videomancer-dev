@@ -1,7 +1,10 @@
 SAFECRACKER (programs/ron/putty)
-v0.1.0 built 2026-12-30. Concept round 38 (thirty warps). Ron marked it Maybe on 2026-12-30 and wrote "Build the approved and maybe".
+v0.1.1 built 2026-12-31. Concept round 38 (thirty warps). Ron marked it Maybe on 2026-12-30 and wrote "Build the approved and maybe".
 The idea, the controls and the six looks are the page's sketch (made by the builder, seen and marked by Ron). How they are done here, and everything under
 "Differs from the sketch", are the builder's own decisions.
+
+v0.1.1 (2026-12-31): the first and the last pixel column took a quarter of their brightness and colour from wrong places just outside the picture.
+Now the edge pixel itself is repeated there. Every other pixel is the same as before.
 
 What it does
   The picture is cut into rings like the dials of a safe. Every ring turns to a stop of its own, clicks into place, trembles, waits and goes on to the
@@ -30,7 +33,7 @@ Controls
                       %)
   Presets: Init, Combination, Vinyl, Clock Spring, Bank Vault, One Click Off
 
-Engine (one latency in every mode: processing_delay_clks 68)
+Engine (one latency in every mode: processing_delay_clks 72)
   picture    128 x 128 points of 4 bits in block RAM (a point 15 x 8.4 units; a unit = a line of a 1080-line picture), sharpened and dithered when written; colour 64 x 32 points
   rings      the distance from the middle is followed by counting: from pixel to pixel it grows by one, shrinks by one or stays, and a running remainder says which. Two sums go up and down with
              it: one in widths of a ring (which ring, how far into it), one in points of the stored picture. No multiplication, no root
@@ -50,15 +53,15 @@ Learned here
 
 Sizes and speed (stock build, default seed, 8 of 8 configs)
                  MHz    cells   block RAM
-  HD Analog      76.02    6,721   28
-  SD Analog      79.47    6,884   29
-  HD HDMI        85.77    6,715   28
-  SD HDMI        83.71    6,771   31
-  HD Dual        80.19    6,818   29
-  SD Dual        81.35    6,967   32
-  HD Standalone  85.35    6,599   28
-  SD Standalone  84.08    6,762   31
-  HD HDMI pin reading: HSYNC 0.37 ns before the clock, data 2.73 ns before to 1.24 ns before it (one reading, no sweep).
+  HD Analog      89.29    6,483   28
+  SD Analog      81.56    6,653   29
+  HD HDMI        84.50    6,469   28
+  SD HDMI        84.01    6,539   31
+  HD Dual        89.90    6,592   29
+  SD Dual        84.20    6,728   32
+  HD Standalone  86.60    6,401   28
+  SD Standalone  78.99    6,576   31
+  HD HDMI pin reading: HSYNC 0.21 ns before the clock, data 3.01 ns before to 0.99 ns before it (one reading, no sweep).
 
 Timings
   The same picture at all of them; every size is a share of the picture's height. The finest marks near three and nine o'clock break into dashes on

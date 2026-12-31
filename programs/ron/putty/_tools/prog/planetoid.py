@@ -2,7 +2,7 @@
 import math
 from pipe import *
 import make, cpu38, polar
-TITLE, VERSION = "Planetoid", "0.1.0"
+TITLE, VERSION = "Planetoid", "0.1.1"
 DESC = "The camera lifts off and looks down, until the picture is the whole surface of a small world with a sky around it."
 CATS = ["Warp", "Scene"]
 ABOUT = """
@@ -47,6 +47,7 @@ NOTES = dict(mark="Approve",
              odd ones, one table and one multiplier for both. Logarithms without block RAM
   sky        brightness halves every so many degrees above the horizon (a shift and straight lines); the same glow lies on the ground. Stars from the bits of the place in the sky
   processor  993 of 1,024 words. A line needs 238 clocks""",
+    history="v0.1.1 (2026-12-31): the first and the last pixel column took a quarter of their brightness and colour from wrong places just outside the picture. Now the edge pixel itself is repeated there. Every other pixel is the same as before.",
     learned=["With the pole as the origin, a tilted ball needs no turning in space: pitch only moves the pole across the screen, and what was a 3D rotation becomes two sums.",
              "A sum that should be zero at the pole came out at -114 there: it wrapped round and drew a dot of sky in the middle of the world. An offset, and the pole's own row inside a small disc, took it away.",
              "At 720p a step of one and a half pixels was one too small when halved from a negative number; over 640 pixels that alone made 160.",
@@ -117,7 +118,7 @@ def pipe(P, b):
     z = P.reg((P.reg(mux(b.odd[0], an.px(1), an)[14, 7], "ih") - f("sn", 0, 255, 0)).wrap(8).u(), "zn")
     g = P.reg(mux(night, clamp(77 - z[6, 0].flip(z[7]), 3, 32), P.k(32)), "ng")
     y, k = b.shade(y, k, g.f_(5))
-    b.out(y, P.reg(clamp(k + mux(night & b.odd[0], (32 - g) >> 2, P.k(0)).q(1), -64, 63.5), "nk"))      # night is blue
+    b.out(y, P.reg(clamp(k + mux(night & b.odd[0], (32 - g) >> 2, P.k(0)).q(1), -64, 63.5), "nk"), edge=True)      # night is blue
 
 
 EXTRA_D = "\n    signal s_up, s_nt : unsigned(0 downto 0) := \"0\";\n    signal s_dd : unsigned(14 downto 0) := (others => '0');      -- the second step of the distance squared\n"

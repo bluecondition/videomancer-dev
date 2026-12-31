@@ -1600,16 +1600,26 @@ class Base:
         return y2, P.reg(clamp(c1, -64, 63.5), "sh_cs" + n)
 
     # ---- the end: [1 2 1] along the line, white at 13/16, colours back to pairs
-    def out(b, y, c, yf=0, scale=True):
-        """y: 0 .. 255, c: -128 .. 127 (registers)"""
+    def out(b, y, c, yf=0, scale=True, edge=False):
+        """y: 0 .. 255, c: -128 .. 127 (registers).
+        edge: the pixels just outside the picture repeat the ones at its edge, for a pipeline that is not right there (numbers in pairs, a hold that starts late); 20 cells"""
         P = b.P
-        a = P.reg(y.px(-1) + y.px(1), "z_a")
+        yl, cl = y.px(1), c.px(2)
+        if edge:
+            n = y.a[0]                                                       # the brightness waits outside the picture: the pixel after the last is the last once more
+            n.e = mux(P.av, n.e, y.px(1))
+            n.held, n.refs = 1, []
+            P._refs(n.e, n, 1, set())
+            yl = P.reg(mux(P.av.px(1), y.px(1), y), "z_l")
+            c = P.hold(c, P.av, "z_k", strict=True, by=2)
+            cl = P.reg(mux(P.av.px(2), c.px(2), c), "z_m")
+        a = P.reg(y.px(-1) + yl, "z_a")
         s = P.reg(a + (y << 1), "z_s") >> 2                                  # f = 2
         s3 = P.reg((s << 1) + s, "z_3")
         s0 = P.reg(s.q(1), "z_0")
         vis = P.av & ~P.ext("s_l0", 0, 1) if b.lined else P.av               # (the line store has nothing for a field's first line)
         oy = P.reg(mux(vis, (s3 + (s0 >> 2) + 64).q(0), P.c(64)), "oy")      # 64 + y * 13 / 4
-        ca = P.reg(c.px(-2) + c.px(2), "z_ca")
+        ca = P.reg(c.px(-2) + cl, "z_ca")
         cs = P.reg(((ca + (c << 1)) >> 2).q(0).wide(8), "z_c")
         odd = b.odd[0]
         cu = mux(odd, cs.px(1), cs).wide(8)

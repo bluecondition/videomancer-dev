@@ -1,10 +1,10 @@
-# Planetoid - putty set, concept round 38, 2026-12-30 (v0.1.0).  The camera lifts off and looks down, until the picture is the whole surface of a small world with a sky around it.  See planetoid.vhd.
+# Planetoid - putty set, concept round 38, 2026-12-30 (v0.1.1).  The camera lifts off and looks down, until the picture is the whole surface of a small world with a sky around it.  See planetoid.vhd.
 
 [program]
-processing_delay_clks = 60
+processing_delay_clks = 64
 program_id = "com.czartroniks.planetoid"
 program_name = "Planetoid"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

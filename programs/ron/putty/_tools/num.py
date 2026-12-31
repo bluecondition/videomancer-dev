@@ -183,7 +183,9 @@ class Env:
                 en = np.broadcast_to(E.raw(n.e.a[0]) & 1, (len(E.lines), E.x.shape[1]))
                 v = np.broadcast_to(E.val(n.e.a[1]), en.shape)
                 i = np.where(en, np.arange(en.shape[1])[None, :], 0)
-                return np.take_along_axis(v, np.maximum.accumulate(i, 1), 1)
+                for q in range(n.held):                                    # (by=2: every other pixel for itself)
+                    i[:, q::n.held] = np.maximum.accumulate(i[:, q::n.held], 1)
+                return np.take_along_axis(v, i, 1)
             return E.val(n.e)
         if n.kind == "gen":
             if n.num is None:

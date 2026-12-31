@@ -1,7 +1,10 @@
 PLANETOID (programs/ron/putty)
-v0.1.0 built 2026-12-30. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
+v0.1.1 built 2026-12-31. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
 The idea, the controls and the six looks are the page's sketch (made by the builder, seen and marked by Ron). How they are done here, and everything under
 "Differs from the sketch", are the builder's own decisions.
+
+v0.1.1 (2026-12-31): the first and the last pixel column took a quarter of their brightness and colour from wrong places just outside the picture.
+Now the edge pixel itself is repeated there. Every other pixel is the same as before.
 
 What it does
   The camera lifts off, looks down, and the picture bends round until it is the whole surface of a small world: streets run to the pole, people stand
@@ -25,7 +28,7 @@ Controls
                       90 %)
   Presets: Init, Tunnel of Trees, Night Side, Corkscrew World, Taking Off, Two Feet Up
 
-Engine (one latency in every mode: processing_delay_clks 60)
+Engine (one latency in every mode: processing_delay_clks 64)
   picture    128 x 128 points of 4 bits in block RAM (a point 15 x 8.4 units; a unit = a line of a 1080-line picture), sharpened and dithered when written; colour 64 x 32 points
   world      a ball seen from above its south pole (stereographic: circles stay circles). Counted from the place of that pole on the screen, two sums of the second order along the line hold
              everything: the distance squared, and how far a place lies ahead of the pole. No multiplication for either
@@ -46,15 +49,15 @@ Learned here
 
 Sizes and speed (stock build, default seed, 8 of 8 configs)
                  MHz    cells   block RAM
-  HD Analog      92.95    6,576   28
-  SD Analog      94.67    6,756   29
-  HD HDMI        98.63    6,571   28
-  SD HDMI        95.94    6,633   31
-  HD Dual        99.18    6,673   29
-  SD Dual        89.85    6,816   32
-  HD Standalone  96.11    6,438   28
-  SD Standalone  88.95    6,615   31
-  HD HDMI pin reading: HSYNC 0.20 ns before the clock, data 2.73 ns before to 1.02 ns before it (one reading, no sweep).
+  HD Analog      97.23    6,361   28
+  SD Analog      94.14    6,553   29
+  HD HDMI        87.62    6,362   28
+  SD HDMI       100.33    6,422   31
+  HD Dual        95.49    6,476   29
+  SD Dual        91.49    6,630   32
+  HD Standalone  91.93    6,301   28
+  SD Standalone  86.88    6,458   31
+  HD HDMI pin reading: HSYNC 0.10 ns after the clock, data 2.59 ns before to 0.75 ns before it (one reading, no sweep).
 
 Timings
   The same picture at all of them; every size is a share of the picture's height.
