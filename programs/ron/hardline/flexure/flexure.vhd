@@ -13,8 +13,9 @@
 --          drum u = R asin(x / R) (Cylinder), A from P12, blended between eight stored shapes.
 --   W(y)  the row coordinate, the same per line (Both) or plain (Columns)
 --   checker = stripe(U) xor stripe(W), anti-aliased from the bin's density (1 px edges); squares under 2 px
---   fade to their mean grey.  Camera: bright picture areas break the black squares into a 4 x 4 screen of
---   shrinking dots (a halftone in the sheet's own squares); Fine: the grid lines thicken instead.
+--   fade to their mean grey (Fine: to white, a bright crease).  Camera: bright picture areas break the black
+--   squares into a 4 x 4 screen of shrinking dots (a halftone in the sheet's own squares) and never dissolve
+--   them completely; Fine: the grid lines thicken instead.
 --
 --   K1  X       the column fold position, -960 .. +960 virtual px about 320 px left of centre   (glided)
 --   K2  Y       Both: the row fold position; Columns: pans the rows +-540 px                    (glided)
@@ -27,7 +28,8 @@
 --   S9  Profile Sine (the sheet folds away at X) / Cylinder (a drum centred at X, edges half a fold off)
 --   S10 Weight  Bold (the checker) / Fine (the warped grid lines, 2 px and up)
 --   S11 Source  Video / Osc
---   P12 COMPRESS  A = 0.12 (a plain checker with a faint ripple) .. 0.84 (50 %) .. 0.97 (hairlines)  (glided)
+--   P12 COMPRESS  A = 0.12 (a plain checker with a faint ripple) .. 0.84 (50 %), then ever steeper folds: at
+--                 100 % a tight bundle of thin lines between slabs four times the mean width         (glided)
 --
 -- Sections (the integer model mirrors each one):
 --   [A] TIMING AND VIRTUAL COORDINATES   timing-ID steps, vblank zone, width, generated avid, sync delay
@@ -127,6 +129,16 @@ architecture flexure of program_top is
             when others             => return '0';
         end case;
     end function;
+    -- motion keeps its 1080p30 speed in every format: eighths of the 30 Hz step per field
+    function f_rate(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 7 | 13         => return to_unsigned(8, 4);     -- 30 fields a second
+            when 3 | 9 | 11     => return to_unsigned(10, 4);    -- 24, 25
+            when 1 | 5 | 8 | 12 => return to_unsigned(5, 4);     -- 50
+            when others         => return to_unsigned(4, 4);     -- 60
+        end case;
+    end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
     begin
         if v(7) = '1' then return not v(6 downto 0); else return v(6 downto 0); end if;
@@ -189,6 +201,7 @@ architecture flexure of program_top is
     signal s_yoct : unsigned(9 downto 0) := (others => '0');
     signal s_xoct : unsigned(8 downto 0) := (others => '0');
     signal s_ksh  : std_logic := '0';
+    signal s_rate : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal s_vsh  : unsigned(2 downto 0) := to_unsigned(5, 3);
     signal s_xl   : unsigned(9 downto 0) := to_unsigned(960, 10);
     signal s_idle : unsigned(9 downto 0) := (others => '0');
@@ -356,7 +369,7 @@ architecture flexure of program_top is
     -- [G] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a step: 16 and 12 each, both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -440,11 +453,13 @@ begin
         variable v_vk  : unsigned(9 downto 0);
         variable v_pl  : unsigned(15 downto 0);
         variable v_y13 : signed(12 downto 0);
+        variable v_z24 : unsigned(23 downto 0);
     begin
         if rising_edge(clk) then
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_xsr <= f_vstep_x(s_tid);
+            s_rate <= f_rate(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -580,6 +595,11 @@ begin
                             when 6 =>
                                 if z_vz = '1' then z_sx <= (others => '0');
                                 else z_sx <= resize(r_ex_q(15 downto 3), 24); end if;
+                            when 7 =>                  -- the step x 8, 4, 5 or 10 eighths: one speed in every format
+                                if s_rate(3) = '1' then v_z24 := z_sx; else v_z24 := shift_right(z_sx, 1); end if;
+                                if    s_rate(1) = '1' then v_z24 := v_z24 + shift_right(z_sx, 2);
+                                elsif s_rate(0) = '1' then v_z24 := v_z24 + shift_right(z_sx, 3); end if;
+                                z_sx <= v_z24;
                             when 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 =>
                                 if z_ls(9 downto 6) > resize(q_ph(2 downto 0), 4) then z_sx <= shift_left(z_sx, 1); end if;
                             when 16 =>
@@ -1033,10 +1053,12 @@ begin
             else
                 x13_v1 <= x12_cov;
             end if;
-            if s_fine = '1' then x13_t <= C_FX_TF(to_integer(x12_hi)); x13_f <= x12_fs;
-            else x13_t <= C_FX_TB(to_integer(x12_hi)); x13_f <= x12_fq; end if;
+            -- (Fine: white, so the 2 px lines close up into one bright crease at the fold)
+            if s_fine = '1' then x13_t <= to_unsigned(16, 5);
+            else x13_t <= C_FX_TB(to_integer(x12_hi)); end if;
+            x13_f <= x12_fq;
 
-            -- 14: squares (Fine: lines) under 2 px fade to the mean grey
+            -- 14: squares under 2 px fade to the mean grey (Fine: to white)
             v_t := signed(resize(x13_v1, 11)) - signed(resize(x13_t, 11));
             v_t := resize(shift_right(v_t * signed('0' & x13_f), 4), 11);
             v_t := v_t + signed(resize(x13_t, 11));
@@ -1065,14 +1087,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 a step
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- 96 a step
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_rate; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1141,7 +1163,8 @@ begin
             elsif s_fine = '1' then x_ha <= to_unsigned(C_HWB3, 15);
             else x_ha <= resize(x_hf, 15); end if;
 
-            -- tone table fill (zone): T(i) = min(65535, max(0, i - knee) x step)
+            -- tone table fill (zone): T(i) = min(49151, max(0, i - knee) x step): the gap stops at 3/4, so the
+            -- brightest picture keeps a dot a quarter of a sub-cell wide in every black square
             if q_run = '1' and q_j = 1 and q_ph = 0 then
                 gt_run <= '1'; gt_i <= (others => '0'); gt_acc <= (others => '0');
             elsif gt_run = '1' then
@@ -1176,7 +1199,7 @@ begin
         end if;
     end process p_out;
 
-    gt_wd <= to_unsigned(8191, 13) when gt_acc > 65535 else gt_acc(15 downto 3);
+    gt_wd <= to_unsigned(6143, 13) when gt_acc > 49151 else gt_acc(15 downto 3);
 
     data_out.y       <= std_logic_vector(s_y28);
     data_out.u       <= std_logic_vector(to_unsigned(512, 10));

@@ -1,5 +1,22 @@
 # Flexure (Hardline)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Compress keeps working above 50 %** (`flexure.py` shape_rows, table C_FX_SHP): shape rows 0 .. 3 (P12 up to 50 %) are unchanged bit for bit; rows 4 .. 6 are now
+  ((1 - 0.97 cos u)^p / mean + e) / (1 + e) with p 3, 4.5, 6 and e 0.03, 0.06, 0.08. At 100 % the widest square is about 4 times the mean (was 2.6) and
+  about twelve thin lines of 4 px and up stay readable in the fold instead of a grey seam. Cylinder still blends toward the drum (its table row is unchanged, so its top
+  half stays mild). Presets Snap Shut (d 172 on black, 1080p30) and Pillow (P12 640, d 108) get bolder.
+- **Bright parts keep a small dot** (gt_wd): the camera's gap stops at 3/4 of a dot cell (6143), so a white picture shows the whole checker as small dots (contrast 94, was 2);
+  Fine keeps panes a quarter of the square. Below that brightness nothing changes.
+- **Fine closes up into a white crease** (beam stage 13): Fine fades to white over squares of 2 .. 1 px (rows an octave sooner) instead of dark grey over 8 .. 4 px. The
+  table C_FX_TF is gone. Changes Graph Paper only at the folds (d 12 on black).
+- **Same speed in every format** (1080p30 is the reference and is unchanged): `s_rate` = 4 / 5 / 8 / 10 eighths of the 1080p30 step at 60 / 50 / 30 / 24-25 fields, applied
+  to the drift step in slot 0 phase 7; the Osc drift `s_ot` counts eighths (14 bits). 720p60 after 2n fields shows what the old version showed after n (d 1.5 / 0.2). Times given for 60 Hz further down are now twice as long.
+- Preset Init first (the defaults).
+- Old against new, 1080p30, black input: d = 0.00 for power-up, Movement, Drum and Ripple.
+- Size 7,044 cells, 11 RAM (HD Analog). Fmax HD Analog 87.1 MHz (seed 1). Latency check PASS, 32.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.11, SD Analog 85.14, HD HDMI 85.70, SD HDMI 73.39, HD Dual 88.51, SD Dual 89.20, HD Standalone 86.35, SD Standalone 81.61; HD HDMI HSYNC +0.85 ns.
+
 **v0.1.0 built 2026-11-29, not flashed.** Flash `out/rev_b/ron/hardline/flexure.vmprog`.
 
 ## What it draws
