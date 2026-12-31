@@ -48,6 +48,12 @@ game-art checkerboard.
 ## Presets
 Init · Mode 4 Hi · Blue Screen · Composite · Green Mono · Snowstorm
 
+## v2.1.1, 2026-12-31: Ron's answers on the question page
+
+- **S10 in Composite turned round**: Luma = the camera's own hues, Nearest = opposite (the burst phase flip is on S10 = 0 now). Preset Composite has S10 on
+  Luma, so it looks as before; power-up d = 0.00.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.79, SD Analog 92.05, HD HDMI 88.90, SD HDMI 92.05, HD Dual 89.01, SD Dual 86.84, HD Standalone 83.79, SD Standalone 92.52; HD HDMI HSYNC +0.05 ns.
+
 ## v2.1.0, 2026-12-31 (approved changes of the published-set review)
 - **Composite colour** (`p_match`, T2d carrier `s_car5`, T2f add): the block's
   own chroma is added to the match luma as a carrier over each 4-dot group,

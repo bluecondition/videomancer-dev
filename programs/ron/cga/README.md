@@ -17,7 +17,7 @@ Re-renders video as a real IBM CGA screen: the three Mode 4 palettes, 640-dot mo
 | S7 | Stability | Off / On | On: anti-flicker, holds colour choices steady on still or noisy video |
 | S8 | Intensity | Low / High | Low or high intensity palette (dim vs bright CGA colours) |
 | S9 | Scanlines | Off / On | On: dark gaps between block rows, like a CRT |
-| S10 | Color Mode | Nearest / Luma | Nearest: match each block to the closest colour; Luma: assign colours by brightness. In Composite: Nearest = the camera's own hues, Luma = opposite hues |
+| S10 | Color Mode | Nearest / Luma | Nearest: match each block to the closest colour; Luma: assign colours by brightness. In Composite: Luma = the camera's own hues, Nearest = opposite hues |
 | S11 | Snow | Off / On | On: CGA "snow", about one character in eight flashes a random colour, like the real card's memory glitch |
 | P12 | Dither | 0–100% | Ordered dither across the blocks: 0 = flat colours, up = more dithered shading |
 

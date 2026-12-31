@@ -1088,8 +1088,8 @@ begin
         end if;
       end if;
       if s_is_comp = '1' then
-        if s_color_mode = '1' then
-          v_n := v_n(1 downto 0) & v_n(3 downto 2);   -- burst phase flip
+        if s_color_mode = '0' then
+          v_n := v_n(1 downto 0) & v_n(3 downto 2);   -- burst phase flip (Luma = true hues)
         end if;
         if v_n = "0000" then v_e := s_bg;
         else                 v_e := C_COMPOSITE(to_integer(v_n));
