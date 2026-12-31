@@ -1,14 +1,16 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Labyrinth v0.1.0 -- Hardline.  Turing patterns (A. M. Turing, "The Chemical Basis of Morphogenesis", 1952):
+-- Labyrinth -- Hardline.  Turing patterns (A. M. Turing, "The Chemical Basis of Morphogenesis", 1952):
 -- the labyrinth stripes of a zebra, a fingerprint, brain coral, and their spotted cousins.  Black and white only
 -- (U = V = 512): one narrow-band field cut at a threshold, every edge anti-aliased over one pixel.
 --
 --   F   = sum_j a_j cos(K n_j . (p - c) + phi_j)      eight plane waves of one wavelength; Free directions are
 --         three pairs about the 0 / 60 / 120 degree triad plus two singles, Crystal = 90 + j 180 / N degrees
 --   T   = sigma (Balance + Fine offset) + camera gain x sigma x (mean luma - luma), clamped to +-1.4 sigma
---   Fill: white where F > T;  Contour: walls of constant width along F = T;  Fine inverts (black on white)
+--         (Fine Fill: Balance and the camera term mirrored, since Fine inverts at the end)
+--   Fill: white where F > T;  Contour: walls along F = T with T without the camera, which sets their width (2/8 ..
+--         20/8 of the drawn one, Fine 3/8 .. 31/8);  Fine inverts (black on white)
 --   AA  = 1/2 + (F - T) / |grad (F - T)| from finite differences (previous pixel, the line above)
 --
 --   K1  X        pans the field, +-2048 virtual px                                        (glided)
@@ -16,11 +18,11 @@
 --   K3  Period   wavelength 32 .. 256 virtual px, exponential                             (glided)
 --   K4  Balance  the threshold: leopard (black spots on white) .. stripes .. white spots   (glided)
 --   K5  Drift    bipolar, centre = still: the eight phases drift at eight related rates (the maze
---                reconnects); 2^-13 .. 2^-5 cycle per field; the speed glides 1/8
---   K6  Camera   (mean - luma) adds to the threshold: a Turing-pattern halftone            (glided)
+--                reconnects); 2^-13 .. 2^-5 cycle per 1080p30 field, the same speed in every format
+--   K6  Camera   (mean - luma) adds to the threshold: a halftone; Contour: the walls' width  (glided)
 --   S7  Glide    Off = the knob value of this field, On = 1/16 of the gap per field
 --   S8  Order    Free (irregular directions) / Crystal (90 + j 180 / N: quasi-crystal rosettes)
---   S9  Edge     Fill / Contour (walls of constant width along the zero lines)
+--   S9  Edge     Fill / Contour (walls along the zero lines, thick in the light, thin in the dark)
 --   S10 Weight   Bold (white on black, equal) / Fine (black on white: thinner stripes, thin contour lines)
 --   S11 Source   Video / Osc (the shell's drifting lattice at twice the camera gain)
 --   P12 GROWTH   waves present: 0 % one (straight stripes), 25 % two, 50 % three (hexagons), 100 % eight
@@ -176,6 +178,7 @@ architecture labyrinth of program_top is
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_ncl2 : unsigned(10 downto 0) := to_unsigned(1080, 11);
     signal s_scy  : unsigned(15 downto 0) := to_unsigned(32768, 16);
+    signal s_ospd : unsigned(3 downto 0) := "1000";               -- motion per field in eighths of a 1080p30 field's
     signal s_idle : unsigned(9 downto 0) := (others => '0');
     signal s_zone, s_zone_d, s_zgo : std_logic := '0';
     signal s_zc   : unsigned(11 downto 0) := (others => '0');
@@ -283,6 +286,17 @@ architecture labyrinth of program_top is
     signal tt_wa, tt_i : unsigned(8 downto 0) := (others => '0');
     signal tt_we, tt_run : std_logic := '0';
     signal tt_A : signed(19 downto 0) := (others => '0');
+    signal tt_b : signed(11 downto 0) := (others => '0');
+    signal tt_hi, tt_lo : signed(12 downto 0) := (others => '0');
+    signal tt_dn : std_logic := '0';                              -- the table falls
+    constant C_WF0 : integer := 8 * 128 + 64;                     -- the walls' width, eighths x 128: 8 = as drawn
+    constant C_WLO : integer := 2 * 128;
+    constant C_WLF : integer := 3 * 128;                          -- the same for the Fine lines, thin already
+    constant C_WHF : integer := 31 * 128 + 127;
+    constant C_WHI : integer := 20 * 128 + 127;
+    type t_wf is array (8 to 15) of unsigned(4 downto 0);
+    signal s_wf : t_wf := (others => (others => '0'));            -- the pixel's wall width, stages 8 .. 15 (Fill: 0)
+    signal s_tse : std_logic := '0';                              -- stage 8 takes the camera's threshold
     type t_ht is array (0 to 255) of unsigned(15 downto 0);
     signal ht_ram : t_ht := (others => (others => '0'));
     attribute no_rw_check of ht_ram : signal is true;
@@ -342,13 +356,14 @@ architecture labyrinth of program_top is
     signal s13_g, s14_g, s15_g, s16_g : unsigned(7 downto 0) := (others => '0');
     signal s14_a, s15_a : signed(13 downto 0) := (others => '0');
     signal s15_hg : unsigned(12 downto 0) := (others => '0');
-    signal s16_ee : signed(13 downto 0) := (others => '0');
+    signal s16_p0, s16_p1 : unsigned(15 downto 0) := (others => '0');
+    signal s16_a, s17_ee : signed(15 downto 0) := (others => '0');
+    signal s17_g : unsigned(7 downto 0) := (others => '0');
     type t_u8x5 is array (0 to 4) of unsigned(7 downto 0);
     type t_u4x5 is array (0 to 4) of unsigned(3 downto 0);
     signal dv_r, dv_w : t_u8x5 := (others => (others => '0'));
     signal dv_q : t_u4x5 := (others => (others => '0'));
     signal dv_z, dv_f : std_logic_vector(0 to 4) := (others => '0');
-    signal s22_cov : unsigned(4 downto 0) := (others => '0');
     signal s23_y : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal c8, c10 : unsigned(10 downto 0) := (others => '0');
 
@@ -363,7 +378,7 @@ architecture labyrinth of program_top is
     -- [E] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field: x 16 and x 12 both close
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -501,6 +516,12 @@ begin
             s_ncl2 <= f_ncl2(s_tid);
             s_scy  <= f_scy(s_tid);
             s_oys  <= f_oys(s_tid);
+            case s_tid is                                       -- 30 / 24-25 / 50 / 60 fields a second: one speed
+                when x"7" | x"D" | x"F" => s_ospd <= "1000";
+                when x"3" | x"9" | x"B" => s_ospd <= "1010";
+                when x"1" | x"5" | x"8" | x"C" => s_ospd <= "0101";
+                when others => s_ospd <= "0100";
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -630,7 +651,9 @@ begin
                     when 0  => f_a <= resize(c_k32, 40); f_b <= resize(s_xs, 16);                 -- cycles per pixel
                     when 1  => f_a <= resize(c_k32, 40); f_b <= resize(s_ys, 16);                 -- cycles per line
                     when 2  => f_a <= resize(c_sig, 40); f_b <= resize(z_bm, 16);                 -- |Balance| x sigma
-                    when 3  => f_a <= resize(c_sig, 40); f_b <= resize(g_c, 16);                  -- camera gain
+                    when 3  =>                                                                    -- camera gain (Contour: x 512)
+                        if s_con = '1' then f_a <= to_unsigned(512, 40); else f_a <= resize(c_sig, 40); end if;
+                        f_b <= resize(g_c, 16);
                     when 4  =>                                                                    -- contour wall
                         f_a <= resize(r_exf, 40);
                         case to_integer(s_xs) is
@@ -717,7 +740,11 @@ begin
                     when 61 => c_Tmax <= c_Tmax + resize(c_sig(9 downto 5), 10);
                     when 62 | 63 | 64 | 65 | 66 | 67 | 68 | 69 =>
                         if z_ls(9 downto 6) > resize(s_zc(2 downto 0) - 6, 4) then c_step <= shift_left(c_step, 1); end if;
-                    when 71 => c_step <= shift_left(c_step, 3);
+                    -- the speed in Q21, times the eighths of a 1080p30 field (4 / 5 / 8 / 10), = Q24
+                    when 71 =>
+                        if s_ospd = 5 or s_ospd = 10 then c_step <= shift_left(c_step, 2) + c_step;
+                        else c_step <= shift_left(c_step, 2); end if;
+                    when 72 => if s_ospd(3) = '1' then c_step <= shift_left(c_step, 1); end if;
                     -- products
                     when 84  => c_kxs <= f_acc(29 downto 4);
                     when 108 =>
@@ -731,7 +758,8 @@ begin
                         elsif c_kys(21) = '1' then c_sh <= to_unsigned(1, 3);
                         else c_sh <= to_unsigned(0, 3); end if;
                     when 132 => c_T0 <= signed(f_acc(23 downto 12) + resize(f_acc(23 downto 14), 12));   -- x 1.25, unsigned
-                    when 134 => if z_bn = '1' then c_T0 <= -c_T0; end if;
+                    when 134 =>                       -- (Fine Fill is inverted at the end: Balance and camera mirrored)
+                        if (z_bn xor (s_fine and not s_con)) = '1' then c_T0 <= -c_T0; end if;
                     when 135 =>
                         if s_fine = '1' and s_con = '0' then c_T0 <= c_T0 + signed(resize(c_sig(9 downto 1), 12)); end if;
                     when 136 =>
@@ -741,7 +769,7 @@ begin
                         elsif c_T0 < -signed(resize(c_Tmax, 12)) then c_T0c <= -signed(resize(c_Tmax, 12));
                         else c_T0c <= c_T0; end if;
                     when 156 => c_cg <= f_acc(22 downto 14);
-                    when 157 => if s_src = '1' then c_cg <= c_cg(7 downto 0) & '0'; end if;
+                    when 157 => if s_src = '1' or (s_con and s_fine) = '1' then c_cg <= c_cg(7 downto 0) & '0'; end if;
                     when 158 => r_ex_a <= resize(z_oct(7 downto 0), 9);                 -- the wall's mantissa, at 161
                     when 180 =>
                         case to_integer(z_oct(9 downto 8)) is
@@ -876,21 +904,29 @@ begin
                 if tf_c >= 6 and tf_c <= 517 then tf_we <= '1'; end if;
             end if;
 
-            -- [C] the threshold table (zc 320 .. 831): entry i = clamp(T0 + ((i - 256) x gain) >> 4, +-Tmax), by
-            -- accumulation; and the contour table (zc 320 .. 575): entry g = (half-width x g) >> 2
+            -- [C] the camera table (zc 320 .. 831), by accumulation.  Fill: the threshold, entry i =
+            -- clamp(T0 +- ((i - 256) x gain) >> 4, +-Tmax) (minus in Fine: the inversion turns it back).  Contour: the
+            -- threshold stays at T0 and the entry is the walls' width, 8.5 +- ((i - 256) x gain) >> 11 eighths, held to
+            -- C_WLO .. C_WHI (Fine C_WLF .. C_WHF): bold in the light, hair-thin in the dark (Fine, black lines: the other way round);
+            -- and the contour table (zc 320 .. 575): entry g = (half-width x g) >> 2
             tt_we <= '0'; ht_we <= '0';
+            tt_dn <= s_fine xor s_con;
+            if s_con = '1' then tt_b <= to_signed(C_WF0, 12); 
+                if s_fine = '1' then tt_lo <= to_signed(C_WLF, 13); tt_hi <= to_signed(C_WHF, 13);
+                else tt_lo <= to_signed(C_WLO, 13); tt_hi <= to_signed(C_WHI, 13); end if;
+            else tt_b <= c_T0; tt_hi <= signed(resize(c_Tmax, 13)); tt_lo <= -signed(resize(c_Tmax, 13)); end if;
             if s_zone = '1' and s_zc = 320 then
                 tt_run <= '1'; tt_i <= (others => '0');
-                tt_A <= shift_left(resize(c_T0, 20), 4) - shift_left(resize(signed('0' & c_cg), 20), 8);
+                tt_A <= signed(f_addsub(unsigned(shift_left(resize(tt_b, 20), 4)), shift_left(resize(c_cg, 20), 8), not tt_dn));
                 ht_run <= '1'; ht_i <= (others => '0'); ht_A <= (others => '0');
             else
                 if tt_run = '1' then
                     v_ta := shift_right(tt_A, 4);
-                    if v_ta > signed(resize(c_Tmax, 20)) then tt_wd <= resize(c_Tmax, 16);
-                    elsif v_ta < -signed(resize(c_Tmax, 20)) then tt_wd <= unsigned(resize(-signed(resize(c_Tmax, 12)), 16));
-                    else tt_wd <= unsigned(resize(v_ta(11 downto 0), 16)); end if;
+                    if v_ta > resize(tt_hi, 20) then tt_wd <= "0000" & unsigned(tt_hi(11 downto 0));
+                    elsif v_ta < resize(tt_lo, 20) then tt_wd <= "0000" & unsigned(tt_lo(11 downto 0));
+                    else tt_wd <= "0000" & unsigned(v_ta(11 downto 0)); end if;
                     tt_wa <= tt_i; tt_we <= '1';
-                    tt_A <= tt_A + signed(resize(c_cg, 20));
+                    tt_A <= signed(f_addsub(unsigned(tt_A), resize(c_cg, 20), tt_dn));
                     tt_i <= tt_i + 1;
                     if tt_i = 511 then tt_run <= '0'; end if;
                 end if;
@@ -1049,6 +1085,8 @@ begin
         variable v_tp : signed(11 downto 0);
         variable v_c  : unsigned(4 downto 0);
         variable v_ne : signed(13 downto 0);
+        variable v_h, v_p0, v_p1, v_p2, v_p3, v_p4, v_ps : unsigned(15 downto 0);
+        variable v_ly : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             -- 3: the tables' own registers (g_tw); 4: the half-cycle sign (value = m or -m - 1)
@@ -1064,7 +1102,11 @@ begin
             s6_b <= resize(s5_p(2), 11) + resize(s5_p(3), 11);
             s7_f <= resize(s6_a, 12) + resize(s6_b, 12);
             -- 8: E = F + 4 - T (the camera's threshold inside pixels 0 .. W + 7, else the clamped T0)
-            if (s_gav_sr(5) or s_gav_sr(13)) = '1' then v_tp := k_tp; else v_tp := c_T0c; end if;
+            -- Contour: always T0, the camera sets the walls' width
+            s_tse <= (s_gav_sr(4) or s_gav_sr(12)) and not s_con;
+            if s_tse = '1' then v_tp := k_tp; else v_tp := c_T0c; end if;
+            if s_con = '1' then s_wf(8) <= unsigned(k_tp(11 downto 7)); else s_wf(8) <= (others => '0'); end if;
+            s_wf(9 to 15) <= s_wf(8 to 14);
             s8_e <= resize(s7_f, 13) + 4 - resize(v_tp, 13);
             -- 9: 2-tap box (one more bit, half the table noise)
             s9_ep <= s8_e;
@@ -1111,15 +1153,26 @@ begin
             -- 15: the table's fabric copy
             s15_hg <= ht_q(12 downto 0);
             s15_a <= s14_a; s15_g <= s14_g;
-            -- 16: ee = 16 x coverage x |grad| / 16 - 1/2 (the divider's numerator)
-            if s_con = '1' then s16_ee <= signed(resize(s15_hg, 14)) + resize(s15_a, 14);
-            else s16_ee <= resize(s15_a, 14); end if;
+            -- 16, 17: ee = coverage x |grad|: Contour adds half-width x |grad| x the camera's wall width / 8
+            v_h := resize(s15_hg, 16);
+            v_p0 := (others => '0'); v_p1 := (others => '0'); v_p2 := (others => '0'); v_p3 := (others => '0'); v_p4 := (others => '0');
+            if s_wf(15)(0) = '1' then v_p0 := v_h; end if;
+            if s_wf(15)(1) = '1' then v_p1 := shift_left(v_h, 1); end if;
+            if s_wf(15)(2) = '1' then v_p2 := v_h; end if;
+            if s_wf(15)(3) = '1' then v_p3 := shift_left(v_h, 1); end if;
+            if s_wf(15)(4) = '1' then v_p4 := shift_left(v_h, 1); end if;
+            s16_p0 <= v_p0 + v_p1;                                     -- eighths 1, 2
+            s16_p1 <= v_p2 + v_p3;                                     -- eighths 4, 8 (in halves)
+            s16_a <= resize(s15_a, 16) + signed(v_p4);                 -- 16 eighths
             s16_g <= s15_g;
-            -- 17: range tests; 18 .. 21: four quotient bits
-            dv_z(0) <= s16_ee(13);
-            if s16_ee >= signed(resize(s16_g, 14)) then dv_f(0) <= '1'; else dv_f(0) <= '0'; end if;
-            dv_r(0) <= unsigned(s16_ee(7 downto 0));
-            dv_w(0) <= s16_g;
+            v_ps := resize(s16_p0(15 downto 2), 16) + s16_p1;          -- in halves (the two lowest bits do not reach ee)
+            s17_ee <= s16_a + signed(resize(v_ps(15 downto 1), 16));
+            s17_g <= s16_g;
+            -- 18: range tests; 19 .. 22: four quotient bits
+            dv_z(0) <= s17_ee(15);
+            if s17_ee >= signed(resize(s17_g, 16)) then dv_f(0) <= '1'; else dv_f(0) <= '0'; end if;
+            dv_r(0) <= unsigned(s17_ee(7 downto 0));
+            dv_w(0) <= s17_g;
             dv_q(0) <= (others => '0');
             for i in 1 to 4 loop
                 v_t := dv_r(i - 1) & '0';
@@ -1133,13 +1186,17 @@ begin
                 dv_w(i) <= dv_w(i - 1);
                 dv_z(i) <= dv_z(i - 1); dv_f(i) <= dv_f(i - 1);
             end loop;
-            -- 22: coverage 0 .. 16 (Fine: inverted)
+            -- 23: coverage 0 .. 16 (Fine: inverted) and its luma, one table of six inputs
             if dv_z(4) = '1' then v_c := (others => '0');
             elsif dv_f(4) = '1' then v_c := to_unsigned(16, 5);
             else v_c := '0' & dv_q(4); end if;
-            if s_fine = '1' then s22_cov <= to_unsigned(16, 5) - v_c; else s22_cov <= v_c; end if;
-            -- 23: luma
-            s23_y <= f_ly(s22_cov);
+            v_ly := (others => '0');
+            for i in 0 to 16 loop
+                if v_c = i then
+                    if s_fine = '1' then v_ly := v_ly or f_ly(to_unsigned(16 - i, 5)); else v_ly := v_ly or f_ly(to_unsigned(i, 5)); end if;
+                end if;
+            end loop;
+            s23_y <= v_ly;
 
             -- pixel counters at stages 8 and 10 (the line store's read and write columns)
             if s_st(6) = '1' then c8 <= (others => '0'); else c8 <= c8 + 1; end if;
@@ -1169,14 +1226,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1214,7 +1271,8 @@ begin
             -- 3: state += (cell sum * 2 - state) / 8; the field's sum of cell sums and cell count
             v_d := signed(resize(s_sum8 & '0', 13)) - signed(resize(s_old, 13));
             v_d := signed(resize(s_old, 13)) + shift_right(v_d, 3);
-            s_new   <= unsigned(v_d(11 downto 0));
+            if l_first = '1' then s_new <= resize(s_sum8 & '0', 12);        -- the first line starts afresh
+            else s_new <= unsigned(v_d(11 downto 0)); end if;
             s_wcell <= s_fcell;
             s_f2    <= s_f1;
             if s_zgo = '1' then
@@ -1228,7 +1286,8 @@ begin
             s_lb_wd <= "0000" & std_logic_vector(s_new);
 
             -- pixel side: the cell stream (the line above's state), two slews across
-            s_lv <= unsigned(s_lb_q(11 downto 0));
+            -- (on the first line the cell just finished: the store still holds the last field's bottom)
+            if l_first = '1' and s_lav = '1' then s_lv <= resize(s_sum8 & '0', 12); else s_lv <= unsigned(s_lb_q(11 downto 0)); end if;
             v_e  := signed(resize(s_lv & "0000", 17)) - signed(resize(s_h1, 17));
             v_e  := signed(resize(s_h1, 17)) + shift_right(v_e, 3);
             s_h1 <= unsigned(v_e(15 downto 0));

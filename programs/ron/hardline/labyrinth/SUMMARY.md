@@ -1,5 +1,27 @@
 # Labyrinth (Hardline)
 
+**v1.1.0, 2026-12-31** (changes Ron approved on the review page; built centrally, not flashed yet; where the text
+below differs it describes 1.0.0)
+
+- **fine-negative**: Fine inverts after the threshold, so in Fine Fill the Balance and camera terms are now mirrored
+  before it (labyrinth.vhd, slot 134 `z_bn xor (s_fine and not s_con)`; the camera table falls instead of rising,
+  `tt_dn`). Bright parts stay white, K4 runs the same way in Bold and Fine. Black input with K4 at the centre: the
+  same picture bit for bit.
+- **contour-breaks-maze**: in Contour the threshold stays at T0 (`s_tse`) and the camera table carries a wall-width
+  factor in eighths instead: 8 = the wall as drawn, 2 .. 20 in Bold (bright = thick), 3 .. 31 in Fine (dark = thick,
+  twice the slope), gain independent of Growth. The factor multiplies half-width x |grad| by gated shifts in the new stage
+  16; the later stages moved down by one and coverage + luma became one six-input table (stage 23), so the latency
+  is unchanged. Black input or K6 0: factor 8, bit for bit the old walls. Faces read at K3 220 and 420.
+- **top-edge**: on the first line of a field the cell store takes the plain cell mean instead of the slewed one, and the
+  pixel side the cell just finished (`l_first`). `carry.py`: 33 rows before, 1 now.
+- **same-speed**: the drift step and the Osc lattice in eighths of a 1080p30 field (`s_ospd` 4 / 5 / 8 / 10 at 60 / 50 / 30 /
+  24-25 fields a second; slots 71, 72). 1080p30 as before, 720p60 and SD half as fast as in 1.0.0.
+- **init-preset**: "Init" = the power-up settings, first; the six others keep their values.
+- Checks: 1080p30 black: power-up, all presets and three Fine / Contour settings d = 0 against 1.0.0; faces: d = 1.6
+  (the first lines) except Fingerprint and Maze (the wall item). Latency 32 = declared. 6,806 cells, 22 block RAMs, HD
+  Analog 81.6 MHz on seed 1 (seed 2: 74.7).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 81.61, SD Analog 77.70, HD HDMI 80.78, SD HDMI 88.85, HD Dual 91.25, SD Dual 79.61, HD Standalone 83.13, SD Standalone 76.91; HD HDMI HSYNC -0.07 ns.
+
 **v0.1.0 built 2026-11-29, not flashed.** Flash `out/rev_b/ron/hardline/labyrinth.vmprog`.
 
 ## What it draws
