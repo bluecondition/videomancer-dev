@@ -272,6 +272,13 @@ architecture gumball of program_top is
     type t_cbuf is array(0 to 2 * C_MAXCOL - 1) of t_cword;
     signal bufc : t_cbuf := (others => (others => '0'));   -- 0 offsets = neutral
     signal rdc  : t_cword := (others => '0');
+    -- A read can only meet a write for a cell of the NEXT row, on the centre line
+    -- of the row above it (or on the first line, which is drawn as backdrop).  On
+    -- that line the row's own balls win every pixel, so the word is never used.
+    attribute no_rw_check : boolean;
+    attribute no_rw_check of bufr0 : signal is true;
+    attribute no_rw_check of bufr1 : signal is true;
+    attribute no_rw_check of bufc  : signal is true;
 
     -- sample/write pipe (W0..W3 -> write)
     signal w0_stb : std_logic := '0';

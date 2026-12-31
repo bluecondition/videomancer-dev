@@ -23,7 +23,7 @@ Video pixelated into a hex-packed wall of glossy 3D spheres with movable lightin
 
 ## Presets
 
-Glass Beads, Gumball Machine, Ball Bearings, Pressed Mosaic.
+Init (the power-up look), Glass Beads, Gumball Machine, Ball Bearings, Pressed Mosaic.
 
 ## Technical notes
 

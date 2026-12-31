@@ -1,10 +1,27 @@
 # Gumball — video as a wall of glossy spheres (v1.0)
 
+## v1.1.0, 2026-12-31: the approved changes of the published-set review (not the rejected v1.1.0 test of 2026-10-01 below)
+
+- **Preset Init** first: all twelve controls at the power-up values.
+- **Room on the chip**: `no_rw_check` on the three cell buffers (7,007 -> 6,858 cells on HD Analog, 12 RAM, picture bit for bit the same).
+  Why no read ever uses a word that is being written: the buffers of a row are filled on the centre line of the row ABOVE it.
+  `bufr0` / `bufr1`: on that line only the next row's cell can meet its own write, and there the current row's ball wins every pixel
+  (its centre is at most W/2 away, the next row's at least 7W/8 minus one line step), so that word is thrown away.
+  `bufc`: read for the winning ball only, which is of the other parity on that line. First line of the field: rows meet, but it is
+  drawn as backdrop (`g0_blank`).
+- **Left out: "dark outer column".** There is none. Gumball has no smoothing across pixels at its output; the measured dark first
+  column is the gap and the shaded rim that every ball has on its left side (the same at columns 0, 20, 40 .. of a flat grey-red source).
+- No motion of its own (only the picture moves), so nothing to do for the speed.
+
+HD Analog 94.11 MHz (seed 1), 93.07 (seed 2).
+
 The incoming video is re-rendered as a hex-packed field of lit 3D balls —
 a pixelation where every "pixel" is a shaded sphere with a specular
 highlight. Rows are offset by half a cell; oversized spheres SQUASH flat
 against their neighbours along the hex Voronoi boundaries (round balls
 with pressed contact facets, up to a full-coverage domed mosaic).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 94.11, SD Analog 90.93, HD HDMI 92.84, SD HDMI 94.11, HD Dual 93.49, SD Dual 86.42, HD Standalone 93.55, SD Standalone 90.47; HD HDMI HSYNC -1.28 ns.
 
 ## Controls
 
