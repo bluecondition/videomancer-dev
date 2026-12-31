@@ -2,12 +2,13 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-RADAR v0.1.0 - build hook.  Writes radar_pkg.vhd next to this file (pure python: the builder runs it with the
+RADAR - build hook.  Writes radar_pkg.vhd next to this file (pure python: the builder runs it with the
 system python3).  The integer model imports the same tables.
 
 Package contents:
   C_RD_PAL   1024 x 32  {Y, U, V, 00} phosphor colouriser: index = phosphor step (K5, 0 .. 15) * 64 + intensity
-                        level (0 .. 63).  Steps blend amber (0) -> P1 green (5) -> P7 (10) -> blue-white P4 (15).
+                        level (0 .. 63).  Steps blend amber (0) -> P1 green (5) -> P7 (10) -> blue-white P4 (12) ->
+                        weather-radar colours (15: blue, green, yellow, red, magenta by level).
   C_RD_EXP   256 x 8    the afterglow's exponential-decay waveshaper: round(255 * 2^(-i / 32))
   C_RD_ATAN  12 x 16    CORDIC rotation angles atan(2^-i), in Q2 units of 12288 per turn
 Colours are in the hardware convention (U register = Cr, V register = Cb).  Luma is pre-scaled 16/13 for the
@@ -28,8 +29,12 @@ PALS = {
            (0.52, (230, 110, 10)), (0.72, (255, 160, 40)), (0.88, (255, 215, 130)), (1.0, (255, 245, 215))],
     'BW': [(0.0, (3, 4, 9)), (0.06, (12, 16, 36)), (0.18, (30, 44, 96)), (0.34, (50, 80, 170)),
            (0.52, (80, 130, 230)), (0.72, (140, 190, 255)), (0.88, (200, 225, 255)), (1.0, (245, 248, 255))],
+    'WX': [(0.0, (3, 6, 10)), (0.10, (0, 40, 110)), (0.22, (0, 150, 170)), (0.36, (0, 200, 70)),
+           (0.50, (240, 230, 40)), (0.64, (255, 140, 0)), (0.78, (235, 30, 30)), (0.90, (235, 60, 220)),
+           (1.0, (255, 240, 255))],
 }
-ORDER = ['AM', 'P1', 'P7', 'BW']
+# palette at each anchor step; the steps between blend
+ANCHORS = [(0, 'AM'), (5, 'P1'), (10, 'P7'), (12, 'BW'), (15, 'WX')]
 NSTEP = 16
 NLEV = 64
 BLACK = (64, 512, 512)
@@ -66,12 +71,12 @@ def word(yuv):
 
 
 def pal_rgb(step, lev):
-    h = step * 3.0 / (NSTEP - 1)
-    i = min(2, int(h))
-    f = h - i
+    i = max(k for k in range(len(ANCHORS) - 1) if ANCHORS[k][0] <= step)
+    (s0, p0), (s1, p1) = ANCHORS[i], ANCHORS[i + 1]
+    f = (step - s0) / float(s1 - s0)
     x = lev / (NLEV - 1.0)
-    a = interp(PALS[ORDER[i]], x)
-    b = interp(PALS[ORDER[i + 1]], x)
+    a = interp(PALS[p0], x)
+    b = interp(PALS[p1], x)
     return tuple(a[j] + (b[j] - a[j]) * f for j in range(3))
 
 

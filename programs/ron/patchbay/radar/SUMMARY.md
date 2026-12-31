@@ -1,5 +1,30 @@
 # Radar: a PPI scope
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **Bottom echo at the top** (`p_src`): `s_fln` marks the field's first active line (set in the vblank zone, cleared
+  as the line's last cell average is taken). On it the cell store takes the average itself and the pixel side reads
+  `s_sum8` instead of the store, so nothing of the field before is left. `s_flo` does the same for the output's
+  vertical mix (`p_vs`: the line mixes with itself, not with the last line of the field before).
+- **Echo slew by picture height**: 1/32 per line at 1080p, 1/16 at 720p, 1080i, 480p and 576p, 1/8 at 480i / 576i
+  (`s_vsh`). SD and 720p echoes no longer run down the screen.
+- **Shoulder instead of the hard clamp** (stage 30): up to 192 unchanged, above it 192 + (sum - 192) / 4, full at 444.
+  The fan alone (up to 165) is untouched; echoes, clutter and rings stay visible in the glow at full Power.
+- **Weather-radar colours at K5 100 %** (`radar.py`: palette `WX`, `ANCHORS`): blue, green, yellow, red, magenta by
+  level. Steps 0 .. 10 of the colour ROM are unchanged (the default 640 is step 10); blue-white moved from step 15
+  to 12 (K5 about 80 %). Preset Weather Front: K5 1023.
+- **Centred is centred**: the hub at (960, 540) virtual px (was 840, 600).
+- **Same speed in every format**: 1080p30 is unchanged, the others match it. `s_spd` = eighths of the 1080p30 step per
+  field. The sweep's step is scaled (`c_sp`), the targets and the rings' ripple take none, one or two whole steps a field
+  (`s_tk`), the Osc counter counts eighths.
+- Preset Init first. README: latency corrected to 44.
+- Numbers: 6,971 cells, 19 block RAMs, HD Analog 98.5 MHz (seed 4, the TOML's) / 108.4 MHz (seed 1). LZX's latency
+  check passes (44). 1080p30, S7 Offset, low Power, black input: d = 0.05 after 30 fields against v1.0.0, so the
+  motion is the same. Nothing left out.
+- Build (stock LZX flow on core 1.0.3, seed 4, 8 of 8): MHz HD Analog 98.46, SD Analog 103.82, HD HDMI 99.44, SD HDMI 106.95, HD Dual 93.80, SD Dual 88.94, HD Standalone 97.50, SD Standalone 98.89; HD HDMI HSYNC -1.15 ns.
+
+## The program as built (v0.1.0)
+
 **v0.1.0 built 2026-11-29, not flashed.** Patchbay (wave 3). A radar plan-position indicator patched from ramps:
 a rectangular-to-polar converter turns the H and V ramps into a radius ramp and a bearing ramp, a sawtooth LFO is
 the antenna, window comparators draw the sweep line, range rings and bearing lines, and an exponential-decay

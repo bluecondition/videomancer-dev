@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Radar v0.1.0 -- Patchbay: a PPI scope.
+-- Radar -- Patchbay: a PPI scope.
 --
 -- The patch:
 --   H ramp, V ramp (Range = their gain; S7 Offset moves their origin) -> rectangular-to-polar converter (an
@@ -13,13 +13,14 @@
 --   noise source, sampled and held per range-bearing cell, re-sampled each pass -> sea clutter (Gain, S9)
 --   three drifting target blips; camera luma (box-filtered, slewed) -> soft keyer (Gain) -> echoes (K6)
 --        (S11 Osc: a drifting cell field, a weather front); all returns painted by the afterglow
---   everything summed -> P7 phosphor colouriser (Colour): blue-white flash, green, dim yellow-green persistence
+--   everything summed (soft-limited above 3/4) -> P7 phosphor colouriser (Colour): blue-white flash, green, dim yellow-green persistence
 --
 --   K1  Range        radius ramp gain: the rings spread (0) or tighten (1023), square law
 --   K2  Gain         receiver gain: echo key threshold, clutter density and reach
 --   K3  Sweep        antenna speed, bipolar, square law, +-8 deadband (centre = parked)
 --   K4  Persistence  the decay waveshaper: a short flick .. most of a turn
---   K5  Colour       phosphor: amber, P1 green, P7 (default), blue-white, blends between (16 dithered steps)
+--   K5  Colour       phosphor: amber, P1 green, P7 (default), blue-white (80 %), weather-radar colours (100 %),
+--                    blends between (16 dithered steps)
 --   K6  Camera       echo strength (0 = the black-input picture exactly)
 --   S7  Display      Centred / Offset (the origin near the lower-left corner: an off-centre PPI)
 --   S8  Grid         On / Off (range rings and bearing lines)
@@ -27,7 +28,7 @@
 --   S10 Antenna      Single / Twin (two antennas back to back: two sweeps, two fans)
 --   S11 Source       Video / Osc
 --   P12 POWER        transmitter power: faint short fan, near returns only .. everything returns, the fan
---                    glows round most of the turn, rings bloom, echoes saturate
+--                    glows round most of the turn, rings bloom, echoes at full strength
 --
 -- Engine: vblank-zone sequencer (one 32-bit serial multiplier, 21 slots, shared knob glide); a per-line V ramp
 -- (the CORDIC's quadrant fold); a 34-stage pixel path (CORDIC, comparators, decay ROM,
@@ -129,9 +130,12 @@ architecture radar of program_top is
     signal s_lb_wd : std_logic_vector(15 downto 0) := x"0000";
     signal s_lb_we : std_logic := '0';
     signal s_lb_q  : std_logic_vector(15 downto 0) := x"0000";
+    signal s_fln   : std_logic := '1';                                   -- first active line of the field, at the input
+    signal s_flo   : std_logic := '1';                                   -- the same for the output's vertical mix
+    signal s_vsh   : unsigned(1 downto 0) := "10";                       -- vertical slew: 0 = 1/8, 1 = 1/16, 2 = 1/32 per line
     signal s_wcol  : unsigned(10 downto 0) := (others => '0');
     signal s_lin   : unsigned(7 downto 0) := (others => '0');
-    signal s_lav, s_f1, s_f2 : std_logic := '0';
+    signal s_lav, s_lavd, s_f1, s_f2 : std_logic := '0';
     signal s_lc    : unsigned(2 downto 0) := (others => '0');
     signal s_lcell, s_fcell, s_wcell : unsigned(7 downto 0) := (others => '0');
     signal s_acc, s_sum8 : unsigned(10 downto 0) := (others => '0');
@@ -181,7 +185,7 @@ architecture radar of program_top is
     -- oscillator source (Source = Osc): three drifting triangle gratings, a cell field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a field step: 16 and 12 each, both close after 2^14
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_od  : unsigned(15 downto 0) := (others => '0');
@@ -194,6 +198,9 @@ architecture radar of program_top is
     signal s_ysr  : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
+    -- same speed in every format: motion runs in eighths of its 1080p30 step per field (60 fields 4, 50: 5, 30: 8, 24 / 25: 10)
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_tk   : unsigned(4 downto 0) := (others => '0');              -- eighths left over (2 .. 0), whole steps this field (4 .. 3)
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_idle : unsigned(9 downto 0) := (others => '0');
     signal s_zone, s_zone_d, s_zgo : std_logic := '0';
@@ -244,7 +251,7 @@ architecture radar of program_top is
     signal z_T6  : unsigned(7 downto 0) := (others => '0');
     signal c_t63 : unsigned(9 downto 0) := (others => '0');
     signal c_cg  : unsigned(7 downto 0) := (others => '0');
-    signal c_sp  : unsigned(13 downto 0) := (others => '0');
+    signal c_sp  : unsigned(14 downto 0) := (others => '0');
     signal c_pwo : signed(7 downto 0) := (others => '0');
     signal c_lvl : unsigned(5 downto 0) := (others => '0');
     signal c_lvb : unsigned(5 downto 0) := (others => '0');
@@ -382,6 +389,7 @@ architecture radar of program_top is
     signal s_y16, s_u16, s_v16 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y18, s_u18, s_v18 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y19, s_u19, s_v19 : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal n_y19 : unsigned(9 downto 0);
     signal s_y20, s_u20, s_v20 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_y21 : unsigned(9 downto 0) := to_unsigned(64, 10);
     signal s_u21, s_v21 : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -449,6 +457,17 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ysr <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            case to_integer(unsigned(s_tid)) is                              -- the echoes' vertical slew, by line height
+                when 0 | 8                       => s_vsh <= "00";
+                when 1 | 2 | 10 | 4 | 12 | 5 | 6 | 14 => s_vsh <= "01";
+                when others                      => s_vsh <= "10";
+            end case;
+            case to_integer(unsigned(s_tid)) is                              -- eighths of the 1080p30 step per field
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd <= to_unsigned(4, 4);
+                when 1 | 5 | 8 | 12          => s_spd <= to_unsigned(5, 4);
+                when 3 | 9 | 11              => s_spd <= to_unsigned(10, 4);
+                when others                  => s_spd <= to_unsigned(8, 4);
+            end case;
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -591,6 +610,17 @@ begin
             end if;
 
             if s_zone = '1' then
+                -- the targets' LFOs and the rings' ripple: none, one or two whole steps this field
+                if s_zc = 4 then s_tk <= resize(s_tk(2 downto 0), 5) + s_spd; end if;
+                if (s_zc = 20 and s_tk(4 downto 3) /= 0) or (s_zc = 22 and s_tk(4) = '1') then
+                    z_tq(0) <= z_tq(0) + to_unsigned(33, 18);
+                    z_tq(1) <= z_tq(1) - to_unsigned(20, 18);
+                    z_tq(2) <= z_tq(2) + to_unsigned(13, 18);
+                    z_ph(0) <= z_ph(0) + 2;
+                    z_ph(1) <= z_ph(1) + 1;
+                    z_ph(2) <= z_ph(2) + 1;
+                    c_rph   <= c_rph + 2;
+                end if;
                 -- products, stored at 50 + 32 k
                 if s_zc(4 downto 0) = "10010" then
                     case to_integer(s_zc(10 downto 5)) is
@@ -613,7 +643,9 @@ begin
                         when 14 => c_rc  <= to_unsigned(140, 11) + resize(f_acc(19 downto 10), 11);
                         when 15 => z_T   <= to_unsigned(120, 8) - f_acc(17 downto 10);
                         when 16 => z_T6  <= f_acc(15 downto 8);
-                        when 17 => c_sp  <= f_acc(17 downto 4);
+                        when 17 =>                                       -- the sweep's step: 8/8 or 4/8 here, the odd quarter below
+                            if s_spd(3) = '1' then c_sp <= resize(f_acc(17 downto 4), 15);
+                            else c_sp <= resize(f_acc(17 downto 5), 15); end if;
                         when 18 => c_pwo <= signed(resize(f_acc(16 downto 10), 8)) - 51;
                         when 19 => c_lvl <= to_unsigned(13, 6) + f_acc(14 downto 10);
                         when 20 => c_L1  <= to_unsigned(140, 8) + f_acc(16 downto 10);
@@ -621,14 +653,14 @@ begin
                     end case;
                 end if;
                 case to_integer(s_zc) is
-                    -- knob decodes and per-mode operands (after the glide), the targets' LFOs
+                    -- knob decodes and per-mode operands (after the glide)
                     when 26 =>
                         z_m3 <= f_bm(unsigned(registers_in(2)));
                         if unsigned(registers_in(2)) < 504 then z_ccw <= '1'; else z_ccw <= '0'; end if;
                         z_m4 <= to_unsigned(1023, 10) - s_g4(12 downto 3);
                         c_cg <= s_g6(12 downto 5);
                         c_k5 <= s_g5(12 downto 3);
-                        -- U0 operand: 4 x0 + xs - 4 CX (CX = 840, or 360 offset); V0: (ys - 512 CY) / 8 (CY = 600, or 900)
+                        -- U0 operand: 4 x0 + xs - 4 CX (CX = 960, or 360 offset); V0: (ys - 512 CY) / 8 (CY = 540, or 900)
                         if s_off = '1' then
                             case to_integer(s_xs) is
                                 when 4      => z_v4 <= to_signed(-476, 13);
@@ -638,21 +670,15 @@ begin
                             v_y := signed(resize(s_ys, 21)) - to_signed(460800, 21);
                         else
                             case to_integer(s_xs) is
-                                when 4      => z_v4 <= to_signed(-2396, 13);
-                                when 3      => z_v4 <= to_signed(-3357, 13);
-                                when others => z_v4 <= to_signed(-3358, 13);
+                                when 4      => z_v4 <= to_signed(-2876, 13);
+                                when 3      => z_v4 <= to_signed(-3837, 13);
+                                when others => z_v4 <= to_signed(-3838, 13);
                             end case;
-                            v_y := signed(resize(s_ys, 21)) - to_signed(307200, 21);
+                            v_y := signed(resize(s_ys, 21)) - to_signed(276480, 21);
                         end if;
                         z_v5 <= resize(shift_right(v_y, 3), 18);
                         if s_ys > 700 then z_sd <= '1'; else z_sd <= '0'; end if;
-                        z_tq(0) <= z_tq(0) + to_unsigned(33, 18);
-                        z_tq(1) <= z_tq(1) - to_unsigned(20, 18);
-                        z_tq(2) <= z_tq(2) + to_unsigned(13, 18);
-                        z_ph(0) <= z_ph(0) + 2;
-                        z_ph(1) <= z_ph(1) + 1;
-                        z_ph(2) <= z_ph(2) + 1;
-                    when 27 =>
+                    when 21 | 23 =>
                         if z_tq(0) >= C_TURN4 then z_tq(0) <= z_tq(0) - C_TURN4; end if;
                         if z_tq(1) >= C_TURN4 then z_tq(1) <= z_tq(1) + C_TURN4; end if;   -- wrapped below zero
                         if z_tq(2) >= C_TURN4 then z_tq(2) <= z_tq(2) - C_TURN4; end if;
@@ -661,6 +687,8 @@ begin
                         v_t := f_tri8(z_ph(0)(11 downto 4)); v_r := to_unsigned(198, 13) + resize(v_t(7 downto 2), 13); c_rtc(0) <= v_r(12 downto 4);
                         v_t := f_tri8(z_ph(1)(11 downto 4)); v_r := to_unsigned(348, 13) + resize(v_t(7 downto 2), 13); c_rtc(1) <= v_r(12 downto 4);
                         v_t := f_tri8(z_ph(2)(11 downto 4)); v_r := to_unsigned(468, 13) + resize(v_t(7 downto 2), 13); c_rtc(2) <= v_r(12 downto 4);
+                    when 900 =>
+                        if s_spd(0) = '1' or s_spd(1) = '1' then c_sp <= c_sp + shift_right(c_sp, 2); end if;
                     -- derived values, after the products
                     when 1000 =>
                         case to_integer(s_xs) is
@@ -685,7 +713,6 @@ begin
                         else
                             z_thn <= signed(resize(z_th, 21)) + signed(resize(c_sp, 21));
                         end if;
-                        c_rph <= c_rph + 2;
                     when 1001 =>
                         if z_thn < 0 then
                             v_th := z_thn + to_signed(786432, 21);
@@ -776,11 +803,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             s_od  <= ('0' & s_ox(15 downto 1)) + s_oy;
             s_otx <= f_tri7(s_ox(15 downto 8)); s_oty <= f_tri7(s_oy(15 downto 8));
             s_o3  <= resize(s_otx, 9) + resize(s_oty, 9) + resize(f_tri7(s_od(15 downto 8)), 9);
@@ -819,10 +846,16 @@ begin
                     s_f1    <= '1';
                 end if;
             end if;
-            -- 3: state += (cell average * 16 - state) / 32
+            -- 3: state += (cell average * 16 - state) / 32 (/ 16 or / 8 where a line is taller); the field's
+            --    first line loads the average itself, so nothing of the field before is left
             v_d := signed(resize(s_sum8 & '0', 13)) - signed(resize(s_old, 13));
-            v_d := signed(resize(s_old, 13)) + shift_right(v_d, 5);
-            s_new   <= unsigned(v_d(11 downto 0));
+            case to_integer(s_vsh) is
+                when 0      => v_d := shift_right(v_d, 3);
+                when 1      => v_d := shift_right(v_d, 4);
+                when others => v_d := shift_right(v_d, 5);
+            end case;
+            v_d := signed(resize(s_old, 13)) + v_d;
+            if s_fln = '1' then s_new <= s_sum8 & '0'; else s_new <= unsigned(v_d(11 downto 0)); end if;
             s_wcell <= s_fcell;
             s_f2    <= s_f1;
             -- 4: write
@@ -830,8 +863,17 @@ begin
             s_lb_wa <= s_wcell;
             s_lb_wd <= "0000" & std_logic_vector(s_new);
 
-            -- pixel side: the cell stream (the line above's state), two slews across, gain, key
-            s_lv <= unsigned(s_lb_q(11 downto 0));
+            -- first line of the field: set in the vblank zone, cleared as that line's last cell average is taken
+            s_lavd <= s_lav;
+            if s_zone = '1' then
+                s_fln <= '1'; s_sum8 <= (others => '0');
+            elsif s_lav = '0' and s_lavd = '1' then
+                s_fln <= '0';
+            end if;
+
+            -- pixel side: the cell stream (the line above's state; on the first line the cell just averaged),
+            -- two slews across, gain, key
+            if s_fln = '1' then s_lv <= s_sum8 & '0'; else s_lv <= unsigned(s_lb_q(11 downto 0)); end if;
             v_e  := signed(resize(s_lv & "0000", 17)) - signed(resize(s_h1, 17));
             v_e  := signed(resize(s_h1, 17)) + shift_right(v_e, 4);
             s_h1 <= unsigned(v_e(15 downto 0));
@@ -1129,11 +1171,18 @@ begin
             p28_s  <= resize(p27_sa, 11) + resize(p27_sb, 11);
             p28_ir <= p27_ir;
             p29_in <= resize(p28_s, 12) + resize(p28_ir, 12);
-            -- 30: face mask + rim, clamp
+            -- 30: face mask + rim, soft clamp
             v_u := (others => '0');
             if p_bz(29)(1 downto 0) = "10" then v_u := to_unsigned(56, 10); elsif p_bz(29)(1 downto 0) = "01" then v_u := to_unsigned(20, 10); end if;
             if p_bz(29)(2) = '1' then v_w := p29_in + resize(v_u, 12); else v_w := resize(v_u, 12); end if;
-            if v_w > 255 then p30_i <= to_unsigned(255, 8); else p30_i <= v_w(7 downto 0); end if;
+            -- shoulder: up to 192 unchanged, above it 192 + (sum - 192) / 4, full at 444
+            if v_w(11 downto 6) < 3 then
+                p30_i <= v_w(7 downto 0);
+            elsif v_w >= 444 then
+                p30_i <= to_unsigned(255, 8);
+            else
+                p30_i <= to_unsigned(144, 8) + v_w(8 downto 2);
+            end if;
             -- 31: dither (Bayer from the stage-30 column and the line), colouriser address (step x 64 + level)
             v_bay := C_BAY(to_integer(l_j & p_col));
             v_k := resize(c_k5, 11) + resize(v_bay & "00", 11);
@@ -1187,7 +1236,14 @@ begin
             if s_gav_sr(37) = '1' then v_k19 <= v_k19 + 1; else v_k19 <= (others => '0'); end if;   -- column of the stage-39 pixel
             v_qy <= vy(to_integer(v_k17(10 downto 1)));
             v_qc <= vc(to_integer(v_k17(10 downto 2)));
-            v_fy <= v_qy; v_fc <= v_qc;
+            -- the line above; on the field's first line the line itself (the store still holds the last field's end)
+            if s_zone = '1' then s_flo <= '1';
+            elsif s_gav_sr(38) = '1' and s_gav_sr(37) = '0' then s_flo <= '0'; end if;
+            if s_flo = '1' then
+                v_fy <= std_logic_vector(n_y19(9 downto 2)); v_fc <= std_logic_vector(s_u18(9 downto 2)) & std_logic_vector(s_v18(9 downto 2));
+            else
+                v_fy <= v_qy; v_fc <= v_qc;
+            end if;
             v_py <= s_y19; v_pu <= s_u19; v_pv <= s_v19;
             v_wye <= s_gav_sr(37) and v_k19(0);
             v_wya <= v_k19(10 downto 1);
@@ -1209,7 +1265,6 @@ begin
     ---------------------------------------------------------------------------
     p_out : process(clk)
         variable v_sc : unsigned(13 downto 0);
-        variable v_dl : unsigned(9 downto 0);
         variable v_mx : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
@@ -1246,8 +1301,7 @@ begin
             v_sc := resize(s_bbu, 14) + s_bbud; s_u18 <= v_sc(13 downto 4);
             v_sc := resize(s_bbv, 14) + s_bbvd; s_v18 <= v_sc(13 downto 4);
             -- 39: luma 13/16
-            if s_y18 > 64 then v_dl := s_y18 - 64; else v_dl := (others => '0'); end if;
-            s_y19 <= s_y18 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
+            s_y19 <= n_y19;
             s_u19 <= s_u18; s_v19 <= s_v18;
             -- 40: vertical mix with the line above
             v_mx := resize(s_y19, 11) + resize(unsigned(v_fy) & "10", 11);             s_y20 <= v_mx(10 downto 1);
@@ -1261,6 +1315,13 @@ begin
             end if;
         end if;
     end process p_out;
+
+    p_sc : process(all)
+        variable v_dl : unsigned(9 downto 0);
+    begin
+        if s_y18 > 64 then v_dl := s_y18 - 64; else v_dl := (others => '0'); end if;
+        n_y19 <= s_y18 - shift_right(v_dl, 3) - shift_right(v_dl, 4);
+    end process p_sc;
 
     data_out.y       <= std_logic_vector(s_y21);
     data_out.u       <= std_logic_vector(s_u21);
