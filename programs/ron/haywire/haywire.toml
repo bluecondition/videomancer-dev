@@ -10,7 +10,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.haywire"
 program_name = "Haywire"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -36,7 +36,7 @@ name_label = "Trigger"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 700
+initial_value = 250
 display_float_digits = 1
 suffix_label = "%"
 
@@ -123,7 +123,7 @@ suffix_label = "%"
 [[preset]]
 name = "Default"
 rotary_potentiometer_1 = 560
-rotary_potentiometer_2 = 700
+rotary_potentiometer_2 = 250
 rotary_potentiometer_3 = 450
 rotary_potentiometer_4 = 720
 rotary_potentiometer_5 = 420
@@ -138,7 +138,7 @@ linear_potentiometer_12 = 300
 [[preset]]
 name = "Rainbow Melt"
 rotary_potentiometer_1 = 700
-rotary_potentiometer_2 = 760
+rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 760
 rotary_potentiometer_5 = 600
@@ -153,7 +153,7 @@ linear_potentiometer_12 = 420
 [[preset]]
 name = "Snake Charmer"
 rotary_potentiometer_1 = 420
-rotary_potentiometer_2 = 700
+rotary_potentiometer_2 = 250
 rotary_potentiometer_3 = 520
 rotary_potentiometer_4 = 1000
 rotary_potentiometer_5 = 900
@@ -168,7 +168,7 @@ linear_potentiometer_12 = 380
 [[preset]]
 name = "Meltdown"
 rotary_potentiometer_1 = 900
-rotary_potentiometer_2 = 820
+rotary_potentiometer_2 = 350
 rotary_potentiometer_3 = 450
 rotary_potentiometer_4 = 820
 rotary_potentiometer_5 = 420

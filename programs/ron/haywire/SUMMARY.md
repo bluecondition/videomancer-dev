@@ -1,5 +1,19 @@
 # Haywire — analog glitch-box emulation
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **Echo lines copy the contour** (p_ring, p_luma). The trigger no longer compares with the luma at the last sync but walks a fixed ladder of levels, 16 + n x Q (Q = the Trigger step), with Q/4 of hysteresis; the ladder is the same on every row and starts at black at each line. Its luma is smoothed down the column first: `ram_v`, 2048 x 10 (5 RAM), new = 3/4 old + 1/4 line, addressed from HSYNC so the read can run ahead; the first line of a field takes itself, so nothing comes over from the bottom of the last picture. A steep edge is climbed one level a clock, and a chain of falling steps keeps the colour of its first (`lc_near`, p_lcol). The key of the roughness hits (`rk_a`) is one per segment instead of one per row, so Chaos moves lines in pieces and no longer frays them. Grain on a still-like clip, change per frame in S8 Dim: 136 codes before, 65 now.
+- **Trigger 24 %** (250) at power-up and in Default and Snake Charmer; Rainbow Melt 300, Meltdown 350 (were 700, 700, 760, 820). Few levels give long trains, so Ring works over its whole travel.
+- **Invert** (a5_pol): the sides are exchanged with S11 on, except in the first 8 px of a line, where the train starts from the black blanking.
+- **Dropout bands** (p_osc): every train adds the level of its contour (`a7_lv`, bits reversed) to the segment's random, and the echo count `os_n` goes round instead of stopping at 15, so the far echoes of a long train have draws of their own.
+- **Same size in every format**: Spacing and Ring have a curve per picture size in the ROM (512 x 16, slots 10/11 for 720p, 14/15 for SD; the SD period is eased towards 4 px at the short end), the line width comes from its own curve (slot 8, 7 px at 1080 as a phase), the segments are 8 lines at 1080, 5 or 6 at 720p, 4 at 480p/576p, 2 per field at 480i/576i.
+- **Same speed**: 1080p30 as before; moves and torn bands go in steps of 1/30 s (`st_acc`, eighths per field from the timing ID), hum roll (`hrate`) and hue drift (`hdrift`, three fraction bits) have scaled steps.
+- **Edges** (p_out): the first pixel is its own left neighbour; the last one stays to the end of the window, so the four black columns on the right are gone as well.
+- Latency: the smoothing stage took the place of the IO-align pad, still 28 clocks (24 + 4 late syncs), KD 6, SYNC_D 20.
+- Size: HD Analog 7,086 LC, 14 RAM (was 6,827 / 8), 95.7 MHz on seeds 1 and 2; HD Dual 7,186 LC, 15 RAM, 95.1 MHz on seed 1.
+- `no_rw_check` on `ram_v`: it is read four clocks ahead of the column being written.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 95.68, SD Analog 91.26, HD HDMI 97.55, SD HDMI 95.81, HD Dual 95.05, SD Dual 92.76, HD Standalone 95.39, SD Standalone 93.55; HD HDMI HSYNC -0.10 ns.
+
 **Status: REWORK (Ron, 11 Oct 2026)**, moved to Rework in the Program Shelf report after v0.3.0. The rework direction is undecided; do not iterate without a new brief. v0.3.0 is timing-closed with pin-skew-screened HD seeds; its hardware verdict isn't recorded. v0.1.0 and v0.2.0 were seen on hardware (Ron's notes are in the version log).
 
 ## Brief

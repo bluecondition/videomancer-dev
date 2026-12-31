@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- haywire.vhd  (v0.3.0 — analog glitch-box emulation)
+-- haywire.vhd  (analog glitch-box emulation)
 --
 -- Makes live video look as if it went through a circuit-bent analog glitch
 -- box (the Tachyons+ DreamWeapon / Psychenizer / Mezkalin class).  Their demo
@@ -9,9 +9,11 @@
 -- signal path rather than as an overlay:
 --
 --   LINES THAT RADIATE FROM EDGES.  A per-scanline oscillator is HARD-SYNCED
---   by the picture.  Whenever the low-passed luma has moved more than the
---   Trigger step since the last sync (a delta comparator, the way the boxes'
---   comparators lock onto video), the phase resets.  The oscillator's wrap
+--   by the picture.  Whenever the smoothed luma crosses one of a ladder of
+--   levels a Trigger step apart (the way the boxes' comparators lock onto
+--   video), the phase resets.  The ladder is the same on every row and the
+--   luma is smoothed across four pixels and down the column, so neighbouring
+--   rows sync on the same contour and the echoes join into long lines.  The oscillator's wrap
 --   points are then thick lines at fixed distances after every contour:
 --   echoes that copy each contour's shape, spaced apart, fading with
 --   distance, in the colour of the edge's bright side (a falling edge
@@ -20,16 +22,17 @@
 --   frequency-modulated by luma (Bend), so the echoes bunch and swerve
 --   through bright areas and snake down the picture; Chaos random-walks it
 --   from a column-keyed generator (the same on every row) and drops and
---   fattens echoes per 8-line segment, so the lines wander and break but
---   stay lines.
+--   fattens single trains per 8-line segment, so the lines wander and break
+--   but stay lines.  Spacing, thickness, Ring and the segments are fractions
+--   of the picture, the same in every format.
 --
 --   HOLD / MOVE.  The echoes do not crawl like a free-running oscillator:
 --   every random that places a line (column pattern, segment dropouts and
 --   widths, per-line phase scatter and jitter, the wobble) is restarted
 --   from a seed each frame, so the picture holds dead still.  At random
---   moments (Chaos sets how often: never at 0, every ~2 s at the default,
+--   moments (Chaos sets how often: never at 0, every ~4 s at the default,
 --   several times a second at the top) the seeds snap to new values and the
---   lines slide for 2..17 frames at a random speed and direction (pattern
+--   lines slide for 2..17 steps of 1/30 s at a random speed and direction (pattern
 --   crawl, a global phase slip, the wobble advancing), then freeze again.  Soft sync keeps the phase
 --   free-running: the contours only light the lines, which snake through
 --   the whole picture on luma alone.
@@ -47,8 +50,8 @@
 --
 -- Controls:
 --   K1 Drive    luma gain 0.25x .. 4x (50% = unchanged); peaks blow out into snow
---   K2 Trigger  sync sensitivity: how small a luma change launches an echo train
---   K3 Spacing  echo spacing, ~6 .. 160 px at HD
+--   K2 Trigger  how many luma levels launch echo trains: few long bold ones .. many short
+--   K3 Spacing  echo spacing, ~6 .. 160 px at 1080
 --   K4 Ring     how far the echo trains radiate, ~24 px .. full width
 --   K5 Bend     luma FM depth: echoes bunch and swerve through bright areas
 --   K6 Chaos    how often the lines jump and slide (still in between), and
@@ -62,15 +65,17 @@
 --
 -- Structure (all streaming, no frame store):
 --   * Input video is written into EBR rings every clock (neutral in blanking).
---     Ring A (8-bit luma) feeds the trigger/oscillator path; rings Y and UV
---     feed the picture path KD = 5 clocks later.  Both read the same per-line
+--     Ring A (8-bit luma, smoothed down the column through a line buffer)
+--     feeds the trigger/oscillator path; rings Y and UV feed the picture path
+--     KD = 6 clocks later.  Both read the same per-line
 --     displacement (the instability jitter and tears, rightward only) because
 --     the Y/UV read address IS ring A's address delayed KD clocks; UV reads
 --     cs px further back (chroma slip).
 --   * Knobs run through one time-shared control engine (deadband, glide,
---     curve ROM in EBR, one multiplier) instead of per-knob hardware.
+--     curve ROM in EBR with the picture-size scaling in it, one multiplier)
+--     instead of per-knob hardware.
 --   * Syncs ride a separate EBR ring at a fixed SYNC_D, so the program has one
---     latency in every mode (22 clocks).
+--     latency in every mode (24 clocks, and the syncs 4 more: 28).
 --   * Output: Psyche/natural colour, line composite, snow, then the HD HDMI
 --     bar guard ([1 2 1] on Y, U and V, luma scaled to white ~775)
 --     and a neutral blanking gate on a generated, hsync-parity-locked avid.
@@ -93,21 +98,16 @@ use work.video_stream_pkg.all;
 architecture haywire of program_top is
     -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
-    -- IO-align pad: 1 register stage after the program's own output so the
-    -- data_in -> data_out latency (23 + 1 = 24 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 24;
-    signal s_io_align_in : t_video_stream_yuv444_30b;
-    type t_io_align_pad is array (0 to 0) of t_video_stream_yuv444_30b;
-    signal s_io_align_pad : t_io_align_pad;
+    -- data_in -> data_out is 24 clocks, then the four of the late syncs: 28,
+    -- a multiple of 4 as the SDK requires (processing_delay_clks in the TOML).
 
     constant C_BLK    : unsigned(9 downto 0) := to_unsigned(64, 10);
     constant C_MID    : unsigned(9 downto 0) := to_unsigned(512, 10);
     -- Ring Y/UV read address trails ring A's by KD clocks (the depth of the
     -- line-render path minus the picture path up to the composite).
-    constant KD       : natural := 5;
-    -- Sync ring read offset: data_out is 22 clocks behind data_in.
-    constant SYNC_D   : natural := 19;
+    constant KD       : natural := 6;
+    -- Sync ring read offset: the output register is 24 clocks behind data_in.
+    constant SYNC_D   : natural := 20;
     constant C_KNEE   : integer := 700;   -- drive level where peaks start
     constant C_YMAX   : integer := 940;
     constant C_INCMAX : integer := 24576; -- oscillator step cap (2.67 px period)
@@ -116,8 +116,11 @@ architecture haywire of program_top is
     constant C_DMAXPX : integer := 480;   -- displacement cap (ring is 512)
 
     -- ========================================================================
-    -- Knob curves for the control engine, one EBR: address = slot & point,
-    -- 17 points per slot, interpolated on knob(5:0).
+    -- Knob curves for the control engine, two EBR: address = slot & point,
+    -- 17 points per slot, interpolated on knob(5:0).  Spacing and Ring have a
+    -- curve per picture size, so that an echo takes the same share of the line
+    -- in every format (1080 : 720p : SD = 1 : 2/3 : 3/8 px; the short end of
+    -- the SD spacing is eased so that it never goes under 4 px).
     --   0 Drive gain x64 (0.25 .. 4, unity at the centre)
     --   1 Trigger step, 8-bit luma (160 .. 8; knob up = more sensitive)
     --   2 Spacing: oscillator step for a 6 .. 160 px period
@@ -125,8 +128,10 @@ architecture haywire of program_top is
     --   4 Bend: FM depth x64 (0 .. 4, square law)
     --   5 (no curve: this slot computes fb = f0 * bend / 64)
     --   6 slider squared, 7 slider cubed
+    --   8 line width from K3: 7 px at 1080 as a phase, at most 0.69 period
+    --   10, 11 / 14, 15  Spacing and Ring for 720p / SD
     -- ========================================================================
-    type t_crom is array (0 to 255) of std_logic_vector(15 downto 0);
+    type t_crom is array (0 to 511) of std_logic_vector(15 downto 0);
     constant C_CROM : t_crom := (
         x"0010", x"0013", x"0017", x"001B", x"0020", x"0026", x"002D", x"0036",
         x"0040", x"004C", x"005B", x"006C", x"0080", x"0098", x"00B5", x"00D7",
@@ -159,8 +164,39 @@ architecture haywire of program_top is
         x"0000", x"0000", x"0002", x"0007", x"0010", x"001F", x"0036", x"0056",
         x"0080", x"00B6", x"00FA", x"014C", x"01B0", x"0225", x"02AD", x"034B",
         x"03FF", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000"
-    );
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"AFC8", x"AFC8", x"AFC8", x"A15B", x"8371", x"6B0D", x"5733", x"4703",
+        x"39D5", x"2F1D", x"265D", x"1F41", x"1975", x"14BA", x"10DF", x"0DC1",
+        x"0B36", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"4000", x"3420", x"2A75", x"2294", x"1C2A", x"16F0", x"12B0", x"0F38",
+        x"0C64", x"0A18", x"0838", x"06B2", x"0574", x"0471", x"039E", x"02F2",
+        x"0267", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"1000", x"0B9A", x"086A", x"061B", x"046C", x"0336", x"0254", x"01B0",
+        x"013A", x"00E4", x"00A5", x"0078", x"0057", x"003F", x"002D", x"0021",
+        x"0018", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"4016", x"3E2F", x"3AB8", x"355C", x"2E95", x"2767", x"20B3", x"1ADD",
+        x"15F6", x"11EC", x"0E9B", x"0BE7", x"09B2", x"07E5", x"066D", x"053D",
+        x"0445", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"1C73", x"14A0", x"0EF5", x"0ADB", x"07DD", x"05B5", x"0423", x"0300",
+        x"022D", x"0195", x"0125", x"00D5", x"009B", x"0070", x"0050", x"003B",
+        x"002B", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000");
 
     -- ========================================================================
     -- Hue wheel ROM: 256 hues at constant luma 560, max in-gamut chroma x0.92,
@@ -299,7 +335,7 @@ architecture haywire of program_top is
     -- Controls
     -- ========================================================================
     type t_k10 is array (0 to 6) of unsigned(9 downto 0);
-    type t_cv  is array (0 to 7) of unsigned(15 downto 0);
+    type t_cv  is array (0 to 8) of unsigned(15 downto 0);
     -- knobs 1..6 = entries 0..5, slider = entry 6
     signal k_hold : t_k10 := (others => C_MID);
     signal k_gl   : t_k10 := (others => C_MID);
@@ -307,8 +343,8 @@ architecture haywire of program_top is
     signal gl_cnt : unsigned(18 downto 0) := (others => '0');
     signal gl_tick: std_logic := '0';
     -- serial control engine: slot ce_c, step ce_t
-    signal ce_c   : unsigned(2 downto 0) := (others => '0');
-    signal ce_sel : std_logic_vector(0 to 7) := (others => '0');  -- one-hot ce_c, 1 clk late
+    signal ce_c   : unsigned(3 downto 0) := (others => '0');
+    signal ce_sel : std_logic_vector(0 to 8) := (others => '0');  -- one-hot ce_c, 1 clk late
     signal ce_pend: std_logic := '0';
     signal ce_t   : unsigned(3 downto 0) := (others => '0');
     signal ce_raw, ce_h, ce_g : unsigned(9 downto 0) := C_MID;
@@ -316,7 +352,8 @@ architecture haywire of program_top is
     signal ce_dh  : signed(10 downto 0) := (others => '0');
     signal ce_rail: std_logic := '0';
     signal ce_f   : unsigned(7 downto 0) := (others => '0');
-    signal ce_addr: unsigned(7 downto 0) := (others => '0');
+    signal ce_slot: unsigned(3 downto 0) := (others => '0');
+    signal ce_addr: unsigned(8 downto 0) := (others => '0');
     signal ce_romq: std_logic_vector(15 downto 0) := (others => '0');
     signal ce_ra, ce_rb : unsigned(15 downto 0) := (others => '0');
     signal ce_dd  : signed(16 downto 0) := (others => '0');
@@ -328,9 +365,8 @@ architecture haywire of program_top is
     signal sw_psy, sw_dim, sw_soft, sw_smear, sw_inv : std_logic := '0';
     signal drive_g  : unsigned(8 downto 0)  := to_unsigned(64, 9);
     signal trig_q   : unsigned(7 downto 0)  := to_unsigned(30, 8);
-    signal rmin_m1  : unsigned(5 downto 0)  := to_unsigned(5, 6);
     signal f0       : unsigned(14 downto 0) := to_unsigned(3000, 15);
-    signal rate     : unsigned(11 downto 0) := to_unsigned(150, 12);
+    signal rate     : unsigned(12 downto 0) := to_unsigned(150, 13);
     signal bend     : unsigned(7 downto 0)  := (others => '0');
     signal fb       : unsigned(15 downto 0) := (others => '0');
     signal chaos8   : unsigned(7 downto 0)  := (others => '0');
@@ -339,7 +375,6 @@ architecture haywire of program_top is
     signal chaos_a, chaos_l, dropth_a, dropth_l : unsigned(7 downto 0) := (others => '0');
     attribute keep : boolean;
     attribute keep of chaos_a, chaos_l, dropth_a, dropth_l : signal is true;
-    signal f0_7     : unsigned(17 downto 0) := (others => '0');
     signal d10, d05, d15, d20 : unsigned(15 downto 0) := to_unsigned(8192, 16);
     signal f0p, f0m : unsigned(15 downto 0) := (others => '0');
     signal s_lin, s_sq, s_cu : unsigned(9 downto 0) := (others => '0');
@@ -377,7 +412,7 @@ architecture haywire of program_top is
 
     -- per-line phase accumulators (advance on ACTIVE lines only)
     signal wph, wph_f, hph, hph_f : unsigned(15 downto 0) := (others => '0');
-    signal hdrift   : unsigned(7 downto 0) := (others => '0');
+    signal hdrift   : unsigned(10 downto 0) := (others => '0');
     signal sinw, sinh : signed(8 downto 0) := (others => '0');
 
     -- torn-band event
@@ -414,12 +449,21 @@ architecture haywire of program_top is
     signal bsn_line   : std_logic := '0';
     signal hpsy       : unsigned(7 downto 0) := (others => '0');
     signal seg_line   : unsigned(15 downto 0) := (others => '0');
+    signal seg_st     : unsigned(3 downto 0) := to_unsigned(2, 4);   -- 16 / lines per segment
+    signal seg_ac     : unsigned(3 downto 0) := (others => '0');
+    signal seg_new    : std_logic := '1';
     signal crng       : unsigned(31 downto 0) := x"6C8E9CF5";  -- column random
     signal col_seed   : unsigned(31 downto 0) := x"6C8E9CF5";
     -- hold / move: per-line randoms restart from line_seed every frame
     signal line_seed  : unsigned(31 downto 0) := x"1F123BB5";
     signal mv_thr     : unsigned(15 downto 0) := (others => '0');
     signal mv_hit     : std_logic := '0';
+    -- speed: eighths of a 1080p30 step per field, from the timing ID
+    signal spd        : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal st_acc     : unsigned(2 downto 0) := (others => '0');
+    signal st_nx      : unsigned(4 downto 0) := to_unsigned(8, 5);
+    signal st_two     : std_logic := '0';
+    signal hrate      : unsigned(9 downto 0) := to_unsigned(700, 10);
     signal mv_n       : unsigned(4 downto 0) := (others => '0');
     signal mv_vel     : signed(15 downto 0) := (others => '0');
     signal phg        : unsigned(15 downto 0) := (others => '0');
@@ -433,7 +477,7 @@ architecture haywire of program_top is
     signal g_wm1  : unsigned(11 downto 0) := to_unsigned(1919, 12);
     -- generated avid aligned to each pipeline depth: gv(m) is valid in the
     -- cycle a pixel whose vin cycle was c0 reaches c0 + m
-    signal gv     : std_logic_vector(0 to 15) := (others => '0');
+    signal gv     : std_logic_vector(0 to 20) := (others => '0');
 
     -- ========================================================================
     -- Rings (EBR)
@@ -457,6 +501,14 @@ architecture haywire of program_top is
     signal q_y   : std_logic_vector(15 downto 0) := (others => '0');
     signal q_c   : std_logic_vector(15 downto 0) := (others => '0');
     signal q_s   : std_logic_vector(7 downto 0)  := (others => '0');
+    -- vertical smoothing of the trigger's luma: one line of running means
+    type t_lb is array (0 to 2047) of std_logic_vector(9 downto 0);
+    signal ram_v : t_lb := (others => (others => '0'));
+    attribute no_rw_check of ram_v : signal is true;
+    signal lb_ra, lb_wa : unsigned(10 downto 0) := (others => '0');
+    signal lb_q  : std_logic_vector(9 downto 0) := (others => '0');
+    signal lb_r, lb_k, sm_l : unsigned(9 downto 0) := (others => '0');
+    signal top_l : std_logic := '1';
 
     -- ========================================================================
     -- Luma / trigger / oscillator path (aN valid at c0 + 2 + N)
@@ -467,13 +519,12 @@ architecture haywire of program_top is
     signal a3_d1, a3_d2 : unsigned(8 downto 0) := (others => '0');
     signal a3_s   : unsigned(9 downto 0) := (others => '0');
     signal a4_l   : unsigned(7 downto 0) := (others => '0');
-    signal a4_lp, a4_lm : signed(9 downto 0) := (others => '0');
     signal tr_hi  : signed(9 downto 0) := to_signed(46, 10);
     signal tr_lo  : signed(9 downto 0) := to_signed(-14, 10);
-    signal tr_dist: unsigned(5 downto 0) := (others => '1');
-    signal tr_ok  : std_logic := '1';
+    signal a6_lv, a7_lv : unsigned(5 downto 0) := (others => '0');   -- level of the sync
+    signal lc_near : std_logic := '0';
     signal drop_a : std_logic := '0';
-    signal rk_a   : unsigned(8 downto 0) := (others => '0');  -- per-row key
+    signal rk_a   : unsigned(8 downto 0) := (others => '0');  -- key of the roughness hits
     signal a5_ev, a6_ev, a7_ev : std_logic := '0';
     signal a5_pol, a6_pol, a7_pol : std_logic := '0';
     signal a4_mlo, a4_mhi : unsigned(15 downto 0) := (others => '0');
@@ -584,11 +635,12 @@ begin
         end if;
     end process p_tick;
 
-    -- One time-shared engine for every knob: 8 slots x 16 steps, a full
-    -- pass every 128 clocks.  Per slot: deadband hold (ADC flicker), a glide
+    -- One time-shared engine for every knob: 9 slots x 16 steps, a full
+    -- pass every 144 clocks.  Per slot: deadband hold (ADC flicker), a glide
     -- step if the tick has fired since this knob's last pass, then a curve
     -- lookup with linear interpolation on one multiplier.  Slot 7 reuses the
-    -- slider (second curve) and never writes its state; slot 5 (Hue, no
+    -- slider and slot 8 the Spacing knob (a second curve each) and never write
+    -- their state; slot 5 (Hue, no
     -- curve) spends the multiplier on fb = f0 * bend / 64.
     p_ctl : process(clk)
         variable v_kc : integer range 0 to 6;
@@ -599,16 +651,28 @@ begin
             ce_romq <= C_CROM(to_integer(ce_addr));
             ce_t <= ce_t + 1;
             if ce_t = 15 then
-                ce_c <= ce_c + 1;
+                if ce_c(3) = '1' then
+                    ce_c <= (others => '0');
+                else
+                    ce_c <= ce_c + 1;
+                end if;
             end if;
-            if ce_c = 7 then
+            if ce_c(3) = '1' then
+                v_kc := 2;
+            elsif ce_c(2 downto 0) = 7 then
                 v_kc := 6;
             else
-                v_kc := to_integer(ce_c);
+                v_kc := to_integer(ce_c(2 downto 0));
+            end if;
+            -- Spacing and Ring read the curve of the picture size
+            if ce_c(3 downto 1) = "001" and cls /= "00" then
+                ce_slot <= '1' & cls(1) & '1' & ce_c(0);
+            else
+                ce_slot <= ce_c;
             end if;
             -- one-hot slot, registered: the writes (steps 2, 3, 12) use it as
             -- plain enables instead of decoding ce_c in their cones
-            for i in 0 to 7 loop
+            for i in 0 to 8 loop
                 if to_integer(ce_c) = i then
                     ce_sel(i) <= '1';
                 else
@@ -625,7 +689,7 @@ begin
                     ce_h <= k_hold(v_kc);
                     ce_g <= k_gl(v_kc);
                 when 1 =>
-                    ce_pend <= gpend(v_kc) and not ce_sel(7);
+                    ce_pend <= gpend(v_kc) and not (ce_sel(7) or ce_sel(8));
                     ce_dh   <= signed('0' & ce_raw) - signed('0' & ce_h);
                     if ce_raw < 4 or ce_raw > 1019 then
                         ce_rail <= '1';
@@ -659,10 +723,10 @@ begin
                         end loop;
                     end if;
                 when 5 =>
-                    ce_addr <= ce_c & '0' & ce_g(9 downto 6);
+                    ce_addr <= ce_slot & '0' & ce_g(9 downto 6);
                     ce_f    <= "00" & ce_g(5 downto 0);
                 when 6 =>
-                    ce_addr <= ce_c & (('0' & ce_g(9 downto 6)) + 1);
+                    ce_addr <= ce_slot & (('0' & ce_g(9 downto 6)) + 1);
                 -- the EBR output holds point i during step 7 (address set at
                 -- step 5, read at step 6's edge) and point i + 1 during step 8
                 when 7 =>
@@ -684,7 +748,7 @@ begin
                     ce_pr <= resize(ce_plo, 26) + shift_left(resize(ce_phi, 26), 4);
                 when 12 =>
                     v_o := signed(resize(ce_ra, 18)) + resize(shift_right(ce_pr, 6), 18);
-                    for i in 0 to 7 loop
+                    for i in 0 to 8 loop
                         if ce_sel(i) = '1' then
                             cv(i) <= unsigned(std_logic_vector(v_o(15 downto 0)));
                         end if;
@@ -704,7 +768,8 @@ begin
     fb       <= cv(5);
     trig_q   <= cv(1)(7 downto 0);
     f0       <= cv(2)(14 downto 0);
-    rate     <= cv(3)(11 downto 0);
+    rate     <= cv(3)(12 downto 0);
+    d10      <= cv(8);
     bend     <= cv(4)(7 downto 0);
     s_sq     <= cv(6)(9 downto 0);
     s_cu     <= cv(7)(9 downto 0);
@@ -729,7 +794,6 @@ begin
             sw_smear <= registers_in(6)(3);
             sw_inv   <= registers_in(6)(4);
 
-            rmin_m1 <= to_unsigned(2, 6) + resize(trig_q(7 downto 3), 6);
             chaos_a  <= chaos8;
             chaos_l  <= chaos8;
             dropth_a <= dropth;
@@ -737,14 +801,9 @@ begin
             wamp     <= s_lin(9 downto 2);
             hamp     <= s_lin(9 downto 3);
 
-            -- line width: ~7 px at the base step (phase threshold f0 * 7),
-            -- with half / 1.5x / 2x variants for Chaos; capped at 0.69 period
-            f0_7 <= shift_left(resize(f0, 18), 3) - resize(f0, 18);
-            if f0_7 > 45000 then
-                d10 <= to_unsigned(45000, 16);
-            else
-                d10 <= f0_7(15 downto 0);
-            end if;
+            -- line width d10: ~7 px at the base step (phase threshold f0 * 7,
+            -- at most 0.69 period; engine slot 8), with half / 1.5x / 2x
+            -- variants for Chaos
             d05 <= shift_right(d10, 1);
             if d10 > 30000 then
                 d15 <= to_unsigned(45000, 16);
@@ -806,6 +865,8 @@ begin
         variable v_rp    : unsigned(10 downto 0);
         variable v_d     : unsigned(10 downto 0);
         variable v_ta    : signed(10 downto 0);
+        variable v_step  : std_logic;
+        variable v_sg    : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
             vin_y  <= data_in.y;
@@ -815,10 +876,25 @@ begin
             vin_hs <= data_in.hsync_n;
             vin_vs <= data_in.vsync_n;
             vin_fl <= data_in.field_n;
+            -- speed of everything that runs by the field: 1080p30 = 8 / 8
+            case registers_in(8)(3 downto 0) is
+                when "0000" | "0010" | "0100" | "0110" | "1010" | "1110" =>   -- 60
+                    spd <= to_unsigned(4, 4);   hrate <= to_unsigned(350, 10);
+                when "0001" | "0101" | "1000" | "1100" =>                     -- 50
+                    spd <= to_unsigned(5, 4);   hrate <= to_unsigned(438, 10);
+                when "0011" | "1001" | "1011" =>                              -- 24, 25
+                    spd <= to_unsigned(10, 4);  hrate <= to_unsigned(875, 10);
+                when others =>                                                -- 30
+                    spd <= to_unsigned(8, 4);   hrate <= to_unsigned(700, 10);
+            end case;
+            st_nx <= resize(st_acc, 5) + resize(spd, 5);
+
             p_av <= vin_av;
             p_hs <= vin_hs;
             p_vs <= vin_vs;
             fr_tick <= '0';
+            v_step := st_two;               -- a second step in this field (24, 25 fields)
+            st_two <= '0';
 
             -- free-running generators: xorshift32 (per-pixel snow, per-line
             -- draws) and an independent 31-bit LFSR (per-frame tear draws)
@@ -877,6 +953,9 @@ begin
                     act_w <= px_cnt;
                 end if;
                 aline <= aline + 1;
+                v_sg    := ('0' & seg_ac) + ('0' & seg_st);
+                seg_ac  <= v_sg(3 downto 0);
+                seg_new <= v_sg(4);
                 wph   <= wph + wstep;
                 hph   <= hph + hstep;
                 -- next line's randoms: a fixed sequence from line_seed
@@ -908,16 +987,42 @@ begin
                     hstep <= to_unsigned(240, 16);
                 end if;
                 wph    <= wph_f;
-                hph_f  <= hph_f + to_unsigned(700, 16);
+                hph_f  <= hph_f + resize(hrate, 16);
                 hph    <= hph_f;
-                hdrift <= hdrift + resize(hspeed, 8);
+                case spd is
+                    when "0100" => hdrift <= hdrift + shift_left(resize(hspeed, 11), 2);
+                    when "0101" => hdrift <= hdrift + shift_left(resize(hspeed, 11), 2) + resize(hspeed, 11);
+                    when "1010" => hdrift <= hdrift + shift_left(resize(hspeed, 11), 3) + shift_left(resize(hspeed, 11), 1);
+                    when others => hdrift <= hdrift + shift_left(resize(hspeed, 11), 3);
+                end case;
                 lr     <= line_seed;
+                -- moves and torn bands go in steps of 1/30 s in every format
+                st_acc <= st_nx(2 downto 0);
+                v_step := st_nx(3) or st_nx(4);
+                st_two <= st_nx(4);
+                -- segments of 8 lines at 1080: the same share of the height
+                if act_h >= 896 then
+                    seg_st <= to_unsigned(2, 4);
+                elsif act_h >= 640 then
+                    seg_st <= to_unsigned(3, 4);
+                elsif act_h >= 384 then
+                    seg_st <= to_unsigned(4, 4);
+                else
+                    seg_st <= to_unsigned(8, 4);
+                end if;
+                seg_ac  <= (others => '0');
+                seg_new <= '1';
+            elsif vin_av = '1' and saw_act = '0' then
+                saw_act <= '1';
+            end if;
+
+            if v_step = '1' then
 
                 -- HOLD / MOVE.  Holding, nothing that places a line changes
                 -- (every frame replays the same seeds).  A move snaps the
                 -- line seed (dropouts, widths, scatter, jitter all change),
-                -- then for 2..17 frames slides the column pattern a pixel a
-                -- frame, slips the global phase by a random velocity and
+                -- then for 2..17 steps slides the column pattern a pixel a
+                -- step, slips the global phase by a random velocity and
                 -- advances the wobble, then freezes.
                 if mv_n /= 0 then
                     mv_n     <= mv_n - 1;
@@ -948,8 +1053,6 @@ begin
                     thold   <= rng2(28 downto 27);
                     tvel    <= signed(std_logic_vector(rng2(30 downto 29))) & "0000";
                 end if;
-            elsif vin_av = '1' and saw_act = '0' then
-                saw_act <= '1';
             end if;
 
             -- ---------------------------------------------------------------
@@ -966,8 +1069,9 @@ begin
             else
                 crng <= xs32(crng);
             end if;
-            -- one random per 8-line segment picks each echo's dropout/width
-            if hs_st(2) = '1' and aline(2 downto 0) = "000" then
+            -- one random per segment (8 lines at 1080) for the echoes' dropout
+            -- and width; every train mixes its own level into it (p_line)
+            if hs_st(2) = '1' and seg_new = '1' then
                 seg_line <= lr(31 downto 16);
             end if;
             jit_v <= lr(5 downto 0) and jmax;
@@ -1025,7 +1129,7 @@ begin
                 bsn_line <= in_band;
             end if;
             -- Psyche palette rotation (instability drift, torn-band flips)
-            hpsy      <= hdrift + hoff_line;
+            hpsy      <= hdrift(10 downto 3) + hoff_line;
         end if;
     end process p_time;
 
@@ -1076,7 +1180,7 @@ begin
             end if;
 
             gv(0) <= g_avid;
-            for i in 1 to 15 loop
+            for i in 1 to 20 loop
                 gv(i) <= gv(i - 1);
             end loop;
         end if;
@@ -1093,19 +1197,49 @@ begin
         variable v_wc  : std_logic_vector(15 downto 0);
     begin
         if rising_edge(clk) then
+            -- the running mean of each column, a quarter of the new line at a
+            -- time; the first line of a field starts from itself.  The columns
+            -- count from HSYNC, so the read can run ahead of the picture.
+            if hs_st(0) = '1' then
+                lb_ra <= (others => '0');
+            else
+                lb_ra <= lb_ra + 1;
+            end if;
+            if hs_st(4) = '1' then
+                lb_wa <= (others => '0');
+            else
+                lb_wa <= lb_wa + 1;
+            end if;
+            lb_q <= ram_v(to_integer(lb_ra));
+            lb_r <= unsigned(lb_q);
+            lb_k <= lb_r - shift_right(lb_r, 2);
+            if aline = 0 then
+                top_l <= '1';
+            else
+                top_l <= '0';
+            end if;
+            if top_l = '1' then
+                sm_l <= unsigned(vin_y);
+            else
+                sm_l <= lb_k + unsigned(vin_y(9 downto 2));
+            end if;
+            if p_av = '1' then
+                ram_v(to_integer(lb_wa)) <= std_logic_vector(sm_l);
+                v_w8 := std_logic_vector(sm_l(9 downto 2));
+            else
+                v_w8 := x"10";
+            end if;
             if vin_av = '1' then
-                v_w8 := vin_y(9 downto 2);
                 v_wy := "000000" & vin_y;
                 v_wc := vin_u(9 downto 2) & vin_v(9 downto 2);
             else
-                v_w8 := x"10";
                 v_wy := "0000000001000000";
                 v_wc := x"8080";
             end if;
             ram_a(to_integer(wp)) <= v_w8;
             ram_y(to_integer(wp)) <= v_wy;
             ram_c(to_integer(wp)) <= v_wc;
-            ram_s(to_integer(wp)) <= "000" & gv(0) & vin_av & vin_hs & vin_vs & vin_fl;
+            ram_s(to_integer(wp)) <= "0000" & gv(0) & vin_hs & vin_vs & vin_fl;
             wp <= wp + 1;
 
             ra_a    <= wp - disp_line;
@@ -1141,24 +1275,23 @@ begin
             a3_d2 <= a3_d1;
             a3_s  <= ('0' & a2_s) + ('0' & a3_d2);
 
-            -- a4: low-passed luma and the two thresholds a sync AT this pixel
-            -- would leave behind (kept out of the trigger loop)
+            -- a4: low-passed luma
             v_l   := a3_s(9 downto 2);
             a4_l  <= v_l;
-            a4_lp <= signed(resize(v_l, 10)) + signed(resize(trig_q, 10));
-            a4_lm <= signed(resize(v_l, 10)) - signed(resize(trig_q, 10));
 
-            -- per-line sync drop, taken in this stage's own blanking
-            if gv(5) = '0' then
+            -- per-line sync drop, taken in this stage's own blanking, and the
+            -- key of the roughness hits (one per segment, so lines stay whole)
+            if gv(6) = '0' then
                 drop_a <= drop_line;
-                rk_a   <= lr(31 downto 23);
+                rk_a   <= seg_line(8 downto 0);
             end if;
 
-            -- a5: delta trigger.  Sync when the luma has left the band
-            -- (ref - Q, ref + Q) set at the last sync, and at least rmin px
-            -- have passed (qualification: analog noise and fine texture
-            -- cannot chain syncs).  The band edges are registers, so the loop
-            -- is two parallel compares.
+            -- a5: trigger.  The levels 16 + n * Q are the same on every row, so
+            -- neighbouring rows sync on the same contour of the picture.
+            -- (tr_lo, tr_hi) is the band around the present level; the lower
+            -- edge sits Q / 4 under it, so grain on a level cannot chatter.
+            -- A step moves the band by Q; a steep edge is climbed a level a
+            -- clock and the last step sets the phase.
             if signed(resize(a4_l, 10)) >= tr_hi then
                 v_hi := '1';
             else
@@ -1169,28 +1302,22 @@ begin
             else
                 v_lo := '0';
             end if;
-            if gv(6) = '0' then
-                -- blanking: reference = black, so a bright picture edge syncs
-                tr_hi   <= to_signed(16, 10) + signed(resize(trig_q, 10));
-                tr_lo   <= to_signed(16, 10) - signed(resize(trig_q, 10));
-                tr_dist <= (others => '1');
-                tr_ok   <= '1';
-                a5_ev   <= '0';
-            elsif (v_hi = '1' or v_lo = '1') and tr_ok = '1' and drop_a = '0' then
-                tr_hi   <= a4_lp;
-                tr_lo   <= a4_lm;
-                tr_dist <= (others => '0');
-                tr_ok   <= '0';
-                a5_ev   <= '1';
-                a5_pol  <= v_hi;
-            else
-                a5_ev <= '0';
-                if tr_dist /= 63 then
-                    tr_dist <= tr_dist + 1;
-                end if;
-                if tr_dist >= rmin_m1 then
-                    tr_ok <= '1';
-                end if;
+            a5_ev  <= '0';
+            -- the echo takes the bright side as seen: with Invert that is the
+            -- dark one (at the line's start it is always the picture's)
+            a5_pol <= v_hi xor (sw_inv and gv(15));
+            if gv(7) = '0' then
+                -- blanking: the ladder starts at black, so a bright picture edge syncs
+                tr_hi <= to_signed(16, 10) + signed(resize(trig_q, 10));
+                tr_lo <= to_signed(16, 10) - signed(resize(trig_q(7 downto 2), 10));
+            elsif v_hi = '1' then
+                tr_hi <= tr_hi + signed(resize(trig_q, 10));
+                tr_lo <= tr_lo + signed(resize(trig_q, 10));
+                a5_ev <= not drop_a;
+            elsif v_lo = '1' then
+                tr_hi <= tr_hi - signed(resize(trig_q, 10));
+                tr_lo <= tr_lo - signed(resize(trig_q, 10));
+                a5_ev <= not drop_a;
             end if;
 
             -- a4..a7: FM step = f0 + fb * luma / 256 (operands split hi/lo),
@@ -1226,6 +1353,8 @@ begin
             end if;
             a6_ev <= a5_ev;   a6_pol <= a5_pol;
             a7_ev <= a6_ev;   a7_pol <= a6_pol;
+            a6_lv <= unsigned(std_logic_vector(tr_hi(8 downto 3)));
+            a7_lv <= a6_lv;
         end if;
     end process p_luma;
 
@@ -1236,17 +1365,18 @@ begin
         variable v_s : unsigned(16 downto 0);
     begin
         if rising_edge(clk) then
-            if gv(9) = '0' then
+            if gv(10) = '0' then
                 ph0_a <= ph0_line;
             end if;
             v_s := ('0' & os_phi) + resize(a7_inc, 17);
             os_ev <= '0';
-            if gv(9) = '0' then
+            if gv(10) = '0' then
                 os_phi <= ph0_a;
                 os_amp <= (others => '0');
                 os_n   <= (others => '0');
                 os_wr  <= '0';
                 os_pol <= '0';
+                seg_a  <= seg_line;
             elsif a7_ev = '1' then
                 if sw_soft = '1' then
                     os_phi <= v_s(15 downto 0);
@@ -1259,6 +1389,11 @@ begin
                 os_n   <= (others => '0');
                 os_wr  <= '0';
                 os_pol <= a7_pol;
+                -- this train's own draw: the segment's random plus the level of
+                -- its contour, which neighbouring rows share (bits reversed, so
+                -- that levels next to each other land far apart)
+                seg_a  <= seg_line + (a7_lv(0) & a7_lv(1) & a7_lv(2) & a7_lv(3) & a7_lv(4) & a7_lv(5) &
+                                      "00" & a7_lv(0) & a7_lv(1) & a7_lv(2) & a7_lv(3) & a7_lv(4) & a7_lv(5) & "00");
                 os_ev  <= '1';
             else
                 os_phi <= v_s(15 downto 0);
@@ -1268,8 +1403,9 @@ begin
                 else
                     os_amp <= (others => '0');
                 end if;
-                -- the wrap is registered and counted a pixel late
-                if os_wr = '1' and os_n /= 15 then
+                -- the wrap is registered and counted a pixel late; the count goes
+                -- round, so that a long train's far echoes have draws of their own
+                if os_wr = '1' then
                     os_n <= os_n + 1;
                 end if;
             end if;
@@ -1288,12 +1424,9 @@ begin
         variable v_wc : unsigned(1 downto 0);
     begin
         if rising_edge(clk) then
-            if gv(10) = '0' then
-                seg_a <= seg_line;
-            end if;
             -- a9: this echo's index (a wrap still pending counts), its
             -- segment random, and the four width tests in parallel
-            if os_wr = '1' and os_n /= 15 then
+            if os_wr = '1' then
                 v_n := os_n + 1;
             else
                 v_n := os_n;
@@ -1340,7 +1473,7 @@ begin
     p_lcol : process(clk)
     begin
         if rising_edge(clk) then
-            if gv(13) = '0' then
+            if gv(14) = '0' then
                 sm_y    <= C_BLK;
                 sm_u    <= C_MID;
                 sm_v    <= C_MID;
@@ -1351,13 +1484,18 @@ begin
                     lc_u    <= b6_uc;
                     lc_v    <= b6_vc;
                     lc_lock <= '0';
-                    lc_cnt  <= (others => '0');
+                    lc_near <= '0';
                 else
-                    lc_y    <= sm_y;
-                    lc_u    <= sm_u;
-                    lc_v    <= sm_v;
+                    -- a steep fall takes several steps: the first has the colour
+                    if lc_near = '0' then
+                        lc_y <= sm_y;
+                        lc_u <= sm_u;
+                        lc_v <= sm_v;
+                    end if;
                     lc_lock <= '1';
+                    lc_near <= '1';
                 end if;
+                lc_cnt <= (others => '0');
                 sm_y <= b6_yb;
                 sm_u <= b6_uc;
                 sm_v <= b6_vc;
@@ -1367,16 +1505,15 @@ begin
                     sm_u <= b6_uc;
                     sm_v <= b6_vc;
                 end if;
-                if lc_lock = '0' then
-                    if b6_yb > lc_y then
-                        lc_y <= b6_yb;
-                        lc_u <= b6_uc;
-                        lc_v <= b6_vc;
-                    end if;
-                    lc_cnt <= lc_cnt + 1;
-                    if lc_cnt = 7 then
-                        lc_lock <= '1';
-                    end if;
+                if lc_lock = '0' and b6_yb > lc_y then
+                    lc_y <= b6_yb;
+                    lc_u <= b6_uc;
+                    lc_v <= b6_vc;
+                end if;
+                lc_cnt <= lc_cnt + 1;
+                if lc_cnt = 7 then
+                    lc_lock <= '1';
+                    lc_near <= '0';
                 end if;
             end if;
         end if;
@@ -1398,10 +1535,10 @@ begin
     begin
         if rising_edge(clk) then
             -- per-line values, taken in each stage's own blanking
-            if gv(8) = '0' then
+            if gv(9) = '0' then
                 hum_b <= hum_line;
             end if;
-            if gv(12) = '0' then
+            if gv(13) = '0' then
                 bsn_b <= bsn_line;
             end if;
 
@@ -1411,7 +1548,7 @@ begin
             b1_v <= unsigned(q_c(7 downto 0)) & "00";
 
             -- b2: blank to neutral, invert, hum offset; Psyche palette index
-            if gv(8) = '0' then
+            if gv(9) = '0' then
                 b2_yo <= (others => '0');
                 b2_u  <= C_MID;
                 b2_v  <= C_MID;
@@ -1492,7 +1629,7 @@ begin
             else
                 v_trd := C_BLK;
             end if;
-            if gv(12) = '0' or sw_smear = '0' then
+            if gv(13) = '0' or sw_smear = '0' then
                 tr_y   <= C_BLK;
                 b6_dec <= '1';
                 b6_y   <= b5_y;
@@ -1551,7 +1688,7 @@ begin
     begin
         if rising_edge(clk) then
             -- snow dashes: one draw held for 4 px, phase random per line
-            if gv(13) = '0' then
+            if gv(14) = '0' then
                 sph_b <= sph_line;
                 dcnt  <= sph_b;
             else
@@ -1566,7 +1703,7 @@ begin
                 end if;
             end if;
             -- b7: snow decision
-            if gv(13) = '1' and dash_r < b6_dn then
+            if gv(14) = '1' and dash_r < b6_dn then
                 b7_sn <= '1';
             else
                 b7_sn <= '0';
@@ -1641,9 +1778,26 @@ begin
         variable v_yo : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            w0y <= x8_y;  w1y <= w0y;  w2y <= w1y;
-            w0u <= x8_u;  w1u <= w0u;  w2u <= w1u;
-            w0v <= x8_v;  w1v <= w0v;  w2v <= w1v;
+            -- The source ends four or five clocks before the program's window
+            -- (which starts that much later): from there on the last pixel
+            -- stays.  The first one is its own neighbour on the left.
+            if gv(18) = '1' and ((g_sel = '0' and gv(14) = '1') or (g_sel = '1' and gv(13) = '1')) then
+                w0y <= x8_y;
+                w0u <= x8_u;
+                w0v <= x8_v;
+            end if;
+            w1y <= w0y;
+            w1u <= w0u;
+            w1v <= w0v;
+            if gv(20) = '0' then
+                w2y <= w0y;
+                w2u <= w0u;
+                w2v <= w0v;
+            else
+                w2y <= w1y;
+                w2u <= w1u;
+                w2v <= w1v;
+            end if;
             c9_ya <= ('0' & w2y) + ('0' & w0y);
             c9_yb <= w1y;
             c9_ua <= ('0' & w2u) + ('0' & w0u);
@@ -1661,8 +1815,7 @@ begin
             -- luma toward black: 64 + 13/16 (y - 64), white 940 -> ~775
             v_d  := c10_y - 64;
             v_yo := c10_y - shift_right(v_d, 3) - shift_right(v_d, 4);
-            -- gate on BOTH the generated and the source avid
-            if q_s(4) = '1' and q_s(3) = '1' then
+            if q_s(3) = '1' then
                 out_y <= v_yo;
                 out_u <= c10_u;
                 out_v <= c10_v;
@@ -1671,40 +1824,23 @@ begin
                 out_u <= C_MID;
                 out_v <= C_MID;
             end if;
-            out_s <= q_s(4) & q_s(2 downto 0);
+            out_s <= q_s(3 downto 0);
         end if;
     end process p_out;
 
-    s_io_align_in.y       <= std_logic_vector(out_y);
-    s_io_align_in.u       <= std_logic_vector(out_u);
-    s_io_align_in.v       <= std_logic_vector(out_v);
-    s_io_align_in.avid    <= out_s(3);
-    s_io_align_in.hsync_n <= out_s(2);
-    s_io_align_in.vsync_n <= out_s(1);
-    s_io_align_in.field_n <= out_s(0);
-
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (23 -> 24).
-    p_io_align_pad : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_io_align_pad(0) <= s_io_align_in;
-        end if;
-    end process p_io_align_pad;
-
-    data_out.y       <= s_io_align_pad(0).y;
-    data_out.u       <= s_io_align_pad(0).u;
-    data_out.v       <= s_io_align_pad(0).v;
-    data_out.avid    <= s_io_align_pad(0).avid;
-    data_out.field_n <= s_io_align_pad(0).field_n;
+    data_out.y       <= std_logic_vector(out_y);
+    data_out.u       <= std_logic_vector(out_u);
+    data_out.v       <= std_logic_vector(out_v);
+    data_out.avid    <= out_s(3);
+    data_out.field_n <= out_s(0);
     data_out.hsync_n <= s_hs_late(3);
     data_out.vsync_n <= s_vs_late(3);
 
     p_sync_late : process (clk)
     begin
         if rising_edge(clk) then
-            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(0).hsync_n;
-            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(0).vsync_n;
+            s_hs_late <= s_hs_late(2 downto 0) & out_s(2);
+            s_vs_late <= s_vs_late(2 downto 0) & out_s(1);
         end if;
     end process;
 
