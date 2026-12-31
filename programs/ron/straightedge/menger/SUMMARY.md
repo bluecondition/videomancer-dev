@@ -1,4 +1,28 @@
 MENGER (Straightedge)
+
+v1.1.0, 2026-12-31 (changes Ron approved on the review page; built centrally, not flashed yet; where the text below
+differs it describes 1.0.0)
+- camera-too-coarse: the camera windows always sit in the two finest levels, 3 and 4 (squares of 10 to 30 virtual px), with
+  the weights 1 - Q and Q (c_q, the zoom phase); P12 Depth changes only the carpet. menger.vhd: s_cap is the last cascade
+  stage's input, s_cd3 level 3's digit, c_ka0 / c_ka1 / c_kg1 from the cells 3 and 4 in state 15. The selection chains
+  through the cascade are gone.
+- ink-black-is-white: the Ink half of C_MG_CURVE (menger.py CURVEI) falls evenly from 15 at black to 0 at white; the windows
+  merge only below about a quarter of white. s_any / s_pic (one flag per field: a grid write above level 0) choose
+  the curve's word 0 while the whole picture is black, so a black input stays the clean lace. 16 grey bars, Ink, power-up
+  (% of white): 0 0 0 0 2 10 22 44 44 44 51 32 39 82 61 87 (the dips are the carpet's own big holes); before 90 60 49 0 0 0 1
+  29 46 54 56 40 47 90 64 90.
+- blank-presets: Nest on in Vicsek Lace and Cantor Dust; Camera 61 % (620) in Cantor Dust and Nested Ink. The proposal said
+  40 %, measured with the old Ink curve; with the even one the picture hardly showed at 40 %, and at 75 % black patches
+  came back.
+- scale-ramp-rewinds: K3's gap is taken modulo its travel (two generations), so Glide goes 1023 -> 0 in one step on.
+- same-speed: the zoom step and the Osc lattice in eighths of a 1080p30 field (s_ospd 4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25
+  fields a second; the zoom phase has 2^23 steps to a generation). 1080p30 as before, 720p60 and SD half as fast as in
+  1.0.0.
+- speed-margin: met by the simpler window path, no further change: seed 16 (the TOML's) HD Analog 78.2 MHz, HD HDMI 80.9,
+  HD Dual 80.0; seed 1: 80.9 / 78.2 / 80.8. HD Analog 6,871 cells, 8 block RAMs.
+- init-preset: "Init" = the power-up settings, first.
+- Checks: 1080p30 black: power-up and all presets (published values) d = 0 against 1.0.0. Latency 24 = declared.
+
 v0.1.0 built 2026-11-29, not flashed.  Flash out/rev_b/ron/straightedge/menger.vmprog.
 
 WHAT IT DRAWS
@@ -121,6 +145,7 @@ VERIFICATION (GHDL renders of the built source, pixel-diffed against the integer
 - Not simulated: the camera at 1080p, any vsync / blanking / block-RAM hardware behaviour (no sim can see those).
 - Renders: rtl_default.png (power-up defaults, 720p), cmp_final.png (model | RTL black | RTL Osc | RTL bear),
   ntsc_1080i.png (one field each, line-doubled); sheet / strip / motion / camera from the verified model.
+- Build (stock LZX flow on core 1.0.3, seed 16, 8 of 8): MHz HD Analog 78.21, SD Analog 83.35, HD HDMI 80.89, SD HDMI 80.41, HD Dual 80.03, SD Dual 79.68, HD Standalone 84.83, SD Standalone 83.01; HD HDMI HSYNC +0.30 ns.
 
 ## Status
 

@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Menger v0.1.0 -- Straightedge.  An endless zoom into the Sierpinski carpet (1916), the face of the Menger sponge,
+-- Menger -- Straightedge.  An endless zoom into the Sierpinski carpet (1916), the face of the Menger sponge,
 -- Vicsek's box fractal and Cantor dust.  The plane is tiled by a top cell; every cell is split 3 x 3 (or 5 x 5) and
 -- the subcells the rule removes are square holes, recursively.  The zoom point is a tile corner (or a tile's
 -- top-edge midpoint), a self-similar point of the rule, so the zoom wraps exactly once per generation (x 3 / x 5).
@@ -13,18 +13,18 @@
 --   level     removed = not mask(dx, dy); its distance to the hole's edge from the residuals (sides that face a
 --             removed neighbour or the cell boundary are no edge); coverage clamp(d + 1/2) over one pixel.
 --   depth     D = Q + Dc: levels below floor(D) are whole, level floor(D) grows (half-size t P / 2), finer ones absent
---   camera    the held block luma opens a white (Ink: black) window centred in every cell of the finest whole level
---             and the growing level (weights 1 - t and t), half-size up to the whole cell
+--   camera    the held block luma opens a white (Ink: black) window centred in every cell of levels 3 and 4, the two
+--             finest, whatever the Depth (weights 1 - Q and Q, Q the zoom phase), half-size up to the whole cell
 --
 --   K1  X        the zoom point, +-512 virtual px                                                     (glided)
 --   K2  Y        the zoom point, +-256 virtual px                                                     (glided)
---   K3  Scale    a zoom offset of two generations over the travel                                    (glided)
+--   K3  Scale    a zoom offset of two generations over the travel, both ends alike    (glided, the short way round)
 --   K4  Rule     Carpet / Vicsek / Cross / Dust (stepped, 8-count hysteresis, both ends reachable)
 --   K5  Drift    the endless zoom, in (right) or out (left): Hypnos SPEED, still within +-24 counts of the centre,
---                2^-12 .. 2^-4 generation per field
+--                2^-12 .. 2^-4 generation per 1080p30 field, the same speed in every format
 --   K6  Camera   how far the held luma opens the finest cells                                         (glided)
 --   S7  Glide    Off = the knob value of this field, On = 1/16 of the gap per field (speed: 1/8)
---   S8  Base     3 (3 x 3 cells) / 5 (5 x 5 cells, its own five masks)
+--   S8  Nest     Flat (flat holes) / Nest (the carpet goes on inside every hole, inverted)
 --   S9  Tone     Grey (holes in depth greys on black) / Ink (black and white, the holes XOR)
 --   S10 Weight   Bold (filled holes) / Fine (a 2-px line inside the edge of every hole)
 --   S11 Source   Video / Osc
@@ -192,6 +192,7 @@ architecture menger of program_top is
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_ilr, s_il : std_logic := '0';
+    signal s_ospd : unsigned(3 downto 0) := "1000";               -- motion per field in eighths of a 1080p30 field's
     signal s_idle : unsigned(9 downto 0) := (others => '0');
     signal s_zone, s_zone_d, s_zgo : std_logic := '0';
     signal s_avq  : std_logic := '0';
@@ -263,9 +264,9 @@ architecture menger of program_top is
     signal z_vn, z_vz : std_logic := '0';
     signal z_av, z_u : unsigned(9 downto 0) := (others => '0');
     signal z_ls : unsigned(8 downto 0) := (others => '0');
-    signal z_spd : unsigned(16 downto 0) := (others => '0');
+    signal z_spd : unsigned(19 downto 0) := (others => '0');
     signal z_scn : unsigned(2 downto 0) := (others => '0');
-    signal d_q : unsigned(19 downto 0) := (others => '0');              -- the zoom phase (one generation = 2^20)
+    signal d_q : unsigned(22 downto 0) := (others => '0');              -- the zoom phase (one generation = 2^23)
     -- per-field results
     type t_u20x6 is array (0 to 4) of unsigned(19 downto 0);
     signal c_K : t_u20x6 := (others => to_unsigned(65536, 20));
@@ -276,10 +277,11 @@ architecture menger of program_top is
     signal c_rule : unsigned(2 downto 0) := (others => '0');
     signal c_nest, c_ink, c_fine, c_ft, c_sd4, c_dust : std_logic := '0';
     signal c_mask : unsigned(8 downto 0) := (others => '1');
-    signal c_jg, c_jm1 : unsigned(2 downto 0) := to_unsigned(4, 3);
+    signal c_jg : unsigned(2 downto 0) := to_unsigned(4, 3);
     signal c_t : unsigned(9 downto 0) := (others => '0');
-    -- the growing level: its inset (1 - t) P / 2 and K - inset (the right side), its cell centre Kg1 = 3 P / 2; the
-    -- finest whole level's cell centre Ka0 = 3 Pa / 2 and Ka1 = Pa / 2 (the offsets from digit d: Ka0, Ka1, -Ka1)
+    signal c_q : unsigned(9 downto 0) := (others => '0');              -- the zoom phase: the windows' hand-over
+    -- the growing level: its inset (1 - t) P / 2 and K - inset (the right side).  The camera windows: level 4's cell
+    -- centre Kg1 = 3 P / 2; level 3's cell centre Ka0 = 3 Pa / 2 and Ka1 = Pa / 2 (the offsets from digit d: Ka0, Ka1, -Ka1)
     signal c_ins, c_kgi : unsigned(17 downto 0) := (others => '0');
     signal c_kg1, c_ka0, c_ka1 : unsigned(17 downto 0) := (others => '0');
     type t_u10x6 is array (0 to 4) of unsigned(9 downto 0);
@@ -298,7 +300,7 @@ architecture menger of program_top is
     -- [D] source field: the mean of each 32-virtual-px block of a line, a vertical one-pole per block column
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field: x 16 and x 12 both close
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     signal s_sl  : unsigned(7 downto 0) := (others => '0');
@@ -328,6 +330,7 @@ architecture menger of program_top is
     signal cm_ra, cm_wa : unsigned(11 downto 0) := (others => '0');
     signal cm_q, cm_f, cm_wd : unsigned(3 downto 0) := (others => '0');
     signal cm_we, s_wb : std_logic := '0';
+    signal s_any, s_pic, c_inp : std_logic := '0';                    -- a picture above black (Ink's windows need one)
 
     -- [E] line engine
     signal le_v : unsigned(19 downto 0) := (others => '0');            -- the next line's y (Q6)
@@ -351,11 +354,11 @@ architecture menger of program_top is
     signal p_col : t_u6x8 := (others => (others => '0'));
     signal p_lc : unsigned(3 downto 0) := (others => '0');
     type t_u20x7 is array (0 to 5) of unsigned(19 downto 0);
-    signal s_u, s_cap : t_u20x7 := (others => (others => '0'));
+    signal s_u : t_u20x7 := (others => (others => '0'));
+    signal s_cap : unsigned(19 downto 0) := (others => '0');           -- the position in level 4's cell
     type t_u2x6 is array (0 to 4) of unsigned(1 downto 0);
     signal s_dl, lu_dx : t_u2x6 := (others => (others => '0'));
-    type t_u2x7 is array (0 to 5) of unsigned(1 downto 0);
-    signal s_cda : t_u2x7 := (others => (others => '0'));
+    signal s_cd3 : unsigned(1 downto 0) := (others => '0');             -- level 3's digit
     -- level units: LU1 / LU2 registers, then the chain after unit k (index k + 1)
     signal lu_ls, lu_rs, lu_d : t_u6x6 := (others => (others => '0'));
     type t_u5x6 is array (0 to 4) of unsigned(4 downto 0);
@@ -460,6 +463,12 @@ begin
             s_xsr <= f_vstep_x(s_tid);
             s_ilr <= f_il(s_tid);
             s_kvr <= f_kv(s_tid);
+            case s_tid is                                       -- 30 / 24-25 / 50 / 60 fields a second: one speed
+                when x"7" | x"D" | x"F" => s_ospd <= "1000";
+                when x"3" | x"9" | x"B" => s_ospd <= "1010";
+                when x"1" | x"5" | x"8" | x"C" => s_ospd <= "0101";
+                when others => s_ospd <= "0100";
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -492,6 +501,7 @@ begin
                 s_xs    <= s_xsr;
                 s_il    <= s_ilr;
                 s_wb    <= not s_wb;                 -- the camera grid's write bank
+                s_pic   <= s_any;                    -- the bank now read holds something above black
                 s_kv    <= s_kvr;
             end if;
             g_wm1 <= s_w - 1;
@@ -522,7 +532,9 @@ begin
                         v_tg := (others => '0');
                         v_tg(15 downto 6) := signed(s_gr);
                         if z_gc = 5 then v_tg(15) := not v_tg(15); v_tg(16) := not s_gr(9); end if;
-                        s_gd <= v_tg - s_gm;
+                        v_st := v_tg - s_gm;
+                        if z_gc = 2 then v_st(16) := v_st(15); end if;     -- Scale: its ends are the same picture, the short way
+                        s_gd <= v_st;
                         if s_gr = 0 or s_gr = 1023 then s_ge <= '1'; else s_ge <= '0'; end if;
                     when 2 =>
                         if s_gd >= 128 or s_gd <= -128 or (s_ge = '1' and s_gd /= 0) then s_gmv <= '1'; end if;
@@ -585,6 +597,8 @@ begin
         variable v_tj  : signed(14 downto 0);
         variable v_ix  : integer range 0 to 7;
         variable v_p1  : unsigned(19 downto 0);
+        variable v_kc  : unsigned(17 downto 0);
+        variable v_m   : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
             q_kick <= '0';
@@ -611,13 +625,13 @@ begin
                         v_z := f_zone(v_f(9 downto 0));
                         if s_k4 > 1015 then v_f := to_unsigned(1023, 18); else v_f := resize(s_k4 + 8, 18); end if;
                         if f_zone(v_f(9 downto 0)) = v_z then c_rule <= v_z; end if;
-                        c_nest <= s_nest; c_ink <= s_ink; c_fine <= s_fine;
+                        c_nest <= s_nest; c_ink <= s_ink; c_inp <= s_ink and s_pic; c_fine <= s_fine;
                         if s_xs = 4 then c_sd4 <= '1'; else c_sd4 <= '0'; end if;
                         c_yst <= f_yst(s_tid);
                         z_dc <= to_unsigned(1024, 13) + resize(g_s(15 downto 5), 13) + resize(g_s(15 downto 6), 13);   -- Dc = 1 + 3 P12 (Q10)
                     -- zoom: C0 = C0min 3^Q (x px, Q6), Q = the drift phase + the Scale offset (two generations)
                     when 1 =>
-                        z_qt <= d_q + (g_p(14 downto 0) & "00000");
+                        z_qt <= d_q(22 downto 3) + (g_p(14 downto 0) & "00000");
                         c_mask <= C_MG_MASK(to_integer(c_rule(1 downto 0)));
                         if c_rule = 3 then c_dust <= '1'; else c_dust <= '0'; end if;
                         c_ft <= C_MG_FT(to_integer(c_rule(1 downto 0)))(0);
@@ -626,6 +640,7 @@ begin
                         m_hi <= (others => '0'); m_lo <= (others => '0'); m_cnt <= to_unsigned(16, 5);
                         -- depth: D = Q + Dc (Q10); the growing level floor(D), its growth t
                         z_d <= z_dc + resize(z_qt(19 downto 10), 13);
+                        c_q <= z_qt(19 downto 10);
                         v_f := resize(z_dc - 1024, 18);
                         z_ks <= C_MG_KS(to_integer(v_f(11 downto 7)));                         -- Dc <= 4: index <= 23
                     when 3 =>
@@ -636,7 +651,7 @@ begin
                             z_fr <= v_pr(21 downto 14);
                             if v_pr(29 downto 22) = 255 then z_e255 <= '1'; else z_e255 <= '0'; end if;
                         end if;
-                        c_jg <= z_d(12 downto 10); c_jm1 <= z_d(12 downto 10) - 1; c_t <= z_d(9 downto 0);
+                        c_jg <= z_d(12 downto 10); c_t <= z_d(9 downto 0);
                     when 4 => r_ex_a <= r_ex_a + 1;
                     when 5 =>
                         for k in 0 to 4 loop       -- unit k: drawn (k <= jg), growing (k = jg: inset sides)
@@ -681,9 +696,9 @@ begin
                         z_qt <= v_p1;
                         c_K(to_integer(z_j)) <= v_p1;
                         if z_j = c_jg then z_pg <= v_p1; end if;
-                        if z_j = c_jm1 then
-                            c_ka0 <= resize(v_p1 + ('0' & v_p1(19 downto 1)), 18); c_ka1 <= resize(v_p1(19 downto 1), 18);
-                        end if;
+                        v_kc := resize(v_p1 + ('0' & v_p1(19 downto 1)), 18);
+                        if z_j = 3 then c_ka0 <= v_kc; c_ka1 <= resize(v_p1(19 downto 1), 18); end if;
+                        if z_j = 4 then c_kg1 <= v_kc; end if;
                         z_j <= z_j + 1;
                         if z_j /= 4 then q_st <= to_unsigned(12, 7); end if;
                     -- the zoom point: X +-512, Y +-256 virtual px about the centre, in x px (Q6)
@@ -720,7 +735,6 @@ begin
                     when 22 =>                     -- the growing level: inset (1 - t) P / 2 on every side
                         c_v0 <= unsigned(l_a(19 downto 0));
                         m_a <= z_pg; m_b <= resize(1024 - resize(c_t, 11), 16); m_hi <= (others => '0'); m_lo <= (others => '0'); m_cnt <= to_unsigned(16, 5);
-                        c_kg1 <= resize(z_pg + ('0' & z_pg(19 downto 1)), 18);
                     when 23 =>
                         if m_cnt /= 0 then q_st <= q_st;
                         else c_ins <= v_pr(28 downto 11); c_kgi <= resize(z_pg, 18) - v_pr(28 downto 11); end if;
@@ -737,11 +751,11 @@ begin
                         z_hi <= z_hi + 1;
                         if z_hi /= 4 then q_st <= q_st; end if;
                         z_tb <= '0';
-                    -- the windows: Ha(L) = 2 L K6 (1 - t) Ka0 / 15 (the finest whole level), Hb(L) = 2 L K6 t Kg1 / 15
-                    -- (the growing level); two passes of the same states
+                    -- the windows: Ha(L) = 2 L K6 (1 - Q) Ka0 / 15 (level 3), Hb(L) = 2 L K6 Q Kg1 / 15 (level 4), Q =
+                    -- the zoom phase, whatever the Depth; two passes of the same states
                     when 27 =>
                         m_a <= resize(g_c(15 downto 6), 20);
-                        if z_tb = '0' then m_b <= resize(1024 - resize(c_t, 11), 16); else m_b <= resize(c_t, 16); end if;
+                        if z_tb = '0' then m_b <= resize(1024 - resize(c_q, 11), 16); else m_b <= resize(c_q, 16); end if;
                         m_hi <= (others => '0'); m_lo <= (others => '0'); m_cnt <= to_unsigned(16, 5);
                     when 28 =>
                         if m_cnt /= 0 then q_st <= q_st; else z_w <= v_pr(20 downto 10); end if;
@@ -762,7 +776,8 @@ begin
                         z_hi <= z_hi + 1;
                         if z_hi /= 15 then q_st <= q_st;
                         elsif z_tb = '0' then z_tb <= '1'; q_st <= to_unsigned(27, 7); end if;
-                    -- Drift (Hypnos SPEED): |v| < 24 still, else 2^-12 .. 2^-4 generation per field
+                    -- Drift (Hypnos SPEED): |v| < 24 still, else 2^-12 .. 2^-4 generation per 1080p30 field, times
+                    -- the eighths of this timing's field (4 / 5 / 8 / 10)
                     when 34 =>
                         v_v := resize(shift_right(s_vgs, 6), 11);
                         v_n11 := -v_v;
@@ -777,12 +792,16 @@ begin
                     when 39 | 40 => null;
                     when 41 =>
                         if z_vz = '1' then z_spd <= (others => '0');
-                        else z_spd <= resize(r_exf(15 downto 7), 17); end if;
+                        else
+                            v_m := '0' & r_exf(15 downto 7) & "00";
+                            if s_ospd(1 downto 0) /= "00" then v_m := v_m + r_exf(15 downto 7); end if;
+                            if s_ospd(3) = '1' then z_spd <= resize(v_m & '0', 20); else z_spd <= resize(v_m, 20); end if;
+                        end if;
                         z_scn <= z_ls(8 downto 6);
                     when 42 =>                     -- the octave: a serial shift
                         if z_scn /= 0 then z_spd <= shift_left(z_spd, 1); z_scn <= z_scn - 1; q_st <= q_st; end if;
-                    when 43 =>                     -- the zoom phase wraps at exactly one generation (2^20)
-                        if z_vn = '1' then d_q <= d_q - resize(z_spd, 20); else d_q <= d_q + resize(z_spd, 20); end if;
+                    when 43 =>                     -- the zoom phase wraps at exactly one generation (2^23)
+                        if z_vn = '1' then d_q <= d_q - resize(z_spd, 23); else d_q <= d_q + resize(z_spd, 23); end if;
                     when 44 =>
                         q_kick <= '1'; q_run <= '0';
                     when others => null;
@@ -856,14 +875,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + f_oxs(s_xs);
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);    -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);    -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -932,6 +951,7 @@ begin
             if g2_fl = '1' then v_q := g2_mean & "0000";
             else v_q := unsigned(v_d(11 downto 0)); end if;
             iq_wd <= resize(v_q, 16); iq_wa <= resize(g2_col, 8); iq_we <= g2_v;
+            if s_zgo = '1' then s_any <= '0'; elsif cm_we = '1' and cm_wd /= 0 then s_any <= '1'; end if;
             cm_wd <= v_q(11 downto 8); cm_wa <= s_wb & s_row & g2_col; cm_we <= g2_v;
         end if;
     end process p_src;
@@ -999,12 +1019,18 @@ begin
             -- the held block luma (cm_q period 3, cm_f period 4), its curve step (period 5), the window tables
             -- (ha_q / hb_q period 6, ha_f / hb_f period 7)
             cm_f <= cm_q;
-            p_lc <= C_MG_CURVE(to_integer(c_ink & cm_f));
+            p_lc <= C_MG_CURVE(to_integer(c_inp & cm_f));
             ha_f <= ha_q; hb_f <= hb_q;
         end if;
     end process p_dda;
     s_u(0) <= resize(p_u, 20);
-    s_cap(0) <= (others => '0'); s_cda(0) <= (others => '0');
+    -- the windows' cells: the position in level 4's cell (the last stage's input) and level 3's digit
+    p_cap : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_cap <= s_u(4); s_cd3 <= s_dl(3);
+        end if;
+    end process p_cap;
 
     g_stage : for k in 0 to 4 generate
         p_stage : process(clk)
@@ -1026,10 +1052,6 @@ begin
                     v_dl := "00"; s_u(k + 1) <= resize(v_u, 20);
                 end if;
                 s_dl(k) <= v_dl;
-                -- the growing level's input (its cell position; the growing level is 1 .. 5) and the digits of the
-                -- finest whole level and the growing level
-                if k > 0 and to_unsigned(k, 3) = c_jg then s_cap(k + 1) <= resize(v_u, 20); else s_cap(k + 1) <= s_cap(k); end if;
-                if to_unsigned(k, 3) = c_jm1 then s_cda(k + 1) <= v_dl; else s_cda(k + 1) <= s_cda(k); end if;
             end if;
         end process p_stage;
     end generate g_stage;
@@ -1121,13 +1143,13 @@ begin
         variable v_t11 : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
-            -- E1 (period 6): the offsets of the captured position (the growing level's cell) from the window centres:
-            -- b = that cell's centre, a = the centre of the finest whole level's cell around it (digit da)
-            e1_b <= signed(resize(s_cap(5), 19)) - signed(resize(c_kg1, 19));
-            case to_integer(s_cda(5)) is
-                when 0      => e1_a <= signed(resize(s_cap(5), 19)) - signed(resize(c_ka0, 19));
-                when 1      => e1_a <= signed(resize(s_cap(5), 19)) - signed(resize(c_ka1, 19));
-                when others => e1_a <= signed(resize(s_cap(5), 19)) + signed(resize(c_ka1, 19));
+            -- E1 (period 6): the offsets of the captured position (level 4's cell) from the window centres:
+            -- b = that cell's centre, a = the centre of level 3's cell around it (its digit s_cd3)
+            e1_b <= signed(resize(s_cap, 19)) - signed(resize(c_kg1, 19));
+            case to_integer(s_cd3) is
+                when 0      => e1_a <= signed(resize(s_cap, 19)) - signed(resize(c_ka0, 19));
+                when 1      => e1_a <= signed(resize(s_cap, 19)) - signed(resize(c_ka1, 19));
+                when others => e1_a <= signed(resize(s_cap, 19)) + signed(resize(c_ka1, 19));
             end case;
             -- E2 (period 7): Chebyshev max(|x offset|, |y offset|) (one's complement for negatives); the y pixel leaves
             -- its |offsets| as the line's y offsets

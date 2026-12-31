@@ -52,8 +52,8 @@ package menger_pkg is
     constant C_MG_CURVE : t_c_mg_curve := (
         x"0", x"0", x"1", x"2", x"3", x"4", x"5", x"6",
         x"7", x"8", x"9", x"A", x"B", x"C", x"D", x"F",
-        x"0", x"8", x"F", x"F", x"E", x"C", x"A", x"8",
-        x"6", x"4", x"2", x"0", x"0", x"0", x"0", x"0"
+        x"F", x"D", x"B", x"9", x"8", x"7", x"6", x"6",
+        x"5", x"4", x"4", x"3", x"2", x"2", x"1", x"0"
     );
     type t_c_mg_ft is array (0 to 3) of unsigned(0 downto 0);
     constant C_MG_FT : t_c_mg_ft := (

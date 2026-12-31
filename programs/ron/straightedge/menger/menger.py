@@ -46,7 +46,7 @@ MASK3 = {
 }
 FT = {"carpet": 0, "vicsek": 0, "cross": 1, "dust": 0}  # 0 = tile corner, 1 = tile centre (the plus's centre)
 CURVE = [0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15]       # Grey: white windows grow with the luma
-CURVEI = [0, 8, 15, 15, 14, 12, 10, 8, 6, 4, 2, 0, 0, 0, 0, 0]      # Ink: black windows grow with the dark
+CURVEI = [15, 13, 11, 9, 8, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1, 0]         # Ink: black windows grow with the dark, evenly
 
 
 def masks(b5=0):
