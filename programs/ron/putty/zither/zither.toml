@@ -1,0 +1,184 @@
+# Zither - putty set, concept round 38, 2026-12-30 (v0.1.0).  The picture is strung on strings. A hand goes across and plucks them, and so does whatever moves in front of the camera.  See zither.vhd.
+
+[program]
+processing_delay_clks = 40
+program_id = "com.czartroniks.zither"
+program_name = "Zither"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Pattern", "Geometric"]
+program_type = "processing"
+description = "The picture is strung on strings. A hand goes across and plucks them, and so does whatever moves in front of the camera."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# 18 thick ones to 96 thin ones
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Strings"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 634
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast they swing, and how often the hand comes by
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Tension"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how long a string goes on after it was plucked
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Ring"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 563
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# a plucked string lights up: off, then the light's hue
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Glow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# wires with dark between them, or a closed curtain
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Thickness"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 941
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# a hand that goes across, or only what moves in the picture
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Plucked By"
+value_labels = ["Hand", "Movement"]
+initial_value_label = "Hand"
+
+# the strings run together towards the bottom, as on a harp
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Fan"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# they swing twice as fast, with a still point in the middle
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Octave"
+value_labels = ["Off", "Up"]
+initial_value_label = "Off"
+
+# a swinging string leaves a blurred picture where it was
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Blur"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far the strings swing
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Pluck"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 266
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Piano Wire"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 818
+rotary_potentiometer_4 = 82
+rotary_potentiometer_5 = 532
+linear_potentiometer_12 = 532
+
+[[preset]]
+name = "Harp"
+rotary_potentiometer_1 = 859
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 614
+rotary_potentiometer_5 = 921
+toggle_switch_8 = 1
+linear_potentiometer_12 = 409
+
+[[preset]]
+name = "Bass"
+rotary_potentiometer_1 = 82
+rotary_potentiometer_2 = 225
+rotary_potentiometer_3 = 870
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 839
+toggle_switch_10 = 1
+linear_potentiometer_12 = 798
+
+[[preset]]
+name = "Fast Passage"
+rotary_potentiometer_1 = 634
+rotary_potentiometer_2 = 471
+rotary_potentiometer_3 = 818
+rotary_potentiometer_4 = 675
+rotary_potentiometer_5 = 634
+toggle_switch_9 = 1
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Barely Touched"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 460
+rotary_potentiometer_4 = 593
+rotary_potentiometer_5 = 982
+linear_potentiometer_12 = 123

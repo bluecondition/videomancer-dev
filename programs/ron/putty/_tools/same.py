@@ -1,4 +1,4 @@
-"""same.py <name> [pre=0] [tid=6] [n=24] [clip=..] [t=5]: the exact simulation of the chip against the numeric model, one picture, pixel by pixel (the model may be a field off: n - 1 .. n + 1 are tried)"""
+"""same.py <name> [pre=0] [tid=6] [n=24] [clip=..] [t=5] [k3=0 ..]: the exact simulation of the chip against the numeric model, one picture, pixel by pixel (the model may be a field off: n - 1 .. n + 1 are tried)"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -10,13 +10,14 @@ pre, tid, n, t = int(kw.get("pre", 0)), int(kw.get("tid", 6)), int(kw.get("n", 2
 clip = kw.get("clip") or p38.SK[name][pre]["c"]
 d = make.R + "/programs/ron/putty/" + name
 _, P = r24t.settings(d)
+ov = {k: (int(v) if k[0] == "s" else int(round(float(v) * 10.23))) for k, v in kw.items() if k in ("k1", "k2", "k3", "k4", "k5", "k6", "p12", "s7", "s8", "s9", "s10", "s11")}
 s = p38.Sim(d)
 cam = r34t.moment(clip, t, tid)
-o = s.stream(tid, lambda i: cam, n, keep=1, step=1, **r34t.ctl(P[list(P)[pre]], clip))[-1].astype(np.int64)
+o = s.stream(tid, lambda i: cam, n, keep=1, step=1, **{**r34t.ctl(P[list(P)[pre]], clip), **ov})[-1].astype(np.int64)
 m = make.load(name)
 built = make.build(m, name, True)
 for k in (n, n - 1, n + 1):
-    r = num.Run(name, pre, tid, k, None, clip, t, m=m, built=built)
+    r = num.Run(name, pre, tid, k, ov, clip, t, m=m, built=built)
     q = r.blocks({z: r.find(z) for z in ("oy", "ou", "ov")})
     z = np.stack([q["oy"], q["ou"] & 1023, q["ov"] & 1023], -1)
     e = np.abs(z - o[:z.shape[0], :z.shape[1]]).max(-1)
@@ -25,7 +26,7 @@ for k in (n, n - 1, n + 1):
         break
 from PIL import Image
 S = [r24t.frame(np.stack([o[..., i] for i in range(3)], -1), tid)]
-R = num.Run(name, pre, tid, n, None, clip, t, m=m, built=built)
+R = num.Run(name, pre, tid, n, ov, clip, t, m=m, built=built)
 S.append(R.picture())
 p38.sheet([("chip", S[0]), ("model", S[1])], 2, 1100, num.make.W + "/view/same_%s.jpg" % name)
 z = np.stack([R.blocks({q: R.find(q)})[q] & 1023 for q in ("oy", "ou", "ov")], -1)

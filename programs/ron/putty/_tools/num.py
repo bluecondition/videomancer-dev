@@ -315,7 +315,7 @@ class Run:
     def tables(R):
         """the tables the processor writes, as they are at every line (one copy when they are only written before the first)"""
         T, mk = {}, R.e.marks
-        tabs = [n for n in R.P.nodes if n.kind == "tabl" and not getattr(n, "given", False)]
+        tabs = [n for n in R.P.nodes + (R.P.Q.nodes if R.P.Q else []) if n.kind == "tabl" and not getattr(n, "given", False)]
         step = {}
         for n in tabs:
             if n.auto: step.setdefault(n.port, []).append(n.name + "_d")
@@ -351,7 +351,7 @@ class Run:
         order = [i for k in range(step) for i in range(k, nit, step)]
         X = pit * nit
         E = R.QE = QEnv(Q, R.tid, ports, dict(i_slot=np.tile(np.arange(pit), nit)[None, :], i_item=np.repeat(np.array(order, np.int64), pit)[None, :], i_run=(np.repeat(np.array(order, np.int64), pit)[None, :] < many[:, None]).astype(np.int64)), np.arange(H), X)
-        E.ext = {**R.ext, "i_half": lambda E: E.lines & 1}
+        E.ext, E.tabs = {**R.ext, "i_half": lambda E: E.lines & 1}, R.tabs
         q = {n.name: n for n in Q.nodes}
         full = lambda n: E.node(q[n])
         bank = np.full((H, 2048), 255, np.int64)
