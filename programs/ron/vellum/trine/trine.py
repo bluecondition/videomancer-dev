@@ -27,6 +27,7 @@ FT += [1 << k for k in range(16)]
 FT += [int(round(876 * 64.0 / n)) if 1 <= n <= 12 else 0 for n in range(16)]
 FT += [0] * (512 - len(FT))
 
+GSHARE = 614                              # Gasket: 614 / 1024 -> white takes half of a hole's depth
 DEFAULTS = dict(k1=512, k2=512, k3=650, k5=680, k6=1023, p12=0)
 
 # ---------------------------------------------------------------------------------------------------------
@@ -140,7 +141,9 @@ def PROGRAM():
 
     a.label('main')
     a.IN('W'); a.ST('W'); a.IN('H'); a.ST('H'); a.IN('YS'); a.ST('Y'); a.IN('XS'); a.ST('XS')
-    a.IN('ZN'); a.ADDI(1); a.ST('d'); a.IN('IVY'); a.ST('IVY')
+    a.IN('IVY'); a.ST('IVY')
+    # the ZN port = SPD (the motion's eighths) & Depth - 1
+    a.IN('ZN'); a.ST('t3'); a.SHR(4); a.ST('spe'); a.MULI(16); a.ST('t4'); a.LD('t3'); a.SUB('t4'); a.ADDI(1); a.ST('d')
 
     # ---- knob holds (move only by 2 counts or more, or to either end) and glides (Q6): Glide On = 1/16 of
     #      the gap per field (the Drift speed 1/8), never slower than 1/64 count, landing exactly; Off = the
@@ -176,22 +179,23 @@ def PROGRAM():
                             ('K5', 'h5', 'a5', 3), ('K6', 'h6', 'a6', 4), ('P12', 'hp', 'ap', 4)):
         hold(inp, h); glide(h, acc, sh)
 
-    # ---- DRIFT (Hypnos v1.1.0): v = K5 - 512; |v| < 24 still, else 2^-12 .. 2^-3.9 cycle per field,
-    #      exponential (mantissa from the exp table, octave by 2^k); the phase wraps at one cycle (Q18)
+    # ---- DRIFT (Hypnos v1.1.0): v = K5 - 512; |v| < 24 still, else 2^-12 .. 2^-3.9 cycle per field
+    #      (at 30 fields a second; times SPD / 8 at the other rates), exponential (mantissa from the exp table,
+    #      octave by 2^k); the phase wraps at one cycle (Q21)
     still, dpos, dwrap, ddone = a.new(), a.new(), a.new(), a.new()
     a.LD('a5'); a.SHR(6); a.SUBI(512); a.ST('v'); a.abs_('t9'); a.SUBI(24); a.SKIP('GE'); a.JMP(still)
     a.ST('u'); a.SHR(4); a.ADD('u'); a.ST('ls'); a.SHR(6); a.ST('t5'); a.MULI(64); a.ST('t4')
     a.LD('ls'); a.SUB('t4'); a.MULI(4); a.ADDI(EXPB); a.OUT('ADR'); a.IN('ROM'); a.SHR(9); a.ST('t4')
-    a.LD('t5'); a.ADDI(P2B); a.OUT('ADR'); a.IN('ROM'); a.MUL('t4'); a.ST('spd')
+    a.LD('t5'); a.ADDI(P2B); a.OUT('ADR'); a.IN('ROM'); a.MUL('t4'); a.MUL('spe'); a.ST('spd')
     a.LD('v'); a.SKIP('LT'); a.JMP(dpos)
-    a.LD('ph'); a.SUB('spd'); a.SKIP('GE'); a.ADD(1 << 18); a.JMP(dwrap)
+    a.LD('ph'); a.SUB('spd'); a.SKIP('GE'); a.ADD(1 << 21); a.JMP(dwrap)
     a.label(dpos)
-    a.LD('ph'); a.ADD('spd'); a.ST('t4'); a.SUB(1 << 18); a.SKIP('GE'); a.LD('t4')
+    a.LD('ph'); a.ADD('spd'); a.ST('t4'); a.SUB(1 << 21); a.SKIP('GE'); a.LD('t4')
     a.label(dwrap)
     a.ST('ph')
     a.label(still)
-    a.LD('ph'); a.SHR(10); a.ST('t8')                             # the zoom's octave fraction, Q8
-    a.LD('ph'); a.SHR(4); a.ST('dph')                             # the bands' drift, Q12 (mod 4 bands)
+    a.LD('ph'); a.SHR(13); a.ST('t8')                             # the zoom's octave fraction, Q8
+    a.LD('ph'); a.SHR(7); a.ST('dph')                             # the bands' drift, Q12 (mod 4 bands)
 
     # ---- COMMON: pixel 0 / line 0 positions, the pan, the octaves of Scale
     a.LDI(7); a.SUB('W'); a.MUL('XS'); a.ST('X0')                 # q units: (xs / 2) (7 - W)
@@ -293,8 +297,16 @@ def PROGRAM():
         a.LD(r); a.SHR(1); a.ST(r)
     a.LD('g'); a.SUB('fs'); a.ST('g')
     a.LD('L'); a.ADDI(1); a.ST('L'); a.SUB('dl1'); a.SUBI(1); a.SKIP('GE'); a.JMP(lp)
+    # ---- camera gain (Q3): the holes shrink by GSHARE of their own size at white and K6 100 %: the fabric adds
+    #      Lp 2^6 / 2^L to a hole of depth 2^20 / 2^L (min(1, u) of it when the turned edge cuts it); Osc half the gain
+    gv = a.new()
+    a.LD('uq'); a.SUB(16384); a.SKIP('LT'); a.LDI(0); a.ADD(16384); a.ST('t4')      # min(1, u), Q14
+    a.LD('a6'); a.SHR(3); a.MULI(GSHARE); a.SHR(10); a.SKIP('SRC'); a.JMP(gv); a.SHR(1)
+    a.label(gv)
+    a.MUL('t4'); a.SHR(14); a.OUT('G6')
+    a.HALT()
     a.label('done')
-    a.LD('a6'); a.SHR(3); a.OUT('G6')                                               # camera gain, Q3
+    a.LD('a6'); a.SHR(3); a.OUT('G6')                                               # Nest: camera gain, Q3
     # (the per-level table T1 / T2 / HT is filled in fabric from these after the halt)
     a.HALT()
     return a
@@ -319,7 +331,7 @@ STRICT = False
 
 
 def emulate(inp, flags, rf=None, max_instr=200000):
-    """inp: dict over INS names (K1.. raw knobs, W, H, YS, XS, IVY, ZN); flags: GLIDE, INK, SRC.
+    """inp: dict over INS names (K1.. raw knobs, W, H, YS, XS, IVY, ZN = eighths << 4 | Depth - 1); flags: GLIDE, INK, SRC.
     rf: the register file (list of 256 ints, updated in place; None = the power-up file).
     Returns (outs dict by OUTS name, rf, clocks, tables) - tables = {L: (T1, T2, HT)}."""
     if rf is None:

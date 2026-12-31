@@ -1,4 +1,23 @@
 TRINE (Vellum)
+
+v1.1.0, 2026-12-31 (approved changes of the program review)
+- The Gasket keeps its lace on a camera (trine.py GSHARE and the gain branch at 'gv'; trine.vhd U9 .. U12). The picture now shrinks a hole by a share of its own size: the erosion
+  g9_er = luma << 6 >> level is added to the hole's depth before the edge scaling (24-bit path, saturated only after it), so white at K6 100 % takes half of every hole's depth
+  (Osc: a quarter) and nothing lands on grey. The slope that widens the edges shifts with the level too (g9_sa). Nest's gain is unchanged.
+- P12 Turn no longer empties the screen (trine.vhd, Nest tail U9 .. U13). In the corners that the turned family leaves, the bands run on: n10_lm .. n12_lm carry 3 x the smallest
+  barycentric coordinate (the distance to the cell's own edge) as the region distance, beyond it lies the neighbour's band (n9_OL, n10_OL), and n11_gr / n12_wr / n13_f4 fade a corner that
+  is thinner than its edge. No tone is ground black any more. P12 at 0 % is unchanged. Honeycomb and Star Lattice change, as asked.
+- The Gasket fills the width (trine.vhd U1 .. U4): the lattice triple (a, b, S) is folded into one triangle: all negated for S < 0, a' = -a / b' = S across the left side, the same across the
+  right, so six mirrored gaskets meet at the tip and share the endless zoom. The frame lines follow (u2_fr, u5_kn1, u5_kx1, u4_f, u5_f). The line engine lost its two frame distances.
+  One more pipeline group: latency 44 (it was 40).
+- K4 Depth at the bottom is 1 (f_lbl12, s_k4_live): a program load writes the label's number (0 .. 11), read as the choice only until K4 has first shown a position.
+- Same speed in every format (1080p30 is the reference): f_speed gives 4 / 5 / 8 / 10 eighths at 60 / 50 / 30 / 24-25 fields, read by the microprogram above the depth on the ZN port; the
+  drift phase ph has three more fraction bits (Q21). The Osc drift s_ot counts eighths (14 bits). Times given for 60 Hz further down are now twice as long.
+  At 480p the Nest after 48 fields equals the published one after 24, bit for bit; the Gasket zoom runs 40 fields at full Drift without a peak at its wrap.
+- Preset Init first (the defaults).
+- Old against new at 1080p30, street: power-up, Tridim and Op Nest d = 0; Honeycomb, Star Lattice, Sierpinski and Lace change, as asked.
+- Microcode 760 of 1,024 words, 83 of 128 registers. Size 6,803 cells, 24 RAM (HD Analog). Fmax HD Analog 88.4 MHz (seed 15, pinned), 82.9 (seed 1). Latency check PASS, 44.
+
 v0.1.0 built 2026-11-16, not flashed.
 
 WHAT IT DRAWS
@@ -105,3 +124,6 @@ CUT / DEVIATIONS
   coordinates; NTSC RTL-checked). The Gasket camera's erosion is pixel-scaled (edges move up to ~8 px at
   1080p, ~11 px at 720p and SD), so at SD and 720p the camera closes more of the finest holes than at 1080p.
   The Nest camera is in band units and matches across modes (the box is 32 px, 64 px at 1920 wide).
+
+
+Build (stock LZX flow on core 1.0.3, seed 15, 8 of 8): MHz HD Analog 88.40, SD Analog 88.38, HD HDMI 86.24, SD HDMI 79.70, HD Dual 86.34, SD Dual 77.45, HD Standalone 81.99, SD Standalone 82.37; HD HDMI HSYNC -0.22 ns.

@@ -7,21 +7,22 @@
 -- Form = Nest: the screen tiled by a triangular lattice; every cell a nest of concentric triangles (bands of
 --   3 x the smallest barycentric coordinate), up- and down-cells offset in tone so their nests interlock.
 --   P12 turns the nests over: each ring is the cell's triangle cut by the turned (inverted) triangle scaled
---   by u = 2^(1 - 2 P12), so the rings go triangle -> hexagon -> turned triangle, and the corners they leave
---   are ground.
+--   by u = 2^(1 - 2 P12), so the rings go triangle -> hexagon -> turned triangle, and the bands run on into
+--   the corners they leave: nested hexagons round every meeting point.
 --     lambda = the cell's barycentrics from the lattice front (the Gasket's, one level);
---     N = min(3 d min lambda, d (1 + 1/u) - 3 d max lambda / u)
---     phase = N + offset + camera - drift.  The cell across the nearest edge shows its outermost band there.
+--     N = min(3 d min lambda, d (1 + 1/u) - 3 d max lambda / u), below 0 in the corners
+--     phase = N + offset + camera - drift.  The cell across the nearest edge shows its own band there.
 -- Form = Gasket: the Sierpinski triangle (lattice coordinates a, b; the first carry of a + b marks the hole
---   level), each hole truncated the same way by P12 (triangle -> hexagon -> turned triangle), the camera
---   shrinking the holes (a halftone), an endless zoom about the apex (x2 per octave, the next level opening).
+--   level), mirrored across its sides so that six triangles meet at the apex, each hole truncated the same way
+--   by P12 (triangle -> hexagon -> turned triangle), the camera shrinking every hole by the same share of its
+--   size, an endless zoom about the apex (x2 per octave, the next level opening).
 --
 --   K1  X        lattice pan / the apex, +-700 virtual px                (glided)
 --   K2  Y        +-540 virtual px                                        (glided)
 --   K3  Scale    cell side 125 .. 997 virtual px / gasket height 288 .. 2306, exponential (glided)
 --   K4  Depth    1 .. 12 bands per cell / levels drawn (stepped, hysteresis)
---   K5  Drift    bipolar speed (Hypnos), still at the centre; bands stream into the cells / the gasket zooms
---   K6  Camera   luma added to the nest phase / shrinking the holes      (glided)
+--   K5  Drift    bipolar speed (Hypnos, per 1/30 s: the same in every format), still at the centre; bands stream into the cells / the gasket zooms
+--   K6  Camera   luma added to the nest phase / shrinking the holes, by half at white (glided)
 --   S7  Glide    Off / On      S8 Form   Nest / Gasket       S9 Tone   Grey / Ink
 --   S10 Weight   Bold / Fine   S11 Source Video / Osc
 --   P12 Turn     nests and holes: triangle -> hexagon -> turned triangle (glided)
@@ -34,7 +35,7 @@
 --   [L] LINE ENGINE                      the lattice row coordinate of the next line
 --   [D] SOURCE FIELD                     Osc lattice, gain table, 32/64-px box, vertical one-pole (dazzle)
 --   [U] LATTICE FRONT (both Forms)       stages U1 .. U8 (U0 = T + 8; U3 is folded into U4): a, b, the carries, the barycentric
---                                        triple, its min and max, the Nest's scaling / the Gasket's thresholds
+--                                        triple, its min and max, the Nest's scaling / the Gasket's mirrors and thresholds
 --   [N] NEST tail                        U9 .. U15: the turned family, phase, bands, the nearest edge
 --   [G] GASKET tail                      U9 .. U15: the hole + camera, the frame, the nearest edge
 --   [E] COVERAGE AND BLEND               one 3-step divider (9 levels), blend, the mid-grey fade
@@ -61,10 +62,11 @@ architecture trine of program_top is
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
     -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
     -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
-    -- program opens on the default the screen shows.
-    function f_lbl12(v : unsigned(9 downto 0)) return unsigned is
+    -- program opens on the default the screen shows; only until the knob has first shown a position
+    -- (s_k4_live), then 0 .. N-1 is the bottom step.
+    function f_lbl12(v : unsigned(9 downto 0); live : std_logic) return unsigned is
     begin
-        if v < 12 then
+        if live = '0' and v < 12 then
             case to_integer(v(3 downto 0)) is
                 when 0  => return to_unsigned(42, 10);
                 when 1  => return to_unsigned(128, 10);
@@ -83,6 +85,7 @@ architecture trine of program_top is
         return v;
     end function;
     signal s_lbl3 : unsigned(9 downto 0) := (others => '0');   -- K4, label number -> zone middle
+    signal s_k4_live : std_logic := '0';                        -- K4 has shown a position
     constant C_LAT : integer := 40;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
 
 
@@ -121,6 +124,16 @@ architecture trine of program_top is
             when 0 | 4 | 8 | 12 => return to_unsigned(4, 3);
             when 5 | 6 | 14     => return to_unsigned(3, 3);
             when others         => return to_unsigned(2, 3);
+        end case;
+    end function;
+    -- the same speed in every format: eighths of the 30-field step per field
+    function f_speed(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
         end case;
     end function;
     function f_il(t : std_logic_vector(3 downto 0)) return std_logic is
@@ -179,6 +192,7 @@ architecture trine of program_top is
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);         -- the motion's step per field in eighths
     signal s_ilr, s_il : std_logic := '0';
     signal s_ivr, s_iv : unsigned(12 downto 0) := to_unsigned(4096, 13);
     signal s_idle : unsigned(9 downto 0) := (others => '0');
@@ -270,25 +284,23 @@ architecture trine of program_top is
     signal tb_wa, tb_ra, tb_rh : unsigned(7 downto 0) := (others => '0');
     signal tb_wd, tb_q1, tb_q2, tb_q3 : unsigned(15 downto 0) := (others => '0');
 
-    -- [L] line engine (per line: S and 3 (1/z - S))
+    -- [L] line engine (per line: S)
     signal l_kick, e_kr : std_logic := '0';
     signal e_lc  : unsigned(4 downto 0) := to_unsigned(31, 5);
     signal e_S   : signed(25 downto 0) := (others => '0');
-    signal e_f   : signed(26 downto 0) := (others => '0');
-    signal n_F3  : signed(23 downto 0) := (others => '0');
 
     -- [U] the lattice front (both Forms), stages U1 .. U8 (U0 = T + 8, U1, U2, then U4 .. U8 = T + 11 .. T + 15; U3 is folded into U4)
     signal gb_u  : signed(25 downto 0) := (others => '0');
     signal gb_S  : signed(25 downto 0) := (others => '0');
-    signal gb_F3 : signed(23 downto 0) := (others => '0');
+    signal gb_u0 : signed(25 downto 0) := (others => '0');
     signal u1_a, u1_b, u1_S : signed(21 downto 0) := (others => '0');
     signal u2_a, u2_b, u2_S : unsigned(19 downto 0) := (others => '0');
     signal u2_po, u2_oh : std_logic_vector(12 downto 0) := (others => '0');
     signal u2_dn : std_logic := '0';
-    signal u2_mab : signed(21 downto 0) := (others => '0');
+    signal u2_fr : signed(21 downto 0) := (others => '0');
     signal u4_fd : signed(23 downto 0) := (others => '0');
     signal u4_dn, u5_dn, u6_dn, u7_dn, u8_dn : std_logic := '0';
-    signal u4_jf : std_logic := '0';
+    signal u1_f, u2_f, u4_f, u5_f, u5_kn1, u5_kx1 : std_logic := '0';
     signal u4_t0, u4_t1, u4_t2, u5_mn, u5_mx, u5_t2, u6_mn, u6_mx : unsigned(20 downto 0) := (others => '0');
     signal u6_kn2, u6_kx2, u7_kn2, u7_kx2, u8_kn2, u8_kx2 : std_logic := '0';
     signal u6_T1, u6_T2 : unsigned(15 downto 0) := (others => '0');
@@ -310,33 +322,36 @@ architecture trine of program_top is
     signal n9_phi : signed(19 downto 0) := (others => '0');
     signal n9_lmin : unsigned(18 downto 0) := (others => '0');
     signal n9_DL, n10_DL : unsigned(13 downto 0) := (others => '0');
-    signal n9_nn, n10_nn, n11_nn, n12_nn, n13_nn : unsigned(1 downto 0) := (others => '0');
+    signal n9_OL, n10_OL : unsigned(13 downto 0) := (others => '0');
+    signal n11_nn, n12_nn, n13_nn : unsigned(1 downto 0) := (others => '0');
     signal n10_ls, n11_ls : unsigned(12 downto 0) := (others => '0');
     signal n9_kn2, n9_kx2, n10_k2 : std_logic := '0';
-    signal n10_N : signed(19 downto 0) := (others => '0');
-    signal n11_N, n12_N : signed(13 downto 0) := (others => '0');
-    signal n10_inv, n11_inv, n12_inv, n13_inv : std_logic := '0';
+    signal n10_N : unsigned(13 downto 0) := (others => '0');
+    signal n10_lm, n11_lm, n12_lm : unsigned(12 downto 0) := (others => '0');
+    signal n10_inv, n10_kr : std_logic := '0';
+    signal n11_gr, n12_wr : unsigned(12 downto 0) := (others => '0');
+    signal n13_f4 : unsigned(2 downto 0) := (others => '0');
     signal n11_phi : unsigned(13 downto 0) := (others => '0');
     signal n11_g1 : unsigned(12 downto 0) := (others => '0');
     signal n12_nb, n13_nb : unsigned(1 downto 0) := (others => '0');
     signal n12_db : unsigned(11 downto 0) := (others => '0');
     signal n12_hi, n13_hi : std_logic := '0';
     signal n12_w, n13_w : unsigned(12 downto 0) := (others => '0');
-    signal n12_aN : unsigned(12 downto 0) := (others => '0');
     signal n13_hw : unsigned(10 downto 0) := (others => '0');
-    signal n13_dist : signed(13 downto 0) := (others => '0');
+    signal n13_dist : unsigned(12 downto 0) := (others => '0');
     signal n13_sb : std_logic := '0';
     signal n14_d : signed(12 downto 0) := (others => '0');
     signal n14_w : unsigned(12 downto 0) := (others => '0');
-    signal n14_code : unsigned(10 downto 0) := (others => '0');    -- f4, nn, inv, sb, hi, nb
+    signal n14_code : unsigned(10 downto 0) := (others => '0');    -- f4, nn, -, sb, hi, nb
 
     -- [G] Gasket tail, U9 .. U14
     signal g9_dh : signed(23 downto 0) := (others => '0');
     signal g9_j2, g10_j2, g11_j2 : std_logic := '0';
-    signal g9_er, g10_er : unsigned(14 downto 0) := (others => '0');
+    signal g9_er : unsigned(19 downto 0) := (others => '0');
+    signal g9_sa : unsigned(4 downto 0) := (others => '0');
     signal g10_we, g11_wc : unsigned(11 downto 0) := (others => '0');
-    signal g10_dh, g12_dh : signed(14 downto 0) := (others => '0');
-    signal g11_dh : signed(15 downto 0) := (others => '0');
+    signal g10_dh : signed(23 downto 0) := (others => '0');
+    signal g11_dh, g12_dh : signed(14 downto 0) := (others => '0');
     signal g12_ht, g13_ht : unsigned(9 downto 0) := (others => '0');
     signal g12_uh, g13_uh : std_logic := '0';
     signal g12_adh, g12_afd : unsigned(14 downto 0) := (others => '0');
@@ -349,7 +364,7 @@ architecture trine of program_top is
     -- [D] source field (dazzle's)
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a step: 16 and 12 each, both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -429,7 +444,8 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl3 <= f_lbl12(unsigned(registers_in(3)));
+            s_lbl3 <= f_lbl12(unsigned(registers_in(3)), s_k4_live);
+            if unsigned(registers_in(3)) >= 12 then s_k4_live <= '1'; end if;
         end if;
     end process;
 
@@ -518,6 +534,7 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            s_spd <= f_speed(s_tid);
             s_ilr <= f_il(s_tid);
             s_ivr <= f_invys(s_tid);
 
@@ -613,7 +630,7 @@ begin
         resize(e_cnt, 16)           when x"C",
         resize(s_xs, 16)            when x"D",
         resize(s_iv, 16)            when x"E",
-        resize(s_zn, 16)            when x"F",
+        resize(s_spd & s_zn, 16)    when x"F",
         resize(unsigned(registers_in(to_integer(unsigned(e_irf(2 downto 0))))), 16) when others;
 
     e_out <= '1' when e_run = '1' and e_ph = "10" and x_out = '1' else '0';
@@ -819,14 +836,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -920,13 +937,11 @@ begin
     end process p_src;
 
     ---------------------------------------------------------------------------
-    -- [L] LINE ENGINE: the lattice row coordinate S of the next line (and the
-    -- Gasket's frame base distance 3 (1/z - S)); loaded by the kick after the
-    -- field engine, stepped at line step 12 (after the beam has loaded it).
+    -- [L] LINE ENGINE: the lattice row coordinate S of the next line; loaded by
+    -- the kick after the field engine, stepped at line step 12 (after the beam
+    -- has loaded it).
     ---------------------------------------------------------------------------
     p_line : process(clk)
-        variable v_f3 : signed(28 downto 0);
-        variable v_s28 : unsigned(27 downto 0);
     begin
         if rising_edge(clk) then
             if l_kick = '1' then
@@ -936,33 +951,25 @@ begin
             elsif e_lc /= 31 then
                 e_lc <= e_lc + 1;
             end if;
-            case to_integer(e_lc) is
-                when 12 =>
-                    if e_kr = '0' then e_S <= e_S + signed(resize(c_dS, 26)); end if;
-                when 13 =>
-                    e_f <= resize(signed('0' & c_cz), 27) - resize(e_S, 27);
-                when 14 =>
-                    v_s28 := resize(unsigned(e_f(25 downto 0)) & '0', 28) + resize(unsigned(e_f), 28);   -- 3 e_f (see U4)
-                    v_f3 := signed(e_f(26) & v_s28);
-                    if v_f3 > 8388607 then n_F3 <= to_signed(8388607, 24);
-                    elsif v_f3 < -8388608 then n_F3 <= to_signed(-8388608, 24);
-                    else n_F3 <= v_f3(23 downto 0); end if;
-                when others => null;
-            end case;
+            if e_lc = 12 and e_kr = '0' then e_S <= e_S + signed(resize(c_dS, 26)); end if;
         end if;
     end process p_line;
 
     ---------------------------------------------------------------------------
-    -- the lattice BEAM: u = b - a along the line, S = a + b per line.  Pixel 0 at T + 8.
+    -- the lattice BEAM: u = b - a along the line, S = a + b per line.  The accumulator holds pixel 0 at T + 7,
+    -- U0 = its copy at T + 8.  Gasket: six mirrored triangles share the apex, so S and u enter as |S| and |u|
+    -- (one's complement: 2^-20 of the triangle off); the third mirror is folded in at U2.
     ---------------------------------------------------------------------------
     p_gbeam : process(clk)
     begin
         if rising_edge(clk) then
-            if s_st(6) = '1' then
-                gb_u <= c_u0; gb_S <= e_S; gb_F3 <= n_F3;
+            if s_st(5) = '1' then
+                gb_u0 <= c_u0;
+                if s_gas = '1' and e_S(25) = '1' then gb_S <= not e_S; else gb_S <= e_S; end if;
             else
-                gb_u <= gb_u + signed(resize(c_du, 26));
+                gb_u0 <= gb_u0 + signed(resize(c_du, 26));
             end if;
+            if s_gas = '1' and gb_u0(25) = '1' then gb_u <= not gb_u0; else gb_u <= gb_u0; end if;
         end if;
     end process p_gbeam;
 
@@ -976,8 +983,8 @@ begin
     p_front : process(clk)
         variable v_al, v_be, v_sg : unsigned(19 downto 0);
         variable v_dn : std_logic;
-        variable v_f3 : signed(23 downto 0);
         variable v_s23 : unsigned(22 downto 0);
+        variable v_ss  : signed(21 downto 0);
         variable v27, w27 : signed(26 downto 0);
         variable v_cv : std_logic_vector(20 downto 0);
         variable v_po, v_oh : std_logic_vector(12 downto 0);
@@ -1001,19 +1008,30 @@ begin
             if s_gas = '1' and gb_S(25 downto 21) /= "00000" and gb_S(25 downto 21) /= "11111" then
                 if gb_S(25) = '1' then u1_S <= to_signed(-2097152, 22); else u1_S <= to_signed(2097151, 22); end if;
             else u1_S <= gb_S(21 downto 0); end if;
-            -- U2: the carries (Gasket: the drawn levels L at bit 20 - L, prefix OR and one-hot; Nest: bit 20);
-            --     3a, 3b for the Gasket's frame
+            -- (u1_f: the Gasket's third mirror, a < 0; b and S are never negative there)
+            u1_f <= s_gas and v27(26);
+            -- U2: the mirror (a, b, S) -> (-a, S, b) where a < 0 (-a as the one's complement: then S = a + b + 1, a
+            --     carry-in, and the carries stay exact);
+            --     the carries (Gasket: the drawn levels L at bit 20 - L, prefix OR and one-hot; Nest: bit 20);
+            --     the Gasket's frame distance 1/z - S
             v_cv := std_logic_vector(u1_S(20 downto 0) xor u1_a(20 downto 0) xor u1_b(20 downto 0));
+            if u1_f = '1' then v_cv := not v_cv; end if;
             v_po(0) := v_cv(19) and c_lvm(0); v_oh(0) := v_po(0);
             for k in 1 to 12 loop
                 v_po(k) := v_po(k - 1) or (v_cv(19 - k) and c_lvm(k));
                 v_oh(k) := v_cv(19 - k) and c_lvm(k) and not v_po(k - 1);
             end loop;
             u2_po <= v_po; u2_oh <= v_oh; u2_dn <= v_cv(20);
-            if u1_b < u1_a then u2_mab <= u1_b; else u2_mab <= u1_a; end if;
-            u2_a <= unsigned(u1_a(19 downto 0)); u2_b <= unsigned(u1_b(19 downto 0)); u2_S <= unsigned(u1_S(19 downto 0));
+            if u1_f = '1' then
+                u2_a <= unsigned(not u1_a(19 downto 0)); u2_b <= unsigned(u1_S(19 downto 0)); v_ss := u1_b;
+            else
+                u2_a <= unsigned(u1_a(19 downto 0)); u2_b <= unsigned(u1_b(19 downto 0)); v_ss := u1_S;
+            end if;
+            u2_S <= unsigned(v_ss(19 downto 0));
+            u2_fr <= signed('0' & c_cz) - v_ss;
+            u2_f <= u1_f;
             -- U3 + U4: the bits below the level (Gasket: L*; Nest: the whole cell), delta, L*; the triple
-            --      (down: delta - a, delta - b, s;  up: a, b, delta - s); the frame distance min(3a, 3b, 3 (1/z - S))
+            --      (down: delta - a, delta - b, s;  up: a, b, delta - s); the frame distance 3 (1/z - S)
             if s_gas = '1' then
                 v_mk := (others => u2_po(12));
                 v_mk(19) := '0';
@@ -1040,20 +1058,21 @@ begin
             g_L(4) <= v_L; g_hole(4) <= u2_po(12); tb_ra <= resize(v_L, 8);
             -- 3 x as sign & ((x low bits & '0') + x unsigned): no operand pair shares a net (a sign-extended
             -- x + 2x puts the sign bit on both inputs of one LUT, which hangs router1)
-            v_s23 := resize(unsigned(u2_mab(20 downto 0)) & '0', 23) + resize(unsigned(u2_mab), 23);
-            v_f3 := signed(u2_mab(21) & v_s23);
-            if gb_F3 < v_f3 then u4_fd <= gb_F3; u4_jf <= '1'; else u4_fd <= v_f3; u4_jf <= '0'; end if;
-            -- U5, U6: min and max of the triple (index 2 = the horizontal edge); the frame scaled (>> gsh)
-            if u4_t1 < u4_t0 then u5_mn <= u4_t1; else u5_mn <= u4_t0; end if;
-            if u4_t1 > u4_t0 then u5_mx <= u4_t1; else u5_mx <= u4_t0; end if;
+            v_s23 := resize(unsigned(u2_fr(20 downto 0)) & '0', 23) + resize(unsigned(u2_fr), 23);
+            u4_fd <= signed(u2_fr(21) & v_s23);
+            u4_f <= u2_f; u5_f <= u4_f;
+            -- U5, U6: min and max of the triple (kn2, kx2: it is the horizontal edge, index 2, or index 1 in the
+            --      Gasket's third mirror); the frame scaled (>> gsh)
+            if u4_t1 < u4_t0 then u5_mn <= u4_t1; u5_kn1 <= '1'; else u5_mn <= u4_t0; u5_kn1 <= '0'; end if;
+            if u4_t1 > u4_t0 then u5_mx <= u4_t1; u5_kx1 <= '1'; else u5_mx <= u4_t0; u5_kx1 <= '0'; end if;
             u5_t2 <= u4_t2; u5_dn <= u4_dn;
             v_x := shift_right(u4_fd, to_integer(c_gsh));
             if v_x > 4095 then g_fd(5) <= to_signed(4095, 13);
             elsif v_x < -4096 then g_fd(5) <= to_signed(-4096, 13);
             else g_fd(5) <= v_x(12 downto 0); end if;
-            g_jf(5) <= u4_jf;
-            if u5_t2 < u5_mn then u6_mn <= u5_t2; u6_kn2 <= '1'; else u6_mn <= u5_mn; u6_kn2 <= '0'; end if;
-            if u5_t2 > u5_mx then u6_mx <= u5_t2; u6_kx2 <= '1'; else u6_mx <= u5_mx; u6_kx2 <= '0'; end if;
+            g_jf(5) <= not u4_f;
+            if u5_t2 < u5_mn then u6_mn <= u5_t2; u6_kn2 <= not u5_f; else u6_mn <= u5_mn; u6_kn2 <= u5_f and u5_kn1; end if;
+            if u5_t2 > u5_mx then u6_mx <= u5_t2; u6_kx2 <= not u5_f; else u6_mx <= u5_mx; u6_kx2 <= u5_f and u5_kx1; end if;
             u6_dn <= u5_dn;
             u6_T1 <= tb_q1; u6_T2 <= tb_q2;
             -- U7: Nest: 3d min (Q14 x 6 bits), max x 3d/u (two partial products); Gasket: 3 min, 3 max, delta -/+ T
@@ -1085,10 +1104,12 @@ begin
     -- [N] NEST tail, U9 .. U15
     --   N = min(3d min lambda, d (1 + 1/u) - 3d max lambda / u): the turned nest's phase, 0 on its outline
     --   phase = N + offset(up / down) + camera - drift (mod 4 bands)
+    --   In the corners the turned nest leaves N runs on below 0: the bands go on round every meeting point, and
+    --   the cell's own edge (3d min lambda = 0) parts the two nests, whose bands differ by their offsets.
     ---------------------------------------------------------------------------
     p_ntail : process(clk)
         variable v_s  : unsigned(13 downto 0);
-        variable v_dc : signed(19 downto 0);
+        variable v_dc : signed(13 downto 0);
         variable v_g  : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
@@ -1100,104 +1121,109 @@ begin
             else
                 n9_DL <= c_podn + cm_p(13 downto 0); v_s := c_poup + cm_p(13 downto 0);
             end if;
-            n9_nn <= v_s(13 downto 12);
+            n9_OL <= v_s;
             n9_kn2 <= u8_kn2; n9_kx2 <= u8_kx2;
             -- U10: the nest phase N (the nearer family)
             if n9_phi < signed(resize(n9_lmin, 20)) then
-                n10_N <= n9_phi; n10_inv <= '1'; n10_k2 <= n9_kx2;
+                n10_N <= unsigned(n9_phi(13 downto 0)); n10_inv <= '1'; n10_k2 <= n9_kx2;
             else
-                n10_N <= signed(resize(n9_lmin, 20)); n10_inv <= '0'; n10_k2 <= n9_kn2;
+                n10_N <= n9_lmin(13 downto 0); n10_inv <= '0'; n10_k2 <= n9_kn2;
             end if;
-            n10_DL <= n9_DL; n10_nn <= n9_nn; n10_ls <= cm_s;
-            -- U11: phase; the base gradient (L1, bands per pixel) of the active edge
-            n11_phi <= unsigned(n10_N(13 downto 0)) + n10_DL;
+            if n9_lmin > 8191 then n10_lm <= (others => '1'); else n10_lm <= n9_lmin(12 downto 0); end if;
+            n10_DL <= n9_DL; n10_OL <= n9_OL; n10_kr <= n9_kn2; n10_ls <= cm_s;
+            -- U11: phase; the base gradients (L1, bands per pixel) of the active band edge and of the cell's edge; the
+            --      band beyond the cell's edge (its outermost one, or, where the turned nest rules, the one at N)
+            n11_phi <= n10_N + n10_DL;
+            if n10_inv = '1' then v_s := n10_N + n10_OL; else v_s := n10_OL; end if;
+            n11_nn <= v_s(13 downto 12);
+            if n10_kr = '1' then n11_gr <= c_gb; else n11_gr <= c_ga; end if;
             if n10_inv = '1' then
                 if n10_k2 = '1' then n11_g1 <= c_L1bi; else n11_g1 <= c_L1ai; end if;
             else
                 if n10_k2 = '1' then n11_g1 <= c_gb; else n11_g1 <= c_ga; end if;
             end if;
-            if n10_N > 8191 then n11_N <= to_signed(8191, 14);
-            elsif n10_N < -8191 then n11_N <= to_signed(-8191, 14);
-            else n11_N <= n10_N(13 downto 0); end if;
-            n11_inv <= n10_inv; n11_nn <= n10_nn; n11_ls <= n10_ls;
+            n11_lm <= n10_lm; n11_ls <= n10_ls;
             -- U12: band, distance to the nearest band boundary, |grad| with the camera's slopes
             n12_nb <= n11_phi(13 downto 12); n12_hi <= n11_phi(11);
             if n11_phi(11) = '1' then n12_db <= (not n11_phi(11 downto 0)) + 1; else n12_db <= n11_phi(11 downto 0); end if;
             v_s := resize(n11_g1, 14) + resize(n11_ls, 14);
             if v_s(13) = '1' then n12_w <= (others => '1'); else n12_w <= v_s(12 downto 0); end if;
-            n12_N <= n11_N; n12_inv <= n11_inv; n12_nn <= n11_nn;
-            if n11_N(13) = '1' then n12_aN <= unsigned(-n11_N(12 downto 0)); else n12_aN <= unsigned(n11_N(12 downto 0)); end if;
-            -- U13: the nearest edge (band boundary or region) and its signed distance (Fine: the magnitude);
+            v_s := resize(n11_gr, 14) + resize(n11_ls, 14);
+            if v_s(13) = '1' then n12_wr <= (others => '1'); else n12_wr <= v_s(12 downto 0); end if;
+            n12_lm <= n11_lm; n12_nn <= n11_nn;
+            -- U13: the nearest edge (band boundary or the cell's own) and its distance;
             --      the Fine half-width (1/12 band, at least one pixel)
-            if signed(resize(n12_db, 14)) <= n12_N then
-                n13_sb <= '1'; n13_dist <= signed(resize(n12_db, 14));
+            if resize(n12_db, 13) <= n12_lm then
+                n13_sb <= '1'; n13_dist <= resize(n12_db, 13); n13_w <= n12_w;
             else
-                n13_sb <= '0';
-                if s_fine = '1' then n13_dist <= signed(resize(n12_aN, 14)); else n13_dist <= n12_N; end if;
+                n13_sb <= '0'; n13_dist <= n12_lm; n13_w <= n12_wr;
             end if;
             if n12_w(12 downto 11) /= "00" then n13_hw <= to_unsigned(2047, 11);
             elsif n12_w(10 downto 0) < 341 then n13_hw <= to_unsigned(341, 11);
             else n13_hw <= n12_w(10 downto 0); end if;
-            n13_nb <= n12_nb; n13_hi <= n12_hi; n13_w <= n12_w; n13_inv <= n12_inv; n13_nn <= n12_nn;
+            n13_nb <= n12_nb; n13_hi <= n12_hi; n13_nn <= n12_nn;
+            -- the fade to mid-grey (0 .. 4 quarters) by the band's width
+            if n12_w < 1365 then n13_f4 <= "000";
+            elsif n12_w >= 1365 + 1024 then n13_f4 <= "100";
+            else
+                v_g := n12_w - 1365;
+                n13_f4 <= '0' & v_g(9 downto 8);
+            end if;
             -- U14: hand-over values
-            if s_fine = '0' then v_dc := resize(n13_dist, 20);
-            else v_dc := signed(resize(n13_hw, 20)) - resize(n13_dist, 20); end if;
+            if s_fine = '0' then v_dc := signed(resize(n13_dist, 14));
+            else v_dc := signed(resize(n13_hw, 14)) - signed(resize(n13_dist, 14)); end if;
             if v_dc > 4095 then n14_d <= to_signed(4095, 13);
             elsif v_dc < -4096 then n14_d <= to_signed(-4096, 13);
             else n14_d <= v_dc(12 downto 0); end if;
             n14_w <= n13_w;
-            n14_code(1 downto 0) <= n13_nb; n14_code(2) <= n13_hi; n14_code(3) <= n13_sb; n14_code(4) <= n13_inv;
+            n14_code(1 downto 0) <= n13_nb; n14_code(2) <= n13_hi; n14_code(3) <= n13_sb; n14_code(4) <= '0';
             n14_code(6 downto 5) <= n13_nn;
-            if n13_w < 1365 then n14_code(10 downto 7) <= "0000";
-            elsif n13_w >= 1365 + 1024 then n14_code(10 downto 7) <= "0100";
-            else
-                v_g := n13_w - 1365;
-                n14_code(10 downto 7) <= "00" & v_g(9 downto 8);
-            end if;
+            n14_code(10 downto 7) <= '0' & n13_f4;
         end if;
     end process p_ntail;
 
     ---------------------------------------------------------------------------
     -- [G] GASKET tail, U9 .. U15
     --   dh = max(delta - T1 - 3 min, 3 max - delta - T2) + camera: the hole (a down-triangle cut by the turned
-    --   one), <= 0 inside; the white's distance is the nearer of dh and the frame's
+    --   one), <= 0 inside; the camera's part is Lp 2^6 / 2^L, the same share of every hole's depth (2^20 / 2^L);
+    --   the white's distance is the nearer of dh and the frame's
     ---------------------------------------------------------------------------
     p_gtail : process(clk)
         variable v_w  : unsigned(12 downto 0);
         variable v_ad : unsigned(14 downto 0);
         variable v_dd : signed(15 downto 0);
         variable v_x  : signed(23 downto 0);
-        variable v_l  : unsigned(11 downto 0);
-        variable v_a  : unsigned(15 downto 0);
+        variable v_c  : unsigned(17 downto 0);
         variable v_ds : signed(15 downto 0);
     begin
         if rising_edge(clk) then
-            -- U9: dh = max(m1, m2) (<= 0 inside the hole); the camera's erosion (Video min(2 Lp, 16383), Osc Lp / 2)
+            -- U9: dh = max(m1, m2) (<= 0 inside the hole); the camera's erosion by the hole's level; its slope's shift
             if u8_m1 >= u8_m2 then g9_dh <= u8_m1; g9_j2 <= u8_kn2; else g9_dh <= u8_m2; g9_j2 <= u8_kx2; end if;
-            if s_src = '1' then g9_er <= '0' & cm_p(14 downto 1);
-            elsif cm_p(14 downto 13) /= "00" then g9_er <= to_unsigned(16383, 15);   -- Video: 2 Lp, capped
-            else g9_er <= cm_p(13 downto 0) & '0'; end if;
-            -- U10: >> gsh, saturated; the hole tone's table address (data at U11, copied at U12)
+            g9_er <= shift_right(cm_p(13 downto 0) & "000000", to_integer(g_L(8)));
+            g9_sa <= resize(g_L(8), 5) + resize(c_gsh, 5);
+            -- U10: + the erosion; the camera's slope (Lx + Ly) 2^6 >> (L + gsh), 0 from 8 on; the hole tone's table
+            --      address (data at U11, copied at U12)
             tb_rh <= resize(g_L(9), 8);
-            v_x := shift_right(g9_dh, to_integer(c_gsh));
-            if v_x > 16383 then g10_dh <= to_signed(16383, 15);
-            elsif v_x < -16384 then g10_dh <= to_signed(-16384, 15);
-            else g10_dh <= v_x(14 downto 0); end if;
-            g10_er <= g9_er; g10_j2 <= g9_j2;
-            if s_src = '1' then g10_we <= resize(cm_s(12 downto 1), 12); else g10_we <= resize(cm_s, 12); end if;
-            -- U11: + the erosion (bright areas shrink the holes: fine levels close first)
-            g11_dh <= resize(g10_dh, 16) + signed(resize(g10_er, 16));
+            g10_dh <= g9_dh + signed(resize(g9_er, 24));
+            g10_j2 <= g9_j2;
+            if g9_sa(4 downto 3) /= "00" then v_c := (others => '0');
+            else v_c := shift_right(cm_s & "00000", to_integer(g9_sa(2 downto 0) - 1)); end if;
+            if v_c(17 downto 12) /= "000000" then g10_we <= (others => '1'); else g10_we <= v_c(11 downto 0); end if;
+            -- U11: >> gsh, saturated (a hole deeper than 8 pixels stays solid)
+            v_x := shift_right(g10_dh, to_integer(c_gsh));
+            if v_x > 16383 then g11_dh <= to_signed(16383, 15);
+            elsif v_x < -16383 then g11_dh <= to_signed(-16383, 15);
+            else g11_dh <= v_x(14 downto 0); end if;
             g11_wc <= g10_we; g11_j2 <= g10_j2;
             -- U12: which edge is nearer; the widths; the hole tone (read at L*)
             g12_ht <= tb_q3(9 downto 0);
-            if g_hole(11) = '1' and g_fd(11)(12) = '0' and g11_dh < resize(g_fd(11), 16) then g12_uh <= '1'; else g12_uh <= '0'; end if;
-            if g11_dh(15) = '1' then v_a := unsigned(-g11_dh); else v_a := unsigned(g11_dh); end if;
-            if v_a(15) = '1' then g12_adh <= (others => '1'); else g12_adh <= v_a(14 downto 0); end if;
+            if g_hole(11) = '1' and g_fd(11)(12) = '0' and g11_dh < resize(g_fd(11), 15) then g12_uh <= '1'; else g12_uh <= '0'; end if;
+            if g11_dh(14) = '1' then g12_adh <= unsigned(-g11_dh); else g12_adh <= unsigned(g11_dh); end if;
             if g_fd(11)(12) = '1' then g12_afd <= resize(unsigned(-resize(g_fd(11), 14)), 15); else g12_afd <= resize(unsigned(g_fd(11)), 15); end if;
             if g11_j2 = '1' then g12_wh <= resize(c_gb(10 downto 0), 13) + resize(g11_wc, 13);
             else g12_wh <= resize(c_ga(10 downto 0), 13) + resize(g11_wc, 13); end if;
             if g_jf(11) = '1' then g12_wf <= resize(c_gb(10 downto 0), 13); else g12_wf <= resize(c_ga(10 downto 0), 13); end if;
-            if g11_dh > 16383 then g12_dh <= to_signed(16383, 15); else g12_dh <= g11_dh(14 downto 0); end if;
+            g12_dh <= g11_dh;
             -- U13: the white's signed distance to the nearest edge (hole or frame) and its width (Fine: 3-px lines
             --      along every edge)
             if g12_uh = '1' then v_w := g12_wh; v_ad := g12_adh; v_dd := resize(g12_dh, 16);
@@ -1265,7 +1291,7 @@ begin
             elsif dv_f(3) = '1' then x29_cov <= to_unsigned(8, 4);
             else x29_cov <= '0' & dv_q(3); end if;
             -- 30 .. 33: far + ((own - far) * cov + 8) / 16
-            -- the tones from the code: Nest (nb, hi, sb, inv, nn, f4), Gasket (uh, HT)
+            -- the tones from the code: Nest (nb, hi, sb, nn, f4), Gasket (uh, HT)
             v_c := v_code(28);
             if s_gas = '1' then
                 v_f := (others => '0');
@@ -1282,7 +1308,6 @@ begin
                     v_own := f_tone(v_c(1 downto 0), s_ink);
                     if v_c(3) = '1' then
                         if v_c(2) = '1' then v_far := f_tone(v_c(1 downto 0) + 1, s_ink); else v_far := f_tone(v_c(1 downto 0) - 1, s_ink); end if;
-                    elsif v_c(4) = '1' then v_far := to_unsigned(64, 10);
                     else v_far := f_tone(v_c(6 downto 5), s_ink); end if;
                 else
                     if v_c(3) = '1' then
