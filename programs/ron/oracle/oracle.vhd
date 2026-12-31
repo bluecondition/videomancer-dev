@@ -4,7 +4,7 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- oracle.vhd  (v2.0.4)
+-- oracle.vhd
 --
 -- ORACLE: a divinatory eye opening in a wall of static, with ordered spectra
 -- above and below.  The v1 triptych, redrawn at full resolution:
@@ -58,10 +58,12 @@
 --   K1  Size      eye height
 --   K2  Gaze      eye wanders on a slow Lissajous (0 = fixed at centre)
 --   K3  Aura      corona width + ring density
---   K4  Static    fine grain .. long streaks
---   K5  Flow      one speed for every drift (0 = still; static still boils)
+--   K4  Static    all static in long streaks at the top; turned down, finer
+--                 grain with the live picture coming through, clear at 0
+--   K5  Flow      one speed for every drift (0 = still; static still boils),
+--                 the same in every format (1080p30's)
 --   K6  Spectrum  bar and band density
---   S7  Tear      off / glitch bursts + torn seams
+--   S7  Tear      off / glitch bursts (5 re-rolls in 8) + torn seams
 --   S8  Eye       Lens (bands through the eye) / Iris (rings + pupil)
 --   S9  Moire     off / sliding line screens on bars and bands
 --   S10 Horizon   Flat bands / perspective floor + haze + reflection
@@ -71,6 +73,12 @@
 --
 -- Palette: oracle_tables_pkg (gen/gen_tables.py), hardware convention (the
 -- u register carries Cr), so the sim shows mirrored hues.
+--
+-- v2.1.0 (2026-12-31): the live picture behind the static (K4; p_cam, now a
+--   processing program with its true latency, 68); the corona dies out before
+--   the distance field ends (p8_cap); taller, more frequent tears; the eye's
+--   width from the format's pixel aspect (PAL eyes are round); motion stepped
+--   in eighths by the picture rate.
 --
 -- v2.0.4 (2026-10-18): resolution scaling.  Interlace now comes from the
 --   timing ID (480i / 576i / 1080i), not the SDK field detector: when the
@@ -99,10 +107,8 @@ use work.oracle_ucode_pkg.all;
 architecture oracle of program_top is
     -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
-    -- Synthesis program: processing_delay_clks is declared 0 in the TOML (the SDK
-    -- allows 0 for synthesis programs, and it saves the IO-align pad registers).
-    -- The true data_in -> data_out sync latency is 61 clocks.
-    constant C_PROCESSING_DELAY_CLKS : natural := 0;
+    -- data_in -> data_out latency, as declared in the TOML
+    constant C_PROCESSING_DELAY_CLKS : natural := 68;
 
     -- zones
     constant Z_A : unsigned(2 downto 0) := "000";   -- spectrograph bars
@@ -113,6 +119,8 @@ architecture oracle of program_top is
 
     -- output buffer: base read delay and the stage that writes it
     constant C_D0 : integer := 40;
+    -- extra clocks in the output buffer: rounds the latency up to 68 (a multiple of 4)
+    constant C_LA : integer := 3;
     constant C_NW : integer := 17;
     -- line-register block size (gen/oasm.py XFER_FIELDS)
     constant C_NXF : integer := 23;
@@ -136,6 +144,8 @@ architecture oracle of program_top is
     signal s_tid_il  : std_logic := '0';
     signal s_tcls    : unsigned(1 downto 0) := "00";
     signal s_xs      : unsigned(2 downto 0) := to_unsigned(2, 3);
+    signal s_asp     : unsigned(11 downto 0) := to_unsigned(2048, 12);  -- pixel aspect, Q11
+    signal s_rate    : unsigned(3 downto 0) := to_unsigned(8, 4);       -- motion a field, eighths
 
     -- ==== generated avid (aurora / cubist) ====
     signal g_hsq, g_hsr, g_avq, g_avr : std_logic := '0';
@@ -236,6 +246,8 @@ architecture oracle of program_top is
     signal f_spk   : unsigned(7 downto 0) := (others => '0');
     signal f_lenm  : unsigned(5 downto 0) := (others => '0');
     signal f_as4   : unsigned(3 downto 0) := (others => '0');
+    signal f_sh    : unsigned(4 downto 0) := to_unsigned(16, 5);  -- share of static in the window, 0..16
+    signal f_cs    : unsigned(4 downto 0) := (others => '0');     -- share of the live picture
     signal f_kR    : unsigned(5 downto 0) := (others => '0');
     signal f_se    : unsigned(2 downto 0) := (others => '0');
     signal f_sm    : unsigned(1 downto 0) := (others => '0');
@@ -332,7 +344,8 @@ architecture oracle of program_top is
     -- s6
     signal p6_r2   : unsigned(13 downto 0) := (others => '0');
     signal p6_mc   : unsigned(15 downto 0) := (others => '0');
-    signal p6_Ys   : unsigned(9 downto 0) := (others => '0');
+    signal p6_Ls   : unsigned(12 downto 0) := (others => '0');   -- static x its share
+    signal p6_cam  : unsigned(12 downto 0) := (others => '0');   -- picture x its share
     signal p6_a    : unsigned(4 downto 0) := (others => '0');
     signal p6_scA  : unsigned(3 downto 0) := (others => '0');
     signal p6_dlc, p6_drc : unsigned(4 downto 0) := (others => '0');
@@ -344,10 +357,11 @@ architecture oracle of program_top is
     signal p7_sc   : unsigned(3 downto 0) := (others => '0');
     signal p7_sl   : unsigned(1 downto 0) := (others => '0');
     signal p7_lift : unsigned(6 downto 0) := (others => '0');
-    signal p7_Ys   : unsigned(9 downto 0) := (others => '0');
+    signal p7_Yw   : unsigned(9 downto 0) := (others => '0');   -- window luma above black
     signal p7_a    : unsigned(4 downto 0) := (others => '0');
     -- s8
     signal p8_gq   : unsigned(16 downto 0) := (others => '0');
+    signal p8_cap, p9_cap : unsigned(5 downto 0) := (others => '1');  -- the glow's limit far out
     signal p8_ring : unsigned(7 downto 0) := (others => '0');
     signal p8_hE   : unsigned(7 downto 0) := (others => '0');
     signal p8_Ysh  : unsigned(9 downto 0) := (others => '0');
@@ -374,6 +388,7 @@ architecture oracle of program_top is
     signal p11_a   : unsigned(4 downto 0) := (others => '0');
     signal p11_sp, p11_rf : std_logic := '0';
     signal p11_tn  : unsigned(2 downto 0) := (others => '0');
+    signal p11_cu, p11_cv : unsigned(9 downto 0) := to_unsigned(512, 10);
     -- s12: base colour, blend targets, raw eye colour
     signal p12_by, p12_bu, p12_bv : unsigned(9 downto 0) := (others => '0');
     signal p12_ty, p12_tu, p12_tv : unsigned(9 downto 0) := (others => '0');
@@ -463,13 +478,25 @@ architecture oracle of program_top is
     signal rA_qh, rC_qh, rE_qh : std_logic_vector(15 downto 0);
     signal rA_ql, rC_ql, rE_ql : std_logic_vector(13 downto 0);
     signal o_wp   : unsigned(7 downto 0) := (others => '0');
+    -- live picture (p_cam)
+    type t_cam is array (0 to 255) of std_logic_vector(15 downto 0);
+    signal c_ram  : t_cam := (others => x"1080");
+    attribute ram_style of c_ram : signal is "block";
+    attribute no_rw_check of c_ram : signal is true;
+    signal c_ra   : unsigned(7 downto 0) := (others => '0');
+    signal c_q, cq : std_logic_vector(15 downto 0) := x"1080";
+    signal c_par  : std_logic := '0';
+    signal c_y5   : unsigned(7 downto 0) := (others => '0');
+    signal c_c5, c_c6, c_c7, c_c8 : signed(7 downto 0) := (others => '0');
+    signal c_p9   : signed(13 downto 0) := (others => '0');
+    signal c_u10  : unsigned(9 downto 0) := (others => '0');
     signal o_ray, o_rac, o_ras : unsigned(7 downto 0) := (others => '0');
     signal o_dY, o_dC : unsigned(7 downto 0) := to_unsigned(C_D0, 8);
     -- tear shift in virtual columns (v2.0.4): the line's shift d - D0 is
     -- scaled by 2/xs (x1 at 1080, x21/32 at 720p, x1/2 at SD); the chroma
     -- offset dc - d stays at pixel scale.  Per line, settles in 3 clocks.
     signal ts_s, ts_o, ts_sc, ts_o2 : signed(9 downto 0) := (others => '0');
-    signal cu_ds, cu_dcs : unsigned(7 downto 0) := to_unsigned(C_D0, 8);
+    signal cu_ds, cu_dcs : unsigned(7 downto 0) := to_unsigned(C_D0 + C_LA, 8);
     signal o_lq   : std_logic := '0';
     signal o_lcnt : unsigned(4 downto 0) := (others => '0');
     signal s_io   : t_video_stream_yuv444_30b
@@ -631,6 +658,18 @@ begin
             case to_integer(unsigned(registers_in(8)(3 downto 0))) is
                 when 0 | 8 | 1 | 2 | 10 => s_tid_il <= '1';
                 when others             => s_tid_il <= '0';
+            end case;
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 4      => s_asp <= to_unsigned(2304, 12);              -- 480 lines
+                when 8 | 12     => s_asp <= to_unsigned(1920, 12);              -- 576 lines
+                when others     => s_asp <= to_unsigned(2048, 12);
+            end case;
+            -- everything drifts at the 1080p30 speed in every format
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13         => s_rate <= to_unsigned(8, 4);
+                when 3 | 9 | 11     => s_rate <= to_unsigned(10, 4);
+                when 1 | 5 | 8 | 12 => s_rate <= to_unsigned(5, 4);
+                when others         => s_rate <= to_unsigned(4, 4);
             end case;
             case to_integer(unsigned(registers_in(8)(3 downto 0))) is
                 when 5 | 6 | 14 => s_tcls <= "01"; s_xs <= to_unsigned(3, 3);   -- 720p
@@ -1032,6 +1071,8 @@ begin
         (0 => s_ilace, others => '0')                 when 10,
         (0 => s_botf, others => '0')                  when 11,
         signed(resize(s_lfsr, 24))                    when 12,
+        signed(resize(s_asp, 24))                     when 13,
+        signed(resize(s_rate, 24))                    when 14,
         (others => '0')                               when others;
 
     -- the ROM reads pc+1 during EXEC, so a straight-line instruction
@@ -1111,9 +1152,9 @@ begin
                     when 5  => f_kS2   <= v(9 downto 0);
                     when 6  => f_kW1x  <= v(9 downto 0);
                     when 7  => f_kW2x  <= v(9 downto 0);
-                    when 10 => t_M     <= v(15 downto 0);
-                    when 11 => t_G     <= v(15 downto 0);
-                    when 12 => t_Rg    <= v(15 downto 0);
+                    when 10 => t_M     <= v(18 downto 3);     -- phases: Q19
+                    when 11 => t_G     <= v(18 downto 3);
+                    when 12 => t_Rg    <= v(18 downto 3);
                     when 13 => f_spk   <= v(7 downto 0);
                     when 14 => f_lenm  <= v(5 downto 0);
                     when 15 => f_as4   <= v(3 downto 0);
@@ -1234,8 +1275,8 @@ begin
                         when 2  => dS1   <= unsigned(u_rda(15 downto 0));
                         when 3  => dS2   <= unsigned(u_rda(15 downto 0));
                         when 18 => dA_fr <= unsigned(u_rda(23 downto 0));
-                        when 19 => dW1   <= unsigned(u_rda(15 downto 0));
-                        when 20 => dW2   <= unsigned(u_rda(15 downto 0));
+                        when 19 => dW1   <= unsigned(u_rda(18 downto 3));   -- phases: Q19
+                        when 20 => dW2   <= unsigned(u_rda(18 downto 3));
                         when others => null;
                     end case;
                 end if;
@@ -1279,6 +1320,49 @@ begin
             end if;
         end if;
     end process p_s0;
+
+    -- ====================================================================
+    -- The live picture for the window (K4 Static turned down): 8-bit luma and
+    -- alternating 8-bit u / v wait in one block RAM until the pixel pipeline
+    -- reaches their column; column 0 leaves the RAM's second register (cq) at
+    -- stage 4.  c_par runs on from the source's first pixel: '1' at stage 9
+    -- means u.  Reads trail writes by six clocks.
+    -- ====================================================================
+    p_cam : process(clk)
+        variable v_first : std_logic;
+        variable v_c     : std_logic_vector(7 downto 0);
+    begin
+        if rising_edge(clk) then
+            v_first := data_in.avid and not g_avq;
+            c_par   <= v_first or not c_par;
+            if v_first = '1' or c_par = '0' then v_c := data_in.u(9 downto 2);
+            else                                 v_c := data_in.v(9 downto 2); end if;
+            c_ram(to_integer(o_wp)) <= data_in.y(9 downto 2) & v_c;
+            c_ra <= o_wp - 5;
+            c_q  <= c_ram(to_integer(c_ra));
+            cq   <= c_q;
+            -- luma above black (stage 5), then x its share beside the static's (stage 6)
+            if unsigned(cq(15 downto 8)) < 16 then
+                c_y5 <= (others => '0');
+            else
+                c_y5 <= unsigned(cq(15 downto 8)) - 16;
+            end if;
+            -- chroma about 0, held to stage 8, x its share at stage 9
+            c_c5 <= signed(not cq(7) & cq(6 downto 0));
+            c_c6 <= c_c5;  c_c7 <= c_c6;  c_c8 <= c_c7;
+            c_p9 <= c_c8 * signed('0' & f_cs);
+            -- stage 11: one u, v pair for every two pixels
+            if c_par = '1' then
+                c_u10 <= unsigned(c_p9(11 downto 2));
+            else
+                p11_cu <= not c_u10(9) & c_u10(8 downto 0);
+                p11_cv <= unsigned(not c_p9(11) & std_logic_vector(c_p9(10 downto 2)));
+            end if;
+            -- the shares: 16 / 16 static from 94 % of the knob up
+            f_sh <= resize(f_as4, 5) + f_as4(3 downto 3);
+            f_cs <= 16 - f_sh;
+        end if;
+    end process p_cam;
 
     -- ====================================================================
     -- rho^2 DDA, aligned to stage 5: u^2 = s*(x - cx)^2 in Q24 by second
@@ -1405,6 +1489,7 @@ begin
         variable v_10  : unsigned(9 downto 0);
         variable v_11  : unsigned(10 downto 0);
         variable v_t8  : unsigned(7 downto 0);
+        variable v_t6  : unsigned(5 downto 0);
         variable v_m   : unsigned(4 downto 0);
         variable v_gp  : unsigned(16 downto 0);
         variable v_y, v_u, v_v : unsigned(9 downto 0);
@@ -1564,8 +1649,9 @@ begin
             v_r2 := resize(h_q(28 downto 14), 15) + resize(cu_v2, 15);
             if (h_run = '0' and h_sat = '0') or v_r2(14) = '1' then p6_r2 <= (others => '1'); else p6_r2 <= v_r2(13 downto 0); end if;
             p6_mc <= p5_mc + t_M;
-            v_10  := resize(p5_L(12 downto 5), 10);
-            p6_Ys <= C_BLK + shift_left(v_10, 1) + shift_right(v_10, 1);
+            -- static and live picture, each x its share (K4)
+            p6_Ls  <= p5_L(12 downto 5) * f_sh;
+            p6_cam <= c_y5 * f_cs;
             p6_a  <= p5_a;
             p6_scA <= p5_scA;
             zA6 <= zA5;
@@ -1603,7 +1689,8 @@ begin
                 when 5      => p7_lift <= to_unsigned(12, 7);
                 when others => p7_lift <= (others => '0');
             end case;
-            p7_Ys <= p6_Ys;
+            -- the static's 2.5 x and the picture's 4 x, over 16
+            p7_Yw <= p6_Ls(12 downto 3) + resize(p6_Ls(12 downto 5), 10) + p6_cam(11 downto 2);
             p7_a  <= p6_a;
 
             -- ---- s8 ----
@@ -1612,6 +1699,11 @@ begin
             if f_sm(1) = '1' then v_gp := v_gp + shift_left(resize(p7_gd, 17), 1); end if;
             if f_sm(0) = '1' then v_gp := v_gp + resize(p7_gd, 17); end if;
             p8_gq <= v_gp;
+            -- the glow is held under 119 - gd/128, so it has died out before the
+            -- distance field ends (four half-widths out)
+            if p7_gd(13 downto 7) >= 119 then    p8_cap <= (others => '0');
+            elsif p7_gd(13 downto 7) <= 56 then  p8_cap <= (others => '1');
+            else                                 p8_cap <= resize(55 - p7_gd(12 downto 7), 6); end if;
             -- Newton's rings expanding outward
             v_t8 := tri8(p7_rp(7 downto 0) - t_Rg(15 downto 8));
             -- (v_t8 - 200) * 4 <= 220 never reaches the 255 clamp
@@ -1627,7 +1719,7 @@ begin
                 -- corona hue runs 0.6 cycle per unit of rho^2 outward
                 p8_hE <= t_G(15 downto 8) + resize(shift_right(p7_gd, 3), 8) + resize(shift_right(p7_gd, 5), 8);
             end if;
-            v_10 := p7_Ys - C_BLK;
+            v_10 := p7_Yw;
             case p7_sl is
                 when "00"   => p8_Ysh <= shift_right(v_10, 2);
                 when "01"   => p8_Ysh <= shift_right(v_10, 1);
@@ -1654,6 +1746,7 @@ begin
                 when others => v_gp := shift_right(p8_gq, 5);
             end case;
             if v_gp(16 downto 6) /= 0 or v_gp(5 downto 0) = "111111" then p9_t6 <= (others => '0'); else p9_t6 <= not v_gp(5 downto 0); end if;
+            p9_cap  <= p8_cap;
             p9_ring <= p8_ring;
             p9_iE <= opal(p8_hE, sw_opal);
             -- (palette A/C addresses arrive at s10 from the delay lines; their
@@ -1664,7 +1757,8 @@ begin
 
             -- ---- s10 ----
             -- (t6 * t6) >> 6 as a table
-            case to_integer(p9_t6) is
+            if p9_t6 > p9_cap then v_t6 := p9_cap; else v_t6 := p9_t6; end if;
+            case to_integer(v_t6) is
                 when  0 => p10_G2 <= to_unsigned(0, 6);
                 when  1 => p10_G2 <= to_unsigned(0, 6);
                 when  2 => p10_G2 <= to_unsigned(0, 6);
@@ -1730,7 +1824,7 @@ begin
                 when 62 => p10_G2 <= to_unsigned(60, 6);
                 when others => p10_G2 <= to_unsigned(62, 6);
             end case;
-            case p9_t6(5 downto 4) is
+            case v_t6(5 downto 4) is
                 when "11"   => p10_rt <= resize(p9_ring, 8);
                 when "10"   => p10_rt <= resize(shift_right(p9_ring, 1), 8);
                 when "01"   => p10_rt <= resize(shift_right(p9_ring, 2), 8);
@@ -1746,7 +1840,11 @@ begin
             p11_rl <= shift_right(p10_rt, to_integer(f_rsh));
             rE_ad  <= p10_iE;                      -- eye/corona colour out of the EBR at s12
             p11_Yf <= p10_Yf;
-            p11_sp <= p10_sp;  p11_tn <= p10_tn;  p11_rf <= p10_rf;
+            p11_sp <= p10_sp;  p11_rf <= p10_rf;
+            -- the static's sepia tint goes with it
+            if    f_sh(4 downto 2) >= 3 then p11_tn <= p10_tn;
+            elsif f_sh(4 downto 1) >= 3 then p11_tn <= shift_right(p10_tn, 1);
+            else                             p11_tn <= (others => '0'); end if;
             zn11 <= zn10;
 
             -- ---- s12: base colour, blend targets, raw eye colour ----
@@ -1778,8 +1876,8 @@ begin
                     else
                         v_11 := resize(p11_Yf, 11) + resize(p11_rl, 11);
                         if (v_11(10) = '1' or (v_11(9 downto 7) = "111" and (v_11(6 downto 3) /= "0000" or (v_11(2) = '1' and v_11(1 downto 0) /= "00")))) then v_y := to_unsigned(900, 10); else v_y := v_11(9 downto 0); end if;
-                        v_u := C_MID + resize(p11_tn & "00", 10) + resize(p11_tn, 10);
-                        v_v := C_MID - resize(p11_tn & "00", 10);
+                        v_u := p11_cu + resize(p11_tn & "00", 10) + resize(p11_tn, 10);
+                        v_v := p11_cv - resize(p11_tn & "00", 10);
                     end if;
             end case;
             p12_by <= v_y;  p12_bu <= v_u;  p12_bv <= v_v;
@@ -1924,7 +2022,7 @@ begin
                     ts_sc <= ts_s;
             end case;
             ts_o2 <= ts_o;
-            v_d := ts_sc + to_signed(C_D0, 10);
+            v_d := ts_sc + to_signed(C_D0 + C_LA, 10);
             cu_ds  <= unsigned(v_d(7 downto 0));
             cu_dcs <= unsigned(v_d(7 downto 0)) + unsigned(ts_o2(7 downto 0));
         end if;
@@ -1938,7 +2036,7 @@ begin
             -- feeds the output stage directly)
             o_ray <= o_wp + not o_dY;
             o_rac <= o_wp + not o_dC;
-            o_ras <= o_wp - to_unsigned(C_D0 + C_NW + 1, 8);
+            o_ras <= o_wp - to_unsigned(C_D0 + C_NW + 1 + C_LA, 8);
 
             -- per-line read delay, latched while the line is mid-pipe
             o_lq <= g_avid;

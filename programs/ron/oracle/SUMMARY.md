@@ -1,6 +1,6 @@
 # Oracle v2 — divinatory eye between two spectra
 
-**STATUS: v2.0.1 FINAL except presets — flashed and signed off by Ron
+**STATUS: v2.0.1 was FINAL except presets — flashed and signed off by Ron
 2026-10-10** ("interesting enough"; "mark it as finalized and completed").
 Full rewrite of v1 (the triptych composition kept, every layer redrawn at
 1-px resolution). v2.0.1 adds a startup snap: the first three fields after
@@ -9,6 +9,17 @@ the power-up value (the snap also exposed two intended 24-bit wraps and an
 emulator MRD-model bug, all fixed in the tooling). Remaining: capture real
 presets with `./capture_preset.sh` (the five in the TOML are placeholders).
 Deliverable: `out/rev_b/ron/oracle.vmprog`.
+
+**v2.1.0, 2026-12-31: approved changes of the published-set review**
+- **aura-veil.** `p8_cap` = 119 - gd/128 (clamped 0..63), registered beside the falloff, minimum taken in front of the G2 table at s10 (`v_t6`); the ring strength uses the same value. The glow is dead 3.0 to 3.9 half-widths out, before the distance field saturates at 4: no hard edge, no flat tint. Power-up d = 0.04 (the reflection's own random twinkle).
+- **tear-weak** (`gen/oracle_ucode.py`, tear block). Start row from 0..1023 (was 0..2047), seven height bits (`rand >> 9`: bands of 2..129 and 2..65 rows, were 2..33), burst in 5 of 8 re-rolls (was 3).
+- **pal-eye.** `wmax = hh x s_asp >> 11`, control input 13 (`p_tid`: 2048 HD, 2304 480 lines, 1920 576 lines). HD and 480 lines as before; 576 lines round (was 19 % wide).
+- **camera-static.** Program type `processing`, latency 68 (61 + 4 late start + 3 in the output buffer, `C_LA`). `p_cam`: 8-bit luma and alternating u / v through one block RAM (`c_ram`; reads trail writes by six clocks, so `no_rw_check` is safe). Shares from K4's top four bits: `f_sh` static 0..16 (16 from K4 960 up), `f_cs` = 16 - `f_sh` picture. Luma: static x share and picture x share at s6, summed at s7 in front of the window's bevel; chroma x share at s9, paired at s11; the sepia tint fades with the static. Chosen reading: K4 keeps its grain law and carries the camera over its whole travel, no separate zone.
+- **same speed.** Phases have three more bits (a cycle is 2^19); a field makes `rate` eighth-steps (control input 14: 8 at 30, 4 at 60, 5 at 50, 10 at 24 / 25), so 1080p30 is unchanged bit for bit; `fc` counts eighths, so the tears re-roll every 4 fields at 30 and every 8 at 60. Ports 10-12 and XFER words 19 / 20 take bits 18:3.
+- **presets.** Oracle = the power-up values. New: Opal Iris, Curtain, Keyhole. Slit of Light, Full Vision, Iris and Opal Moire have Static at 1023 now, because their old values (200 to 700) would show the camera; their grain is the long-streak kind, no longer the fine one. Eight presets, so no room for Init.
+- Program: 511 of 512 words, field 2,918 clocks at most, worst line 751 of 858 (480i).
+- Fit: HD Analog 6,830, HD HDMI 6,831, HD Dual 6,944, SD Dual 7,055 LC; 27, 27, 28 and 31 block RAMs. **`[firmware] seed = 2`**: HD Analog 87.51, HD HDMI 91.47, HD Dual 80.03 MHz (seed 1 misses HD Analog at 73.55; seed 3: 75.80 / 82.07). The live picture is new here: look at its colours on HD HDMI, they can flip with a placement.
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 87.51, SD Analog 88.13, HD HDMI 91.47, SD HDMI 75.38, HD Dual 80.03, SD Dual 80.42, HD Standalone 80.87, SD Standalone 79.35; HD HDMI HSYNC +0.53 ns.
 
 **v2.0.4 (2026-10-18) — resolution scaling (VHDL only, microcode untouched).**
 - Interlace now comes from the timing ID (`p_tid`: 0 / 8 / 1 / 2 / 10 =

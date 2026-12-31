@@ -61,6 +61,8 @@ PORTS = {
 CTLR = {
     'k0': 0, 'k1': 1, 'k2': 2, 'k3': 3, 'k4': 4, 'k5': 5, 'sw': 6, 'k7': 7,
     'fh': 8, 'mh': 9, 'ilace': 10, 'botf': 11, 'rand': 12,
+    'asp': 13,    # pixel aspect, Q11 (2048 HD, 2304 480 lines, 1920 576 lines)
+    'rate': 14,   # motion a field in eighths of the 1080p30 step
 }
 
 # line-register block (XFER order; must match the VHDL)

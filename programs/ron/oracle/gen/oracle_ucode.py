@@ -104,18 +104,13 @@ op('CTL', 'fh', imm=CTLR['fh'])
 op('CTL', 'mh', imm=CTLR['mh'])
 op('CTL', 'ilace', imm=CTLR['ilace'])
 op('CTL', 'botf', imm=CTLR['botf'])
-op('MOV', 'r0', 'botf')
-op('JNZ', a='ilace', imm='IL1')
-op('LDI', 'r0', imm=0)
-L('IL1')
+op('MIN', 'r0', 'botf', 'ilace')                # the bottom field starts a row down
 op('ADD', 'step', 'ilace', k(1))
 # mode: SD / 720p / 1080
-op('LDI', 'sd', imm=1)
 op('LDI', 'W', imm=720)
 op('MOV', 'kw', k(23302))
 op('MOV', 'kwsq', k(132564))
 op('JLT', a='mh', b=k(1000), imm='MD')
-op('LDI', 'sd', imm=0)
 op('LDI', 'W', imm=1280)
 op('MOV', 'kw', k(13107))
 op('MOV', 'kwsq', k(41942))
@@ -199,28 +194,36 @@ out('lenm', 't1')
 op('MUL', a='K5', b='K5')
 op('MRD', 'fl2', imm=0)
 op('SHR', 'fl2', 'fl2', imm=10)
-# motion phases (Q16 in the low bits)
+# motion phases: Q16 with three more bits below, so a cycle is 2^19.  A
+# field makes `rate` steps of one eighth (8 at 30 fields a second, 4 at 60,
+# 5 at 50, 10 at 24 / 25): the same speed in every format
 op('SHL', 't1', 'fl2', imm=1)
+op('SHR', 't2', 'fl2', imm=1)
+op('SHR', 't3', 'fl2', imm=2)
+op('CTL', 'rate', imm=CTLR['rate'])
+op('MOV', 't4', 'rate')
+L('MO')
 op('ADD', 'tA', 'tA', 't1')
 op('ADD', 'tRg', 'tRg', 't1')
 op('ADD', 'tR', 'tR', 'fl2')
-op('ADD', 'tC', 'tC', 'fl2')
-op('SHR', 't2', 'fl2', imm=1)
+op('ADD', 'tC8', 'tC8', 'fl2')
 op('ADD', 'tW', 'tW', 't2')
 op('ADD', 'tG', 'tG', 't2')
-op('SHR', 't3', 'fl2', imm=2)
 op('ADD', 'tK', 'tK', 't3')
 op('ADD', 'tM', 'tM', 't3')
 op('ADD', 'tgx', 'tgx', k(47))
 op('ADD', 'tgy', 'tgy', k(29))
-op('ADD', 'fc', 'fc', k(1))
-out('tM', 'tM'); out('tG', 'tG'); out('tRg', 'tRg')
-op('MOV', 'c_tw1', 'tW')
+op('ADD', 'fc', 'fc', k(1))                     # eighths too (timed events)
+op('SUB', 't4', 't4', k(1))
+op('JNZ', a='t4', imm='MO')
+op('SHR', 'tC', 'tC8', imm=3)
+out('tM', 'tM'); out('tG', 'tG'); out('tRg', 'tRg')     # the ports take bits 18:3
+op('MOV', 'c_tw1', 'tW')                        # (as do these two phases)
 op('SHR', 't1', 'tW', imm=1)
 op('ADD', 't1', 't1', 'tW')
-op('NEG', 'c_tw2', 't1')
+op('SUB', 'c_tw2', k(4), 't1')
 # bar base phase; the ripple product is biased by +8192*ampR
-op('SHL', 't1', 'tA', imm=8)
+op('SHL', 't1', 'tA', imm=5)
 op('SHL', 'tw13', 'ampR', imm=13)               # phase term: wraps mod 2^24
 op('SUB', 'phA0', 't1', 'tw13')
 
@@ -233,13 +236,10 @@ op('ADD', 'hh', 't1', 't2')
 op('MAX', 'hh', 'hh', k(32))
 op('DIV', a=k(1 << 20), b='hh')
 op('DRD', 'ihh')
-op('MOV', 'wmax', 'hh')
-op('JNZ', a='sd', imm='WSD')
-op('JMP', imm='WSE')
-L('WSD')
-op('SHR', 't1', 'hh', imm=3)                    # SD pixel aspect
-op('ADD', 'wmax', 'wmax', 't1')
-L('WSE')
+op('CTL', 't1', imm=CTLR['asp'])                # the format's pixel aspect, Q11
+op('MUL', a='hh', b='t1')
+op('MRD', 'wmax', imm=0)
+op('SHR', 'wmax', 'wmax', imm=11)
 op('MUL', a='wmax', b='o')
 op('MRD', 't1', imm=0)
 op('SHR', 'We4', 't1', imm=6)                   # open half-width, Q4 px
@@ -254,7 +254,7 @@ op('MUL', a='fh', b='K2')
 op('MRD', 'ampY', imm=12)
 op('SHR', 'ampY', 'ampY', imm=2)
 L('AX3')
-op('SHR', 't1', 'tgx', imm=6)
+op('SHR', 't1', 'tgx', imm=9)
 op('SIN', 'sx', 't1')
 op('ABS', 't2', 'sx')
 op('MUL', a='t2', b='ampX')
@@ -264,7 +264,7 @@ op('JGE', a='sx', b='zero', imm='CX1')
 op('SUB', 'cx', 'cx0', 't3')
 L('CX1')
 out('cx', 'cx')
-op('SHR', 't1', 'tgy', imm=6)
+op('SHR', 't1', 'tgy', imm=9)
 op('SIN', 'sy', 't1')
 op('ABS', 't2', 'sy')
 op('MUL', a='t2', b='ampY')
@@ -347,10 +347,11 @@ op('SHR', 'kD2', 'kS2', imm=1)
 op('SHR', 't1', 'sw', imm=3)
 op('AND', 'hor', 't1', imm=1)
 
-# ---- tear: re-roll two bands every 4 fields (a burst in 3 of 8) ----
+# ---- tear: re-roll two bands every 4 fields at 30 a second, 8 at 60 (a
+# burst in 5 of 8); fc counts eighths, so test for the field that passes
 op('CTL', 'rnd', imm=CTLR['rand'])
-op('AND', 't1', 'fc', imm=7)
-op('JNZ', a='t1', imm='TS1')
+op('AND', 't1', 'fc', imm=63)
+op('JGE', a='t1', b='rate', imm='TS1')
 out('tseed', 'rnd')
 L('TS1')
 op('AND', 'tear', 'sw', imm=1)
@@ -359,20 +360,20 @@ op('LDI', 'ta0', imm=0)
 op('LDI', 'ta1', imm=0)
 op('JMP', imm='TEND')
 L('TON')
-op('AND', 't1', 'fc', imm=3)
-op('JNZ', a='t1', imm='TEND')
+op('AND', 't1', 'fc', imm=31)
+op('JGE', a='t1', b='rate', imm='TEND')
 op('LDI', 'ta0', imm=0)
 op('LDI', 'ta1', imm=0)
 op('AND', 't1', 'rnd', imm=7)
-op('JGE', a='t1', b=k(3), imm='TPK')
+op('JGE', a='t1', b=k(5), imm='TPK')
 op('LDI', 'ta0', imm=1)
 op('SHR', 't1', 'rnd', imm=9)
 op('AND', 'ta1', 't1', imm=1)
 L('TPK')
 for i in (0, 1):
     op('CTL', 't5', imm=CTLR['rand'])
-    op('AND', f'ts{i}', 't5', imm=2047)        # start row (>= fh: off screen)
-    op('SHR', 't1', 't5', imm=11)
+    op('AND', f'ts{i}', 't5', imm=1023)        # start row (>= fh: off screen)
+    op('SHR', 't1', 't5', imm=9)
     op('AND', 't1', 't1', imm=(127 if i == 0 else 63))
     op('ADD', f'th{i}', 't1', k(2))            # height 2..129 rows
     op('CTL', 't6', imm=CTLR['rand'])
@@ -382,13 +383,13 @@ L('TEND')
 
 # ---- line accumulators at row r0, then the first two lines ----
 op('MOV', 'rc', 'r0')
-op('MOV', 'aR1', 'tR')
-op('SHR', 't1', 'tR', imm=1)
+op('SHR', 'aR1', 'tR', imm=3)
+op('SHR', 't1', 'tR', imm=4)
 op('SUB', 'aR2', k(-1), 't1')
-op('MOV', 'aW1', 'tK')
-op('SUB', 'aW2', k(-1), 'tK')
-op('SHR', 'aD1', 'tK', imm=1)
-op('SUB', 'aD2', k(-1), 'tK')
+op('SHR', 'aW1', 'tK', imm=3)
+op('SUB', 'aW2', k(-1), 'aW1')
+op('SHR', 'aD1', 'tK', imm=4)
+op('SUB', 'aD2', k(-1), 'aW1')
 op('LDI', 'w4p', imm=0)
 call('LINE', 'FR1')
 op('XFER', a=REG['c_rc'])
@@ -403,10 +404,10 @@ op('JMP', imm='LOOP')
 # SMOOTH: t0 raw, kh held, ke glide (Q10.4) -> kh, ke
 # ======================================================================
 L('SMOOTH')
-# the first three fields after load snap straight to the knob (no glide in
-# from the power-up value); fc goes negative only after 2^23 fields
+# the first fields after load (three at 30 a second) snap straight to the knob (no glide in
+# from the power-up value); fc goes negative only after 2^20 fields
 op('JLT', a='fc', b='zero', imm='SM0')
-op('JGE', a='fc', b=k(3), imm='SM0')
+op('JGE', a='fc', b=k(24), imm='SM0')
 op('MOV', 'kh', 't0')
 op('SHL', 'ke', 't0', imm=4)
 op('JR', a='ra')
@@ -621,7 +622,7 @@ def read_table(name):
     return [int(x) for x in re.findall(r'\(\s*(-?\d+),', m.group(1))]
 
 
-def emulate(fh, mh, ilace, knobs, fields=3, dump=False):
+def emulate(fh, mh, ilace, knobs, fields=3, dump=False, rate=8):
     qsin, pves, pcir = read_table('C_QSIN'), read_table('C_PVES'), read_table('C_PCIR')
     state = {'lfsr': 0xACE1, 'botf': 0}
 
@@ -636,8 +637,9 @@ def emulate(fh, mh, ilace, knobs, fields=3, dump=False):
            CTLR['sw']: knobs[6], CTLR['k7']: knobs[7],
            CTLR['fh']: fh // (2 if ilace else 1) * (2 if ilace else 1),
            CTLR['mh']: mh, CTLR['ilace']: ilace,
+           CTLR['asp']: {486: 2304, 480: 2304, 576: 1920}.get(fh, 2048), CTLR['rate']: rate,
            CTLR['botf']: lambda: state['botf'], CTLR['rand']: rand}
-    wrap = [REG[n] for n in ('tA', 'tRg', 'tR', 'tC', 'tW', 'tG', 'tK', 'tM', 'tgx', 'tgy',
+    wrap = [REG[n] for n in ('tA', 'tRg', 'tR', 'tC', 'tC8', 'tW', 'tG', 'tK', 'tM', 'tgx', 'tgy',
                              'fc', 'aR1', 'aR2', 'aW1', 'aW2', 'aD1', 'aD2', 'aCf', 'phA0',
                              'c_phA', 'c_lb', 'c_phC', 'c_w1', 'c_w2', 'c_tw1', 'c_tw2',
                              'Kz', 'tph', 'tw13', 'tkz')]
@@ -663,11 +665,11 @@ def main():
     print(f'program: {len(WORDS)} words, {len(REG)} registers ({len(CONST)} constants)')
     assert len(WORDS) <= 512
     knobs = [512, 300, 512, 400, 380, 512, 0b01001, 560]
-    budget = {'1080p': 2200, '1080i': 2200, 'ntsc': 858, '720p': 1650}
+    budget = {'1080p': 2200, '1080i': 2200, 'ntsc': 858, 'pal': 864, '720p': 1650}
     for name, fh, mh, il in (('1080p', 1080, 1920, 0), ('1080i', 1080, 1920, 1),
-                             ('720p', 720, 1280, 0), ('ntsc', 486, 720, 1)):
+                             ('720p', 720, 1280, 0), ('ntsc', 486, 720, 1), ('pal', 576, 720, 1)):
         for kn in (knobs, [1023] * 6 + [0b11111] + [1023], [0] * 6 + [0b01000] + [0]):
-            e, worst, fc = emulate(fh, mh, il, kn)
+            e, worst, fc = emulate(fh, mh, il, kn, rate=10 if name == '1080p' else 5)
             assert not e.overflows, f'24-bit overflow: {e.overflows}'
             ok = 'OK' if worst + 64 < budget[name] else 'OVER'
             print(f'{name:6s} knobs {kn[0]:4d}..: field {fc:5d} clk, worst line {worst:4d} clk '

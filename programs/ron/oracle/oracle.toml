@@ -1,16 +1,16 @@
 [program]
-processing_delay_clks = 0
+processing_delay_clks = 68
 program_id = "com.czartroniks.oracle"
-program_version = "2.0.5"
+program_version = "2.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Oracle"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Scene"]
-program_type = "synthesis"
+program_type = "processing"
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
-description = "An eye opens in a wall of static between spectra: chirped bars above, bands below, corona, rings and tears."
+description = "An eye opens in a wall of static, or of live video, between bands of spectrum. The slider opens it from a slit to a circle."
 url = "https://github.com/lzxindustries/videomancer-community-programs"
 
 # --- Rotary Potentiometers (Knobs 1-6) ---
@@ -126,30 +126,30 @@ display_max_value = 100
 name_label = "Vision"
 suffix_label = "%"
 
-# --- Presets (placeholders: capture real ones from the device with
-#     ./capture_preset.sh once the look is approved) ---
+# --- Presets ---
+# Static (K4) under 94 % lets the live picture through: Curtain and Keyhole.
 
 [[preset]]
 name = "Oracle"
-rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 300
-rotary_potentiometer_3 = 512
-rotary_potentiometer_4 = 400
-rotary_potentiometer_5 = 380
-rotary_potentiometer_6 = 512
+rotary_potentiometer_1 = 473
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 683
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 948
+rotary_potentiometer_6 = 266
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 560
+linear_potentiometer_12 = 581
 
 [[preset]]
 name = "Slit of Light"
 rotary_potentiometer_1 = 700
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 300
-rotary_potentiometer_4 = 200
+rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 200
 rotary_potentiometer_6 = 400
 toggle_switch_7 = 0
@@ -164,7 +164,7 @@ name = "Full Vision"
 rotary_potentiometer_1 = 640
 rotary_potentiometer_2 = 500
 rotary_potentiometer_3 = 900
-rotary_potentiometer_4 = 700
+rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 700
 rotary_potentiometer_6 = 800
 toggle_switch_7 = 1
@@ -179,7 +179,7 @@ name = "Iris"
 rotary_potentiometer_1 = 560
 rotary_potentiometer_2 = 200
 rotary_potentiometer_3 = 600
-rotary_potentiometer_4 = 300
+rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 400
 rotary_potentiometer_6 = 512
 toggle_switch_7 = 0
@@ -194,7 +194,7 @@ name = "Opal Moire"
 rotary_potentiometer_1 = 480
 rotary_potentiometer_2 = 350
 rotary_potentiometer_3 = 450
-rotary_potentiometer_4 = 500
+rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 300
 rotary_potentiometer_6 = 650
 toggle_switch_7 = 0
@@ -203,3 +203,53 @@ toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 640
+
+[[preset]]
+name = "Opal Iris"
+rotary_potentiometer_1 = 620
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 300
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 900
+
+[[preset]]
+name = "Curtain"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 700
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 120
+
+[[preset]]
+name = "Keyhole"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 740
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 500
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all configs):
+# seed 1 misses 74.25 MHz on HD Analog
+seed = 2
