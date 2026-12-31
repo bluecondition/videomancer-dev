@@ -1,4 +1,4 @@
-# Sidewinder — per-scanline wave displacement (v1.1.2)
+# Sidewinder — per-scanline wave displacement (v1.2.0)
 
 **STATUS: FINAL except presets — signed off by Ron 2026-10-10** ("I think it
 looks good") and marked completed in the release audit. v1.1.0 is the
@@ -18,13 +18,41 @@ address, the shift being a rolling triangle/sine wave of the line number.
 | K2 Rate | Roll speed, bipolar with a centre detent (frozen), quadratic. |
 | K3 Ripple | 3× harmonic, quadratic, 0..±W/8, independent of Amount. |
 | K4 Twist | Bipolar, centre detent: wavelength changes down the screen about the centre row (right = bends bunch towards the bottom). Glided. |
-| K5 Split | Chroma dispersion: U bends further than Y, V less (up to U 2× / V 0×), quadratic. |
+| K5 Split | Chroma dispersion: U and V are read apart by a fixed part (up to W/32 each way) plus up to the line's own offset (mean of linear and square), to the same side on every bend. |
 | K6 Mix | Dry/wet. |
 | S7 Shape | Triangle / Sine. |
-| S8 Swell | ~6 s LFO on Amount. |
+| S8 Swell | ~11 s LFO on Amount. |
 | S9 Steps | 16 px offset quantize (at 1080p; 16 virtual units in every mode). |
 | S10 Edge | Mirror / Wrap, both over the inset columns [12, W−13]. |
-| S11 Bypass | Mix forced dry (same latency). |
+| S11 Light | Shades each line by the slope of the bends (main + ripple). |
+
+## v1.2.0, 2026-12-31: approved changes of the published-set review
+- **Split** (frame step 8 / 11 `s_split_px`, step 10 `s_split_q`; line step 15):
+  a fixed part K5·W/32 is added to the part that follows the bends, whose gain
+  is now (K5 + K5²)/2 instead of K5². The following part is |offset|, not the
+  signed offset: with the sign the two parts cancelled on one side of the wave
+  and K5 100 % showed less there than before. So the colours keep their order
+  on left bends, where they used to swap. Quarter steps of K5 at the default:
+  19.8 / 20.3 / 20.9 / 20.3 (720p). K5 = 0 is exactly zero. Default K5
+  495 -> 300 (29 %): with the fixed part 48 % was far stronger than today's
+  look; 29 % is a little stronger. Prism keeps its value and its look.
+- **S11 Light replaces Bypass** (Ron's choice). Line steps 3-8 read the sine
+  table a quarter turn on for the main and the ripple wave (= the slope of the
+  bends; the sine also for Triangle), multiply by a depth (main 52/128 +
+  Amount/16 incl. Swell, ripple K3/16) in the two idle multiplier slots, sum in
+  step 12, latch with the pointers, hold at 112/128. Pixels: `p_light`, L1-L4,
+  Y ± (Y − 64)·gain on the wet side only; lifted pixels stop at 800, brighter
+  ones stay as they are. Latency 8 -> 12. Off = bit-exact.
+- **Same speed**: roll (`s_rstep`) and Swell (`s_swell_step`) step in eighths of
+  a 1080p30 field (4 / 5 / 8 / 10). The glides stay per field.
+- **720p Steps arithmetic** (line steps 11-14): offset x 3 and x 21 are now
+  formed unsigned (offset + 2048). The signed x + 2x put one net on two pins of
+  a cell and hung the router on seed 1. Same values for every offset (all 4096
+  checked; Band Shredder d = 0 at 720p).
+- Regression at 1080p30: all presets without Split d = 0; power-up d = 23 and
+  Prism 37 (Split). Pack hd_analog 5366 LC, 23 RAM, no transparency cells;
+  route 93.9 / 97.1 / 95.5 MHz on seeds 1 / 2 / 3.
+- Build (stock LZX flow on core 1.0.3, seed 4, 8 of 8): MHz HD Analog 97.21, SD Analog 96.03, HD HDMI 94.57, SD HDMI 97.08, HD Dual 98.25, SD Dual 89.65, HD Standalone 90.33, SD Standalone 98.52; HD HDMI HSYNC -2.65 ns.
 
 ## v1.1.0 changes (from the 2026-10-10 review)
 Hardware contracts the v1.0 code predated:

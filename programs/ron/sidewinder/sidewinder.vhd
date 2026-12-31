@@ -16,8 +16,9 @@
 --   phase(a+1) = phase(a) + freq(a),  phase(0) = frame phase
 --   freq(a)    = freq(Period) + (a - H/2) * Twist      (a = active line)
 --   Y(x) = prev.Y(x + offset)
---   U(x) = prev.U(x + offset * (1 + Split))
---   V(x) = prev.V(x + offset * (1 - Split))
+--   U(x) = prev.U(x + offset + pull),  V(x) = prev.V(x + offset - pull)
+--   pull = |offset| * Split + Split * W/32
+--   Light: Y shaded line by line by the slope of the two waves
 --
 -- Controls:
 --   P12 Amount  headline gesture: amplitude as a fraction of the measured
@@ -33,15 +34,17 @@
 --   K4 Twist    bidirectional, centre detent: the wavelength changes down
 --               the screen about the centre row; right bunches the bends
 --               towards the bottom, left towards the top (glided)
---   K5 Split    chroma dispersion: U bends further than Y, V less
---               (0 .. U at 2x / V at 0x), quadratic
+--   K5 Split    chroma dispersion: U and V read apart, on every line by a set
+--               distance (up to W/32 each way) plus up to the line's own bend;
+--               even over the travel
 --   K6 Mix      dry/wet
 --   S7 Shape    Triangle / Sine (sine table is -cos so shapes stay aligned)
---   S8 Swell    slow automatic triangle LFO on Amount (~6 s)
+--   S8 Swell    slow automatic triangle LFO on Amount (~11 s)
 --   S9 Steps    quantize the offset to 16 px (16 virtual units) -> staircase
 --   S10 Edge    Mirror / Wrap, both over the inset columns [12, W-13] so
 --               the source's black blanking columns never reach the picture
---   S11 Bypass  mix forced dry (same latency)
+--   S11 Light   shades each line by the direction it bends, like light over
+--               a hanging cloth; depth grows with Amount and Ripple
 --
 -- All wave math runs in two step sequencers: once per field in vertical
 -- blanking (knob curves, glides, width-relative scaling; one shared
@@ -64,11 +67,15 @@
 -- written at address k. Y 2048 deep; U/V 2:1 decimated (1024): 22 EBR plus
 -- the sine ROM.
 --
--- Pipeline (data_in -> data_out, 7 clocks):
+-- Pipeline (data_in -> data_out, 11 clocks + 1 pad):
 --   E0     input registers; bank reads at the pointers; pointers step
 --   E1     bank select -> s_wet_*
+--   L1-L4  Light: Y - 64, times the line's gain, add or subtract, hold
 --   E2     blanking gate: dry and wet forced to 64/512/512 outside avid
 --   E3-E6  dry/wet mix (split-multiply lerp, 4 clocks) -> data_out
+--
+-- Speed: roll and Swell step once per field in eighths of a 1080p30 step
+-- (timing ID), so they run at the same speed in every format.
 --
 -- v1.1.2 (2026-10-18) resolution scaling: the wave runs in virtual
 -- 1080-line units from the video timing ID (registers_in(8)), 1080p output
@@ -91,9 +98,9 @@ use work.all;
 
 architecture sidewinder of program_top is
     -- IO-align pad: 1 register stage after the program's own output so the
-    -- data_in -> data_out latency (7 + 1 = 8 clocks) is a multiple of 4,
+    -- data_in -> data_out latency (11 + 1 = 12 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 8;
+    constant C_PROCESSING_DELAY_CLKS : natural := 12;
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 0) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
@@ -103,10 +110,12 @@ architecture sidewinder of program_top is
     --------------------------------------------------------------------------
     constant C_DW            : integer := C_VIDEO_DATA_WIDTH;  -- 10
     constant C_AW            : integer := 11;                  -- Y depth 2048
-    constant C_TOTAL_LATENCY : integer := 7;
+    constant C_TOTAL_LATENCY : integer := 11;
 
-    -- Swell LFO speed: added to a 16-bit phase every field (~6 s per cycle).
-    constant C_SWELL_RATE    : integer := 192;
+    -- Light: gain depth of the bends in 1/128 at Amount 0, and the brightest
+    -- luma it may lift a pixel to.
+    constant C_LIGHT_BASE    : integer := 52;
+    constant C_LIT_MAX       : integer := 800;
 
     -- Inset bounds: source columns < C_EDGE or > W-1-C_EDGE never shown.
     constant C_EDGE          : integer := 12;
@@ -289,7 +298,7 @@ architecture sidewinder of program_top is
     signal s_yfr          : unsigned(7 downto 0)  := (others => '0');
     signal s_rep          : unsigned(2 downto 0)  := to_unsigned(1, 3);
     signal s_alv          : unsigned(19 downto 0) := (others => '0');
-    signal s_q3, s_qk, s_q21 : signed(13 downto 0) := (others => '0');  -- 720p Steps
+    signal s_q3, s_qk, s_q21 : unsigned(13 downto 0) := (others => '0');  -- 720p Steps, offset + 2048
     signal s_width_m      : unsigned(C_AW - 1 downto 0) := to_unsigned(1920, C_AW);
 
     --------------------------------------------------------------------------
@@ -332,6 +341,15 @@ architecture sidewinder of program_top is
     signal s_eff         : unsigned(9 downto 0) := (others => '0');
     signal s_rip_q       : unsigned(9 downto 0) := (others => '0');
     signal s_split_q     : unsigned(9 downto 0) := (others => '0');
+    signal s_split_px    : unsigned(5 downto 0) := (others => '0');  -- fixed split, W/32 at full
+    -- Same speed in every format: 1080p30 steps once per field, the others
+    -- take 4, 5 or 10 eighths of that step.
+    signal s_ra, s_rb    : signed(23 downto 0) := (others => '0');
+    signal s_rstep       : signed(23 downto 0) := (others => '0');
+    signal s_swell_step  : unsigned(7 downto 0) := to_unsigned(192, 8);  -- ~11 s a cycle
+    -- Light: depth of the main and the ripple bends (0 = off)
+    signal s_lw_main     : unsigned(6 downto 0) := (others => '0');
+    signal s_lw_rip      : unsigned(5 downto 0) := (others => '0');
     signal s_amp_px      : unsigned(10 downto 0) := (others => '0');
     signal s_rip_px      : unsigned(7 downto 0) := (others => '0');
     signal s_frame_phase : unsigned(23 downto 0) := (others => '0');
@@ -358,7 +376,6 @@ architecture sidewinder of program_top is
     signal s_lm_p       : unsigned(21 downto 0) := (others => '0');
     signal s_neg_main   : std_logic := '0';
     signal s_neg_rip    : std_logic := '0';
-    signal s_neg_off    : std_logic := '0';
     signal s_off_m      : signed(12 downto 0) := (others => '0');
     signal s_off_r      : signed(12 downto 0) := (others => '0');
     signal s_off        : signed(12 downto 0) := (others => '0');
@@ -367,6 +384,14 @@ architecture sidewinder of program_top is
     signal s_off_v      : signed(13 downto 0) := (others => '0');
     signal s_red        : signed(13 downto 0) := (others => '0');
     signal s_ge         : std_logic := '0';
+    -- Light: slope of the bends (the waves a quarter turn on) -> gain
+    signal s_slope_main : signed(9 downto 0) := (others => '0');
+    signal s_slope_rip  : signed(9 downto 0) := (others => '0');
+    signal s_lneg_m, s_lneg_r : std_logic := '0';
+    signal s_lit_m, s_lit_r   : signed(8 downto 0) := (others => '0');
+    signal s_lit        : signed(8 downto 0) := (others => '0');
+    signal s_lg_mag     : unsigned(6 downto 0) := (others => '0');  -- 1/128
+    signal s_lg_neg     : std_logic := '0';
 
     -- Run-along read pointers (= RAM read addresses) and directions
     signal s_ptr_y, s_ptr_u, s_ptr_v : unsigned(C_AW - 1 downto 0) := to_unsigned(C_EDGE, C_AW);
@@ -386,7 +411,7 @@ architecture sidewinder of program_top is
     signal s_swell    : std_logic;
     signal s_steps    : std_logic;
     signal s_wrap     : std_logic;
-    signal s_bypass   : std_logic;
+    signal s_light    : std_logic;
     signal s_mix_w    : unsigned(C_DW - 1 downto 0) := (others => '0');  -- 1023 - Mix
 
     --------------------------------------------------------------------------
@@ -394,6 +419,14 @@ architecture sidewinder of program_top is
     --------------------------------------------------------------------------
     signal s_a_rbank : std_logic := '0';
     signal s_wet_y, s_wet_u, s_wet_v : unsigned(C_DW - 1 downto 0) := (others => '0');
+    -- Light (L1-L4): Y +/- (Y - 64) * gain, held at C_LIT_MAX
+    type t_c_pipe is array (1 to 4) of std_logic_vector(C_DW - 1 downto 0);
+    signal s_lu, s_lv : t_c_pipe := (others => std_logic_vector(C_C_ZERO));
+    signal s_ly1, s_ly2, s_ly3, s_ly4 : unsigned(C_DW - 1 downto 0) := C_Y_BLACK;
+    signal s_ld1      : unsigned(C_DW - 1 downto 0) := (others => '0');
+    signal s_lp2      : unsigned(16 downto 0) := (others => '0');
+    signal s_ls3      : unsigned(C_DW downto 0) := (others => '0');
+    signal s_lhi3     : std_logic := '0';
     signal s_g_dry_y : unsigned(C_DW - 1 downto 0) := C_Y_BLACK;
     signal s_g_dry_u : unsigned(C_DW - 1 downto 0) := C_C_ZERO;
     signal s_g_dry_v : unsigned(C_DW - 1 downto 0) := C_C_ZERO;
@@ -427,7 +460,6 @@ architecture sidewinder of program_top is
     signal s_mm10           : t_yuv := C_YUV_BLACK;              -- |dry - wet|
     signal s_mn10, s_mn11, s_mn12 : std_logic_vector(2 downto 0) := (others => '0');
     signal s_mwet10, s_mwet11, s_mwet12 : t_yuv := C_YUV_BLACK;
-    signal s_mdry10, s_mdry11, s_mdry12 : t_yuv := C_YUV_BLACK;
     signal s_mpa11_y, s_mpb11_y : unsigned(14 downto 0) := (others => '0');
     signal s_mpa11_u, s_mpb11_u : unsigned(14 downto 0) := (others => '0');
     signal s_mpa11_v, s_mpb11_v : unsigned(14 downto 0) := (others => '0');
@@ -449,7 +481,7 @@ begin
     s_swell    <= registers_in(6)(1);
     s_steps    <= registers_in(6)(2);
     s_wrap     <= registers_in(6)(3);
-    s_bypass   <= registers_in(6)(4);
+    s_light    <= registers_in(6)(4);
     s_amount   <= unsigned(registers_in(7));
 
     --------------------------------------------------------------------------
@@ -485,7 +517,10 @@ begin
         variable v_rate24 : signed(23 downto 0);
         variable v_yn     : unsigned(11 downto 0);
         variable v_av     : unsigned(19 downto 0);
-        variable v_k      : signed(13 downto 0);
+        variable v_k      : unsigned(13 downto 0);
+        variable v_u      : unsigned(13 downto 0);
+        variable v_lit    : signed(8 downto 0);
+        variable v_sq     : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
             s_in_y    <= data_in.y;
@@ -507,6 +542,28 @@ begin
                 when 5 | 6 | 14     => s_cls <= "01";
                 when others         => s_cls <= "00";
             end case;
+
+            -- motion per field in eighths of a 1080p30 field: 60 fields 4/8,
+            -- 50 fields 5/8, 30 fields 8/8, 24 and 25 fields 10/8 (s_rate has
+            -- 8 fraction bits under it here, so nothing is lost)
+            v_rate24 := shift_left(resize(s_rate, 24), 8);
+            s_ra     <= shift_right(v_rate24, 1);
+            s_rb     <= (others => '0');
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13 =>
+                    s_ra <= v_rate24;
+                    s_swell_step <= to_unsigned(192, 8);
+                when 3 | 9 | 11 =>
+                    s_ra <= v_rate24;
+                    s_rb <= shift_right(v_rate24, 2);
+                    s_swell_step <= to_unsigned(240, 8);
+                when 1 | 5 | 8 | 12 =>
+                    s_rb <= shift_right(v_rate24, 3);
+                    s_swell_step <= to_unsigned(120, 8);
+                when others =>
+                    s_swell_step <= to_unsigned(96, 8);
+            end case;
+            s_rstep <= s_ra + s_rb;
 
             -- Write column: pixel k of the line lands at address k.
             if s_in_avid = '1' then
@@ -548,6 +605,10 @@ begin
             v_fold := signed(resize(s_C1, 14)) - s_red;     -- 2S + L - 1 - red
             v_lin  := s_red + to_signed(C_EDGE, 14);         -- L + red
             v_hi8  := signed(resize(s_lm_p(21 downto 8), 13));
+            v_lit  := abs(s_lit);                             -- up to 115 + 62: held at 112
+            if v_lit > 112 then
+                v_lit := to_signed(112, 9);
+            end if;
             v_hi10 := signed(resize(s_lm_p(21 downto 10), 13));
 
             ------------------------------------------------------------------
@@ -577,10 +638,12 @@ begin
                 when 2 =>       -- ripple lookup address, triangle
                     s_rom_addr <= s_phase3(15 downto 8);
                     s_tri_rip  <= f_tri(s_phase3);
-                when 3 =>
+                when 3 =>       -- Light: main slope = the wave 1/4 turn on
                     s_sin_main <= s_rom_q;
-                when 4 =>
-                    s_sin_rip <= s_rom_q;
+                    s_rom_addr <= s_phase(23 downto 16) + 64;
+                when 4 =>       -- Light: ripple slope
+                    s_sin_rip  <= s_rom_q;
+                    s_rom_addr <= s_phase3(15 downto 8) + 64;
                     if s_shape = '1' then
                         s_wave_main <= s_sin_main;
                     else
@@ -596,12 +659,24 @@ begin
                     s_lm_a     <= unsigned(v_abs);
                     s_lm_b     <= s_amp_px;
                     s_neg_main <= s_wave_main(9);
+                    s_slope_main <= s_rom_q;
                 when 6 =>       -- ripple product: |wave3| * rip_px
+                    s_slope_rip <= s_rom_q;
                     v_abs     := abs(resize(s_wave_rip, 11));
                     s_lm_a    <= unsigned(v_abs);
                     s_lm_b    <= resize(s_rip_px, 11);
                     s_neg_rip <= s_wave_rip(9);
-                when 8 =>       -- main product ready (set in step 5)
+                when 7 =>       -- Light product: |main slope| * depth
+                    v_abs    := abs(resize(s_slope_main, 11));
+                    s_lm_a   <= unsigned(v_abs);
+                    s_lm_b   <= resize(s_lw_main, 11);
+                    s_lneg_m <= s_slope_main(9);
+                when 8 =>       -- main product ready (set in step 5);
+                                -- Light product: |ripple slope| * depth
+                    v_abs    := abs(resize(s_slope_rip, 11));
+                    s_lm_a   <= unsigned(v_abs);
+                    s_lm_b   <= resize(s_lw_rip, 11);
+                    s_lneg_r <= s_slope_rip(9);
                     if s_neg_main = '1' then
                         s_off_m <= -v_hi8;
                     else
@@ -615,7 +690,13 @@ begin
                     end if;
                 when 10 =>      -- combine, optional quantize to 16 virtual
                                 -- units: 1080p 16 px, SD 8 px; 720p (10.67
-                                -- px, not a power of two) in steps 11-13
+                                -- px, not a power of two) in steps 11-13;
+                                -- main light ready (set in step 7)
+                    if s_lneg_m = '1' then
+                        s_lit_m <= -v_hi8(8 downto 0);
+                    else
+                        s_lit_m <= v_hi8(8 downto 0);
+                    end if;
                     v_off := s_off_m + s_off_r;
                     if s_steps = '1' then
                         case s_cls is
@@ -625,34 +706,41 @@ begin
                         end case;
                     end if;
                     s_off <= v_off;
-                when 11 =>      -- split product: |offset| * split
+                when 11 =>      -- split product: |offset| * split;
+                                -- ripple light ready (set in step 8)
+                    if s_lneg_r = '1' then
+                        s_lit_r <= -v_hi8(8 downto 0);
+                    else
+                        s_lit_r <= v_hi8(8 downto 0);
+                    end if;
                     v_abs13   := abs(s_off);
                     s_lm_a    <= unsigned(v_abs13(10 downto 0));
                     s_lm_b    <= resize(s_split_q, 11);
-                    s_neg_off <= s_off(12);
-                    s_q3      <= resize(s_off, 14) + shift_left(resize(s_off, 14), 1);
-                when 12 =>      -- 720p Steps: k = floor(off * 3 / 32)
+                    -- times 3, on the offset + 2048: unsigned, so no two bits
+                    -- of the sum share a net (a signed x + 2x hangs router1)
+                    v_u       := resize(unsigned(not s_off(11) & s_off(10 downto 0)), 14);
+                    s_q3      <= v_u + shift_left(v_u, 1);
+                when 12 =>      -- 720p Steps: k = floor(off * 3 / 32) + 192
                     v_k   := shift_right(s_q3, 5);
                     s_qk  <= v_k;
                     s_q21 <= shift_left(v_k, 4) + shift_left(v_k, 2);
+                    s_lit <= s_lit_m + s_lit_r;
                 when 13 =>      -- 720p Steps: off = k * 10.5 (split keeps the
                                 -- unquantized |offset|: a sub-step difference)
-                    if s_steps = '1' and s_cls = "01" then
-                        s_off <= resize(shift_right(s_q21 + s_qk, 1), 13);
-                    end if;
+                    s_q21 <= s_q21 + s_qk;
                 when 14 =>
-                    if s_neg_off = '1' then
-                        s_dsplit <= -v_hi10;
-                    else
-                        s_dsplit <= v_hi10;
+                    if s_steps = '1' and s_cls = "01" then
+                        s_off <= signed(resize(s_q21(13 downto 1), 13)) - 2016;
                     end if;
-                when 15 =>
-                    s_off_u <= resize(s_off, 14) + resize(s_dsplit, 14);
-                    s_off_v <= resize(s_off, 14) - resize(s_dsplit, 14);
+                    s_dsplit <= v_hi10;     -- same side on every bend, so it never cancels
+                when 15 =>      -- plus the fixed part
+                    s_dsplit <= s_dsplit + signed(resize(s_split_px, 13));
                 -- Fold each channel's start column into [L, R]: load,
                 -- three reduce steps, mirror-half test, pointer load.
                 when 16 =>
-                    s_red <= resize(s_off, 14) - to_signed(C_EDGE, 14);
+                    s_red   <= resize(s_off, 14) - to_signed(C_EDGE, 14);
+                    s_off_u <= resize(s_off, 14) + resize(s_dsplit, 14);
+                    s_off_v <= resize(s_off, 14) - resize(s_dsplit, 14);
                 when 22 =>
                     s_red <= s_off_u - to_signed(C_EDGE, 14);
                 when 28 =>
@@ -689,8 +777,11 @@ begin
                         s_ptr_v <= unsigned(v_lin(C_AW - 1 downto 0));
                         s_dir_v <= '0';
                     end if;
-                    s_lstep <= C_L_IDLE;
-                when others =>  -- 7 (multiplier wait) and idle
+                    -- Light gain of the line, latched with its pointers
+                    s_lg_neg <= s_lit(8);
+                    s_lg_mag <= unsigned(v_lit(6 downto 0));
+                    s_lstep  <= C_L_IDLE;
+                when others =>  -- idle
                     null;
             end case;
 
@@ -706,7 +797,7 @@ begin
             case to_integer(s_vstep) is
                 when 0 =>
                     s_d_rate      <= signed('0' & s_rate_k) - to_signed(512, 11);
-                    s_swell_phase <= s_swell_phase + to_unsigned(C_SWELL_RATE, 16);
+                    s_swell_phase <= s_swell_phase + s_swell_step;
                     s_W           <= s_width_m;
                     s_H           <= s_height_m;   -- virtual lines (~1080)
                     s_mirror_f    <= not s_wrap;
@@ -764,7 +855,9 @@ begin
                     s_aq   <= s_fm_p(19 downto 10);           -- Amount^2
                     s_fm_a <= resize(s_split_k, 11);
                     s_fm_b <= resize(s_split_k, 11);
-                when 8 =>
+                when 8 =>       -- mul: Split px
+                    s_fm_a     <= resize(s_split_k, 11);
+                    s_fm_b     <= s_W;
                     s_amp_frac <= to_unsigned(C_AMP_FLOOR, 10) + s_aq - shift_right(s_aq, 5);
                     s_rip_q    <= s_fm_p(19 downto 10);       -- Ripple^2
                 when 9 =>       -- twist magnitude (1/256 freq units per line); mul: swell
@@ -776,10 +869,14 @@ begin
                     s_fm_a <= resize(s_amp_frac, 11);
                     s_fm_b <= resize(s_swell_tri, 11);
                 when 10 =>      -- mul: Ripple px
-                    s_split_q <= s_fm_p(19 downto 10);        -- Split^2
+                    -- Split that follows the bends: mean of the knob and
+                    -- its square, so the travel is even
+                    v_sq      := resize(s_split_k, 11) + resize(s_fm_p(19 downto 10), 11);
+                    s_split_q <= v_sq(10 downto 1);
                     s_fm_a    <= resize(s_rip_q, 11);
                     s_fm_b    <= s_W;
                 when 11 =>      -- mul: twist pivot
+                    s_split_px <= s_fm_p(20 downto 15);       -- K5 * W / 32
                     s_fm_a <= resize(s_H(10 downto 1), 11);   -- H / 2
                     s_fm_b <= s_tw_mag;
                 when 12 =>
@@ -794,6 +891,13 @@ begin
                     s_fm_b   <= s_W;
                 when 14 =>
                     s_pivot <= s_fm_p;                        -- H/2 * twist
+                    if s_light = '1' then       -- Light depth
+                        s_lw_main <= to_unsigned(C_LIGHT_BASE, 7) + resize(s_eff(9 downto 4), 7);
+                        s_lw_rip  <= s_ripple_k(9 downto 4);
+                    else
+                        s_lw_main <= (others => '0');
+                        s_lw_rip  <= (others => '0');
+                    end if;
                 when 15 =>      -- freq at the top line = freq0 - H/2 * twist
                     if s_tw_neg = '1' then
                         s_freq_top <= s_freq0 + resize(s_pivot, 24);
@@ -805,8 +909,7 @@ begin
                 when 16 =>
                     s_amp_px <= s_fm_p(21 downto 11);         -- eff * W / 2
                 when 17 =>
-                    v_rate24      := shift_left(resize(s_rate, 24), 8);
-                    s_frame_phase <= s_frame_phase + unsigned(v_rate24);
+                    s_frame_phase <= s_frame_phase + unsigned(s_rstep);
                 when C_V_LAST =>
                     s_phase <= s_frame_phase;
                     s_freq  <= s_freq_top;
@@ -959,19 +1062,67 @@ begin
     end process p_rbank;
 
     --------------------------------------------------------------------------
+    -- L1-L4: Light. The line's gain (its slope of the bends) shades the wet
+    -- luma about black: Y +/- (Y - 64) * gain / 128. Lifted pixels are held at
+    -- C_LIT_MAX; what was brighter than that already stays as it is. Gain 0
+    -- (Light off) returns Y unchanged.
+    --------------------------------------------------------------------------
+    p_light : process(clk)
+        variable v_p : unsigned(C_DW downto 0);
+    begin
+        if rising_edge(clk) then
+            s_ly1 <= s_wet_y;
+            if s_wet_y > C_Y_BLACK then
+                s_ld1 <= s_wet_y - C_Y_BLACK;
+            else
+                s_ld1 <= (others => '0');
+            end if;
+
+            s_ly2 <= s_ly1;
+            s_lp2 <= s_ld1 * s_lg_mag;
+
+            s_ly3 <= s_ly2;
+            v_p   := resize(s_lp2(16 downto 7), C_DW + 1);
+            if s_lg_neg = '1' then
+                s_ls3 <= resize(s_ly2, C_DW + 1) - v_p;
+            else
+                s_ls3 <= resize(s_ly2, C_DW + 1) + v_p;
+            end if;
+            if s_ly2 > to_unsigned(C_LIT_MAX, C_DW) then
+                s_lhi3 <= '1';
+            else
+                s_lhi3 <= '0';
+            end if;
+
+            if s_lg_neg = '0' and s_lhi3 = '1' then
+                s_ly4 <= s_ly3;
+            elsif s_lg_neg = '0' and s_ls3 > to_unsigned(C_LIT_MAX, C_DW + 1) then
+                s_ly4 <= to_unsigned(C_LIT_MAX, C_DW);
+            else
+                s_ly4 <= s_ls3(C_DW - 1 downto 0);
+            end if;
+
+            s_lu(1) <= std_logic_vector(s_wet_u);
+            s_lv(1) <= std_logic_vector(s_wet_v);
+            s_lu(2 to 4) <= s_lu(1 to 3);
+            s_lv(2 to 4) <= s_lv(1 to 3);
+        end if;
+    end process p_light;
+
+    --------------------------------------------------------------------------
     -- E2: blanking gate. Outside active video both mix inputs are black /
-    -- neutral chroma, so the mixed output is too (bypass included).
+    -- neutral chroma, so the mixed output is too.
     --------------------------------------------------------------------------
     p_gate : process(clk)
     begin
         if rising_edge(clk) then
-            if s_avid_sr(1) = '1' then
-                s_g_dry_y <= unsigned(s_y_sr(1));
-                s_g_dry_u <= unsigned(s_u_sr(1));
-                s_g_dry_v <= unsigned(s_v_sr(1));
-                s_g_wet_y <= s_wet_y;
-                s_g_wet_u <= s_wet_u;
-                s_g_wet_v <= s_wet_v;
+            if s_avid_sr(5) = '1' then
+                s_g_dry_y <= unsigned(s_y_sr(5));
+                s_g_dry_u <= unsigned(s_u_sr(5));
+                s_g_dry_v <= unsigned(s_v_sr(5));
+                s_g_wet_y <= s_ly4;
+                s_g_wet_u <= unsigned(s_lu(4));
+                s_g_wet_v <= unsigned(s_lv(4));
             else
                 s_g_dry_y <= C_Y_BLACK;
                 s_g_dry_u <= C_C_ZERO;
@@ -987,7 +1138,7 @@ begin
     -- E3-E6: dry/wet mix, out = wet +/- (|dry - wet| * (1023 - Mix)) >> 10,
     -- multiply split 10x5 hi/lo (shearline's shape: the SDK interpolator's
     -- unsplit 11x11 multiply was the HD critical path here too). Mix 100%
-    -- is exactly wet; Bypass selects the gated dry at the same latency.
+    -- is exactly wet, Mix 0% the picture itself.
     --------------------------------------------------------------------------
     p_m10 : process(clk)
         variable v_dy, v_du, v_dv : unsigned(C_DW downto 0);
@@ -1000,7 +1151,6 @@ begin
                          v => v_dv(C_DW - 1 downto 0));
             s_mn10   <= v_dv(C_DW) & v_du(C_DW) & v_dy(C_DW);
             s_mwet10 <= (y => s_g_wet_y, u => s_g_wet_u, v => s_g_wet_v);
-            s_mdry10 <= (y => s_g_dry_y, u => s_g_dry_u, v => s_g_dry_v);
         end if;
     end process p_m10;
 
@@ -1014,7 +1164,6 @@ begin
             s_mpa11_v <= s_mix_w * s_mm10.v(4 downto 0);
             s_mpb11_v <= s_mix_w * s_mm10.v(9 downto 5);
             s_mwet11  <= s_mwet10;
-            s_mdry11  <= s_mdry10;
             s_mn11    <= s_mn10;
         end if;
     end process p_m11;
@@ -1026,7 +1175,6 @@ begin
             s_mpm12_u <= shift_left(resize(s_mpb11_u, 20), 5) + resize(s_mpa11_u, 20);
             s_mpm12_v <= shift_left(resize(s_mpb11_v, 20), 5) + resize(s_mpa11_v, 20);
             s_mwet12  <= s_mwet11;
-            s_mdry12  <= s_mdry11;
             s_mn12    <= s_mn11;
         end if;
     end process p_m12;
@@ -1034,18 +1182,14 @@ begin
     p_m13 : process(clk)
     begin
         if rising_edge(clk) then
-            if s_bypass = '1' then
-                s_mix13 <= s_mdry12;
-            else
-                s_mix13.y <= f_step(s_mwet12.y, s_mpm12_y, s_mn12(0));
-                s_mix13.u <= f_step(s_mwet12.u, s_mpm12_u, s_mn12(1));
-                s_mix13.v <= f_step(s_mwet12.v, s_mpm12_v, s_mn12(2));
-            end if;
+            s_mix13.y <= f_step(s_mwet12.y, s_mpm12_y, s_mn12(0));
+            s_mix13.u <= f_step(s_mwet12.u, s_mpm12_u, s_mn12(1));
+            s_mix13.v <= f_step(s_mwet12.v, s_mpm12_v, s_mn12(2));
         end if;
     end process p_m13;
 
     --------------------------------------------------------------------------
-    -- Output (latency 7 for syncs and video in every mode).
+    -- Output (latency 11 for syncs and video in every mode).
     --------------------------------------------------------------------------
     s_io_align_in.hsync_n <= s_hsync_sr(C_TOTAL_LATENCY - 1);
     s_io_align_in.vsync_n <= s_vsync_sr(C_TOTAL_LATENCY - 1);
@@ -1057,7 +1201,7 @@ begin
     s_io_align_in.v <= std_logic_vector(s_mix13.v);
 
     -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (7 -> 8).
+    -- latency changes (11 -> 12).
     p_io_align_pad : process(clk)
     begin
         if rising_edge(clk) then
