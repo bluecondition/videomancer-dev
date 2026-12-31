@@ -7,6 +7,19 @@ review of v0.1.0. v0.3.0 (same day) adds the Tier 3 items: Sobel edges and
 colour-only blocks. Backups: `.blockcut_work/v010_backup/` (also git 3fa438d)
 and `.blockcut_work/v020_backup/` (sources + vmprog).
 
+## v1.1.0 (2026-12-31): approved changes of the published-set review
+
+- **sd-lines-heavy**: the edge strength is scaled by video format in the blanking sequencer (`f_gsc`, state 5 / 6): x1 at 1080p,
+  x3/4 at 720p and 1080i, x9/16 at 480p / 576p, x7/16 at 480i / 576i. Mean brightness of the power-up picture on the street clip, before
+  and after: 1080p 232 / 232, 720p 286 / 226, 1080i 279 / 227, 480p 352 / 230, 480i 418 / 244, 576i 396 / 229.
+- **presets-static**: Shattered is now 64 px negative blocks over the picture; new presets Cut-Up (K3 Blend 100 %) and Tinted Lines
+  (S7 Tinted, K1 100 %). Smeared Ink and Bar Code hold all twelve controls.
+- **same-speed**: the re-roll counts eighths of a 1080p30 field (`f_rate`, `s_rate_cnt`), so K6 Rate has its 1080p30 pace in every
+  format: 128 fields = 4.3 s at 0 %, 30 a second at 100 %. 720p60 and SD re-roll half as often as v1.0.1.
+- HD Analog 4811 cells, 23 RAM, 88.0 MHz (seed 1), 90.0 (seed 2). Latency unchanged (24). 1080p30 is identical to v1.0.1 at power-up and
+  at the published presets' settings over 20 frames with re-rolls.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.02, SD Analog 92.10, HD HDMI 92.17, SD HDMI 93.13, HD Dual 86.69, SD Dual 90.02, HD Standalone 92.23, SD Standalone 93.07; HD HDMI HSYNC -1.78 ns.
+
 ## Controls (v0.3.0)
 
 | Control | Does |

@@ -8,12 +8,12 @@ Sobel edge drawing and picture cut into hashed blocks that shift, hold, invert o
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | Gain | 0–100% | edge gain (Sobel edge strength) |
+| K1 | Gain | 0–100% | edge gain (Sobel edge strength); the drawing weighs the same in SD, 720p and 1080p |
 | K2 | Thresh | 0–100% | edges below this are dropped |
 | K3 | Blend | 0–100% | edges on black (0) .. edges over the cut-up picture (100) |
 | K4 | Block | 8–64 px | block size 8..64 px, continuous |
 | K5 | Shift | 0–100% | moshed-block displacement, ±48..±1008 px HD (±24..±504 SD), wraps inside the picture |
-| K6 | Rate | 0–100% | re-roll every ~2 s .. every field, exponential |
+| K6 | Rate | 0–100% | how often the blocks are dealt again: from about every 4 seconds to 30 times a second, at the same pace in every video format |
 | S7 | Edges | White / Tinted | white / tinted (the picture's colour at double saturation) |
 | S8 | Blocks | Plain / Negative | plain / moshed blocks go negative (luma and chroma inverted) |
 | S9 | Hash | Block / Band | per block / per band (whole rows of blocks share a shift) |
@@ -23,7 +23,7 @@ Sobel edge drawing and picture cut into hashed blocks that shift, hold, invert o
 
 ## Presets
 
-Default, Shattered, Smeared Ink, Bar Code.
+Default, Shattered (big negative blocks over the picture), Smeared Ink, Bar Code, Cut-Up (the cut-up colour picture), Tinted Lines (edges in the picture's own colours).
 
 ## Technical notes
 

@@ -13,7 +13,7 @@
 --   K3 Blend    edges on black (0) .. edges over the cut-up picture (100)
 --   K4 Block    block size 8 .. 64 px (continuous)
 --   K5 Shift    block displacement amount (floor: moshed blocks always move)
---   K6 Rate     re-roll rate, every ~2 s .. every field (exponential)
+--   K6 Rate     re-roll rate, every ~4 s .. 30 a second (exponential)
 --
 --   S7  Edges   white / tinted with the picture's colour
 --   S8  Blocks  plain / moshed blocks go negative (luma and chroma)
@@ -50,6 +50,10 @@
 -- square on a 4:3 screen.  The displacement is in the same units: the HD
 -- shift switch (width bit 10) used to give 720p the 1080p pixel offsets, so
 -- the 720p shift is now 2/3 of them (SD already used half).
+
+-- v1.1.0 (2026-12-31): the edge strength is scaled by format (f_gsc), so the
+-- drawing weighs the same in SD, 720p, 1080i and 1080p; the re-roll keeps its
+-- 1080p30 pace in every format (f_rate).
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -131,6 +135,30 @@ architecture blockcut of program_top is
         end case;
     end function;
 
+    -- eighths of a 1080p30 field per field (60 fields 4, 50 5, 30 8, 24 / 25
+    -- 10): the re-roll keeps the same pace in every format
+    function f_rate(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
+    end function;
+    -- edge strength by format: 0 x1, 1 x3/4, 2 x9/16, 3 x7/16.  Neighbouring
+    -- pixels of a coarser raster lie further apart in the picture, so every
+    -- edge is steeper there
+    function f_gsc(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 8                   => return "11";  -- 480i, 576i
+            when 4 | 12                  => return "10";  -- 480p, 576p
+            when 5 | 6 | 14 | 1 | 2 | 10 => return "01";  -- 720p, 1080i
+            when others                  => return "00";  -- 1080p
+        end case;
+    end function;
+
     -- line buffers, one bank each
     type t_lb20 is array (0 to 2047) of std_logic_vector(19 downto 0);
     type t_lb10 is array (0 to 2047) of std_logic_vector(9 downto 0);
@@ -162,7 +190,12 @@ architecture blockcut of program_top is
     signal s_d2t    : unsigned(8 downto 0) := (others => '0');
     signal s_bsz    : unsigned(6 downto 0) := to_unsigned(8, 7);     -- block size 8..64
     signal s_period : unsigned(6 downto 0) := (others => '0');
-    signal s_rate_cnt : unsigned(6 downto 0) := (others => '0');
+    signal s_rate_cnt : unsigned(10 downto 0) := (others => '0');   -- since the last re-roll, in eighths of a 1080p30 field
+    signal s_rsum   : unsigned(10 downto 0) := (others => '0');
+    signal s_rdif   : signed(11 downto 0) := (others => '0');
+    signal s_rk     : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_gsc    : unsigned(1 downto 0) := "00";
+    signal s_ga, s_gb : unsigned(8 downto 0) := (others => '0');
     signal s_roll_due : std_logic := '0';
     signal s_roll, s_sd, s_seed : unsigned(15 downto 0) := (others => '0');
     signal s_hi     : unsigned(10 downto 0) := to_unsigned(708, 11);  -- width - C_EDGE
@@ -290,6 +323,8 @@ begin
         if rising_edge(clk) then
             s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
+            s_rk <= f_rate(registers_in(8)(3 downto 0));
+            s_gsc <= f_gsc(registers_in(8)(3 downto 0));
             s_prev_hsync_n <= data_in.hsync_n; s_prev_vsync_n <= data_in.vsync_n; s_prev_avid <= data_in.avid;
             if data_in.avid = '1' then s_rx <= s_rx + 1; s_saw_active <= '1'; s_fld <= data_in.field_n;
             else s_rx <= (others => '0'); end if;
@@ -365,14 +400,24 @@ begin
                     s_blend <= s_k_blend(9 downto 2);
                     s_lk_g <= s_k_gain; s_lk_4 <= s_k_block; s_lk_5 <= s_k_shift; s_lk_p <= s_p_density;
                     s_lw <= s_line_width;
-                    if s_rate_cnt >= s_period then
-                        s_rate_cnt <= (others => '0'); s_roll_due <= '1';
+                    s_rsum <= s_rate_cnt + s_rk;
+                    s_vstep <= s_vstep + 1;
+                when 1 =>
+                    -- a re-roll is due after 8 (period + 1) eighths
+                    s_rdif <= signed('0' & s_rsum) - signed(resize(s_period & "111", 12)) - 1;
+                    s_vstep <= s_vstep + 1;
+                when 2 =>
+                    if s_rdif(11) = '0' then
+                        s_roll_due <= '1';
+                        -- keep the odd eighths (none at 30 fields)
+                        if unsigned(s_rdif(10 downto 0)) < s_rk then s_rate_cnt <= unsigned(s_rdif(10 downto 0));
+                        else s_rate_cnt <= (others => '0'); end if;
                     else
-                        s_rate_cnt <= s_rate_cnt + 1;
+                        s_rate_cnt <= s_rsum;
                     end if;
                     s_period <= C_PERIOD(to_integer(s_k_rate(9 downto 5)));
                     s_vstep <= s_vstep + 1;
-                when 1 =>
+                when 3 =>
                     s_gain  <= resize(s_lk_g(9 downto 2), 9) + resize(s_lk_g(9 downto 5), 9);
                     s_dens  <= s_lk_p(9 downto 2) - resize(s_lk_p(9 downto 6), 8);
                     s_shift <= s_lk_5(9 downto 2) - resize(s_lk_5(9 downto 6), 8);
@@ -383,7 +428,7 @@ begin
                         s_roll <= s_roll + 1; s_roll_due <= '0';
                     end if;
                     s_vstep <= s_vstep + 1;
-                when 2 =>
+                when 4 =>
                     s_gain  <= s_gain + resize(s_lk_g(9 downto 7), 9);
                     s_dens  <= s_dens + 12;
                     s_shift <= s_shift + 12;
@@ -391,7 +436,14 @@ begin
                     s_span  <= s_lw - 2 * C_EDGE;
                     s_sd    <= f_round1(s_roll xor x"5A3C");
                     s_vstep <= s_vstep + 1;
-                when 3 =>
+                when 5 =>
+                    -- edge strength by format: 1, 1/2 + 1/4, 1/2 + 1/16, 1/2 - 1/16
+                    if s_gsc = 0 then s_ga <= s_gain; else s_ga <= shift_right(s_gain, 1); end if;
+                    case to_integer(s_gsc) is
+                        when 0      => s_gb <= (others => '0');
+                        when 1      => s_gb <= shift_right(s_gain, 2);
+                        when others => s_gb <= shift_right(s_gain, 4);
+                    end case;
                     s_span  <= s_span(10 downto 2) & "00";
                     -- pixel offsets: HD class (1080 and 720) shifts 1/32 of
                     -- the product, SD 1/64; 720p scales the amount by 2/3
@@ -401,7 +453,8 @@ begin
                     s_sd    <= f_round2(s_sd);
                     s_d2t   <= resize(s_dens, 9) + resize(s_dens(7 downto 1), 9);
                     s_vstep <= s_vstep + 1;
-                when 4 =>
+                when 6 =>
+                    if s_gsc = 3 then s_gain <= s_ga - s_gb; else s_gain <= s_ga + s_gb; end if;
                     s_seed  <= f_round3(s_sd);
                     -- colour-only band: Density .. 1.5 Density
                     if s_d2t(8) = '1' then s_dens2 <= x"FF"; else s_dens2 <= s_d2t(7 downto 0); end if;
