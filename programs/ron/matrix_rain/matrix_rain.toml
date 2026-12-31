@@ -11,7 +11,7 @@
 [program]
 processing_delay_clks = 24
 program_id = "com.czartroniks.matrix_rain"
-program_version = "1.1.0"
+program_version = "1.1.1"
 abi_version = ">=1.0,<2.0"
 program_name = "Matrix Rain"
 author = "czartroniks"
@@ -154,7 +154,7 @@ rotary_potentiometer_1 = 700
 rotary_potentiometer_2 = 1000
 rotary_potentiometer_3 = 820
 rotary_potentiometer_4 = 540
-rotary_potentiometer_5 = 296
+rotary_potentiometer_5 = 264
 rotary_potentiometer_6 = 200
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -184,7 +184,7 @@ rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 800
 rotary_potentiometer_3 = 560
 rotary_potentiometer_4 = 400
-rotary_potentiometer_5 = 840
+rotary_potentiometer_5 = 904
 rotary_potentiometer_6 = 450
 toggle_switch_7 = 1
 toggle_switch_8 = 0
@@ -229,7 +229,7 @@ rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 800
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 300
-rotary_potentiometer_5 = 696
+rotary_potentiometer_5 = 776
 rotary_potentiometer_6 = 640
 toggle_switch_7 = 1
 toggle_switch_8 = 1

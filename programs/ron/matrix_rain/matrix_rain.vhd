@@ -430,6 +430,7 @@ architecture matrix_rain of program_top is
     signal s_iw_wdata   : std_logic_vector(15 downto 0) := (others => '0');
 
     -- palette: per-frame index -> registered EBR read -> fabric copy
+    signal s_neon       : std_logic := '1';   -- K5 at 0 .. 7 %
     signal s_pal_raddr  : unsigned(6 downto 0) := to_unsigned(32, 7);
     signal s_pal_q      : std_logic_vector(31 downto 0) := (others => '0');
     signal s_palw       : std_logic_vector(31 downto 0) := C_PAL(32);
@@ -982,6 +983,9 @@ begin
                 else                       s_dep <= (others => '0'); end if;
                 -- knob 0 = phosphor green (wheel 32), then cyan, blue, violet,
                 -- red, orange, amber, lime; the top step is white
+                -- (the first five steps keep the full neon green of v1.0:
+                -- both chroma values at 0 at every level, tails included)
+                if s_colknob(9 downto 4) <= 4 then s_neon <= '1'; else s_neon <= '0'; end if;
                 s_cbase <= s_colknob(9 downto 4) + 32;
                 if s_colknob(9 downto 4) = 63 then
                     s_white <= '1';
@@ -1801,10 +1805,11 @@ begin
         if rising_edge(clk) then
             v_du := s12c_du;
             v_dv := s12c_dv;
-            if s_palw(31) = '1' then v_u := 512 - signed(resize(v_du, 13));
+            if s_palw(31) = '1' then v_u := to_signed(512, 13) - signed(resize(v_du, 13));
             else                     v_u := 512 + signed(resize(v_du, 13)); end if;
-            if s_palw(20) = '1' then v_v := 512 - signed(resize(v_dv, 13));
+            if s_palw(20) = '1' then v_v := to_signed(512, 13) - signed(resize(v_dv, 13));
             else                     v_v := 512 + signed(resize(v_dv, 13)); end if;
+            if s_neon = '1' then v_u := (others => '0'); v_v := (others => '0'); end if;
 
             if s12c_render = '0' then
                 s13_y <= C_BLK; s13_u <= C_MID; s13_v <= C_MID;

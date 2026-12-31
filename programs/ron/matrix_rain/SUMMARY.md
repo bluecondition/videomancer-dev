@@ -2,6 +2,15 @@
 
 **Status: v1.0.0 FINAL except presets** (Ron signed off 2026-10-05; HW-validated). The 8 presets are hand-written placeholders — recapture on the device with `./capture_preset.sh`. HW history: v0.3 Reveal masked the rain into a block and static vertical colour blocks covered the screen (most likely Reveal's video-lit glyph field) → v0.4 Luma Size + Black/Video background, Rainbow dropped → v0.4 too subtle (shrink-only, lit rain only, invisible at low density) → v0.5 Image (size both ways + tail persistence) → v0.5.1 slower K1 range, K5 0% = green → v0.6 brighter fade (hot rows, glow 520) + vertical glitches.
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **Every rain colour is the one the knob names.** Both chroma values were written `512 - signed(...)`, which GHDL synthesis builds reversed, so blue drew as
+  its opposite, and so on. Now `to_signed(512, 13) - ...`. The default green came out of that fault and Ron keeps it: K5 0 to 79 of 1023 (`s_neon`)
+  draws today's green bit for bit, white at the top likewise.
+- **Presets set again** for the true wheel: Heavy Downpour K5 264 (blue), Toxic Lime 904 (lime), Rising Code 776 (amber). The K5 840 note below is void.
+- Checked at 1080p30 against v1.1.0: K5 0 and 79, white, Glitch Signal and Matrix Vision d = 0.00.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.35, SD Analog 90.70, HD HDMI 90.13, SD HDMI 91.11, HD Dual 89.96, SD Dual 87.48, HD Standalone 84.68, SD Standalone 84.88; HD HDMI HSYNC -1.17 ns.
+
 ## v1.1.0, 2026-12-31: approved changes of the published-set review
 
 - **Image lights the rain** above 50 % of P12: per luma level l the param RAM's
