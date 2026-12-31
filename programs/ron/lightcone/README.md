@@ -13,10 +13,10 @@ A string plucked at the top of the screen, each scan line its next instant. The 
 | K3 | Lattice | 0–100% | Pluck height, from a faint weave to bold gold, black and blue diamonds. |
 | K4 | Vacuum | 0–100% | Mass everywhere, picture or not: the whole lattice rings in level bands. |
 | K5 | Drift | -100–100% | Slides the plucks sideways, either way; the centre holds them still. |
-| K6 | Camera | 0–100% | Camera strength: how much the picture weighs on the string. At 0% you get the plain lattice. |
+| K6 | Camera | 0–100% | Camera strength: how much the picture weighs on the string, and with S9 on Picture how much of its colour the waves take. At 0% you get the plain lattice. |
 | S7 | Look | Glow / Ink | Glow shades the waves smoothly; Ink draws them at full brightness or black. |
 | S8 | Walls | Soft / Mirror | Soft lets the picture slow the waves; Mirror turns bright parts into solid walls that reflect them. |
-| S9 | Colour | Warm-Cool / White | Warm-Cool tints crests gold and troughs blue; White draws them in grey. |
+| S9 | Colour | Warm-Cool / Picture | Warm-Cool tints crests gold and troughs blue. Picture gives the crests the colour the live input has at that spot and the troughs its opposite, a weak gold and blue where the input is grey. |
 | S10 | Heavy | Bright / Dark | Chooses which tones are heavy: the bright parts of the picture or the dark parts. |
 | S11 | Source | Video / Osc | Video weighs the string with the live input; Osc uses a built-in pattern of slow diagonal bands instead. |
 | P12 | Mass | 0–100% | How heavy the picture makes the string: a perfect lattice at 0%, the subject ringing in tight bands at 100%. In Mirror it sets how much of the picture becomes wall. |

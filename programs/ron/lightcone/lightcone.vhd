@@ -27,8 +27,11 @@
 --            two-pixel plucks of alternating sign, drifting with K5
 --   edge     the level's change from the line above x Edges, added every line
 --   display  (u(x) + u(x-1)) / 2 joins the two interleaved lattices; its size
---            through a two-slope curve is the luma, its sign the tint
---   output   luma drawn toward black, [1 2 1] on Y, U and V
+--            through a two-slope curve is the luma, its sign the tint: gold
+--            and blue, or the camera's colour at that pixel and its opposite
+--            (p_col: x Camera, a weak gold where the camera is grey)
+--   output   luma drawn toward black, [1 2 1] on Y, U and V; the outer
+--            columns are their own neighbours
 --
 -- Latency: 36 clocks in every mode. processing_delay_clks = 36.
 --
@@ -41,7 +44,7 @@
 --   registers_in(5)    K6 Camera   camera strength (scales Mass and Edges)
 --   registers_in(6)(0) S7  Look    Glow / Ink
 --   registers_in(6)(1) S8  Walls   Soft / Mirror
---   registers_in(6)(2) S9  Colour  Warm-Cool / White
+--   registers_in(6)(2) S9  Colour  Warm-Cool / Picture
 --   registers_in(6)(3) S10 Heavy   Bright / Dark
 --   registers_in(6)(4) S11 Source  Video / Osc
 --   registers_in(7)    P12 Mass    perfect lattice .. the subject rings in tight bands
@@ -62,7 +65,7 @@ architecture lightcone of program_top is
     constant C_PROCESSING_DELAY_CLKS : natural := 36;
 
     -- "cN" = a register that holds pixel k N clocks after data_in carried it.
-    constant C_N_S : natural := 28;    -- sync ring   c2 -> c31
+    constant C_N_S : natural := 21;    -- ring: syncs c2 -> c24, camera colour c0 -> c22
 
     constant C_A0  : integer := 4096;  -- the still field
 
@@ -104,6 +107,12 @@ architecture lightcone of program_top is
     begin
         d := signed(resize(k, 11)) - signed(resize(h, 11));
         return not (d(10 downto 2) = "000000000" or d(10 downto 2) = "111111111");
+    end function;
+
+    -- the same, and both ends of the travel always pass, so 0 and full stay exact
+    function f_take(k, h : unsigned(9 downto 0)) return boolean is
+    begin
+        return f_move(k, h) or k = 0 or k = 1023;
     end function;
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
@@ -160,7 +169,7 @@ architecture lightcone of program_top is
 
     signal r_w  : t_wave := (others => (others => '0'));   -- the string: u(t) & u(t-1)
     signal r_lv : t_lvl  := (others => (others => '0'));   -- the smoothed level of the line above
-    signal r_rs : t_rs   := (others => (others => '0'));   -- syncs alignment
+    signal r_rs : t_rs   := (others => (others => '0'));   -- syncs, camera colour
 
     signal s_wq   : std_logic_vector(31 downto 0) := (others => '0');
     signal s_lq   : std_logic_vector(7 downto 0)  := (others => '0');
@@ -199,6 +208,7 @@ architecture lightcone of program_top is
     signal s_wp   : unsigned(7 downto 0) := (others => '0');
     signal s_fc   : unsigned(9 downto 0) := (others => '0');
     signal s_first : std_logic := '1';
+    signal s_pi   : std_logic := '0';                          -- odd pixel at data_in
 
     -- level and mass
     signal s_yd   : unsigned(9 downto 0) := (others => '0');
@@ -259,17 +269,30 @@ architecture lightcone of program_top is
     signal s_lum  : signed(10 downto 0) := (others => '0');
     signal s_l30, s_l31 : unsigned(9 downto 0) := (others => '0');
     signal s_ph   : std_logic := '0';
-    signal s_phd  : std_logic_vector(31 downto 30) := (others => '0');
-    signal s_kp   : signed(15 downto 0) := (others => '0');
-    signal s_cng  : std_logic := '0';
+    signal s_phd  : std_logic_vector(32 downto 30) := (others => '0');
+    signal s_kpa  : signed(14 downto 0) := (others => '0');
+    signal s_kpb  : signed(13 downto 0) := (others => '0');
+    signal s_kp   : signed(17 downto 0) := (others => '0');
+    signal s_cng, s_cng1 : std_logic := '0';
     signal s_cx   : unsigned(9 downto 0) := (others => '0');
     signal s_d    : unsigned(9 downto 0) := (others => '0');
-    signal s_iu, s_iv, s_iu1, s_iv1 : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_iu1, s_iv1 : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_yo, s_w1, s_w2, s_fy : unsigned(9 downto 0) := (others => '0');
     signal s_u1f, s_u2f, s_fu : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_x1f, s_x2f, s_fv : unsigned(9 downto 0) := to_unsigned(512, 10);
-    type t_sy is array (32 to 35) of std_logic_vector(2 downto 0);
+    type t_sy is array (25 to 35) of std_logic_vector(2 downto 0);
     signal s_sy   : t_sy := (others => (others => '0'));
+
+    -- the camera's colour for the bands (Colour: Picture), signed about neutral
+    signal s_kn   : unsigned(3 downto 0) := (others => '0');   -- Camera in eighths
+    signal s_co1, s_co2, s_co3, s_co4, s_co5 : signed(9 downto 0) := (others => '0');
+    signal s_co6  : signed(10 downto 0) := (others => '0');
+    signal s_ab, s_abp : unsigned(9 downto 0) := (others => '0');
+    signal s_sat  : unsigned(10 downto 0) := (others => '0');
+    signal s_fa   : unsigned(6 downto 0) := (others => '0');
+    signal s_phc  : std_logic := '0';
+    signal s_cw   : unsigned(6 downto 0) := (others => '0');
+    signal s_cs   : std_logic := '0';
 
     ---------------------------------------------------------------------------
     -- Controls, once a field
@@ -343,6 +366,7 @@ begin
             s1_vs <= data_in.vsync_n;
             s1_fn <= data_in.field_n;
             s_av(1) <= data_in.avid;
+            s_pi    <= data_in.avid and not s_pi;
             for i in 2 to 35 loop
                 s_av(i) <= s_av(i - 1);
             end loop;
@@ -401,10 +425,82 @@ begin
     end process;
 
     p_rrs : process(clk)
+        variable v_c : std_logic_vector(9 downto 0);
     begin
         if rising_edge(clk) then
-            r_rs(to_integer(s_wp)) <= "0000000000000" & s2_fn & s2_vs & s2_hs;
+            -- the camera's colour rides along, one sample a pixel, signed: the display's U (even pixels) goes
+            -- out on the V wires and its V (odd) on the U wires, so it is taken from those same wires
+            if data_in.avid = '0' then
+                v_c := (others => '0');
+            elsif s_pi = '0' then
+                v_c := (not data_in.v(9)) & data_in.v(8 downto 0);
+            else
+                v_c := (not data_in.u(9)) & data_in.u(8 downto 0);
+            end if;
+            r_rs(to_integer(s_wp)) <= "000" & v_c & s2_fn & s2_vs & s2_hs;
             s_rs_q <= r_rs(to_integer(s_wp - C_N_S));
+        end if;
+    end process;
+
+    ---------------------------------------------------------------------------
+    -- The camera's colour as the bands' tint (Colour: Picture)
+    ---------------------------------------------------------------------------
+    p_col : process(clk)
+        variable v_a, v_b, v_c : signed(9 downto 0);
+        variable v_m : unsigned(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- c23, c24: x Camera, in eighths
+            s_co1 <= signed(s_rs_q(12 downto 3));
+            if s_kn(3) = '1' then
+                s_co2 <= s_co1;
+            else
+                v_a := (others => '0');
+                v_b := (others => '0');
+                v_c := (others => '0');
+                if s_kn(2) = '1' then v_a := shift_right(s_co1, 1); end if;
+                if s_kn(1) = '1' then v_b := shift_right(s_co1, 2); end if;
+                if s_kn(0) = '1' then v_c := shift_right(s_co1, 3); end if;
+                s_co2 <= v_a + v_b + v_c;
+            end if;
+
+            -- c25, c26: how colourful the spot is, |U| + |V| of two neighbours
+            if s_co2(9) = '1' then
+                s_ab <= unsigned(-s_co2);
+            else
+                s_ab <= unsigned(s_co2);
+            end if;
+            s_co3 <= s_co2;
+            s_abp <= s_ab;
+            s_sat <= resize(s_ab, 11) + resize(s_abp, 11);
+            s_co4 <= s_co3;
+
+            -- c27, c28: a weak gold (its opposite is blue) fades in as the picture turns grey
+            if s_sat(10 downto 6) = "00000" then
+                s_fa <= to_unsigned(64, 7) - resize(s_sat(5 downto 0), 7);
+            else
+                s_fa <= (others => '0');
+            end if;
+            s_co5 <= s_co4;
+            s_phc <= s_av(27) and not s_phc;
+            if s_phc = '0' then
+                s_co6 <= resize(s_co5, 11) - signed(resize(s_fa(6 downto 1), 11));
+            else
+                s_co6 <= resize(s_co5, 11) + signed(resize(s_fa(6 downto 2), 11));
+            end if;
+
+            -- c29: weight (1/256 of the luma, at most 127: the colour doubled at the usual brightness) and sign
+            if s_co6(10) = '1' then
+                v_m := unsigned(-s_co6);
+            else
+                v_m := unsigned(s_co6);
+            end if;
+            if v_m(10 downto 7) /= "0000" then
+                s_cw <= (others => '1');
+            else
+                s_cw <= v_m(6 downto 0);
+            end if;
+            s_cs <= s_co6(10);
         end if;
     end process;
 
@@ -706,7 +802,9 @@ begin
         variable v_j  : signed(16 downto 0);
         variable v_m  : unsigned(15 downto 0);
         variable v_t  : unsigned(14 downto 0);
-        variable v_ca : unsigned(4 downto 0);
+        variable v_ca : unsigned(6 downto 0);
+        variable v_yn : unsigned(9 downto 0);
+        variable v_fs : boolean;
         variable v_k  : unsigned(9 downto 0);
         variable v_s  : unsigned(11 downto 0);
     begin
@@ -765,66 +863,77 @@ begin
                 s_ph <= '0';
             end if;
 
-            -- c30: the tint, 1/64 of the luma: warm (-20, +12), cool (+17, -22)
+            -- c30, c31: the tint, 1/256 of the luma: warm (-80, +48), cool (+68, -88), or the camera's colour,
+            -- its opposite in the troughs
             if s_sw(2) = '1' then
-                v_ca := (others => '0');
+                v_ca := s_cw;
             elsif s_ph = '0' then
-                if s_ng(29) = '1' then v_ca := to_unsigned(17, 5); else v_ca := to_unsigned(20, 5); end if;
+                if s_ng(29) = '1' then v_ca := to_unsigned(68, 7); else v_ca := to_unsigned(80, 7); end if;
             else
-                if s_ng(29) = '1' then v_ca := to_unsigned(22, 5); else v_ca := to_unsigned(12, 5); end if;
+                if s_ng(29) = '1' then v_ca := to_unsigned(88, 7); else v_ca := to_unsigned(48, 7); end if;
             end if;
-            s_kp  <= f_mul(s_lum, v_ca);
-            s_cng <= s_ph xor s_ng(29) xor '1';
+            s_kpa <= f_mul(s_lum, v_ca(3 downto 0));
+            s_kpb <= f_mul(s_lum, v_ca(6 downto 4));
+            if s_sw(2) = '1' then
+                s_cng <= s_cs xor s_ng(29);
+            else
+                s_cng <= s_ph xor s_ng(29) xor '1';
+            end if;
+            s_kp   <= resize(s_kpa, 18) + shift_left(resize(s_kpb, 18), 4);
+            s_cng1 <= s_cng;
             s_l30 <= unsigned(s_lum(9 downto 0));
-            s_phd(30) <= s_ph;
-            s_phd(31) <= s_phd(30);
+            s_l31 <= s_l30;
+            s_phd <= s_phd(31 downto 30) & s_ph;
 
-            -- c31
-            v_k := resize(unsigned(s_kp(14 downto 6)), 10);
-            if s_cng = '1' then
+            -- c32
+            v_k := resize(unsigned(s_kp(16 downto 8)), 10);
+            if s_cng1 = '1' then
                 s_cx <= to_unsigned(512, 10) - v_k;
             else
                 s_cx <= to_unsigned(512, 10) + v_k;
             end if;
-            s_l31 <= s_l30;
+            s_d <= s_l31;
 
-            -- c32: compose; black / neutral outside the line
-            if s_av(31) = '0' then
-                s_d  <= (others => '0');
-                s_iu <= to_unsigned(512, 10);
-                s_iv <= to_unsigned(512, 10);
-            else
-                s_d <= s_l31;
-                if s_phd(31) = '0' then
-                    s_iu <= s_cx;
+            -- c33: luma drawn toward black (x 13/16), U and V joined.  Past the line's end all three hold the
+            -- last pixel, so it is its own right neighbour below
+            v_yn := to_unsigned(64, 10) + resize(s_d(9 downto 1), 10) + resize(s_d(9 downto 2), 10)
+                    + resize(s_d(9 downto 4), 10);
+            if s_av(32) = '1' then
+                s_yo <= v_yn;
+                if s_phd(32) = '0' then
+                    s_iu1 <= s_cx;
                 else
-                    s_iv <= s_cx;
+                    s_iv1 <= s_cx;
                 end if;
             end if;
 
-            -- c33: luma drawn toward black (x 13/16); chroma waits
-            s_yo  <= to_unsigned(64, 10) + resize(s_d(9 downto 1), 10) + resize(s_d(9 downto 2), 10)
-                     + resize(s_d(9 downto 4), 10);
-            s_iu1 <= s_iu;
-            s_iv1 <= s_iv;
-
-            -- c35: [1 2 1] / 4 on Y, U, V
-            s_w1 <= s_yo;
-            s_w2 <= s_w1;
+            -- c35: [1 2 1] / 4 on Y, U, V.  The line's first pixel has no left neighbour (the string's two
+            -- lattices are not joined there) and no V yet: it takes the second pixel's
+            v_fs := s_av(33) = '1' and s_av(34) = '0';
+            if v_fs then
+                s_w1  <= v_yn;
+                s_w2  <= v_yn;
+                s_u2f <= s_iu1;
+                s_x1f <= s_cx;
+                s_x2f <= s_cx;
+            else
+                s_w1  <= s_yo;
+                s_w2  <= s_w1;
+                s_u2f <= s_u1f;
+                s_x1f <= s_iv1;
+                s_x2f <= s_x1f;
+            end if;
+            s_u1f <= s_iu1;
             v_s  := resize(s_yo, 12) + resize(s_w1 & '0', 12) + resize(s_w2, 12) + 2;
             s_fy <= v_s(11 downto 2);
-            s_u1f <= s_iu1;
-            s_u2f <= s_u1f;
             v_s  := resize(s_iu1, 12) + resize(s_u1f & '0', 12) + resize(s_u2f, 12) + 2;
             s_fu <= v_s(11 downto 2);
-            s_x1f <= s_iv1;
-            s_x2f <= s_x1f;
             v_s  := resize(s_iv1, 12) + resize(s_x1f & '0', 12) + resize(s_x2f, 12) + 2;
             s_fv <= v_s(11 downto 2);
 
-            -- syncs: ring out c31
-            s_sy(32) <= s_rs_q(2 downto 0);
-            for i in 33 to 35 loop
+            -- syncs: ring out c24
+            s_sy(25) <= s_rs_q(2 downto 0);
+            for i in 26 to 35 loop
                 s_sy(i) <= s_sy(i - 1);
             end loop;
 
@@ -874,11 +983,24 @@ begin
                 if f_move(v_k, s_h5) then
                     s_h5 <= v_k;
                 end if;
-                s_k2  <= unsigned(registers_in(1));
+                -- one step of these redraws the lower half of the picture, so they rest until really moved
+                v_k := unsigned(registers_in(1));
+                if f_take(v_k, s_k2) then
+                    s_k2 <= v_k;
+                end if;
+                v_k := unsigned(registers_in(3));
+                if f_take(v_k, s_k4) then
+                    s_k4 <= v_k;
+                end if;
+                v_k := unsigned(registers_in(5));
+                if f_take(v_k, s_k6) then
+                    s_k6 <= v_k;
+                end if;
+                v_k := unsigned(registers_in(7));
+                if f_take(v_k, s_k12) then
+                    s_k12 <= v_k;
+                end if;
                 s_k3  <= unsigned(registers_in(2));
-                s_k4  <= unsigned(registers_in(3));
-                s_k6  <= unsigned(registers_in(5));
-                s_k12 <= unsigned(registers_in(7));
                 s_sw  <= registers_in(6)(4 downto 0);
                 if s_slow = '1' then
                     s_fc <= s_fc + 2;
@@ -920,6 +1042,7 @@ begin
 
             -- step 2: Mass x Camera and Edges x Camera, in halves; spacing in this timing's pixels
             if s_sq(2) = '1' then
+                s_kn  <= resize(shift_right(resize(s_g, 10) + 16, 5), 4);
                 v_p8  := signed(resize(s_k12(9 downto 2), 9));
                 s_pl  <= f_mul(v_p8, s_g(3 downto 0));
                 s_ph5 <= f_mul(v_p8, s_g(8 downto 4));

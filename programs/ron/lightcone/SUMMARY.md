@@ -17,17 +17,31 @@ Controls
   K3 Lattice  pluck height: a faint weave .. gold, black and blue diamonds (default 22 %)
   K4 Vacuum   mass everywhere, picture or not: the whole lattice rings in level bands (default 0)
   K5 Drift    the plucks slide sideways, either way; still at the centre; top about 1.8 lattice periods a second
-  K6 Camera   camera strength: scales what the picture does to the string, Mass and Edges (default 100 %)
+  K6 Camera   camera strength: scales what the picture does to the string, Mass and Edges, and its colour in the
+              bands with S9 on Picture (default 100 %)
   S7 Look     Glow / Ink (Ink: full brightness or black, no shading)
   S8 Walls    Soft / Mirror (Mirror: the picture above a threshold is one wall mass, which reflects)
-  S9 Colour   Warm-Cool / White
+  S9 Colour   Warm-Cool / Picture (crests the camera's colour at that pixel, troughs its opposite)
   S10 Heavy   Bright / Dark
   S11 Source  Video / Osc (two sets of slow diagonal bands)
   P12 Mass    how heavy the picture makes the string: a perfect lattice (0 %) .. the subject rings in bands about
               19 lines apart (100 %; headline, default 60 %). In Mirror it sets how much of the picture is wall.
 
+v1.1.0, 2026-12-31 (changes Ron approved on the review page)
+  - Mass, Vacuum, Camera and Edges rest until they move 4 counts, as Pluck and Drift did (f_take in p_fld; 0 and
+    1023 always pass). One step of them redraws the lower half of the picture. Lattice stays raw.
+  - S9 White is now Picture (p_col, p_out c30): crests carry the camera's colour at that pixel, troughs its opposite,
+    doubled at the usual band brightness. Camera scales it; at 0 % the lattice is weak gold and blue. With Source on
+    Osc the colours still come from the camera. Woodcut, the one preset that used White, now uses Picture.
+  - Outer columns: the last pixel is its own right neighbour in the [1 2 1], and the first takes the second one's
+    value (its string average has no left neighbour and it has no V yet). They were a quarter to a third darker.
+  - Simulated against 1.0.0: power-up and all presets except Woodcut differ only in columns 0, 1 and the last.
+  - HD Analog 5,522 cells, 21 block RAMs, 89.1 / 84.1 MHz on seeds 1 / 2; HD HDMI 5,514, 89.1 / 83.5 / 86.2 on
+    seeds 1 / 2 / 3. Latency 36 as before.
+
 Engine (one latency in every mode: processing_delay_clks 36)
   "cN" = the register that holds pixel k N clocks after data_in.
+  c0        the camera's colour into the sync ring's free bits, one sample a pixel (V wires on even pixels)
   c1-c2     input latch (luma only), Osc
   c3-c9     level: luma boxed over 8 pixels (the middle four at SD), black outside the line; centred 3.5 pixels
             back, so it is used as the level of the pixel 4 behind
@@ -46,8 +60,10 @@ Engine (one latency in every mode: processing_delay_clks 36)
             K5 moves its start once a field); {new, previous} is written back
   c26-c29   (u(x) + u(x-1)) / 2 joins the two interleaved lattices; size through a two-slope curve (1/4 up to
             2048, then 1/16) or Ink's threshold
-  c30-c32   tint by sign, 1/64 of the luma: warm (-20, +12), cool (+17, -22); one multiplier, U on even pixels
-            and V on odd; black / neutral outside the line
+  c22-c29   the camera's colour out of the ring (p_col): x Camera in eighths, |U| + |V| of two neighbours, a weak
+            gold (-32, +16) fading in below 64, then size (at most 127) and sign
+  c30-c32   tint by sign, 1/256 of the luma: warm (-80, +48), cool (+68, -88) or the camera's; one multiplier in
+            two halves, U on even pixels and V on odd
   c33-c36   luma drawn toward black (x 13/16), [1 2 1]/4 on Y, U and V, blanking gate
   The loss acts on the wave's speed, so a plateau stays and only ramps and waves die. Its rounding is dithered
   from a 16-bit shift register restarted every field (without dither a slow ramp is never damped; with plain
@@ -60,7 +76,7 @@ Engine (one latency in every mode: processing_delay_clks 36)
 Block RAM (21 on the HD Analog line, every one no_rw_check, emulate_transparency 0)
   string 2048 x 32 (16), level line 2048 x 8 (4), sync ring (1).
 
-Build (stock LZX flow, router1, builder seed 1, no [firmware] seed line)
+Build of v0.1.0 (stock LZX flow, router1, builder seed 1, no [firmware] seed line)
   config          Fmax (routed)   LC            block RAM
   HD Analog       89.06 MHz       5044 (66 %)   21
   HD HDMI         79.37 MHz       5045          21
@@ -113,3 +129,6 @@ Not yet known (needs hardware)
   - Whether Ink's full-swing edges or fine gold / blue alternation bar on HD HDMI; the damier conditioning is built
     in, and a wider chroma filter is the next lever.
   - HD HDMI is the tightest config (79.4 MHz against 74.25).
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 89.06, SD Analog 79.99, HD HDMI 89.06, SD HDMI 86.21, HD Dual 81.40, SD Dual 86.21, HD Standalone 86.21, SD Standalone 89.06; HD HDMI HSYNC +1.68 ns.
