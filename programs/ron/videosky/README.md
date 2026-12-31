@@ -2,28 +2,28 @@
 
 The picture engraved as a copper line-screen: parallel rules that thicken in the shadows and, with the slider, bow around the image like a banknote or 'Unknown Pleasures' relief.
 
-**P12 (Relief):** Adds the picture's brightness into the line phase so the rules bend around the image, like raised engraving.
+**P12 (Relief):** Bends the lines with a softened copy of the picture, so they stay unbroken and flow around noses, cheeks and shoulders like raised engraving. Line weight follows the sharp picture.
 
 ## Controls
 
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Ink | 0–100% | Ink amount: lighter or darker engraving |
-| K2 | Contrast | 0–100% | Engraving contrast |
-| K3 | Pitch | 0–100% | Line spacing, wide to very fine |
-| K4 | Angle | 0–360deg | Line angle, full 360 degrees |
+| K2 | Contrast | 0–100% | Engraving contrast; also how far Relief bends the lines |
+| K3 | Pitch | 0–100% | Line spacing, wide to very fine; zooms around the middle of the screen |
+| K4 | Angle | 0–360deg | Line angle, full 360 degrees, turning around the middle of the screen |
 | K5 | Waver | 0–100% | Lines wander like a shaky hand |
 | K6 | Scheme | Parchment / Gallery / Night / Blueprint / Cyanotype / Copper | Colour scheme: parchment, gallery, night, blueprint, cyanotype, copper |
-| S7 | Cross | Off / On | On: adds crosshatch lines in dark areas |
+| S7 | Cross | Off / On | On: a second set of lines crosses the first and dark areas open into a woven hatch with paper showing through |
 | S8 | Invert | Off / On | On: inverts light and dark |
 | S9 | Tint | Off / On | On: paper and lines take the picture's own colours |
 | S10 | Width | Fixed / Modulated | Fixed: constant line weight; Modulated: weight follows brightness |
-| S11 | Drift | Off / On | On: the rules crawl, one period every 32 frames |
+| S11 | Drift | Off / On | On: the rules crawl, about one line spacing a second in every video format |
 | P12 | Relief | 0–100% | Relief: brightness bends the lines like topography |
 
 ## Presets
 
-Penrose Sky, Bank Note, Copper Plate, Cyanotype, Woodcut, Topography.
+Init (the power-up picture), Penrose Sky, Bank Note, Copper Plate, Cyanotype, Woodcut, Topography.
 
 ## Technical notes
 

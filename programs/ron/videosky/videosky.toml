@@ -4,12 +4,12 @@
 # into the sky behind the impossible staircase: horizontal rules whose thickness
 # tracked the luma. Here that kernel gets continuous pitch and angle, a waver,
 # a crosshatch, six print schemes -- and Relief on the slider, which lets the
-# luma bow the rules around the image instead of merely fattening them.
+# softened picture bow the rules around the image instead of merely fattening them.
 
 [program]
 processing_delay_clks = 8
 program_id = "com.czartroniks.videosky"
-program_version = "1.0.3"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "VideoSky"
 author = "czartroniks"
@@ -140,6 +140,21 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 517
+rotary_potentiometer_2 = 534
+rotary_potentiometer_3 = 343
+rotary_potentiometer_4 = 376
+rotary_potentiometer_5 = 618
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 864
+
+[[preset]]
 name = "Penrose Sky"          # the original effect, verbatim: flat horizontal rules
 rotary_potentiometer_1 = 512  # Ink
 rotary_potentiometer_2 = 256  # Contrast
@@ -200,8 +215,8 @@ toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
-name = "Woodcut"             # coarse, hand-cut wander, heavy ink
-rotary_potentiometer_1 = 660
+name = "Woodcut"             # coarse, hand-cut wander, woven blacks
+rotary_potentiometer_1 = 480
 rotary_potentiometer_2 = 620
 rotary_potentiometer_3 = 180  # broad pitch
 rotary_potentiometer_4 = 900

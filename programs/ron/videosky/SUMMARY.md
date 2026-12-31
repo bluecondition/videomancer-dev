@@ -9,16 +9,45 @@ oldest reproduction trick there is — a mezzotint line screen.
 
 VideoSky keeps that kernel exactly (K4=0, P12=0, Waver=0, Pitch 480 = 8 px
 reproduces it verbatim — the "Penrose Sky" preset, also the power-on default) and builds a whole instrument around it.
-Fully streaming and stateless: no line buffer, no frame memory, no warm-up;
-every control lands on the next frame.
+Streaming: no frame memory, no warm-up; every control lands on the next frame.
 
-**P12 "Relief"** (headline): the luma is added to the screen's *phase* before
+**P12 "Relief"** (headline): a softened luma is added to the screen's *phase* before
 the thickness compare, so the rules **bow around** the image instead of merely
 fattening — bank-note engraving, *Unknown Pleasures*. At 0 the screen is dead
 flat (Penrose's sky). At max the luma swings the phase through ~4 line periods
 and the field becomes pure topography. Pair with **S10 Width = Fixed** and
 Relief is the *only* thing shaping the picture — constant-weight rules, all
 form carried by displacement.
+
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+* **stray-hairlines** (`f_lim`, stage R6): a rule thinner than half a sample is dropped, thicker ones are at least one sample wide, the
+  paper between rules likewise, and nearly full tones close to solid. One sample = the larger of the per-pixel and per-line phase advance of
+  the running mode, rounded up (`s_advp`, `s_advq`), so it holds at every resolution. Width = Fixed keeps at least one sample, so the plate
+  never blanks. Tone now reaches 0 and 255 (the luma clamp was 16..1008). The stage took the place of the spare output register: latency
+  is still 8. Cos and sin are carried with 1.0 = 1024 exact, so Angle 0 at Pitch 480 is exactly 8 lines.
+* **relief-speckle** (`p_soft`): Relief no longer uses the contrast-stretched pixel but a soft copy: blocks of 4 pixels (SD 2), a running
+  average down the picture (1/8 a line at 1080p, 1/4 at 720p / 1080i / 480p, 1/2 at 480i / 576i) in one 512 x 16 block RAM, then 4 blocks wide with
+  straight runs between blocks; about 16 px x 8 lines at 1080p, the same share elsewhere. It lags about 19 px right and 8 lines down, which does
+  not show. The run is reloaded from column 0 in every blanking; the field's first line starts the average afresh. Used everywhere, also
+  with Width = Modulated (the proposal said the default gets calmer too). Depth = slider x contrast gain, so the bend per grey step is as before and
+  Contrast still works with Width = Fixed; it no longer clips, so very bright and dark areas keep bending.
+  no_rw_check on `r_soft`: the write follows the read of the same column by 5 clocks, when the read address has moved on.
+  Camera grain on a still scene (720p60): power-up 164 -> 50 a frame, Bank Note 91 -> 19, Topography 125 -> 50.
+* **cross-hidden** (R5): with Cross on the first weight grows at 3/8 of the pace above tone 96 and the second starts at tone 64 and catches
+  up: black is two open sets of 60 % each. Copper Plate and Woodcut have lighter, woven blacks. Woodcut's Ink went from 660 to 480: with
+  its heavy ink the light areas were nearly as dark as the new blacks and the picture was lost.
+* **corner-pivot**: the plate's phases are set each field from an origin (`s_orgp`, `s_orgq`) so that the middle of the screen keeps its
+  phase: Pitch zooms and Angle turns around it. Angle comes from a 256-entry quarter sine in block RAM: all 1024 positions count (every
+  fourth did). Pitch and Angle ignore one count of noise at rest; a larger move opens them for 16 fields in which every count counts.
+  All per-field products now run through one serial shift-add (`s_mlp`, `s_mlq`), 95 clocks in vertical blanking.
+* **same-speed**: Drift steps 4 / 5 / 8 / 10 by the timing ID (`s_rk`): one period in 32 fields at 1080p30 as before, in 64 at 60 Hz.
+* **knob-bottom**: K6 raw 0..5 is the label index only until the knob or a preset has sent a position (`s_k6_live`).
+* **init-preset**: Init first, all twelve controls in every preset.
+* 4443 cells, 3 RAM, HD Analog 85.1 MHz (seeds 1 and 2). Latency unchanged (8).
+* The fixed point is 3 lines off the middle on a 480-line SD source (the line step counts on 486 lines).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 85.11, SD Analog 85.21, HD HDMI 82.73, SD HDMI 83.47, HD Dual 85.70, SD Dual 86.28, HD Standalone 88.43, SD Standalone 83.79; HD HDMI HSYNC -2.32 ns.
 
 ## v1.0.2 (2026-10-17) — resolution scaling (built, not flashed)
 
@@ -53,17 +82,17 @@ mid-grey) · K3 Pitch (continuous, linear in *frequency*: period ~128 px →
 ~4 px at 1080p; scales with screen height) · K4 Angle (continuous 0–360°) · K5 Waver (the burin wandering in the
 hand: sine-of-Q wobble along the rule, ~4 line-spacings per period) ·
 K6 Scheme (Parchment / Gallery / Night / Blueprint / Cyanotype / Copper) ·
-S7 Cross (second field down the Q axis, biting **only** into the dark half of
-the ramp, doubled — how a real engraver builds shadow) · S8 Invert ·
+S7 Cross (second field down the Q axis in the darker tones, both fields held at
+60 % in black — how a real engraver builds shadow) · S8 Invert ·
 S9 Tint (ink AND paper take the source's own chroma — the print takes the
 colour of what it cuts; the paper carries it visibly, dark ink alone clips to
 black) · S10 Width (Fixed / Modulated; fixed weight floored at 8 so Ink can
-never blank the plate) · S11 Drift (rules crawl, one period per 32 frames).
+never blank the plate) · S11 Drift (rules crawl, one period per 32 frames at 30 Hz, the same speed in every format).
 
 ## Architecture
 
-7-stage streaming pipeline, `C_LATENCY = 7`. **Zero BRAM**, ~3130 LC (41%),
-three small pixel-rate multiplies.
+8-stage streaming pipeline, `C_LATENCY = 8`. One line of block averages and the angle
+table in block RAM (3 EBR), three small pixel-rate multiplies.
 
 - **Continuous pitch and angle from an accumulator pair.** Penrose tested
   `v_count mod 8`, so the screen was locked horizontal at a power-of-two
@@ -80,7 +109,7 @@ three small pixel-rate multiplies.
 - **Only the low 8 bits matter.** `(phase + wob + rel) mod 256` is all the
   compare needs, so the 8-bit phase byte carries everything the wide
   accumulator had — the displacement adds stay 12-bit.
-- **One shared multiplier for the frame resolve.** `step·cos` and `step·sin`
+- **(until v1.1.0) One shared multiplier for the frame resolve.** `step·cos` and `step·sin`
   go through a single registered 9×8 multiply, split-operand
   (`step = sh·256 + sl`) across vblank cycles, so no wide combinational
   product ever lands on a vsync-latched register — *the ziffern trap: those
