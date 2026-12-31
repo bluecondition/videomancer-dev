@@ -22,7 +22,7 @@
 --   K3 Dot      Circle / Diamond / Square / Line
 --   K4 Blend    Add / Screen / Multiply / Difference / Hard Light / Print
 --               (Add is signed: ink darkens, paper lightens; Print is
---               flat ink on plain paper, the picture made by dot size)
+--               flat ink on flat paper, the picture made by dot size)
 --   K5 Ink      Black / Red / Orange / Yellow / Green / Cyan / Blue / Magenta
 --               (the ink's own luma goes into the blend)
 --   K6 Gain     halftone contrast: how far the dots open with brightness
@@ -35,7 +35,9 @@
 --   S9  Spin      the screen turns about the centre; K1 sets the speed (the
 --                 same at every frame rate)
 --   S10 Colour    Picture: picture colour, coloured ink tints its dots /
---                 Ink: a one-colour print (ink colour on neutral paper)
+--                 Ink: a one-colour print (ink colour on neutral paper).
+--                 In Print: the picture's colour on the paper under solid
+--                 ink dots / the bare print on white paper
 --   S11 Rosette   a second screen 30 degrees round (ink where either inks)
 --   P12 Size      screen cell 4..160 px at 1080 (virtual units: it scales
 --                 with the screen height), exponential, zoomed about the
@@ -952,28 +954,23 @@ begin
             end if;
             -- 13: differences toward the print (luma) and its colour
             s_dy13 <= signed(resize(s_t12, 11)) - signed(resize(s_bd(12), 11));
-            if s_mode = 5 then                                      -- Print: the ink's own colour, plain paper
-                if s_inkd(12) = '1' then
-                    s_du13 <= signed(resize(s_ink_u, 11)) - signed(resize(s_ud(12), 11));
-                    s_dv13 <= signed(resize(s_ink_v, 11)) - signed(resize(s_vd(12), 11));
-                else
-                    s_du13 <= to_signed(512, 11) - signed(resize(s_ud(12), 11));
-                    s_dv13 <= to_signed(512, 11) - signed(resize(s_vd(12), 11));
-                end if;
-            elsif s_inkd(12) = '1' then
-                if s_sw_inkc = '1' then
+            -- (dots: the ink's own colour, or in Picture its tint, but Print's
+            -- ink is always opaque; paper: neutral in Ink, the picture's
+            -- colour in Picture)
+            if s_inkd(12) = '1' then
+                if s_sw_inkc = '1' or s_mode = 5 then
                     s_du13 <= signed(resize(s_ink_u, 11)) - signed(resize(s_ud(12), 11));
                     s_dv13 <= signed(resize(s_ink_v, 11)) - signed(resize(s_vd(12), 11));
                 else
                     s_du13 <= s_ink_ou; s_dv13 <= s_ink_ov;
                 end if;
+            elsif s_sw_inkc = '1' then
+                -- to_signed(512, 11), never "512 - signed": GHDL synthesis
+                -- builds <integer> - <signed> reversed
+                s_du13 <= to_signed(512, 11) - signed(resize(s_ud(12), 11));
+                s_dv13 <= to_signed(512, 11) - signed(resize(s_vd(12), 11));
             else
-                if s_sw_inkc = '1' then
-                    s_du13 <= 512 - signed(resize(s_ud(12), 11));
-                    s_dv13 <= 512 - signed(resize(s_vd(12), 11));
-                else
-                    s_du13 <= (others => '0'); s_dv13 <= (others => '0');
-                end if;
+                s_du13 <= (others => '0'); s_dv13 <= (others => '0');
             end if;
             -- 14: mix products
             s_py14 <= s_dy13 * signed(resize(s_mix, 10));

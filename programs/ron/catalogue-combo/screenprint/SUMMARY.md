@@ -1,5 +1,21 @@
 # Screenprint — summary
 
+## v1.2.0, 2026-12-31
+
+Ron's answers to the two open questions of v1.1.0. Both are the colour choice in p_pix stage 13.
+
+- **True one-ink prints** (`ink-paper-colour`): S10 Ink gives neutral paper. It was `512 - signed(...)`, which GHDL synthesis builds
+  reversed, so the paper got the picture's colour doubled. Now `to_signed(512, 11) - signed(...)`. Seen in Pop Print, Pop Art and any
+  look with S10 on Ink, except with K4 on Print. No other line in the file has the reversed form (`0 - v_p` in p_seq is unsigned, fine).
+- **S10 works in Print** (`print-s10`): Picture = the picture's own colour stays on the paper (white luma) under opaque ink dots;
+  Ink = the bare print of v1.1.0. No preset uses Print. A look saved on Print with S10 on Picture gets the coloured paper.
+
+Against v1.1.0 at 1080p30: power-up, Init, Newsprint, Screen Burn, Line Overlay, Off Register, Spin Rosette d 0.00; Pop Print d 15.1,
+Pop Art d 39.6 (paper only). Print with S10 on Ink d 0.00 at 480i, 720p and 1080p. Latency 24, LZX check PASS. Pack: 6,725 cells, 10 RAM on
+HD Analog, 89.7 MHz on seed 1, 86.8 on seed 2.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 89.68, SD Analog 86.79, HD HDMI 88.29, SD HDMI 82.12, HD Dual 87.43, SD Dual 87.32, HD Standalone 90.93, SD Standalone 88.62; HD HDMI HSYNC -0.63 ns.
+
 ## v1.1.0, 2026-12-31
 
 Approved changes from the review of the published set (review page, 2026-12-30).
@@ -20,7 +36,7 @@ Approved changes from the review of the published set (review page, 2026-12-30).
 Old against new at equal registers, 720p60: power-up d 6.2, presets 3.9 to 11.6, all of it in the left edge; the old Overlay value
 gives Print (all before the speed change). Latency unchanged (24). Pack: 6,776 cells, 10 RAM on HD Analog, 90.2 MHz on seed 1, 87.6 on seed 2.
 
-Not done, waits for Ron: S10 Ink doubles the picture's colour on the paper instead of removing it (`512 - signed` in p_pix stage 13,
+Not done then, done in v1.2.0: S10 Ink doubled the picture's colour on the paper instead of removing it (`512 - signed` in p_pix stage 13,
 which GHDL synthesis builds reversed). Print does not use that line.
 
 - **Same speed at every format** (same-speed; `f_speed`, `s_thst`). Spin's step per field is scaled from the 1080p30 one (60 fields
@@ -52,7 +68,7 @@ Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 90.24, SD An
 | S7 Register | Tight / Loose: the colour layer is printed W/32 px to the right (60 px on HD) |
 | S8 Invert | the halftone inverted (ink where the paper was) |
 | S9 Spin | the screen turns about the picture centre. K1 sets the speed: ~4.5 min a turn at 0, ~16 s at 50%, ~4 s at 100% |
-| S10 Colour | Picture: the picture's colour, and coloured ink tints its dots / Ink: a one-colour print (ink colour on neutral paper) |
+| S10 Colour | Picture: the picture's colour, and coloured ink tints its dots / Ink: a one-colour print (ink colour on neutral paper). In Print: the picture's colour on the paper / the bare print |
 | S11 Rosette | a second screen 30° round. Ink prints where either screen inks |
 | P12 Size | the headline. The screen cell grows from 4 px to 160 px (exponential, glided), zoomed about the picture centre. At 100% about 12 giant dots span an HD line |
 
