@@ -4,7 +4,7 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- glitchscape.vhd  (v1.0.2 — "Pixel-Sort Landscape")
+-- glitchscape.vhd  ("Pixel-Sort Landscape")
 --
 -- Databends a live source into the glitch-landscape look: a dense rectangular
 -- mass of vertically-streaked, hyper-saturated jewel-tone color floating on a
@@ -28,6 +28,8 @@
 --     cannot infer a read-modify-write RAM).  A column's state carries down
 --     while its energy beats the pixel below, decaying stochastically -- the
 --     colored bars pour down over darker image and sky (vertical pixel sort).
+--     With S11 on Horizontal the energy comes from the pixel to the left instead
+--     (one register): the bars drag across to the right, in the rows K5 sets.
 --   * macroblocks: one colour per 16x16 (HD) / 8x8 (SD) block, sampled on the
 --     block's first row (256x16 chroma + 256x8 luma).
 --
@@ -44,7 +46,7 @@
 --   K6 Filaments     (number of white luma-contour lines, 0..63)
 --   S7 Channel Sep   (U/V fringe, 4..7 px; amount rides P12)
 --   S8 Hot Zones     (blown-white cores + bloom at the brightest source spots)
---   S9 Drips         (bars pour down the frame; length rides P12)
+--   S9 Drips         (bars pour down, or across in Horizontal; length rides P12)
 --   S10 Compress     (macroblock chroma + blocky luma + posterize)
 --   S11 Sort Axis    (Vertical streaks / Horizontal streaks)
 --   P12 Glitch Intensity (HERO fader: bend, ripple, row wander, edge tear,
@@ -206,7 +208,8 @@ architecture glitchscape of program_top is
     signal px        : unsigned(11 downto 0) := (others => '0');
     signal py        : unsigned(10 downto 0) := (others => '0');
     signal frame_act : std_logic := '0';
-    signal frame_cnt : unsigned(9 downto 0) := (others => '0');
+    signal frame_cnt : unsigned(9 downto 0) := (others => '0');   -- ripple clock, 1/8 steps (a full step = 1/30 s)
+    signal s_rate    : unsigned(3 downto 0) := to_unsigned(8, 4); -- eighths per field: the same speed in every format
     signal vs_armed  : std_logic := '0';   -- serrated-vsync one-shot arm
     signal line_av   : std_logic := '0';   -- current line carried active video
 
@@ -230,6 +233,18 @@ architecture glitchscape of program_top is
     signal s_stepn   : unsigned(17 downto 0) := to_unsigned(4096, 18); -- yn_r x s_step
     signal s_pkm     : unsigned(16 downto 0) := (others => '0');
     signal s_pk2     : unsigned(7 downto 0)  := to_unsigned(16, 8);  -- drip odds /256 per field line
+    signal s_pk9     : unsigned(7 downto 0)  := to_unsigned(72, 8);  -- 9 x s_pk
+    signal s_hpk     : unsigned(9 downto 0)  := to_unsigned(144, 10); -- sideways smear: odds /4096 per pixel
+    -- Horizontal smear: this row's bar (colour, solid part) and its own noise,
+    -- restarted on every line from the bar number, so that all lines of a bar
+    -- fade at the same places and the bar smears as one row
+    signal h_seed    : std_logic_vector(1 downto 0) := "00";
+    signal h_rnd     : unsigned(15 downto 0) := x"5A5A";
+    signal h_dec     : std_logic := '0';
+    signal h_idx     : unsigned(2 downto 0) := (others => '0');
+    signal h_sta     : std_logic := '0';
+    signal h_e       : unsigned(3 downto 0) := (others => '0');      -- energy arriving from the left
+    signal r7_x0     : std_logic := '0';                             -- first pixel of the line
 
     -- xorshift32 noise (period 2^32-1; disjoint bit fields per use:
     -- grain 7..2, drip decay 18..12, row wander 27..22)
@@ -431,6 +446,7 @@ begin
     p_position : process(clk)
         variable v_h_edge, v_v_edge : std_logic;
         variable v_x1, v_x2 : unsigned(31 downto 0);
+        variable v_h1, v_h2 : unsigned(15 downto 0);
         variable v_pi, v_dz : integer;
         variable v_k5raw : unsigned(9 downto 0);
         variable v_m9    : unsigned(8 downto 0);
@@ -465,6 +481,12 @@ begin
                 when 5 | 6 | 14     => s_cls <= "01";
                 when others         => s_cls <= "00";
             end case;
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 1 | 5 | 8 | 12 => s_rate <= to_unsigned(5, 4);     -- 50 fields a second
+                when 7 | 13         => s_rate <= to_unsigned(8, 4);     -- 30
+                when 3 | 9 | 11     => s_rate <= to_unsigned(10, 4);    -- 24, 25
+                when others         => s_rate <= to_unsigned(4, 4);     -- 60
+            end case;
             -- x DDA: pitch is a size -> 1.5x / 2x phase per pixel
             case s_cls is
                 when "00"   => s_stepx <= resize(s_step, 16);
@@ -490,6 +512,26 @@ begin
             else
                 s_pk2 <= s_pkm(14 downto 7);
             end if;
+
+            -- sideways smear: the same share of the screen width as the drips
+            -- take of its height (9/16 per virtual pixel; 2 / 3 / 4 half units)
+            s_pk9 <= resize(s_pk(4 downto 0), 8) + shift_left(resize(s_pk(4 downto 0), 8), 3);
+            case s_cls is
+                when "00"   => s_hpk <= '0' & s_pk9 & '0';
+                when "01"   => s_hpk <= resize(s_pk9, 10) + ('0' & s_pk9 & '0');
+                when others => s_hpk <= s_pk9 & "00";
+            end case;
+            h_seed <= h_seed(0) & v_h_edge;
+            h_idx  <= yacc(18 downto 16) xor yacc(21 downto 19) xor yacc(24 downto 22);
+            h_sta  <= not (yacc(15) and yacc(14));
+            if h_seed(1) = '1' then
+                h_rnd <= yacc(24 downto 16) & "1011010";
+            else
+                v_h1  := h_rnd xor shift_left(h_rnd, 7);           -- xorshift16 (7, 9, 8)
+                v_h2  := v_h1 xor shift_right(v_h1, 9);
+                h_rnd <= v_h2 xor shift_left(v_h2, 8);
+            end if;
+            if h_rnd(15 downto 4) < s_hpk then h_dec <= '1'; else h_dec <= '0'; end if;
 
             -- free-running per-line helpers (registered so the per-line update
             -- below is a single add)
@@ -557,7 +599,7 @@ begin
                 -- once per field (serrated vsync fires many edges)
                 if vs_armed = '1' then
                     vs_armed  <= '0';
-                    frame_cnt <= frame_cnt + 1;
+                    frame_cnt <= frame_cnt + s_rate;
 
                     -- measured active size (captured on active lines above)
                     if max_px > 64 then g_wm1 <= max_px - 1; end if;
@@ -764,6 +806,7 @@ begin
         variable v_dimy     : signed(13 downto 0);
         variable v_lb       : unsigned(7 downto 0);
         variable v_ea, v_ea2, v_ecur : unsigned(3 downto 0);
+        variable v_he : unsigned(3 downto 0);
         variable v_e10      : unsigned(9 downto 0);
         variable v_hold     : unsigned(23 downto 0);
         variable v_hy       : unsigned(9 downto 0);
@@ -806,10 +849,10 @@ begin
             -- different angles/periods (rounded, column-varying curves).
             -- (virtual coordinates: the same waves at every resolution)
             v_a := resize(pyv(16 downto 9), 8) + resize(pxv(10 downto 6), 8)
-                 + resize(frame_cnt(6 downto 0), 8);
+                 + resize(frame_cnt(9 downto 3), 8);
             if v_a(7) = '1' then v_a := not v_a; end if;          -- fold -> 0..127
             v_b := resize(pyv(15 downto 8), 8) - resize(pxv(9 downto 5), 8)
-                 + resize(frame_cnt(5 downto 0), 8);
+                 + resize(frame_cnt(8 downto 3), 8);
             if v_b(7) = '1' then v_b := not v_b; end if;
             v_ta := signed(resize(v_a(6 downto 0), 9)) - 64;      -- -64..63
             v_tb := signed(resize(v_b(6 downto 0), 9)) - 64;
@@ -894,6 +937,7 @@ begin
             r7_streak <= not (r6_f(15) and r6_f(14));
             if signed(resize(r6_lc, 12)) >= r6_thr then r7_mass <= '1'; else r7_mass <= '0'; end if;
             r7_lc4 <= r6_lc(9 downto 6);
+            if cr(6).px = 0 then r7_x0 <= '1'; else r7_x0 <= '0'; end if;
             r7_da  <= rd_da; r7_db <= rd_db;
             r7_by <= r6_by; r7_gy <= r6_gy;
             r7_hot <= r6_hot; r7_halo <= r6_halo; r7_fil <= r6_fil;
@@ -914,12 +958,24 @@ begin
                 v_ea2 := v_ea;
             end if;
             if r7_mass = '1' then v_ecur := r7_lc4; else v_ecur := (others => '0'); end if;
-            if v_ea2 > v_ecur then r8_take <= '1'; else r8_take <= '0'; end if;
-            r8_idxa <= v_lb(7 downto 5);
-            r8_sta  <= v_lb(4);
+            -- Horizontal: the same contest against the pixel to the left
+            v_he := h_e;
+            if s_drip = '0' or r7_x0 = '1' then v_he := (others => '0');
+            elsif h_dec = '1' and h_e /= 0 then v_he := h_e - 1; end if;
+            if v_he > v_ecur then h_e <= v_he; else h_e <= v_ecur; end if;
+            if s_horiz = '1' then
+                if v_he > v_ecur then r8_take <= '1'; else r8_take <= '0'; end if;
+                r8_idxa <= h_idx;
+                r8_sta  <= h_sta;
+                v_e10   := resize(h_e, 10);
+            else
+                if v_ea2 > v_ecur then r8_take <= '1'; else r8_take <= '0'; end if;
+                r8_idxa <= v_lb(7 downto 5);
+                r8_sta  <= v_lb(4);
+                v_e10   := resize(v_lb(3 downto 0), 10);
+            end if;
             r8_ea2  <= v_ea2;
             r8_ecur <= v_ecur;
-            v_e10   := resize(v_lb(3 downto 0), 10);
             r8_bydr <= shift_left(v_e10, 5) + shift_left(v_e10, 3) + C_BLACK;   -- 64 + e*40
             r8_gydr <= shift_left(v_e10, 3) + shift_left(v_e10, 1) + C_BLACK;   -- 64 + e*10
             r8_idx <= r7_idx; r8_streak <= r7_streak; r8_mass <= r7_mass;

@@ -1,9 +1,7 @@
-# GLITCHSCAPE (v1.0.0 — pixel-sort glitch landscape)
+# GLITCHSCAPE (pixel-sort glitch landscape)
 
-**STATUS: FINAL except presets — signed off by Ron 2026-10-09** ("this all
-looks good and can be finalized"). Remaining: the four presets are
-hand-typed placeholders from v0.1. Capture real ones from the device with
-`./capture_preset.sh` and rebuild. All 6 configs closed on seed 1 (router2).
+Signed off by Ron 2026-10-09 ("this all looks good and can be finalized")
+except for the presets, which v1.1.0 replaces.
 
 ## What it does
 
@@ -39,6 +37,11 @@ complete the look.
   sky and end raggedly; drips run ~120 lines at P12=0 and ~1900 at full.
   They are substituted before the palette and saturation stages, so they
   share them.
+* **Sideways smear (S9 with S11 Horizontal, v1.1.0).** The same contest, but
+  the energy comes from the pixel to the left (`h_e`, one register, cleared
+  at the first pixel). The colour and the solid part are the row's own bar
+  (`h_idx`, `h_sta`). The decay dice (`h_rnd`, xorshift16) restart on every
+  line from the bar number, so all lines of a bar end at the same places.
 * **Compress (S10) = macroblocks.** 16×16 blocks at 1080 lines, scaled to 16×16 virtual units elsewhere (v1.0.2). Each
   block's colour is point-sampled on its first row into 256×16 (u8,v8) +
   256×8 (y8) EBR and held for the whole block. Output = block chroma, with
@@ -62,7 +65,7 @@ complete the look.
 | K6 | Filaments | number of white luma-contour lines, 0–63 |
 | S7 | Channel Sep | U/V fringe 4–7 px (amount follows P12) |
 | S8 | Hot Zones | blown-white cores + bloom halo at the brightest source |
-| S9 | Drips | bars pour down the frame (vertical pixel sort) |
+| S9 | Drips | bars pour down the frame, or drag across it in Horizontal |
 | S10 | Compress | JPEG-style macroblocks + posterize |
 | S11 | Sort Axis | Vertical / Horizontal streaks |
 | P12 | Glitch Intensity | bend, ripple, row wander, edge tear, fringe, bloom, hot-zone reach, drip length, grain, all continuous |
@@ -77,6 +80,23 @@ v1.0.2, 2026-10-18 (resolution scaling): 6/6 pass on seed 1 (router2), see
 History. 5689-5709 LC (74 %), 12/32 EBR.
 
 ## History
+
+* **v1.1.0, 2026-12-31: the approved changes of the published-set review.**
+  * **S11 Horizontal** smears the bars to the right (Engine, above) instead
+    of letting them pour down over the rows, so S11 and K5 show with Drips
+    on. Odds per pixel `s_hpk` / 4096 = 9/16 of the drips' per-line odds per
+    virtual pixel, so a smear takes the same share of the width as a drip
+    takes of the height. S11 now starts on **Vertical**; Vertical is
+    unchanged.
+  * **Presets**: Init (power-up), Clean Streaks (no fringe, no hot
+    zones, slider at 4 %, where fine detail no longer breaks the bars into
+    specks), Neon Overload, Vaporwave Drift, Inferno, Toxic (Horizontal),
+    Glacier, Mono. Teal Meltdown is gone. All typed in, not captured.
+  * **Same speed**: the ripple clock `frame_cnt` counts eighths, 4 / 5 / 8 /
+    10 per field at 60 / 50 / 30 / 24-25 fields. 1080p30 is as before; 720p60
+    and SD ripple at that speed instead of twice as fast.
+  * HSYNC / VSYNC four clocks later (picture edges, done for the whole set).
+  * 5,488 cells, 12 RAM; HD Analog 95.33 MHz (seed 1), 90.50 (seed 2).
 
 * **v0.1 (2026-06-28)**: streaming iso-bar fake pixel-sort, 0 BRAM; never flashed.
 * **v0.2 (2026-10-09)**: blanking gate + generated avid; Bypass removed
@@ -113,3 +133,6 @@ History. 5689-5709 LC (74 %), 12/32 EBR.
     85.74, SD Dual 88.10 MHz. 5689-5709 LC (74%), 12/32 EBR. Not flashed.
 
 Backups of v0.1/v0.2/v0.3 (vhd, toml, vmprog) are in `.glitchscape_work/`.
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 95.33, SD Analog 99.55, HD HDMI 96.81, SD HDMI 93.95, HD Dual 97.34, SD Dual 95.71, HD Standalone 93.01, SD Standalone 95.27; HD HDMI HSYNC -1.09 ns.

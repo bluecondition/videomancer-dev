@@ -12,7 +12,7 @@
 [program]
 processing_delay_clks = 32
 program_id = "com.czartroniks.glitchscape"
-program_version = "1.0.3"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Glitchscape"
 author = "czartroniks"
@@ -117,7 +117,7 @@ initial_value_label = "On"
 parameter_id = "toggle_switch_11"
 name_label = "Sort Axis"
 value_labels = ["Vertical", "Horizontal"]
-initial_value_label = "Horizontal"
+initial_value_label = "Vertical"
 
 # --- Linear Potentiometer (Fader 12) ---
 
@@ -135,34 +135,34 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
-name = "Teal Meltdown"
-rotary_potentiometer_1 = 300
-rotary_potentiometer_2 = 360
-rotary_potentiometer_3 = 640
+name = "Init"
+rotary_potentiometer_1 = 702
+rotary_potentiometer_2 = 843
+rotary_potentiometer_3 = 829
 rotary_potentiometer_4 = 0
-rotary_potentiometer_5 = 640
-rotary_potentiometer_6 = 460
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1016
 toggle_switch_7 = 1
-toggle_switch_8 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 700
+linear_potentiometer_12 = 659
 
 [[preset]]
 name = "Clean Streaks"
-rotary_potentiometer_1 = 360
-rotary_potentiometer_2 = 240
-rotary_potentiometer_3 = 420
+rotary_potentiometer_1 = 560
+rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 520
 rotary_potentiometer_4 = 0
-rotary_potentiometer_5 = 300
-rotary_potentiometer_6 = 260
-toggle_switch_7 = 1
-toggle_switch_8 = 1
-toggle_switch_9 = 0
+rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 220
+linear_potentiometer_12 = 40
 
 [[preset]]
 name = "Neon Overload"
@@ -193,3 +193,63 @@ toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Inferno"
+rotary_potentiometer_1 = 620
+rotary_potentiometer_2 = 760
+rotary_potentiometer_3 = 640
+rotary_potentiometer_4 = 448
+rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 300
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 800
+
+[[preset]]
+name = "Toxic"
+rotary_potentiometer_1 = 500
+rotary_potentiometer_2 = 640
+rotary_potentiometer_3 = 600
+rotary_potentiometer_4 = 576
+rotary_potentiometer_5 = 128
+rotary_potentiometer_6 = 800
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 450
+
+[[preset]]
+name = "Glacier"
+rotary_potentiometer_1 = 420
+rotary_potentiometer_2 = 560
+rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 704
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 500
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 520
+
+[[preset]]
+name = "Mono"
+rotary_potentiometer_1 = 520
+rotary_potentiometer_2 = 640
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 960
+rotary_potentiometer_5 = 700
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 600
