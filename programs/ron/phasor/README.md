@@ -10,10 +10,10 @@ Motion without movement: the picture's detail turns in phase, so it flows endles
 |---|---|---|---|
 | K1 | Twist | 0–100% | Twists the phase across the screen, from none to four turns left to right. |
 | K2 | Field | Pan / Part / Zoom / Swirl / Shear / Luma | Which way the picture flows: Pan, Part, Zoom, Swirl, Shear, or Luma (bright one way, dark the other). |
-| K3 | Angle | 0–100% | Mix of sideways and up-down flow, from sideways only to both (in Pan, up-down only at the top). |
+| K3 | Angle | 0–360deg | Turns the direction of the flow, one whole turn: Pan goes right, down, left, up; Zoom goes out, swirls, goes in, swirls back. Both ends are the same direction. |
 | K4 | Spectrum | 0–100% | Colour fringes thrown off the turning detail. |
 | K5 | Flow | -100–100% | Speed and direction of the turn; the centre holds it still. |
-| K6 | Video | 0–100% | How much of the camera picture stays under the turning detail. |
+| K6 | Video | 0–100% | How much of the camera picture stays under the turning detail. At 0% Relief stands on grey and Neon glows on black. |
 | S7 | Motion | Smooth / Step | Smooth turns the phase continuously; Step moves it in quarter turns. |
 | S8 | Bands | Linked / Counter | Linked turns every band together; Counter sends the coarse band the other way. |
 | S9 | Lines | Relief / Neon | Relief shows the turning detail as raised relief; Neon folds it into bright lines on a slightly darker picture. |

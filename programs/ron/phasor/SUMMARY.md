@@ -2,9 +2,32 @@ PHASOR (programs/ron root)
 v0.1.0 built 2026-12-09, not flashed. Concept round 8 ("a video effect from the year 3000"), approved by Ron
 2026-12-08 ("OK let's try to build it"). Concept page: https://claude.ai/artifact/2cXjMMFFhGah7wX7EYo2iY
 
+v1.1.0, 2026-12-31: approved changes of the published-set review
+  K3 Angle (real-angle). The field's direction vector is turned by K3 per pixel in two added stages (s_f1 -> s_f2
+    products with |cos| and |sin| from C_COS, 0 .. 32 -> s_f3 sums); the field is worked out earlier (s_ncx, luma
+    tap s_nt5), so the latency stays 112. Zoom and Swirl keep the detail of both axes full. In Pan, Part, Shear and
+    Luma each axis' detail follows its share of the direction, so K3 = 0 is the old picture and edges that don't
+    flow rest. No glide. Zoom at 90 degrees is Swirl. The presets Zoom and Swirl have K3 = 0.
+  Neon on black (neon-on-black). In Neon the pedestal follows K6 (C_PED, 414 x Video / 16). Relief keeps its grey.
+  Coarse up / down band (big-vertical-flow). A store of the picture, 64 row slots x 64 columns x 8 bits (r_cs), rows
+    of 18 virtual lines. The new picture is written 5 slots away from the shown one, so all eight rows of a pair
+    come from the field before. Per cell the rows are read one after another and weighted from a ROM (C_CW, p_cw,
+    p_rcf .. p_cr), the result is interpolated between lines and columns and joins at c92 (s_vd, s_vq). S8 Counter
+    turns it the other way, like the coarse sideways band. It moves in Zoom, Swirl and every direction that is not
+    exactly sideways.
+  Outer pixel columns as bright as the rest (s_yo2, s_w2y). K2 at the bottom gives Pan (label-number decode gone).
+  The speed was the same on every format already.
+  Checked: 720p and 1080p30, power-up and presets except Zoom and Swirl: not one pixel differs apart from the outer
+    columns (Luma Split: 1.2 of 1023, its brightness is read one tick later). Flow direction measured on a frozen picture:
+    K3 0 / 90 / 180 / 270 = right / down / left / up, 360 = 0.
+  no_rw_check: r_cs: a new row goes into the slot of the row five back, and the display reads three back at most;
+    r_cf (column filter): the value is taken four clocks before the write to the same cell; C_CW is a ROM. emulate_transparency 0.
+  Build: 6,023 cells, 25 block RAM on HD Analog, 83.5 MHz (seed 1), 77.1 MHz (seed 2); HD Dual 6,144 cells, 90.2 MHz;
+    SD Dual 29 block RAM. Latency 112.
+
 What it does
   Motion without movement. The picture's detail is split into quadrature pairs (the detail D and its quarter-wave
-  partner Q) at three horizontal scales and one vertical, and the pair is turned in phase:
+  partner Q) at three horizontal scales and two vertical, and the pair is turned in phase:
       out = picture - D + drive x (D cos phi + s Q sin phi)
   An edge becomes a line, then the reversed edge, then a line again, so the whole picture appears to stream in the
   direction of the field while nothing in it travels. A paused frame looks like a relief of the picture. Colour
@@ -13,13 +36,15 @@ What it does
 Controls
   K1 Twist     the phase differs across the screen: none .. four turns left to right
   K2 Field     which way things flow: Pan / Part / Zoom / Swirl / Shear / Luma (bright goes one way, dark the other)
-  K3 Angle     share of the up / down band: sideways only -> both -> (Pan) up / down only
+  K3 Angle     turns the direction of the flow, one whole turn, ends alike (Pan: right, down, left, up; Zoom: out,
+               swirl, in, swirl back)
   K4 Spectrum  colour fringes off the turned detail, 0 .. 3.9x (default 30 %)
   K5 Flow      bipolar turn rate, centre = still; top about 8.6 turns a second, default 65 % = 2.4 turns a second
   K6 Video     how much of the camera picture stays under the detail (default 100 %)
   S7 Motion    Smooth / Step (the phase moves in quarter turns)
   S8 Bands     Linked / Counter (the coarse band flows the other way)
-  S9 Lines     Relief / Neon (the turned detail folded to bright lines on a slightly darker picture)
+  S9 Lines     Relief / Neon (the turned detail folded to bright lines on a slightly darker picture; on black when
+               K6 is down)
   S10 Way      Out / Cross (the sideways direction flips, the up / down one stays)
   S11 Source   Video / Osc (diagonal triangle planes with colour)
   P12 Depth    fine band only -> + middle band -> + coarse band, then the drive rises to 2.6x (headline)
@@ -81,9 +106,8 @@ Different from the concept page
   - S8 is Linked / Counter, not Linked / Split; S10 is Out / Cross, not Out / In (Flow is already bipolar).
   - Matched 7-sample pairs per band instead of the page's 15-tap Hilbert filter: a little less clean a quarter-wave
     at the band edges.
-  - The up / down band has a 3-line window, so up / down motion is weaker than sideways motion.
+  - The fine up / down band has a 3-line window (v1.1.0 added a coarse one).
   - Fringe gain follows Spectrum only (not the drive), and the two colour axes are rounded to R -/+ P/2.
-  - Angle no longer trims the sideways share outside Pan.
   - Luma is clipped at 831 (bright camera whites flatten) and the output smoothing is always on (HD HDMI bars rule).
   - The picture is one line low with a black first line; chroma is not delayed by that line.
   - Bands 2 and 3 sit half a pixel to the right of ideal; coarse detail fades in over the first pixels of a line.
@@ -95,3 +119,6 @@ Resolution
 Hardware status
   NOT flashed. To watch on HD HDMI: thick bars at high Depth / Spectrum (next lever: lower the luma ceiling from 831
   toward 770), camera noise shimmering in the fine band at low Depth, strobing at fast Flow with Step.
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 83.45, SD Analog 87.29, HD HDMI 88.50, SD HDMI 86.27, HD Dual 90.20, SD Dual 76.64, HD Standalone 90.42, SD Standalone 81.61; HD HDMI HSYNC -0.31 ns.

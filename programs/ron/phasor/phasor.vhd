@@ -6,7 +6,7 @@
 --
 -- Motion without movement. The picture's detail is split into quadrature
 -- pairs (an even part D and its 90-degree partner Q) at three horizontal
--- scales and one vertical scale. The output is the picture with D replaced
+-- scales and two vertical scales. The output is the picture with D replaced
 -- by D cos(phi) + s Q sin(phi): turning phi steadily makes every edge appear
 -- to flow in the direction s while nothing actually travels (Freeman, Adelson
 -- and Heeger 1991). Colour fringes are the same rotation at other phases.
@@ -19,7 +19,12 @@
 --   band 3   1/16 rate       |    D = (2 x0 - x-2 - x+2) / 4
 --                            |    Q = (14 (x-1 - x+1) - 3 (x-3 - x+3)) / 32
 --   vertical 3 lines of half-width luma: D = (2c - u - d)/4, Q = (u - d)/8
---   Bands 2 and 3 come back to pixel rate through linear interpolators.
+--   vertical coarse: the same 7-sample pair on rows 18 virtual lines high,
+--            from a store of the whole picture (59 rows x 60 / 40 / 45
+--            columns); a row goes to a slot the display has left, so every
+--            sample of a pair comes from the field before
+--   Bands 2 and 3 and the coarse vertical one come back to pixel rate
+--   through linear interpolators.
 --   Band samples are signed, in units of 4 video codes; flat areas give
 --   exactly zero, so they stay exactly still.
 --   One CORDIC rotation of (D_total, Q_steered) by the per-pixel phase; a
@@ -36,7 +41,7 @@
 -- Register map:
 --   registers_in(0)    K1 Twist     0..4 turns of phase across the screen
 --   registers_in(1)    K2 Field     Pan / Part / Zoom / Swirl / Shear / Luma
---   registers_in(2)    K3 Angle     share sideways <-> up/down
+--   registers_in(2)    K3 Angle     turns the field's direction, one whole turn
 --   registers_in(3)    K4 Spectrum  colour fringes
 --   registers_in(4)    K5 Flow      bipolar turn rate, still at centre
 --   registers_in(5)    K6 Video     body level (0 = detail on grey)
@@ -64,9 +69,9 @@ architecture phasor of program_top is
 
     -- Alignment. "cN" = a register that
     -- holds pixel k N clocks after data_in carried it.
-    constant C_N_B1 : natural := 78;   -- band-1 ring          c10 -> c90
+    constant C_N_B1 : natural := 77;   -- band-1 ring          c11 -> c90
     constant C_R_B2 : natural := 15;   -- band-2 ring, in 1/4-rate ticks
-    constant C_N_RV : natural := 82;   -- vertical ring: c8 -> c92
+    constant C_N_RV : natural := 81;   -- vertical ring: c8 -> c91
     constant C_N_Y  : natural := 89;   -- main luma ring       c3  -> c94
     constant C_N_UV : natural := 98;   -- chroma + sync ring   c2  -> c102
     constant C_N_BD : natural := 5;    -- body ring            c96 -> c103
@@ -84,6 +89,66 @@ architecture phasor of program_top is
         "11001", "00101", "00101", "00101", "10101", "10101", "01101", "01101",
         "01101", "11101", "11101", "00011", "00011", "00011", "10011", "10011",
         "01011", "01011", "01011", "11011", "11011", "00111", "00111", "00111");
+
+    -- cosine over a quarter turn in 64 steps, 0 .. 32
+    type t_cos is array (0 to 64) of integer range 0 to 32;
+    constant C_COS : t_cos := (
+        32, 32, 32, 32, 32, 32, 32, 32, 31, 31, 31, 31, 31, 30, 30, 30,
+        30, 29, 29, 29, 28, 28, 27, 27, 27, 26, 26, 25, 25, 24, 24, 23,
+        23, 22, 21, 21, 20, 20, 19, 18, 18, 17, 16, 16, 15, 14, 14, 13,
+        12, 12, 11, 10, 9, 9, 8, 7, 6, 5, 5, 4, 3, 2, 2, 1,
+        0);
+
+    -- Neon's pedestal: 414 at full Video, down to black with it
+    type t_ped is array (0 to 31) of integer range 0 to 511;
+    function f_ped return t_ped is
+        variable r : t_ped;
+    begin
+        for i in 0 to 31 loop
+            if i < 16 then
+                r(i) := (414 * i + 8) / 16;
+            else
+                r(i) := 414;
+            end if;
+        end loop;
+        return r;
+    end function;
+    constant C_PED : t_ped := f_ped;
+
+    -- Coarse up/down band: the weights of the eight rows r-3 .. r+4 for a
+    -- line that sits f/16 of the way from row r to row r+1, for 2 D (lane 0)
+    -- and 2 Q (lane 1), in 1/128. Each lane sums to zero.
+    type t_cw is array (0 to 255) of std_logic_vector(15 downto 0);
+    function f_cw return t_cw is
+        variable r : t_cw;
+        variable w, a, k, v : integer;
+    begin
+        for i in 0 to 255 loop
+            v := 0;
+            for t in 0 to 1 loop
+                a := (i / 16) mod 8 - t;            -- tap 0 .. 6 of this row's pair
+                if t = 0 then
+                    w := 16 - (i mod 16);
+                else
+                    w := i mod 16;
+                end if;
+                k := 0;
+                if i < 128 then
+                    if a = 1 or a = 5 then k := -4 * w; end if;
+                    if a = 3 then k := 8 * w; end if;
+                else
+                    if a = 0 then k := -((3 * w + 1) / 2); end if;
+                    if a = 2 then k := 7 * w; end if;
+                    if a = 4 then k := -7 * w; end if;
+                    if a = 6 then k := (3 * w + 1) / 2; end if;
+                end if;
+                v := v + k;
+            end loop;
+            r(i) := std_logic_vector(to_signed(v, 16));
+        end loop;
+        return r;
+    end function;
+    constant C_CW : t_cw := f_cw;
 
     ---------------------------------------------------------------------------
     -- Helpers
@@ -214,9 +279,26 @@ architecture phasor of program_top is
         end case;
     end function;
 
+    -- coarse rows (18 virtual lines) per field line, Q16
+    function f_cdv(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0          => return to_unsigned(16185, 14);  -- 480i
+            when 4          => return to_unsigned(8192, 14);   -- 480p
+            when 8          => return to_unsigned(13653, 14);  -- 576i
+            when 12         => return to_unsigned(6827, 14);   -- 576p
+            when 5 | 6 | 14 => return to_unsigned(5461, 14);   -- 720p
+            when 1 | 2 | 10 => return to_unsigned(7282, 14);   -- 1080i
+            when others     => return to_unsigned(3641, 14);   -- 1080p
+        end case;
+    end function;
+
     ---------------------------------------------------------------------------
     -- Memories
     ---------------------------------------------------------------------------
+    type t_ram8  is array (0 to 4095) of std_logic_vector(7 downto 0);
+    signal r_cs  : t_ram8 := (others => (others => '0'));    -- the coarse picture: 64 row slots x 64 columns
+    signal s_cs_q : std_logic_vector(7 downto 0) := (others => '0');
     type t_ramy  is array (0 to 2047) of std_logic_vector(9 downto 0);
     type t_ramu  is array (0 to 1023) of std_logic_vector(7 downto 0);
     type t_ram16 is array (0 to 255) of std_logic_vector(15 downto 0);
@@ -231,6 +313,7 @@ architecture phasor of program_top is
     signal r_ua  : t_ram16;    -- U + syncs
     signal r_va  : t_ram16;    -- V
     signal r_bd  : t_ram16;    -- body term alignment
+    signal r_cf  : t_ram16;    -- coarse picture: one-pole filter down each column
 
     signal s_yl_q : std_logic_vector(9 downto 0)  := (others => '0');
     signal s_ul_q : std_logic_vector(7 downto 0)  := (others => '0');
@@ -241,6 +324,7 @@ architecture phasor of program_top is
     signal s_ua_q : std_logic_vector(15 downto 0) := (others => '0');
     signal s_va_q : std_logic_vector(15 downto 0) := (others => '0');
     signal s_bd_q : std_logic_vector(15 downto 0) := (others => '0');
+    signal s_cf_q : std_logic_vector(15 downto 0) := (others => '0');
 
     attribute no_rw_check : boolean;
     attribute no_rw_check of r_yl : signal is true;
@@ -252,6 +336,8 @@ architecture phasor of program_top is
     attribute no_rw_check of r_ua : signal is true;
     attribute no_rw_check of r_va : signal is true;
     attribute no_rw_check of r_bd : signal is true;
+    attribute no_rw_check of r_cs : signal is true;   -- written in the slot of a row the display left
+    attribute no_rw_check of r_cf : signal is true;   -- read first, written four clocks later
 
     ---------------------------------------------------------------------------
     -- Controls. No register here starts at '1': an iCE40 flip-flop powers up
@@ -271,7 +357,7 @@ architecture phasor of program_top is
     signal s_finc  : signed(10 downto 0) := (others => '0');
 
     signal s_fld   : std_logic := '0';
-    signal s_seq   : std_logic_vector(1 to 2) := (others => '0');
+    signal s_seq   : std_logic_vector(1 to 11) := (others => '0');
     signal s_cv    : std_logic := '0';
     signal s_nh_p, s_nh_k2, s_nh_k3, s_nh_k4, s_nh_k6 : unsigned(9 downto 0) := (others => '0');
     signal s_l_k1  : unsigned(9 downto 0) := (others => '0');
@@ -284,8 +370,14 @@ architecture phasor of program_top is
     signal s_mk    : unsigned(4 downto 0) := (others => '0');
     signal s_vid   : unsigned(4 downto 0) := (others => '0');
     signal s_vidc  : unsigned(3 downto 0) := (others => '0');
-    signal s_av    : unsigned(3 downto 0) := (others => '0');
-    signal s_panh  : unsigned(4 downto 0) := (others => '0');
+    signal s_av    : unsigned(3 downto 0) := (others => '0');   -- share of the up/down detail, eighths
+    signal s_ah    : unsigned(3 downto 0) := (others => '0');   -- share of the sideways detail
+    signal s_th    : unsigned(7 downto 0) := (others => '0');   -- the direction, 256 a turn
+    signal s_ti    : unsigned(6 downto 0) := (others => '0');
+    signal s_tq, s_cm, s_sm : unsigned(5 downto 0) := (others => '0');   -- |cos|, |sin|, 0 .. 32
+    signal s_mg, s_ms : unsigned(3 downto 0) := (others => '0');
+    signal s_g2d, s_g3d, s_gvd : unsigned(3 downto 0) := (others => '0');  -- gains of the D lanes
+    signal s_ped   : unsigned(8 downto 0) := (others => '0');
     signal s_phi   : unsigned(15 downto 0) := (others => '0');
     signal s_ph0   : unsigned(7 downto 0) := (others => '0');
     signal s_ph_step : unsigned(12 downto 0) := (others => '0');
@@ -339,8 +431,10 @@ architecture phasor of program_top is
     signal s_bce, s_bfi, s_bvo, s_bfo : std_logic_vector(0 to 2) := (others => '0');
     signal s_d9  : t_s9x3;                                   -- 2 D, held
     signal s_q10 : t_s10x3 := (others => (others => '0'));   -- 2 Q
-    signal s_nt6 : t_u8x3;                                   -- not (sample 2 before the centre)
+    signal s_nt5 : t_u8x3;                                   -- not (sample 1 before the centre)
     signal s_bd0, s_bq0 : signed(7 downto 0) := (others => '0');
+    signal s_bdm   : signed(9 downto 0) := (others => '0');
+    signal s_bqm   : signed(7 downto 0) := (others => '0');
 
     signal s_d1_acc : unsigned(9 downto 0) := (others => '0');
     signal s_d1_cnt : unsigned(1 downto 0) := (others => '0');
@@ -384,8 +478,9 @@ architecture phasor of program_top is
     -- Fields, phase
     ---------------------------------------------------------------------------
     signal s_rxr   : signed(13 downto 0) := (others => '0');
-    signal s_f1_hs, s_f1_vs : std_logic := '0';
-    signal s_f1_hm, s_f1_vm : unsigned(4 downto 0) := (others => '0');
+    signal s_f1_a, s_f1_b : signed(5 downto 0) := (others => '0');      -- the field before the turn
+    signal s_f2_ac, s_f2_as, s_f2_bc, s_f2_bs : signed(11 downto 0) := (others => '0');
+    signal s_f3_h, s_f3_v : signed(11 downto 0) := (others => '0');
     signal s_fh_s, s_fv_s : std_logic := '0';
     signal s_fh_m, s_fv_m : unsigned(4 downto 0) := (others => '0');
     signal s_lsc   : unsigned(6 downto 0) := (others => '0');
@@ -394,12 +489,57 @@ architecture phasor of program_top is
     signal s_sg1, s_sg2, s_sg3, s_sg4, s_sg5, s_sg6 : std_logic_vector(4 downto 0) := (others => '0');
 
     ---------------------------------------------------------------------------
+    -- Coarse up/down band
+    ---------------------------------------------------------------------------
+    signal s_cdv   : unsigned(13 downto 0) := (others => '0');
+    signal s_ck    : unsigned(1 downto 0) := (others => '0');
+    signal s_cvv   : unsigned(21 downto 0) := (others => '0');          -- row.fraction of this line
+    signal s_c1st, s_ccap : std_logic := '0';
+    signal s_cbr, s_cbw : unsigned(5 downto 0) := (others => '0');      -- first slot of the shown / the new picture
+    signal s_crl, s_crm, s_csl : unsigned(5 downto 0) := (others => '0');
+    signal s_cwi   : unsigned(6 downto 0) := (others => '0');
+    signal s_cl2   : unsigned(7 downto 0) := (others => '0');
+    signal s_cwx   : unsigned(8 downto 0) := (others => '0');
+    signal s_cwc   : unsigned(5 downto 0) := (others => '0');
+    signal s_ct    : std_logic_vector(1 to 6) := (others => '0');
+    signal s_cfo, s_cfn : unsigned(11 downto 0) := (others => '0');
+    signal s_cfd   : signed(12 downto 0) := (others => '0');
+    signal s_csd   : std_logic_vector(7 downto 0) := (others => '0');
+    signal s_cs_we : std_logic := '0';
+    signal s_cwa   : unsigned(11 downto 0) := (others => '0');
+    -- reader
+    signal s_cr    : signed(6 downto 0) := (others => '0');
+    signal s_cfr   : unsigned(3 downto 0) := (others => '0');
+    signal s_von, s_vfst : std_logic := '0';
+    signal s_vsl   : unsigned(4 downto 0) := (others => '0');
+    signal s_vcol  : unsigned(5 downto 0) := (others => '0');
+    signal s_iv    : std_logic_vector(1 to 9) := (others => '0');       -- item valid
+    type t_u4x3 is array (1 to 3) of unsigned(3 downto 0);
+    signal s_it    : t_u4x3 := (others => (others => '0'));             -- item: lane & row
+    signal s_i0, s_i7, s_il : std_logic_vector(4 to 9) := (others => '0');
+    signal s_vrn   : signed(7 downto 0) := (others => '0');
+    signal s_vrc   : unsigned(5 downto 0) := (others => '0');
+    signal s_vra   : unsigned(11 downto 0) := (others => '0');
+    signal s_vwa   : unsigned(7 downto 0) := (others => '0');
+    signal s_vwq, s_vw : std_logic_vector(15 downto 0) := (others => '0');
+    signal s_vx8   : unsigned(7 downto 0) := (others => '0');
+    signal s_vml, s_vmh : signed(12 downto 0) := (others => '0');
+    signal s_vmp, s_vac : signed(16 downto 0) := (others => '0');
+    signal s_vl    : t_s9x2 := (others => (others => '0'));
+    signal s_vnp   : t_s9x2 := (others => (others => '0'));
+    signal s_vdl   : t_s10x2 := (others => (others => '0'));
+    type t_s14x2 is array (0 to 1) of signed(13 downto 0);
+    signal s_vi    : t_s14x2 := (others => (others => '0'));
+    signal s_vd    : signed(9 downto 0) := (others => '0');
+    signal s_vq    : signed(10 downto 0) := (others => '0');
+
+    ---------------------------------------------------------------------------
     -- Mixer
     ---------------------------------------------------------------------------
     signal s_m1_d, s_m1_q : signed(9 downto 0) := (others => '0');
     signal s_m2_d, s_m2_q : signed(10 downto 0) := (others => '0');
     signal s_mh    : signed(15 downto 0) := (others => '0');
-    signal s_mv    : signed(12 downto 0) := (others => '0');
+    signal s_mv    : signed(15 downto 0) := (others => '0');
     signal s_m3_d  : signed(10 downto 0) := (others => '0');
     signal s_qsub, s_sgn1 : std_logic := '0';
     signal s_m4_q  : signed(10 downto 0) := (others => '0');
@@ -445,18 +585,24 @@ begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
             s_vstep_y <= f_vstep_y(s_tid);
-            -- s_ncx = -(half width + 88 pixels) in s_vx units: the fields are
-            -- made 88 pixels ahead of the mixer
+            s_cdv <= f_cdv(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 8                        => s_ck <= "01";
+                when 4 | 12 | 5 | 6 | 14 | 1 | 2 | 10 => s_ck <= "10";
+                when others                       => s_ck <= "11";
+            end case;
+            -- s_ncx = -(half width + 86 pixels) in s_vx units: the fields are
+            -- made 86 pixels ahead of the mixer
             case to_integer(unsigned(s_tid)) is
                 when 0 | 4 | 8 | 12 =>
                     s_is_sd <= '1'; s_is_720 <= '0';
-                    s_vstep_x <= "100"; s_ncx <= to_signed(-1792, 14);
+                    s_vstep_x <= "100"; s_ncx <= to_signed(-1784, 14);
                 when 5 | 6 | 14 =>
                     s_is_sd <= '0'; s_is_720 <= '1';
-                    s_vstep_x <= "011"; s_ncx <= to_signed(-2184, 14);
+                    s_vstep_x <= "011"; s_ncx <= to_signed(-2178, 14);
                 when others =>
                     s_is_sd <= '0'; s_is_720 <= '0';
-                    s_vstep_x <= "010"; s_ncx <= to_signed(-2096, 14);
+                    s_vstep_x <= "010"; s_ncx <= to_signed(-2092, 14);
             end case;
             -- flow tick, about 18.1 kHz whatever the pixel clock
             case to_integer(unsigned(s_tid)) is
@@ -499,9 +645,12 @@ begin
         variable v_z   : unsigned(12 downto 0);
         variable v_s, v_e : unsigned(12 downto 0);
         variable v_phq : unsigned(15 downto 0);
+        variable v_gp  : signed(8 downto 0);
     begin
         if rising_edge(clk) then
-            s_seq <= s_fld & s_seq(1);
+            s_seq <= s_fld & s_seq(1 to 10);
+            s_tq  <= to_unsigned(C_COS(to_integer(s_ti)), 6);
+            v_gp  := f_mul(signed('0' & s_mg), s_ms);
 
             -- step 0: latch the knobs; the stepped ones hold inside +-3 counts
             if s_fld = '1' then
@@ -558,23 +707,11 @@ begin
                 -- Spectrum
                 v_k := not s_nh_k4;
                 s_mk <= v_k(9 downto 5);
-                -- Field: a labelled knob loads its label INDEX at program load
+                -- Field (the default is the first choice: its label number 0
+                -- and the knob's bottom end are the same value)
                 v_k := not s_nh_k2;
-                if v_k < 6 then
-                    s_mode <= v_k(2 downto 0);
-                else
-                    v_z := resize(v_k & "00", 13) + resize(v_k & '0', 13);
-                    s_mode <= v_z(12 downto 10);
-                end if;
-                -- Angle: up/down share 0..8; Pan trades the sideways share away
-                v_k := not s_nh_k3;
-                if v_k(9) = '0' then
-                    s_av   <= '0' & v_k(8 downto 6);
-                    s_panh <= "11111";
-                else
-                    s_av   <= "1000";
-                    s_panh <= (not v_k(8 downto 6)) & "00";
-                end if;
+                v_z := resize(v_k & "00", 13) + resize(v_k & '0', 13);
+                s_mode <= v_z(12 downto 10);
                 -- Twist: phase step per pixel = K1 x 2 / 3 / 5 (1920 / 1280 / 720 wide)
                 if s_is_sd = '1' then
                     v_s := resize(s_l_k1 & "00", 13);
@@ -599,7 +736,58 @@ begin
                 end if;
                 v_phq := v_phq - (s_l_k1(8 downto 0) & "0000000") + to_unsigned(8192, 16);
                 s_ph0 <= v_phq(15 downto 8);
+                -- the level the body sits on (less the black level): Neon a
+                -- little lower, its lines only ever add, and down with Video
+                if s_sw(2) = '1' then
+                    s_ped <= to_unsigned(C_PED(to_integer(s_vid)), 9);
+                else
+                    s_ped <= to_unsigned(438, 9);
+                end if;
+                -- Angle: one whole turn; Swirl is Zoom a quarter turn on
+                v_k := not s_nh_k3;
+                if s_mode = 3 then
+                    s_th <= v_k(9 downto 2) + 64;
+                else
+                    s_th <= v_k(9 downto 2);
+                end if;
             end if;
+
+            -- steps 3 .. 6: |cos| and |sin| of the direction, one table
+            if s_seq(3) = '1' then
+                if s_th(6) = '0' then
+                    s_ti <= '0' & s_th(5 downto 0);
+                else
+                    s_ti <= to_unsigned(64, 7) - s_th(5 downto 0);
+                end if;
+            end if;
+            if s_seq(4) = '1' then
+                if s_th(6) = '1' then
+                    s_ti <= '0' & s_th(5 downto 0);
+                else
+                    s_ti <= to_unsigned(64, 7) - s_th(5 downto 0);
+                end if;
+            end if;
+            if s_seq(5) = '1' then s_cm <= s_tq; end if;
+            if s_seq(6) = '1' then s_sm <= s_tq; end if;
+            -- step 7: Zoom and Swirl flow every way at once and turn all of the
+            -- detail. In the fields that flow one way only the detail that
+            -- can flow that way turns; the rest stays as it is in the picture.
+            if s_seq(7) = '1' then
+                if s_mode(2 downto 1) = "01" then
+                    s_ah <= "1000";
+                    s_av <= "1000";
+                else
+                    v_x := s_cm(5 downto 1) + 1;
+                    s_ah <= v_x(4 downto 1);
+                    v_x := s_sm(5 downto 1) + 1;
+                    s_av <= v_x(4 downto 1);
+                end if;
+            end if;
+            -- steps 8 .. 11: band gains x shares
+            if s_seq(8) = '1' then s_mg <= s_g2; s_ms <= s_ah; end if;
+            if s_seq(9) = '1' then s_g2d <= unsigned(v_gp(6 downto 3)); s_mg <= s_g3; end if;
+            if s_seq(10) = '1' then s_g3d <= unsigned(v_gp(6 downto 3)); s_ms <= s_av; end if;
+            if s_seq(11) = '1' then s_gvd <= unsigned(v_gp(6 downto 3)); end if;
         end if;
     end process;
 
@@ -779,7 +967,7 @@ begin
                 s_vb_d9 <= (others => '0');
                 s_vb_q  <= (others => '0');
             end if;
-            -- c7: the vertical share of Angle (x 0 .. 2)
+            -- c7: the up/down share (x 0 .. 1 of 2 D)
             v_m := f_mul(s_vb_d9, s_av);
             s_dvg  <= f_sat(v_m(12 downto 3), 8);
             s_qvg  <= s_vb_q;
@@ -873,7 +1061,7 @@ begin
         signal b_nq : signed(10 downto 0) := (others => '0');
     begin
         s_d9(b)  <= b_d9;
-        s_nt6(b) <= nt6;
+        s_nt5(b) <= not t5;
 
         process(clk)
             variable v_s : unsigned(8 downto 0);
@@ -927,11 +1115,15 @@ begin
         g_b1 : if b = 0 generate
             process(clk)
                 variable v_o : signed(13 downto 0);
+                variable v_m : signed(12 downto 0);
             begin
                 if rising_edge(clk) then
                     v_o := f_add1(shift_left(resize(b_r, 14), 2), resize(b_nq, 14));
-                    s_bd0 <= f_sat(b_d9, 8);
-                    s_bq0 <= f_sat(v_o(13 downto 4), 8);
+                    v_m := f_mul(b_d9, s_ah);
+                    s_bdm <= v_m(12 downto 3);
+                    s_bqm <= f_sat(v_o(13 downto 4), 8);
+                    s_bd0 <= f_sat(s_bdm, 8);
+                    s_bq0 <= s_bqm;
                 end if;
             end process;
         end generate;
@@ -949,13 +1141,8 @@ begin
             s_b1_qq <= signed(s_b1_q(7 downto 0));
             -- main luma: c3 -> c94, about mid grey
             s_ymc <= signed('0' & s_ym_q(9 downto 0)) - to_signed(502, 11);
-            -- body: c96 -> c103, back on its pedestal (less the black level);
-            -- Neon sits a little lower, its lines only ever add
-            if s_sw(2) = '1' then
-                s_bodyp <= resize(signed(s_bd_q(12 downto 0)), 14) + to_signed(414, 14);
-            else
-                s_bodyp <= resize(signed(s_bd_q(12 downto 0)), 14) + to_signed(438, 14);
-            end if;
+            -- body: c96 -> c103, back on its pedestal
+            s_bodyp <= resize(signed(s_bd_q(12 downto 0)), 14) + signed(resize(s_ped, 14));
         end if;
     end process;
 
@@ -971,7 +1158,7 @@ begin
     begin
         if rising_edge(clk) then
             if s_bvo(1) = '1' then
-                r_b2(to_integer(s_w2)) <= "0000" & std_logic_vector(s_nt6(1)) & s_bfo(1)
+                r_b2(to_integer(s_w2)) <= "0000" & std_logic_vector(s_nt5(1)) & s_bfo(1)
                                           & std_logic_vector(s_q10(1)) & std_logic_vector(s_d9(1));
             end if;
             s_b2_q <= r_b2(to_integer(s_w2 - C_R_B2));
@@ -1032,11 +1219,14 @@ begin
             s_b2_vs <= s_bvo(1) & s_b2_vs(1 to 5);
             if s_b2_vs(2) = '1' then
                 s_b2_o <= s_b2_q(19 downto 0);
+            end if;
+            -- (the ring carries the field's luma one sample early)
+            if s_b2_vs(4) = '1' then
                 s_b2_u <= signed('0' & s_b2_q(27 downto 20)) - to_signed(148, 9);
             end if;
             s_g2_v <= s_b2_vs(6);
             if s_b2_vs(6) = '1' then
-                v_p13 := f_mul(signed(s_b2_o(8 downto 0)), s_g2);
+                v_p13 := f_mul(signed(s_b2_o(8 downto 0)), s_g2d);
                 s_g2x(0) <= v_p13(12 downto 4);
                 v_p14 := f_mul(signed(s_b2_o(18 downto 9)), s_g2);
                 s_g2x(1) <= v_p14(12 downto 4);
@@ -1064,7 +1254,7 @@ begin
             s_b3_vs <= s_bvo(2) & s_b3_vs(1 to 2);
             s_g3_v <= s_b3_vs(3);
             if s_b3_vs(3) = '1' then
-                v_p13 := f_mul(s_d9(2), s_g3);
+                v_p13 := f_mul(s_d9(2), s_g3d);
                 s_g3x(0) <= v_p13(12 downto 4);
                 v_p14 := f_mul(s_q10(2), s_g3);
                 s_g3x(1) <= v_p14(12 downto 4);
@@ -1117,8 +1307,237 @@ begin
     end process;
 
     ---------------------------------------------------------------------------
+    -- Coarse up/down band, writing. The 16-pixel boxes of band 3 (two of them
+    -- to a column at HD, one at SD) go through a one-pole filter down each
+    -- column. On the line where a row ends its value is stored. The new
+    -- picture sits five slots below the one on show, so a row lands where a
+    -- row was that the display has left (rows r-3 .. r+4 are in use), and the
+    -- rows of a pair always belong to one field.
+    ---------------------------------------------------------------------------
+    p_cw : process(clk)
+        variable v_ls : std_logic;
+        variable v_n  : unsigned(21 downto 0);
+        variable v_wi : unsigned(6 downto 0);
+        variable v_t  : std_logic;
+        variable v_d  : signed(12 downto 0);
+        variable v_s  : signed(12 downto 0);
+        variable v_r  : unsigned(11 downto 0);
+    begin
+        if rising_edge(clk) then
+            v_ls := data_in.avid and not s1_avid;
+            if v_ls = '1' then
+                if s_nav(10) = '1' then
+                    s_cvv  <= (others => '0');
+                    s_c1st <= '1';
+                    s_ccap <= '0';
+                    s_cbr  <= s_cbw;
+                    s_cbw  <= s_cbw - 5;
+                    s_crm  <= s_crl;
+                else
+                    v_n    := s_cvv + resize(s_cdv, 22);
+                    s_cvv  <= v_n;
+                    s_c1st <= '0';
+                    s_ccap <= v_n(16) xor s_cvv(16);
+                    if v_n(16) /= s_cvv(16) then
+                        s_crl <= s_cvv(21 downto 16);
+                    end if;
+                end if;
+            end if;
+            s_csl <= s_cbw + s_crl;
+            s_cwa <= s_csl & s_cwc;
+
+            -- the column's average, 9 bits
+            v_t := '0';
+            if s_l2_v = '1' then
+                if s_l2_f = '1' then
+                    v_wi := (others => '0');
+                elsif s_cwi = 127 then
+                    v_wi := s_cwi;
+                else
+                    v_wi := s_cwi + 1;
+                end if;
+                s_cwi <= v_wi;
+                s_cl2 <= s_l2;
+                if s_is_sd = '1' then
+                    s_cwx <= s_l2 & '0';
+                    s_cwc <= v_wi(5 downto 0);
+                    v_t   := '1';
+                else
+                    s_cwx <= resize(s_l2, 9) + resize(s_cl2, 9);
+                    s_cwc <= v_wi(6 downto 1);
+                    v_t   := v_wi(0);
+                end if;
+            end if;
+            s_ct <= v_t & s_ct(1 to 5);
+
+            -- the filter: read, difference, step, write
+            s_cfo <= unsigned(s_cf_q(11 downto 0));
+            s_cfd <= signed(resize(s_cwx & "000", 13)) - signed(resize(s_cfo, 13));
+            case s_ck is
+                when "01"   => v_d := shift_right(s_cfd, 1);
+                when "10"   => v_d := shift_right(s_cfd, 2);
+                when others => v_d := shift_right(s_cfd, 3);
+            end case;
+            v_s := signed(resize(s_cfo, 13)) + v_d;
+            if s_ct(4) = '1' then
+                if s_c1st = '1' then
+                    s_cfn <= s_cwx & "000";
+                else
+                    s_cfn <= unsigned(v_s(11 downto 0));
+                end if;
+            end if;
+            v_r     := s_cfn + 8;
+            s_csd   <= std_logic_vector(v_r(11 downto 4));
+            s_cs_we <= s_ct(5) and s_ccap;
+        end if;
+    end process;
+
+    p_rcf : process(clk)
+    begin
+        if rising_edge(clk) then
+            if s_ct(5) = '1' then
+                r_cf(to_integer(s_cwc)) <= "0000" & std_logic_vector(s_cfn);
+            end if;
+            s_cf_q <= r_cf(to_integer(s_cwc));
+        end if;
+    end process;
+
+    p_rcs : process(clk)
+    begin
+        if rising_edge(clk) then
+            if s_cs_we = '1' then
+                r_cs(to_integer(s_cwa)) <= s_csd;
+            end if;
+            s_cs_q <= r_cs(to_integer(s_vra));
+        end if;
+    end process;
+
+    p_rcw : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_vwq <= C_CW(to_integer(s_vwa));
+        end if;
+    end process;
+
+    ---------------------------------------------------------------------------
+    -- Coarse up/down band, reading: for every column the eight rows around
+    -- the line twice (2 D, then 2 Q), each a weighted sum of the rows, x its
+    -- gain; then the same kind of interpolator across as the other bands,
+    -- landing on a column's value in the column's middle. The first column is
+    -- computed twice, so its value stands from the left edge on.
+    ---------------------------------------------------------------------------
+    p_cr : process(clk)
+        variable v_e  : signed(10 downto 0);
+        variable v_go : std_logic;
+        variable v_j  : signed(7 downto 0);
+        variable v_ln : unsigned(5 downto 0);
+        variable v_g  : unsigned(3 downto 0);
+        variable v_p  : signed(13 downto 0);
+        variable v_a  : signed(13 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- this line's place among the rows (a stored row's centre is
+            -- 11/16 below its top edge, the filter's delay taken off)
+            v_e   := signed('0' & s_cvv(21 downto 12)) - 11;
+            s_cr  <= v_e(10 downto 4);
+            s_cfr <= unsigned(v_e(3 downto 0));
+
+            v_go := '0';
+            if (s_is_sd = '1' and s_lsc = 52) or (s_is_sd = '0' and s_lsc = 76) then
+                v_go := '1';
+            end if;
+
+            -- items: 16 to a column, a column every 32 clocks (SD 16)
+            s_vsl <= s_vsl + 1;
+            if s_is_sd = '1' then
+                s_vsl(4) <= '0';
+            end if;
+            s_iv <= (s_von and not s_vsl(4)) & s_iv(1 to 8);
+            s_it(1) <= s_vsl(3 downto 0);
+            s_it(2) <= s_it(1);
+            s_it(3) <= s_it(2);
+            -- row of the item, inside the rows stored, then its slot
+            v_j   := signed(resize(s_vsl(2 downto 0), 8));
+            v_j   := v_j - 3;
+            s_vrn <= resize(s_cr, 8) + v_j;
+            if s_vrn < 0 then
+                s_vrc <= (others => '0');
+            elsif s_vrn > signed('0' & s_crm) then
+                s_vrc <= s_crm;
+            else
+                s_vrc <= unsigned(s_vrn(5 downto 0));
+            end if;
+            v_ln  := s_cbr + s_vrc;
+            s_vra <= v_ln & s_vcol;
+            s_vwa <= s_it(2) & s_cfr;
+            if s_iv(2) = '1' and s_it(2) = "1111" then
+                s_vfst <= '0';
+                if s_vfst = '0' and s_vcol /= 63 then
+                    s_vcol <= s_vcol + 1;
+                end if;
+            end if;
+            -- (s_vra, s_vwa hold item 3; the stores' registers 4; fabric 5)
+            if s_it(3)(2 downto 0) = "000" then s_i0(4) <= '1'; else s_i0(4) <= '0'; end if;
+            if s_it(3)(2 downto 0) = "111" then s_i7(4) <= '1'; else s_i7(4) <= '0'; end if;
+            s_il(4) <= s_it(3)(3);
+            for i in 5 to 9 loop
+                s_i0(i) <= s_i0(i - 1);
+                s_i7(i) <= s_i7(i - 1);
+                s_il(i) <= s_il(i - 1);
+            end loop;
+            s_vx8 <= unsigned(s_cs_q);
+            s_vw  <= s_vwq;
+            -- 6, 7: the product in two halves
+            s_vml <= f_mul(signed(s_vw(8 downto 0)), s_vx8(3 downto 0));
+            s_vmh <= f_mul(signed(s_vw(8 downto 0)), s_vx8(7 downto 4));
+            s_vmp <= resize(s_vml, 17) + shift_left(resize(s_vmh, 17), 4);
+            -- 8: the sum
+            if s_i0(7) = '1' then
+                s_vac <= s_vmp;
+            else
+                s_vac <= s_vac + s_vmp;
+            end if;
+            -- 9: gain
+            if s_il(8) = '1' then v_g := s_g3; else v_g := s_gvd; end if;
+            v_p := f_mul(s_vac(16 downto 7), v_g);
+            if s_iv(8) = '1' and s_i7(8) = '1' then
+                if s_il(8) = '1' then
+                    s_vl(1) <= v_p(12 downto 4);
+                else
+                    s_vl(0) <= v_p(12 downto 4);
+                end if;
+            end if;
+            -- across: 32 (SD 16) steps from one column's value to the next
+            for l in 0 to 1 loop
+                if s_iv(9) = '1' and s_i7(9) = '1' and s_il(9) = '1' then
+                    s_vdl(l) <= f_add1(resize(s_vl(l), 10), resize(s_vnp(l), 10));
+                    s_vnp(l) <= not s_vl(l);
+                end if;
+                v_a := resize(s_vdl(l), 14);
+                if s_is_sd = '1' then
+                    v_a := shift_left(resize(s_vdl(l), 14), 1);
+                end if;
+                s_vi(l) <= s_vi(l) + v_a;
+            end loop;
+
+            if v_go = '1' then
+                s_von  <= '1';
+                s_vfst <= '1';
+                s_vsl  <= (others => '0');
+                s_vcol <= (others => '0');
+                s_iv   <= (others => '0');
+                for l in 0 to 1 loop
+                    s_vdl(l) <= (others => '0');
+                    s_vnp(l) <= (others => '1');
+                    s_vi(l)  <= (others => '0');
+                end loop;
+            end if;
+        end if;
+    end process;
+
+    ---------------------------------------------------------------------------
     -- Direction field and per-pixel phase. The geometric fields come from the
-    -- input-side counters 88 pixels ahead (in s_ncx); the Luma field is the
+    -- input-side counters 86 pixels ahead (in s_ncx); the Luma field is the
     -- 4-pixel luma that rides in the band-2 ring.
     ---------------------------------------------------------------------------
     p_field : process(clk)
@@ -1127,9 +1546,9 @@ begin
         variable v_u  : signed(8 downto 0);
         variable v_lm : unsigned(4 downto 0);
         variable v_ls : std_logic;
-        variable v_hs, v_vs : std_logic;
-        variable v_hm, v_vm : unsigned(4 downto 0);
-        variable v_p  : signed(9 downto 0);
+        variable v_hs : std_logic;
+        variable v_hm : unsigned(4 downto 0);
+        variable v_ab : signed(11 downto 0);
         variable v_pb : unsigned(7 downto 0);
         variable v_sg : std_logic_vector(4 downto 0);
     begin
@@ -1151,30 +1570,48 @@ begin
                 v_lm := unsigned(v_u(5 downto 1));
             end if;
 
+            -- the field at Angle 0: sideways part ...
             case to_integer(s_mode) is
-                when 0 =>       -- Pan
-                    v_hs := '0';        v_hm := s_panh;   v_vs := '0';        v_vm := "11111";
-                when 1 =>       -- Part
-                    v_hs := s_rxr(13);  v_hm := v_xm;     v_vs := '0';        v_vm := "00000";
-                when 2 =>       -- Zoom
-                    v_hs := s_rxr(13);  v_hm := v_xm;     v_vs := s_ry_s;     v_vm := s_ry_m;
-                when 3 =>       -- Swirl
-                    v_hs := not s_ry_s; v_hm := s_ry_m;   v_vs := s_rxr(13);  v_vm := v_xm;
-                when 4 =>       -- Shear
-                    v_hs := s_sh_s;     v_hm := s_sh_m;   v_vs := '0';        v_vm := "00000";
-                when others =>  -- Luma
-                    v_hs := v_ls;       v_hm := v_lm;     v_vs := v_ls;       v_vm := v_lm;
+                when 0 =>                       -- Pan
+                    v_hs := '0';        v_hm := "11111";
+                when 1 | 2 | 3 =>               -- Part, Zoom, Swirl
+                    v_hs := s_rxr(13);  v_hm := v_xm;
+                when 4 =>                       -- Shear
+                    v_hs := s_sh_s;     v_hm := s_sh_m;
+                when others =>                  -- Luma
+                    v_hs := v_ls;       v_hm := v_lm;
             end case;
-            s_f1_hs <= v_hs xor s_sw(3);
-            s_f1_hm <= v_hm;
-            s_f1_vs <= v_vs;
-            s_f1_vm <= v_vm;
-            -- the up/down share of Angle; these hold pixel k at c92
-            s_fh_s <= s_f1_hs;
-            s_fh_m <= s_f1_hm;
-            s_fv_s <= s_f1_vs;
-            v_p := f_mul(signed('0' & s_f1_vm), s_av);
-            s_fv_m <= unsigned(v_p(7 downto 3));
+            s_f1_a <= f_cneg(signed('0' & v_hm), v_hs);
+            -- ... and up/down part (steady along a line)
+            if s_mode(2 downto 1) = "01" then
+                s_f1_b <= f_cneg(signed('0' & s_ry_m), s_ry_s);
+            else
+                s_f1_b <= (others => '0');
+            end if;
+            -- turned by Angle: h = a cos - b sin, v = a sin + b cos. The signs
+            -- of cos and sin wait: (cos, sin) = c (|cos|, k |sin|), so k goes
+            -- into the sums and c (or the sine's own sign) into the result
+            s_f2_ac <= f_mul(s_f1_a, s_cm);
+            s_f2_as <= f_mul(s_f1_a, s_sm);
+            s_f2_bc <= f_mul(s_f1_b, s_cm);
+            s_f2_bs <= f_mul(s_f1_b, s_sm);
+            s_f3_h  <= f_addsub(s_f2_ac, s_f2_bs, not s_th(6));
+            s_f3_v  <= f_addsub(s_f2_as, s_f2_bc, s_th(6));
+            -- sign and size; these hold pixel k at c92 (Cross: sideways reversed)
+            s_fh_s <= s_f3_h(11) xor s_th(7) xor s_th(6) xor s_sw(3);
+            v_ab   := f_cneg(s_f3_h, s_f3_h(11));
+            if v_ab(10) = '1' then
+                s_fh_m <= "11111";
+            else
+                s_fh_m <= unsigned(v_ab(9 downto 5));
+            end if;
+            s_fv_s <= s_f3_v(11) xor s_th(7);
+            v_ab   := f_cneg(s_f3_v, s_f3_v(11));
+            if v_ab(10) = '1' then
+                s_fv_m <= "11111";
+            else
+                s_fv_m <= unsigned(v_ab(9 downto 5));
+            end if;
 
             -- phase accumulator, cleared so that it holds pixel k at c93
             if s_p_first = '1' then
@@ -1231,14 +1668,17 @@ begin
             -- c92: + band 3 (Counter: the coarse band flows the other way)
             s_m2_d <= resize(s_m1_d, 11) + resize(s_p3_ac(0)(11 downto 3), 11);
             s_m2_q <= f_addsub(resize(s_m1_q, 11), resize(s_p3_ac(1)(11 downto 3), 11), s_sw(1));
+            -- c92: the two up/down bands together (Counter: the coarse one reversed)
+            s_vd <= resize(s_rv_d, 10) + resize(s_vi(0)(13 downto 5), 10);
+            s_vq <= f_addsub(resize(s_rv_qq, 11), resize(s_vi(1)(13 downto 4), 11), s_sw(1));
             -- c93: steer the quadrature parts by the size of the field
             s_mh   <= f_mul(s_m2_q, s_fh_m);
-            s_mv   <= f_mul(s_rv_qq, s_fv_m);
-            s_m3_d <= s_m2_d + resize(s_rv_d, 11);
+            s_mv   <= f_mul(s_vq, s_fv_m);
+            s_m3_d <= s_m2_d + resize(s_vd, 11);
             s_qsub <= s_fh_s xor s_fv_s;
             s_sgn1 <= s_fh_s;
             -- c94: Q in half units, D stored inverted
-            v_q := f_addsub(resize(s_mh(15 downto 4), 13), resize(s_mv(12 downto 5), 13), s_qsub);
+            v_q := f_addsub(resize(s_mh(15 downto 4), 13), resize(s_mv(15 downto 5), 13), s_qsub);
             s_m4_q  <= f_sat(v_q, 11);
             s_m4_nd <= not f_sat(s_m3_d, 10);
             -- c95: quadrant turn; the body = picture - detail - mid grey
@@ -1316,7 +1756,10 @@ begin
             else
                 v_o := unsigned(s_ys(9 downto 0));
             end if;
-            s_yo2 <= v_o + 64;
+            -- (held after the last pixel: the filter's right neighbour there)
+            if s_sy(104)(3) = '1' then
+                s_yo2 <= v_o + 64;
+            end if;
             if v_ok = '0' then
                 s_uo <= to_unsigned(512, 10);
             elsif s_us(15) = '0' and (s_us(14 downto 9) /= "000000" or s_us(8 downto 6) = "111") then
@@ -1362,7 +1805,11 @@ begin
 
             -- luma: window, filtered centre (c107), then beside the chroma (c111)
             s_w1y <= s_yo2;
-            s_w2y <= s_w1y;
+            if s_sy(105)(3) = '1' and s_sy(106)(3) = '0' then
+                s_w2y <= s_yo2;         -- the first pixel is its own left neighbour
+            else
+                s_w2y <= s_w1y;
+            end if;
             v_s := resize(s_yo2, 12) + resize(s_w1y & '0', 12) + resize(s_w2y, 12) + 2;
             s_fy <= v_s(11 downto 2);
             s_fyd(1) <= s_fy;
