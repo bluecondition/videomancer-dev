@@ -361,11 +361,12 @@ architecture metamorph of program_top is
     signal s21_mtx, s21_mty : unsigned(1 downto 0) := (others => '0');
     signal s22_qx, s22_qy : unsigned(4 downto 0) := (others => '0');
     signal s23_px, s23_py, s23_olx, s23_oly : unsigned(3 downto 0) := (others => '0');
-    signal s24_m : unsigned(7 downto 0) := (others => '0');
-    signal s24_s : unsigned(4 downto 0) := (others => '0');
+    signal s24_m, s26_m : unsigned(7 downto 0) := (others => '0');
+    signal s24_s, s26_s : unsigned(4 downto 0) := (others => '0');
+    signal s_ink : std_logic := '1';                                   -- palette Ink
     signal s24_ol, s25_ol, s26_cv, s27_cv, s27_ncv, s28_cv : unsigned(3 downto 0) := (others => '0');
     signal s26_b, s27_b, s28_b : std_logic := '0';                     -- 1: the detail (colour B) covers more than the outline
-    signal s25_p, s26_p, s27_p, s28_pp : unsigned(3 downto 0) := (others => '0');
+    signal s25_p, s27_p, s28_pp : unsigned(3 downto 0) := (others => '0');
 
     -- detail: echo contour + eye
     signal s17_axc, s17_ayc, s18_m : unsigned(10 downto 0) := (others => '0');
@@ -988,6 +989,7 @@ begin
         variable v_ws  : unsigned(11 downto 0);
         variable v_m   : unsigned(7 downto 0);
         variable v_s5  : unsigned(4 downto 0);
+        variable v_dx, v_dc : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             -- 7: quarter-wave address from theta
@@ -1079,8 +1081,15 @@ begin
             s25_p <= v_s5(3 downto 0);
             s25_ol <= s24_ol;
             -- 26, 27: what lies on top of the tiles: the outline (accent) or the detail (colour B), whichever covers more
-            if s25_ol >= s25_det then s26_cv <= s25_ol; s26_b <= '0'; else s26_cv <= s25_det; s26_b <= '1'; end if;
-            s26_p <= s25_p; s27_p <= s26_p;
+            -- (palette Ink: no third colour, the detail turns black into white and back, an XOR blend like the edges')
+            if s_ink = '1' then v_dx := s25_det; v_dc := (others => '0'); else v_dx := (others => '0'); v_dc := s25_det; end if;
+            if s25_ol >= v_dc then s26_cv <= s25_ol; s26_b <= '0'; else s26_cv <= v_dc; s26_b <= '1'; end if;
+            s26_m <= s25_p * v_dx;
+            s26_s <= resize(s25_p, 5) + resize(v_dx, 5);
+            v_m := shift_right(s26_m + 2, 2);
+            v_s5 := s26_s - v_m(4 downto 0);
+            s27_p <= v_s5(3 downto 0);
+            if s_pal = 0 then s_ink <= '1'; else s_ink <= '0'; end if;
             s27_cv <= s26_cv; s27_b <= s26_b; s27_ncv <= to_unsigned(8, 4) - s26_cv;
             -- 28: it takes its share out of the tile colour
             v_m := shift_right(s27_p * s27_ncv + 4, 3);

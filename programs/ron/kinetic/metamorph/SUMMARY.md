@@ -1,5 +1,11 @@
 # Metamorph (Kinetic)
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **Ink: eyes and inner lines black and white again** (stages 26, 27): on palette 0 (`s_ink`) the detail is an XOR blend with the tile, black on white and white
+  on black, as in v1.0.x; only the outline takes the accent. Every other palette keeps its third colour (Gold d = 0.00). Same latency.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 89.81, SD Analog 91.07, HD HDMI 98.33, SD HDMI 81.09, HD Dual 99.50, SD Dual 87.07, HD Standalone 92.49, SD Standalone 81.14; HD HDMI HSYNC -1.15 ns.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **K2 Shape glides** (`metamorph.vhd`, zc 38 and p_shape): 64 mixing steps between neighbouring shapes instead of 8. One adder,

@@ -17,7 +17,7 @@ Escher metamorphosis: a checkerboard whose edges bend until the squares interloc
 | S7 | Wave | Smooth / Snap | Smooth carries the change in a gentle wave; Snap holds zones of plain squares and zones of creatures, flipping quickly between them. |
 | S8 | Field | Linear / Radial | Linear sweeps the metamorphosis across the screen; Radial spreads it in diamond rings from the centre. |
 | S9 | Outline | Off / On | On draws an accent-colour line along every tile edge. |
-| S10 | Detail | Off / On | On draws an inner echo outline and an eye inside every tile in the palette's third colour (grey in Ink and Paper), bending with it so the tiles read as creatures. |
+| S10 | Detail | Off / On | On draws an inner echo outline and an eye inside every tile in the palette's third colour (grey in Paper; in Ink black on white and white on black), bending with it so the tiles read as creatures. |
 | S11 | Source | Video / Osc | Video shapes the tiles from the live input; Osc uses a built-in drifting diamond pattern instead. |
 | P12 | Morph | 0–100% | How far the squares have turned into creatures, from a plain checkerboard at 0% to deeply interlocking hooked figures at 100%. |
 
