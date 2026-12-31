@@ -39,6 +39,7 @@ P12 do the same job in both.
 | P12 | Levels | 2..8 | Luma levels. |
 
 Notes
+- Veneer smooths the picture (tone filter, always on) before it is split into levels; Veneer Ink does not.
 - The three ink layers are independent and can run together; the strongest ink wins per pixel.
 - Stepped knobs and the Levels slider have 8 counts of hysteresis at every zone edge.
 - Presets are hand-written starting points; capture real ones with `./capture_preset.sh`.

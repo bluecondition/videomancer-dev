@@ -35,7 +35,10 @@
 --
 -- Architecture: an F domain (every clock) and an H domain (one step per pixel
 -- pair, clock enable `ce`).  The matte analysis runs at half horizontal
--- resolution so every line buffer is 1024 deep (chroma 512).  Stage offsets in
+-- resolution so every line buffer is 1024 deep (chroma 512).  In VENEER the
+-- picture passes the TONE FILTER (p_tone) before it is split into levels, so
+-- camera grain cannot move the region borders; VENEER INK takes the 3x3 blur of
+-- the raw rows there, as its lines do.  Stage offsets in
 -- comments are H steps after the capture of column m ("stage k holds column m
 -- during step m+k").  The texture fields are label independent and run at the
 -- full pixel rate beside the late H stages.  Latency 84 clocks, all modes.
@@ -62,6 +65,7 @@ architecture veneer of program_top is
     constant C_HAS_CANNY    : boolean := false;    -- Canny-lite contour layer
     constant C_HAS_TEX      : boolean := true;     -- texture fill
     constant C_HAS_TEMPORAL : boolean := false;    -- temporal label vote (128x64 cells: blocky on smooth gradients; off)
+    constant C_HAS_TONE     : boolean := C_HAS_TEX; -- tone filter ahead of the level split (alone, the 3x3 blur of the raw rows lets grain through)
     constant C_SIM_FAST     : boolean := false;    -- previews only: adaptive thresholds settle in one frame
 
     ------------------------------------------------------------------------
@@ -72,7 +76,8 @@ architecture veneer of program_top is
     constant C_NH      : integer := 37;      -- last H stage (hand-off "current")
 
     -- tuning constants (8-bit luma units unless noted)
-    constant C_HYST   : integer := 1;        -- spatial hysteresis band (3 dragged level edges sideways on smooth gradients)
+    constant C_HYST   : integer := 1;        -- spatial hysteresis band (3 dragged level edges sideways on smooth gradients); not with the tone filter
+    constant C_KEEP   : integer := 12;       -- tone filter: detail beyond this many luma codes passes (grain in the 3x3 blur is about 2)
     constant C_SAT1   : integer := 10;       -- grey below (octagonal |c|)
     constant C_SAT2   : integer := 36;       -- mid below, high above
     constant C_BLKY   : unsigned(9 downto 0) := to_unsigned(64, 10);
@@ -347,6 +352,7 @@ architecture veneer of program_top is
     signal k1, k2, k3, k4, k5, k6, p12 : unsigned(9 downto 0) := (others => '0');
     signal s_tex, s_adapt, s_white, s_ground, s_both, s_paper, s_inv, s_light, s_dense : std_logic := '0';
     signal c_il    : std_logic := '0';
+    signal c_sd, c_half : std_logic := '0';            -- tone filter: 1/2 instead of 1/4 a step across / a line
     signal k1_live, k4_live, k6_live : std_logic := '0';   -- the register has held a knob position since power-up
     signal c_lz    : unsigned(1 downto 0) := "00";     -- K6 zone
     signal c_lout, c_sk_on, c_ct_on : std_logic := '0'; -- outline / sketch / contour layer on
@@ -453,7 +459,10 @@ architecture veneer of program_top is
     signal c5_sdu, c5_sdv, c5_gt : std_logic := '0';
     signal c6_hue : unsigned(2 downto 0) := (others => '0');
     signal c6_sat : unsigned(1 downto 0) := (others => '0');
-    signal cc0 : unsigned(4 downto 0) := (others => '0');
+    signal cc0, cc1 : unsigned(4 downto 0) := (others => '0');
+    signal tn_y0, tn_y, tn_u, tn_v : unsigned(7 downto 0) := x"80";  -- the tone filter's output (tn_y0 a step early)
+    signal g16 : unsigned(7 downto 0) := (others => '0');          -- the 3x3 blur beside it
+    signal d16 : signed(8 downto 0) := (others => '0');            -- 3x3 blur - tone filter
     -- quantizer
     signal q18_h : std_logic_vector(6 downto 0) := (others => '0');
     signal q19_b, q20_b : unsigned(2 downto 0) := (others => '0');
@@ -615,6 +624,9 @@ begin
                 when 3 | 9 | 11     => c_rate <= "11";
                 when others         => c_rate <= "00";
             end case;
+            -- SD: the tone filter reaches less far (in screen terms about as far as in HD)
+            if registers_in(8)(1 downto 0) = "00" then c_sd <= '1'; else c_sd <= '0'; end if;   -- IDs 0, 4, 8, 12
+            c_half <= c_il or c_sd;
             -- interlaced timings (field lines)
             case to_integer(unsigned(registers_in(8)(3 downto 0))) is
                 when 0 | 8 | 1 | 2 | 10 => c_il <= '1';
@@ -824,11 +836,12 @@ begin
 
     -- delay ring: {smoothed luma (stage 5), sketch alpha (stage 13), chroma class}
     -- come back 12 H steps
-    -- later (write and read pointers are 10 apart, never equal)
+    -- later (write and read pointers are 10 apart, never equal); with the tone
+    -- filter one step earlier, and only the luma is used
     p_dring : process(clk)
     begin
         if rising_edge(clk) then
-            dr_q <= dring(to_integer(dr_w - 10));
+            if C_HAS_TONE then dr_q <= dring(to_integer(dr_w - 9)); else dr_q <= dring(to_integer(dr_w - 10)); end if;
             if ce = '1' then
                 dring(to_integer(dr_w)) <= std_logic_vector(x5_g1(11 downto 4)) & std_logic_vector(xa13) & '0' & std_logic_vector(cc0);
             end if;
@@ -900,7 +913,14 @@ begin
                 -- the sketch alpha (stage 13 -> 25).
                 dr_w <= dr_w + 1;
                 dr_c <= dr_q;
-                ys17 <= unsigned(dr_c(15 downto 8));
+                -- (VENEER: the tone filter, plus whatever stands out of it by more than
+                -- C_KEEP codes: grain never does, an eye or a mouth always does)
+                g16 <= unsigned(dr_c(15 downto 8));
+                d16 <= signed(resize(unsigned(dr_c(15 downto 8)), 9)) - signed(resize(tn_y0, 9));
+                if not C_HAS_TONE then       ys17 <= unsigned(dr_c(15 downto 8));
+                elsif d16 >= C_KEEP then     ys17 <= g16 - C_KEEP;
+                elsif d16 <= -C_KEEP then    ys17 <= g16 + C_KEEP;
+                else                         ys17 <= tn_y; end if;
                 ys18 <= ys17;
                 xa25 <= unsigned(dr_c(7 downto 6));
 
@@ -925,6 +945,7 @@ begin
                 end if;
                 us8 <= resize(shift_right(resize(cvs_u, 10) + resize(cvp_u, 10), 2), 8);
                 vs8 <= resize(shift_right(resize(cvs_v, 10) + resize(cvp_v, 10), 2), 8);
+                if C_HAS_TONE then us8 <= tn_u; vs8 <= tn_v; end if;
                 c4_du <= signed(resize(us8, 9)) - to_signed(128, 9);
                 c4_dv <= signed(resize(vs8, 9)) - to_signed(128, 9);
                 c4_au <= f_abs8(signed(resize(us8, 9)) - to_signed(128, 9));
@@ -943,11 +964,15 @@ begin
                 else
                     if c5_gt = '0' then v_hue := "110"; else v_hue := "111"; end if;
                 end if;
+                -- a grey region keeps one hue sector: grain must not change its class
+                if C_HAS_TONE and c5_sat < C_SAT1 then v_hue := "000"; end if;
                 c6_hue <= v_hue;
                 if c5_sat < C_SAT1 then c6_sat <= "00"; elsif c5_sat < C_SAT2 then c6_sat <= "01"; else c6_sat <= "10"; end if;
                 -- the class of quarter column q lands at step 2q+8; delayed 12 more
-                -- steps (delay ring) it meets the luma of half-res column m at stage 20
+                -- steps (delay ring) it meets the luma of half-res column m at stage 20;
+                -- the tone filter's chroma comes late enough to need one register only
                 cc0 <= c6_hue & c6_sat;
+                cc1 <= cc0;
 
                 ----------------------------------------------------------
                 -- STAGE 18: histogram sample + temporal read address
@@ -983,8 +1008,9 @@ begin
                 ys19 <= ys18;
                 -- stage 20: is the sample within C_HYST of the threshold below / above?
                 q20_b <= q19_b;
-                if q19_b /= 0 and resize(ys19, 9) - q19_tlo <= C_HYST then q20_lo <= '1'; else q20_lo <= '0'; end if;
-                if q19_b /= 7 and q19_thi(8) = '0' and q19_thi - resize(ys19, 9) < C_HYST then q20_hi <= '1'; else q20_hi <= '0'; end if;
+                -- (not with the tone filter: that holds the borders by itself)
+                if not C_HAS_TONE and q19_b /= 0 and resize(ys19, 9) - q19_tlo <= C_HYST then q20_lo <= '1'; else q20_lo <= '0'; end if;
+                if not C_HAS_TONE and q19_b /= 7 and q19_thi(8) = '0' and q19_thi - resize(ys19, 9) < C_HYST then q20_hi <= '1'; else q20_hi <= '0'; end if;
                 -- stage 21: near a threshold the neighbouring bin is also a candidate; last
                 -- frame's label of this cell wins if it is one, else the left
                 -- neighbour's, else the plain bin
@@ -998,7 +1024,7 @@ begin
                 elsif v_blo /= v_bhi and lab21(7 downto 5) >= v_blo and lab21(7 downto 5) <= v_bhi then
                     v_lum := lab21(7 downto 5);
                 end if;
-                lab21 <= v_lum & unsigned(dr_c(4 downto 0));
+                if C_HAS_TONE then lab21 <= v_lum & cc1; else lab21 <= v_lum & unsigned(dr_c(4 downto 0)); end if;
 
                 ----------------------------------------------------------
                 -- STAGE 22..26: CLEANUP, horizontal 5-sample mode of the luma bin and of the
@@ -1191,6 +1217,168 @@ begin
             end if;
         end if;
     end process p_g1;
+
+    ------------------------------------------------------------------------
+    -- TONE FILTER (filter, then quantise; from Applique).  H domain.  Smooths the
+    -- picture over 8-px cells before it is split into levels and colour classes, so
+    -- the regions get round, calm borders and grain does not move them.
+    --   T1  (step m+1)  sums of the 4 half-res samples of cell c = m >> 2, from
+    --                   stage 0 (the newest row); ready at step 4c+4.  The chroma
+    --                   sums start from a constant: the rounding of the pole's shift
+    --                   + a half-code bias
+    --   RAM             the cell's state {V 10, U 10, Y 12}, read a cell ahead
+    --                   (address at m+1), re-registered (tf_q*: steps 4c+2..4c+5)
+    --   T3  (4c+5)      differences (Y: (sum << 2) | rounding - state)
+    --   T4  (4c+6)      new state = state + difference >> k (1/4 a line, 1/2 on
+    --                   SD and interlaced timings, a plain load on the field's
+    --                   first line), written back at 4c+6 (the read address is then c+1 or
+    --                   idle: never the written cell, so no_rw_check holds); it is
+    --                   also the cell stream (steps 4c+6..4c+9)
+    --   poles           two one-poles across, 1/4 a step (1/2 at SD); the difference is taken on
+    --                   the clock between enables, so each update is one add; both
+    --                   load the first cell of a line
+    --   out             luma h2 >> 6 + 2 registers -> ys17 (column m at step m+17),
+    --                   where strong detail of the 3x3 blur joins it (p_h, C_KEEP);
+    --                   chroma h2 >> 4 -> us8, vs8 -> the class of p_h -> stage 20
+    ------------------------------------------------------------------------
+    g_tone : if C_HAS_TONE generate
+        type t_tfram is array (0 to 255) of std_logic_vector(31 downto 0);
+        signal tf_ram : t_tfram := (others => (others => '0'));
+        attribute no_rw_check of tf_ram : signal is true;
+        signal tf_q   : std_logic_vector(31 downto 0) := (others => '0');
+        signal tf_ra  : unsigned(7 downto 0) := (others => '1');
+        signal tf_wa, tf_c1, tf_c2 : unsigned(7 downto 0) := (others => '0');
+        signal tf_fl, tf_sv, tf_sv2, tf_we, tf_init : std_logic := '0';
+        signal tf_k1, tf_k2 : unsigned(1 downto 0) := "10";            -- pole shift: 0 load, 1 (interlaced), 2
+        signal tf_ay, tf_sumy : unsigned(9 downto 0) := (others => '0');
+        signal tf_au, tf_av, tf_sumu, tf_sumv : unsigned(10 downto 0) := (others => '0');
+        signal tf_qy : unsigned(11 downto 0) := (others => '0');
+        signal tf_qu, tf_qv : unsigned(9 downto 0) := (others => '0');
+        signal tf_dy : signed(12 downto 0) := (others => '0');
+        signal tf_du, tf_dv : signed(11 downto 0) := (others => '0');
+        signal tf_ny : unsigned(11 downto 0) := (others => '0');       -- the cell stream
+        signal tf_nu, tf_nv : unsigned(9 downto 0) := to_unsigned(514, 10);
+        signal tf_e1y, tf_e2y : signed(14 downto 0) := (others => '0');
+        signal tf_h1y, tf_h2y : unsigned(13 downto 0) := (others => '0');
+        signal tf_e1u, tf_e2u, tf_e1v, tf_e2v : signed(12 downto 0) := (others => '0');
+        signal tf_h1u, tf_h2u, tf_h1v, tf_h2v : unsigned(11 downto 0) := to_unsigned(2056, 12);
+    begin
+    p_tfram : process(clk)
+    begin
+        if rising_edge(clk) then
+            tf_q <= tf_ram(to_integer(tf_ra));
+            if ce_d = '1' and tf_we = '1' then
+                tf_ram(to_integer(tf_wa)) <= std_logic_vector(tf_nv) & std_logic_vector(tf_nu) & std_logic_vector(tf_ny);
+            end if;
+        end if;
+    end process p_tfram;
+
+    p_tone : process(clk)
+        variable v_ay : unsigned(9 downto 0);
+        variable v_au, v_av, v_c : unsigned(10 downto 0);
+        variable v_r : unsigned(1 downto 0);
+        variable v_s12 : unsigned(11 downto 0);
+        variable v_dy : signed(12 downto 0);
+        variable v_du, v_dv : signed(11 downto 0);
+        variable v_n : signed(13 downto 0);
+        variable v_m : signed(11 downto 0);
+        variable v_h : signed(15 downto 0);
+        variable v_g, v_f1, v_f2, v_g1, v_g2 : signed(12 downto 0);
+        variable v_e1, v_e2 : signed(14 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- free running: first active line of the field (aline is steady across a
+            -- line's active video); pole differences from this step's values
+            if aline = 0 then tf_fl <= '1'; else tf_fl <= '0'; end if;
+            tf_e1y <= signed(resize(tf_ny & "00", 15)) - signed(resize(tf_h1y, 15));
+            tf_e2y <= signed(resize(tf_h1y, 15)) - signed(resize(tf_h2y, 15));
+            tf_e1u <= signed(resize(tf_nu & "00", 13)) - signed(resize(tf_h1u, 13));
+            tf_e2u <= signed(resize(tf_h1u, 13)) - signed(resize(tf_h2u, 13));
+            tf_e1v <= signed(resize(tf_nv & "00", 13)) - signed(resize(tf_h1v, 13));
+            tf_e2v <= signed(resize(tf_h1v, 13)) - signed(resize(tf_h2v, 13));
+
+            if ce = '1' then
+                -- T1: cell sums
+                if tf_fl = '1' then v_c := to_unsigned(2, 11);
+                elsif c_half = '1' then v_c := to_unsigned(3, 11);
+                else v_c := to_unsigned(4, 11); end if;
+                if hx(1 downto 0) = "00" then
+                    v_ay := (others => '0'); v_au := v_c; v_av := v_c;
+                else
+                    v_ay := tf_ay; v_au := tf_au; v_av := tf_av;
+                end if;
+                v_ay := v_ay + resize(h0_y, 10);
+                v_au := v_au + resize(h0_u, 11);
+                v_av := v_av + resize(h0_v, 11);
+                tf_ay <= v_ay; tf_au <= v_au; tf_av <= v_av;
+                tf_sv <= '0';
+                if hv_c(0) = '1' and hx(1 downto 0) = "11" then
+                    tf_sumy <= v_ay; tf_sumu <= v_au; tf_sumv <= v_av;
+                    tf_sv <= '1'; tf_c1 <= hx(9 downto 2);
+                    if tf_fl = '1' then tf_k1 <= "00"; elsif c_half = '1' then tf_k1 <= "01"; else tf_k1 <= "10"; end if;
+                end if;
+                if hv_c(0) = '1' then tf_ra <= hx(9 downto 2); else tf_ra <= (others => '1'); end if;
+                -- the cell's state (RAM data re-registered before any arithmetic)
+                tf_qy <= unsigned(tf_q(11 downto 0));
+                tf_qu <= unsigned(tf_q(21 downto 12));
+                tf_qv <= unsigned(tf_q(31 downto 22));
+                -- T3: differences (luma rounding rides in the free low bits of sum << 2)
+                case tf_k1 is
+                    when "10"   => v_r := "10";
+                    when "01"   => v_r := "01";
+                    when others => v_r := "00";
+                end case;
+                v_s12 := tf_sumy & v_r;
+                tf_dy <= signed(resize(v_s12, 13)) - signed(resize(tf_qy, 13));
+                tf_du <= signed(resize(tf_sumu, 12)) - signed(resize(tf_qu, 12));
+                tf_dv <= signed(resize(tf_sumv, 12)) - signed(resize(tf_qv, 12));
+                tf_sv2 <= tf_sv; tf_c2 <= tf_c1; tf_k2 <= tf_k1;
+                -- T4: new state (= the cell stream), write back
+                tf_we <= '0'; tf_init <= '0';
+                if tf_sv2 = '1' then
+                    case tf_k2 is
+                        when "10"   => v_dy := shift_right(tf_dy, 2); v_du := shift_right(tf_du, 2); v_dv := shift_right(tf_dv, 2);
+                        when "01"   => v_dy := shift_right(tf_dy, 1); v_du := shift_right(tf_du, 1); v_dv := shift_right(tf_dv, 1);
+                        when others => v_dy := tf_dy;                 v_du := tf_du;                 v_dv := tf_dv;
+                    end case;
+                    v_n := signed(resize(tf_qy, 14)) + resize(v_dy, 14);
+                    tf_ny <= unsigned(v_n(11 downto 0));
+                    v_m := signed(resize(tf_qu, 12)) + v_du;
+                    tf_nu <= unsigned(v_m(9 downto 0));
+                    v_m := signed(resize(tf_qv, 12)) + v_dv;
+                    tf_nv <= unsigned(v_m(9 downto 0));
+                    tf_we <= '1'; tf_wa <= tf_c2;
+                    if tf_c2 = 0 then tf_init <= '1'; end if;
+                end if;
+                -- horizontal one-poles (load at the line's first cell)
+                if tf_init = '1' then
+                    tf_h1y <= tf_ny & "00"; tf_h2y <= tf_ny & "00";
+                    tf_h1u <= tf_nu & "00"; tf_h2u <= tf_nu & "00";
+                    tf_h1v <= tf_nv & "00"; tf_h2v <= tf_nv & "00";
+                else
+                    if c_sd = '1' then
+                        v_e1 := shift_right(tf_e1y, 1); v_e2 := shift_right(tf_e2y, 1);
+                        v_f1 := shift_right(tf_e1u, 1); v_f2 := shift_right(tf_e2u, 1);
+                        v_g1 := shift_right(tf_e1v, 1); v_g2 := shift_right(tf_e2v, 1);
+                    else
+                        v_e1 := shift_right(tf_e1y, 2); v_e2 := shift_right(tf_e2y, 2);
+                        v_f1 := shift_right(tf_e1u, 2); v_f2 := shift_right(tf_e2u, 2);
+                        v_g1 := shift_right(tf_e1v, 2); v_g2 := shift_right(tf_e2v, 2);
+                    end if;
+                    v_h := signed(resize(tf_h1y, 16)) + resize(v_e1, 16); tf_h1y <= unsigned(v_h(13 downto 0));
+                    v_h := signed(resize(tf_h2y, 16)) + resize(v_e2, 16); tf_h2y <= unsigned(v_h(13 downto 0));
+                    v_g := signed(resize(tf_h1u, 13)) + v_f1; tf_h1u <= unsigned(v_g(11 downto 0));
+                    v_g := signed(resize(tf_h2u, 13)) + v_f2; tf_h2u <= unsigned(v_g(11 downto 0));
+                    v_g := signed(resize(tf_h1v, 13)) + v_g1; tf_h1v <= unsigned(v_g(11 downto 0));
+                    v_g := signed(resize(tf_h2v, 13)) + v_g2; tf_h2v <= unsigned(v_g(11 downto 0));
+                end if;
+                -- luma out: h2 >> 6, two registers -> ys17 (in p_h)
+                tn_y0 <= tf_h2y(13 downto 6); tn_y <= tn_y0;
+            end if;
+        end if;
+    end process p_tone;
+    tn_u <= tf_h2u(11 downto 4); tn_v <= tf_h2v(11 downto 4);
+    end generate g_tone;
 
     ------------------------------------------------------------------------
     -- SKETCH: pen strokes on the dark side of every luma edge.  The smoothed luma

@@ -1,6 +1,6 @@
 # Veneer
 
-Re-renders video as flat regions filled with generative organic textures (stone, timber, tide, hide) or ink colour.
+Re-renders video as flat regions filled with generative organic textures (stone, timber, tide, hide) or ink colour. The picture is smoothed before it is split, so film grain and camera noise do not make the regions flicker; strong lines such as eyes and mouths are kept.
 
 **P12 (Levels):** the number of brightness levels the picture is split into: at 2 it becomes two big flat shapes, at 8 most of the picture's structure comes through as textured regions.
 

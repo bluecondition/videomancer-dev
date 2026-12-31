@@ -1,5 +1,21 @@
 # VENEER / VENEER INK — summary
 
+## v1.2.0, 2026-12-31 (Veneer only): the tone filter in front of the level split
+
+Ron: "Always on, as in Sugarcoat. No switch." Veneer Ink is not touched: it keeps the 3x3 blur (`C_HAS_TONE` is false
+there, and its VHDL was not stamped again).
+
+- **What** (`g_tone`, `p_h`; DESIGN.md sections 2 and 5): Applique's Tone Filter ahead of the level split and the colour class.
+  Detail that differs from the filter by 12 codes or more in the 3x3 blur is added back, so eyes, mouths and rails stay.
+- **Grain** (grainy clip, change per frame, 1.1.0 -> 1.2.0): 720p60 power-up 6.7 -> 3.1, Stone Source 6.2 -> 2.7, eight Levels
+  10.9 -> 4.5; 1080p30 (the flowing texture counts in the first and last) 12.3 -> 9.2, 5.8 -> 2.4, 13.4 -> 8.8. On a frozen
+  picture both versions stand still.
+- **Levels**: the placement of v1.1.0 did not need a change. Plain mattes of four clips at 5 and 8 Levels, Adaptive: every
+  level is there with the same share as before (faces, 8 Levels: 10 to 12 % each). A face on black: 76 / 6 / 6 / 6 / 6 % at 5 Levels
+  in both versions, at 8 Levels one more level on the face than before.
+- **Size and timing** (LZX's current core): 6,861 cells, 23 RAM on HD Analog, 92.58 MHz on seed 16 and on seed 1. Latency 84 / 84.
+- Build (stock LZX flow on core 1.0.3, seed 16, 8 of 8): MHz HD Analog 92.58, SD Analog 90.69, HD HDMI 86.84, SD HDMI 83.72, HD Dual 92.50, SD Dual 81.98, HD Standalone 93.04, SD Standalone 87.97; HD HDMI HSYNC -0.21 ns.
+
 ## v1.1.0, 2026-12-31 (both builds): the approved changes of the published-set review
 
 One source as before; `variants.py` now stamps the VHDL only (the TOMLs had moved on by hand).
@@ -33,7 +49,7 @@ Veneer Ink
 - **Presets**: Patchwork, Two Tone and Chalk replace Flat Mattes, Sketch and Contour Bold.
 - Has no motion of its own, so nothing to do for the speed.
 
-Left out: the Tone Filter (waits for Ron).
+The Tone Filter came with Veneer v1.2.0.
 
 HD Analog, stock flow: Veneer 6,316 cells, 23 RAM, 87.37 MHz on its seed 16 (88.60 on seed 1); Veneer Ink 5,686 cells, 27 RAM,
 86.53 / 86.63 / 86.63 MHz on seeds 1 / 2 / 3 (no seed set).

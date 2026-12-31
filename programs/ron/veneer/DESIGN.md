@@ -45,9 +45,10 @@ all three line layers in the build that has room for them.
 |---|---|
 | 0 | pair average of two pixels (Y, U, V to 8 bits) |
 | 1 | newest luma column, rows r-4..r (4 line buffers); quarter-res chroma sample |
-| 2..5 | **Smoother**: 3x3 binomial `g1` of rows r-3..r-1 (the fine scale of the Sketch layer, so it is free); through the delay ring to stage 17 |
+| 2..5 | **Smoother**: 3x3 binomial `g1` of rows r-3..r-1 (the fine scale of the Sketch layer, so it is free); through the delay ring to stage 16 / 17 |
+| ..17 | **Tone filter** (`p_tone`, Veneer only): the level split and the chroma class take a smoothed picture; where `g1` is `C_KEEP` = 12 codes or more away from it, the excess is added back (section 5) |
 | 2..8 | chroma class: 2x2 quarter-res box (this row + one stored row), 8 hue sectors x 3 saturations |
-| 18..21 | **Quantizer**: bin = thresholds passed; within `C_HYST` = 1 code of a threshold the neighbouring bin is a candidate and the left neighbour's label wins if it is one. Label = {lum3, hue3, sat2} |
+| 18..21 | **Quantizer**: bin = thresholds passed; in Veneer Ink, within `C_HYST` = 1 code of a threshold the neighbouring bin is a candidate and the left neighbour's label wins if it is one. Label = {lum3, hue3, sat2} |
 | 22..26 | **Cleanup**, horizontal: 5-sample mode of the luma bin and of the chroma class (the minimum-run-length filter) |
 | 27..29 | **Cleanup**, vertical: 5-row mode. Rows 3 and 4 of the window are already-cleaned rows (the label line buffer for row 3 is written with the cleaned label), so the outline has the exact row above and the vote inherits from above |
 | 30..37 | label delay; bin centroid luma; set ROM lookups (recipe at 33, colours at 36); ink layers; hand-off |
@@ -114,6 +115,14 @@ trying recipes at true 1080p in seconds.
 - **One smoother.** Median and Kuwahara mattes differ in 7% of pixels and look the same; both
   are replaced by the 3x3 binomial (-740 LUT/FF against the median). Quantization and the
   mode filters re-sharpen what the blur softens.
+- **The tone filter in front of the split (v1.2.0, Veneer).** Applique's Tone Filter: means of
+  8-pixel cells, eased from line to line in one block RAM (256 x 32: Y, U, V), then two one-poles
+  along the line. Alone it also wipes out eyes and mouths, so the 3x3 blur stays as a second
+  opinion: what differs from the filter by 12 codes or more (of 256) comes through less those 12.
+  Grain is below that, a face is not (8 and 16 flicker about as little; 12 sits between them).
+  With the filter the quantizer hysteresis is off, and a grey region always has the same hue
+  number, so grey areas do not change texture with the noise.
+  The filter reaches half as far along the line on SD, which has fewer pixels.
 - **Mode filters work on {luma bin} and {chroma class}** (two symbols, not three): -250.
 - **Quantizer hysteresis from two subtractions** around the bin's own thresholds instead of
   three comparator sets: -230.
