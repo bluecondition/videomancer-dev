@@ -2,19 +2,20 @@
 #
 # A top-down, turn-based roguelike for the Videomancer.  Pick a class, explore
 # procedurally generated dungeon levels, fight monsters, loot treasure, descend.
-# Driven entirely by the front panel: one Switch-7 flip = one turn.
+# Driven entirely by the front panel: the slider aims, one Switch-7 flip walks on
+# until something is in the way; in a fight one flip = one round.
 
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.oubliette"
 program_name = "Oubliette"
-program_version = "1.0.5"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Arcade"]
 program_type = "processing"
-description = "Turn-based roguelike: pick a class, explore, fight, find potions and slay the dragon on depth 7. One Switch-7 flip = one turn."
+description = "Turn-based roguelike: pick a class, explore, fight, slay the dragon on depth 7. S7 walks on; in a fight it plays one round."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -31,7 +32,7 @@ parameter_id = "rotary_potentiometer_2"
 name_label = "Seed"
 control_mode = "linear"
 display_min_value = 0
-display_max_value = 100
+display_max_value = 127
 initial_value = 512
 
 [[parameter]]
@@ -108,6 +109,21 @@ initial_value = 512
 # 768-1023).  Each class gets its own dungeon seed.  Flip S7 to begin.
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 682
+rotary_potentiometer_5 = 448
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
 name = "Warrior"
 rotary_potentiometer_1 = 128
 rotary_potentiometer_2 = 512
@@ -125,7 +141,7 @@ linear_potentiometer_12 = 512
 [[preset]]
 name = "Mage"
 rotary_potentiometer_1 = 384
-rotary_potentiometer_2 = 300
+rotary_potentiometer_2 = 296
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 682
 rotary_potentiometer_5 = 448
@@ -140,7 +156,7 @@ linear_potentiometer_12 = 512
 [[preset]]
 name = "Rogue"
 rotary_potentiometer_1 = 640
-rotary_potentiometer_2 = 700
+rotary_potentiometer_2 = 696
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 682
 rotary_potentiometer_5 = 448
@@ -155,7 +171,7 @@ linear_potentiometer_12 = 512
 [[preset]]
 name = "Cleric"
 rotary_potentiometer_1 = 896
-rotary_potentiometer_2 = 900
+rotary_potentiometer_2 = 896
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 682
 rotary_potentiometer_5 = 448
@@ -169,5 +185,5 @@ linear_potentiometer_12 = 512
 
 [firmware]
 # Use the alternate synthesis pass and one placement seed for all eight variants.
-seed = 2
+seed = 1
 synth_opts = "-abc2"

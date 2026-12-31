@@ -17,6 +17,12 @@
 --   monster glide + space reclaim                                        <-- v0.4.1
 --   Tier 3 batch B (look) + colour parity fix                            <-- v0.5.0
 --
+-- v1.1.0 (2026-12-31): one S7 flip walks on until something is in the way
+--   (s_run / s_auto); a potion or spell that cannot work no longer costs the
+--   round; K2 = 128 numbered dungeons; the game keeps its 1080p30 speed in
+--   every video format (ticks of 1/30 s: s_tkn, s_tdue); darker floor lines,
+--   so the figures stand out in the retro palettes.
+--
 -- v1.0.3 (2026-10-17): resolution scaling.  The screen coordinates run in
 --   virtual 1080-line units, stepped per pixel / per field line from the
 --   video timing ID (registers_in(8)): 1.0 at 1080p (bit-identical to
@@ -73,7 +79,7 @@
 -- Register / front-panel map
 --   K1 Class (labelled) | K2 Seed | K3 Action (labelled) | K4 Zoom (labelled)
 --   K5 Torch
---   S7 Step/Act (edge=turn) | S8 Map | S9 Potion (edge) | S10 Peaceful
+--   S7 Step/Act (edge = walk on / a round) | S8 Map | S9 Potion (edge) | S10 Peaceful
 --   S11 New game (edge) | P12 Heading
 --   K6 Palette (labelled: Colour / Game Boy / Amber / CGA / C64)
 -- =====================================================================
@@ -440,7 +446,14 @@ architecture oubliette of program_top is
     signal s_pscroll_x : signed(13 downto 0) := (others => '0');
     signal s_pscroll_y : signed(13 downto 0) := (others => '0');
     signal s_ecnt : unsigned(9 downto 0) := (others => '0');
-    signal s_ev   : unsigned(7 downto 0) := (others => '0');     -- glide step per field
+    signal s_ev   : unsigned(6 downto 0) := (others => '0');     -- glide step per field (1/4 units)
+    -- Game clock: the game keeps its 1080p30 speed in every format.  Each field
+    -- adds 4 (60 fields/s), 5 (50), 8 (30) or 10 (24, 25) eighths of a tick;
+    -- s_tkn = the sum for the next field: bits 4..3 ticks, 2..0 the rest.
+    signal s_rate : unsigned(3 downto 0) := "1000";
+    signal s_tka  : unsigned(2 downto 0) := (others => '0');
+    signal s_tkn  : unsigned(4 downto 0) := "01000";
+    signal s_tdue : std_logic := '1';                            -- this field has a tick
     signal s_moving : std_logic := '0';
     -- monster glide: every monster that moved this turn keeps its step
     -- direction (s_mdx/s_mdy: "01" +1, "11" -1, "00" none) and is drawn pulled
@@ -448,7 +461,8 @@ architecture oubliette of program_top is
     -- at the camera's rate.  The pull-back is one of three shared offsets per
     -- axis, so the render derives world+f and world-f once for all entities
     -- (in-cell offset +/- f: the carry/borrow moves the column, p_cell).
-    signal s_mgf : unsigned(7 downto 0) := (others => '0');
+    signal s_mgs : unsigned(9 downto 0) := (others => '0');      -- s_mgf with 2 fraction bits
+    signal s_mgf : unsigned(7 downto 0);
     signal s_mg_start : std_logic := '0';
     -- the player's last step direction: the camera trails the target by
     -- s_pd * s_mgf, and the player (an entity like the monsters) is drawn
@@ -456,6 +470,7 @@ architecture oubliette of program_top is
     signal s_pdx, s_pdy : std_logic_vector(1 downto 0) := "00";
     -- zoom / map / torch (K4 / S8 / K5), latched once per field
     signal s_zoom_sel  : unsigned(1 downto 0) := "10";       -- K4 decoded
+    signal s_k4_live   : std_logic := '0';                   -- K4 has left its load value
     signal s_torch_sel : unsigned(2 downto 0) := "011";      -- K5 decoded
     signal s_sw_map    : std_logic := '0';
     signal s_cl        : unsigned(1 downto 0) := "10";       -- cell = 16 << s_cl px
@@ -463,7 +478,7 @@ architecture oubliette of program_top is
     signal s_r2, s_ri2 : integer range 0 to 81 := 0;         -- torch R^2, (R-1)^2
     signal s_torch_full : std_logic := '0';
     signal s_rv_r      : integer range 0 to 9 := 5;          -- reveal radius
-    signal s_fcnt      : unsigned(7 downto 0) := (others => '0');  -- field counter
+    signal s_fcnt      : unsigned(7 downto 0) := (others => '0');  -- tick counter
     signal s_edge_r, s_edge_b : unsigned(11 downto 0) := (others => '0');
     signal s_yedge : std_logic := '0';            -- border band y flag (p_acc)
     -- HUD bands: per-line flags + the glyph row (y - band start), taken from
@@ -575,10 +590,17 @@ architecture oubliette of program_top is
     -- peaceful mode (S10): monsters don't chase or attack
     signal s_sw_peace : std_logic := '0';
 
+    -- Walk on: one S7 flip keeps the hero walking (s_run) in the direction he
+    -- set out (s_rdir), a new turn (s_auto) each time the glide has ended.  He
+    -- stops at a wall, a door, stairs or an item, with a monster within
+    -- C_AGGRO cells or in the way, and when the slider turns the heading.
+    signal s_run, s_auto : std_logic := '0';
+    signal s_rdir : unsigned(2 downto 0) := (others => '0');
+
     -- transient top-line message (a layout id, M_*), shown while the timer runs
     constant C_MSG_FRAMES : integer := 120;
     signal s_msg_lay : integer range 0 to 31 := 0;
-    signal s_msgtmr  : unsigned(6 downto 0) := (others => '0');   -- fields remaining
+    signal s_msgtmr  : unsigned(6 downto 0) := (others => '0');   -- ticks remaining
 
     -- S9 Potion: drink one (a turn in EXPLORE, the round's action in COMBAT)
     signal s_sw_use, s_use_prev, s_use_pending : std_logic := '0';
@@ -856,6 +878,8 @@ architecture oubliette of program_top is
     -- monster glide: last step direction per slot, and the step being tried
     type t_m2 is array (0 to C_MONS - 1) of std_logic_vector(1 downto 0);
     signal s_mdx, s_mdy : t_m2 := (others => "00");
+    signal s_md_clr, s_md_set, s_nmw : std_logic := '0';
+    signal s_md_i : integer range 0 to C_MONS - 1 := 0;
     signal s_cdx, s_cdy, s_adxd, s_adyd : std_logic_vector(1 downto 0) := "00";
     -- continuously registered "monster j stands on (s_tx,s_ty)" match vector -
     -- the FSM scan states just OR these bits instead of doing 6 parallel 12-bit
@@ -1105,38 +1129,49 @@ begin
     -- clock through vertical blank, so it always matches the turn that ran
     -- at the field tick.  The world scroll trails it by the player's last
     -- step times the shared glide distance s_mgf (one cell at the turn,
-    -- counting down 1/8 cell per field); the player and monsters are drawn
+    -- counting down 1/8 cell per tick); the player and monsters are drawn
     -- pulled back by the same amount, so the player stays at the screen
     -- centre and everything walks in step.  New levels, zoom and map
     -- changes have no step direction, so the camera simply jumps.
     --------------------------------------------------------------------------
+    s_mgf <= s_mgs(9 downto 2);
     p_frame : process(clk)
         variable v_mx, v_my : signed(13 downto 0);
         variable v_op       : signed(13 downto 0);
         variable v_ci       : std_logic;
         variable v_a15, v_b15, v_s15 : signed(14 downto 0);
+        variable v_cl : unsigned(1 downto 0);
     begin
         if rising_edge(clk) then
+            case to_integer(unsigned(s_tid)) is
+                when 1 | 5 | 8 | 12 => s_rate <= to_unsigned(5, 4);
+                when 7 | 13         => s_rate <= to_unsigned(8, 4);
+                when 3 | 9 | 11     => s_rate <= to_unsigned(10, 4);
+                when others         => s_rate <= to_unsigned(4, 4);
+            end case;
+            s_tkn  <= resize(s_tka, 5) + s_rate;
+            s_tdue <= s_tkn(4) or s_tkn(3);
             if s_ftick = '1' then
                 g_wm1  <= s_measured_h - 1;         -- generated-avid width
-                s_fcnt <= s_fcnt + 1;
+                s_tka  <= s_tkn(2 downto 0);
+                s_fcnt <= s_fcnt + s_tkn(4 downto 3);
                 -- per-field controls: zoom (Map view forces 16 px), torch
                 s_map_on <= s_sw_map;
                 if s_title = '1' then
-                    s_cl <= "11";                   -- big class sprite
-                    s_ev <= to_unsigned(16, 8);
+                    v_cl := "11";                   -- big class sprite
                 elsif s_sw_map = '1' then
-                    s_cl <= "00";
-                    s_ev <= to_unsigned(2, 8);
+                    v_cl := "00";
                 else
-                    s_cl <= s_zoom_sel;
-                    case s_zoom_sel is
-                        when "00"   => s_ev <= to_unsigned(2, 8);
-                        when "01"   => s_ev <= to_unsigned(4, 8);
-                        when "10"   => s_ev <= to_unsigned(8, 8);
-                        when others => s_ev <= to_unsigned(16, 8);
-                    end case;
+                    v_cl := s_zoom_sel;
                 end if;
+                s_cl <= v_cl;
+                -- glide: 1/8 cell per tick = (rate << cell size) / 4 per field
+                case v_cl is
+                    when "00"   => s_ev <= "000" & s_rate;
+                    when "01"   => s_ev <= "00" & s_rate & '0';
+                    when "10"   => s_ev <= '0' & s_rate & "00";
+                    when others => s_ev <= s_rate & "000";
+                end case;
                 -- palette theme; the tiles' tint by depth (stored U = Cr, V = Cb):
                 -- crypt, ice, moss, amethyst, sea, ember, hellfire
                 s_theme <= s_theme_sel;
@@ -1194,7 +1229,7 @@ begin
 
             -- Glide distance s_mgf: zeroed when a turn is about to run on this
             -- tick (finishing any glide in progress), restarted at one cell by
-            -- the turn's monster phase, then counted down 1/8 cell per field
+            -- the turn's monster phase, then counted down 1/8 cell per tick
             -- (512 clocks after the tick, in vblank).
             if s_ftick = '1' then
                 s_ecnt <= (others => '0');
@@ -1202,19 +1237,19 @@ begin
                 s_ecnt <= s_ecnt + 1;
             end if;
             if s_ftick = '1' and (s_turn_pending = '1' or s_use_pending = '1') then
-                s_mgf <= (others => '0');
+                s_mgs <= (others => '0');
             elsif s_mg_start = '1' then
                 case s_cl is
-                    when "00"   => s_mgf <= to_unsigned(16, 8);
-                    when "01"   => s_mgf <= to_unsigned(32, 8);
-                    when "10"   => s_mgf <= to_unsigned(64, 8);
-                    when others => s_mgf <= to_unsigned(128, 8);
+                    when "00"   => s_mgs <= to_unsigned(64, 10);
+                    when "01"   => s_mgs <= to_unsigned(128, 10);
+                    when "10"   => s_mgs <= to_unsigned(256, 10);
+                    when others => s_mgs <= to_unsigned(512, 10);
                 end case;
             elsif s_ecnt = 511 then
-                if s_mgf > s_ev then
-                    s_mgf <= s_mgf - s_ev;
+                if s_mgs > resize(s_ev, 10) then
+                    s_mgs <= s_mgs - resize(s_ev, 10);
                 else
-                    s_mgf <= (others => '0');
+                    s_mgs <= (others => '0');
                 end if;
             end if;
 
@@ -1242,7 +1277,7 @@ begin
             v_b15 := v_op & v_ci;
             v_s15 := v_a15 + v_b15;
             s_scroll_y <= v_s15(14 downto 1);
-            if (s_pdx /= "00" or s_pdy /= "00") and s_mgf /= 0 then
+            if (s_pdx /= "00" or s_pdy /= "00") and s_mgs /= 0 then
                 s_moving <= '1';
             else
                 s_moving <= '0';
@@ -1264,7 +1299,9 @@ begin
     --   K6 Palette:  5 labelled zones, as K3.
     --   (Margins are bit tests on the low bits, not compares.)
     --   Labelled defaults: at program load the firmware writes the label
-    --   INDEX (0..N-1), not a position, so a value below N is the index.
+    --   INDEX (0..N-1), not a position.  K1, K3 and K6 default to their first
+    --   label, so index and position agree; K4 (default Normal = 2) reads a
+    --   value below 4 as the index until the knob has first moved.
     --------------------------------------------------------------------------
     p_ctl : process(clk)
         variable v_p   : unsigned(9 downto 0);
@@ -1273,6 +1310,10 @@ begin
         variable v_z   : integer range 0 to 5;
     begin
         if rising_edge(clk) then
+            if unsigned(registers_in(3)(9 downto 2)) /= 0 then
+                s_k4_live <= '1';
+            end if;
+
             -- zone + 1: the top of the travel is N (up), and pushing up from
             -- the bottom turns clockwise NE, E, SE, S, SW, W, NW, N
             v_p   := unsigned(registers_in(7));
@@ -1284,16 +1325,14 @@ begin
 
             v_p := unsigned(registers_in(2));
             v_z := C_Z5(to_integer(v_p(9 downto 4)));
-            if v_p(9 downto 3) = "0000000" and v_p(2 downto 0) <= "100" then
-                s_cb_action <= to_integer(v_p(2 downto 0));
-            elsif v_z /= 5 then
+            if v_z /= 5 then
                 s_cb_action <= v_z;
             end if;
 
             -- K4 Zoom: 4 labelled zones (Far / Wide / Normal / Close)
             v_p   := unsigned(registers_in(3));
             v_lo8 := v_p(7 downto 0);
-            if v_p(9 downto 2) = "00000000" then
+            if v_p(9 downto 2) = "00000000" and s_k4_live = '0' then
                 s_zoom_sel <= v_p(1 downto 0);
             elsif (v_lo8(7 downto 5) /= "000" or v_p(9 downto 8) = "00") and
                   (v_lo8(7 downto 5) /= "111" or v_p(9 downto 8) = "11") then
@@ -1303,9 +1342,7 @@ begin
             -- K6 Palette: 5 labelled zones (Colour / Game Boy / Amber / CGA / C64)
             v_p := unsigned(registers_in(5));
             v_z := C_Z5(to_integer(v_p(9 downto 4)));
-            if v_p(9 downto 3) = "0000000" and v_p(2 downto 0) <= "100" then
-                s_theme_sel <= to_integer(v_p(2 downto 0));
-            elsif v_z /= 5 then
+            if v_z /= 5 then
                 s_theme_sel <= v_z;
             end if;
 
@@ -1319,9 +1356,7 @@ begin
 
             v_p   := unsigned(registers_in(0));
             v_lo8 := v_p(7 downto 0);
-            if v_p(9 downto 2) = "00000000" then
-                s_cls_sel <= v_p(1 downto 0);
-            elsif (v_lo8(7 downto 5) /= "000" or v_p(9 downto 8) = "00") and
+            if (v_lo8(7 downto 5) /= "000" or v_p(9 downto 8) = "00") and
                   (v_lo8(7 downto 5) /= "111" or v_p(9 downto 8) = "11") then
                 s_cls_sel <= v_p(9 downto 8);
             end if;
@@ -1489,7 +1524,7 @@ begin
             s_game  <= G_GEN;
         end procedure;
 
-        -- show a top-line message (layout M_*) for C_MSG_FRAMES fields
+        -- show a top-line message (layout M_*) for C_MSG_FRAMES ticks
         procedure say(l : integer) is
         begin
             s_msg_lay <= l;
@@ -1510,6 +1545,29 @@ begin
             s_hpw_we <= '0';
             s_rc_we  <= '0';
             s_mg_start <= '0';
+            -- glide directions of the monsters: written here one clock after the
+            -- states below ask for it (only the render reads them; s_cdx / s_cdy
+            -- hold until the next monster's TS_MSTEP)
+            s_md_clr <= '0';
+            s_md_set <= '0';
+            s_md_i   <= s_mi;
+            -- a monster slot spawned by the generator (s_nmw = state GN_MONW)
+            s_nmw <= '0';
+            for j in 0 to C_MONS - 1 loop
+                if s_nmw = '1' and s_nm_oh(j) = '1' then
+                    s_mactive(j) <= s_nm_en;
+                    s_mx(j)    <= s_nm_x;
+                    s_my(j)    <= s_nm_y;
+                    s_mtype(j) <= s_nm_t;
+                end if;
+            end loop;
+            if s_md_clr = '1' then
+                s_mdx <= (others => "00");
+                s_mdy <= (others => "00");
+            elsif s_md_set = '1' then
+                s_mdx(s_md_i) <= s_cdx;
+                s_mdy(s_md_i) <= s_cdy;
+            end if;
             -- an S7 / S9 flip is held pending and acted on at the next field
             -- tick, so every action resolves inside vertical blank (no
             -- mid-frame sprite tears; the level generator finishes within
@@ -1533,8 +1591,8 @@ begin
             s_tgt_y <= to_unsigned(v_ty, 6);
             if s_game = G_EXPLORE then s_show_tgt <= '1'; else s_show_tgt <= '0'; end if;
 
-            -- message countdown (once per field); say() below restarts it
-            if s_ftick = '1' and s_msgtmr /= 0 then
+            -- message countdown (in ticks); say() below restarts it
+            if s_ftick = '1' and s_tdue = '1' and s_msgtmr /= 0 then
                 s_msgtmr <= s_msgtmr - 1;
             end if;
 
@@ -1554,14 +1612,14 @@ begin
             elsif s_hp > ("00" & s_maxhp(7 downto 2)) then s_bar_col <= 1;
             else                                            s_bar_col <= 2; end if;
 
-            -- hit feedback: timers count fields down; the combat states set them
-            if s_ftick = '1' then
+            -- hit feedback: timers count ticks down; the combat states set them
+            if s_ftick = '1' and s_tdue = '1' then
                 if s_hitflash /= 0 then s_hitflash <= s_hitflash - 1; end if;
                 if s_hurtflash /= 0 then s_hurtflash <= s_hurtflash - 1; end if;
             end if;
             if s_hitflash /= 0 then s_flash_on <= '1'; else s_flash_on <= '0'; end if;
             if s_hurtflash /= 0 then s_bord_hurt <= '1'; else s_bord_hurt <= '0'; end if;
-            -- low HP (<= 1/4 max): the border pulses, 16 fields on / 16 off
+            -- low HP (<= 1/4 max): the border pulses, 16 ticks on / 16 off
             if shift_left(resize(s_hp, 10), 2) <= resize(s_maxhp, 10) and s_fcnt(4) = '1' then
                 s_bord_low <= '1';
             else
@@ -1572,6 +1630,7 @@ begin
             if v_newedge = '1' then
                 s_game <= G_CREATE;
                 s_ts <= TS_IDLE;
+                s_run <= '0';
                 s_turn_pending <= '0';
                 s_use_pending  <= '0';
             else
@@ -1633,9 +1692,10 @@ begin
                                 if s_gaddr = C_MAP * C_MAP - 1 then
                                     s_gaddr <= (others => '0');
                                     s_gi <= 0;
-                                    -- seed the level's LFSR (K2 + depth) for the rooms
+                                    -- seed the level's LFSR (K2 + depth) for the rooms:
+                                    -- 128 dungeons, each with 8 counts of the knob
                                     s_glfsr <= x"A5" & "000" & std_logic_vector(s_depth)
-                                               & registers_in(1);
+                                               & registers_in(1)(9 downto 3) & "000";
                                     s_gst <= GN_RPICK;
                                 else
                                     s_gaddr <= s_gaddr + 1;
@@ -1875,21 +1935,12 @@ begin
                                 s_gst <= GN_MONH;
                             when GN_MONH =>
                                 s_nm_hp <= to_unsigned(C_MON_HP(to_integer(s_nm_t)) + s_dbon_hp, 8);
+                                s_nmw <= '1';
                                 s_gst <= GN_MONW;
                             when GN_MONW =>
                                 -- an unspawned slot just goes inactive (its stale
                                 -- position/type are never read while inactive)
-                                for j in 0 to C_MONS - 1 loop
-                                    if s_nm_oh(j) = '1' then
-                                        s_mdx(j) <= "00";          -- a fresh spawn doesn't glide
-                                        s_mdy(j) <= "00";
-                                        s_mactive(j) <= s_nm_en;
-                                        s_mx(j)    <= s_nm_x;
-                                        s_my(j)    <= s_nm_y;
-                                        s_mtype(j) <= s_nm_t;
-
-                                    end if;
-                                end loop;
+                                s_md_clr   <= '1';                  -- a fresh spawn doesn't glide
                                 s_hpw_we   <= '1';                  -- s_nm_oh = slot s_gi
                                 s_hpw_addr <= to_unsigned(s_gi, 3);
                                 s_hpw_data <= std_logic_vector(s_nm_hp);
@@ -1913,11 +1964,21 @@ begin
                             when TS_IDLE =>
                                 if v_go = '1' then
                                     s_turn_pending <= '0';
+                                    s_run  <= '1';
+                                    s_auto <= '0';
+                                    s_rdir <= s_dir;
                                     s_tcnt <= s_tcnt + 1;
                                     s_ts <= TS_PMON;
                                 elsif v_ugo = '1' then
                                     s_use_pending <= '0';
+                                    s_run <= '0';
                                     s_ts <= TS_USE;
+                                elsif s_dir /= s_rdir then
+                                    s_run <= '0';
+                                elsif s_ftick = '1' and s_run = '1' and s_moving = '0' then
+                                    s_auto <= '1';             -- walk on
+                                    s_tcnt <= s_tcnt + 1;
+                                    s_ts <= TS_PMON;
                                 end if;
                             when TS_PMON =>
                                 -- compute the player target cell (heading, clamped)
@@ -1957,7 +2018,10 @@ begin
                                     end if;
                                 end loop;
                                 if v_occ = '1' then
-                                    s_game <= G_COMBAT;
+                                    s_run <= '0';
+                                    if s_auto = '0' then       -- (walking on never attacks)
+                                        s_game <= G_COMBAT;
+                                    end if;
                                     s_cs <= CS_INIT;
                                     s_ts <= TS_IDLE;
                                 else
@@ -1968,6 +2032,10 @@ begin
                                 -- in TS_PMON, valid since TS_PSW)
                                 v_dest := to_integer(unsigned(s_map_q));
                                 if walkable(s_map_q) then s_t_walk <= '1'; else s_t_walk <= '0'; end if;
+                                if not walkable(s_map_q) or v_dest = C_T_DOOR or v_dest = C_T_STAIRS
+                                   or v_dest = C_T_WEAPON or v_dest = C_T_CHEST then
+                                    s_run <= '0';
+                                end if;
                                 if v_dest = C_T_STAIRS then s_t_stairs <= '1'; else s_t_stairs <= '0'; end if;
                                 if v_dest = C_T_WEAPON then s_t_weapon <= '1'; else s_t_weapon <= '0'; end if;
                                 if v_dest = C_T_CHEST  then s_t_chest  <= '1'; else s_t_chest  <= '0'; end if;
@@ -2019,6 +2087,8 @@ begin
                                         end if;
                                         s_ts <= TS_MSTART;
                                     end if;
+                                elsif s_auto = '1' then
+                                    s_ts <= TS_IDLE;           -- walked up to a wall: no turn
                                 else
                                     s_ts <= TS_MSTART;
                                 end if;
@@ -2051,8 +2121,7 @@ begin
                                 -- turns after a successful flee).  Glide: forget
                                 -- last turn's steps, restart the glide distance.
                                 s_mi <= 0;
-                                s_mdx <= (others => "00");
-                                s_mdy <= (others => "00");
+                                s_md_clr <= '1';
                                 s_mg_start <= '1';
                                 if s_grace /= 0 then
                                     s_grace <= s_grace - 1;
@@ -2094,6 +2163,7 @@ begin
                                 -- chase only within C_AGGRO cells
                                 if s_adx <= C_AGGRO and s_ady <= C_AGGRO then
                                     s_aggro <= '1';
+                                    s_run   <= '0';            -- a monster near: stop
                                 else
                                     s_aggro <= '0';
                                 end if;
@@ -2146,6 +2216,7 @@ begin
                                 -- bump check on the registered target (short path)
                                 if s_tx = s_px and s_ty = s_py then
                                     s_ctarget <= s_mi;          -- bump -> combat
+                                    s_run <= '0';
                                     s_cmt  <= s_sel_mt;
                                     s_cmhp <= s_sel_mhp;
                                     s_game <= G_COMBAT;
@@ -2174,8 +2245,7 @@ begin
                                 if s_mwalk = '1' and s_mocc = '0' then
                                     s_mx(s_mi) <= s_tx;
                                     s_my(s_mi) <= s_ty;
-                                    s_mdx(s_mi) <= s_cdx;           -- glide from the old cell
-                                    s_mdy(s_mi) <= s_cdy;
+                                    s_md_set <= '1';                -- glide from the old cell
                                     if s_mi = C_MONS - 1 then s_ts <= TS_IDLE;
                                     else s_mi <= s_mi + 1; s_ts <= TS_MREQ; end if;
                                 elsif s_alt_ok = '1' and s_alt_used = '0' then
@@ -2194,7 +2264,8 @@ begin
 
                     ----------------------------------------------------------
                     -- Combat: one round per S7 flip (K3 picks the action) or S9
-                    -- flip (drink a potion).  One arithmetic op per state.
+                    -- flip (drink a potion).  One arithmetic op per state.  A cast
+                    -- without the MP, no potion left or full HP: a word, no round.
                     when G_COMBAT =>
                         case s_cs is
                             when CS_INIT =>
@@ -2233,6 +2304,7 @@ begin
                                 s_fb_dv <= '0';
                                 s_fb_tv <= '0';
                                 s_pk <= PK_NONE;
+                                s_cs <= CS_PSUB;
                                 case s_cb_act_l is
                                     when 0 =>                              -- Attack
                                         s_pk <= PK_DMG;
@@ -2243,7 +2315,8 @@ begin
                                         s_fb_res <= R_BLCK;
                                     when 2 =>                              -- Cast
                                         if s_mp < s_cost then
-                                            s_fb_res <= R_NOMP;            -- wasted round
+                                            s_fb_res <= R_NOMP;
+                                            s_cs <= CS_INPUT;              -- choose again
                                         else
                                             s_mp <= s_mp - s_cost;
                                             case to_integer(s_class) is
@@ -2272,7 +2345,11 @@ begin
                                         end if;
                                     when 3 =>                              -- Item: potion
                                         if s_pots = 0 then
-                                            s_fb_res <= R_NOPOT;           -- wasted round
+                                            s_fb_res <= R_NOPOT;
+                                            s_cs <= CS_INPUT;              -- choose again
+                                        elsif s_hpfull = '1' then
+                                            s_fb_res <= R_FULL;
+                                            s_cs <= CS_INPUT;
                                         else
                                             s_pots <= s_pots - 1;
                                             s_pk <= PK_HEAL;
@@ -2285,7 +2362,6 @@ begin
                                             s_fled <= '1';
                                         end if;
                                 end case;
-                                s_cs <= CS_PSUB;
                             when CS_PSUB =>
                                 case s_pk is
                                     when PK_DMG  => s_diff <= s_raw - s_cmdef;
@@ -3039,7 +3115,7 @@ begin
                         v_eid := C_MON_BASE + to_integer(s_mtype(i));
                         v_wdx := s_mdx(i); v_wdy := s_mdy(i);
                         v_mir := s_mface(i);
-                        -- idle bob: every 32 fields, odd/even slots alternate
+                        -- idle bob: every 32 ticks, odd/even slots alternate
                         if i mod 2 = 0 then v_bob := s_fcnt(5);
                         else                v_bob := not s_fcnt(5); end if;
                         if i = s_ctarget then v_tgt := s_flash_on; end if;

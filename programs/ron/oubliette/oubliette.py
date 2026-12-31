@@ -358,18 +358,18 @@ LAVA = [
 
 # (name, fg_rgb, bg_rgb, art).  Tile id = index; keep 0..5 stable (used by VHDL).
 TILES = [
-    ("FLOOR",   (112, 100, 82), (60, 52, 42),   FLOOR),    # 0
+    ("FLOOR",   (100, 90, 74),  (60, 52, 42),   FLOOR),    # 0 - lines below Y 384: one step under the figures in the retro palettes
     ("WALL",    (74, 66, 60),   (34, 30, 28),    WALL),    # 1 - dark bedrock fill
     ("DOOR",    (170, 108, 44), (64, 42, 24),    DOOR),    # 2
     ("STAIRS",  (235, 225, 130),(44, 40, 30),    STAIRS),  # 3
     ("WATER",   (96, 158, 228), (30, 62, 116),   WATER),   # 4
-    ("RUBBLE",  (128, 118, 104),(52, 46, 40),    RUBBLE),  # 5
+    ("RUBBLE",  (98, 91, 80),   (52, 46, 40),    RUBBLE),  # 5 - (same)
     ("WALL2",   (166, 158, 138),(74, 82, 62),    WALL2),   # 6 - dungeon outline rock
     ("CHEST",   (240, 198, 74), (120, 72, 30),   CHEST),   # 7 - treasure chest
     ("WEAPON",  (222, 228, 238),(90, 82, 72),    WEAPON),  # 8 - sword on ground
     ("GRASS",   (96, 184, 84),  (54, 74, 46),    GRASS),   # 9
     ("SAND",    (214, 194, 132),(150, 130, 86),  SAND),    # 10
-    ("CRACKED", (112, 102, 90), (58, 52, 46),    CRACKED), # 11
+    ("CRACKED", (99, 90, 80),   (58, 52, 46),    CRACKED), # 11 - (same)
     ("PILLAR",  (184, 176, 162),(58, 54, 48),    PILLAR),  # 12 - solid column
     ("BONES",   (228, 222, 206),(56, 50, 44),    BONES),   # 13
     ("MOSS",    (78, 156, 86),  (48, 64, 42),    MOSS),    # 14
@@ -787,6 +787,7 @@ RES_WORDS = [  # combat result word, index = R_* in the VHDL
     ("R_NONE", "    "), ("R_HIT", "HIT "), ("R_BASH", "BASH"), ("R_FIRE", "FIRE"),
     ("R_STAB", "STAB"), ("R_CRIT", "CRIT"), ("R_HEAL", "HEAL"), ("R_BLCK", "BLCK"),
     ("R_NOMP", "NOMP"), ("R_NOPOT", "NONE"), ("R_FAIL", "FAIL"),
+    ("R_FULL", "FULL"),
 ]
 
 

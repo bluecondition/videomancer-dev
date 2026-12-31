@@ -1,4 +1,4 @@
-# OUBLIETTE (v1.0.0 — top-down turn-based roguelike)
+# OUBLIETTE (v1.1.0 — top-down turn-based roguelike)
 
 **STATUS: FINAL — signed off by Ron on 2026-10-10** ("I think we can
 finalize oubliette"). v1.0.0 is the v0.5.0 bitstreams with the TOML version
@@ -14,15 +14,15 @@ device with `./capture_preset.sh` if wanted.
 | Control | Function |
 |---|---|
 | K1 Class | Warrior / Mage / Rogue / Cleric (labelled; read at game start, the HUD previews its stats) |
-| K2 Seed | dungeon seed (with depth) |
+| K2 Seed | dungeon number 0-127 (with depth) |
 | K3 Action | combat action (labelled): Attack / Defend / Cast / Item / Flee |
 | K4 Zoom | Far / Wide / Normal / Close = 16 / 32 / 64 / 128 px cells at 1080p (labelled; the same fraction of the screen height at 720p / SD since v1.0.3) |
 | K5 Torch | light radius 2-8 cells; the top of the travel = full light (no fog) |
 | K6 Palette | Colour / Game Boy / Amber / CGA / C64 (labelled) |
-| S7 Step/Act | each flip = one turn (step, attack, confirm), acted on at the next field |
+| S7 Step/Act | each flip = walk on, one round of a fight, or confirm; acted on at the next field |
 | S8 Map | the whole 64×64 level at 16 px cells (fog shows what you've explored) |
 | S9 Potion | each flip drinks a potion (+max HP/2): a turn when exploring, the round's action in combat |
-| S10 Peaceful | monsters never move or attack (default Off) |
+| S10 Peaceful | monsters stay put; one you attack hits back (default Off) |
 | S11 New Game | each flip restarts at class select |
 | P12 Heading | 8-way heading: the top of the travel is N; pushing up from the bottom turns clockwise NE, E, SE, S, SW, W, NW, N (v0.5.0) |
 
@@ -35,8 +35,8 @@ All twelve controls are in use.
   ATK+8 ignoring DEF), Rogue 18/5/3/6 STAB (2 MP: 50% crit for 2×ATK; flee
   always works), Cleric 20/4/3/10 HEAL (4 MP: +max HP/2).
 - **Combat round**: Attack = ATK+0..3−DEF (min 1). Defend halves the hit
-  taken and gives +2 MP. Cast without the MP, or Item with no potion, wastes
-  the round. Flee 50% (Rogue 100%); a successful flee gives two free turns.
+  taken and gives +2 MP. Cast without the MP, or Item with no potion or full
+  health, is refused (no round). Flee 50% (Rogue 100%); a successful flee gives two free turns.
 - **MP** regenerates +1 every 4th step. **Potions**: start with 1, chests give
   one half the time (plus gold), kills drop one 1 in 4, max 9.
 - **Level-up** at level×8 XP: +3 max HP, +1 ATK, +1 DEF on even levels,
@@ -49,6 +49,29 @@ All twelve controls are in use.
 - **Depth 7** has no stairs: the dragon (HP 60, ATK 16, DEF 7 with the
   depth bonus) guards the last room and never moves. Killing it wins; gold
   is the score.
+
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **Figures in the retro palettes** (`oubliette.py` TILES): the lines of FLOOR, RUBBLE and CRACKED are at Y 377 / 379 / 379 now (413 / 474 / 420
+  before), one theme step under the warrior, mage, rat, bat and dragon. MOSS left as it is.
+- **Walk on** (`s_run`, `s_auto`, `s_rdir` in `p_game`): one S7 flip keeps the hero walking, a new turn each time the glide has ended (8 ticks a
+  cell). He stops at a wall, door, item or stairs (TS_PWAIT), with a monster within 6 cells (TS_MAGG), next to a monster that stands in the
+  way (TS_PSCAN: walking on never attacks; this also covers the dragon and S10 Peaceful) and when the slider turns the heading. Walking up to a wall by himself costs no
+  turn. A test player on the compiled logic: all of 23 games won, about 440 walking flips a game instead of about 1,240, no fight started
+  by the walk.
+- **Lost round** (CS_PLAYER): Cast without the MP, or a potion with none left or at full health, says NOMP / NONE / FULL and goes back to
+  CS_INPUT; the monster no longer strikes (hero 5 HP before and after, both ways).
+- **Seed** (GN_CLEAR): K2 bits 9..3 only, 128 dungeons with 8 counts each. 512 keeps its dungeon; presets 300 / 700 / 900 are 296 / 696 / 896 and
+  play other dungeons than before. Display 0-127; the display rounds, so next to a border the number can be one off. K2 is still read again at each staircase.
+- **Labelled knobs at the bottom** (`p_ctl`): K1, K3, K6 no longer read positions 0..4 as label numbers (their default is the first
+  label); K4 does so only until it has first moved (`s_k4_live`).
+- **One speed in every format** (`s_rate`, `s_tkn`, `s_tdue`): the glide counts in quarter units, 1/8 cell per 1/30 s, bobbing, messages, flashes and
+  the low-health pulse in ticks. 1080p30 as before. At 24 / 25 Hz messages stay a quarter longer.
+- **Timing**: the monsters' glide directions (`s_md_clr`, `s_md_set`) are written one clock later, new monster slots (`s_nmw`) by a flag set
+  one state earlier; both leave the long decode of the generator state that was the critical path. Same games, step for step.
+- **Text**: README with How to play; S10 described as it works. Preset Init first. Seed 1 instead of 2.
+- **Numbers:** HD Dual 6387 cells, 26 RAM, 76.1 MHz (seed 1; 70.5 before); HD Analog 6329 cells, 25 RAM, 81.5 MHz; HD HDMI 83.2 MHz. Latency 16 clocks, unchanged.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 81.51, SD Analog 87.13, HD HDMI 83.22, SD HDMI 80.68, HD Dual 76.13, SD Dual 81.40, HD Standalone 76.24, SD Standalone 75.09; HD HDMI HSYNC -0.83 ns.
 
 ## v1.0.3 (2026-10-17) — resolution scaling
 
