@@ -5,6 +5,11 @@ luma — the classic Rutt/Etra look: bright material rises out of a sagging
 dark floor, glowing lines on black, with hidden-line terrain occlusion
 (each nearer line drops an opaque skirt hiding the lines behind it).
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **Presets as first made**: Green Phosphor, Topographic, Flyover and Deep Cut are back on the settings they were made on (K1 512, K2 128, K4 512, K5 512,
+  K6 300, S8 On, S9 Luma, S10 Run, S11 Positive, plus each preset's own values; Deep Cut S7 on). TOML only.
+
 ## v1.1.0, 2026-12-31: approved changes of the published review
 
 - **Soft limit for the relief** (`p_write` W4). With M = the reach (252, or
