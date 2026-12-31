@@ -10,7 +10,7 @@
 [program]
 processing_delay_clks = 20
 program_id = "com.czartroniks.grist"
-program_version = "1.0.2"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Grist"
 author = "czartroniks"
@@ -29,7 +29,7 @@ parameter_id = "rotary_potentiometer_1"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 204
+initial_value = 512
 display_min_value = 0
 display_max_value = 100
 name_label = "Fine"
@@ -48,14 +48,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 454
-display_min_value = 8
-display_max_value = 64
 name_label = "Block"
-suffix_label = "px"
+value_labels = ["8 px", "16 px", "32 px", "64 px"]
+initial_value_label = "16 px"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
@@ -138,45 +133,60 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
-name = "Film Stock"
-rotary_potentiometer_1 = 550
-rotary_potentiometer_2 = 250
-rotary_potentiometer_3 = 300
-rotary_potentiometer_4 = 700      # mid-tone grain, clean blacks and whites
-rotary_potentiometer_5 = 512
-rotary_potentiometer_6 = 512
-toggle_switch_7 = 1               # living grain
-toggle_switch_8 = 0
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 341
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 490
+rotary_potentiometer_6 = 457
+toggle_switch_7 = 1
+toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 180
+linear_potentiometer_12 = 416
+
+[[preset]]
+name = "Film Stock"
+rotary_potentiometer_1 = 1000
+rotary_potentiometer_2 = 160
+rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 600  # grain mostly in the mid-tones
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 530
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 70  # light: the picture keeps its tones
 
 [[preset]]
 name = "Mezzotint"
-rotary_potentiometer_1 = 700
-rotary_potentiometer_2 = 450
+rotary_potentiometer_1 = 996
+rotary_potentiometer_2 = 696
 rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 300
 rotary_potentiometer_5 = 512
 rotary_potentiometer_6 = 512
 toggle_switch_7 = 1
-toggle_switch_8 = 0
-toggle_switch_9 = 1               # B/W print
+toggle_switch_8 = 1
+toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 1023    # full develop
+linear_potentiometer_12 = 1023  # full develop
 
 [[preset]]
 name = "Concrete"
-rotary_potentiometer_1 = 400
-rotary_potentiometer_2 = 900      # the octave stack carries it
-rotary_potentiometer_3 = 800      # 64 px blocks
+rotary_potentiometer_1 = 920
+rotary_potentiometer_2 = 908
+rotary_potentiometer_3 = 800  # 64 px clumps
 rotary_potentiometer_4 = 200
-rotary_potentiometer_5 = 415
+rotary_potentiometer_5 = 415  # dark pits
 rotary_potentiometer_6 = 512
-toggle_switch_7 = 0               # frozen material
-toggle_switch_8 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
@@ -184,14 +194,14 @@ linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Corroded"
-rotary_potentiometer_1 = 600
-rotary_potentiometer_2 = 500
+rotary_potentiometer_1 = 760
+rotary_potentiometer_2 = 720
 rotary_potentiometer_3 = 500
 rotary_potentiometer_4 = 200
-rotary_potentiometer_5 = 159      # dense dark pitting
-rotary_potentiometer_6 = 560
+rotary_potentiometer_5 = 255  # dense dark pitting
+rotary_potentiometer_6 = 640
 toggle_switch_7 = 0
-toggle_switch_8 = 0
+toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
@@ -199,33 +209,48 @@ linear_potentiometer_12 = 420
 
 [[preset]]
 name = "Star Dust"
-rotary_potentiometer_1 = 350
-rotary_potentiometer_2 = 200
+rotary_potentiometer_1 = 200
+rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 300
-rotary_potentiometer_5 = 800
-rotary_potentiometer_6 = 300      # darkened print
+rotary_potentiometer_5 = 620  # sparse bright specks
+rotary_potentiometer_6 = 150  # dark print
 toggle_switch_7 = 1
-toggle_switch_8 = 0
+toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 250
+linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Etched Print"
-rotary_potentiometer_1 = 500
-rotary_potentiometer_2 = 600
+rotary_potentiometer_1 = 792
+rotary_potentiometer_2 = 816
 rotary_potentiometer_3 = 500
 rotary_potentiometer_4 = 400
 rotary_potentiometer_5 = 447
 rotary_potentiometer_6 = 512
 toggle_switch_7 = 0
-toggle_switch_8 = 0
+toggle_switch_8 = 1
 toggle_switch_9 = 0
-toggle_switch_10 = 1              # posterize plates + boiling contours
+toggle_switch_10 = 1  # four inks
 toggle_switch_11 = 0
 linear_potentiometer_12 = 500
+
+[[preset]]
+name = "Negative Plate"
+rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 200
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 480
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1  # four inks, inverted
+toggle_switch_11 = 1
+linear_potentiometer_12 = 700
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs),

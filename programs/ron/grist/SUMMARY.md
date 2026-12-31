@@ -7,6 +7,37 @@ three hash octaves + pores feed one comparator,
 `out = clamp(512 + (Y - thr + N) * gain)`, and P12 DEVELOP rides the gain
 from transparent additive grain (1x) to a hard mezzotint (~72x).
 
+## v1.1.0, 2026-12-31 — approved changes from the published-set review
+
+- **K1 Fine, K2 Coarse over their whole travel** (sequencer states 75..25). The divider that
+  renormalised the grain is gone: peak grain X = K1 x Xmax, Xmax = 440 - 340 (1 - develop)^2 (~100 at
+  0 %, 440 at 100 %), coarse gain = X K2 / 12, fine gain = X (1 - K2) / 4, on the serial multiplier.
+  Both gains carry extra bits (gfe x 2, gce x 4), the pixel path only shifts them out. K1 / K2 have the
+  same +-1 of 255 hold as Develop had. Default Fine 204 -> 512, bit-identical picture (S7 off, d = 0.00).
+  At Develop 0 the default grain is stronger than before (peak 50 instead of 12), at 100 % weaker
+  (220 instead of 380): Fine up gives the full spray back.
+- **K3 Block sizes the whole grain**: fine cells of 1/1/2/4 px (`s_gsh`), so Soft's specks are
+  4/4/8/16 px. Between cells the field moves smoothly: the first hash row fades into a fifth one
+  (`c4_g`), and across a running sum (`c8_a`: column in minus the column four cells back) replaces the
+  delay taps; it is loaded anew in every blanking. Pits and the 4 px mottle grow along. Names 8 / 16 /
+  32 / 64 px; the loaded label index counts until the knob first moves (`s_k3_live`).
+- **S10 Etch = four inks.** Before the gain the range is split at 256 / 512 / 768 (N14: `c14_k` the
+  step, `c14_d` the distance from its middle), after it the value lands between that step's two inks
+  (`c16_lo/of/hi`: 0, 292, 584, 876). Gain at least 4x with Etch on. The old plates after the clamp
+  are gone. In colour only the darkest step drains its chroma.
+- **Presets**: all with Soft on; Mezzotint, Concrete, Etched Print keep their old grain amounts at the
+  new knob positions; Corroded has fewer pits and more light (it was nearly black with Soft); Film
+  Stock (light film grain) and Star Dust (sparse sparks over a dark print) are new looks; Negative
+  Plate is new; Init first.
+- **Same speed in every format** (1080p30 is the reference): the Animate clock `s_ga` counts eighths,
+  a new grain every 16 = 15 times a second; under interlace only on every second field, so both
+  fields of a frame match.
+- Numbers: 5658 cells (5066 before), no block RAM, HD Analog 85.6 / 85.2 / 86.3 MHz (seeds 1 / 2 / 61),
+  latency 20 in every mode. Against v1.0.2 in the fast model: power-up bit-identical at 1080p30 with
+  Animate on, at 720p and 480i with Animate off; 14 fields of the old one at 720p60 equal 28 of the new
+  one bit for bit. The TOML seed 61 was picked for the old netlist's HD HDMI HSYNC timing.
+- Build (stock LZX flow on core 1.0.3, seed 61, 8 of 8): MHz HD Analog 86.29, SD Analog 87.94, HD HDMI 96.29, SD HDMI 88.90, HD Dual 81.47, SD Dual 81.10, HD Standalone 90.67, SD Standalone 87.94; HD HDMI HSYNC -0.86 ns.
+
 ## v0.3.2 — resolution scaling (2026-10-17)
 
 - The K3 block octave (8..64) is structure, so it now hashes **virtual
