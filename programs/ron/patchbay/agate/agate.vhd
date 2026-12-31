@@ -24,8 +24,8 @@
 --   K2  Lean      balance of the V-into-H (left) and H-into-V (right) modulation depths
 --   K3  Detail    amplitude ratio from each stage to the next finer one (0.25 .. 0.75)
 --   K4  Speed     drift of the five stage phases (bipolar, square law, +-8 deadband)
---   K5  Bands     gain into the wavefolder: colour bands per base cycle (4 octaves)
---   K6  Colour    rotates the colouriser: which half of the palette the fold sweeps
+--   K5  Colour    rotates the colouriser: which half of the palette the fold sweeps (one turn over the knob)
+--   K6  Camera    how far the picture's luma pushes X
 --   S7  Shape     Round (sine) / Angular (triangle)
 --   S8  Bookmatch Off / On: the H ramp mirrored about the screen centre
 --   S9  Veins     Off / On: pale or dark lines at the band edges
@@ -69,6 +69,16 @@ architecture agate of program_top is
             when 5 | 6 | 14 => return to_unsigned(384, 12);
             when 1 | 2 | 10 => return to_unsigned(512, 12);
             when others     => return to_unsigned(256, 12);
+        end case;
+    end function;
+    -- a field's length in eighths of a 1080p30 field: everything that moves by itself moves at one speed in every format
+    function f_rate(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 7 | 13         => return to_unsigned(8, 4);
+            when 3 | 9 | 11     => return to_unsigned(10, 4);
+            when 1 | 5 | 8 | 12 => return to_unsigned(5, 4);
+            when others         => return to_unsigned(4, 4);
         end case;
     end function;
     -- x step in half virtual px per pixel: 1080 = 2, 720p = 3, SD = 4 (SD = the centre 1440 virtual px)
@@ -239,7 +249,7 @@ architecture agate of program_top is
     -- oscillator source (Source = Osc): 2-D triangle lattice, 640 x 540 virtual px, drifting
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field: x 16 and x 12 both close after 2^14
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -249,6 +259,7 @@ architecture agate of program_top is
 
     -- timing / zone / width
     signal s_tid  : std_logic_vector(3 downto 0) := (others => '0');
+    signal s_rt   : unsigned(3 downto 0) := to_unsigned(8, 4);          -- the field's length, 1/8 of a 1080p30 field
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
@@ -265,7 +276,10 @@ architecture agate of program_top is
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);
     signal s_g5 : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);   -- K6 camera pass: glided K6 Camera
     signal s_cgq : unsigned(6 downto 0) := to_unsigned(32, 7);         -- camera gain, 65 k / 1024 (K6 top +25 %; was 13 k / 128)
-    signal l_v13 : unsigned(11 downto 0) := (others => '0');
+    signal l_old : unsigned(11 downto 0) := (others => '0');           -- luma store, interpolated: the cell before,
+    signal l_dl  : signed(12 downto 0) := (others => '0');             -- the difference,
+    signal l_ac  : unsigned(14 downto 0) := (others => '0');           -- the value at stage 13 (12.3)
+    signal l_p13 : std_logic := '0';
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(0, 13);
     signal s_gp : unsigned(12 downto 0) := to_unsigned(800 * 8, 13);
     signal s_gm : unsigned(12 downto 0) := (others => '0');
@@ -295,7 +309,7 @@ architecture agate of program_top is
     constant c_g  : unsigned(11 downto 0) := to_unsigned(512, 12);     -- Bands gain, Q8 (K5 Bands fixed at 512)
     signal c_rot  : unsigned(7 downto 0) := (others => '0');
     signal c_my, c_mu, c_mv : unsigned(9 downto 0) := to_unsigned(512, 10);   -- the window's mean colour
-    signal c_d    : unsigned(13 downto 0) := (others => '0');          -- drift per field (speed^2 / 16)
+    signal c_d    : unsigned(14 downto 0) := (others => '0');          -- drift per field (speed^2 / 16 x its length)
     signal c_d1, c_d2, c_d3, c_d4 : unsigned(14 downto 0) := (others => '0');
     signal p0 : unsigned(19 downto 0) := to_unsigned(136315, 20);
     signal p1 : unsigned(19 downto 0) := to_unsigned(744489, 20);
@@ -466,9 +480,11 @@ begin
         variable v_s  : signed(10 downto 0);
         variable v_m  : unsigned(9 downto 0);
         variable v_e  : signed(10 downto 0);
+        variable v_gd : signed(14 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
+            s_rt  <= f_rate(s_tid);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
 
@@ -545,8 +561,11 @@ begin
                         s_gd <= signed(resize(s_gr & "000", 15)) - signed(resize(s_gm, 15));
                         z_gp <= "01";
                     when "01" =>
-                        if s_gd > 16 or s_gd < -16 then
-                            s_gd <= shift_right(s_gd, 3);
+                        -- (K5's ends are the same palette: its gap is taken modulo the knob, the short way round)
+                        v_gd := s_gd;
+                        if z_gc = 4 then v_gd := resize(s_gd(12 downto 0), 15); end if;
+                        if v_gd > 16 or v_gd < -16 then
+                            s_gd <= shift_right(v_gd, 3);
                             if z_gc = 3 and s_gd > -33 and s_gd < 33 then s_gd <= (others => '0'); end if;   -- camera: +-4
                         else
                             s_gd <= (others => '0');
@@ -590,6 +609,7 @@ begin
                     when 414 => z_sel <= to_unsigned(16, 5); z_pre <= '1';
                     when 438 => z_sel <= to_unsigned(17, 5); z_pre <= '1';
                     when 462 => z_sel <= to_unsigned(18, 5); z_pre <= '1';
+                    when 486 => z_sel <= to_unsigned(19, 5); z_pre <= '1';
                     when others => null;
                 end case;
             end if;
@@ -612,7 +632,8 @@ begin
                     when 15 => z_fa <= resize(c_dx, 36);                    z_fb <= resize(g_wm1, 16);           -- (W - 1) dx
                     when 16 => z_fa <= resize(c_fh, 36);                    z_fb <= resize(s_ys, 16);            -- dy
                     when 17 => z_fa <= resize(c_fh, 36);                    z_fb <= to_unsigned(1080, 16);       -- centre line
-                    when others => z_fa <= resize(s_vm, 36);                z_fb <= resize(s_vm, 16);            -- speed^2
+                    when 18 => z_fa <= resize(s_vm, 36);                    z_fb <= resize(s_vm, 16);            -- speed^2
+                    when others => z_fa <= resize(f_acc(17 downto 4), 36);  z_fb <= resize(s_rt, 16);            -- x the field's length
                 end case;
             end if;
             if z_ld = '1' then
@@ -678,12 +699,12 @@ begin
                         if s_bm = '1' then c_xst <= f_acc(30 downto 1); else c_xst <= (not f_acc(30 downto 1)) + 1; end if;
                     when 434 => c_dy <= resize(f_acc(28 downto 7), 26);
                     when 458 => c_y0 <= resize(c_dy(25 downto 1), 26) - f_acc(25 downto 0);
-                    when 482 => c_d <= f_acc(17 downto 4);
-                    when 483 =>
-                        c_d1 <= resize(c_d, 15) - resize(c_d(13 downto 2), 15);
-                        c_d2 <= resize(c_d, 15) + resize(c_d(13 downto 2), 15);
-                        c_d3 <= resize(c_d(13 downto 1), 15) + resize(c_d(13 downto 3), 15);
-                        c_d4 <= resize(c_d, 15) - resize(c_d(13 downto 3), 15);
+                    when 506 => c_d <= f_acc(17 downto 3);
+                    when 507 =>
+                        c_d1 <= c_d - resize(c_d(14 downto 2), 15);
+                        c_d2 <= c_d + resize(c_d(14 downto 2), 15);
+                        c_d3 <= resize(c_d(14 downto 1), 15) + resize(c_d(14 downto 3), 15);
+                        c_d4 <= c_d - resize(c_d(14 downto 3), 15);
                     when others => null;
                 end case;
             end if;
@@ -827,11 +848,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_rt; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
             if s_src = '1' then
@@ -1053,10 +1074,18 @@ begin
             end if;
             l_wa <= l_ra2;
             l_we <= s_gav_sr(10) and l_p12;
+            -- the store's cells, eight pixels wide, become an even slope: l_ac (12.3) goes from the cell before
+            -- (l_old, taken on a cell's last pixel) to this one in eight steps of an eighth of the difference, and
+            -- starts afresh from l_old at every cell.  In blanking all of them rest on cell 0
+            if s_gav_sr(10) = '0' or l_p12 = '1' then l_old <= l_f; end if;
+            l_dl <= signed(resize(l_f, 13)) - signed(resize(l_old, 13));
+            l_p13 <= l_p12;
+            if l_first = '1' then l_ac <= v_l & "000";
+            elsif s_gav_sr(10) = '0' or l_p13 = '1' then l_ac <= l_old & "000";
+            else l_ac <= l_ac + unsigned(resize(l_dl, 15)); end if;
             -- K6 camera pass: luma x 65 k / 16384 in its own stage (one pixel later): 25 % = x1 (x13/16 before
             -- the +25 %), 50 % = x2.5, 100 % = x5; four times that for the oscillator.  v_mp <= 4080 x 64 < 2^18
-            l_v13 <= v_l;
-            v_mp := l_v13 * s_cgq;
+            v_mp := l_ac(14 downto 3) * s_cgq;
             if s_src = '1' then s13_l <= v_mp(17 downto 2); else s13_l <= resize(v_mp(17 downto 4), 16); end if;
 
             -- 23..25: U = X * Bands (mod 4 colouriser cycles), 1024 per cycle

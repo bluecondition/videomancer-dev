@@ -12,7 +12,7 @@ Paper marbling and cut agate: the H and V ramps cross-modulate through four octa
 | K2 | Lean | -100–100 | Left: the bands are combed sideways and lie down. Right: they stand up as pillars with flame-like edges. Centre: both at once. |
 | K3 | Detail | 0–100% | How much fine combing rides on the big swirls, from smooth swirls at 0% to tight, detailed combing at 100%. |
 | K4 | Speed | -100–100 | Speed of the flowing stone; the big swirls and the fine combs drift at their own rates and directions. Left of centre reverses it, centre freezes it. |
-| K5 | Colour | 0–100% | Which part of the banded palette the stone uses: blues, creams and ambers at 0%, through rusts, maroons and teals, to teal, black and blue at 100%. |
+| K5 | Colour | 0–100% | Which part of the banded palette the stone uses: blues, creams and ambers at 0%, through rusts, maroons and teals, to teal, black and blue at about 75% and round again; 100% is the same as 0%. |
 | K6 | Camera | 0–100% | How strongly the brightness of the picture pushes the bands aside, stirring the subject into the stone. 0% shows the plain stone. |
 | S7 | Shape | Round / Angular | Round: curved swirls. Angular: zig-zag chevrons. |
 | S8 | Bookmatch | Off / On | On mirrors the stone left and right, like a split slab opened like a book. |
@@ -23,12 +23,12 @@ Paper marbling and cut agate: the H and V ramps cross-modulate through four octa
 
 ## Presets
 
-Agate, Split Stone, Suminagashi, Neon Comb, Ruled, Deep Fold.
+Init, Agate, Split Stone, Suminagashi, Neon Comb, Ruled, Deep Fold.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 40 clocks (`processing_delay_clks`).
+- Input-to-output latency: 44 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

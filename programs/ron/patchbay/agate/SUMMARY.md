@@ -4,8 +4,21 @@
 phase-modulate each other through three octaves, and the folded X ramp drives a wavefolder and a banded
 colouriser. Paper marbling, suminagashi, cut agate.
 
+**v1.1.0, 2026-12-31: approved changes of the published-set review**
+- The camera bends the bands without stair steps: the luma store (one value for every 8 pixels) is interpolated across each cell
+  (l_old, l_dl, l_ac 12.3) ahead of the multiply by the camera gain; the picture's push moves by 4 pixels at most. The Osc lattice
+  runs through the same store and has smooth edges too. The slow update down the picture (1/16 a line) stays.
+- K5 glides the short way round (glide channel 4, its difference modulo the knob): 1000 -> 20 is a turn of 15 degrees.
+- One speed in every format, 1080p30's: the five phase drifts (multiplier slot 19: speed^2 x the field's length, f_rate) and the
+  Osc lattice step by the field's length; 60 Hz formats now move at half their old speed.
+- Preset Init (the power-up state) added in front; README: K5's teal, black and blue sit at about 75 %.
+- 44 clocks as before. HD Analog 6,696 cells, 24 RAM; seed 1 77.22 MHz, seed 2 79.33 MHz. HD Dual, the config with the least to
+  spare: 6,803 cells, 25 RAM; seed 1 86.95 MHz, seed 2 82.05 MHz.
+
 Flash `out/rev_b/ron/patchbay/agate.vmprog`; rebuild with `./build_set.sh patchbay agate`.
 Work files: `.patchbay_work/rb_agate/` (`notes.md`, `proto.py`, `imodel.py`, `cmp_final.png`, `sheet.png`, `strip.png`).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 77.22, SD Analog 81.77, HD HDMI 90.41, SD HDMI 81.12, HD Dual 86.95, SD Dual 81.98, HD Standalone 81.96, SD Standalone 86.39; HD HDMI HSYNC -0.61 ns.
 
 ## The patch
 
@@ -52,7 +65,7 @@ the bands wave; at 100 % they are folded several times over into fine marbling.
 | K2 | Lean | pan between the X VCAs and the Y VCAs | left: the V ramp modulates H (bands combed sideways, lying down); right: the H ramp modulates V (upright pillars with flame edges); centre: both |
 | K3 | Detail | attenuator ratio between stages | 0.25 (only the big swirl) .. 0.5 (default) .. 0.75 (the fine stages as strong as the coarse: tight combing) |
 | K4 | Speed | drift of the five VCO phases | bipolar, square law, +-8 deadband at the centre (frozen); each phase at its own rate and direction |
-| K5 | Colour | colouriser rotate (moved from K6 in v0.1.1) | which half of the ten-band palette the fold sweeps: blue / cream / amber .. rust / maroon / teal .. teal / black / blue. Default 0. (K5 Bands is fixed at its old default 512 = wavefolder gain 2.0) |
+| K5 | Colour | colouriser rotate (moved from K6 in v0.1.1) | which half of the ten-band palette the fold sweeps: blue / cream / amber .. rust / maroon / teal .. teal / black / blue (75 %) .. blue again; 100 % is the same as 0. Default 0. (K5 Bands is fixed at its old default 512 = wavefolder gain 2.0) |
 | K6 | Camera | gain of the luma into X | camera strength 0 .. 100 %, default 50 %: 0 % = no camera (the black-input stone), 25 % = the v0.1.0 depth (0.2 swirl at white), 50 % = x2, 100 % = x4; the Osc lattice keeps its 4x over the camera. Glided, +-4 deadband |
 | S7 | Shape | VCO waveform | Round (sine: curved swirls) / Angular (triangle: zig-zag chevrons) |
 | S8 | Bookmatch | H ramp rectifier | Off / On: the H ramp becomes \|x - centre\|, the stone mirrored left / right like a split slab |
