@@ -346,7 +346,7 @@ class Run:
         R.e = e
         R.ports = {p: np.array([q.get(p, 0) for q in R.o], np.int64) for p in R.P.ports}
         cam = r34t.moment(clip, t, tid) if clip != "osc" else r34t.moment("street", t, tid)
-        R.f = cam.astype(np.int64)
+        R.f = fr = cam.astype(np.int64)
         mk = ringstore if R.b.ringed else store
         R.store = mk(R.f, R.W, R.f.shape[0], emu.LINES[tid][1]) if not R.b.lined else None
         R.tabs = R.tables()
@@ -379,6 +379,9 @@ class Run:
             f[:, 0::2, 1] = f[:, 1::2, 1] = (q["c"][:, 0::2] << 2) + 512
             f[:, 0::2, 2] = f[:, 1::2, 2] = (q["c"][:, 1::2] << 2) + 512
             R.store = mk(f, R.W, f.shape[0], emu.LINES[R.tid][1])
+            fr = f
+        if hasattr(R.m, "prepare"):                                        # (what a program's own hardware makes of the picture)
+            R.m.prepare(R, fr, n)
 
     def write(R, tabs, mem, order):
         """what a field's program writes into the tables: mem = {table: words}"""

@@ -151,8 +151,12 @@ def build(m, name, quiet=False):
     v += base38.CPU_D.replace("@CM@", c.vhdl()).replace("@CA@", str(ca)).replace("@XB@", str(c.xbits - 1))
     if copy:
         v += base38.COPY_D
+    RD, RB = base38.RING_D, base38.RING_B
+    for o, n in getattr(m, "RING_EDIT", []):                             # (a program may let something else use the ring's writer as well)
+        assert (RD + RB).count(o) == 1, o
+        RD, RB = RD.replace(o, n), RB.replace(o, n)
     if b.ringed:
-        v += base38.RING_D
+        v += RD
     if b.lined:
         v += base38.LINE_D.replace("@KW@", kw)
     if Q:
@@ -177,7 +181,7 @@ def build(m, name, quiet=False):
     if copy:
         v += base38.COPY_B
     if b.ringed:
-        v += base38.RING_B
+        v += RB
     if b.lined:
         v += base38.LINE_B.replace("@KW@", kw)
     if Q:

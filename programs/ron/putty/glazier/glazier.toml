@@ -1,0 +1,186 @@
+# Glazier - putty set, concept round 38, 2026-12-30 (v0.1.0).  Patterned glass slides past in front of the picture: ribs, dimples, pyramids, bullseyes, raindrops, cracks.  See glazier.vhd.
+
+[program]
+processing_delay_clks = 68
+program_id = "com.czartroniks.glazier"
+program_name = "Glazier"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Material"]
+program_type = "processing"
+description = "Patterned glass slides past in front of the picture: ribs, dimples, pyramids, bullseyes, raindrops, cracks."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# ribbed, hammered, pyramids, bullseye, raindrops, basket weave, wavy, cracked: an eighth of the knob each
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Pattern"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 51
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how big the pattern is
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Size"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the glass moves past
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Slide"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the colour of the glass: clear at 0 %, then round the colour wheel
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Stain"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how deep the shadows are and how bright the glints
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Light"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# another sheet of the same glass behind it, turned, sliding the other way
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Second Pane"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# all over the picture, or a door that slides to and fro in front of it
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Glass Is"
+value_labels = ["Everywhere", "Sliding Door"]
+initial_value_label = "Everywhere"
+
+# red is bent less, blue more
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Fringes"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the pattern lies straight, or on its corner
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Turned"
+value_labels = ["Straight", "45 Degrees"]
+initial_value_label = "Straight"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far the glass bends the picture
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Thickness"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 348
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Shattered"
+rotary_potentiometer_1 = 972
+rotary_potentiometer_2 = 634
+rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 573
+rotary_potentiometer_5 = 614
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Rain On Window"
+rotary_potentiometer_1 = 573
+rotary_potentiometer_2 = 563
+rotary_potentiometer_3 = 51
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 716
+linear_potentiometer_12 = 675
+
+[[preset]]
+name = "Old Pub Door"
+rotary_potentiometer_1 = 430
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 102
+rotary_potentiometer_5 = 614
+toggle_switch_8 = 1
+linear_potentiometer_12 = 593
+
+[[preset]]
+name = "Pyramids"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 358
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 409
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+linear_potentiometer_12 = 491
+
+[[preset]]
+name = "Two Panes"
+rotary_potentiometer_1 = 696
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 460
+rotary_potentiometer_4 = 491
+rotary_potentiometer_5 = 563
+toggle_switch_7 = 1
+linear_potentiometer_12 = 1023
