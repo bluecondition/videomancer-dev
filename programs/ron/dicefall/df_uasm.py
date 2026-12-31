@@ -73,6 +73,7 @@ CTLR = {
     'wfree': 15,        # 1: the ring entry at the write pointer is free
     'fld': 16,          # the renderer's field counter (8 bits)
     'ncap': 17,         # dice the engine keeps up with in this mode
+    'rate': 18,         # motion a field, eighths of the 1080p30 step (timing ID)
 }
 
 # engine ROM regions: sine 0..64; numeral corner weights per face shape

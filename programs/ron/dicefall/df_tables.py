@@ -46,7 +46,7 @@ Q14 = 16384
 HDR, COLB, DATA = 0, 40, 76
 
 # body colours (sRGB) from the look model -> 10-bit Y'UV (BT.601)
-COLOR_ORDER = ["crimson", "midnight", "obsidian", "bone", "emerald", "amethyst",
+COLOR_ORDER = ["crimson", "midnight", "lime", "bone", "emerald", "amethyst",
                "frost", "ember", "lagoon", "bubblegum", "smoke", "sunflower"]
 
 

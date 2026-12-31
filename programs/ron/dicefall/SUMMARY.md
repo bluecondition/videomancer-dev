@@ -1,5 +1,18 @@
 # Dicefall — dev notes
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **fall-speed and same speed** (`df_ucode.py`, "the fall" and SPIN). The fall is a 32-bit position `FQ` (Q4 lines with 15 more bits), stepped by (P12 + 16) x rate x frame height: full = 17 lines a frame at 1080p30, a screen in about two seconds in every format (it was 8.2 lines a field whatever the format). The tumble clock runs four times quicker at full. `rate` is control input 18 from the timing ID, in eighths of the 1080p30 step (4 at 60 fields, 5 at 50, 8 at 30, 10 at 24 / 25). The default Fall 200 became 94 and Tumble 300 became 75: the same picture at 1080p30, frame by frame.
+  - The review's text gives a screen a second at 60 pictures and two seconds at 30. Ron's later rule (one speed everywhere, 1080p30's) wins: two seconds everywhere.
+- **more-dice** (`p_tid`, `s_ncap`). Up to 32 small dice at 1080p24 to 30, 28 (mix) or 24 (d20s) at 720p60 and 1080i, 12 / 8 at 480p and 576p; table in DESIGN.md. The review hoped for 40 and 30: the engine's timeline against the beam does not carry them (40 at the smallest size arrive up to 12 lines late, their tops would be cut).
+- **Known, there before:** with all d20s, the largest size and full Fall, the corner of a die at the very top of the picture can be missing for one field at 720p60 and 1080i60 (sim and model agree; up to 16 lines late). It is the ring of four entries: three dice above the first line have to be ready before the second one on screen is freed. The new limits do not make it worse.
+- **black-dice.** `obsidian` is `lime` (RGB 150, 214, 24) with black numerals (`nat20_model.py`, `df_tables.py`, `df_ucode.py`): block RAM contents only.
+- **camera-behind.** K6 `Camera`, start 0: `s_cam` (top four bits, latched per field) goes in as the factor of the output's existing luma product wherever nothing is drawn, chroma full / half / none. While it is on, the backdrop is black, which gives each die its thin dark outline; the numerals of video dice stay opaque.
+- **speed-margin.** One restructure: the records' registers (about 230 bits) load on the step number alone in `p_rrec`, and the deposit pipe picks its data by the edge loop's own two flags; both used to hang on the sequencer's full decode. The picture is the same bit for bit.
+- **presets.** Six: Init, Slate d20s, Video Dice, Hailstorm, Slow Drift, Dice on Camera (Tumble and Fall converted).
+- Fit: HD Analog 7,050 LC / 30 block RAMs, HD HDMI 7,057 / 30, HD Dual 7,159 / 31, HD Standalone 6,990 / 30, SD Dual 6,991 / 32 (the RAM counts are the published ones). **`[firmware] seed = 3`** (was 4): HD Analog 78.39, HD HDMI 79.56, HD Dual 86.20, HD Standalone 80.21 MHz, SD Dual 75.86 (needs 27). With this logic seed 1 gives 82.20 / 78.71 / 75.75 on the first three, seed 4 70.46 / 76.80 on HD Analog / HD HDMI, seed 5 75.33 / 71.08 / 82.57. Latency 16 (measured).
+- Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 78.39, SD Analog 78.54, HD HDMI 79.56, SD HDMI 86.10, HD Dual 86.20, SD Dual 75.86, HD Standalone 80.21, SD Standalone 76.70; HD HDMI HSYNC +0.17 ns.
+
 ## Release build fit (2026-12-10, community release v1.0.0)
 
 The stock LZX core takes 3-4 more block RAMs in the SD configs (31 on HD Analog: SD HDMI, SD Standalone and SD Dual failed).

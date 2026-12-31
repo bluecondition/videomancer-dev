@@ -31,13 +31,22 @@ XSHIFT = 3
 SLOTW = 128
 PRE = 128                                # dry lines before line 0
 
-MODES = {   # W, frame lines, interlaced, xa (Q12 offset), line clocks, SD
-    '1080p': (1920, 1080, 0, 0, 2200, 0),
-    '720p': (1280, 720, 0, 0, 1650, 0),
-    '480i': (720, 486, 1, 455, 858, 1),
-    '576i': (720, 576, 1, -256, 864, 1),
+MODES = {   # W, frame lines, interlaced, xa (Q12 offset), line clocks, SD, motion step (eighths)
+    '1080p': (1920, 1080, 0, 0, 2200, 0, 8),            # 1080p30
+    '720p': (1280, 720, 0, 0, 1650, 0, 4),
+    '480p': (720, 480, 0, 512, 858, 1, 4),
+    '480i': (720, 486, 1, 455, 858, 1, 4),
+    '576i': (720, 576, 1, -256, 864, 1, 5),
 }
-NCAP = {(0, 0): 20, (0, 1): 20, (1, 0): 4, (1, 1): 6}   # dice the engine keeps up with: (SD, mix)
+
+
+def ncap(sd, il, mix, rate, k4):
+    """dice the engine keeps up with (dicefall.vhd p_tid)"""
+    if sd:
+        return (6 if mix else 4) if il else (12 if mix else 8)
+    if rate >= 8:
+        return ([32, 28, 28, 28, 24, 24, 24, 24] if mix else [32, 28, 24, 24, 24, 24, 20, 20])[k4 >> 6] if k4 < 512 else 20
+    return ([28, 24] if mix else [24, 20])[k4 >> 7] if k4 < 256 else 20
 
 
 def wrap(v, bits):
@@ -201,13 +210,13 @@ def render_sprites(die, line, buf):
     return clocks
 
 
-def render(fields=4, mode='1080p', count=600, tumble=300, light=340, size=878,
-           fall=200, mix=False):
+def render(fields=4, mode='1080p', count=600, tumble=75, light=340, size=878,
+           fall=94, mix=False):
     """run `fields` fields; returns the last one's (Y, U, V) and info"""
-    W, HF, il, xa, lclk, sd = MODES[mode]
+    W, HF, il, xa, lclk, sd, rate = MODES[mode]
     ctl = {CTLR['k1']: count, CTLR['k2']: tumble, CTLR['k3']: light, CTLR['k4']: size,
            CTLR['slider']: fall, CTLR['sw']: int(mix), CTLR['W']: W, CTLR['hf']: HF,
-           CTLR['ilace']: il, CTLR['field']: 0, CTLR['xa']: xa, CTLR['ncap']: NCAP[(sd, int(mix))],
+           CTLR['ilace']: il, CTLR['field']: 0, CTLR['xa']: xa, CTLR['ncap']: ncap(sd, il, mix, rate, size), CTLR['rate']: rate,
            CTLR['rhf']: int(round((1 << 20) / HF))}
     eng = Engine(ctl)
     for f in range(fields):
@@ -271,10 +280,10 @@ def main():
     ap.add_argument('--mode', default='1080p')
     ap.add_argument('--fields', type=int, default=4)
     ap.add_argument('--count', type=int, default=1023)
-    ap.add_argument('--tumble', type=int, default=300)
+    ap.add_argument('--tumble', type=int, default=75)
     ap.add_argument('--light', type=int, default=340)
     ap.add_argument('--size', type=int, default=878)
-    ap.add_argument('--fall', type=int, default=200)
+    ap.add_argument('--fall', type=int, default=94)
     ap.add_argument('--mix', action='store_true')
     ap.add_argument('--out', default=os.path.join(HERE, 'df_preview.png'))
     args = ap.parse_args()

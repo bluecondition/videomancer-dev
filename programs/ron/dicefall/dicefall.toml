@@ -1,20 +1,20 @@
 # DICEFALL — many small dice tumbling down the screen.
 #
-# v0.3.0.  NAT20's scanline vector dice, many at once: each die a random
+# NAT20's scanline vector dice, many at once: each die a random
 # colour, numbered, every outline and crease exactly anti-aliased, falling
 # and tumbling about its own random spin.  K1 sets how many, K2 how fast
-# they tumble, K3 the light, K4 their size; P12 is the fall speed.  S7 picks
-# all d20s or a random mix of d4..d20, S8 a black or gray backdrop, S9
-# random colours or the incoming video shaded onto the dice.  HD
-# shows up to 20 dice, SD 4 (d20s) or 6 (a mix): SD has a fifth of HD's
-# clocks a field to compute them.
+# they tumble, K3 the light, K4 their size, K6 the live picture behind them;
+# P12 is the fall speed.  S7 picks all d20s or a random mix of d4..d20, S8 a
+# black or gray backdrop, S9 random colours or the incoming video shaded onto
+# the dice.  HD shows up to 20 dice, more when they are small; SD has far
+# fewer clocks a field to compute them and shows 4 to 12.
 #
 # Author: czartroniks
 
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.dicefall"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Dicefall"
 author = "czartroniks"
@@ -23,7 +23,7 @@ categories = ["Scene", "Material"]
 program_type = "processing"
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
-description = "Many small numbered dice tumbling down the screen, in random colours or the input video. Knobs: count, tumble, light, size."
+description = "Many small numbered dice tumble down the screen, in random colours or over the live picture. The slider sets the fall speed."
 url = "https://github.com/lzxindustries/videomancer-community-programs"
 
 # --- Rotary Potentiometers (Knobs 1-6) ---
@@ -44,7 +44,7 @@ parameter_id = "rotary_potentiometer_2"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 300
+initial_value = 75
 display_min_value = 0
 display_max_value = 100
 name_label = "Tumble"
@@ -75,6 +75,17 @@ suffix_label = "%"
 # --- Toggle Switches ---
 
 [[parameter]]
+parameter_id = "rotary_potentiometer_6"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+name_label = "Camera"
+suffix_label = "%"
+
+[[parameter]]
 parameter_id = "toggle_switch_7"
 name_label = "Dice"
 value_labels = ["d20", "Mix"]
@@ -99,7 +110,7 @@ parameter_id = "linear_potentiometer_12"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 200
+initial_value = 94
 display_min_value = 0
 display_max_value = 100
 name_label = "Fall"
@@ -112,15 +123,94 @@ suffix_label = "%"
 [[preset]]
 name = "Init"
 rotary_potentiometer_1 = 1023
-rotary_potentiometer_2 = 300
+rotary_potentiometer_2 = 75
 rotary_potentiometer_3 = 340
 rotary_potentiometer_4 = 878
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 0
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 0
-linear_potentiometer_12 = 200
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 94
+
+[[preset]]
+name = "Slate d20s"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 75
+rotary_potentiometer_3 = 120
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 94
+
+[[preset]]
+name = "Video Dice"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 75
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 94
+
+[[preset]]
+name = "Hailstorm"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 340
+rotary_potentiometer_4 = 878
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Slow Drift"
+rotary_potentiometer_1 = 500
+rotary_potentiometer_2 = 15
+rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Dice on Camera"
+rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 110
+rotary_potentiometer_3 = 340
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 140
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
-# chosen so every HD config closes timing at 74.25 MHz.
-seed = 4
+# chosen so every HD config closes timing with room.
+seed = 3

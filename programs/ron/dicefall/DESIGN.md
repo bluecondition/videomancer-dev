@@ -29,6 +29,19 @@ NAT20 stores every die's crossing records twice, so the engine can compute the n
 
 ## Capacity (model, `df_rtlmodel.py`)
 
+The limit is set in `p_tid` from the format, S7 and (HD) K4's top bits, 20 at the default size and above:
+
+| Format | Limit (d20s / mix), smallest size first |
+|---|---|
+| 1080p24 to 30 | 32 / 32, 28 / 28, 24 / 28 (from K4 128), 24 / 24 (256), 20 / 24 (384), 20 / 20 (512) |
+| 720p50 / 60, 1080i | 24 / 28, 20 / 24 (from K4 128), 20 / 20 (256) |
+| 480p, 576p | 8 / 12 |
+| 480i, 576i | 4 / 6 |
+
+They come from a timeline of the engine against the beam (the emulator's clock counts, 40 fields at full fall and tumble): the least spare time before a die is needed is 4 lines or more, except 2 to 3 with small mixed dice at 1080i. At the largest sizes 20 dice were already short: see SUMMARY.md, v1.1.0.
+
+Measured for v0.3.0:
+
 | Mode | Dice | Engine clocks a field (budget) | Worst line (budget) |
 |---|---|---|---|
 | 1080p | 20 d20s / 20 mix | 1,008k / 598k (1.24M) | 694 (2,200) |

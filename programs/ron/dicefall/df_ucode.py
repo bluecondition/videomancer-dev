@@ -61,7 +61,7 @@ YST, YOFF, NEO = r('yst'), r('yoff'), r('neo')
 TB, NT, EB, NE, NB, SPL = (r(n) for n in ('tbase', 'nt', 'ebase', 'ne', 'nbase', 'split'))
 ZY = r('zy')
 # the fall (persistent across fields) and this field's dice
-FALL, GEN, TT, FCTR = r('fall'), r('gen'), r('tt'), r('fctr')
+FALL, FQ, GEN, TT, FCTR = r('fall'), r('fq'), r('gen'), r('tt'), r('fctr')
 ND, DLT, PP, HH, DK = r('nd'), r('dlt'), r('pp'), r('hh'), r('dk')
 YT, SEED, DCNT = r('yt'), r('seed'), r('dcnt')
 
@@ -166,8 +166,8 @@ e('SHR', T0, T0, imm=6)
 e('AND', T0, T0, imm=8191)
 e('JR', a=RET)
 
-# SPIN: t1 = an angle, phase + rate x the tumble clock (the rate even,
-# +-2 .. 8, so the clock's wrap at 2^19 never shows)
+# SPIN: t1 = an angle, phase + rate x the tumble clock's top 19 bits (the
+# rate even, +-2 .. 8, so its wrap never shows)
 a.label('SPIN')
 e('MOV', T6, RET)
 call('HASH')
@@ -180,7 +180,8 @@ e('JNZ', a=T0, imm='sp_nz')
 e('LDI', T0, imm=4)
 a.label('sp_nz')
 e('SHL', T0, T0, imm=1)
-mulsh(T0, TT, T0, 0)
+e('SHR', T2, TT, imm=13)
+mulsh(T0, T2, T0, 0)
 e('SHR', T0, T0, imm=4)
 e('ADD', T1, T1, T0)
 e('JR', a=T6)
@@ -245,34 +246,36 @@ with a.scope():
     e('ADD', T2, T2, 'one')             # K1's top reaches the cap
     e('CTL', T0, imm=CTLR['k1'])
     mulsh(T0, T0, T2, 0)
-    e('SHR', T0, T0, imm=10)
-    e('SHR', T0, T0, imm=1)
+    e('SHR', T0, T0, imm=11)
     e('SHL', ND, T0, imm=1)             # even ...
     e('LDI', T0, imm=2)
     e('MAX', ND, ND, T0)                # ... and >= 2
     e('DIV', DLT, PP, ND)               # the dice' spacing in the cycle, Q4 lines
-    # the fall: P12 0..1023 -> 0.25 .. 8.2 lines a field (Q4: 4 .. 131),
-    # wrapping round the cycle; each wrap is a new generation
-    e('CTL', T0, imm=CTLR['slider'])
-    e('SHR', T0, T0, imm=3)
-    e('LDI', T1, imm=4)
-    e('ADD', T0, T0, T1)
-    mulsh(T0, T0, YST, 0)               # per field: interlace steps 2 lines
-    e('ADD', FALL, FALL, T0)
-    a.label('fa_w')
-    e('JLT', a=FALL, b=PP, imm='fa_ok')
-    e('SUB', FALL, FALL, PP)
-    e('ADD', GEN, GEN, 'one')
-    e('JMP', imm='fa_w')
-    a.label('fa_ok')
-    # the tumble clock (K2), kept below 2^19 (the spin rates are even, so
-    # the wrap never shows)
+    # motion steps once a field, by RATE eighths (4 at 60 fields a second, 5
+    # at 50, 8 at 30, 10 at 24 / 25): the same speed in every format
+    e('CTL', T1, imm=CTLR['rate'])
+    # the tumble clock (K2): 32 bits, wrapping by itself; SPIN takes its top
+    # 19 (the spin rates are even, so the wrap never shows)
     e('CTL', T0, imm=CTLR['k2'])
+    mulsh(T0, T0, T1, 0)
+    e('SHL', T0, T0, imm=12)
     e('ADD', TT, TT, T0)
-    a.ldc(T1, 1 << 19, T6)
-    e('JLT', a=TT, b=T1, imm='tt_ok')
-    e('SUB', TT, TT, T1)
-    a.label('tt_ok')
+    # the fall: P12 0..1023 -> 1/4 .. 17 lines a frame at 1080p30, in
+    # proportion to the picture's height (full: the screen in two seconds).
+    # FQ holds it with 15 more bits than FALL (Q4 lines), wrapping round the
+    # cycle; each wrap is a new generation
+    e('CTL', T0, imm=CTLR['slider'])
+    e('LDI', T2, imm=16)
+    e('ADD', T0, T0, T2)
+    mulsh(T0, T0, T1, 0)
+    mulsh(T0, T0, HF, 0)
+    e('ADD', FQ, FQ, T0)
+    e('SHL', T1, PP, imm=15)
+    e('JLT', a=FQ, b=T1, imm='fa_ok')
+    e('SUB', FQ, FQ, T1)
+    e('ADD', GEN, GEN, 'one')
+    a.label('fa_ok')
+    e('SHR', FALL, FQ, imm=15)
     # backdrop: per field line luma step, Q16: (YBOT - YTOP) * 65536 / hf * ystep
     e('CTL', T0, imm=CTLR['rhf'])
     e('LDI', T1, imm=YBOT - YTOP)
@@ -707,8 +710,8 @@ with a.scope():
     OX, OY, VX, VY, UX, UY = PXr, PYr, UXr, UYr, RXr, RYr
     DET, RR, DUX, DVX, DUY, DVY = (r(n) for n in ('det', 'rr', 'dux', 'dvx', 'duy', 'dvy'))
     SX0, SW, LY0, LY1 = (r(n) for n in ('sx0', 'sw', 'ly0', 'ly1'))
-    QV = a.block('QV', 7)               # a face's corners, then the first ones again
-    assert QV + 6 < 128
+    QV = R[0][0]                        # a face's corners, then the first ones again
+    assert R[2][0] == QV + 6            # (in the rotation's registers, spent by now)
 
     e('LDI', NSO, imm=0)
     e('SHL', T0, 'die', imm=1)
@@ -1093,7 +1096,7 @@ e('JMP', imm='field')
 
 # ======================================================= engine ROM
 INK_WHITE, INK_BLACK = (238, 236, 228), (14, 14, 16)     # the look model's inks
-BLACK_INK = ("bone", "frost", "sunflower")               # light bodies get black ink
+BLACK_INK = ("bone", "frost", "sunflower", "lime")       # light bodies get black ink
 # numeral layout (the look model's): cap height (die units), and where the
 # numeral sits -- TC: along UPV from P; d8/d20 from a small offset (die units)
 LAYOUT = {"d4": dict(ink=0.22, tc=0.50, cond=1.0), "d6": dict(ink=0.50, tc=0.0, cond=1.0),
