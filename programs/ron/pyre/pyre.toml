@@ -1,7 +1,7 @@
 [program]
 processing_delay_clks = 12
 program_id = "com.czartroniks.pyre"
-program_version = "1.1.0"
+program_version = "1.2.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Pyre"
 author = "czartroniks"
@@ -68,9 +68,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "toggle_switch_7"
-name_label = "Ember"
+name_label = "Outlines"
 value_labels = ["Off", "On"]
-initial_value_label = "On"
+initial_value_label = "Off"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -121,7 +121,7 @@ rotary_potentiometer_3 = 586
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 512
 rotary_potentiometer_6 = 512
-toggle_switch_7 = 1
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
@@ -136,7 +136,7 @@ rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 420
 rotary_potentiometer_5 = 700
 rotary_potentiometer_6 = 330
-toggle_switch_7 = 1
+toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
@@ -166,7 +166,7 @@ rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 560
 rotary_potentiometer_5 = 600
 rotary_potentiometer_6 = 512
-toggle_switch_7 = 1
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 1
@@ -181,7 +181,7 @@ rotary_potentiometer_3 = 1023
 rotary_potentiometer_4 = 700
 rotary_potentiometer_5 = 300
 rotary_potentiometer_6 = 260
-toggle_switch_7 = 1
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 1
@@ -196,7 +196,7 @@ rotary_potentiometer_3 = 400
 rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 640
 rotary_potentiometer_6 = 700
-toggle_switch_7 = 1
+toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0

@@ -1,5 +1,20 @@
 # Pyre — simulated fire: an advected temperature field (Inferno's successor)
 
+## v1.2.0, 2026-12-31: S7 Outlines (Ron's answer to "burn the outlines")
+
+- **S7 is Outlines Off / On, in place of Ember**; Off at power-up and in all presets. The embers are always on, as they were at power-up. Gas Ring, the one preset that had them off, gets them (d 0.5).
+- **Where it burns** (p_seq, phase B, steps 4..14, only register work in free steps): the fuel average runs twice as long (p_d1, 1/16 a pixel instead of 1/8), then the cell's luma is smoothed along the row (`o_h`, 1/2 a cell in the half grid, 1/4 in the full one) and down the rows (`o_v`, 1/2), and cut into four levels at 32 / 96 / 160 (8 bit) with 8 of hysteresis against the left neighbour. A cell burns where its level differs from the left or upper neighbour's and the smoothed luma changes by 8 a cell (4 sideways in the full grid): the second condition keeps flat areas and grain free of lines. Full grid: the lines are two cells wide sideways, so as wide on screen as in the half grid.
+- **No new block RAM**: the row above (smoothed luma, level, outline: 11 bits) sits in the unused bits of the new-row buffer `nrow` (256 x 16 instead of x 4, the same block). Read at step 4, cell n-3; the write at step 6 goes to n-4, the other read is n-1, so `no_rw_check` stays right.
+- **Row 60** (the bottom edge of the screen) repeats row 59's outline: jobs after vsync read the fuel bank of row 60 at the display's address (old behaviour, unseen in Luma Mod). Rows 61..63 do not burn.
+- **Heat**: `lsrc` carries the outline's heat = burner level + 2 x (pocket noise - 128), so the outlines flicker in the burner's own moving pockets and Fuel sets their strength.
+- **Tongues with black between**: with Outlines and Luma Mod on the cooling is 16 higher (20 at 24 / 25 fields) and T/16 instead of T/32; above the default Blaze the 16 shrink to 2 at 100 % (p_boost BF2), so the flames grow.
+- **Luma Mod off + Outlines**: the burner as always, and an outline cell takes fire when it is hotter than T 40, so the bottom fire climbs up the picture's outlines.
+- Tried and dropped: the difference to a running average (bands instead of lines, street full of fire); no pockets (drawn lines, no tongues); two-row lines (street too full).
+- Regression with S7 off: d 0.00 at 1080p30, 720p60 and 480i for power-up, Blaze 100 %, Bypass and the presets except Gas Ring.
+- Seen at 720p60 on faces, street, dance and noisy (grain: the outlines stand still over 8 steps, no sparkle), at 1080p30 and 480i the same picture.
+- Size: HD Analog 6,473 LC / 26 RAM (v1.1.0: 6,206 / 26), 83.4 / 78.8 MHz on seeds 1 / 2. No `[firmware] seed`. Latency 12.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 83.35, SD Analog 82.96, HD HDMI 79.40, SD HDMI 84.68, HD Dual 83.79, SD Dual 84.78, HD Standalone 85.26, SD Standalone 85.62; HD HDMI HSYNC -0.43 ns.
+
 ## v1.1.0, 2026-12-31: approved changes of the published-set review
 
 - **Luma Mod gets hot** (p_boost BF2, p_seq step 7): luma has its own amplitude `s_lamp` = `s_samp` + (P12 - 575)/4 above the default slider position, 271 at 100 % (was 159), so white (235) injects 255. The burner keeps `s_samp`. Up to 575 nothing changes.
@@ -10,7 +25,6 @@
 - Five new presets: Campfire, Gas Ring, City on Fire, Smoulder, Inferno.
 - 1080p30 power-up, burner and Blue Flame: bit for bit as 1.0.6 (d 0.00).
 - Size: HD Analog 6,206 LC / 26 RAM, 87.3 / 80.0 MHz on seeds 1 / 2; HD Standalone 6,022 LC / 25 RAM, 86.4 / 81.4 MHz (1.0.6: 5,931 LC, 84.2 MHz the slowest HD config). No `[firmware] seed`.
-- Left out: "burn the outlines" (waits for Ron).
 - Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.32, SD Analog 87.08, HD HDMI 86.51, SD HDMI 89.17, HD Dual 80.03, SD Dual 77.05, HD Standalone 86.37, SD Standalone 91.17; HD HDMI HSYNC +0.61 ns.
 
 **v1.0.4 (2026-10-18) — resolution scaling.**  The grid always spans the
@@ -203,7 +217,7 @@ smoke, Bypass is a true passthrough.
 - **K4 Turblnce** — curl-noise gain kt = K4/16 (512 -> 32)
 - **K5 Plume** — buoyancy (hot rises up to 4 cells/field faster) + entrainment
 - **K6 Rise** — base rise speed K6/32 + 5 sixteenths of a cell per field (512 -> 21 ~ 1.3 cells)
-- **T7 Ember** — random hot cells
+- **T7 Ember** (until v1.1.0; since v1.2.0 Outlines, see the top): random hot cells
 - **T8 Luma Mod** — bright video cells burn (bottom burner off)
 - **T9 Blue Flame** — negated chroma (yellow -> blue, red -> cyan)
 - **T10 Overlay** — fire opaque over the video, smoke 50%

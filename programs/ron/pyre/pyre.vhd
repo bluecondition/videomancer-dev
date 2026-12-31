@@ -16,8 +16,8 @@
 -- (flow converges toward hotter neighbours -> tongues self-sharpen and
 -- separate).  Parcels cool by a base rate plus a temperature-proportional
 -- term plus a random grain; cool parcels linger as smoke.  A flickering
--- burner at the bottom row (or, in Luma Mod, every bright video cell)
--- injects heat.  Cells are stored as 4 bits with hash-dithered stochastic
+-- burner at the bottom row (or, in Luma Mod, every bright video cell, or
+-- with Outlines only the cells where bright meets dark) injects heat.  Cells are stored as 4 bits with hash-dithered stochastic
 -- rounding, so sub-level cooling rates still act on average.  The grid is
 -- swept one row per display row, just behind the raster, with a one-row
 -- delayed write-back, so ONE grid bank is enough: the raster always sees
@@ -44,6 +44,12 @@
 -- Speed: one step per field at 1080p30; with 60 or 50 fields a second some
 -- fields only refresh the display cache (30 steps a second everywhere), with
 -- 24 / 25 every field takes a step a quarter larger (s_spd, s_step, s_fast).
+--
+-- Outlines (S7): the per-cell luma is smoothed again along the row and down
+-- the rows, cut into four levels, and a cell burns where its level differs
+-- from its left or upper neighbour's (p_seq steps 4..14, phase B).  The state
+-- of the row above sits in the spare bits of the new-row buffer.  Without Luma
+-- Mod the outlines catch fire only where the burner's flames reach them.
 --
 -- License: GPL-3.0
 -- Author: czartroniks
@@ -265,16 +271,17 @@ architecture pyre of program_top is
   signal g_waddr : unsigned(13 downto 0) := (others => '0');
   signal g_wd : unsigned(3 downto 0) := (others => '0');
 
-  -- new-row buffer (sim results for the row in progress), sim-x indexed
-  type t_nrow is array(0 to 255) of unsigned(3 downto 0);
+  -- new-row buffer (sim results for the row in progress), sim-x indexed:
+  -- temperature 3..0; for the outlines smoothed luma 11..4, level 13..12, outline 14
+  type t_nrow is array(0 to 255) of unsigned(15 downto 0);
   signal nrow : t_nrow := (others => (others => '0'));
   attribute ram_style of nrow : signal is "block";
   attribute no_rw_check of nrow : signal is true;
   signal nr_raddr : unsigned(7 downto 0) := (others => '0');
-  signal nr_q, nr_qf : unsigned(3 downto 0) := (others => '0');
+  signal nr_q, nr_qf : unsigned(15 downto 0) := (others => '0');
   signal nr_we : std_logic := '0';
   signal nr_waddr : unsigned(7 downto 0) := (others => '0');
-  signal nr_wd : unsigned(3 downto 0) := (others => '0');
+  signal nr_wd : unsigned(15 downto 0) := (others => '0');
 
   -- display row cache: 3 slots x 256 cells (grid-x indexed).  addr = slot(2) & x(8)
   type t_cache is array(0 to 1023) of unsigned(3 downto 0);
@@ -337,7 +344,7 @@ architecture pyre of program_top is
   signal s_dval : unsigned(6 downto 0) := (others => '0');
 
   -- switches
-  signal s_ember, s_lumamod, s_blue, s_overlay, s_bypass : std_logic := '0';
+  signal s_outl, s_lumamod, s_blue, s_overlay, s_bypass : std_logic := '0';
 
   -- per-field constants (boost FSM)
   signal s_incx : unsigned(15 downto 0) := to_unsigned(8738, 16);   -- 256 cells / 1920 px
@@ -458,6 +465,16 @@ architecture pyre of program_top is
   signal src : unsigned(7 downto 0) := (others => '0');
   signal fuelv : unsigned(7 downto 0) := (others => '0');
   signal lsrc : unsigned(7 downto 0) := (others => '0');
+  -- Outlines (S7): the camera's luma per cell, smoothed along the row (o_h) and
+  -- down the rows (o_v), cut into four levels; a cell burns where its level
+  -- differs from the left or the upper neighbour's and the luma really changes there
+  signal o_h : unsigned(7 downto 0) := (others => '0');              -- smoothed along the row
+  signal o_v, o_l : unsigned(7 downto 0) := (others => '0');         -- and down the rows: this cell, left neighbour
+  signal o_dv, o_dh : signed(8 downto 0) := (others => '0');         -- change from above / from the left
+  signal o_lv, o_lu, o_q : unsigned(1 downto 0) := (others => '0');  -- level: this cell (left neighbour until step 11), above, raw
+  signal o_lo, o_hi : std_logic := '0';                              -- just inside the lower / upper end of the raw level
+  signal o_first, o_step, o_ne : std_logic := '0';                   -- column 0; luma changes; level differs from the left
+  signal o_up, o_edge, o_burn : std_logic := '0';                    -- outline above; outline here; this cell burns
   signal gx : unsigned(7 downto 0) := (others => '0');
   signal gfx4, gfy4 : unsigned(3 downto 0) := (others => '0');
   signal gyi, gyi1 : unsigned(5 downto 0) := (others => '0');
@@ -635,7 +652,7 @@ begin
       end if;
 
       if data_in.vsync_n = '0' and s_prev_vsync_n = '1' then
-        s_ember   <= registers_in(6)(0);
+        s_outl    <= registers_in(6)(0);
         s_lumamod <= registers_in(6)(1);
         s_blue    <= registers_in(6)(2);
         s_overlay <= registers_in(6)(3);
@@ -686,6 +703,7 @@ begin
     variable v_k13 : unsigned(12 downto 0);
     variable v_k10 : unsigned(9 downto 0);
     variable v_hot : unsigned(9 downto 0);
+    variable v_oc : unsigned(5 downto 0);
     variable v_st : unsigned(4 downto 0);
     variable v_cs : unsigned(4 downto 0);
     variable v_cb : unsigned(5 downto 0);
@@ -839,6 +857,14 @@ begin
           else
             s_lamp <= resize(s_samp, 9);
           end if;
+          -- Outlines: flames cool faster, so that they stay tongues with black
+          -- between them; above the default Blaze they grow
+          if s_outl = '1' and s_lumamod = '1' then
+            v_oc := to_unsigned(16, 6);
+            if s_fast = '1' then v_oc := to_unsigned(20, 6); end if;
+            if b_p12 > 575 then v_oc := v_oc - resize(v_hot(9 downto 5), 6); end if;
+            s_cbase <= s_cbase + v_oc;
+          end if;
           if s_step = '1' then
             -- advance the noise lattices: eddies ride up with the flow
             -- (separate state: the clamp->add chain was the critical path)
@@ -901,6 +927,11 @@ begin
     variable v_sr : signed(10 downto 0);
     variable v_fl : signed(9 downto 0);
     variable v_q : unsigned(12 downto 0);
+    variable v_ct : unsigned(3 downto 0);
+    variable v_lit : std_logic;
+    variable v_o : unsigned(8 downto 0);
+    variable v_od : signed(8 downto 0);
+    variable v_e : std_logic;
   begin
     if rising_edge(clk) then
       -- default strobes
@@ -1137,7 +1168,7 @@ begin
               if j_wben = '1' and j_n >= 1 and j_n <= j_pend then
                 g_we <= '1';
                 g_waddr <= j_rw & gxa(w_x, s_half);
-                g_wd <= nr_qf;
+                g_wd <= nr_qf(3 downto 0);
               end if;
               -- luma fuel for this cell (bank of the sim row = not the display row's)
               if j_d(0) = '1' then fuelv <= f0_qf(9 downto 2); else fuelv <= f1_qf(9 downto 2); end if;
@@ -1149,12 +1180,17 @@ begin
               if j_wben = '1' and j_n >= 1 and j_n <= j_pend and s_half = '1' then
                 g_we <= '1';
                 g_waddr <= j_rw & (w_x(6 downto 0) & '1');
-                g_wd <= nr_qf;
+                g_wd <= nr_qf(3 downto 0);
               end if;
               q0 <= cb00 + unsigned(mb_p(15 downto 8));
+              -- outlines: the cell above (its row is still in the new-row buffer)
+              nr_raddr <= b_x;
+              o_l <= o_v;
               -- late phase: cooling (fire regime = base + T/32 + grain; smoke = csm + grain)
+              -- (outlines: T/16)
+              if s_outl = '1' and s_lumamod = '1' then v_ct := tadv(7 downto 4); else v_ct := '0' & tadv(7 downto 5); end if;
               if tadv >= 40 then
-                v_cool := resize(s_cbase, 9) + resize(tadv(7 downto 5), 9)
+                v_cool := resize(s_cbase, 9) + resize(v_ct, 9)
                         + resize(unsigned(s_lfsr_q(11 downto 10)), 9);
               else
                 v_cool := resize(s_csm, 9) + resize(unsigned(s_lfsr_q(11 downto 10)), 9);
@@ -1165,16 +1201,21 @@ begin
               q1 <= cb01 + unsigned(mb_p(15 downto 8));
               -- late phase: burner (bottom two rows) / Luma Mod fuel / embers
               v_tn := resize(tn1, 9);
+              v_lit := '0';
+              if lsrc > tn1 then v_lit := '1'; end if;
               if s_lumamod = '1' then
-                if lsrc > tn1 then v_tn := resize(lsrc, 9); end if;
+                if v_lit = '1' then v_tn := resize(lsrc, 9); end if;
               else
                 if j_r = 63 then
                   if src > tn1 then v_tn := resize(src, 9); end if;
                 elsif j_r = 62 then
                   if src > 32 and (src - 32) > tn1 then v_tn := resize(src - 32, 9); end if;
+                elsif s_outl = '1' and v_lit = '1' and tn1 >= 40 then
+                  -- without Luma Mod the outlines catch fire where the burner's flames touch them
+                  v_tn := resize(lsrc, 9);
                 end if;
               end if;
-              if s_ember = '1' and s_lfsr_q(15 downto 5) = "00000000000" then
+              if s_lfsr_q(15 downto 5) = "00000000000" then
                 v_tn := to_unsigned(200, 9);
               end if;
               -- the value finished here was gathered in the previous period for
@@ -1185,9 +1226,16 @@ begin
               -- stochastic rounding to 4 bits: (t*15 + dither) / 256
               v_q := resize(v_tn(7 downto 0) & "0000", 13) - resize(v_tn(7 downto 0), 13)
                    + resize(dthb2, 13);
-              nr_wd <= v_q(11 downto 8);
+              nr_wd <= '0' & o_edge & o_lv & o_v & v_q(11 downto 8);
             when 6 =>
               mb_a <= signed(resize(q1, 10)) - signed(resize(q0, 10));
+              -- outlines: smooth along the row (the same distance on screen in both grids)
+              v_od := signed('0' & fuelv) - signed('0' & o_h);
+              o_first <= '0';
+              if b_x = 0 then
+                o_h <= fuelv; o_first <= '1';
+              elsif s_half = '1' then o_h <= o_h + unsigned(v_od(8 downto 1));
+              else o_h <= o_h + unsigned(v_od(8) & v_od(8 downto 2)); end if;
               mb_b <= signed('0' & syb);
             when 7 =>
               -- Luma Mod injection: (luma8 - 96) * amp
@@ -1204,11 +1252,26 @@ begin
               v_bx := unsigned(signed(resize(b_x & "0000", 12)) - resize(u16, 12));
               gx <= v_bx(11 downto 4) and s_xmask;
               gfx4 <= v_bx(3 downto 0);
+              -- outlines: fetch the cell above
+              if j_r = 0 then o_v <= o_h; else o_v <= nr_qf(11 downto 4); end if;
+              o_lu <= nr_qf(13 downto 12);
+              o_up <= nr_qf(14);
             when 9 =>
               g_raddr <= gyi & gxa(gx, s_half);
               psi <= q0 + unsigned(mb_p(15 downto 8));
+              -- outlines: smooth down the rows
+              v_od := signed('0' & o_h) - signed('0' & o_v);
+              o_dv <= v_od;
+              o_v <= o_v + unsigned(v_od(8 downto 1));
             when 10 =>
               g_raddr <= gyi & gxa((gx + 1) and s_xmask, s_half);
+              -- outlines: change from the left; level = luma + 32, cut every 64
+              o_dh <= signed('0' & o_v) - signed('0' & o_l);
+              v_o := resize(o_v, 9) + 32;
+              if v_o(8) = '1' then o_q <= "11"; else o_q <= v_o(7 downto 6); end if;
+              o_lo <= '0'; o_hi <= '0';
+              if v_o(5 downto 3) = "000" then o_lo <= '1'; end if;
+              if v_o(5 downto 3) = "111" then o_hi <= '1'; end if;
               -- luma injection = clamp((luma8-96)*amp/128, 0..255)
               v_fl := resize(mb_p(17 downto 7), 10);
               if v_fl < 0 then lsrc <= (others => '0');
@@ -1219,8 +1282,33 @@ begin
               mb_b <= signed(resize(s_samp, 10));
             when 11 =>
               g_raddr <= gyi1 & gxa(gx, s_half);
+              -- outlines: keep the left neighbour's level until the luma is 8 past its end
+              o_ne <= '0';
+              if o_first = '1' then
+                o_lv <= o_q;
+              elsif not (o_q = o_lv or (o_lo = '1' and o_q = o_lv + 1) or (o_hi = '1' and o_lv /= 0 and o_q = o_lv - 1)) then
+                o_lv <= o_q; o_ne <= '1';
+              end if;
+              -- and burn only where the smoothed luma changes by 8 from cell to cell
+              -- (4 between the full grid's half as wide cells): no lines in flat areas
+              o_step <= '0';
+              if o_dv(8 downto 4) /= 0 and o_dv(8 downto 4) /= -1 then o_step <= '1'; end if;
+              if o_first = '0' then
+                if o_dh(8 downto 3) /= 0 and o_dh(8 downto 3) /= -1 then o_step <= '1'; end if;
+                if s_half = '0' and o_dh(8 downto 2) /= 0 and o_dh(8 downto 2) /= -1 then o_step <= '1'; end if;
+              end if;
             when 12 =>
               g_raddr <= gyi1 & gxa((gx + 1) and s_xmask, s_half);
+              -- outlines: two cells wide in the full grid, one in the half grid.
+              -- Row 60, half off the screen, repeats row 59; below it nothing burns
+              v_e := o_step and o_ne;
+              if o_step = '1' and o_lv /= o_lu and j_r /= 0 then v_e := '1'; end if;
+              if j_r(5 downto 2) = "1111" then
+                v_e := '0';
+                if j_r(1 downto 0) = "00" then v_e := o_up; end if;
+              end if;
+              o_edge <= v_e;
+              o_burn <= v_e or (o_edge and not s_half and not o_first);
               t00 <= x17(g_qf);
             when 13 =>
               t10 <= x17(g_qf);
@@ -1233,6 +1321,13 @@ begin
               else src <= unsigned(v_sr(7 downto 0)); end if;
             when 14 =>
               t01 <= x17(g_qf);
+              -- outlines: they burn with the burner's own moving pockets
+              if s_outl = '1' then
+                v_sr := resize(signed('0' & s_srcl), 11) + resize(signed('0' & psi & '0'), 11) - 256;
+                if v_sr < 0 or o_burn = '0' then lsrc <= (others => '0');
+                elsif v_sr > 255 then lsrc <= (others => '1');
+                else lsrc <= unsigned(v_sr(7 downto 0)); end if;
+              end if;
               mb_a <= signed(resize(t10, 10)) - signed(resize(t00, 10));
               mb_b <= signed(resize(gfx4, 10));
             when 15 =>
@@ -1345,7 +1440,9 @@ begin
           if s_rowfirst = '1' then f_acc <= d_y1; else f_acc <= f_next; end if;
         else
           v_fd := signed(resize(d_y1, 11)) - signed(resize(f_acc, 11));
-          v_fa := signed(resize(f_acc, 11)) + (v_fd sra 3);
+          v_fd := v_fd sra 3;
+          if s_outl = '1' then v_fd := v_fd sra 1; end if;            -- outlines: twice as smooth
+          v_fa := signed(resize(f_acc, 11)) + v_fd;
           f_acc <= unsigned(v_fa(9 downto 0));
         end if;
       end if;
