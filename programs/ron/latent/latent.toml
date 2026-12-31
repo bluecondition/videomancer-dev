@@ -7,7 +7,7 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.latent"
 program_name = "Latent"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -73,7 +73,7 @@ suffix_label = "%"
 # camera strength: how far the picture pulls the sheets apart
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Depth"
+name_label = "Camera"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
@@ -203,7 +203,7 @@ linear_potentiometer_12 = 1023
 name = "Colour Wheel"
 rotary_potentiometer_1 = 464
 rotary_potentiometer_2 = 640
-rotary_potentiometer_3 = 600
+rotary_potentiometer_3 = 820
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 829
 rotary_potentiometer_6 = 1023

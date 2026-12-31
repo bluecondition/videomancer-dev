@@ -40,7 +40,7 @@
 --   registers_in(2)    K3 Levels   2..16 sheets (Hue: 4 / 8 / 16 directions)
 --   registers_in(3)    K4 Angle    direction of travel, full circle
 --   registers_in(4)    K5 Speed    bipolar, still at centre
---   registers_in(5)    K6 Depth    how far the picture pulls the sheets apart
+--   registers_in(5)    K6 Camera   how far the picture pulls the sheets apart
 --   registers_in(6)(0) S7  Motion  Drift / Rock
 --   registers_in(6)(1) S8  Dots    Static / Stars
 --   registers_in(6)(2) S9  Colour  Blind / Tinted
@@ -1190,7 +1190,7 @@ begin
     -- Field sequencer (starts when vertical blanking is found, every field)
     --   A  knobs, scales, the field's speed (Rock: speed x cosine of a phase)
     --   C  each class: velocity = size x (cos, sin) of its direction, added to
-    --      its offset (Hue adds HP: the direction's spread x Depth)
+    --      its offset (Hue adds HP: the direction's spread x Camera)
     --   L  the grey -> level table between this field's darkest and brightest
     ---------------------------------------------------------------------------
     p_seq : process(clk)
@@ -1295,11 +1295,9 @@ begin
 
                     when ST_A0 =>
                         s_g <= s_h1(9 downto 5);
-                        if s_h2(9 downto 2) = "00000000" then
-                            s_code <= s_h2(1 downto 0);
-                        else
-                            s_code <= s_h2(9 downto 8);
-                        end if;
+                        -- (the default is the first choice, so its label number 0
+                        -- and the knob's bottom end are the same value)
+                        s_code <= s_h2(9 downto 8);
                         v_l := (s_h3 & "0000") - resize(s_h3, 14);
                         s_km2 <= v_l(13 downto 10);
                         v_e := signed('0' & s_mx_e) - signed('0' & s_mn_e);
@@ -1374,7 +1372,7 @@ begin
                         s_mb <= signed('0' & s_wsc);
                         v_go := true; s_ret <= ST_A19;
                     when ST_A19 =>
-                        -- x Depth
+                        -- x Camera
                         s_ma <= resize(v_p(19 downto 4), 17);
                         s_mb <= signed(resize(s_d8, 12));
                         v_go := true; s_ret <= ST_A20;
@@ -1392,11 +1390,12 @@ begin
                         if s_code = "10" then s_st <= ST_HP0; else s_st <= ST_C0; end if;
 
                     when ST_HP0 =>
-                        -- Hue: the sector's direction, about the Angle, x Depth
+                        -- Hue: the sector's direction, about the Angle, x Camera
+                        -- (4 / 8 / 16 of them: a third of Levels each)
                         v_s4 := s_c(5 downto 2);
-                        if s_km2(3) = '1' or (s_km2(2) = '1' and s_km2(1) = '1') then
+                        if s_km2(3) = '1' and (s_km2(2) = '1' or s_km2(1) = '1') then
                             v_dth := v_s4 & "1000";                       -- 16 directions
-                        elsif s_km2(2) = '1' or s_km2(1) = '1' then
+                        elsif s_km2(3) = '1' or s_km2(2) = '1' then
                             v_s4  := v_s4 + 1;
                             v_dth := v_s4(3 downto 1) & "00000";          -- 8
                         else
@@ -1420,7 +1419,7 @@ begin
                         end if;
                         s_ret <= ST_C3; s_st <= ST_W2;
                     when ST_C3 =>
-                        -- class value x (speed x Depth), or x Depth alone
+                        -- class value x (speed x Camera), or x Camera alone
                         if s_code(0) = '0' then
                             s_ma <= resize(s_bq, 17);
                         else

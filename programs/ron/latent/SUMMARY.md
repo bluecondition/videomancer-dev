@@ -2,6 +2,18 @@ LATENT (programs/ron root)
 v0.3.0 built 2026-12-09, not flashed. Concept round 9 (the second "video effect from the year 3000"), approved by
 Ron 2026-12-09 ("Give latent a try at building"). Concept page: https://claude.ai/artifact/UBEhXrKKz7JJEfY5fv69WM
 
+v1.1.0, 2026-12-31: approved changes of the published-set review
+  Levels in Hue: 4 directions below a quarter of the knob, 8 to two thirds, 16 above (s_km2 0-3 / 4-9 / 10-14, state
+    machine of the class offsets). Before, 16 came at 40 % and the rest of the knob was dead. The preset Colour
+    Wheel has K3 at 820 and keeps its 16 directions; the other three codes are as before.
+  K2 at the bottom: 0 .. 3 now give Depth (they gave Compass, Hue, Streams). The default is the first choice, so
+    the label-number decode (s_code) could go.
+  K6 is called Camera on the panel; it did the same job as Depth and does so still.
+  The speed was the same on every format already.
+  Checked at 720p: power-up, Colour Wheel, K2 at 0, 3 and 1023, and the three Hue steps against the settings that
+    gave them before: not one pixel differs. 1080p30 and 480i: power-up and Colour Wheel likewise.
+  Build: 4,182 cells, 22 block RAM on HD Analog, 95.8 MHz (seed 1), 86.2 MHz (seed 2). Latency 36.
+
 History
   v0.1.0  2026-12-09. Flashed the same day. Ron: "Latent looks cool but why at large grain settings does it not
           look like static, it is not random enough. The static on the program cleave looks way more authentic."
@@ -33,10 +45,11 @@ Controls
                Compass: brightness is direction, a half turn from dark to bright, one speed.
                Hue: colour is direction round the wheel, its strength is speed, greys stand still.
                Streams: all the static flows one way and brightness is how much of it holds together.
-  K3 Levels    2 .. 16 sheets (default 6). In Hue: 4, 8 or 16 directions
+  K3 Levels    2 .. 16 sheets (default 6). In Hue: 4, 8 or 16 directions,
+               a third of the knob each (v1.1.0)
   K4 Angle     direction of travel, the full circle
   K5 Speed     bipolar, still inside +-2 % of centre; 240 pixels a second (1080p) at the ends, default about 145
-  K6 Depth     camera strength (default 100 %): how far the picture pulls the sheets apart. At 0 all the static
+  K6 Camera    camera strength (default 100 %): how far the picture pulls the sheets apart. At 0 all the static
                drifts together and there is no picture
   S7 Motion    Drift / Rock (the speed swings as a cosine, so every sheet rocks about its place)
   S8 Dots      Static / Stars (8 % bright points in four brightnesses on black)
@@ -170,3 +183,6 @@ Hardware status: v0.1.0 and v0.2.0 flashed 2026-12-09 (Ron: looks cool; not stat
   Watch: thick bars on HD HDMI (full-screen moving static is the worst case; the levers are a wider luma filter, a
   lower white than 768, or a larger smallest dash). Boil along outlines from camera noise (a block near a level
   edge changes sheet from field to field). A television's noise reduction or motion smoothing will fight it.
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 95.76, SD Analog 88.36, HD HDMI 87.50, SD HDMI 82.69, HD Dual 98.81, SD Dual 91.31, HD Standalone 90.43, SD Standalone 93.52; HD HDMI HSYNC -0.22 ns.
