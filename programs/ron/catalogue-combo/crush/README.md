@@ -28,6 +28,7 @@ The picture as a mosaic, squeezed toward a line that swings from side to side; t
 - **Drain Left**: the picture squeezed against the left edge, its last colours streaming right.
 - **Slow Wipe**: the squeeze opens and closes over the picture from side to side.
 - **Wide Mosaic**: wide 64 px bricks with white joints.
+- **Eight Copies**: eight narrow copies of the picture side by side, cut into tiles.
 - **Torn Tiles**: square tiles torn sideways row by row.
 - **Lost Signal**: every line thrown sideways, as with lost sync.
 

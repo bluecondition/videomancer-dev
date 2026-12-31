@@ -6,6 +6,10 @@ Ron said "crush is good" (2026-09-12). v0.2.0 (2026-10-12) is the first
 finalizing batch. It comes from a code review of v0.1.0 plus the shelf
 audit's notes. v0.1.0 is at git 3fa438d.
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **New preset Eight Copies**: S10 Repeat, P12 at exactly x8, 16 px tiles with a light grid, slow roll. TOML only.
+
 ## v1.1.0, 2026-12-31: approved changes of the published-set review
 
 - **Small cells answer K5, K6, S7 and S11.** (a) Aspect: a cell is at least 2 lines high, `n = max(n, a + 1)`
