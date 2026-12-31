@@ -1,5 +1,30 @@
 # Metamorph (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **K2 Shape glides** (`metamorph.vhd`, zc 38 and p_shape): 64 mixing steps between neighbouring shapes instead of 8. One adder,
+  s = s / 4 + op, from the fraction's lowest bit pair up; the sum runs into the next entry's first two phases (still 8 clocks an entry, zc
+  40 .. 2090). The rounding is half a step (+ 64), so raw 341, 682 and 1023 stand exactly on a main shape, also within the glide's rest
+  band. K2 341 -> 420, 480p, still wave: the old picture stood still for up to 11 fields and then jumped (change 8.7), the new one moves
+  by 1 to 2 every field.
+- **Eyes and echo lines in the palette's colour B** (S10; stages 26 .. 28, p_blend): the detail left the parity blend; the outline or the
+  detail, whichever covers more, takes its share out of the tile colour. The table tc has two banks (accent, B), filled one after the
+  other from the same registers (palette load at zc 512 and again at 640, fills at 600 and 728). In all 16 palettes, Ink and Paper
+  included (grey there): seen against both tile colours in every one. S10 Off is bit for bit the same.
+- **Preset Jigsaw Pond**: K3 400, K6 256, P12 300 (were 800, 1023, 500): interlocking pieces with short knobs, no crossing spikes.
+- **SD camera** (p_src, s_lsh): the line store moves by 1/8 of the gap per line in 480i / 576i, 1/16 in 480p / 576p, 1/32 in HD as before.
+- **Top edge** (s_fl): the field's first line is loaded into the store instead of blended, so the bottom of the last picture no longer
+  shows in the top of the next (480p, two stills that differ only at the bottom: the top 5 % of the rows differed by 75 of 255, now 0).
+- **Same speed in every format** (1080p30 is the reference, unchanged): s_ospd / s_rk (p_ctrl) = eighths of the 1080p30 step per
+  field from the timing ID, 4 at 60 fields, 5 at 50, 8 at 30, 10 at 24 / 25; the wave takes it through product 9, the Osc lattice through
+  s_ot. 720p60 after 40 fields = the old picture after 20 (d = 0.01).
+- Preset Init first (the defaults). Latency 48 (moved centrally), Osc counter wrap (centrally).
+- Checks, 1080p30, black source, S10 Off, published registers: power-up and presets d = 0.00, Deep Interlock 0.88 (its K2 400 lies
+  between two shapes and is now drawn there). With a camera and S10 On all change by the items above (street: 53 .. 70; Day and Night 2.2,
+  Jigsaw Pond's old values 2.8: the top edge alone). Latency check PASS, 48.
+- Size 6,969 cells (7,148 before), 23 RAM (HD Analog). Fmax HD Analog 102.2 MHz (seed 1), 88.5 (seed 2).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 102.20, SD Analog 84.38, HD HDMI 99.24, SD HDMI 96.88, HD Dual 99.58, SD Dual 79.33, HD Standalone 88.21, SD Standalone 83.55; HD HDMI HSYNC -1.22 ns.
+
 **v0.1.1 built 2026-11-15 (K6 camera pass), not flashed.** Flash `out/rev_b/ron/kinetic/metamorph.vmprog`.
 
 ## What it draws
@@ -29,15 +54,15 @@ pinwheel instead of shearing it, which is what makes the figures interlock. A = 
 | Control | Name | What it does |
 |---|---|---|
 | K1 | Scale | tile pitch, 64 .. 430 virtual px, exponential, glided (default 166 px: 11.5 tiles across) |
-| K2 | Shape | the edge profile, morphing in eighths through four ROM profiles: S-curve > bird hook (default) > zigzag (pinwheel crosses) > jigsaw knob (stars) |
+| K2 | Shape | the edge profile, morphing in 64 steps a shape through four ROM profiles: S-curve > bird hook (default) > zigzag (pinwheel crosses) > jigsaw knob (stars) |
 | K3 | Depth | the wave's swing of A, square law, 0 .. 1/2 tile (default 0.17) |
-| K4 | Rate | wave travel, bipolar, centre = still; exponential, 60 s per cycle just off the deadband to 2 cycles per second |
-| K5 | Colour | the 16 shared Kinetic palettes (ground + A; the accent on the outline), with hysteresis (K6 before v0.1.1) |
+| K4 | Rate | wave travel, bipolar, centre = still; exponential, 2 min per cycle just off the deadband to 1 cycle per second, in every format |
+| K5 | Colour | the 16 shared Kinetic palettes (ground + A; the accent on the outline, B on the detail), with hysteresis (K6 before v0.1.1) |
 | K6 | Camera | the camera's strength (0 .. 100 %, default 50 %): 0 = none (the black-input picture), 25 % = v0.1.0's fixed gain, 50 % = 2 x, 100 % = 3 x. Scales Source = Osc too. Glided. (Spread, K5 before v0.1.1, is fixed at 420: one metamorphosis across the screen) |
 | S7 | Wave | Smooth (sine) / Snap (2.5 x the sine, clipped: zones of squares and zones of creatures with quick eased flips, about 74 % dwell) |
 | S8 | Field | Linear (the metamorphosis sweeps across) / Radial (diamond rings from the screen centre) |
 | S9 | Outline | Off / On: an accent-colour line on every tile edge (4 virtual px at 1080p, 2 real px at 720p and SD) |
-| S10 | Detail | Off / On (default On): an echo contour and an eye inside every tile, drawn in the other tile colour, in the tile's own deformed coordinates so they bend with it |
+| S10 | Detail | Off / On (default On): an echo contour and an eye inside every tile, drawn in the palette's colour B, in the tile's own deformed coordinates so they bend with it |
 | S11 | Source | Video / Osc |
 | P12 | MORPH | the headline: base A, 0 .. 0.44 tile. 0 % = a checkerboard (the wave only rocks the edges a little both ways), 34 % default, 100 % = deep interlock: every tile a hooked figure, the wave pushing them to the edge of folding |
 
@@ -146,7 +171,6 @@ by about 30 lines (the heavier vertical smoothing).
 - **Anti-aliasing is 9 levels with an approximate reciprocal** (the transition width is within about 12 % of
   one pixel) instead of 17 levels from true dividers: three dividers cost about 730 LC.
 - The eye is a diamond (L1 metric), not round. The outline width is fixed in real pixels per video mode.
-- Colour B of the palettes is not used (ground, A and the accent only).
 - The spec's P12 = 0 "plain checkerboard" holds exactly only with Depth at 0: with Depth up, the wave rocks
   the edges both ways around square (A goes negative), so Depth stays visible at every Morph setting.
 - The source adds luma^2, not luma, so mid greys bend the tiles only a little and highlights a lot.

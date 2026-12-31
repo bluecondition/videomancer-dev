@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Metamorph v0.1.1 -- Kinetic.  After M. C. Escher's "Metamorphosis II", "Sky and Water I" and "Day and
+-- Metamorph v1.1.0 -- Kinetic.  After M. C. Escher's "Metamorphosis II", "Sky and Water I" and "Day and
 -- Night": a checkerboard whose edges deform by degrees until the squares are interlocking figures.
 --
 -- Element: a tile.  State: the morph amount A, a continuous field that the wave carries across the picture.
@@ -15,14 +15,14 @@
 --            divider (leading one of the gradient, a 4-entry reciprocal, a window of the distance); the
 --            gradient is the finite difference along the line plus |A| * |f(Y) - f(Y of the line above)|;
 --            9 coverage levels, XOR blend of the two families
---   Detail = an echo contour and a diamond eye in the tile's own (deformed) coordinates, in the other colour
+--   Detail = an echo contour and a diamond eye in the tile's own (deformed) coordinates, in the palette's colour B
 --   Outline= an accent line on every edge, from the same pixel distances
 --
 --   K1  Scale    tile pitch 64 .. 430 virtual px (exponential, glided)
---   K2  Shape    the edge profile: S-curve > bird hook > zigzag > jigsaw knob, morphing in eighths
+--   K2  Shape    the edge profile: S-curve > bird hook > zigzag > jigsaw knob, morphing in 64 steps a shape
 --   K3  Depth    the wave's swing of A (square law, 0 .. 1/2 tile)
---   K4  Rate     wave travel, bipolar, centre = still
---   K5  Colour   the 16 shared Kinetic palettes (ground, A; the accent on the outline)   [K6 before v0.1.1]
+--   K4  Rate     wave travel, bipolar, centre = still; 2 min per cycle .. 1 cycle per second in every video format
+--   K5  Colour   the 16 shared Kinetic palettes (ground, A; the accent on the outline, B on the detail)
 --   K6  Camera   the source's strength: the luma^2 table gain, 0 = none, 25 % = 1.25 x v0.1.0's, 50 % = 2.5 x,
 --                100 % = 3.75 x (x1.25 at every position since 2026-11-15)
 --       (Spread, K5 before v0.1.1, is fixed at 420: phase step per tile, one metamorphosis across the screen)
@@ -40,9 +40,9 @@
 -- Stage numbering as in riley: a register "at stage S" holds pixel n at T + S + n (T = the g_start clock).
 --   5, 6 theta   7 .. 11 wave -> Depth table   12, 13 A   14, 15 A * f (hi / lo partial products)   16 X', Y'
 --   17 .. 19 gradients, edge distances   20 .. 22 distance in 1/8 px   23 soft bits, outline
---   24 .. 27 XOR blends (edges, then detail)   28 the outline's share   29 .. 31 colour tables, sum
+--   24, 25 XOR blend of the edges   26 .. 28 the outline's or the detail's share   29 .. 31 colour tables, sum
 --   32 .. 35 output conditioning (p_out; its comments keep riley's stage numbers 26 .. 29).
---   Detail: 17 .. 22 ring / eye distance, 23 .. 25 coverage.   One latency (42) in every mode.
+--   Detail: 17 .. 22 ring / eye distance, 23 .. 25 coverage.   One latency (42, 48 with the output's pads) in every mode.
 -- Colours in the hardware convention (u = Cr, v = Cb).
 
 -- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K5 = Colour (was K6); K5 Spread fixed at 420 (C_KFIX_5).
@@ -63,7 +63,7 @@ architecture metamorph of program_top is
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- IO-align pad: 2 register stages after the program's own output so the
     -- data_in -> data_out latency (42 + 2 = 44 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
+    -- as the SDK requires; with the 4 clocks of s_hs_late it is the TOML's processing_delay_clks (48).
     constant C_PROCESSING_DELAY_CLKS : natural := 44;
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
@@ -278,10 +278,10 @@ architecture metamorph of program_top is
     signal c_Y0, c_ystep : unsigned(21 downto 0) := (others => '0');   -- -Y: line 0, step per line
     signal w_ol : unsigned(4 downto 0);                            -- outline: 4 + 4 * width in pixels
 
-    -- [E] per-field palette: ground, colour - ground (0 = A, 2 = accent)
-    type t_s11x3 is array (0 to 2) of signed(10 downto 0);
+    -- [E] per-field palette: ground, colour - ground (0 = A; 1 = B while its table bank is filled, then the accent)
+    type t_s11x2 is array (0 to 1) of signed(10 downto 0);
     signal c_gy, c_gu, c_gv : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal c_dy, c_du, c_dv : t_s11x3 := (others => (others => '0'));
+    signal c_dy, c_du, c_dv : t_s11x2 := (others => (others => '0'));
 
     -- [C] line engine (two DDAs down the screen, the shape lookup for f(Y))
     signal e_lc   : unsigned(3 downto 0) := (others => '1');
@@ -302,15 +302,17 @@ architecture metamorph of program_top is
     signal sg_ram, sf_ram : t_sh := (others => (others => '0'));
     attribute no_rw_check of sg_ram : signal is true;
     attribute no_rw_check of sf_ram : signal is true;
-    signal sg_q, sf_q, sf_qf, sh_wd : signed(15 downto 0) := (others => '0');
+    signal sg_q, sf_q, sf_qf : signed(15 downto 0) := (others => '0');
+    signal sh_wd : signed(15 downto 0);
     signal sh_wa, sh_t : unsigned(7 downto 0) := (others => '0');
     signal sh_we, sh_run : std_logic := '0';
     signal sh_ph : unsigned(2 downto 0) := (others => '0');
     signal sh_i  : unsigned(1 downto 0) := (others => '0');
-    signal sh_fr : unsigned(2 downto 0) := (others => '0');
+    signal sh_fr : unsigned(5 downto 0) := (others => '0');
+    signal sh_end : std_logic := '0';
     signal sh_va : signed(11 downto 0) := (others => '0');
     signal sh_vd : signed(12 downto 0) := (others => '0');
-    signal sh_p1, sh_p2, sh_vs : signed(15 downto 0) := (others => '0');
+    signal sh_op, sh_s : signed(14 downto 0) := (others => '0');
 
     -- [C] Depth table: (D * i) >> 8 for the wave magnitude i, refilled every field by an accumulator
     type t_dt is array (0 to 255) of unsigned(7 downto 0);
@@ -320,8 +322,8 @@ architecture metamorph of program_top is
     signal dt_acc : unsigned(15 downto 0) := (others => '0');
     signal dt_we, dt_run : std_logic := '0';
 
-    -- [E] colour tables, refilled every field: ta = ground -> A in 9 steps (Y U V), tc = the accent's share
-    -- (signed dY dU dV) in 9 steps
+    -- [E] colour tables, refilled every field: ta = ground -> A in 9 steps (Y U V), tc = the outline's share of the
+    -- accent (addresses 0 .. 8) or the detail's share of colour B (16 .. 24), signed dY dU dV in 9 steps
     type t_tb is array (0 to 255) of unsigned(31 downto 0);
     signal ta_ram, tc_ram : t_tb := (others => (others => '0'));
     attribute no_rw_check of ta_ram : signal is true;
@@ -330,6 +332,7 @@ architecture metamorph of program_top is
     signal ta_wd, tc_wd : unsigned(31 downto 0);
     signal tb_i : unsigned(3 downto 0) := (others => '0');
     signal tb_run : std_logic := '0';
+    signal tb_bk  : std_logic;
     signal tb_ay, tb_au, tb_av, tb_cy, tb_cu, tb_cv : signed(14 downto 0) := (others => '0');
 
     -- [C] beam DDAs and the pixel path
@@ -358,10 +361,11 @@ architecture metamorph of program_top is
     signal s21_mtx, s21_mty : unsigned(1 downto 0) := (others => '0');
     signal s22_qx, s22_qy : unsigned(4 downto 0) := (others => '0');
     signal s23_px, s23_py, s23_olx, s23_oly : unsigned(3 downto 0) := (others => '0');
-    signal s24_m, s26_m : unsigned(7 downto 0) := (others => '0');
-    signal s24_s, s26_s : unsigned(4 downto 0) := (others => '0');
-    signal s24_ol, s25_ol, s26_ol, s27_ol, s27_nol, s28_ol : unsigned(3 downto 0) := (others => '0');
-    signal s25_p, s27_p, s28_pp : unsigned(3 downto 0) := (others => '0');
+    signal s24_m : unsigned(7 downto 0) := (others => '0');
+    signal s24_s : unsigned(4 downto 0) := (others => '0');
+    signal s24_ol, s25_ol, s26_cv, s27_cv, s27_ncv, s28_cv : unsigned(3 downto 0) := (others => '0');
+    signal s26_b, s27_b, s28_b : std_logic := '0';                     -- 1: the detail (colour B) covers more than the outline
+    signal s25_p, s26_p, s27_p, s28_pp : unsigned(3 downto 0) := (others => '0');
 
     -- detail: echo contour + eye
     signal s17_axc, s17_ayc, s18_m : unsigned(10 downto 0) := (others => '0');
@@ -384,7 +388,10 @@ architecture metamorph of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(15 downto 0) := to_unsigned(9321, 16);   -- the wave's rate constant, scaled the same way
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -402,6 +409,8 @@ architecture metamorph of program_top is
     signal s_bcol, s_ecol : unsigned(10 downto 0) := (others => '0');
     signal s_eb8 : unsigned(7 downto 0) := (others => '0');
     signal s_eq : unsigned(11 downto 0) := (others => '0');
+    signal s_fl : std_logic := '1';                                    -- the field's first active line: load the store
+    signal s_lsh : unsigned(1 downto 0) := "11";                       -- its share of the gap per line: 0 all, 1 1/8, 2 1/16, 3 1/32
     type t_lb is array (0 to 1023) of unsigned(15 downto 0);
     signal lb_ram : t_lb := (others => (others => '0'));
     attribute no_rw_check of lb_ram : signal is true;
@@ -490,8 +499,8 @@ begin
     p_tcram : process(clk)
     begin
         if rising_edge(clk) then
-            tc_q <= tc_ram(to_integer(s28_ol));
-            if tb_run = '1' then tc_ram(to_integer(tb_i)) <= tc_wd; end if;
+            tc_q <= tc_ram(to_integer(s28_b & s28_cv));
+            if tb_run = '1' then tc_ram(to_integer(tb_bk & tb_i)) <= tc_wd; end if;
         end if;
     end process p_tcram;
 
@@ -534,6 +543,7 @@ begin
     w_d0m <= to_unsigned(11536, 14) when s_xs = 4 else to_unsigned(11529, 14) when s_xs = 3 else to_unsigned(7684, 14);
     w_dd  <= to_unsigned(32, 6) when s_xs = 4 else to_unsigned(18, 6) when s_xs = 3 else to_unsigned(8, 6);
 
+    tb_bk <= not s_zc(7);                      -- the first fill (zc 600) is the detail's bank, the second (728) the outline's
     ta_wd <= "00" & unsigned(tb_ay(12 downto 3)) & unsigned(tb_au(12 downto 3)) & unsigned(tb_av(12 downto 3));
     tc_wd <= '0' & unsigned(tb_cy(13 downto 3)) & unsigned(tb_cu(12 downto 3)) & unsigned(tb_cv(12 downto 3));
     w_ol <= to_unsigned(12, 5) when s_xs = 4 else to_unsigned(16, 5) when s_xs = 3 else to_unsigned(20, 5);
@@ -559,6 +569,12 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13     => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(9321, 16);
+                when 3 | 9 | 11 => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(11651, 16);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4); s_rk <= to_unsigned(5826, 16);
+                when others     => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(4660, 16);
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -693,7 +709,7 @@ begin
                     when 6  => z_fa <= resize(s_g3, 40);  z_fb <= resize(s_g3, 16);                      -- depth^2
                     when 7  => z_fa <= resize(c_sp, 40);  z_fb <= resize(s_ys, 16);                      -- theta step per line
                     when 8  => z_fa <= resize(s_vm, 40);  z_fb <= to_unsigned(897, 16);                  -- rate exponent
-                    when 9  => z_fa <= resize(r_exf, 40); z_fb <= to_unsigned(9321, 16);                 -- rate step
+                    when 9  => z_fa <= resize(r_exf, 40); z_fb <= s_rk;                                  -- rate step
                     when 10 =>                                                                           -- ... << its octave
                         z_fa <= resize(f_acc(29 downto 8), 40);
                         z_fb <= shift_left(to_unsigned(1, 16), to_integer(z_sh4));
@@ -721,8 +737,8 @@ begin
                     when 22 =>                        -- Radial starts a quarter cycle back: the centre at the trough
                         if s_rad = '1' then c_phl <= c_ph(31 downto 12) - x"40000";
                         else c_phl <= c_ph(31 downto 12); end if;
-                    when 38 =>                        -- shape position: profile (2 bits) . eighths (3 bits)
-                        z_s3 <= resize(s_g2 & '0', 15) + resize(s_g2, 15) + 512;
+                    when 38 =>                        -- shape position: profile (2 bits) . 64ths (6 bits), half a step added
+                        z_s3 <= resize(s_g2 & '0', 15) + resize(s_g2, 15) + 64;
 
                     -- pitch: tiles per h = 2^17 * 2^-oct
                     when 50  => z_oct <= f_acc(23 downto 13);
@@ -759,9 +775,9 @@ begin
                 end case;
             end if;
 
-            -- [E] palette (zc 512 .. 563): 12 words from the table, one every 4 clocks: ground Y U V, then
-            -- A / B / accent stored as differences from the ground
-            if s_zone = '1' and s_zc(11 downto 6) = "001000" and s_zc(1 downto 0) = "00" then
+            -- [E] palette (zc 512 .. 563, again at 640 .. 691): 12 words from the table, one every 4 clocks: ground
+            -- Y U V, then A and one more colour as differences from the ground: B the first time, the accent the second
+            if s_zone = '1' and s_zc(11 downto 8) = "0010" and s_zc(6) = '0' and s_zc(1 downto 0) = "00" then
                 v_pi := s_zc(5 downto 2);
                 r_ex_a <= '1' & (resize(s_pal & "000", 8) + resize(s_pal & "00", 8) + resize(v_pi, 8));
                 v_pd := signed(resize(r_exf(9 downto 0), 11));
@@ -772,12 +788,12 @@ begin
                     when 4  => c_dy(0) <= v_pd - signed(resize(c_gy, 11));
                     when 5  => c_du(0) <= v_pd - signed(resize(c_gu, 11));
                     when 6  => c_dv(0) <= v_pd - signed(resize(c_gv, 11));
-                    when 7  => c_dy(1) <= v_pd - signed(resize(c_gy, 11));
-                    when 8  => c_du(1) <= v_pd - signed(resize(c_gu, 11));
-                    when 9  => c_dv(1) <= v_pd - signed(resize(c_gv, 11));
-                    when 10 => c_dy(2) <= v_pd - signed(resize(c_gy, 11));
-                    when 11 => c_du(2) <= v_pd - signed(resize(c_gu, 11));
-                    when 12 => c_dv(2) <= v_pd - signed(resize(c_gv, 11));
+                    when 7  => if s_zc(7) = '0' then c_dy(1) <= v_pd - signed(resize(c_gy, 11)); end if;
+                    when 8  => if s_zc(7) = '0' then c_du(1) <= v_pd - signed(resize(c_gu, 11)); end if;
+                    when 9  => if s_zc(7) = '0' then c_dv(1) <= v_pd - signed(resize(c_gv, 11)); end if;
+                    when 10 => if s_zc(7) = '1' then c_dy(1) <= v_pd - signed(resize(c_gy, 11)); end if;
+                    when 11 => if s_zc(7) = '1' then c_du(1) <= v_pd - signed(resize(c_gu, 11)); end if;
+                    when 12 => if s_zc(7) = '1' then c_dv(1) <= v_pd - signed(resize(c_gv, 11)); end if;
                     when others => null;
                 end case;
             end if;
@@ -916,35 +932,39 @@ begin
     end process p_beam;
 
     ---------------------------------------------------------------------------
-    -- [C] shape table fill (zone, zc 40 .. 2088): entry t = a(t) + (b(t) - a(t)) * eighths / 8, a and b the
-    -- two neighbouring profiles; 8 clocks per entry, one small operation each.
+    -- [C] shape table fill (zone, zc 40 .. 2090): entry t = a(t) + (b(t) - a(t)) * f / 64, a and b the two
+    -- neighbouring profiles.  8 clocks per entry; the sum runs over from the end of an entry into the next one:
+    -- s = s / 4 + op, from the fraction's lowest bit pair up, then a(t) (one adder, exact to the last bit).
     ---------------------------------------------------------------------------
+    sh_wd <= resize(sh_s, 16);
     p_shape : process(clk)
-        variable v_g1, v_g2 : signed(15 downto 0);
+        variable v_g1, v_g2 : signed(14 downto 0);
     begin
         if rising_edge(clk) then
             sh_we <= '0';
             if s_zone = '1' and s_zc = 40 then
-                sh_run <= '1'; sh_t <= (others => '0'); sh_ph <= (others => '0');
-                sh_i <= z_s3(14 downto 13); sh_fr <= z_s3(12 downto 10);
+                sh_run <= '1'; sh_end <= '0'; sh_t <= (others => '0'); sh_ph <= (others => '0');
+                sh_i <= z_s3(14 downto 13); sh_fr <= z_s3(12 downto 7);
             elsif sh_run = '1' then
                 sh_ph <= sh_ph + 1;
+                if sh_fr(0) = '1' then v_g1 := resize(sh_vd, 15); else v_g1 := (others => '0'); end if;
+                if sh_fr(1) = '1' then v_g2 := shift_left(resize(sh_vd, 15), 1); else v_g2 := (others => '0'); end if;
+                if sh_ph = 0 then sh_op <= resize(sh_va, 15); else sh_op <= v_g1 + v_g2; end if;
+                if sh_ph = 5 then sh_s <= to_signed(128, 15);                -- a half, before the first / 4
+                elsif sh_ph(2 downto 1) /= "01" then sh_s <= shift_right(sh_s, 2) + sh_op; end if;
                 case to_integer(sh_ph) is
                     when 0 => pr_a <= sh_i & sh_t;
-                    when 1 => pr_a <= (sh_i + 1) & sh_t;
+                    when 1 =>
+                        pr_a <= (sh_i + 1) & sh_t;
+                        sh_we <= '1';                                        -- the last entry (address sh_wa) is ready
+                        if sh_end = '1' then sh_run <= '0'; end if;
                     when 3 => sh_va <= pr_qf(11 downto 0);
                     when 4 => sh_vd <= resize(pr_qf(11 downto 0), 13) - resize(sh_va, 13);
-                    when 5 =>
-                        if sh_fr(2) = '1' then v_g1 := shift_left(resize(sh_vd, 16), 2); else v_g1 := (others => '0'); end if;
-                        if sh_fr(1) = '1' then v_g2 := shift_left(resize(sh_vd, 16), 1); else v_g2 := (others => '0'); end if;
-                        sh_p1 <= v_g1 + v_g2;
-                        if sh_fr(0) = '1' then v_g1 := resize(sh_vd, 16); else v_g1 := (others => '0'); end if;
-                        sh_p2 <= v_g1 + (shift_left(resize(sh_va, 16), 3) + 4);
-                    when 6 => sh_vs <= sh_p1 + sh_p2;
+                    when 5 | 6 => sh_fr <= sh_fr(1 downto 0) & sh_fr(5 downto 2);
                     when 7 =>
-                        sh_we <= '1'; sh_wa <= sh_t; sh_wd <= resize(sh_vs(15 downto 3), 16);
-                        sh_t <= sh_t + 1;
-                        if sh_t = 255 then sh_run <= '0'; end if;
+                        sh_fr <= sh_fr(1 downto 0) & sh_fr(5 downto 2);      -- back in place after three
+                        sh_wa <= sh_t; sh_t <= sh_t + 1;
+                        if sh_t = 255 then sh_end <= '1'; end if;
                     when others => null;
                 end case;
             end if;
@@ -1058,18 +1078,14 @@ begin
             v_s5 := s24_s - v_m(4 downto 0);
             s25_p <= v_s5(3 downto 0);
             s25_ol <= s24_ol;
-            -- 26, 27: XOR blend with the detail
-            s26_m <= s25_p * s25_det;
-            s26_s <= resize(s25_p, 5) + resize(s25_det, 5);
-            s26_ol <= s25_ol;
-            v_m := shift_right(s26_m + 2, 2);
-            v_s5 := s26_s - v_m(4 downto 0);
-            s27_p <= v_s5(3 downto 0);
-            s27_ol <= s26_ol; s27_nol <= to_unsigned(8, 4) - s26_ol;
-            -- 28: the outline takes its share
-            v_m := shift_right(s27_p * s27_nol + 4, 3);
+            -- 26, 27: what lies on top of the tiles: the outline (accent) or the detail (colour B), whichever covers more
+            if s25_ol >= s25_det then s26_cv <= s25_ol; s26_b <= '0'; else s26_cv <= s25_det; s26_b <= '1'; end if;
+            s26_p <= s25_p; s27_p <= s26_p;
+            s27_cv <= s26_cv; s27_b <= s26_b; s27_ncv <= to_unsigned(8, 4) - s26_cv;
+            -- 28: it takes its share out of the tile colour
+            v_m := shift_right(s27_p * s27_ncv + 4, 3);
             s28_pp <= v_m(3 downto 0);
-            s28_ol <= s27_ol;
+            s28_cv <= s27_cv; s28_b <= s27_b;
 
             -- Depth table fill (zone, zc 200 .. 456): T(i) = (D * i) >> 8 by accumulation
             dt_we <= '0';
@@ -1143,7 +1159,8 @@ begin
         variable v_l : unsigned(7 downto 0);
         variable v_s : unsigned(7 downto 0);
         variable v_tap : unsigned(7 downto 0);
-        variable v_d2, v_q2 : signed(13 downto 0);
+        variable v_d2 : signed(13 downto 0);
+        variable v_sh, v_q2 : signed(14 downto 0);
         variable v_a : unsigned(8 downto 0);
     begin
         if rising_edge(clk) then
@@ -1151,11 +1168,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1181,12 +1198,21 @@ begin
             end if;
             s_bv <= s_sv; s_bcol <= s_col;
 
-            -- vertical IIR on the odd columns, 12-bit state (Q8.4): q += (16 box - q + 16) >> 5
+            -- vertical IIR on the odd columns, 12-bit state (Q8.4): q += (16 box - q) >> n, rounded; n = 5 in HD, 4 in
+            -- 480p / 576p, 3 in 480i / 576i (the same share of the picture's height); the field's first line is loaded
+            if s_zone = '1' then s_fl <= '1'; elsif g_hsr = '1' then s_fl <= '0'; end if;
+            if s_fl = '1' then s_lsh <= "00"; elsif s_xs /= 4 then s_lsh <= "11"; elsif s_tid(2) = '1' then s_lsh <= "10"; else s_lsh <= "01"; end if;
             s_eb8 <= s_bsum(12 downto 5); s_eq <= lb_q1(11 downto 0);
             s_ev <= s_bv and s_bcol(0); s_ecol <= s_bcol;
-            v_d2 := signed(resize(s_eb8 & "0000", 14)) - signed(resize(s_eq, 14)) + 16;
-            v_q2 := signed(resize(s_eq, 14)) + shift_right(v_d2, 5);
-            lb_wd <= "0000" & unsigned(v_q2(11 downto 0));
+            v_d2 := signed(resize(s_eb8 & "0000", 14)) - signed(resize(s_eq, 14));
+            case s_lsh is                              -- (the lowest bit rounds, through the low column's carry)
+                when "00"   => v_sh := v_d2 & '0';
+                when "01"   => v_sh := resize(v_d2(13 downto 2), 15);
+                when "10"   => v_sh := resize(v_d2(13 downto 3), 15);
+                when others => v_sh := resize(v_d2(13 downto 4), 15);
+            end case;
+            v_q2 := signed(resize(s_eq & '1', 15)) + v_sh;
+            lb_wd <= "0000" & unsigned(v_q2(12 downto 1));
             lb_we <= s_ev; lb_wa <= s_ecol(10 downto 1);
 
             -- pixel path: 8 fabric copies of this and the last read; 9 the mean (a linear interpolation of
@@ -1226,8 +1252,9 @@ begin
 
     ---------------------------------------------------------------------------
     -- [E] COLOUR (stages 29 .. 31): two per-field tables, summed:
-    --   ta(pp) = (8 ground + 4 + (A - ground) pp) >> 3        tc(ol) = ((accent - ground) ol + 4) >> 3
-    -- The tables are refilled in the zone after the palette load (zc 600 .. 609) by accumulators.
+    --   ta(pp) = (8 ground + 4 + (A - ground) pp) >> 3        tc(cv) = ((colour - ground) cv + 4) >> 3
+    -- (colour = the accent for the outline, B for the detail).  The tables are refilled in the zone after each
+    -- palette load (zc 600 .. 609, 728 .. 737) by accumulators.
     ---------------------------------------------------------------------------
     p_blend : process(clk)
         variable v_y : signed(11 downto 0);
@@ -1235,14 +1262,14 @@ begin
         variable v_win : std_logic;
     begin
         if rising_edge(clk) then
-            if s_zone = '1' and s_zc = 600 then
+            if s_zone = '1' and (s_zc = 600 or s_zc = 728) then
                 tb_run <= '1'; tb_i <= (others => '0');
                 tb_ay <= signed(resize(c_gy & "100", 15)); tb_au <= signed(resize(c_gu & "100", 15));
                 tb_av <= signed(resize(c_gv & "100", 15));
                 tb_cy <= to_signed(4, 15); tb_cu <= to_signed(4, 15); tb_cv <= to_signed(4, 15);
             elsif tb_run = '1' then
                 tb_ay <= tb_ay + c_dy(0); tb_au <= tb_au + c_du(0); tb_av <= tb_av + c_dv(0);
-                tb_cy <= tb_cy + c_dy(2); tb_cu <= tb_cu + c_du(2); tb_cv <= tb_cv + c_dv(2);
+                tb_cy <= tb_cy + c_dy(1); tb_cu <= tb_cu + c_du(1); tb_cv <= tb_cv + c_dv(1);
                 tb_i <= tb_i + 1;
                 if tb_i = 8 then tb_run <= '0'; end if;
             end if;
