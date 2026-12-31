@@ -1,4 +1,4 @@
-# Truchet - Straightedge (v0.1.0, 2026-11-29).  Sebastien Truchet's split-square tiles (1704) laid out by his
+# Truchet - Straightedge (v1.1.0, 2026-12-31).  Sebastien Truchet's split-square tiles (1704) laid out by his
 # plates: nested diamonds, zigzags, chains, stars, pinwheels.  Waves of tiles turn and the figure re-forms; the
 # slider turns every tile, ring by ring from the centre.  See truchet.vhd and truchet.py.
 
@@ -6,7 +6,7 @@
 processing_delay_clks = 32
 program_id = "com.czartroniks.truchet"
 program_name = "Truchet"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -111,6 +111,21 @@ display_max_value = 100
 initial_value = 0
 display_float_digits = 0
 suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Truchet"

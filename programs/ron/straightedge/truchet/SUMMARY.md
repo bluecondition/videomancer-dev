@@ -1,6 +1,18 @@
 TRUCHET (Straightedge)
 v0.1.0 built 2026-11-29, not flashed. Flash out/rev_b/ron/straightedge/truchet.vmprog.
 
+v1.1.0, 2026-12-31 (approved changes of the published-set review)
+- camera-hides-plates: at K6 100 % the plate stays readable under the picture. Stage 18 in truchet.vhd: Grey Bold clamps the dark half of a
+  tile to levels 0 .. 5 and the light half to 2 .. 7 (both were 0 .. 7); Ink turns a half over only from 3 steps up (was 1). The gain at
+  K6 100 % is 52 (was 74): the old picture at about 70 %, where figure and picture both show. K6 0 = the same picture as before.
+  Checked on faces with Nested, Cross, Pinwheel, Chains, P12 100 % and Ink. Fine is only touched by the lower gain.
+- same-speed: Drift, the plate change and the Osc source keep their 1080p30 speed in every format (s_rk = 4 / 5 / 8 / 10 eighths by the
+  timing ID; z_D has three more fraction bits, the plate change steps by s_rk, s_ot counts eighths). 720p60 and 480i now move half as fast
+  as v1.0.0. Glide still counts fields.
+- init-preset: Init first (the same values as the preset Truchet).
+- HD Analog 6644 cells, 9 RAM, 83.5 MHz (seed 1), 85.6 (seed 2). Latency unchanged (32). With K6 at 0 the 1080p30 picture is identical to
+  v1.0.0 at power-up and in the presets; 720p60 and 480i reach the same picture after exactly twice the fields.
+
 WHAT IT DRAWS
 Sebastien Truchet, "Memoire sur les combinaisons" (1704): a square cut by its diagonal into a dark and a light
 triangle, in four orientations, and his plates of systematic patterns built from it; Dominique Douat's 1722
@@ -41,7 +53,7 @@ P12 Turn     Headline: every split turns 180 P degrees; each diamond ring of til
              through mid-turn trapezoids at different rates. Glided. Default 0.
 
 MOTION
-One Drift accumulator (20 bits, 2^18 = one wave period = a quarter turn), stepped once per field in the vblank
+One Drift accumulator (23 bits, 2^21 = one wave period = a quarter turn), stepped once per field in the vblank
 zone by a signed speed from K5: zero within 24 counts of the centre, then exponential, 2^-12 .. 2^-4 period per
 field (the top is 4 fields per tile turn: fast, no strobing; Hypnos's 2^-2 top would snap tiles in one field).
 Each tile's wave phase is w = D - 16 n (n = cx + cy, so the fronts are diagonal and travel right and down for
@@ -57,10 +69,11 @@ so the bank being read is never the one being written; one field old) and the fi
 The anchor is per element: every tile is cut by its own diagonals and medians into eight right triangles
 ("eighths"); each eighth reads the block at its anchor (tile centre + (T/3, T/6) mirrored into the eighth) and
 holds that level for the whole eighth. The level drives a FLAT TONE STEP, relative to the field's mean luma:
-step = clamp(round(1.16 K6 (L - mean)), -7 .. 7) levels of 8 (a 16-entry per-field table), and in Grey Bold the
+step = clamp(round(0.81 K6 (L - mean)), -7 .. 7) levels of 8 (a 16-entry per-field table), and in Grey Bold the
+halves are clamped to 0 .. 5 (dark) and 2 .. 7 (light); the
 plate's own contrast eases toward mid-grey by c = K6 min(1, mean / 4 levels) (tones 3.5 +- 3.5 (1 - c/2) and
 3.5 +- 1.5 (1 - c/2)). Black input (mean 0) or K6 0: no step and no easing = exactly the clean figure.
-- Ink: a dark half turns white where step >= 1, a light half black where step <= -1. Fine: the ground fills grey
+- Ink: a dark half turns white where step >= 3, a light half black where step <= -3. Fine: the ground fills grey
   (Grey) where the step is positive; Ink Fine turns the ground white with black lines there.
 - Every edge stays straight: the only new edges are the eighths' borders (the tile's own diagonals and medians;
   hard edges softened by the output [1 2 1]).
@@ -132,6 +145,7 @@ CUT / DEVIATIONS
 - Resolution: geometry, rings, the camera grid and the line widths are in virtual-1080 units; SD shows the centre
   4:3 of the canvas (12 tiles across at the default). The box filter is 32 samples in every mode (32 px at 1080p,
   48 virtual px at 720p, 64 at SD), so the camera mosaic is a little softer at SD.
+- Build (stock LZX flow on core 1.0.3, seed 10, 8 of 8): MHz HD Analog 87.86, SD Analog 81.61, HD HDMI 89.06, SD HDMI 79.86, HD Dual 76.36, SD Dual 88.51, HD Standalone 81.79, SD Standalone 87.24; HD HDMI HSYNC -0.15 ns.
 
 ## Status
 

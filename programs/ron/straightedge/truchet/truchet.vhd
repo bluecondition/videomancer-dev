@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Truchet v0.1.0 -- Straightedge.  Sebastien Truchet's tiles (Memoire sur les combinaisons, 1704): a square cut
+-- Truchet v1.1.0 -- Straightedge.  Sebastien Truchet's tiles (Memoire sur les combinaisons, 1704): a square cut
 -- by its diagonal into a dark and a light triangle, in four orientations, laid out by one of his plates so that
 -- large bold figures appear (nested diamonds, zigzags, chains, stars, pinwheels).  Waves of tiles turn: the split
 -- line sweeps round each tile's centre (diagonal, to the axis, to the other diagonal), the triangles pass through
@@ -17,9 +17,10 @@
 --   K4  Plate   Nested, Diamond, Zigzag, Chains, Star, Cross, Pinwheel, Windmill (stepped); a change turns every
 --               tile to its new orientation through a sweep from the top left to the bottom right
 --   K5  Drift   diagonal wave fronts: each tile rests, then turns a quarter as a front passes; centre +-24 = still;
---               2^-12 .. 2^-4 wave period per field
+--               2^-12 .. 2^-4 wave period per field of 1080p30 (the same speed in every format)
 --   K6  Camera  a flat tone step per eighth of each tile (the triangles cut by its diagonals and medians), from the
---               luma at the eighth's anchor relative to the field's mean.  Default 100 %
+--               luma at the eighth's anchor relative to the field's mean.  Default 100 %.  The dark half of a tile
+--               stays within levels 0 .. 5, the light half within 2 .. 7: the plate shows through at any setting
 --   S7  Glide   Off = the knobs act this field;  On = 1/16 of the gap per field (Drift speed 1/8)
 --   S8  Split   Diagonal / Quarter (both diagonals: hourglasses and bowties)
 --   S9  Tone    Grey (the dark half shaded by its orientation: lit pyramids) / Ink (black and white)
@@ -70,8 +71,7 @@ architecture truchet of program_top is
     constant C_DEF_K5  : integer := 680;
     constant C_DEF_K6  : integer := 1023;
     constant C_DEF_P12 : integer := 0;
-    constant C_TSTEP   : integer := 8;     -- plate change: tau per field
-    constant C_TEND    : integer := 640;   -- the end of the sweep
+    constant C_TEND    : integer := 640;   -- the end of a plate change (tau steps s_rk, 4 / 5 / 8 / 10, per field)
 
     ---------------------------------------------------------------------------
     -- [A] timing-ID steps
@@ -95,6 +95,16 @@ architecture truchet of program_top is
             when 0 | 4 | 8 | 12 => return to_unsigned(4, 3);
             when 5 | 6 | 14     => return to_unsigned(3, 3);
             when others         => return to_unsigned(2, 3);
+        end case;
+    end function;
+    -- eighths of a 1080p30 motion step per field: 60 fields 4, 50 5, 30 8, 24 / 25 10 (every format moves alike)
+    function f_rate(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
         end case;
     end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
@@ -212,6 +222,7 @@ architecture truchet of program_top is
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_idle : unsigned(9 downto 0) := (others => '0');
+    signal s_rk  : unsigned(3 downto 0) := to_unsigned(8, 4);          -- eighths of a motion step per field
     signal s_zone, s_zone_d, s_zgo : std_logic := '0';
     signal s_zc   : unsigned(10 downto 0) := (others => '0');
     signal s_avq  : std_logic := '0';
@@ -282,7 +293,8 @@ architecture truchet of program_top is
     signal z_ls  : unsigned(9 downto 0) := (others => '0');
     signal z_spd : unsigned(13 downto 0) := (others => '0');
     signal z_ssh : unsigned(2 downto 0) := (others => '0');
-    signal z_D   : unsigned(19 downto 0) := (others => '0');       -- Drift: 2^18 = one wave period (a quarter turn)
+    signal z_spe : unsigned(17 downto 0) := (others => '0');       -- the Drift step in eighths, by the field rate
+    signal z_D   : unsigned(22 downto 0) := (others => '0');       -- Drift: 2^21 = one wave period (a quarter turn)
     signal z_oct : unsigned(9 downto 0) := (others => '0');
     signal z_g3x : unsigned(14 downto 0) := (others => '0');
     signal z_fx  : unsigned(15 downto 0) := (others => '0');       -- the centre's tile phase (bit 15 inverted)
@@ -427,7 +439,7 @@ architecture truchet of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; 128 and 96 a field close after 2048
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -543,12 +555,14 @@ begin
         variable v_h  : unsigned(12 downto 0);
         variable v_a  : signed(17 downto 0);
         variable v_e  : unsigned(10 downto 0);
+        variable v_e1, v_e2 : unsigned(17 downto 0);
     begin
         if rising_edge(clk) then
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            s_rk  <= f_rate(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -683,7 +697,7 @@ begin
                 case to_integer(z_selb) is
                     when 1 => z_fb <= to_unsigned(21845, 17);
                     when 2 => z_fb <= resize(c_T, 17);
-                    when 3 => z_fb <= to_unsigned(74, 17);
+                    when 3 => z_fb <= to_unsigned(52, 17);
                     when 4 => z_fb <= resize(c_rm, 17);
                     when 5 => z_fb <= resize(c_m16, 17);
                     when others =>
@@ -758,13 +772,13 @@ begin
                         else z_vz <= '0'; z_av <= z_av - 24; end if;
                         z_oct <= to_unsigned(104, 10) + resize(z_g3x(14 downto 5), 10);
                         -- [B] the plate change: start a sweep, step it, or finish it
-                        z_tn <= resize(c_tau, 11) + C_TSTEP;
+                        z_tn <= resize(c_tau, 11) + s_rk;
                     when 39 =>
                         z_ls <= z_av + shift_right(z_av, 5);
                         if z_first = '1' then
                             c_pc <= z_pz; c_pn <= z_pz; c_tau <= (others => '0');
                         elsif c_tau = 0 then
-                            if z_pz /= c_pc then c_pn <= z_pz; c_tau <= to_unsigned(C_TSTEP, 10); end if;
+                            if z_pz /= c_pc then c_pn <= z_pz; c_tau <= resize(s_rk, 10); end if;
                         elsif z_tn >= C_TEND then
                             c_pc <= c_pn; c_tau <= (others => '0');
                         else
@@ -803,16 +817,23 @@ begin
                             when others => z_spd <= shift_left(z_spd, 7);
                         end case;
                     when 45 =>
-                        z_D <= f_addsub(z_D, resize(z_spd, 20), z_vn);
+                        -- the step x s_rk: 4 or 8, plus 0, 1 or 2
+                        if s_rk(3) = '1' then v_e1 := resize(z_spd, 18) sll 3; else v_e1 := resize(z_spd, 18) sll 2; end if;
+                        if s_rk(0) = '1' then v_e2 := resize(z_spd, 18);
+                        elsif s_rk(1) = '1' then v_e2 := resize(z_spd, 18) sll 1;
+                        else v_e2 := (others => '0'); end if;
+                        z_spe <= v_e1 + v_e2;
                         c_Fw <= c_Fs - signed(resize(c_T, 21));
                         z_lo <= -signed(resize(c_T(16 downto 1), 21));
                         z_th <= signed(resize(c_T, 21)) - signed(resize(c_T(16 downto 1), 21));
                     when 46 =>
-                        c_D10 <= z_D(19 downto 10);
+                        z_D <= f_addsub(z_D, resize(z_spe, 23), z_vn);
                         c_uoff <= z_th - c_Fs;
                         c_voff <= z_th - signed(resize(s_ys, 21));
                         c_T2h <= c_T(16 downto 7);
-                    when 47 =>                        -- Fine: half line width T / 32, at least one pixel (Q4)
+                    when 47 =>
+                        c_D10 <= z_D(22 downto 13);
+                                                      -- Fine: half line width T / 32, at least one pixel (Q4)
                         if c_T(16 downto 9) > resize(s_xs & "000", 8) then c_hw4 <= c_T(16 downto 9);
                         else c_hw4 <= resize(s_xs & "000", 8); end if;
                     -- the lattice coordinate of the screen centre, Q16 tiles: 2 -+ 1.5 (g - 4096) / 4096
@@ -851,7 +872,7 @@ begin
                         z_pix0 <= signed(resize(s_ys(11 downto 1), 21)) - 138240;
                     when 174 =>
                         z_pk <= z_pix0 + 131072;                -- + 512 virtual px
-                    -- the camera: gain Kq = 74 K6 / 8192 (Q6), mean m16 = sum x 16 / blocks, acc0 = -Kq m16;
+                    -- the camera: gain Kq = 52 K6 / 8192 (Q6), mean m16 = sum x 16 / blocks, acc0 = -Kq m16;
                     -- the plate's contrast eases toward mid-grey by c = K6 min(m16, 64) / 64 (Q6): the tones
                     -- 3.5 +- 3.5 (1 - c / 2) and 3.5 +- 1.5 (1 - c / 2), rounded
                     when 320 => z_cw <= to_unsigned(128, 8) - resize(f_acc(19 downto 13), 8);
@@ -1139,18 +1160,21 @@ begin
             else
                 v_cf := s17_cov;
                 if s_ink = '1' then
-                    if v_t >= 1 then v_A := to_signed(7, 5); else v_A := to_signed(0, 5); end if;
-                    if v_t <= -1 then v_B := to_signed(0, 5); else v_B := to_signed(7, 5); end if;
+                    -- the picture turns a half over only from 3 steps up: below that the figure stands
+                    if v_t >= 3 then v_A := to_signed(7, 5); else v_A := to_signed(0, 5); end if;
+                    if v_t <= -3 then v_B := to_signed(0, 5); else v_B := to_signed(7, 5); end if;
                 else
                     case to_integer(s_qd(17)) is
                         when 0      => v_A := v_t + signed(resize(c_tK0, 5));
                         when 2      => v_A := v_t + signed(resize(c_tK2, 5));
                         when others => v_A := v_t + signed(resize(c_tK13, 5));
                     end case;
+                    -- the dark half stays within 0 .. 5, the light half within 2 .. 7: the picture shades the
+                    -- figure and never closes it
                     if v_A(4) = '1' then v_A := (others => '0');
-                    elsif v_A > 7 then v_A := to_signed(7, 5); end if;
+                    elsif v_A > 5 then v_A := to_signed(5, 5); end if;
                     v_B := v_t + signed(resize(c_tL, 5));
-                    if v_B(4) = '1' then v_B := (others => '0');
+                    if v_B < 2 then v_B := to_signed(2, 5);
                     elsif v_B > 7 then v_B := to_signed(7, 5); end if;
                 end if;
             end if;
@@ -1204,14 +1228,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 a field
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- 96 a field
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_rk; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
