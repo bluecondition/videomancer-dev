@@ -8,7 +8,7 @@ program_version = "0.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Warp", "Geometric", "Distortion"]
+categories = ["Warp", "Mirror"]
 program_type = "processing"
 description = "A row of bent mirrors: every one of them pulls the picture wide in one place and narrow in another, and never stands still."
 hardware_compatibility = ["rev_b"]

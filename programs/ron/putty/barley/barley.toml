@@ -8,7 +8,7 @@ program_version = "0.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Warp", "Nature", "Pattern"]
+categories = ["Warp", "Material"]
 program_type = "processing"
 description = "The picture is printed on a field of stalks, and the wind goes over it in gusts: they lean, cross and swing back."
 hardware_compatibility = ["rev_b"]

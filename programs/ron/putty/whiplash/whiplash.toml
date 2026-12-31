@@ -8,7 +8,7 @@ program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Warp", "Rhythmic", "Glitch"]
+categories = ["Warp", "Glitch"]
 program_type = "processing"
 description = "Somebody cracks the picture like a whip: the wave runs down it line by line, swings and dies away."
 hardware_compatibility = ["rev_b"]

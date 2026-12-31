@@ -3,7 +3,7 @@ from pipe import *
 import base38, make, cpu38
 TITLE, VERSION = "Whiplash", "0.1.1"
 DESC = "Somebody cracks the picture like a whip: the wave runs down it line by line, swings and dies away."
-CATS = ["Warp", "Rhythmic", "Glitch"]
+CATS = ["Warp", "Glitch"]
 ABOUT = """
 The picture cracked like a whip. The hand at its top jerks to one side, again and again, and the bend runs down the picture as a wave that swings and dies
 away. Every line keeps its full sharpness; it is only moved sideways.

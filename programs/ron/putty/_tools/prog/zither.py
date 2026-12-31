@@ -4,7 +4,7 @@ from pipe import *
 import base38, make, cpu38
 TITLE, VERSION = "Zither", "0.1.0"
 DESC = "The picture is strung on strings. A hand goes across and plucks them, and so does whatever moves in front of the camera."
-CATS = ["Warp", "Pattern", "Geometric"]
+CATS = ["Warp", "Material"]
 ABOUT = """
 The picture strung on upright strings. A hand goes across and plucks one after the other: they swing out to both sides, cross each other and come to rest again.
 Whatever moves in the picture plucks the strings it is on. Every line keeps its full sharpness: a string only carries its strip of it sideways.

@@ -4,7 +4,7 @@ from pipe import *
 import make, cpu38, polar
 TITLE, VERSION = "Planetoid", "0.1.0"
 DESC = "The camera lifts off and looks down, until the picture is the whole surface of a small world with a sky around it."
-CATS = ["Warp", "Space", "Psychedelic"]
+CATS = ["Warp", "Scene"]
 ABOUT = """
 The camera lifts off, looks down, and the picture bends round until it is the surface of a small world, with a glowing sky and stars. The other way round it
 is a tunnel, with the sky at the end.

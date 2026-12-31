@@ -4,7 +4,7 @@ from pipe import *
 import base38, make, cpu38
 TITLE, VERSION = "Barley", "0.1.0"
 DESC = "The picture is printed on a field of stalks, and the wind goes over it in gusts: they lean, cross and swing back."
-CATS = ["Warp", "Nature", "Pattern"]
+CATS = ["Warp", "Material"]
 ABOUT = """
 The picture printed on a field of stalks. Each stalk carries its own narrow strip of it. Gusts run through the field: the stalks lean over, more towards their
 tips, lie across each other and swing back, and light runs over them where they bend. Every line keeps its full sharpness: it is only moved sideways.

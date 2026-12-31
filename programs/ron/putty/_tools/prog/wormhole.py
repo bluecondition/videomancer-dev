@@ -4,7 +4,7 @@ from pipe import *
 import make, cpu38, polar
 TITLE, VERSION = "Wormhole", "0.1.0"
 DESC = "A bending tunnel with walls made of the picture, and the live picture at the far end."
-CATS = ["Warp", "Space", "Psychedelic"]
+CATS = ["Warp", "Scene"]
 ABOUT = """
 A tunnel opens in the picture and one falls into it. Its walls are the picture, copy behind copy, and at the far end hangs the picture itself. The tunnel bends and
 winds; it can be round, a triangle, a square, a honeycomb cell or a star.

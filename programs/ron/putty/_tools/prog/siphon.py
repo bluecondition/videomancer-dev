@@ -4,7 +4,7 @@ from pipe import *
 import make, cpu38, polar
 TITLE, VERSION = "Siphon", "0.1.0"
 DESC = "The picture pours out of one point and into another, copy after copy."
-CATS = ["Warp", "Feedback", "Pattern"]
+CATS = ["Warp", "Pattern"]
 ABOUT = """
 The picture pours out of one point of the screen and disappears into another. Between the two it is bent along the lines of force of a magnet: copy
 follows copy, tiny at the source, large in the open, tiny again at the drain. The source shines, the drain is black.

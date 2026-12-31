@@ -8,7 +8,7 @@ program_version = "0.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Warp", "Pattern", "Geometric"]
+categories = ["Warp", "Material"]
 program_type = "processing"
 description = "The picture is strung on strings. A hand goes across and plucks them, and so does whatever moves in front of the camera."
 hardware_compatibility = ["rev_b"]

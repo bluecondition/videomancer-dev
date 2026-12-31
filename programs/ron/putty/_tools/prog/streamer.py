@@ -4,7 +4,7 @@ from pipe import *
 import base38, make, cpu38
 TITLE, VERSION = "Streamer", "0.1.0"
 DESC = "The picture cut into hanging strips that twist in the wind: each one turns about its own middle and shows a foil back."
-CATS = ["Warp", "Geometric", "Pattern"]
+CATS = ["Warp", "Material"]
 ABOUT = """
 The picture on a curtain of hanging strips. The wind turns every strip about its own middle, more towards its lower end: it grows narrow, turns over, shows its back
 and comes round again. Light flashes on it as it turns. Every line keeps its full sharpness: it is only squeezed, turned over and moved sideways.

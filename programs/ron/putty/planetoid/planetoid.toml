@@ -8,7 +8,7 @@ program_version = "0.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Warp", "Space", "Psychedelic"]
+categories = ["Warp", "Scene"]
 program_type = "processing"
 description = "The camera lifts off and looks down, until the picture is the whole surface of a small world with a sky around it."
 hardware_compatibility = ["rev_b"]

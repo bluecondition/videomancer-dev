@@ -8,7 +8,7 @@ program_version = "0.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Warp", "Space", "Psychedelic"]
+categories = ["Warp", "Scene"]
 program_type = "processing"
 description = "A bending tunnel with walls made of the picture, and the live picture at the far end."
 hardware_compatibility = ["rev_b"]

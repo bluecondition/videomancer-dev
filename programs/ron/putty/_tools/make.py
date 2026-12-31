@@ -78,7 +78,12 @@ def pipes(m):
     return P, b, T, Q
 
 
+# LZX's 18 tags (videomancer-sdk/docs/program-categories.md); the converter does not check them
+TAGS = "Utility Color Mix Analog Glitch Mosaic Warp Mirror Time Edges Print Material Computer Camera Arcade Scene Pattern Op-Art".split()
+
+
 def build(m, name, quiet=False):
+    assert set(m.CATS) <= set(TAGS) and len(m.CATS) <= 3, m.CATS
     P, b, T, Q = pipes(m)
     lat = T + 4
     assert T < 128, "the sync counters have 7 bits"

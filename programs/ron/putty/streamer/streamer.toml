@@ -8,7 +8,7 @@ program_version = "0.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Warp", "Geometric", "Pattern"]
+categories = ["Warp", "Material"]
 program_type = "processing"
 description = "The picture cut into hanging strips that twist in the wind: each one turns about its own middle and shows a foil back."
 hardware_compatibility = ["rev_b"]

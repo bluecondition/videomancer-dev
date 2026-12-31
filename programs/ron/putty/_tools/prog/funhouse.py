@@ -4,7 +4,7 @@ from pipe import *
 import base38, make, cpu38
 TITLE, VERSION = "Funhouse", "0.1.0"
 DESC = "A row of bent mirrors: every one of them pulls the picture wide in one place and narrow in another, and never stands still."
-CATS = ["Warp", "Geometric", "Distortion"]
+CATS = ["Warp", "Mirror"]
 ABOUT = """
 A row of one to six bent mirrors. Every one of them pulls the picture wide in one place and narrow in another, and leans it over; the bends wander. Light lies
 in long shines on them. Every line keeps its full sharpness: it is only read faster, slower or backwards.
