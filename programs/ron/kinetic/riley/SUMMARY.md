@@ -1,5 +1,23 @@
 # Riley (Kinetic pilot)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Light palettes read the right way round** (`riley.vhd`, p_src weight-table fill, zone clock 219): on Paper, Bauhaus, Candy and Mint
+  (s_light) the weight is K3 - min(g x span x luma^2, span) with span = K3 - 13/256: black keeps K3's weight, white gives the thinnest band,
+  the mirror of the dark palettes. Chosen over filling the table from the other end (white keeps K3): there everything below mid grey goes
+  solid, and a black input would no longer be a flat K3. The table is refilled every field, K2 acts at once.
+  Presets Fall and Cataract swap dark and bright; Cataract has K3 950 (was 620), else its bold colour bands were gone in a bright picture.
+- **SD gaps** (stage 12, s12_wg / s12_wb): in 480i and 576i a gap may close to one field line (half of before), rising back to
+  two where the bands get steeper than 3/16 per line, so that nothing jumps where they fade out (1/4 per line); on the light palettes the
+  same holds for the band, which is what gets thin there. HD, 480p and 576p are bit for bit the same.
+- **Top edge** (s_fl): the field's first line is loaded into the source's line store instead of blended.
+- **Same speed in every format** (1080p30 is the reference, unchanged): s_rk (the wave's rate, product 9) and s_ospd (Osc lattice, s_ot in
+  eighths) = 4/8 of the 1080p30 step at 60 fields, 5/8 at 50, 10/8 at 24 / 25. K4 runs from 2 min per cycle to 1 cycle per second.
+- Preset Init first (the defaults). Latency 40 (moved centrally), Osc counter wrap (centrally).
+- Checks: black source, 1080p30, published registers: power-up and all presets d = 0.00. Top edge (carry.py): 0 rows. Latency check PASS, 40.
+- Size 6,359 cells, 22 RAM (HD Analog). Fmax HD Analog 86.5 MHz (seed 1), 90.6 (seed 2).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 86.51, SD Analog 88.10, HD HDMI 94.63, SD HDMI 90.69, HD Dual 85.06, SD Dual 78.90, HD Standalone 85.95, SD Standalone 88.68; HD HDMI HSYNC -1.37 ns.
+
 **v0.1.1 (K6 camera pass) built 2026-11-15, not flashed.** Flash `out/rev_b/ron/kinetic/riley.vmprog`.
 
 ## What it draws
@@ -33,8 +51,8 @@ the picture.
 |---|---|---|
 | K1 | Scale | band pitch, 8 .. 160 virtual lines, exponential, glided (default 27 = 40 bands); the wavelength follows as its square root |
 | K2 | Colour | the 16 shared Kinetic palettes (ground + A; Quad adds B and the accent), with hysteresis (K6 until v0.1.0; Chirp is now fixed at its old default 760, a gentle tightening toward the right) |
-| K3 | Weight | band duty at black, 10 % .. 90 % (default 40 %); the source adds to it |
-| K4 | Rate | wave travel, bipolar, centre = still; exponential, 60 s per cycle just off the deadband to 2 cycles per second at either end |
+| K3 | Weight | band duty at black, 10 % .. 90 % (default 40 %); the source adds to it, on the four palettes with a light ground it takes from it |
+| K4 | Rate | wave travel, bipolar, centre = still; exponential, 2 min per cycle just off the deadband to 1 cycle per second at either end, in every format |
 | K5 | Spread | crest slant: phase step per band, square law, 0 .. 1/2 cycle. Low = slanting crests ("Cataract 3"); high = neighbouring bands in antiphase, a woven standing figure. Radial: slides the pond's centre along the band axis |
 | K6 | Camera | camera (and Osc) strength, 0 .. 100 %, default 50 %: 0 % = no camera (the black-input picture), 25 % = the v0.1.0 weight curve, 50 % = twice it, 100 % = three times (see "K6 camera pass") |
 | S7 | Wave | Smooth (sine) / Zigzag (triangle: Riley's chevrons). **Zigzag replaces the standard Snap**: a dwell-and-flip wave only reads on discrete elements, a triangle is the Riley figure |

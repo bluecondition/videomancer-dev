@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Riley v0.1.0 -- Kinetic pilot.  After Bridget Riley's black-and-white wave paintings ("Current" 1964,
+-- Riley v1.1.0 -- Kinetic pilot.  After Bridget Riley's black-and-white wave paintings ("Current" 1964,
 -- "Fall" 1963, "Cataract 3" 1967) and her zigzags: parallel bands whose shared wave tightens along its
 -- length, so the eye sees shimmer and depth where the slopes crowd.
 --
@@ -11,13 +11,14 @@
 --   theta     = f0 (u + c u^2 / 2U) + Spread * v / pitch + phase                (Field = Linear)
 --               f0 (1 + 3c/4) r^2 / 2R + (Spread / 4) * v / pitch + phase       (Field = Radial: a pond whose
 --                                                                                 rings crowd outwards)
---   weight    = K3 + min(1, luma^2 * 2) * head-room   (the camera swells and thins the bands: an engraving)
+--   weight    = K3 + min(1, luma^2 * 2) * head-room   (the camera swells the bands: an engraving; on the four palettes
+--               with a light ground it thins them, K3 - ..., like ink on paper)
 --   coverage  = clamp(1/2 + (weight / 2 - |frac(PHI) - 1/2|) / |grad PHI|)      17 steps, per pixel
 --
 --   K1  Scale    band pitch 8 .. 160 virtual lines (exponential, glided; the wavelength follows as sqrt)
 --   K2  Colour   the 16 shared Kinetic palettes (hysteresis)   [K6 camera pass: was K6; Chirp fixed at 760]
 --   K3  Weight   band duty 10 % .. 90 % (the source adds to it)
---   K4  Rate     wave travel, bipolar, centre = still (60 s per cycle .. 2 cycles per second)
+--   K4  Rate     wave travel, bipolar, centre = still (2 min per cycle .. 1 cycle per second, in every video format)
 --   K5  Spread   crest slant per band (Radial: slides the pond's centre along the band axis), square law
 --   K6  Camera   camera (and Osc) strength: the weight curve's gain g = K6 / 256 up to 50 %, then half that
 --                slope (0, 1 = the v0.1.0 look at 25 %, 2 at 50 %, 3 at 100 %), x 1.25 everywhere since 2026-11-15
@@ -174,6 +175,8 @@ architecture riley of program_top is
     signal s_vneg : std_logic := '0';
     signal s_zig, s_rad, s_quad, s_down, s_src : std_logic := '0';
     signal s_pal : unsigned(3 downto 0) := (others => '0');
+    signal s_light : std_logic := '0';                             -- a palette with a light ground: the source thins the bands
+    signal s_half  : std_logic := '0';                             -- 480i / 576i: gaps may close to one field line
 
     -- [C] ROMs: C_RL_TAB (2^(i/256), then the palettes), C_RL_SIN (a quarter wave)
     signal r_ex_a : unsigned(8 downto 0) := (others => '0');
@@ -241,6 +244,7 @@ architecture riley of program_top is
     signal s9_phi, s10_phi, s11_phi, s12_phi : unsigned(15 downto 0) := (others => '0');
     signal s10_gx, s10_gy : signed(15 downto 0) := (others => '0');
     signal s11_agx, s11_agy, s12_w : unsigned(12 downto 0) := (others => '0');
+    signal s12_wg, s12_wb : unsigned(10 downto 0) := (others => '0');   -- the narrowest half gap / half band: w, less in 480i / 576i
 
     -- [C] Fold table: (F * i) >> 2 for i = 0 .. 63, refilled every field by an accumulator; the pixel path
     -- looks up both halves of the wave magnitude (two copies: one read port each)
@@ -264,7 +268,10 @@ architecture riley of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(15 downto 0) := to_unsigned(9321, 16);   -- the wave's rate constant, scaled the same way
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -285,6 +292,7 @@ architecture riley of program_top is
     signal lb_ram : t_lb := (others => (others => '0'));
     attribute no_rw_check of lb_ram : signal is true;
     signal lb_q1, lb_q2, lb_wd : unsigned(7 downto 0) := (others => '0');
+    signal s_fl : std_logic := '1';                                    -- the field's first active line: load the store
     signal lb_wa : unsigned(9 downto 0) := (others => '0');
     signal lb_we : std_logic := '0';
     signal lb_rc : unsigned(10 downto 0) := (others => '0');
@@ -441,6 +449,14 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13         => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(9321, 16);
+                when 3 | 9 | 11     => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(11651, 16);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4);  s_rk <= to_unsigned(5826, 16);
+                when others         => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(4660, 16);
+            end case;
+            if s_tid(2 downto 0) = "000" then s_half <= '1'; else s_half <= '0'; end if;                      -- 480i, 576i
+            if s_pal = 1 or s_pal = 2 or s_pal = 13 or s_pal = 14 then s_light <= '1'; else s_light <= '0'; end if;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -585,7 +601,7 @@ begin
                     when 6  => z_fa <= resize(s_gp, 40);  z_fb <= resize(s_gp, 16);                      -- fold^2
                     when 7  => z_fa <= resize(s_g3(12 downto 3), 40); z_fb <= to_unsigned(205, 16);      -- weight
                     when 8  => z_fa <= resize(s_vm, 40);  z_fb <= to_unsigned(897, 16);                  -- rate exponent
-                    when 9  => z_fa <= resize(r_exf, 40); z_fb <= to_unsigned(9321, 16);                 -- rate step
+                    when 9  => z_fa <= resize(r_exf, 40); z_fb <= s_rk;                                  -- rate step
                     when 10 => z_fa <= resize(w_J1, 40);  z_fb <= resize(w_dxm, 16);                     -- theta at the pre-pixel
                     when 11 => z_fa <= resize(w_qx0, 40); z_fb <= w_J2;
                     when 12 => z_fa <= resize(w_J1, 40);  z_fb <= resize(s_xs, 16);                      -- its first difference
@@ -650,7 +666,8 @@ begin
                         v_8 := f_acc(25 downto 14);
                         c_F <= v_8 - shift_right(v_8, 2);
                     when 218 => c_k3d <= to_unsigned(26, 8) + f_acc(17 downto 10);
-                    when 219 => c_span <= to_unsigned(243, 8) - c_k3d;
+                    when 219 =>                       -- how far the source can move the weight: up to 243, on a light ground down to 13
+                        if s_light = '1' then c_span <= c_k3d - 13; else c_span <= to_unsigned(243, 8) - c_k3d; end if;
                     when 242 => r_ex_a <= '0' & f_acc(15 downto 8); z_sh4 <= f_acc(18 downto 16);
                     when 266 =>
                         v_r := resize(f_acc(29 downto 8), 28);
@@ -835,6 +852,7 @@ begin
         variable v_a  : unsigned(15 downto 0);
         variable v_fw : unsigned(21 downto 0);
         variable v_w  : unsigned(13 downto 0);
+        variable v_h  : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
             -- 3: quarter-wave address / triangle magnitude from theta (b_P's top 24 bits)
@@ -877,6 +895,11 @@ begin
             -- 12: w = |grad PHI| (bands per pixel, Q12)
             v_w := resize(s11_agx, 14) + resize(s11_agy, 14);
             if v_w(13) = '1' then s12_w <= (others => '1'); else s12_w <= v_w(12 downto 0); end if;
+            -- 480i / 576i: w / 2 up to 3/16 band per line, then rising to w at 1/4, where the bands fade out (read below 1/4 only)
+            if v_w(9 downto 8) = "11" then v_h := resize(v_w(9 downto 1), 11) + resize(v_w(7 downto 0) & '0', 11);
+            else v_h := resize(v_w(9 downto 1), 11); end if;
+            if s_half = '1' then s12_wg <= v_h; else s12_wg <= v_w(10 downto 0); end if;
+            if (s_half and s_light) = '1' then s12_wb <= v_h; else s12_wb <= v_w(10 downto 0); end if;
             s12_phi <= s11_phi;
 
             -- Fold table fill (zone, zc 200 .. 264): T(i) = (F * i) >> 2 by accumulation
@@ -914,11 +937,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -949,7 +972,8 @@ begin
             s_ev <= s_bv and s_bcol(0); s_ecol <= s_bcol;
             v_d := signed(resize(s_eb8, 10)) - signed(resize(s_eq, 10)) + 4;
             v_a := unsigned(signed(resize(s_eq, 9)) + resize(shift_right(v_d, 3), 9));
-            lb_wd <= v_a(7 downto 0);
+            if s_zone = '1' then s_fl <= '1'; elsif g_hsr = '1' then s_fl <= '0'; end if;
+            if s_fl = '1' then lb_wd <= s_eb8; else lb_wd <= v_a(7 downto 0); end if;      -- the field's first line is loaded
             lb_we <= s_ev; lb_wa <= s_ecol(10 downto 1);
 
             -- pixel path: 8 fabric copies of this and the last read; 9 the mean (a linear interpolation of
@@ -960,8 +984,8 @@ begin
             s11_d8 <= wt_q;
             s12_d8 <= s11_d8;
 
-            -- weight table fill (zone, zc 464 .. 720): W(l) = K3 + min(g * span * l^2 / 2^15, span), the square
-            -- by second differences.  K6 camera pass: g = K6 / 256, 2 + (K6 - 512) / 512 past 50 % (c_spg = 4 g span x 1.25,
+            -- weight table fill (zone, zc 464 .. 720): W(l) = K3 + min(g * span * l^2 / 2^15, span), on a palette with a
+            -- light ground K3 - the same (bright areas thin the bands, like ink on paper), the square by second differences.  K6 camera pass: g = K6 / 256, 2 + (K6 - 512) / 512 past 50 % (c_spg = 4 g span x 1.25,
             -- slot 17), so 25 % is the v0.1.0 curve, 0 % a flat K3 (= a black input); moved from zc 224 to
             -- after slot 17.
             wt_we <= '0';
@@ -969,8 +993,8 @@ begin
                 wt_run <= '1'; wt_i <= (others => '0'); wt_acc <= (others => '0'); wt_d <= resize(c_spg, 21);
             elsif wt_run = '1' then
                 wt_we <= '1'; wt_wa <= wt_i;
-                if wt_acc(27 downto 17) > resize(c_span, 11) then wt_wd <= c_k3d + c_span;
-                else wt_wd <= c_k3d + wt_acc(24 downto 17); end if;
+                if wt_acc(27 downto 17) > resize(c_span, 11) then v_l := c_span; else v_l := wt_acc(24 downto 17); end if;
+                wt_wd <= f_addsub(c_k3d, v_l, s_light);
                 wt_acc <= wt_acc + wt_d; wt_d <= wt_d + shift_left(resize(c_spg, 21), 1); wt_i <= wt_i + 1;
                 if wt_i = 255 then wt_run <= '0'; end if;
             end if;
@@ -980,7 +1004,8 @@ begin
     ---------------------------------------------------------------------------
     -- [E] PALETTE + AA BLEND (stages 13 .. 25)
     --   weff = w, widened past 1/4 band per pixel so the bands fade to their mean before they alias
-    --   dh   = half the band weight, held to at least one pixel of band and one of gap
+    --   dh   = half the band weight, held to at least one pixel of band and one of gap (two field lines; in 480i / 576i the
+    --          gap, on a light ground the band as well, goes down to one)
     --   cov  = clamp(16 (d + weff / 2) / weff + 1/2), d = dh - |frac(PHI) - 1/2|
     ---------------------------------------------------------------------------
     p_blend : process(clk)
@@ -999,9 +1024,9 @@ begin
                 s13_dh <= to_unsigned(1024, 11);
             else
                 s13_weff <= s12_w;
-                v_hi := to_unsigned(2048, 12) - resize(s12_w, 12);
+                v_hi := to_unsigned(2048, 12) - resize(s12_wg, 12);
                 v_dh := s12_d8 & "000";
-                if v_dh < s12_w(10 downto 0) then s13_dh <= s12_w(10 downto 0);
+                if v_dh < s12_wb then s13_dh <= s12_wb;
                 elsif resize(v_dh, 12) > v_hi then s13_dh <= v_hi(10 downto 0);
                 else s13_dh <= v_dh; end if;
             end if;
