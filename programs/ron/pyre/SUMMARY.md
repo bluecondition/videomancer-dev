@@ -1,5 +1,18 @@
 # Pyre — simulated fire: an advected temperature field (Inferno's successor)
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **Luma Mod gets hot** (p_boost BF2, p_seq step 7): luma has its own amplitude `s_lamp` = `s_samp` + (P12 - 575)/4 above the default slider position, 271 at 100 % (was 159), so white (235) injects 255. The burner keeps `s_samp`. Up to 575 nothing changes.
+- **Bypass through the normal output** (p_out): the video of the delay ring, after the blanking gate; the output muxes are gone, so picture and sync have the same 12 clocks in every mode.
+- **Overlay is see-through** (p_d2 c9..c11, p_out): the flame covers the video by quarters of its temperature: a quarter from T 40 (half where smoke is visible, so that no light rim stands between smoke and flame), half from 64, three quarters from 88, solid from 120, with a 0..15 dither. The half mix is formed one clock ahead (`my11`; `vd_qa` is the video under that pixel) and the output is the mean of two of {video, half mix, flame}: one adder level, no extra stage, latency still 12.
+- **Same speed**: the fire takes 30 steps a second in every format. `s_spd` eighths a field; on a field without a step (`j_on` = 0) the jobs only refill the display cache and the lattices, wind and dither phase stand still. Scaling the step itself was not used: twice as many half steps would blur the grid twice as much. At 24 / 25 fields a second every field steps and turbulence, rise, plume, wind and cooling are a quarter larger (`s_fast`).
+- **Room**: `no_rw_check` on grid, nrow, cache, fuel0, fuel1 and vdly. Proof: *grid* is written in row r-1 while rows r and below are read, and in the prefetch nothing is written; *nrow* is written at n-4 while the read address stands at n-1; *cache* is written in slot d+2 while the display reads d and d+1 (after vsync slots can meet, but nothing read then is shown, the six reads after each HSYNC load everything new); *fuel0 / 1* the display writes the cell it has left and reads one ahead, the other bank is only read; *vdly* is read nine behind the write.
+- Five new presets: Campfire, Gas Ring, City on Fire, Smoulder, Inferno.
+- 1080p30 power-up, burner and Blue Flame: bit for bit as 1.0.6 (d 0.00).
+- Size: HD Analog 6,206 LC / 26 RAM, 87.3 / 80.0 MHz on seeds 1 / 2; HD Standalone 6,022 LC / 25 RAM, 86.4 / 81.4 MHz (1.0.6: 5,931 LC, 84.2 MHz the slowest HD config). No `[firmware] seed`.
+- Left out: "burn the outlines" (waits for Ron).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.32, SD Analog 87.08, HD HDMI 86.51, SD HDMI 89.17, HD Dual 80.03, SD Dual 77.05, HD Standalone 86.37, SD Standalone 91.17; HD HDMI HSYNC +0.61 ns.
+
 **v1.0.4 (2026-10-18) — resolution scaling.**  The grid always spans the
 screen (61 rows over the height, 256 or 128 cells over the width), so rows
 already scaled; the half-resolution modes (SD, 720p: 128 cells) had cells 2x

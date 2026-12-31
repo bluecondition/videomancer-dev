@@ -8,8 +8,8 @@
 -- LZX Industries Community FPGA Program
 --
 -- Not scrolling noise: a 256x64 4-bit TEMPERATURE GRID lives in EBR and is
--- re-simulated every field by semi-Lagrangian advection.  Each cell gathers
--- (bilinear) from where its parcel came from one field ago, moving through a
+-- re-simulated 30 times a second by semi-Lagrangian advection.  Each cell gathers
+-- (bilinear) from where its parcel came from one step ago, moving through a
 -- velocity field made of curl noise (divergence-free turbulence from the
 -- analytic derivatives of two octaves of smoothstep value noise), buoyancy
 -- (hot cells rise faster -> pointed, stretching tongues), and entrainment
@@ -40,6 +40,10 @@
 -- 1080p size) and the horizontal velocity terms (curl u, entrainment, wind)
 -- are scaled down by it (same sideways motion relative to the screen).  The
 -- cell grid itself stays coarser there (display reader limit).  1080p unchanged.
+--
+-- Speed: one step per field at 1080p30; with 60 or 50 fields a second some
+-- fields only refresh the display cache (30 steps a second everywhere), with
+-- 24 / 25 every field takes a step a quarter larger (s_spd, s_step, s_fast).
 --
 -- License: GPL-3.0
 -- Author: czartroniks
@@ -225,6 +229,14 @@ architecture pyre of program_top is
     return r;
   end function;
 
+  -- half and half
+  function f_half(a, b : unsigned(9 downto 0)) return unsigned is
+    variable r : unsigned(10 downto 0);
+  begin
+    r := ('0' & a) + ('0' & b);
+    return r(10 downto 1);
+  end function;
+
   -- grid-x address from a cell index (half mode: even columns)
   function gxa(x : unsigned(7 downto 0); half : std_logic) return unsigned is
     variable r : unsigned(7 downto 0);
@@ -236,12 +248,17 @@ architecture pyre of program_top is
   -- ------------------------------------------------------------------
   -- Memories
   -- ------------------------------------------------------------------
+  -- None of the RAMs ever reads the cell being written while the result is
+  -- used (one line of proof per RAM in SUMMARY.md, v1.1.0), so the tools need
+  -- not build the read-before-write circuit.
   attribute ram_style : string;
+  attribute no_rw_check : boolean;
 
   -- temperature grid 64 rows x 256 cells, 4-bit.  addr = row(6) & x(8)
   type t_grid is array(0 to 16383) of unsigned(3 downto 0);
   signal grid : t_grid := (others => (others => '0'));
   attribute ram_style of grid : signal is "block";
+  attribute no_rw_check of grid : signal is true;
   signal g_raddr : unsigned(13 downto 0) := (others => '0');
   signal g_q, g_qf : unsigned(3 downto 0) := (others => '0');
   signal g_we : std_logic := '0';
@@ -252,6 +269,7 @@ architecture pyre of program_top is
   type t_nrow is array(0 to 255) of unsigned(3 downto 0);
   signal nrow : t_nrow := (others => (others => '0'));
   attribute ram_style of nrow : signal is "block";
+  attribute no_rw_check of nrow : signal is true;
   signal nr_raddr : unsigned(7 downto 0) := (others => '0');
   signal nr_q, nr_qf : unsigned(3 downto 0) := (others => '0');
   signal nr_we : std_logic := '0';
@@ -262,6 +280,7 @@ architecture pyre of program_top is
   type t_cache is array(0 to 1023) of unsigned(3 downto 0);
   signal cache : t_cache := (others => (others => '0'));
   attribute ram_style of cache : signal is "block";
+  attribute no_rw_check of cache : signal is true;
   signal c_raddr : unsigned(9 downto 0) := (others => '0');
   signal c_q, c_qf : unsigned(3 downto 0) := (others => '0');
   signal c_we : std_logic := '0';
@@ -273,7 +292,9 @@ architecture pyre of program_top is
   signal fuel0 : t_fuel := (others => (others => '0'));
   signal fuel1 : t_fuel := (others => (others => '0'));
   attribute ram_style of fuel0 : signal is "block";
+  attribute no_rw_check of fuel0 : signal is true;
   attribute ram_style of fuel1 : signal is "block";
+  attribute no_rw_check of fuel1 : signal is true;
   signal f0_raddr, f1_raddr : unsigned(7 downto 0) := (others => '0');
   signal f0_q, f1_q, f0_qf, f1_qf : unsigned(9 downto 0) := (others => '0');
   signal f_we0, f_we1 : std_logic := '0';
@@ -284,6 +305,7 @@ architecture pyre of program_top is
   type t_vdly is array(0 to 31) of std_logic_vector(31 downto 0);
   signal vdly : t_vdly := (others => (others => '0'));
   attribute ram_style of vdly : signal is "block";
+  attribute no_rw_check of vdly : signal is true;
   signal vd_wptr : unsigned(4 downto 0) := (others => '0');
   signal vd_qa, vd_qb : std_logic_vector(31 downto 0) := (others => '0');
 
@@ -326,14 +348,15 @@ architecture pyre of program_top is
   -- resolution scaling: horizontal-velocity gains (curl u, entrainment, wind),
   -- = s_kt / s_ke / s_wind at 1080p; scaled by the half-mode cell-width ratio
   signal s_ktu : unsigned(7 downto 0) := to_unsigned(32, 8);
-  signal s_keu : unsigned(4 downto 0) := to_unsigned(16, 5);
+  signal s_keu : unsigned(5 downto 0) := to_unsigned(16, 6);
   signal s_windu : signed(5 downto 0) := (others => '0');
   signal s_sdid : std_logic := '0';     -- SD timing ID (0/4/8/12): 1.5x cells, else 2x
-  signal s_kb : unsigned(5 downto 0) := to_unsigned(32, 6);
-  signal s_ke : unsigned(4 downto 0) := to_unsigned(16, 5);
+  signal s_kb : unsigned(6 downto 0) := to_unsigned(32, 7);
+  signal s_ke : unsigned(5 downto 0) := to_unsigned(16, 6);
   signal s_vb16 : unsigned(6 downto 0) := to_unsigned(21, 7);
   signal s_cbase : unsigned(5 downto 0) := to_unsigned(9, 6);
-  signal s_samp : unsigned(7 downto 0) := to_unsigned(127, 8);      -- burner pocket / luma amplitude
+  signal s_samp : unsigned(7 downto 0) := to_unsigned(127, 8);      -- burner pocket amplitude
+  signal s_lamp : unsigned(8 downto 0) := to_unsigned(127, 9);      -- Luma Mod amplitude: s_samp, and hotter above the default Blaze
   signal s_csm : unsigned(4 downto 0) := to_unsigned(8, 5);
   signal s_srcl : unsigned(7 downto 0) := to_unsigned(166, 8);
   signal s_sgain : unsigned(7 downto 0) := to_unsigned(128, 8);
@@ -359,6 +382,14 @@ architecture pyre of program_top is
   signal b_qt : unsigned(24 downto 0) := (others => '0');
   signal b_cnt : unsigned(4 downto 0) := (others => '0');
 
+  -- speed: the fire takes 30 steps a second in every format (1080p30: one a
+  -- field).  s_spd = eighths of a step per field; 24 / 25 fields a second take
+  -- one step a field and make each a quarter larger (s_fast).
+  signal s_spd : unsigned(3 downto 0) := to_unsigned(8, 4);
+  signal s_fast : std_logic := '0';
+  signal s_stacc : unsigned(2 downto 0) := (others => '0');
+  signal s_step : std_logic := '1';     -- the field that starts now takes a step
+
   signal s_lfsr_q : std_logic_vector(15 downto 0);   -- free-running (sim)
   signal s_lfsr_p : std_logic_vector(15 downto 0);   -- pixel-rate (display dither)
 
@@ -376,6 +407,7 @@ architecture pyre of program_top is
   signal j_r : unsigned(5 downto 0) := (others => '0');      -- sim row
   signal j_rw : unsigned(5 downto 0) := (others => '0');     -- write-back row
   signal j_simen, j_wben : std_logic := '0';
+  signal j_on : std_logic := '1';                     -- this field takes a step (from its job 0 to the chain after vsync)
   signal j_px : unsigned(8 downto 0) := (others => '0');
   signal j_px1, j_px2, j_px3 : unsigned(7 downto 0) := (others => '0');
   signal j_pv1, j_pv2, j_pv3 : std_logic := '0';
@@ -464,11 +496,16 @@ architecture pyre of program_top is
   signal pal9 : std_logic_vector(29 downto 0) := (others => '0');
   signal sm9 : unsigned(13 downto 0) := (others => '0');
   signal fire9, smk9 : std_logic := '0';
+  signal s_smkon : std_logic := '0';                                  -- K3 high enough for smoke to show
   signal pal10 : std_logic_vector(29 downto 0) := (others => '0');
   signal gray10 : unsigned(9 downto 0) := (others => '0');
-  signal fire10, smk10 : std_logic := '0';
+  signal smk10 : std_logic := '0';
   signal y11, u11, v11, gray11 : unsigned(9 downto 0) := (others => '0');
-  signal fire11, smk11 : std_logic := '0';
+  -- Overlay: how much of the flame covers the video, by its temperature
+  signal wt9 : unsigned(8 downto 0) := (others => '0');               -- dithered temperature
+  signal wt10, wt11 : unsigned(2 downto 0) := (others => '0');        -- quarters of flame, 0..4
+  signal my11, mu11, mv11 : unsigned(9 downto 0) := (others => '0');  -- flame and video half and half
+  signal gdk11, gvd11 : std_logic := '0';                             -- smoke over black / over video
   signal y12, u12, v12 : unsigned(9 downto 0) := (others => '0');
 
   -- fuel accumulator (Luma Mod)
@@ -642,18 +679,33 @@ begin
     variable v_k1 : unsigned(9 downto 0);
     variable v_gt : signed(5 downto 0);
     variable v_kt : unsigned(7 downto 0);
-    variable v_ke : unsigned(4 downto 0);
+    variable v_ke : unsigned(5 downto 0);
+    variable v_vb, v_kb : unsigned(6 downto 0);
     variable v_wk : unsigned(6 downto 0);
     variable v_wx : signed(13 downto 0);
     variable v_k13 : unsigned(12 downto 0);
     variable v_k10 : unsigned(9 downto 0);
+    variable v_hot : unsigned(9 downto 0);
+    variable v_st : unsigned(4 downto 0);
+    variable v_cs : unsigned(4 downto 0);
+    variable v_cb : unsigned(5 downto 0);
   begin
     if rising_edge(clk) then
       s_sdid <= '0';
       if registers_in(8)(1 downto 0) = "00" then s_sdid <= '1'; end if;
+      s_fast <= '0';
+      case registers_in(8)(3 downto 0) is
+        when "0000" | "0010" | "0100" | "0110" | "1010" | "1110" => s_spd <= to_unsigned(4, 4);  -- 60
+        when "0001" | "0101" | "1000" | "1100" => s_spd <= to_unsigned(5, 4);                    -- 50
+        when "0011" | "1001" | "1011" => s_spd <= to_unsigned(8, 4); s_fast <= '1';              -- 24, 25
+        when others => s_spd <= to_unsigned(8, 4);                                               -- 30
+      end case;
       case bst is
         when BI =>
           if s_vsedge = '1' then
+            v_st := resize(s_stacc, 5) + resize(s_spd, 5);
+            s_stacc <= v_st(2 downto 0);
+            s_step <= v_st(3);
             b_p12 <= unsigned(registers_in(7));
             -- K1 spans 0..86% of the raw fuel range (tuned on hardware as the useful 0..100)
             v_k1 := unsigned(registers_in(0)) - resize(unsigned(registers_in(0)(9 downto 3)), 10)
@@ -663,15 +715,24 @@ begin
             -- turbulence gain (K4 512 -> 32) and base rise (K6 512 -> 21
             -- sixteenths of a cell per field) follow their knobs directly
             v_kt := resize(unsigned(registers_in(3)(9 downto 4)), 8);
+            v_vb := resize(unsigned(registers_in(5)(9 downto 5)), 7) + 5;
+            v_kb := resize(unsigned(registers_in(4)(9 downto 4)), 7);
+            v_ke := resize(unsigned(registers_in(4)(9 downto 5)), 6);
+            -- 24 / 25 fields a second: every speed a quarter up
+            if s_fast = '1' then
+              v_kt := v_kt + (v_kt srl 2);
+              v_vb := v_vb + (v_vb srl 2);
+              v_kb := v_kb + (v_kb srl 2);
+              v_ke := v_ke + (v_ke srl 2);
+            end if;
             s_kt <= v_kt;
-            s_vb16 <= resize(unsigned(registers_in(5)(9 downto 5)), 7) + 5;
+            s_vb16 <= v_vb;
             -- K2 Width: lattice x step per cell 16..47 sixteenths (1x .. 3x
             -- horizontal compression of the turbulence and burner pockets)
             v_k2 := unsigned(registers_in(1));
             v_wk := resize(v_k2(9 downto 5), 7) + 16;
             -- K5 Plume: buoyancy + entrainment
-            s_kb <= unsigned(registers_in(4)(9 downto 4));
-            v_ke := unsigned(registers_in(4)(9 downto 5));
+            s_kb <= v_kb;
             s_ke <= v_ke;
             -- Resolution scaling: half-mode cells are wider relative to the
             -- screen height (720p 2x, SD 1.5x): lattice step per cell up,
@@ -692,10 +753,12 @@ begin
               v_k13 := (resize(v_kt, 13) sll 4) + (resize(v_kt, 13) sll 2) + resize(v_kt, 13);
               s_ktu <= v_k13(12 downto 5);
               v_k10 := (resize(v_ke, 10) sll 4) + (resize(v_ke, 10) sll 2) + resize(v_ke, 10);
-              s_keu <= v_k10(9 downto 5);
+              s_keu <= '0' & v_k10(9 downto 5);
             end if;
             -- K3 Smoke: cool-regime decay (slow when high) and gray gain
-            s_csm <= resize((to_unsigned(1023, 10) - unsigned(registers_in(2))) srl 6, 5) + 1;
+            v_cs := resize((to_unsigned(1023, 10) - unsigned(registers_in(2))) srl 6, 5) + 1;
+            if s_fast = '1' then v_cs := v_cs + (v_cs srl 2); end if;
+            s_csm <= v_cs;
             s_sgain <= unsigned(registers_in(2)(9 downto 2));
             b_bit <= "1001";
             b_acc <= (others => '0');
@@ -759,46 +822,58 @@ begin
           -- burner level 32..255, burner pocket / luma amplitude 0.25x..1.25x
           v_fb := resize(s_fbk, 13) + resize(b_fuel(19 downto 10), 13);
           if v_fb > 1023 then v_fb := to_unsigned(1023, 13); end if;
-          s_cbase <= resize((to_unsigned(1023, 10) - v_fb(9 downto 0)) srl 5, 6);
+          v_cb := resize((to_unsigned(1023, 10) - v_fb(9 downto 0)) srl 5, 6);
+          if s_fast = '1' then v_cb := v_cb + (v_cb srl 2) + 1; end if;
+          s_cbase <= v_cb;
           v_t := resize(v_fb(9 downto 3), 9) + resize(v_fb(9 downto 3), 9) + 32;
           if v_t > 255 then v_t := to_unsigned(255, 9); end if;
           s_srcl <= v_t(7 downto 0);
           s_samp <= resize(v_fb(9 downto 3), 8) + 32;
           bst <= BF2;
         when BF2 =>
-          -- advance the noise lattices: eddies ride up with the flow
-          -- (separate state: the clamp->add chain was the critical path)
-          s_scroll1 <= s_scroll1 + resize(s_vb16(6 downto 1), 16) + resize(s_vb16(6 downto 2), 16);
-          s_scroll2 <= s_scroll2 + resize(s_vb16, 16) + resize(s_vb16(6 downto 2), 16);
-          -- gusts: every 24..87 fields (0.4..1.5 s) draw a new wind target
-          -- from a centre-weighted random (sum of two 4-bit LFSR nibbles - 15,
-          -- scaled 3/4: -11..+11 sixteenths of a cell per field, straight most
-          -- likely); the wind eases toward it (1/16 per field) and both lattice
-          -- drifts ride it, so the fire leans left, right or stands straight
-          if s_gcnt = 0 then
-            v_gt := resize(signed(resize(unsigned(s_lfsr_q(3 downto 0)), 6))
-                         + signed(resize(unsigned(s_lfsr_q(7 downto 4)), 6)) - 15, 6);
-            s_wtgt <= v_gt - (v_gt sra 2);
-            s_gcnt <= resize(unsigned(s_lfsr_q(13 downto 8)), 8) + 24;
+          -- Luma Mod: from the default Blaze (575) up, bright areas burn
+          -- hotter, 159 -> 271 at 100 %, so white reaches the yellow end
+          v_hot := b_p12 - 575;
+          if b_p12 > 575 then
+            s_lamp <= resize(s_samp, 9) + resize(v_hot(9 downto 2), 9);
           else
-            s_gcnt <= s_gcnt - 1;
+            s_lamp <= resize(s_samp, 9);
           end if;
-          s_wacc <= s_wacc + (((resize(s_wtgt, 10) sll 4) - s_wacc) sra 4);
-          s_wind <= s_wacc(9 downto 4);
-          -- wind in the u sum: x1 / x1/2 (720p) / x21/32 (SD), rounded
-          if s_half = '0' then
-            s_windu <= s_wacc(9 downto 4);
-          elsif s_sdid = '0' then
-            v_wx := resize(s_wacc, 14) + 16;
-            s_windu <= v_wx(10 downto 5);
-          else
-            v_wx := (resize(s_wacc, 14) sll 4) + (resize(s_wacc, 14) sll 2) + resize(s_wacc, 14) + 256;
-            s_windu <= resize(v_wx(13 downto 9), 6);
+          if s_step = '1' then
+            -- advance the noise lattices: eddies ride up with the flow
+            -- (separate state: the clamp->add chain was the critical path)
+            s_scroll1 <= s_scroll1 + resize(s_vb16(6 downto 1), 16) + resize(s_vb16(6 downto 2), 16);
+            s_scroll2 <= s_scroll2 + resize(s_vb16, 16) + resize(s_vb16(6 downto 2), 16);
+            -- gusts: every 24..87 steps (0.8..2.9 s) draw a new wind target
+            -- from a centre-weighted random (sum of two 4-bit LFSR nibbles - 15,
+            -- scaled 3/4: -11..+11 sixteenths of a cell per field, straight most
+            -- likely); the wind eases toward it (1/16 per field) and both lattice
+            -- drifts ride it, so the fire leans left, right or stands straight
+            if s_gcnt = 0 then
+              v_gt := resize(signed(resize(unsigned(s_lfsr_q(3 downto 0)), 6))
+                           + signed(resize(unsigned(s_lfsr_q(7 downto 4)), 6)) - 15, 6);
+              if s_fast = '1' then s_wtgt <= v_gt - (v_gt sra 4); else s_wtgt <= v_gt - (v_gt sra 2); end if;
+              s_gcnt <= resize(unsigned(s_lfsr_q(13 downto 8)), 8) + 24;
+            else
+              s_gcnt <= s_gcnt - 1;
+            end if;
+            s_wacc <= s_wacc + (((resize(s_wtgt, 10) sll 4) - s_wacc) sra 4);
+            s_wind <= s_wacc(9 downto 4);
+            -- wind in the u sum: x1 / x1/2 (720p) / x21/32 (SD), rounded
+            if s_half = '0' then
+              s_windu <= s_wacc(9 downto 4);
+            elsif s_sdid = '0' then
+              v_wx := resize(s_wacc, 14) + 16;
+              s_windu <= v_wx(10 downto 5);
+            else
+              v_wx := (resize(s_wacc, 14) sll 4) + (resize(s_wacc, 14) sll 2) + resize(s_wacc, 14) + 256;
+              s_windu <= resize(v_wx(13 downto 9), 6);
+            end if;
+            s_drift1 <= s_drift1 + unsigned(resize(s_wind sra 2, 12));
+            s_drift2 <= s_drift2 + unsigned(resize(s_wind sra 2, 12))
+                      + unsigned(resize(s_wind sra 3, 12));
+            s_dofs <= s_dofs + 37;
           end if;
-          s_drift1 <= s_drift1 + unsigned(resize(s_wind sra 2, 12));
-          s_drift2 <= s_drift2 + unsigned(resize(s_wind sra 2, 12))
-                    + unsigned(resize(s_wind sra 3, 12));
-          s_dofs <= s_dofs + 37;
           bst <= BI;
       end case;
     end if;
@@ -872,8 +947,9 @@ begin
             -- sim row d-1, write-back row d-2
             j_r <= resize(v_d2 - 1, 6);
             j_rw <= resize(v_d2 - 2, 6);
-            if v_d2 >= 1 and v_d2 <= 64 then j_simen <= '1'; else j_simen <= '0'; end if;
-            if v_d2 >= 2 and v_d2 <= 65 then j_wben <= '1'; else j_wben <= '0'; end if;
+            if v_d2 = 0 then j_on <= s_step; end if;
+            if v_d2 >= 1 and v_d2 <= 64 and j_on = '1' then j_simen <= '1'; else j_simen <= '0'; end if;
+            if v_d2 >= 2 and v_d2 <= 65 and j_on = '1' then j_wben <= '1'; else j_wben <= '0'; end if;
             -- cell count for this field's resolution
             if s_half = '1' then
               j_pend <= to_unsigned(128, 9); j_nend <= to_unsigned(131, 9);
@@ -1010,7 +1086,7 @@ begin
               ma_a <= resize(a1_8, 11); ma_b <= signed(resize(dx1, 10));
             when 14 =>
               -- buoyancy: vb16 + T0*kb/256  (kb 63 -> 4 cells at T 255)
-              vbuoy <= resize(s_vb16, 8) + resize(unsigned(ma_p(13 downto 8)), 8);
+              vbuoy <= resize(s_vb16, 8) + resize(unsigned(ma_p(14 downto 8)), 8);
               ma_a <= resize(b1_8, 11); ma_b <= signed(resize(dy1, 10));
             when 15 =>
               ma_a <= resize(da2, 11); ma_b <= signed('0' & sy2);
@@ -1116,7 +1192,7 @@ begin
             when 7 =>
               -- Luma Mod injection: (luma8 - 96) * amp
               mb_a <= signed(resize(fuelv, 10)) - 96;
-              mb_b <= signed(resize(s_samp, 10));
+              mb_b <= signed(resize(s_lamp, 10));
             when 8 =>
               -- back-trace: by = r*16 + v16 (down), bx = x*16 - u16
               v_by := resize(j_r & "0000", 11) + resize(v16, 11);
@@ -1311,11 +1387,20 @@ begin
       pal9 <= C_PAL(to_integer(t8));
       sm9 <= t8(5 downto 0) * s_sgain;
       if t8 >= 40 then fire9 <= '1'; else fire9 <= '0'; end if;
+      if s_sgain(7 downto 5) /= 0 then s_smkon <= '1'; else s_smkon <= '0'; end if;
+      wt9 <= resize(t8, 9) + resize(unsigned(s_lfsr_p(12 downto 9)), 9);
       if t8 < 40 and t8 >= 4 then smk9 <= '1'; else smk9 <= '0'; end if;
       -- c10: fabric hop off the ROM; gray luma 64 + T*gain/64
       pal10 <= pal9;
       gray10 <= to_unsigned(64, 10) + resize(sm9(13 downto 6), 10);
-      fire10 <= fire9; smk10 <= smk9;
+      smk10 <= smk9;
+      -- quarters of flame: glass from T 40, solid from T 112
+      -- (T 40 looks as dark as the smoke beside it, or a quarter without smoke)
+      if fire9 = '0' then wt10 <= "000";
+      elsif wt9 < 64 then wt10 <= '0' & s_smkon & (not s_smkon);
+      elsif wt9 < 88 then wt10 <= "010";
+      elsif wt9 < 120 then wt10 <= "011";
+      else wt10 <= "100"; end if;
       -- c11: colour (Blue Flame = negated chroma: yellow->blue, red->cyan)
       y11 <= unsigned(pal10(29 downto 20));
       v_cu := resize(unsigned(pal10(19 downto 10)), 11);
@@ -1327,13 +1412,25 @@ begin
       u11 <= v_cu(9 downto 0);
       v11 <= v_cv(9 downto 0);
       gray11 <= gray10;
-      fire11 <= fire10; smk11 <= smk10;
+      wt11 <= wt10;
+      -- the half mix, one clock ahead (vd_qa is the video under this pixel)
+      my11 <= f_half(unsigned(pal10(29 downto 20)), unsigned(vd_qa(29 downto 20)));
+      mu11 <= f_half(v_cu(9 downto 0), unsigned(vd_qa(19 downto 10)));
+      mv11 <= f_half(v_cv(9 downto 0), unsigned(vd_qa(9 downto 0)));
+      -- smoke: over black where it is lighter than the flame, over the video
+      -- above a dithered floor
+      gdk11 <= '0';
+      if smk10 = '1' and gray10 > unsigned(pal10(29 downto 20)) then gdk11 <= '1'; end if;
+      gvd11 <= '0';
+      if smk10 = '1' and gray10 > (to_unsigned(80, 10)
+                       + (unsigned(s_lfsr_p(1 downto 0)) & "00")) then gvd11 <= '1'; end if;
     end if;
   end process p_d2;
 
   -- c12: compose + blanking gate
   p_out : process(clk)
     variable v_vy, v_vu, v_vv : unsigned(9 downto 0);
+    variable v_ay, v_au, v_av, v_by, v_bu, v_bv : unsigned(9 downto 0);
   begin
     if rising_edge(clk) then
       v_vy := unsigned(vd_qb(29 downto 20));
@@ -1345,26 +1442,29 @@ begin
         y12 <= to_unsigned(64, 10);
         u12 <= to_unsigned(512, 10);
         v12 <= to_unsigned(512, 10);
+      elsif s_bypass = '1' then
+        -- the input, through the same delay as everything else
+        y12 <= v_vy; u12 <= v_vu; v12 <= v_vv;
       elsif s_overlay = '1' then
-        if fire11 = '1' then
-          y12 <= y11; u12 <= u11; v12 <= v11;
-        elsif smk11 = '1' and gray11 > (to_unsigned(80, 10)
-                         + (unsigned(s_lfsr_p(1 downto 0)) & "00")) then
-          -- smoke 50/50 with the video, chroma halfway to neutral
-          y12 <= ('0' & gray11(9 downto 1)) + ('0' & v_vy(9 downto 1));
-          u12 <= to_unsigned(256, 10) + ('0' & v_vu(9 downto 1));
-          v12 <= to_unsigned(256, 10) + ('0' & v_vv(9 downto 1));
+        -- the mean of two of {video, half mix, flame} is 0..4 quarters of
+        -- flame; smoke is a 50/50 mix, chroma halfway to neutral
+        v_ay := v_vy; v_au := v_vu; v_av := v_vv;
+        v_by := v_vy; v_bu := v_vu; v_bv := v_vv;
+        if gvd11 = '1' then
+          v_ay := gray11; v_au := to_unsigned(512, 10); v_av := to_unsigned(512, 10);
         else
-          y12 <= v_vy; u12 <= v_vu; v12 <= v_vv;
+          if wt11 = 2 then v_ay := my11; v_au := mu11; v_av := mv11;
+          elsif wt11 >= 3 then v_ay := y11; v_au := u11; v_av := v11; end if;
+          if wt11(2) = '1' then v_by := y11; v_bu := u11; v_bv := v11;
+          elsif wt11 /= 0 then v_by := my11; v_bu := mu11; v_bv := mv11; end if;
         end if;
+        y12 <= f_half(v_ay, v_by); u12 <= f_half(v_au, v_bu); v12 <= f_half(v_av, v_bv);
+      elsif gdk11 = '1' then
+        y12 <= gray11;
+        u12 <= to_unsigned(512, 10);
+        v12 <= to_unsigned(512, 10);
       else
-        if smk11 = '1' and gray11 > y11 then
-          y12 <= gray11;
-          u12 <= to_unsigned(512, 10);
-          v12 <= to_unsigned(512, 10);
-        else
-          y12 <= y11; u12 <= u11; v12 <= v11;
-        end if;
+        y12 <= y11; u12 <= u11; v12 <= v11;
       end if;
     end if;
   end process p_out;
@@ -1372,12 +1472,12 @@ begin
   -- ========================================================================
   -- Output
   -- ========================================================================
-  data_out.y <= data_in.y when s_bypass = '1' else std_logic_vector(y12);
-  data_out.u <= data_in.u when s_bypass = '1' else std_logic_vector(u12);
-  data_out.v <= data_in.v when s_bypass = '1' else std_logic_vector(v12);
-  data_out.hsync_n <= data_in.hsync_n when s_bypass = '1' else sync_hs(C_LATENCY - 1);
-  data_out.vsync_n <= data_in.vsync_n when s_bypass = '1' else sync_vs(C_LATENCY - 1);
+  data_out.y <= std_logic_vector(y12);
+  data_out.u <= std_logic_vector(u12);
+  data_out.v <= std_logic_vector(v12);
+  data_out.hsync_n <= sync_hs(C_LATENCY - 1);
+  data_out.vsync_n <= sync_vs(C_LATENCY - 1);
   data_out.field_n <= data_in.field_n;
-  data_out.avid    <= data_in.avid when s_bypass = '1' else sync_avid(C_LATENCY - 1);
+  data_out.avid    <= sync_avid(C_LATENCY - 1);
 
 end architecture pyre;
