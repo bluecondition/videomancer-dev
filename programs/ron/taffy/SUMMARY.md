@@ -1,5 +1,35 @@
 # Taffy — slider-scanned horizontal stretch bands
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+- **Fast moves** (frame steps 2-3 `s_target_z` / `s_tlo` / `s_thi`, line steps
+  0-1): the distance is measured to the span between last field's line and this
+  one, 0 inside. The pair is copied once per field behind `s_saw` (checked with
+  a serrated vsync). P12 1023 -> 512 in one field now fires the whole top half
+  in One Shot. The first 15 fields after power-up take only the line itself.
+  A preset that moves P12 sweeps the lines in between once.
+- **S10 Spring replaces Bypass** (line steps 8-16): amount = level x cos(3 turns
+  x (released level - level) / 256); the sign flips the polarity, and in Stretch
+  the squeeze half of the swing has half the strength. The released level is kept
+  per line pair in the spare part of the envelope RAM (1088 + y/2), so a
+  part-stretched line starts its swing without a jump. One Shot swings after the
+  full stretch, Sustain once the band has left. Relax is linear 1..32 steps
+  with Spring, at most 3/8 turn a field. The dry delay went with Bypass.
+- **Height** (frame steps 1-4 `s_hu` / `s_hsq` / `s_half`): K3/8 as before up to
+  512, then plus the square of the rest (13/8192), to a half height of 541
+  lines. All presets and the default sit in the lower half, so nothing had to
+  be converted. Display 0-100 % (lines would be wrong on a curve). Distance
+  widened to 10 bits, its scaling split into two steps.
+- **Same speed**: Pull and Relax steps in eighths of a 1080p30 field with the
+  rest carried from field to field (`f_eighths`, `s_atk_f` / `s_rel_f`), so
+  720p60 and SD no longer run twice as fast.
+- Left alone on Ron's word: presets that look like plain video when loaded.
+- Regression at 1080p30: power-up and all presets d = 0. At 720p60
+  field 20 is closest to the published field 10 (compared with a tall band, whose
+  new height leaves a difference). Pack hd_analog 4128 LC, 27 RAM
+  (4 transparency cells, the same count as the published version); route
+  hd_analog 87.4 MHz seed 1, 84.3 seed 2; hd_hdmi 4139 LC, 84.8 MHz seed 1.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.37, SD Analog 89.40, HD HDMI 84.83, SD HDMI 88.13, HD Dual 88.24, SD Dual 90.36, HD Standalone 90.47, SD Standalone 89.22; HD HDMI HSYNC -0.63 ns.
+
 **v0.4.0 (2026-09-28): FINAL — signed off by Ron on hardware ("I like the way this looks").**
 
 **v0.4.2 (2026-10-17): resolution scaling** (built, not flashed). Band height
@@ -73,7 +103,8 @@ leave the line — only Squeeze runs off the ends, into the edge clamp below.
 - **K1 Pull** — how fast a line grows to full stretch (quadratic: 1–255 env
   steps/frame, so the low end crawls for seconds).
 - **K2 Relax** — how fast it recedes again (same curve).
-- **K3 Height** — band thickness, 1–255 lines (1080-line units since v0.4.2).
+- **K3 Height** — band thickness, 1–129 lines up to the middle, then a square
+  curve to the full picture height (1080-line units).
 - **K4 Centre** — half-width of the untouched centre dead zone, 0–511 px
   (1080p pixels; scaled at 720p/SD since v0.4.2).
 - **K5 Depth** — magnification at full envelope, up to 64×.
@@ -86,7 +117,7 @@ leave the line — only Squeeze runs off the ends, into the edge clamp below.
   let go. Gates the BRAM write only, so it also freezes a One Shot mid-pulse.
 - **S9 Steps** — quantize the envelope to 4 levels (top 2 bits replicated →
   0/85/170/255) → terraced bands.
-- **S10 Bypass**.
+- **S10 Spring** — lines wobble through straight as they snap back.
 - **S11 Mode** — Sustain / One Shot (see above).
 - **P12 Position** — the scanned line.
 

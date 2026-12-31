@@ -22,7 +22,9 @@
 -- P12 selects a scanline (100% = top, 0% = bottom). Lines inside the selected
 -- band grow an envelope toward full effect at the Pull rate; every other line
 -- relaxes back toward zero at the Relax rate. Dragging the slider therefore
--- leaves a trail of still-stretched lines slowly snapping back behind it.
+-- leaves a trail of still-stretched lines slowly snapping back behind it. The
+-- band covers everything between the slider's place in the last field and in
+-- this one, so a flick skips no lines.
 --
 -- S11 picks how a line answers the band:
 --   Sustain   the envelope CHASES the band -- full while the slider is on the
@@ -42,6 +44,9 @@
 -- starts further out.
 --
 --   env(y)      -> chases 255 inside the band / 0 outside (Pull / Relax rates)
+--   amount(y)   =  env, or with Spring while the line snaps back:
+--                  env * cos(3 turns * (env at release - env) / 256); below 0
+--                  the line swings into the other polarity
 --   inv         =  256 - env*Depth        (Stretch:  <256 -> magnify)
 --               =  256 + env*Depth*4      (Squeeze:  >256 -> shrink)
 --   src_dist(x) =  Centre + (|x-c| - Centre) * inv/256
@@ -49,9 +54,11 @@
 --
 -- Controls:
 --   K1 Pull    how fast a line grows to full stretch (quadratic: 1..255 env
---              steps per frame, so the low end crawls for seconds)
---   K2 Relax   how fast it recedes again (same curve)
---   K3 Height  band thickness, 1..255 lines (1080-line units)
+--              steps per 1080p30 field, the same speed in every format)
+--   K2 Relax   how fast it recedes again (same curve; with Spring a straight
+--              1..32 steps, so the swings stay visible)
+--   K3 Height  band thickness, 1..129 lines up to the middle of the knob, then
+--              a square curve to the whole picture height (1080-line units)
 --   K4 Centre  half-width of the untouched centre dead zone, 0..511 px
 --              (1080p pixels; a 1440-wide virtual window at SD)
 --   K5 Depth   magnification at full envelope (up to 64x at the top end)
@@ -64,7 +71,9 @@
 --   S8 Hold      freeze every envelope: paint a shape with the slider, then
 --                latch it and let go (also freezes a One Shot mid-pulse)
 --   S9 Steps     quantize the envelope to 4 levels -> terraced bands
---   S10 Bypass
+--   S10 Spring   a line that snaps back swings past straight into the other
+--                polarity and back, three times, smaller each time. In Sustain
+--                it starts once the band has left the line
 --   S11 Mode     Sustain / One Shot (see above)
 --   P12 Position the scanned line
 --
@@ -124,6 +133,10 @@ architecture taffy of program_top is
     -- Smallest inv (largest magnification): 256/4 = 64x.
     constant C_INV_MIN       : integer := 4;
 
+    -- Spring: where the released levels live in the envelope RAM (one per line
+    -- pair, above the 1080 envelopes).
+    constant C_REL_BASE      : integer := 1088;
+
     -- Edge clamp. Squeeze pulls the picture in from the borders; a read that
     -- runs off the line used to land on the source's edge column -- a black
     -- blanking column on capture sources -> a black bar. Reads within C_EDGE
@@ -158,6 +171,44 @@ architecture taffy of program_top is
             when 5 | 6 | 14 => return to_unsigned(384, 12);   -- 720p: 1.5
             when 1 | 2 | 10 => return to_unsigned(512, 12);   -- 1080i: 2.0
             when others     => return to_unsigned(256, 12);   -- 1080p: 1.0
+        end case;
+    end function;
+
+    -- Quarter sine for Spring, 255 = full.
+    function f_qsin(i : unsigned(3 downto 0)) return unsigned is
+    begin
+        case to_integer(i) is
+            when 0  => return to_unsigned(13, 8);
+            when 1  => return to_unsigned(37, 8);
+            when 2  => return to_unsigned(62, 8);
+            when 3  => return to_unsigned(86, 8);
+            when 4  => return to_unsigned(109, 8);
+            when 5  => return to_unsigned(131, 8);
+            when 6  => return to_unsigned(152, 8);
+            when 7  => return to_unsigned(171, 8);
+            when 8  => return to_unsigned(189, 8);
+            when 9  => return to_unsigned(205, 8);
+            when 10 => return to_unsigned(219, 8);
+            when 11 => return to_unsigned(231, 8);
+            when 12 => return to_unsigned(240, 8);
+            when 13 => return to_unsigned(247, 8);
+            when 14 => return to_unsigned(252, 8);
+            when others => return to_unsigned(255, 8);
+        end case;
+    end function;
+    -- Rate x field length in eighths of a 1080p30 field (60 fields 4, 50
+    -- fields 5, 30 fields 8, 24 and 25 fields 10), so lines grow and relax at
+    -- the same speed in every format.
+    function f_eighths(k : unsigned(7 downto 0); t : std_logic_vector(3 downto 0))
+        return unsigned is
+        variable v : unsigned(11 downto 0);
+    begin
+        v := resize(k, 12);
+        case to_integer(unsigned(t)) is
+            when 7 | 13         => return shift_left(v, 3);
+            when 3 | 9 | 11     => return shift_left(v, 3) + shift_left(v, 1);
+            when 1 | 5 | 8 | 12 => return shift_left(v, 2) + v;
+            when others         => return shift_left(v, 2);
         end case;
     end function;
 
@@ -234,14 +285,29 @@ architecture taffy of program_top is
     -- Per-frame step sequencer (vertical blanking)
     --------------------------------------------------------------------------
     signal s_vstep    : unsigned(2 downto 0) := "111";
+    signal s_saw      : std_logic := '0';           -- picture seen since the last field start
+    signal s_warm     : unsigned(3 downto 0) := (others => '0');  -- fields since power-up
     signal s_p12d     : unsigned(9 downto 0) := (others => '0');
     signal s_atk_prod : unsigned(19 downto 0) := (others => '0');
     signal s_rel_prod : unsigned(19 downto 0) := (others => '0');
     signal s_tgt_prod : unsigned(20 downto 0) := (others => '0');
-    signal s_atk      : unsigned(7 downto 0) := to_unsigned(1, 8);
+    signal s_atk_k    : unsigned(7 downto 0) := to_unsigned(1, 8);   -- level steps per 1080p30 field
+    signal s_rel_k    : unsigned(7 downto 0) := to_unsigned(1, 8);
+    signal s_atk_e    : unsigned(11 downto 0) := (others => '0');    -- in eighths, this format
+    signal s_rel_e    : unsigned(11 downto 0) := (others => '0');
+    signal s_atk_s    : unsigned(12 downto 0) := (others => '0');    -- plus the carried rest
+    signal s_rel_s    : unsigned(12 downto 0) := (others => '0');
+    signal s_atk_f    : unsigned(2 downto 0) := (others => '0');
+    signal s_rel_f    : unsigned(2 downto 0) := (others => '0');
+    signal s_atk      : unsigned(7 downto 0) := to_unsigned(1, 8);   -- level steps, this field
     signal s_rel      : unsigned(7 downto 0) := to_unsigned(1, 8);
     signal s_target   : unsigned(10 downto 0) := (others => '0');
-    signal s_half     : unsigned(6 downto 0) := (others => '0');
+    signal s_target_z : unsigned(10 downto 0) := (others => '0');    -- last field's line
+    signal s_tlo      : unsigned(10 downto 0) := (others => '0');    -- touched this field: tlo..thi
+    signal s_thi      : unsigned(10 downto 0) := (others => '0');
+    signal s_hu       : unsigned(8 downto 0) := (others => '0');     -- Height above the middle
+    signal s_hsq      : unsigned(17 downto 0) := (others => '0');
+    signal s_half     : unsigned(9 downto 0) := (others => '0');
     signal s_soft_sh  : unsigned(2 downto 0) := (others => '0');
     signal s_depth    : unsigned(7 downto 0) := (others => '0');
     signal s_c        : unsigned(10 downto 0) := (others => '0');
@@ -260,18 +326,30 @@ architecture taffy of program_top is
     --------------------------------------------------------------------------
     -- Per-line step sequencer (horizontal blanking)
     --------------------------------------------------------------------------
-    signal s_lstep    : unsigned(3 downto 0) := "1111";
+    signal s_lstep    : unsigned(4 downto 0) := "11111";
     signal s_seq_y    : unsigned(10 downto 0) := (others => '0');
+    signal s_dup      : signed(11 downto 0) := (others => '0');    -- lines above the touched span
+    signal s_ddn      : signed(11 downto 0) := (others => '0');    -- lines below it
     signal s_dist     : unsigned(10 downto 0) := (others => '0');
-    signal s_dist8    : unsigned(7 downto 0)  := (others => '0');  -- field lines, sat 255
-    signal s_dist_v   : unsigned(11 downto 0) := (others => '0');  -- virtual lines
-    signal s_over     : signed(12 downto 0) := (others => '0');
+    signal s_dist10   : unsigned(9 downto 0)  := (others => '0');  -- field lines, sat 1023
+    signal s_dpl, s_dph : unsigned(15 downto 0) := (others => '0');
+    signal s_dist_v   : unsigned(13 downto 0) := (others => '0');  -- virtual lines
+    signal s_over     : signed(14 downto 0) := (others => '0');
     signal s_env_r2   : unsigned(7 downto 0) := (others => '0');
     signal s_st_r2    : unsigned(1 downto 0) := C_ST_ARMED;
     signal s_tgt      : unsigned(7 downto 0) := (others => '0');
     signal s_env_new  : unsigned(7 downto 0) := (others => '0');
     signal s_st_new   : unsigned(1 downto 0) := C_ST_ARMED;
     signal s_env_q    : unsigned(7 downto 0) := (others => '0');
+    -- Spring: amount = level * cos(3 turns * (released level - level) / 256)
+    signal s_free     : std_logic := '0';                          -- line is snapping back
+    signal s_ph1      : unsigned(7 downto 0) := (others => '0');
+    signal s_ph       : unsigned(7 downto 0) := (others => '0');   -- 256 = one turn
+    signal s_cmag     : unsigned(7 downto 0) := (others => '0');
+    signal s_cneg     : std_logic := '0';
+    signal s_sprod    : unsigned(15 downto 0) := (others => '0');
+    signal s_amt      : unsigned(7 downto 0) := (others => '0');
+    signal s_flip     : std_logic := '0';                          -- past straight: other polarity
     signal s_eff_prod : unsigned(15 downto 0) := (others => '0');
     signal s_inv      : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_lo_prod  : unsigned(22 downto 0) := (others => '0');
@@ -288,7 +366,7 @@ architecture taffy of program_top is
     signal s_squeeze  : std_logic;
     signal s_hold     : std_logic;
     signal s_steps    : std_logic;
-    signal s_bypass   : std_logic;
+    signal s_spring   : std_logic;
     signal s_mode     : std_logic;
     signal s_pos      : unsigned(C_DW - 1 downto 0);
 
@@ -310,15 +388,10 @@ architecture taffy of program_top is
     signal s_wet_y, s_wet_u, s_wet_v : unsigned(C_DW - 1 downto 0) := (others => '0');
 
     --------------------------------------------------------------------------
-    -- Dry / sync delay shift registers
+    -- Sync delay shift registers
     --------------------------------------------------------------------------
-    type t_data_shift is array (0 to C_TOTAL_LATENCY - 1)
-        of std_logic_vector(C_DW - 1 downto 0);
     type t_bit_shift  is array (0 to C_TOTAL_LATENCY - 1) of std_logic;
 
-    signal s_y_sr     : t_data_shift := (others => (others => '0'));
-    signal s_u_sr     : t_data_shift := (others => (others => '0'));
-    signal s_v_sr     : t_data_shift := (others => (others => '0'));
     signal s_hsync_sr : t_bit_shift  := (others => '1');
     signal s_vsync_sr : t_bit_shift  := (others => '1');
     signal s_field_sr : t_bit_shift  := (others => '1');
@@ -338,7 +411,7 @@ begin
     s_squeeze  <= registers_in(6)(0);
     s_hold     <= registers_in(6)(1);
     s_steps    <= registers_in(6)(2);
-    s_bypass   <= registers_in(6)(3);
+    s_spring   <= registers_in(6)(3);
     s_mode     <= registers_in(6)(4);
     s_pos      <= unsigned(registers_in(7));
 
@@ -383,8 +456,8 @@ begin
     p_ctrl : process(clk)
         variable v_nx    : unsigned(C_Y_AW - 1 downto 0);
         variable v_step  : signed(12 downto 0);
-        variable v_diff  : signed(11 downto 0);
-        variable v_soft  : unsigned(19 downto 0);
+        variable v_soft  : unsigned(15 downto 0);
+        variable v_pd    : signed(8 downto 0);
         variable v_a     : unsigned(8 downto 0);
         variable v_b     : unsigned(8 downto 0);
         variable v_eff   : unsigned(7 downto 0);
@@ -392,7 +465,7 @@ begin
         variable v_prod  : signed(21 downto 0);
         variable v_atk   : unsigned(7 downto 0);
         variable v_rel   : unsigned(7 downto 0);
-        variable v_dp    : unsigned(19 downto 0);
+        variable v_dp    : unsigned(21 downto 0);
         variable v_czm   : unsigned(16 downto 0);
     begin
         if rising_edge(clk) then
@@ -413,6 +486,7 @@ begin
             ------------------------------------------------------------------
             if data_in.avid = '1' then
                 s_had_avid <= '1';
+                s_saw      <= '1';
                 s_pixel_x  <= s_pixel_x + 1;
 
                 if s_inz = '1' then
@@ -438,48 +512,62 @@ begin
             -- Updates env(s_seq_y) and seeds the DDA for the next line.
             ------------------------------------------------------------------
             case to_integer(s_lstep) is
-                when 0 =>       -- issue the envelope read; distance to target
+                when 0 =>       -- issue the envelope read; distance to the
+                    -- span the slider covered since the last field
                     s_env_addr <= s_seq_y;
-                    v_diff     := signed(resize(s_seq_y, 12))
-                                - signed(resize(s_target, 12));
-                    s_dist     <= unsigned(resize(abs(v_diff), 11));
+                    s_dup      <= signed(resize(s_tlo, 12)) - signed(resize(s_seq_y, 12));
+                    s_ddn      <= signed(resize(s_seq_y, 12)) - signed(resize(s_thi, 12));
                     s_lstep    <= s_lstep + 1;
-                when 1 =>       -- saturate: Height <= 127 + Soft <= 128 means
-                    -- any distance >= 255 is off the band at every setting
-                    -- (and virtual distance >= field distance in every mode)
-                    if s_dist(10 downto 8) /= "000" then
-                        s_dist8 <= to_unsigned(255, 8);
+                when 1 =>       -- 0 inside the span, else to its nearer end
+                    if s_dup > 0 then
+                        s_dist <= unsigned(s_dup(10 downto 0));
+                    elsif s_ddn > 0 then
+                        s_dist <= unsigned(s_ddn(10 downto 0));
                     else
-                        s_dist8 <= s_dist(7 downto 0);
+                        s_dist <= (others => '0');
                     end if;
                     s_lstep <= s_lstep + 1;
-                when 2 =>       -- field lines -> virtual 1080-line units
-                    -- (x1 at 1080p, so the band there is unchanged)
-                    v_dp     := s_dist8 * s_ys;
-                    s_dist_v <= v_dp(19 downto 8);
-                    s_lstep  <= s_lstep + 1;
-                when 3 =>       -- how far outside the flat top of the band
-                    s_over  <= signed(resize(s_dist_v, 13))
-                             - signed(resize(s_half, 13));
+                when 2 =>       -- saturate: Height <= 541 + Soft <= 128, so
+                    -- 1023 is off the band at every setting
+                    if s_dist(10) = '1' then
+                        s_dist10 <= (others => '1');
+                    else
+                        s_dist10 <= s_dist(9 downto 0);
+                    end if;
                     s_lstep <= s_lstep + 1;
-                when 4 =>       -- envelope read lands; shape the band target
+                when 3 =>       -- field lines -> virtual 1080-line units
+                    -- (x1 at 1080p), split multiply
+                    s_dpl   <= s_dist10 * s_ys(5 downto 0);
+                    s_dph   <= s_dist10 * s_ys(11 downto 6);
+                    s_lstep <= s_lstep + 1;
+                when 4 =>
+                    v_dp     := shift_left(resize(s_dph, 22), 6) + resize(s_dpl, 22);
+                    s_dist_v <= v_dp(21 downto 8);
+                    s_lstep  <= s_lstep + 1;
+                when 5 =>       -- how far outside the flat top of the band
+                    s_over  <= signed(resize(s_dist_v, 15))
+                             - signed(resize(s_half, 15));
+                    s_lstep <= s_lstep + 1;
+                when 6 =>       -- envelope read lands; shape the band target
                     s_env_r2 <= unsigned(s_env_rd(7 downto 0));
                     s_st_r2  <= unsigned(s_env_rd(9 downto 8));
                     if s_over <= 0 then
                         s_tgt <= to_unsigned(255, 8);
+                    elsif s_over(13 downto 8) /= "000000" then
+                        s_tgt <= (others => '0');
                     else
                         -- Soft = 0 shifts by 8 -> any overshoot kills it dead;
                         -- Soft = 7 shifts by 1 -> fades out over 128 lines.
-                        v_soft := shift_left(resize(unsigned(s_over(11 downto 0)), 20),
+                        v_soft := shift_left(resize(unsigned(s_over(7 downto 0)), 16),
                                              8 - to_integer(s_soft_sh));
-                        if v_soft > to_unsigned(255, 20) then
+                        if v_soft > to_unsigned(255, 16) then
                             s_tgt <= (others => '0');
                         else
                             s_tgt <= to_unsigned(255, 8) - v_soft(7 downto 0);
                         end if;
                     end if;
                     s_lstep <= s_lstep + 1;
-                when 5 =>       -- advance this line's envelope
+                when 7 =>       -- advance this line's envelope
                     v_a := ('0' & s_env_r2) + ('0' & s_atk);   -- Pull  step up
                     v_b := ('0' & s_env_r2) - ('0' & s_rel);   -- Relax step down
                     if s_mode = '0' then
@@ -565,24 +653,91 @@ begin
                         end case;
                     end if;
                     s_lstep <= s_lstep + 1;
-                when 6 =>       -- write back (Hold freezes it) + quantize
+                when 8 =>       -- write back (Hold freezes it)
                     s_env_wd <= std_logic_vector(s_st_new)
                               & std_logic_vector(s_env_new);
                     s_env_we <= not s_hold;
-                    if s_steps = '1' then
-                        -- replicate the top 2 bits -> 0 / 85 / 170 / 255
-                        s_env_q <= s_env_new(7 downto 6) & s_env_new(7 downto 6)
-                                 & s_env_new(7 downto 6) & s_env_new(7 downto 6);
+                    -- Spring takes over once a line snaps back on its own:
+                    -- One Shot after the full stretch, Sustain when the band
+                    -- has left the line
+                    if s_mode = '1' then
+                        if s_st_new = C_ST_DEC then
+                            s_free <= s_spring;
+                        else
+                            s_free <= '0';
+                        end if;
+                    elsif s_tgt = 0 then
+                        s_free <= s_spring;
                     else
-                        s_env_q <= s_env_new;
+                        s_free <= '0';
                     end if;
                     s_lstep <= s_lstep + 1;
-                when 7 =>       -- envelope -> effect amount
+                when 9 =>       -- (level write lands) address the level this
+                    -- line was released at: one byte per line pair above the
+                    -- envelopes
+                    s_env_addr <= to_unsigned(C_REL_BASE, 11) + resize(s_seq_y(10 downto 1), 11);
+                    s_lstep    <= s_lstep + 1;
+                when 10 =>      -- read wait
+                    s_lstep <= s_lstep + 1;
+                when 11 =>      -- how far the level has fallen since; keep the
+                    -- released level up to date while the band is on the line
+                    v_pd := signed('0' & s_env_rd(7 downto 0)) - signed('0' & s_env_new);
+                    if v_pd(8) = '1' then
+                        s_ph1 <= (others => '0');
+                    else
+                        s_ph1 <= unsigned(v_pd(7 downto 0));
+                    end if;
+                    if s_mode = '1' then
+                        s_env_wd <= "0011111111";
+                        s_env_we <= not s_hold;
+                    elsif s_tgt /= 0 then
+                        s_env_wd <= "00" & std_logic_vector(s_env_new);
+                        s_env_we <= not s_hold;
+                    end if;
+                    s_lstep <= s_lstep + 1;
+                when 12 =>      -- three swings over a full release
+                    s_ph    <= shift_left(s_ph1, 1) + s_ph1;
+                    s_lstep <= s_lstep + 1;
+                when 13 =>      -- cosine
+                    if s_ph(6) = '1' then
+                        s_cmag <= f_qsin(s_ph(5 downto 2));
+                    else
+                        s_cmag <= f_qsin(not s_ph(5 downto 2));
+                    end if;
+                    s_cneg  <= s_ph(7) xor s_ph(6);
+                    s_lstep <= s_lstep + 1;
+                when 14 =>
+                    s_sprod <= s_env_new * s_cmag;
+                    s_lstep <= s_lstep + 1;
+                when 15 =>      -- pick: the level itself, or the swing
+                    if s_free = '1' then
+                        s_amt  <= s_sprod(15 downto 8);
+                        s_flip <= s_cneg;
+                    else
+                        s_amt  <= s_env_new;
+                        s_flip <= '0';
+                    end if;
+                    s_lstep <= s_lstep + 1;
+                when 16 =>
+                    if s_steps = '1' then
+                        -- replicate the top 2 bits -> 0 / 85 / 170 / 255
+                        s_env_q <= s_amt(7 downto 6) & s_amt(7 downto 6)
+                                 & s_amt(7 downto 6) & s_amt(7 downto 6);
+                    else
+                        s_env_q <= s_amt;
+                    end if;
+                    s_lstep <= s_lstep + 1;
+                when 17 =>      -- envelope -> effect amount
                     s_eff_prod <= s_env_q * s_depth;
                     s_lstep    <= s_lstep + 1;
-                when 8 =>       -- effect amount -> source step
+                when 18 =>      -- effect amount -> source step
                     v_eff := s_eff_prod(15 downto 8);
-                    if s_squeeze = '1' then
+                    if s_flip = '1' and s_squeeze = '0' then
+                        -- the swing past straight squeezes half as hard, so
+                        -- the picture keeps most of the width
+                        s_inv <= to_unsigned(256, 12)
+                               + resize(shift_left(resize(v_eff, 12), 1), 12);
+                    elsif (s_squeeze xor s_flip) = '1' then
                         s_inv <= to_unsigned(256, 12)
                                + resize(shift_left(resize(v_eff, 12), 2), 12);
                     elsif v_eff > to_unsigned(256 - C_INV_MIN, 8) then
@@ -591,10 +746,10 @@ begin
                         s_inv <= to_unsigned(256, 12) - resize(v_eff, 12);
                     end if;
                     s_lstep <= s_lstep + 1;
-                when 9 =>       -- seed term for x = 0
+                when 19 =>      -- seed term for x = 0
                     s_lo_prod <= s_lo * s_inv;
                     s_lstep   <= s_lstep + 1;
-                when 10 =>      -- load the DDA: acc(0) = (lo - lo*inv/256 - 1) << 8
+                when 20 =>      -- load the DDA: acc(0) = (lo - lo*inv/256 - 1) << 8
                     -- The -1 is because the accumulator steps on the first
                     -- pixel before its address is read, so output pixel x
                     -- samples src(x+1) - 1: with inv = 256 that is exactly x.
@@ -629,20 +784,35 @@ begin
                     v_atk := s_atk_prod(19 downto 12);
                     v_rel := s_rel_prod(19 downto 12);
                     if v_atk = 0 then
-                        s_atk <= to_unsigned(1, 8);
+                        s_atk_k <= to_unsigned(1, 8);
                     else
-                        s_atk <= v_atk;
+                        s_atk_k <= v_atk;
                     end if;
-                    if v_rel = 0 then
-                        s_rel <= to_unsigned(1, 8);
+                    if s_spring = '1' then
+                        -- 1..32: at most 3/8 turn of swing per field
+                        s_rel_k <= resize(s_relax_k(9 downto 5), 8) + 1;
+                    elsif v_rel = 0 then
+                        s_rel_k <= to_unsigned(1, 8);
                     else
-                        s_rel <= v_rel;
+                        s_rel_k <= v_rel;
+                    end if;
+                    if s_height_k(9) = '1' then
+                        s_hu <= s_height_k(8 downto 0);
+                    else
+                        s_hu <= (others => '0');
                     end if;
                     s_vstep <= s_vstep + 1;
                 when 2 =>
+                    -- once per field (a serrated vsync runs this again):
+                    -- remember the line the slider was on
+                    if s_saw = '1' then
+                        s_target_z <= s_target;
+                    end if;
                     s_target  <= s_tgt_prod(20 downto 10);
+                    s_atk_e   <= f_eighths(s_atk_k, registers_in(8)(3 downto 0));
+                    s_rel_e   <= f_eighths(s_rel_k, registers_in(8)(3 downto 0));
+                    s_hsq     <= s_hu * s_hu;
                     s_c       <= resize(s_line_width(C_Y_AW - 1 downto 1), 11);
-                    s_half    <= s_height_k(9 downto 3);
                     s_soft_sh <= s_soft_k(9 downto 7);
                     s_depth   <= s_depth_k(9 downto 2);
                     -- dead zone: K4 in virtual units -> real px (x 2/xs)
@@ -657,6 +827,24 @@ begin
                     end case;
                     s_vstep   <= s_vstep + 1;
                 when 3 =>
+                    -- the span the slider covered, both ends included; at
+                    -- power-up only the line it stands on
+                    if s_warm /= 15 then
+                        s_tlo <= s_target;
+                        s_thi <= s_target;
+                    elsif s_target < s_target_z then
+                        s_tlo <= s_target;
+                        s_thi <= s_target_z;
+                    else
+                        s_tlo <= s_target_z;
+                        s_thi <= s_target;
+                    end if;
+                    s_atk_s <= resize(s_atk_e, 13) + resize(s_atk_f, 13);
+                    s_rel_s <= resize(s_rel_e, 13) + resize(s_rel_f, 13);
+                    -- Height: K3 / 8 up to the middle, then a square on top,
+                    -- to a half height of 540 lines
+                    s_half  <= resize(s_height_k(9 downto 3), 10)
+                             + resize(s_hsq(17 downto 10), 10);
                     -- keep the dead zone strictly inside the half-width, else
                     -- lo hits 0 and the whole line goes 1:1
                     if s_c = 0 then
@@ -668,6 +856,27 @@ begin
                     end if;
                     s_vstep <= s_vstep + 1;
                 when 4 =>
+                    -- whole level steps this field, the rest carried on
+                    if s_atk_s(12 downto 11) /= "00" then
+                        s_atk <= (others => '1');
+                    else
+                        s_atk <= s_atk_s(10 downto 3);
+                    end if;
+                    if s_rel_s(12 downto 11) /= "00" then
+                        s_rel <= (others => '1');
+                    else
+                        s_rel <= s_rel_s(10 downto 3);
+                    end if;
+                    if s_saw = '1' then
+                        s_atk_f <= s_atk_s(2 downto 0);
+                        s_rel_f <= s_rel_s(2 downto 0);
+                        s_saw   <= '0';
+                        if s_warm /= 15 then
+                            s_warm <= s_warm + 1;
+                        end if;
+                    end if;
+                    s_half  <= s_half + resize(s_hsq(17 downto 11), 10)
+                             + resize(s_hsq(17 downto 13), 10);
                     s_lo    <= s_c - s_cwc;
                     s_hi    <= s_c + s_cwc;
                     -- right-edge clamp bound, pre-registered for the per-pixel
@@ -721,18 +930,12 @@ begin
                 s_inz      <= '0';
             end if;
 
-            -- Dry / sync shift registers
-            s_y_sr(0)     <= data_in.y;
-            s_u_sr(0)     <= data_in.u;
-            s_v_sr(0)     <= data_in.v;
+            -- Sync shift registers
             s_hsync_sr(0) <= data_in.hsync_n;
             s_vsync_sr(0) <= data_in.vsync_n;
             s_field_sr(0) <= data_in.field_n;
             s_avid_sr(0)  <= data_in.avid;
             for i in 1 to C_TOTAL_LATENCY - 1 loop
-                s_y_sr(i)     <= s_y_sr(i - 1);
-                s_u_sr(i)     <= s_u_sr(i - 1);
-                s_v_sr(i)     <= s_v_sr(i - 1);
                 s_hsync_sr(i) <= s_hsync_sr(i - 1);
                 s_vsync_sr(i) <= s_vsync_sr(i - 1);
                 s_field_sr(i) <= s_field_sr(i - 1);
@@ -859,7 +1062,7 @@ begin
     end process p_lbV1;
 
     --------------------------------------------------------------------------
-    -- Output mux. env = 0 reproduces the input exactly (inv = 256, pixel x
+    -- Output. env = 0 reproduces the input exactly (inv = 256, pixel x
     -- reads x) apart from the C_EDGE clamp columns, so there is no dry/wet
     -- mix to carry.
     --------------------------------------------------------------------------
@@ -868,11 +1071,8 @@ begin
     data_out.field_n <= s_field_sr(C_TOTAL_LATENCY - 1);
     data_out.avid    <= s_avid_sr(C_TOTAL_LATENCY - 1);
 
-    data_out.y <= s_y_sr(C_TOTAL_LATENCY - 1) when s_bypass = '1'
-                  else std_logic_vector(s_wet_y);
-    data_out.u <= s_u_sr(C_TOTAL_LATENCY - 1) when s_bypass = '1'
-                  else std_logic_vector(s_wet_u);
-    data_out.v <= s_v_sr(C_TOTAL_LATENCY - 1) when s_bypass = '1'
-                  else std_logic_vector(s_wet_v);
+    data_out.y <= std_logic_vector(s_wet_y);
+    data_out.u <= std_logic_vector(s_wet_u);
+    data_out.v <= std_logic_vector(s_wet_v);
 
 end architecture taffy;
