@@ -1,5 +1,27 @@
 # LENSING (Hardline, wave 3)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **A clean black disc in place of the grey middle** (`lensing.vhd`: s_kbt at sequencer state 225, s17_kb, ksr to stage 41, s42_c): black where
+  the lens term passes 1/4 cycle per 720p pixel (checks 2 px wide there); Fine 0.46 octave of radius sooner, about 1/8 cycle, because its lines
+  are a quarter as wide. The pixel's size is taken out of the threshold, so the disc has the same size on screen in every format: 137 virtual px
+  across at the defaults (91 px at 720p), 380 at P12 100 % (Horseshoe), 830 with K3 at 100 % too. At SD the last checks before the rim are 1.5 px wide.
+  The test now uses all bits of dL (it used 1/64 octave), so the rim does not step while Mass or Period glide. The old "flat at kbig" in the width chain is gone.
+  The rim has no anti-aliasing of its own: it lies on 2-pixel checks, where none can be seen.
+- **Bands swell and shrink evenly** (s25_au, s25_av, s26_pu, s26_pv): each family's phase moves by half its duty change before it enters the C line
+  (Bold a / 2 and -|a| / 2, Fine a / 8 both); s26_u, s26_v stay as they were for the line widths. No latency change.
+- **S9 is called Lens** (Normal / Negative); P12 keeps Mass.
+- **Centre click of X, Y and Shear without a jump** (s_rn, s_raw, s_rc in p_frame): outside the click its 14 counts are taken off, before the knob hold.
+  525 is still the centre, 526 moves the mass by nothing, 527 by one count (before: 14 counts at once). The defaults and presets that were off centre moved 14 counts outward, so
+  their pictures stay. The ends lose 2.7 % of their travel (the mass stops 26 virtual px inside the frame edge). Drift has no click of its own any more: its still zone (24 counts) covers it.
+- **Top edge** (s_top): the field's first line stores the picture's own value, so the bottom of the last picture no longer reaches the top (76 rows before, now 0).
+- **Same speed in every format** (1080p30 is the reference): the Drift mantissa is x 4 or x 5 and its shift one more for the slow formats (s_sp8 = 4, 5, 8, 10 eighths);
+  s_spd and s_anim carry one more fraction bit; the Osc counter s_ot counts eighths. 720p60 after 60 fields shows what the old version showed after 30, within half a field (0.06 px).
+- Preset Init first (the defaults).
+- Old against new, black input, 1080p30: power-up and every preset the same outside the disc, but for single codes at some check edges (the one's complement of |a| / 2).
+- Size 6,971 cells, 21 RAM (HD Analog). Fmax HD Analog 84.7 MHz (seed 54, the TOML's), 86.1 (seed 1). Latency check PASS, 56.
+- Build (stock LZX flow on core 1.0.3, seed 54, 8 of 8): MHz HD Analog 84.73, SD Analog 87.43, HD HDMI 89.29, SD HDMI 90.65, HD Dual 88.98, SD Dual 87.70, HD Standalone 88.07, SD Standalone 92.95; HD HDMI HSYNC -1.60 ns.
+
 **v0.1.0 built 2026-11-29, not flashed.** All six configs on router1, seed 1; HD timing closed (75.99 .. 85.24 MHz); 7,111 .. 7,131 / 7,680 LC (93 %), 21 EBR.
 
 ## What it draws

@@ -1,13 +1,13 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- lensing.vhd  (Hardline, v0.1.0) -- a checkerboard seen through a gravitational lens, in black and white
+-- lensing.vhd  (Hardline, v1.1.0) -- a checkerboard seen through a gravitational lens, in black and white
 --
 -- Art reference: gravitational lensing; Einstein rings (the "Cosmic Horseshoe"); the lensed checkerboard
 -- figures in general-relativity textbooks.  A full-screen checker lies behind an invisible point mass: far
 -- away it is barely bent, near the mass the cells stretch round it into a ring of long arcs (the Einstein
 -- ring), and inside the ring lies a second, inverted and shrunken image of the whole checker, its cells
--- running down into a grey eye.  An external shear distorts the ring.  The checker slides behind the lens.
+-- running down to the edge of a clean black disc.  An external shear distorts the ring.  The checker slides behind the lens.
 --
 --   source = image - deflection:  (u, v) = ((x, y) (1 - k) + c - centre + g (X, -Y)) / P,  k = E^2 / r^2
 --   in cycles of the period P (x, y relative to the mass c, X, Y to the screen centre; the checker is fixed
@@ -24,24 +24,26 @@
 --   anti-aliasing        the lens map is a gradient map, so du/dy = dv/dx, and its trace is exactly 2/P
 --                        (for either sign of the mass): |grad u| = |du/dx| + |dv/dx|, |grad v| = |dv/dx| +
 --                        |2/P - du/dx|, all from the horizontal differences; per family Hypnos's knee and
---                        half-octave width and its one-pixel box filter; cells finer than about 2 px fade to
---                        flat grey (the eye)
+--                        half-octave width and its one-pixel box filter
+--   black disc           where the lens term passes 1/4 cycle per 720p pixel (Fine about 1/8: its lines are thinner)
+--                        the picture is black, so no cell is ever too fine to draw; the same size in every format
 --   camera               AC-coupled DUTY: the slewed luma x K6 minus its field mean moves the bands'
---                        thresholds (brighter than the mean: white cells grow; darker: a thin net)
+--                        thresholds (brighter than the mean: white cells grow; darker: a thin net); the
+--                        phases move by half of it, so a band swells and shrinks evenly about its middle
 --
---   K1  X        the mass, +-1/2 screen width (detent at the centre)
---   K2  Y        the mass, +-1/2 screen height (detent)
+--   K1  X        the mass, almost +-1/2 screen width (a click of +-14 counts at the centre)
+--   K2  Y        the mass, almost +-1/2 screen height (the same click)
 --   K3  Period   the checker period, 360 -> 22.5 virtual px (exponential, clockwise = finer)
---   K4  Shear    external shear g (about the screen centre), bipolar +-0.5 with a centre detent: the cells
+--   K4  Shear    external shear g (about the screen centre), bipolar +-0.49 with the same click: the cells
 --                stretch into bricks one way or the other, the ring distorts
 --   K5  Drift    bipolar (Hypnos v1.1.0 Speed): centre +-24 counts = still; the checker slides diagonally
 --                (up = toward the lower right), the lensed images stream round the ring; exponential
---                2^-12 .. 2^-2 cycle per field; wraps exactly one period
+--                2^-12 .. 2^-2 cycle per 1080p30 frame, the same speed in every format; wraps exactly one period
 --   K6  Camera   AC-coupled duty from the slewed luma; 0 = the clean figure
 --   S7  Glide    On: X, Y, Period, Shear, Drift's speed, Camera and Mass ease 1/16 per field, never slower
 --                than half a count, landing exactly / Off: no easing (the value latched this field)
 --   S8  Target   Checker / Stripes
---   S9  Mass     Normal (the Einstein ring and the inverted inner image) / Negative (a vanishing funnel)
+--   S9  Lens     Normal (the Einstein ring and the inverted inner image) / Negative (a vanishing funnel)
 --   S10 Weight   Bold (equal bands) / Fine (1/8 lines: a lensed net)
 --   S11 Source   Video / Osc (a slow drifting triangle wave in the camera's place, at twice its level)
 --   P12 MASS     the Einstein radius E: 30 px (a dimple) .. 270 px (50 %) .. 800 px (the ring wider than the
@@ -49,7 +51,7 @@
 --
 -- Chassis: timing / generated avid / log-polar engine / box-filter AA from hypnos.vhd v1.1.0 by way of
 -- hardline streamline v0.1.0; the source field (gain table, slews, vertical IIR) after kinetic riley.
--- Luma only: U = V = 512 on every pixel.  One latency (49) in every mode.  22 EBR.
+-- Luma only: U = V = 512 on every pixel.  One latency (49, and 7 in the output's pads) in every mode.  21 EBR.
 --
 -- Stage numbering: stage N = N registers after s_dx.  o_y is stage 47.
 
@@ -75,7 +77,7 @@ architecture lensing of program_top is
     signal s_io_align_pad : t_io_align_pad;
 
     constant C_MID   : unsigned(9 downto 0) := to_unsigned(512, 10);
-    constant C_DB    : integer := 14;                 -- X / Y / Shear / Drift detent deadband
+    constant C_DB    : integer := 14;                 -- X / Y / Shear centre click, counts each way
     constant C_GL    : integer := 4;                  -- glide one-pole shift (1/16 per field)
     constant C_GMIN  : integer := 32;                 -- ... never slower than half a knob count per field
     constant C_AMAX  : integer := 27525;              -- the duty excursion clamp, 0.42 cycle (Q16)
@@ -107,6 +109,9 @@ architecture lensing of program_top is
                           to_unsigned(C_DEF_P12 * 64, 16));
     signal s_ri     : unsigned(2 downto 0) := (others => '0');
     signal s_rp     : unsigned(1 downto 0) := (others => '0');
+    signal s_rn     : unsigned(2 downto 0) := (others => '0');          -- the knob being read, one step ahead of s_ri
+    signal s_raw, s_rc : unsigned(9 downto 0) := (others => '0');         -- its register ; with the centre click taken out
+    signal s_rck    : std_logic := '0';
     signal s_rh     : unsigned(9 downto 0) := (others => '0');
     signal s_rt     : unsigned(15 downto 0) := (others => '0');
     signal s_kd     : signed(16 downto 0) := (others => '0');
@@ -121,7 +126,7 @@ architecture lensing of program_top is
     signal s_lp     : unsigned(11 downto 0) := to_unsigned(1674, 12);  -- log2 P (x pixels), Q8
     signal s_ex     : unsigned(3 downto 0) := to_unsigned(7, 4);
     signal s_isc    : unsigned(3 downto 0) := (others => '0');          -- 1/P: serial shift count
-    signal s_nlp14, s_kbt : signed(20 downto 0) := (others => '0');     -- -log2 P (Q14), -log2 P / 2
+    signal s_nlp14, s_kbt : signed(20 downto 0) := (others => '0');     -- -log2 P (Q14), the black disc's edge as dL
     signal s_inv    : unsigned(29 downto 0) := (others => '0');          -- 1/P, Q30
     signal s_s2     : unsigned(17 downto 0) := (others => '0');          -- 2/P per pixel, Q16 (the trace)
     -- SHEAR
@@ -141,9 +146,11 @@ architecture lensing of program_top is
     -- DRIFT: decode, serial shifter, the phase accumulator (Q20 cycles)
     signal s_vneg, s_vzero : std_logic := '0';
     signal s_av, s_u, s_ls : unsigned(9 downto 0) := (others => '0');
-    signal s_spd    : unsigned(19 downto 0) := (others => '0');
+    signal s_sp8    : unsigned(3 downto 0) := to_unsigned(8, 4);         -- eighths of the 1080p30 step per field
+    signal s_k5, s_khi : std_logic := '0';                                -- the same as (4 or 5) << s_khi
+    signal s_spd    : unsigned(20 downto 0) := (others => '0');          -- (both with one fraction bit)
     signal s_ssh    : unsigned(3 downto 0) := (others => '0');
-    signal s_anim   : unsigned(19 downto 0) := (others => '0');
+    signal s_anim   : unsigned(20 downto 0) := (others => '0');
     -- per-mode constants (timing ID)
     signal s_ls8    : unsigned(8 downto 0) := (others => '0');
     signal s_ls14   : unsigned(14 downto 0) := (others => '0');
@@ -214,7 +221,7 @@ architecture lensing of program_top is
     -- [D] source field
     ----------------------------------------------------------------------
     signal s_ox    : unsigned(15 downto 0) := (others => '0');
-    signal s_ot    : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot    : unsigned(11 downto 0) := (others => '0');   -- eighths of a 1080p30 step (128): closes after 4096
     signal s_oxs   : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_rcp   : unsigned(15 downto 0) := to_unsigned(1036, 16);  -- 2^28 / (IIR writes per field)
     signal s_osum  : unsigned(7 downto 0) := (others => '0');
@@ -238,6 +245,7 @@ architecture lensing of program_top is
     signal s_eq, lb_wd : unsigned(15 downto 0) := (others => '0');
     signal lb_wa   : unsigned(7 downto 0) := (others => '0');
     signal lb_we, s_efirst : std_logic := '0';
+    signal s_top   : std_logic := '1';                           -- before / on the field's first active line
     -- the duty excursion per 8-px sample (target) and at pixel rate (one-pole), Q16 cycles
     signal s_ct    : signed(15 downto 0) := (others => '0');
     signal s_cv    : signed(15 downto 0) := (others => '0');
@@ -282,7 +290,7 @@ architecture lensing of program_top is
     signal s16_dl : signed(19 downto 0) := (others => '0');
     signal s17_ey, s17_ex : signed(20 downto 0) := (others => '0');
     signal s17_kb, s18_kb, s19_kb : std_logic := '0';
-    signal ksr     : std_logic_vector(24 to 31) := (others => '0');  -- kbig after the B line
+    signal ksr     : std_logic_vector(24 to 41) := (others => '0');  -- kbig after the B line
 
     -- S18..S24: the two exp2 chains: 0 = y k / P, 1 = x k / P (18 bits each, mod 4 cycles)
     type t_s6x2  is array(0 to 1) of signed(5 downto 0);
@@ -318,6 +326,8 @@ architecture lensing of program_top is
     -- S25..S28: u, v ; the camera duty ; differences ; magnitudes ; the two gradient norms ; phases
     signal s25_u, s25_v, s26_u, s26_v : unsigned(17 downto 0) := (others => '0');
     signal s26_a   : signed(15 downto 0) := (others => '0');
+    signal s25_au, s25_av : signed(15 downto 0) := (others => '0');      -- half of each family's duty change
+    signal s26_pu, s26_pv : unsigned(15 downto 0) := (others => '0');    -- the phases, moved by it
     signal s26_du, s26_dv : unsigned(17 downto 0) := (others => '0');
     signal s27_mdu, s27_mdv, s27_mt : unsigned(16 downto 0) := (others => '0');
     signal s28_g   : t_u19x2 := (others => (others => '0'));
@@ -444,6 +454,14 @@ begin
                 when 1 | 2 | 10 => s_ystp <= to_unsigned(512, 10); s_mcls <= "00"; s_rcp <= to_unsigned(2071, 16);   -- 1080i
                 when others     => s_ystp <= to_unsigned(256, 10); s_mcls <= "00"; s_rcp <= to_unsigned(1036, 16);   -- 1080p
             end case;
+            -- speed: 1080p30's in every format, in eighths of its step per field: 60 fields 4, 50 fields 5,
+            -- 30 frames 8, 24 / 25 frames 10
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_sp8 <= to_unsigned(4, 4);  s_k5 <= '0'; s_khi <= '0';
+                when 1 | 5 | 8 | 12          => s_sp8 <= to_unsigned(5, 4);  s_k5 <= '1'; s_khi <= '0';
+                when 3 | 9 | 11              => s_sp8 <= to_unsigned(10, 4); s_k5 <= '1'; s_khi <= '1';
+                when others                  => s_sp8 <= to_unsigned(8, 4);  s_k5 <= '0'; s_khi <= '1';
+            end case;
             case s_mcls is
                 when "10"   => s_oxs <= to_unsigned(204, 9); s_ls8 <= to_unsigned(256, 9); s_ls14 <= to_unsigned(16384, 15);
                 when "01"   => s_oxs <= to_unsigned(153, 9); s_ls8 <= to_unsigned(150, 9); s_ls14 <= to_unsigned(9585, 15);
@@ -500,13 +518,15 @@ begin
     -- first vsync EDGE after active video (analog vsync serrates).
     ------------------------------------------------------------------------
     p_frame : process(clk)
-        variable v_raw  : unsigned(9 downto 0);
         variable v_e    : signed(10 downto 0);
         variable v_t    : unsigned(15 downto 0);
         variable v_st   : signed(15 downto 0);
         variable v_gn   : unsigned(15 downto 0);
         variable v_u11  : unsigned(10 downto 0);
         variable v_m7   : unsigned(6 downto 0);
+        variable v_m10  : unsigned(9 downto 0);
+        variable v_kc   : signed(9 downto 0);
+        variable v_c21  : signed(20 downto 0);
         variable v_d16  : unsigned(15 downto 0);
         variable v_dh   : signed(13 downto 0);
         variable v_g    : signed(15 downto 0);
@@ -530,19 +550,21 @@ begin
                 s_msum <= s_msum + resize(lb_wd(15 downto 4), 28);
             end if;
 
-            -- DRIFT mantissa << (octave + 2), one bit per clock (Hypnos); loaded at sequencer state 225
-            -- (a negative speed loads the one's complement and shifts in ones: -(m << k) - 1)
+            -- DRIFT mantissa x the format's eighths << octave, one bit per clock (Hypnos); loaded at sequencer
+            -- state 225 (a negative speed loads the one's complement and shifts in ones: -(m << k) - 1)
             if s_ssh /= 0 then
-                s_spd <= s_spd(18 downto 0) & s_vneg;
+                s_spd <= s_spd(19 downto 0) & s_vneg;
                 s_ssh <= s_ssh - 1;
             end if;
             if s_seq = 225 and data_in.avid = '0' then
                 if s_vzero = '1' then s_spd <= (others => '0'); s_ssh <= (others => '0');
                 else
-                    v_m7 := '1' & s_ls(5 downto 0);                  -- 64 + f
-                    if s_vneg = '1' then v_m7 := not v_m7; end if;
-                    s_spd <= (19 downto 9 => s_vneg) & v_m7 & s_vneg & s_vneg;   -- (64 + f) << 2, signed
-                    s_ssh <= s_ls(9 downto 6);
+                    v_m7  := '1' & s_ls(5 downto 0);                 -- 64 + f
+                    v_m10 := '0' & v_m7 & "00";
+                    if s_k5 = '1' then v_m10 := v_m10 + v_m7; end if;
+                    if s_vneg = '1' then v_m10 := not v_m10; end if;
+                    s_spd <= (20 downto 10 => s_vneg) & v_m10;       -- (64 + f) x 4 or 5, signed
+                    if s_khi = '1' then s_ssh <= s_ls(9 downto 6) + 1; else s_ssh <= s_ls(9 downto 6); end if;
                 end if;
             end if;
             -- v far field for each line on the serial multiplier, started 2 clocks into the line (|dy| is
@@ -558,6 +580,25 @@ begin
                 s_isc <= s_isc - 1;
             end if;
 
+            -- the knob the ring takes next: its register, then the centre click of X, Y and Shear: 0 inside it, and
+            -- outside the distance to its edge (+-14 counts), so the value leaves the centre without a jump
+            case to_integer(s_rn) is
+                when 0      => s_raw <= unsigned(registers_in(0));
+                when 1      => s_raw <= unsigned(registers_in(1));
+                when 2      => s_raw <= unsigned(registers_in(2));
+                when 3      => s_raw <= unsigned(registers_in(3));
+                when 4      => s_raw <= unsigned(registers_in(4));
+                when 5      => s_raw <= unsigned(registers_in(5));
+                when others => s_raw <= unsigned(registers_in(7));
+            end case;
+            if s_rn(2 downto 1) = "00" or s_rn = 3 then s_rck <= '1'; else s_rck <= '0'; end if;
+            v_kc := signed(s_raw xor C_MID);
+            if s_rck = '1' then
+                if s_raw(9) = '1' then v_kc := v_kc + to_signed(-C_DB, 10); else v_kc := v_kc + to_signed(C_DB, 10); end if;
+            end if;
+            if s_rck = '1' and v_kc(9) = s_raw(9) then s_rc <= C_MID;
+            else                                       s_rc <= unsigned(v_kc) xor C_MID; end if;
+
             if data_in.vsync_n = '0' and s_prev_vsync = '1' and s_saw_avid = '1' then
                 s_vs_pulse <= '1';
                 s_saw_avid <= '0';
@@ -567,8 +608,9 @@ begin
                 s_fine  <= registers_in(6)(3);
                 s_src   <= registers_in(6)(4);
                 s_Wl    <= s_W;
-                s_seq   <= to_unsigned(250, 8);
+                s_seq   <= to_unsigned(252, 8);
                 s_ri    <= (others => '0');
+                s_rn    <= (others => '0');
                 s_rp    <= (others => '0');
 
             elsif s_seq /= 0 and data_in.avid = '0' then
@@ -581,23 +623,12 @@ begin
                 if s_seq <= 249 and s_seq >= 229 then
                     case s_rp is
                         when "00" =>
-                            case to_integer(s_ri) is
-                                when 0      => v_raw := unsigned(registers_in(0));
-                                when 1      => v_raw := unsigned(registers_in(1));
-                                when 2      => v_raw := unsigned(registers_in(2));
-                                when 3      => v_raw := unsigned(registers_in(3));
-                                when 4      => v_raw := unsigned(registers_in(4));
-                                when 5      => v_raw := unsigned(registers_in(5));
-                                when others => v_raw := unsigned(registers_in(7));
-                            end case;
-                            v_e := signed('0' & v_raw) - signed('0' & r_g(0)(15 downto 6));
-                            if s_init = '1' or (v_e /= 0 and v_e /= 1 and v_e /= -1) then s_rh <= v_raw; else s_rh <= r_g(0)(15 downto 6); end if;
+                            v_e := signed('0' & s_rc) - signed('0' & r_g(0)(15 downto 6));
+                            if s_init = '1' or (v_e /= 0 and v_e /= 1 and v_e /= -1) then s_rh <= s_rc; else s_rh <= r_g(0)(15 downto 6); end if;
+                            s_rn <= s_rn + 1;
                             s_rp <= "01";
                         when "01" =>
-                            -- X, Y, Shear and Drift: a detent at the centre
-                            if (s_ri(2 downto 1) = "00" or s_ri = 3 or s_ri = 4) and s_rh > 512 - C_DB and s_rh < 512 + C_DB then
-                                v_t := to_unsigned(32768, 16);
-                            else v_t := s_rh & "000000"; end if;
+                            v_t := s_rh & "000000";
                             s_rt <= v_t;
                             s_kd <= signed('0' & v_t) - signed('0' & r_g(0));
                             s_rp <= "10";
@@ -647,19 +678,27 @@ begin
                         s_ls <= s_u + shift_right(s_u, 2) + shift_right(s_u, 4);
                     -- (225: the drift shifter loads, above)
                     when 225 =>
-                        s_kbt <= shift_right(s_nlp14, 1);
+                        -- the black disc: dL <= -log2 P / 2 + 1 octave of a 720p pixel (k / P = 1/4 cycle per pixel: 2-px
+                        -- checks), Fine 0.46 octave more; the pixel's size is taken out, so the disc is the same in all formats
+                        if s_fine = '1' then v_c21 := to_signed(7616, 21); else v_c21 := to_signed(0, 21); end if;
+                        case s_mcls is
+                            when "10"   => v_c21 := v_c21 + 12984;
+                            when "01"   => v_c21 := v_c21 + 16384;
+                            when others => v_c21 := v_c21 + 21176;
+                        end case;
+                        s_kbt <= shift_right(s_nlp14, 1) + v_c21;
                     -- 1/P = 2^((-j & 255) / 256) / 2^ex  (Q30): the table value, then 15 - ex serial shifts
                     when 223 =>
                         s_inv <= resize(unsigned(t2_r), 30);
                         s_isc <= to_unsigned(15, 4) - s_ex;
-                    -- the phase accumulator (one cycle = 2^20, wraps forever without a seam) ; offsets
+                    -- the phase accumulator (one cycle = 2^21, wraps forever without a seam) ; offsets
                     -- centre each ink band on the integer levels.  Checker: the drift slides u and v (the
                     -- checker moves diagonally); Squares: the drift moves the squares' phase
                     when 212 =>
                         s_anim <= s_anim + s_spd;
                     when 211 =>
                         if s_fine = '1' then v_d16 := to_unsigned(4096, 16); else v_d16 := to_unsigned(16384, 16); end if;
-                        v_d16 := v_d16 - s_anim(19 downto 4);
+                        v_d16 := v_d16 - s_anim(20 downto 5);
                         s_offuv <= v_d16;
                     when 209 =>
                         s_cx <= signed(resize(s_W(11 downto 1), 14)) + resize(shift_right(sm_acc, 13), 14);
@@ -765,7 +804,7 @@ begin
     ------------------------------------------------------------------------
     dla_d <= "000000" & qsr(8) & std_logic_vector(s8_ll) & std_logic_vector(s8_lh);
     dlb_d <= "00000000000" & s19_kb & fsr(19);
-    dlc_d <= std_logic_vector(s26_a) & std_logic_vector(s26_v(15 downto 0)) & std_logic_vector(s26_u(15 downto 0));
+    dlc_d <= std_logic_vector(s26_a) & std_logic_vector(s26_pv) & std_logic_vector(s26_pu);
     dls_d <= x"000" & g_avid & data_in.hsync_n & data_in.vsync_n & data_in.field_n;
     p_dl : process(clk)
     begin
@@ -843,11 +882,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avid_q = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
             end if;
-            if s_vs_pulse = '1' then s_ot <= s_ot + 1; end if;
+            if s_vs_pulse = '1' then s_ot <= s_ot + s_sp8; end if;
             if s_vs_d = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
             end if;
             if s_ox(15) = '1' then v_x := not s_ox(14 downto 8); else v_x := s_ox(14 downto 8); end if;
             s_osum <= v_x & '0';
@@ -868,7 +907,11 @@ begin
             s_bv <= s_sv; s_bcol <= s_col;
 
             -- vertical IIR on every 8th column: q += (box - q + 8) >> 4
-            s_eb <= s_bsum; s_eq <= unsigned(lb_q);
+            -- (the field's first line stores the box itself, so the last picture's bottom doesn't reach the top)
+            if s_vs_pulse = '1' then s_top <= '1';
+            elsif s_bv = '0' and s_bcol /= 0 then s_top <= '0'; end if;
+            s_eb <= s_bsum;
+            if s_top = '1' then s_eq <= resize(s_bsum, 16); else s_eq <= unsigned(lb_q); end if;
             if s_bv = '1' and s_bcol(2 downto 0) = "111" then s_ev <= '1'; else s_ev <= '0'; end if;
             s_ecol <= s_bcol;
             v_d := signed(resize(s_eb, 18)) - signed(resize(s_eq, 18)) + 8;
@@ -990,7 +1033,7 @@ begin
 
     ------------------------------------------------------------------------
     -- S16..S19: dL = log2 r - log2 E ; the exp2 exponents E = log2|y| (|x|) - log2 P - 2 dL ; kbig (k/P
-    -- past a cycle per px: the eye, flat)
+    -- past s_kbt: the black disc)
     ------------------------------------------------------------------------
     p_field : process(clk)
     begin
@@ -1002,7 +1045,7 @@ begin
             -- S17
             s17_ey <= s16_ey - shift_left(resize(s16_dl, 21), 1);
             s17_ex <= s16_ex - shift_left(resize(s16_dl, 21), 1);
-            if s16_dl(19 downto 8) <= s_kbt(20 downto 8) then s17_kb <= '1'; else s17_kb <= '0'; end if;
+            if s16_dl <= s_kbt then s17_kb <= '1'; else s17_kb <= '0'; end if;
             fsr(17) <= fsr(16);
             -- S18, S19
             s18_kb <= s17_kb;
@@ -1080,9 +1123,17 @@ begin
             s25_u <= s_uu(19 downto 2) + v_xk;
             s25_v <= s_vv + v_yk;
             ksr(24) <= dlb_q(4);
-            for i in 25 to 31 loop ksr(i) <= ksr(i - 1); end loop;
+            for i in 25 to 41 loop ksr(i) <= ksr(i - 1); end loop;
             -- S26: the duty excursion ; differences (the C line takes u, v and a here)
+            -- every band grows and shrinks evenly about its middle: the phases move by half the duty change
+            -- (Bold a / 2 and -|a| / 2, Fine a / 8 both; the camera is smooth, so one clock early does no harm)
             s26_a <= s_cv;
+            if s_fine = '1' then     s25_au <= shift_right(s_cv, 3); s25_av <= shift_right(s_cv, 3);
+            else                     s25_au <= shift_right(s_cv, 1);
+                if s_cv(15) = '1' then s25_av <= shift_right(s_cv, 1); else s25_av <= shift_right(not s_cv, 1); end if;
+            end if;
+            s26_pu <= s25_u(15 downto 0) + unsigned(s25_au);
+            s26_pv <= s25_v(15 downto 0) + unsigned(s25_av);
             s26_u <= s25_u; s26_v <= s25_v;
             s26_du <= s25_u - s26_u;
             s26_dv <= s25_v - s26_v;
@@ -1100,7 +1151,7 @@ begin
     ------------------------------------------------------------------------
     -- S29..S33 per family (0 = u, 1 = v): H8 = log2 of the L1 norm in eighths of an octave (3-bit linear mantissa, less
     -- log2(4/3) ~ 3/8) ; the Weight knee (Bold: knee at 1/4 cycle per px, flat at 1/2; Fine: knee at
-    -- 1/12, a 2-px line), rounded UP to a half octave so the divide is a shift (hypnos) ; flat at the eye
+    -- 1/12, a 2-px line), rounded UP to a half octave so the divide is a shift (hypnos)
     ------------------------------------------------------------------------
     p_grad : process(clk)
         variable v_p   : integer range 0 to 18;
@@ -1132,9 +1183,9 @@ begin
                         s31_c1(c) <= resize(shift_right(shift_left(resize(s30_h(c), 10), 1) + 19, 2), 8);
                         if s30_h(c) > -16 then s31_fl(c) <= '1'; else s31_fl(c) <= '0'; end if;
                     end if;
-                    -- S32: select ; flat at >= 0 (or kbig) ; the reciprocal 2^-log2 w = 2^ri * {1, sqrt 2}
+                    -- S32: select ; flat at >= 0 ; the reciprocal 2^-log2 w = 2^ri * {1, sqrt 2}
                     if s31_fl(c) = '1' then v_v := s31_c1(c); else v_v := s31_c0(c); end if;
-                    if v_v >= 0 or ksr(31) = '1' then
+                    if v_v >= 0 then
                         s32_sat(c) <= '1'; s32_ri(c) <= (others => '0'); s32_rh(c) <= '0';
                     else
                         s32_sat(c) <= '0';
@@ -1218,7 +1269,7 @@ begin
 
     ------------------------------------------------------------------------
     -- S40..S47: weave (Checker Bold: XOR = a + b - 2ab ; Fine: OR = a + b - ab, coverages in 16ths ;
-    -- Squares: the one family), Inside Black (min with the shadow's outside weight), luma 64 .. 940, then
+    -- Stripes: the one family), black inside the disc, luma 64 .. 940, then
     -- the output conditioning: [1 2 1]/4, luma 13/16 toward black (white 775), blanking gate.
     -- U = V = 512 always.
     ------------------------------------------------------------------------
@@ -1243,7 +1294,7 @@ begin
             elsif v_c < 0 then s41_c <= (others => '0');
             else s41_c <= unsigned(v_c(8 downto 0)); end if;
             -- S42
-            s42_c <= s41_c;
+            if ksr(41) = '1' then s42_c <= (others => '0'); else s42_c <= s41_c; end if;
             -- S43: y = 64 + c * 876 / 256   (876 = 1024 - 128 - 16 - 4)
             v_s := shift_left(resize(s42_c, 19), 10) - shift_left(resize(s42_c, 19), 7)
                    - shift_left(resize(s42_c, 19), 4) - shift_left(resize(s42_c, 19), 2);
