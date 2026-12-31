@@ -1,7 +1,31 @@
 # Slinky (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **K6 above 25 %** (`slinky.vhd`, p_ctrl s_cx / s_ck / s_cgs / s_coff, p_fill): the picture's gain now rises only from 0.6 to 1.16 of its own
+  contrast (was 2.5), and the copies give up a share k = 0 .. 0.66 of their own luma (over black) instead of a constant offset that
+  the colour table cut off at black (that one fades out: 48 at 25 %, 1 at 100 %). The share is one serial 7-step multiply per copy in the table fill (f_kc, f_kk, f_kp; 21 clocks
+  per copy instead of 13, done by zone clock 383). Up to raw 259 the copies are bit for bit as before. The gain needs 7 bits, so the
+  source multiply is 9 x 7.
+- **The camera shows dimly in the ground** (p_sel, stage 8): the picture's share is the coverage in eighths, but never less than 2/8 (1/8 when
+  the ground's luma is 512 or more: Paper, Bauhaus, Candy, Mint), at K6's gain. My reading of the open question: behind the tube at all
+  times, outlines included. K6 0 % keeps the flat ground. The luma filter's outer columns are their own neighbours now (p_out), else
+  the ground's first and last column would be darker.
+- **Preset Horn is Ring Chain now**: K1 900, K3 900, K5 620, Orbit, P12 1023.
+- **Same speed in every format** (1080p30 is the reference, unchanged): s_rk (the path's rate) and s_ospd (Osc lattice, s_ot in eighths) =
+  4/8 of the 1080p30 step at 60 fields, 5/8 at 50, 10/8 at 24 / 25. K4 runs from 2 min per cycle to 1 cycle per second.
+- Preset Init first (the defaults). Latency 20 (moved centrally), Osc counter wrap (centrally).
+- The fill's zone clocks are decoded one clock ahead (f_z22 .. f_z110): with them inline the new multiply gave 74.7 MHz on seed 16.
+- Checks: black source, 1080p30: K6 0 and 25 %, all kept presets d = 0.00. Power-up at K6 100 %: a colour channel at its top in 28 % of the
+  copies' area (street and faces; 58 and 66 % before); black input, 720p: the copies stand at a third of their colour's luma. 720p60 after
+  25 and 41 fields = the old picture after 13 and 21 (d = 0.00). Latency check PASS, 20.
+- Size 6,996 cells, 17 RAM (HD Analog); HD Dual 7,094. Fmax HD Analog 82.1 MHz (seed 16, the TOML's), 90.1 (seed 1), 96.4 (seed 2); HD Dual
+  91.8 (seed 16) and 84.4 (seed 1).
+
 v0.1.0 built 2026-11-14, all six configs, not flashed. v0.1.1 (2026-11-15): the K6 camera pass (K6 = Camera,
 Colour moved to K2, Shape fixed), built, not flashed; see "K6 camera pass".
+
+Build (stock LZX flow on core 1.0.3, seed 16, 8 of 8): MHz HD Analog 82.08, SD Analog 92.38, HD HDMI 82.93, SD HDMI 82.84, HD Dual 91.81, SD Dual 92.38, HD Standalone 82.10, SD Standalone 76.27; HD HDMI HSYNC -0.90 ns.
 
 ## What it draws
 
@@ -27,9 +51,9 @@ the dark ground colour, crawl round a figure-eight like a caterpillar; the newes
 | K1 | Scale | head radius 32 .. 255 virtual px, exponential, glided (default 112) |
 | K2 | Colour | the 16 shared palettes with hysteresis: ground = background and outlines, accent / B / A = the grade. Was K6 until v0.1.1; Shape (the taper) is now fixed at its default cone (380) |
 | K3 | Depth | how far the path swings: 0 .. 900 px across, half that down (0 = all copies on the centre) |
-| K4 | Rate | bipolar, centre = still (+-8 deadband); 60 s per cycle .. 2 cycles per second, exponential |
+| K4 | Rate | bipolar, centre = still (+-8 deadband); 2 min per cycle .. 1 cycle per second in every format, exponential |
 | K5 | Spread | phase step per copy 0 .. 1/8 cycle, square law: a tight tube .. separate echoes (at the top the 13 copies fold onto 8 places) |
-| K6 | Camera | camera (and Osc) strength 0 .. 100 %, default 50 %: gain on the luma added inside the copies; see "K6 camera pass" |
+| K6 | Camera | camera (and Osc) strength 0 .. 100 %, default 100 %: the picture inside the copies and dimly in the ground; law above 25 %: see v1.1.0 |
 | S7 | Wave | Smooth / Snap (hops between 8 stations) |
 | S8 | Field | Swing (figure-eight) / Orbit (ellipse) |
 | S9 | Form | Ring / Square (rounded corners) |
@@ -37,7 +61,7 @@ the dark ground colour, crawl round a figure-eight like a caterpillar; the newes
 | S11 | Source | Video / Osc |
 | P12 | Extrude | 1 .. 13 copies, glided; the newest copy fades in in eighths |
 
-Presets: Slinky (defaults), Coil, Wire Tunnel, Hop Squares, Echo Windows, Horn.
+Presets: Slinky (defaults), Coil, Wire Tunnel, Hop Squares, Echo Windows, Ring Chain (was Horn). Init comes first.
 
 ## K6 camera pass (2026-11-15)
 

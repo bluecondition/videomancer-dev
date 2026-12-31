@@ -6,7 +6,7 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.slinky"
 program_name = "Slinky"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -117,6 +117,21 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 620
+rotary_potentiometer_2 = 288
+rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 450
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 870
+
+[[preset]]
 name = "Slinky"
 rotary_potentiometer_1 = 620
 rotary_potentiometer_2 = 288
@@ -192,19 +207,19 @@ toggle_switch_11 = 0
 linear_potentiometer_12 = 420
 
 [[preset]]
-name = "Horn"
-rotary_potentiometer_1 = 300
+name = "Ring Chain"
+rotary_potentiometer_1 = 900
 rotary_potentiometer_2 = 544
-rotary_potentiometer_3 = 560
+rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 640
-rotary_potentiometer_5 = 300
+rotary_potentiometer_5 = 620
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
-toggle_switch_8 = 0
+toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 900
+linear_potentiometer_12 = 1023
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs),

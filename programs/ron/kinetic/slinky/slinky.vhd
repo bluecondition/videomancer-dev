@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Slinky v0.1.0 -- Kinetic.
+-- Slinky v1.1.0 -- Kinetic.
 --
 -- One outline shape followed by a train of graded copies along a swinging path (motion-graphics echo tubes,
 -- the Slinky): an extruded, coiling tube.
@@ -20,16 +20,17 @@
 --   colour   grade (a ROM from slinky.py): accent (head) -> B -> A -> halfway to the ground (tail); a per-field
 --            table T(copy, coverage) = ground + (grade - ground) * coverage / 8;  Solid: the fill of the top
 --            copy, its outline in the ground colour over the copy below;  Wire: the outlines alone, see-through
---   video    the picture's luma (or the Osc lattice) is added inside the drawn copies, times the coverage
+--   video    the picture's luma (or the Osc lattice) is added inside the drawn copies, times the coverage, and at
+--            2/8 (1/8 on a light ground) of its gain to the ground behind them
 --
 --   K1  Scale    head radius 32 .. 255 virtual px (exponential, glided)
 --   K2  Colour   the 16 shared palettes   [K6 camera pass: was K6; Shape (the taper) fixed at its default, 380]
 --   K3  Depth    how far the path swings (0 .. 900 px across, half that down)
---   K4  Rate     bipolar, centre = still; 60 s per cycle .. 2 cycles per second
+--   K4  Rate     bipolar, centre = still; 2 min per cycle .. 1 cycle per second, in every video format
 --   K5  Spread   phase step per copy 0 .. 1/8 cycle (square law)
---   K6  Camera   camera (and Osc) strength: the added luma's gain g = 1.25 K6 / 256 (0 = a black input, 1 = the
---                v0.1.0 look at 20 %, 2.5 at 50 %, 5 at 100 %: the 2026-11-15 +25 %), glided, one 9 x 8 multiply
---                ahead of the delay ring (s_vg)
+--   K6  Camera   camera (and Osc) strength, glided.  Up to 25 % the added luma's gain rises to 0.6 of the picture's own
+--                contrast; above that to 1.16 (100 %) while the copies give up to 2/3 of their own luma, so a bright
+--                picture keeps its detail and a black one leaves the copies' colour.  One 9 x 7 multiply (s_vg)
 --   S7  Wave     Smooth / Snap
 --   S8  Field    Swing / Orbit
 --   S9  Form     Ring / Square
@@ -192,10 +193,11 @@ architecture slinky of program_top is
     signal s_gp : unsigned(12 downto 0) := to_unsigned(870 * 8, 13);
     signal s_gc : unsigned(12 downto 0) := to_unsigned(512 * 8, 13);   -- K6 camera pass: the K6 Camera glide
     signal s_cg : unsigned(7 downto 0) := to_unsigned(127, 8);         -- camera gain, 64 = 1 (the v0.1.0 strength)
-    signal s_cgs : unsigned(7 downto 0) := to_unsigned(79, 8);         -- K6 top +25 %: 1.25 x gain, 32 = 1 (<= 158)
-    signal s_vg : unsigned(11 downto 0) := (others => '0');            -- the source x gain (+25 %: 12 bits, <= 2365)
-    signal s_cg3 : unsigned(9 downto 0) := (others => '0');            -- 3 x gain (+25 %: 6 s_cgs, the same units)
-    signal s_coff : unsigned(9 downto 0) := (others => '0');           -- the fill's luma offset above 25 %
+    signal s_cx  : unsigned(7 downto 0) := (others => '0');            -- how far K6 is past 25 % (0 .. 190)
+    signal s_cgs : unsigned(6 downto 0) := to_unsigned(74, 7);         -- the source's gain, 32 = 1 (<= 75)
+    signal s_ck  : unsigned(6 downto 0) := (others => '0');            -- the share of the copies' own colour given up, / 128
+    signal s_vg : unsigned(10 downto 0) := (others => '0');            -- the source x gain (<= 1122)
+    signal s_coff : signed(6 downto 0) := (others => '0');             -- the fill's constant luma offset (20 % and up)
     signal s_gm : unsigned(12 downto 0) := (others => '0');
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_gr : unsigned(9 downto 0) := (others => '0');
@@ -266,7 +268,10 @@ architecture slinky of program_top is
 
     -- [C] source
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(13 downto 0) := to_unsigned(9321, 14);   -- the path's rate constant, scaled the same way
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_v9  : unsigned(8 downto 0) := (others => '0');
@@ -306,18 +311,23 @@ architecture slinky of program_top is
     signal r4_j, r5_j, r5_k : unsigned(4 downto 0) := (others => '0');
     signal r5_co, r5_ai, r6_al, r7_al : unsigned(3 downto 0) := (others => '0');
     signal r8_t   : std_logic_vector(25 downto 0) := (others => '0');
-    signal r8_vp  : unsigned(11 downto 0) := (others => '0');   -- K6 camera pass: 11 bits (x gain; +25 %: 12)
+    signal r8_vp  : unsigned(10 downto 0) := (others => '0');
     signal q9_y   : unsigned(9 downto 0) := to_unsigned(64, 10);
     type t_u8 is array (1 to 2) of unsigned(7 downto 0);
     signal q9_c   : t_u8 := (others => to_unsigned(128, 8));
 
     -- colour table fill
     signal f_run, f_w : std_logic := '0';
+    signal f_z22, f_z26, f_z27, f_z110 : std_logic := '0';      -- the zone clocks of the fill, decoded one clock ahead
     signal f_st   : unsigned(1 downto 0) := (others => '0');
     signal f_j    : unsigned(4 downto 0) := (others => '0');
     signal f_al   : unsigned(3 downto 0) := (others => '0');
     signal f_g    : std_logic_vector(25 downto 0) := (others => '0');
-    signal f_ey   : signed(14 downto 0) := (others => '0');     -- K6 camera pass: 15 bits (the camera offset)
+    signal f_ey   : signed(14 downto 0) := (others => '0');
+    signal f_sy   : signed(11 downto 0) := (others => '0');     -- the row's luma step per eighth
+    signal f_kc   : unsigned(3 downto 0) := (others => '0');    -- k x the copy's luma: a serial multiply, 7 steps
+    signal f_kk   : unsigned(6 downto 0) := (others => '0');
+    signal f_kp   : unsigned(9 downto 0) := (others => '0');
     signal c_gyo  : unsigned(10 downto 0) := to_unsigned(64, 11);  -- ground luma + the camera offset
     signal f_eu, f_ev : signed(11 downto 0) := (others => '0');
 
@@ -370,7 +380,7 @@ begin
     p_ring : process(clk)
     begin
         if rising_edge(clk) then
-            vr(to_integer(rc + 6)) <= "0000" & std_logic_vector(s_vg);    -- K6 camera pass: s_vg is s_v9 one clock later
+            vr(to_integer(rc + 6)) <= "00000" & std_logic_vector(s_vg);
             vr_q <= vr(to_integer(rc));
             vr_f <= vr_q;
             cr(to_integer(rc + 6)) <= std_logic_vector(q9_c(1)) & std_logic_vector(q9_c(2));
@@ -406,6 +416,12 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13         => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(9321, 14);
+                when 3 | 9 | 11     => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(11651, 14);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4);  s_rk <= to_unsigned(5826, 14);
+                when others         => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(4660, 14);
+            end case;
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -467,14 +483,22 @@ begin
             -- K6 camera pass: gain = (glide - 32) / 32 = K6 / 4 - 1 (64 = the v0.1.0 strength), so the
             -- glide's +-4 resting band at 0 % gives exactly 0
             if s_gc(12 downto 5) = 0 then s_cg <= (others => '0'); else s_cg <= s_gc(12 downto 5) - 1; end if;
-            -- above 25 % the extra gain is centred on half-scale luma 192 (Y 448): the copies' fill luma drops
-            -- by (gain - 1) x 192 = 3 (s_cg - 64), so the mean stays at the v0.1.0 level and the camera gains
-            -- contrast instead of washing the copies out (applied in the colour-table fill, per field)
-            -- K6 top +25 % (2026-11-15): the multiplier's gain is s_cgs = 1.25 s_cg / 2 (units 1/32, <= 158, so the
-            -- multiply stays 9 x 8); the fill offset follows it: (g - 1) x 192 = 6 s_cgs - 192 (<= 756)
-            s_cgs <= resize(shift_right(resize(s_cg, 9) + resize(s_cg(7 downto 2), 9), 1), 8);
-            s_cg3 <= shift_left(resize(s_cgs, 10), 2) + shift_left(resize(s_cgs, 10), 1);
-            if s_cg3 > 192 then s_coff <= s_cg3 - 192; else s_coff <= (others => '0'); end if;
+            -- The source is added at the gain s_cgs / 32 (its samples are at half scale).  Up to K6 = 25 % the gain is
+            -- 1.25 s_cg / 2, and from 20 % on the copies' luma drops by (g - 1) x 192 = 6 s_cgs - 192 (0 .. 48).
+            -- Above 25 % (s_cx) the gain rises only to 1.16 x the picture's own contrast, and the copies give up the
+            -- share k = s_ck / 128 of their own luma instead (0 .. 0.66; colour table fill): a bright picture keeps its
+            -- detail, a black one leaves the copies' colour.  The constant offset fades out meanwhile (48 .. 1); s_coff
+            -- carries + 64 k as well, because the share is taken from the luma over black.
+            if s_cg > 64 then s_cx <= s_cg - 64; else s_cx <= (others => '0'); end if;
+            s_ck <= resize(shift_right(s_cx, 1), 7) - resize(shift_right(s_cx, 4), 7);
+            if s_cg > 64 then
+                s_cgs <= to_unsigned(40, 7) + resize(shift_right(s_cx, 3), 7) + resize(shift_right(s_cx, 4), 7);
+                s_coff <= to_signed(48, 7) - signed(resize(shift_right(s_cx, 2), 7)) - signed(resize(shift_right(s_ck, 1), 7));
+            else
+                s_cgs <= resize(shift_right(resize(s_cg, 9) + resize(s_cg(7 downto 2), 9), 1), 7);
+                if s_cgs > 32 then s_coff <= signed(resize(shift_left(resize(s_cgs, 9), 2) + shift_left(resize(s_cgs, 9), 1) - 192, 7));
+                else s_coff <= (others => '0'); end if;
+            end if;
 
             -- shared glide for Scale, Extrude and (K6 camera pass) Camera (1/8 of the gap per field, +-2
             -- deadband, the camera +-4): four clocks per channel
@@ -611,7 +635,7 @@ begin
                     when 184 => z_e <= m_acc(18 downto 8);
                     when 185 => r_ex_a <= z_e(7 downto 0); z_sh <= z_e(10 downto 8);
                     when 187 => z_mt <= r_ex_q;
-                    when 188 => z_fa(15 downto 0) <= z_mt; z_fb <= to_unsigned(9321, 14); z_ld <= '1';
+                    when 188 => z_fa(15 downto 0) <= z_mt; z_fb <= s_rk; z_ld <= '1';
                     when 204 =>
                         if s_vm = 0 then c_dph <= (others => '0'); else c_dph <= resize(m_acc(29 downto 14), 22); end if;
                         z_shn <= z_sh;
@@ -708,17 +732,25 @@ begin
     -- ground + (grade_j - ground) * al / 8 for al = 0 .. 8.
     ---------------------------------------------------------------------------
     p_fill : process(clk)
+        variable v_k : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
             tt_we <= '0';
             f_g <= r_pl_q(31 downto 22) & r_pl_q(21 downto 14) & r_pl_q(11 downto 4);
-            if s_zone = '1' and s_zc = 22 then
+            f_z22 <= '0'; f_z26 <= '0'; f_z27 <= '0'; f_z110 <= '0';
+            if s_zone = '1' then
+                if s_zc = 21 then f_z22 <= '1'; end if;
+                if s_zc = 25 then f_z26 <= '1'; end if;
+                if s_zc = 26 then f_z27 <= '1'; end if;
+                if s_zc = 109 then f_z110 <= '1'; end if;
+            end if;
+            if f_z22 = '1' then
                 r_pl_a <= s_pal & "11111";
-            elsif s_zone = '1' and s_zc = 26 then
+            elsif f_z26 = '1' then
                 c_gy <= unsigned(f_g(25 downto 16)); c_gu <= unsigned(f_g(15 downto 8)); c_gv <= unsigned(f_g(7 downto 0));
-            elsif s_zone = '1' and s_zc = 27 then
-                c_gyo <= resize(c_gy, 11) + resize(s_coff, 11);     -- K6 camera pass
-            elsif s_zone = '1' and s_zc = 110 then
+            elsif f_z27 = '1' then
+                c_gyo <= unsigned(signed(resize(c_gy, 11)) + resize(s_coff, 11));
+            elsif f_z110 = '1' then
                 f_run <= '1'; f_st <= "00"; f_j <= (others => '0');
             elsif f_run = '1' then
                 case f_st is
@@ -728,18 +760,29 @@ begin
                         f_st <= "11"; f_al <= (others => '0'); f_w <= '1';
                         f_ey <= signed(resize(c_gy & "000", 15));
                         f_eu <= signed(resize(c_gu & "000", 12)); f_ev <= signed(resize(c_gv & "000", 12));
+                        f_kc <= (others => '0'); f_kk <= s_ck; f_kp <= (others => '0');
                     when others =>
-                        if f_w = '1' then
-                            f_w <= '0';                         -- f_g now holds the grade colour
+                        if f_w = '1' then                       -- f_g holds the grade colour; its luma x k, serially
+                            f_kc <= f_kc + 1;
+                            if f_kk(0) = '1' then v_k := resize(f_kp, 11) + resize(unsigned(f_g(25 downto 16)), 11);
+                            else v_k := resize(f_kp, 11); end if;
+                            if f_kc = 0 then
+                                f_sy <= signed(resize(unsigned(f_g(25 downto 16)), 12)) - signed(resize(c_gyo, 12));
+                            elsif f_kc = 8 then
+                                f_sy <= f_sy - signed(resize(f_kp, 12));
+                                f_w <= '0';
+                            else
+                                f_kp <= v_k(10 downto 1); f_kk <= '0' & f_kk(6 downto 1);
+                            end if;
                         else
                             tt_we <= '1'; tt_wa <= f_j & f_al;
-                            -- K6 camera pass: luma ground + (grade - ground - offset) x al / 8, never under black
+                            -- luma ground + (grade - k (grade - black) - offset - ground) x al / 8, never under black
                             if f_ey < 512 then
                                 tt_wd <= "000000" & std_logic_vector(to_unsigned(64, 10)) & std_logic_vector(f_eu(10 downto 3)) & std_logic_vector(f_ev(10 downto 3));
                             else
                                 tt_wd <= "000000" & std_logic_vector(f_ey(12 downto 3)) & std_logic_vector(f_eu(10 downto 3)) & std_logic_vector(f_ev(10 downto 3));
                             end if;
-                            f_ey <= f_ey + signed(resize(unsigned(f_g(25 downto 16)), 15)) - signed(resize(c_gyo, 15));
+                            f_ey <= f_ey + resize(f_sy, 15);
                             f_eu <= f_eu + signed(resize(unsigned(f_g(15 downto 8)), 12)) - signed(resize(c_gu, 12));
                             f_ev <= f_ev + signed(resize(unsigned(f_g(7 downto 0)), 12)) - signed(resize(c_gv, 12));
                             f_al <= f_al + 1;
@@ -807,17 +850,17 @@ begin
         variable v_s  : unsigned(7 downto 0);
         variable v_o  : unsigned(7 downto 0);
         variable v_l  : unsigned(9 downto 0);
-        variable v_g  : unsigned(16 downto 0);
+        variable v_g  : unsigned(15 downto 0);
     begin
         if rising_edge(clk) then
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_tx := f_tri7(s_ox(15 downto 8)); v_ty := f_tri7(s_oy(15 downto 8));
             v_s := resize(v_tx, 8) + resize(v_ty, 8);
             v_o := v_s - shift_right(v_s, 3);
@@ -831,10 +874,10 @@ begin
                     s_v9 <= v_l(9 downto 1);
                 end if;
             end if;
-            -- K6 camera pass: the camera gain, one 9 x 8 multiply in its own stage (written to the ring one
-            -- slot nearer, so the delay is unchanged)
-            v_g := s_v9 * s_cgs;                                    -- (K6 top +25 %: / 32, <= 479 x 158 / 32 = 2365)
-            s_vg <= v_g(16 downto 5);
+            -- the camera gain, one 9 x 7 multiply in its own stage (written to the ring one slot nearer, so the
+            -- delay is unchanged)
+            v_g := s_v9 * s_cgs;                                    -- / 32, <= 479 x 75 / 32 = 1122
+            s_vg <= v_g(15 downto 5);
         end if;
     end process p_src;
 
@@ -994,8 +1037,9 @@ begin
         variable v_m  : std_logic_vector(16 downto 0);
         variable v_co, v_ai, v_al : unsigned(3 downto 0);
         variable v_ix : unsigned(4 downto 0);
-        variable v_v  : unsigned(11 downto 0);
-        variable v_p  : unsigned(14 downto 0);
+        variable v_v  : unsigned(10 downto 0);
+        variable v_p  : unsigned(13 downto 0);
+        variable v_b  : unsigned(2 downto 0);
         variable v_y  : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
@@ -1050,12 +1094,17 @@ begin
             r6_al <= v_al; r7_al <= r6_al;
             -- 8
             r8_t <= tt_q(25 downto 0);
-            v_v := unsigned(vr_f(11 downto 0));     -- K6 camera pass: the source x gain, 11 bits (+25 %: 12)
+            v_v := unsigned(vr_f(10 downto 0));     -- the source x gain
+            -- the picture's share in eighths: the coverage, but never less than 2 (1 on a light ground): the ground
+            -- behind the copies shows it dimly
+            v_b := r7_al(2 downto 0);
+            if c_gy(9) = '1' then v_b(0) := v_b(0) or not (v_b(1) or v_b(2));
+            elsif v_b(2 downto 1) = "00" then v_b := "010"; end if;
             if r7_al(3) = '1' then
                 r8_vp <= v_v;
             else
-                v_p := (f_gu(v_v, r7_al(0), 15) + shift_left(f_gu(v_v, r7_al(1), 15), 1)) + shift_left(f_gu(v_v, r7_al(2), 15), 2);
-                r8_vp <= v_p(14 downto 3);
+                v_p := (f_gu(v_v, v_b(0), 14) + shift_left(f_gu(v_v, v_b(1), 14), 1)) + shift_left(f_gu(v_v, v_b(2), 14), 2);
+                r8_vp <= v_p(13 downto 3);
             end if;
             -- 9: the ground colour outside the generated avid
             v_y := resize(unsigned(r8_t(25 downto 16)), 13) + resize(r8_vp, 13);
@@ -1092,6 +1141,10 @@ begin
             s_bud <= s_bu; s_bvd <= s_bv;
             s_ysr(0) <= q9_y;
             for i in 1 to 5 loop s_ysr(i) <= s_ysr(i - 1); end loop;
+            -- the picture's outer columns are their own neighbours: past the last pixel tap 3 stays, before the first
+            -- one tap 5 takes tap 3's
+            if s_gav_sr(10) = '0' then s_ysr(3) <= s_ysr(3); end if;
+            if s_gav_sr(12) = '0' then s_ysr(5) <= s_ysr(3); end if;
             -- 11: filtered
             v_sc := resize(s_bu, 12) + s_bud; s_u31 <= v_sc(11 downto 2);
             v_sc := resize(s_bv, 12) + s_bvd; s_v31 <= v_sc(11 downto 2);
