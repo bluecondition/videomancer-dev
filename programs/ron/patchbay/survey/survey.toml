@@ -9,7 +9,7 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.survey"
 program_name = "Survey"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -111,7 +111,7 @@ name_label = "Sea Lvl"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 389
+initial_value = 510
 display_float_digits = 0
 suffix_label = "%"
 
@@ -128,7 +128,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 389
+linear_potentiometer_12 = 510
 
 [[preset]]
 name = "Island"
@@ -143,7 +143,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 420
+linear_potentiometer_12 = 320
 
 [[preset]]
 name = "Dry Land"
@@ -188,7 +188,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 250
+linear_potentiometer_12 = 370
 
 [[preset]]
 name = "Engraved Chart"
@@ -203,7 +203,7 @@ toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 480
+linear_potentiometer_12 = 360
 
 [[preset]]
 name = "Thermal Osc"

@@ -34,6 +34,17 @@ architecture survey of program_top is
         end case;
     end function;
 
+    -- a field's length in 1/16 of a 1080p30 field: everything that moves by itself moves at one speed in every format
+    function f_rt(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 7 | 13         => return to_unsigned(16, 5);
+            when 3 | 9 | 11     => return to_unsigned(20, 5);
+            when 1 | 5 | 8 | 12 => return to_unsigned(10, 5);
+            when others         => return to_unsigned(8, 5);
+        end case;
+    end function;
+
     -- k == 0 (mod 5) for a signed band index: k = -128 s + 64 c + 16 a + b == 2 s + 4 c + a + b (mod 5)
     function f_m5(k : signed(7 downto 0)) return std_logic is
         variable v : unsigned(4 downto 0);
@@ -73,6 +84,8 @@ architecture survey of program_top is
     -- [B] switches and the stepped knob (field latched)
     signal s_dark, s_hach, s_wlin, s_nogr, s_src : std_logic := '0';
     signal s_mapr, s_map : unsigned(1 downto 0) := (others => '0');
+    signal s_k4_live : std_logic := '0';
+    signal s_rt   : unsigned(4 downto 0) := to_unsigned(16, 5);   -- the field's length in 1/16 of a 1080p30 field
 
     ---------------------------------------------------------------------------
     -- [C] the per-field engine
@@ -121,6 +134,7 @@ architecture survey of program_top is
     signal c_cy   : signed(11 downto 0) := to_signed(351, 12);
     signal c_al   : signed(10 downto 0) := to_signed(-192, 11);
     signal c_au   : signed(10 downto 0) := to_signed(128, 11);
+    signal c_dk   : unsigned(7 downto 0) := to_unsigned(141, 8);  -- the darkest shade (Q8; K2 above 40 %: up to 214)
     signal c_ph   : unsigned(5 downto 0) := (others => '0');
     signal c_slw  : unsigned(13 downto 0) := (others => '0');
 
@@ -156,6 +170,7 @@ architecture survey of program_top is
     signal s_xpp, s_xq : unsigned(12 downto 0) := (others => '0');
     signal a_xmn  : unsigned(12 downto 0) := (others => '1');     -- the field's camera minimum (running)
     signal k_xmn  : unsigned(12 downto 0) := (others => '0');     -- (the last field's: none at power-up)
+    signal s_xe   : signed(13 downto 0) := (others => '0');       -- (this field's minimum - the one in use)
     signal m_a    : unsigned(12 downto 0) := (others => '0');
     signal m_n    : unsigned(3 downto 0) := (others => '0');
     signal m_j, p_j : unsigned(2 downto 0) := "100";
@@ -194,6 +209,8 @@ architecture survey of program_top is
     signal tu_n  : unsigned(4 downto 0) := (others => '0');
     signal tu_wt : unsigned(4 downto 0) := (others => '0');
     signal tu_lav : std_logic := '0';
+    signal tu_e8 : unsigned(2 downto 0) := (others => '0');
+    signal tu_np : unsigned(1 downto 0) := (others => '0');
     type t_tag is record
         we, add, sn : std_logic;
         dst : unsigned(4 downto 0);
@@ -221,6 +238,7 @@ architecture survey of program_top is
     signal d_sel, d_first : std_logic := '0';
     signal d_l0, d_l01 : std_logic := '1';
     signal d_hrow : std_logic := '0';
+    signal d_hodd : std_logic := '0';                             -- (every second row stands half a cell to the right)
     signal d_last : unsigned(7 downto 0) := to_unsigned(239, 8);
     signal aw0, aw1, aw2, bw1, bw2 : unsigned(15 downto 0) := (others => '0');
     signal q_dx   : signed(11 downto 0) := (others => '0');     -- slopes and height above sea, halved / quartered
@@ -426,6 +444,7 @@ begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
             s_clr <= f_cls(s_tid);
+            s_rt  <= f_rt(s_tid);
 
             -- the vblank zone: no avid for 1023 clocks; it ends with the first avid sample
             if data_in.avid = '1' then
@@ -453,9 +472,10 @@ begin
             end if;
 
             -- K4 Map: 4 zones, a new zone only 8 counts inside it, except at the two ends; a register value
-            -- under 4 is the labelled default's INDEX (written at program load)
+            -- under 4 is the labelled default's INDEX (written at program load) until the knob has first moved
             vk := unsigned(registers_in(3));
-            if vk < 4 then
+            if vk >= 4 then s_k4_live <= '1'; end if;
+            if vk < 4 and s_k4_live = '0' then
                 s_mapr <= vk(1 downto 0);
             elsif (vk(7 downto 0) >= 8 and vk(7 downto 0) <= 247) or (vk(9 downto 8) = "00" and vk(7 downto 0) < 8)
                or (vk(9 downto 8) = "11" and vk(7 downto 0) > 247) then
@@ -489,6 +509,7 @@ begin
     ---------------------------------------------------------------------------
     with e_irf(3 downto 0) select w_in <=
         signed(resize(s_cls, 18))                       when x"8",
+        signed(resize(s_rt, 18))                        when x"9",
         signed(resize(s_map, 18))                       when x"A",
         resize(signed(er_f), 18)                        when x"B",     -- EROM at e_adr (vblank: the unit is idle)
         k_tmn                                           when x"E",
@@ -614,7 +635,8 @@ begin
                     when 11 => c_ks  <= unsigned(e_acc(11 downto 0));
                     when 12 => c_cx  <= e_acc(11 downto 0);
                     when 13 => c_cy  <= e_acc(11 downto 0);
-                    when 14 => c_al  <= e_acc(10 downto 0); c_au <= e_acc(26 downto 16);
+                    when 14 => c_al  <= e_acc(10 downto 0); c_au <= signed("000" & e_acc(23 downto 16));
+                                 c_dk <= unsigned(e_acc(31 downto 24));
                     when others => c_ph <= unsigned(e_acc(5 downto 0));
                 end case;
             end if;
@@ -690,11 +712,12 @@ begin
         variable v_14  : signed(13 downto 0);
         variable v_ma  : signed(29 downto 0);
         variable v_xd  : unsigned(13 downto 0);
+        variable v_e8  : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
-            -- stage 1: (Y >> 2) - 64, the cell index, the cell phase
+            -- stage 1: (Y >> 2) - 16 (black = 0), the cell index, the cell phase
             v_l := unsigned(data_in.y(9 downto 2));
-            if v_l > 64 then s_lin <= v_l - 64; else s_lin <= (others => '0'); end if;
+            if v_l > 16 then s_lin <= v_l - 16; else s_lin <= (others => '0'); end if;
             s_lav   <= data_in.avid;
             s_lcell <= s_wcol(10 downto 3);
             if data_in.avid = '1' then s_wcol <= s_wcol + 1; else s_wcol <= (others => '0'); end if;
@@ -783,8 +806,16 @@ begin
             end if;
             -- the camera (Osc) term above the last field's minimum: a flat or bright picture adds no offset, so the
             -- height auto-range arithmetic stays in range (and noise on a flat picture stays flat)
+            -- (it follows the darkest cell by 1/8 of the gap a field, so grain there doesn't shake the map; a new
+            -- scene, 512 or more away, is taken at once, and so is the Osc terrain's minimum, which has no grain)
+            s_xe <= signed('0' & a_xmn) - signed('0' & k_xmn);
             if s_zgo = '1' then
-                k_xmn <= a_xmn; a_xmn <= (others => '1');
+                if s_src = '0' and (s_xe(13 downto 9) = "00000" or s_xe(13 downto 9) = "11111") then
+                    k_xmn <= unsigned(signed(k_xmn) + shift_right(s_xe(12 downto 0), 3));
+                else
+                    k_xmn <= a_xmn;
+                end if;
+                a_xmn <= (others => '1');
             elsif cq = 1 and vw(2) = '1' and s_xpp < a_xmn then
                 a_xmn <= s_xpp;
             end if;
@@ -847,7 +878,8 @@ begin
             --   cell (window c, cq = i):  P_i += A_i, and the sine of P_i (octaves 2 .. 4 warped by the octave
             --                             below in the previous cell)
             --   line end (avid fall + 8): L_i += B_i, then P_i := L_i
-            --   field start (zone):       F_i += D_i, then L_i := F_i + E_i, P_i := F_i + E_i
+            --   field start (zone):       F_i += D_i (0, 1 or 2 times: tu_e8 counts the time in 1/8 of a 1080p30
+            --                             field), then L_i := F_i + E_i, P_i := F_i + E_i
             tu_lav <= s_lav;
             v_tg2 := C_TAG0;
             if s_lav = '1' then
@@ -862,22 +894,24 @@ begin
                     if tu_n(3) = '0' then v_tg2 := ('1', '1', '0', "01" & tu_n(2 downto 0), "000");
                     else v_tg2 := ('1', '0', '0', "00" & tu_n(2 downto 0), "000"); end if;
                     if tu_n = 15 then tu_md <= "00"; end if;
-                else                              -- field: 0 .. 7 F += D, 8 .. 15 L := F + E, 16 .. 23 P := F + E
+                else                              -- field: 0 .. 7, 8 .. 15 F += D, 16 .. 23 L := F + E, 24 .. 31 P := F + E
                     tp_ra <= "10" & tu_n(2 downto 0);
-                    if tu_n(4 downto 3) = "00" then
+                    if tu_n(4) = '0' then
                         er_a <= s_cb & "11" & tu_n(2 downto 0);
-                        v_tg2 := ('1', '1', '0', "10" & tu_n(2 downto 0), "000");
-                    elsif tu_n(4 downto 3) = "01" then
+                        v_tg2 := ('1', tu_np(1) or (tu_np(0) and not tu_n(3)), '0', "10" & tu_n(2 downto 0), "000");
+                    elsif tu_n(3) = '0' then
                         er_a <= s_cb & "10" & tu_n(2 downto 0);
                         v_tg2 := ('1', '1', '0', "01" & tu_n(2 downto 0), "000");
                     else
                         er_a <= s_cb & "10" & tu_n(2 downto 0);
                         v_tg2 := ('1', '1', '0', "00" & tu_n(2 downto 0), "000");
                     end if;
-                    if tu_n = 23 then tu_md <= "00"; end if;
+                    if tu_n = 31 then tu_md <= "00"; end if;
                 end if;
             elsif s_zgo = '1' then
                 tu_md <= "10"; tu_n <= (others => '0');
+                v_e8 := resize(tu_e8, 5) + s_rt(4 downto 1);
+                tu_e8 <= v_e8(2 downto 0); tu_np <= v_e8(4 downto 3);
             elsif tu_lav = '1' then               -- (s_lav just fell: the line's last cell op is issued)
                 tu_wt <= to_unsigned(1, 5);
             elsif tu_wt /= 0 then
@@ -1048,8 +1082,10 @@ begin
                 if o_line < 2 then d_l01 <= '1'; else d_l01 <= '0'; end if;
                 if C_SV_AYS(to_integer(s_cls))(0) = '1' then
                     if o_line(2 downto 0) = "000" then d_hrow <= '1'; else d_hrow <= '0'; end if;
+                    d_hodd <= o_line(3);
                 else
                     if o_line(3 downto 0) = "0000" then d_hrow <= '1'; else d_hrow <= '0'; end if;
+                    d_hodd <= o_line(4);
                 end if;
                 d_ra <= (others => '0');
             elsif v_sl = 4 then
@@ -1154,10 +1190,12 @@ begin
                 n_gw <= unsigned(mu_acc(17 downto 10));
             end if;
 
-            -- hachure store: on a hachure row's first line, even cell j at slot 1 of window j + 2: direction |
-            -- weight (land only; |grad| against the field's three thresholds, K2)
-            if v_sl = 1 and d_hrow = '1' and e_c(3) = '0' and e_c(11 downto 4) /= 0 then
-                hc_we <= '1'; hc_wa <= e_c(11 downto 4);
+            -- hachure store: on a hachure row's first line, even cell j (odd rows: odd cell j, and cell 0 for the
+            -- half stroke at the left edge) at slot 1 of window j + 2: direction | weight (land only; |grad| against
+            -- the field's three thresholds, K2)
+            if v_sl = 1 and d_hrow = '1' and ((e_c(3) = d_hodd and e_c(11 downto 4) /= 0) or (d_hodd = '1' and e_c(11 downto 3) = 2)) then
+                hc_we <= '1';
+                if d_hodd = '1' and e_c(3) = '0' then hc_wa <= (others => '0'); else hc_wa <= e_c(11 downto 4); end if;
                 if n_kf(19) = '1' or q_m < c_h1 then v_w := "00";
                 elsif q_m < c_h2 then v_w := "01";
                 elsif q_m < c_h3 then v_w := "10";
@@ -1333,10 +1371,10 @@ begin
                 v_oa := "100";
             end if;
             p28_ok <= v_ok; p28_oa <= v_oa;
-            -- shade amount al (Q8, <= 0.55): toward black (a < 0: -a) or toward white (a <= AU)
+            -- shade amount al (Q8, <= 0.55, up to 0.84 with K2 above 40 %): toward black (a < 0: -a) or toward white (a <= AU)
             if p27_a < 0 then
                 v_al := -resize(p27_a, 12);
-                if v_al > 141 then v_al := to_signed(141, 12); end if;
+                if v_al > signed(resize(c_dk, 12)) then v_al := signed(resize(c_dk, 12)); end if;
                 p28_dk <= '1';
             else
                 v_al := resize(p27_a, 12);
@@ -1395,7 +1433,7 @@ begin
             end case;
             ------------------------------------------------------------------ 34 black floor, 35 compose
             if p33_y < 64 then p34_y <= to_unsigned(64, 10); else p34_y <= p33_y; end if;
-            if av(C_LAT - 6) = '0' then c_y <= to_unsigned(64, 10); else c_y <= p34_y; end if;
+            if av(C_LAT - 6) = '1' then c_y <= p34_y; end if;        -- (outside the line the last pixel stays)
         end if;
     end process p_pix;
 
@@ -1414,6 +1452,7 @@ begin
         variable v_k   : std_logic;
         variable v_yy, v_xx : unsigned(3 downto 0);
         variable v_ye  : unsigned(10 downto 0);
+        variable v_od  : std_logic;
     begin
         if rising_edge(clk) then
             -- per line (g_start): the parallels' base phase, the distance to the top / bottom edge
@@ -1472,13 +1511,13 @@ begin
             end case;
             p27_gl <= p26_gl; p27_bd <= p26_bd;
 
-            -- hachures: hx = x + 12 for the pixel at stage 20 (cell (x - 4) / 16 + 1 = the store address, written at
+            -- hachures: hx = x + 12 (odd rows x + 4: the strokes interlock) for the pixel at stage 20 (cell (x - 4) / 16 + 1 = the store address, written at
             -- slot 1 of window 2j + 2 for cells 2j, 2j + 1); cell store address at 21 (data 23), stroke ROM address
             -- at 24 (data 26), the stroke bit at 27
             if g_start = '1' then
-                hx <= to_unsigned(4096 - 8, 12);
-                if C_SV_AYS(to_integer(s_cls))(0) = '1' then hy <= o_line(2 downto 0) & '0';
-                else hy <= o_line(3 downto 0); end if;
+                if C_SV_AYS(to_integer(s_cls))(0) = '1' then hy <= o_line(2 downto 0) & '0'; v_od := o_line(3);
+                else hy <= o_line(3 downto 0); v_od := o_line(4); end if;
+                hx <= "11111111" & not v_od & "000";                   -- 4096 - 8, odd rows 4096 - 16
             else
                 hx <= hx + 1;
             end if;
@@ -1504,7 +1543,8 @@ begin
         if rising_edge(clk) then
             -- chroma enters at stage 32, luma at 35: both leave at stage 40 (C_LAT)
             s_bah <= s_bah(6 downto 0) & av(32);
-            yd(1) <= c_y; yd(2) <= yd(1);
+            yd(1) <= c_y;
+            if av(C_LAT - 4) = '0' then yd(2) <= c_y; else yd(2) <= yd(1); end if;   -- (the first pixel is its own left neighbour)
             if s_bah = "00000000" and av(32) = '0' then     -- (the line's first sample is summed, not skipped)
                 s_bau <= to_unsigned(1024, 11); s_bav <= to_unsigned(1024, 11);
             else

@@ -386,7 +386,7 @@ def border_consts(c):
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, CLS=8, MAP=10, ROM=11, TMN=14, TMX=15)
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, CLS=8, RT=9, MAP=10, ROM=11, TMN=14, TMX=15)
 CONDS = dict(LT=0, SRC=1, GE=8, NSRC=9)
 OUTS = dict(ADR=0, H1=1, H2=2, H3=3, GC=4, GH=5, OFF=6, SEA=7, N16=8, NG=9, KL=10, KS=11, CX=12, CY=13, ALU=14,
             PH=15)
@@ -473,14 +473,14 @@ HOLD = 96                  # knob glide rests within 1.5 counts (pot noise)
 BSPAN = 5600               # the base terrain's typical span in m units (base x 8)
 CAMSPAN = 9 * BSPAN        # camera term span at K6 100 % (the prototype's base 0.10)
 OSCSPAN = 5600             # the Osc terrain's typical span (osc x 8)
-SUN_RATE = int(Q32 / (41.0 * 59.94))      # sun swing LFO: one cycle in about 41 s
-TIDE_RATE = 640            # tide LFO Q32 a field per speed unit (default K5: one rise and fall in ~35 s)
-SURF_RATE = 7680           # surf phase per speed unit (default: the waterlines move one spacing in ~3 s)
+SUN_RATE = int(round(Q32 / (41.0 * 59.94) / 16))   # sun swing LFO per 1/16 of a 1080p30 field: one cycle in about 82 s
+TIDE_RATE = 640            # tide LFO Q32 a 1080p30 field per speed unit (default K5: one rise and fall in ~70 s)
+SURF_RATE = 7680           # surf phase per speed unit (default: the waterlines move one spacing in ~6 s)
 SWING = 7282               # 20 degrees in Q32 turns per Q15 unit of sine
 TIDE_AMP = 983             # sea rise / fall: 1.5 % of the height range
 CX_K = 156                 # hill shading: CX = -cos(sun) relief 500 / vx (Z = 420 relief, cot 40 deg)
 ZN_K = 33                  # hachure weight thresholds H = (2, 13, 23) 2^9 / (relief ZN_K >> 8)
-CAMK = 2600                # camera gain: x'' (V2' >> 3, white ~5470) x K6 CAMK >> 10 spans ~1.1 CAMSPAN at full swing
+CAMK = 2030                # camera gain: x'' (V2' >> 3, white ~7010) x K6 CAMK >> 10 spans ~1.1 CAMSPAN at full swing
 OSCK = CAMSPAN * 256 // OSCSPAN   # Osc in the camera's place at full level
 
 
@@ -549,7 +549,10 @@ def PROGRAM():
     a.LD('aa'); a.RET()
 
     a.label('main')
-    for inp, n in (('K1', '1'), ('K2', '2'), ('K3', '3'), ('K6', '6'), ('P12', 'p')):
+    # K1's ends are the same angle: d = K1 - glide modulo one turn (2^16), so that the sun takes the short way
+    a.IN('K1'); a.MULI(64); a.ST('kw'); a.SUB('a1'); a.MUL(C(65536)); a.ST('t'); a.LD('t'); a.SHR(16); a.ST('t')
+    a.LD('kw'); a.SUB('t'); a.ST('aa'); a.IN('K1'); a.CALL('HG'); a.ST('a1')
+    for inp, n in (('K2', '2'), ('K3', '3'), ('K6', '6'), ('P12', 'p')):
         a.LD('a' + n); a.ST('aa'); a.IN(inp); a.CALL('HG'); a.ST('a' + n)
     a.LDI(1); a.ST('gk')
 
@@ -586,7 +589,7 @@ def PROGRAM():
     a.LD('gm'); a.MUL('gcr'); a.SHR(8); a.minc(65535); a.OUT('GC')
 
     # ---- sun: K1 all the way round + a 20 degree swing LFO; relief K2; CX / CY (Q8 of t per gx unit), ZN
-    a.LD('lfo'); a.ADD(C(SUN_RATE)); a.ST('lfo'); a.CALL('SIN'); a.MUL(C(SWING)); a.SHR(16); a.ST('sw')
+    a.IN('RT'); a.MUL(C(SUN_RATE)); a.ADD('lfo'); a.ST('lfo'); a.CALL('SIN'); a.MUL(C(SWING)); a.SHR(16); a.ST('sw')
     a.LD('a1'); a.SHR(6); a.MULI(64); a.ADD('sw'); a.MUL(C(65536)); a.ST('ang')
     a.CALL('SIN'); a.ST('sa')
     a.LD('ang'); a.ADD(C(QT)); a.CALL('SIN'); a.ST('ca')
@@ -605,9 +608,12 @@ def PROGRAM():
     a.maxc(-2047); a.minc(2047); a.OUT('CX')
     a.LD('sa'); a.MUL('ry'); a.SHR(10); a.MUL(C(CX_K)); a.SHR(12); a.MUL('k4'); a.SHR(4)
     a.maxc(-2047); a.minc(2047); a.OUT('CY')
-    # the shade's range: a in [-(0.75 k4), 0.5625 k4] / 10 (Q8): AL in bits 10 .. 0 (+ 2048), AU in 26 .. 16
-    a.LD('k4'); a.MULI(230); a.SHR(4); a.MUL(C(65536)); a.ST('t')
-    a.LD('k4'); a.MULI(-307); a.SHR(4); a.ADDI(2047); a.ADDI(1); a.ADD('t'); a.OUT('ALU')
+    # the shade's range: a in [-(0.75 k4) f, 0.5625 k4] / 10 (Q8): AL in bits 10 .. 0 (+ 2048), AU in 23 .. 16, the
+    # pixel path's darkest shade 141 f in 31 .. 24.  f = 1 up to K2 40 % (the default), rising to 1.52 at 100 %
+    a.LD('k2'); a.SUBI(409); a.SKIP('GE'); a.LDI(0); a.MULI(56); a.SHR(6); a.ADDI(1024); a.ST('fq')
+    a.MULI(141); a.SHR(10); a.MULI(256); a.ST('t')
+    a.LD('k4'); a.MULI(230); a.SHR(4); a.ADD('t'); a.MUL(C(65536)); a.ST('t')
+    a.LD('k4'); a.MULI(-307); a.SHR(4); a.MUL('fq'); a.SHR(10); a.ADD(C(2048)); a.ADD('t'); a.OUT('ALU')
 
     # ---- tide (K5): bipolar speed, deadband +-24 at the centre (slack water), quadratic curve; the tide LFO
     #      raises / lowers the sea, the surf phase runs the waterlines in toward the beach
@@ -619,7 +625,8 @@ def PROGRAM():
     a.LD('v'); a.SKIP('LT'); a.JMP('vpos')
     a.LDI(0); a.SUB('rt'); a.ST('rt')
     a.label('vpos')
-    a.LD('rt'); a.MULI(TIDE_RATE); a.ADD('tph'); a.ST('tph')
+    a.IN('RT'); a.MUL('rt'); a.SHR(4); a.ST('rt')        # (x the field's length, 16 = 1080p30)
+    a.MULI(TIDE_RATE); a.ADD('tph'); a.ST('tph')
     a.LD('rt'); a.MUL(C(SURF_RATE)); a.ST('t'); a.LD('sph'); a.SUB('t'); a.ST('sph')
     a.label('slack')
     a.LD('sph'); a.SHR(27); a.OUT('PH')

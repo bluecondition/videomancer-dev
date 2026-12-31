@@ -1,11 +1,31 @@
 Survey - the camera read as height and drawn as a shaded survey map, sea level on the slider
 
+v1.1.0, 2026-12-31: approved changes of the published-set review
+- The camera is read from true black: luma >> 2 minus 16 (it took 64 away, so everything under a fifth of white was one flat
+  height). The shadows get their own contours and slopes. CAMK 2600 -> 2030 keeps the camera's share against the built-in
+  terrain. The camera's black level (k_xmn) follows the field's darkest cell by 1/8 of the gap a field (a jump of 512 or more
+  is taken at once; the Osc terrain's too, it has no grain), so grain in the dark no longer shakes the map.
+- The amount of sea stays: P12 default and Init 389 -> 510 (38 -> 50 %), Swiss Relief 250 -> 370, Island 420 -> 320, Engraved
+  Chart 480 -> 360 (both Dark high). Dry Land, Archipelago and Thermal Osc unchanged. Matched on the share of land in three
+  clips (720p60, settled): faces 25 % before, street 37, dance 71; at 490 it is 27 / 35 / 73, at 530 23 / 29 / 71, at 569 (the
+  same grey, the review's first number) 21 / 24 / 68, too much sea wherever the picture has no true black.
+- K2 above 40 %: the dark limit of the hill shading follows the knob, 141 of 256 up to 40 % to 214 at 100 % (engine: fq, sent in
+  ALU bits 31 .. 24; pixel stage 28: c_dk). Up to 40 % nothing changed.
+- Hachures: every second row stands half a stroke to the right (d_hodd, hx start), with a half stroke at the left edge.
+- K1 glides the short way round (the difference modulo one turn), so 1000 -> 20 is a turn of 15 degrees.
+- K4: a register under 4 counts as the label index only until the knob has first moved (s_k4_live): the bottom of the knob is
+  Atlas, not Thermal.
+- The outermost picture columns are as light as their neighbours (the luma [1 2 1] took black from outside the line).
+- One speed in every format, 1080p30's: terrain drift, sun, tide and surf step by the field's length (f_rt, engine input RT;
+  the terrain adds its step 0, 1 or 2 times a field). 60 Hz formats now move at half their old speed.
+- 500 of 512 microcode words, 110 registers. HD Analog 6,841 cells, 21 RAM; seed 1 84.18 MHz, seed 2 88.43 MHz.
+
 v0.1.0 built 2026-12-06, not flashed. Patchbay, concept round 4 (approved by Ron from the concept renders).
 
 THE PATCH
 - Camera luma (tapped at the input) -> 8-pixel cells (box sum) -> two vertical one-poles (V1, V2) in the shared
   slew unit -> x'' (S7 Dark high inverts it; S11 Osc swaps in the oscillator terrain instead) -> black level
-  removed (the field's minimum, one field late) -> x K6 (a square-law camera gain from the engine).
+  removed (the field's minimum, eased 1/8 a field) -> x K6 (a square-law camera gain from the engine).
 - Base terrain: four oscillator octaves (phase accumulators drifting slowly, 6-bit sine ROM, products of
   across x down sines) summed 1, 1/2, 1/4, 1/8 -> 13-bit base. Osc (S11) feeds a re-weighted copy
   (o1 - o0/2 + o2/2 + o3/4) in the camera's place at full level.
@@ -19,7 +39,8 @@ THE PATCH
   LFO swing, K2), waterline index (depth through the (n + phase)^1.75 table), contour width g; all lerped back
   to every pixel.
 - Band keyer: distance to the nearest band edge against g -> even-width contours, every fifth bold, the coast
-  boldest; Hachures (S8): 16 x 16 px cells, one stroke each from a stroke ROM, direction + weight per cell.
+  boldest; Hachures (S8): 16 x 16 px cells, one stroke each from a stroke ROM, direction + weight per cell,
+  every second row half a cell to the right.
 - Colourizer: one palette table per map (K4) for land bands (green, tan, brown, snow) and sea bands (pale
   shallows to deep blue) or the chart's white sea; shade toward black (shadow) or white (light side).
 - Sea: P12 sets the sea level; the tide LFO (K5, bipolar with a deadband) moves it a little; the surf /
@@ -38,7 +59,7 @@ base terrain drifts. P12 runs from dry land with every contour (0 %) to a few is
 CONTROLS
 Control      Module                        What it does
 K1 Sun       light direction               Hill-shading light all the way round (+ the LFO's 20 degree swing).
-K2 Relief    slope gain                    Flat map at 0 to deep relief; with Hachures, the stroke weight.
+K2 Relief    slope gain                    Flat map at 0 to deep relief, near-black cliffs at 100; with Hachures, the stroke weight.
 K3 Interval  band reciprocal               Contour spacing, about 8 to 40 bands across the height range.
 K4 Map       palette / overlay set         Atlas, Swiss, Nautical, Thermal (stepped, end exceptions, label default).
 K5 Tide      tide LFO + surf               Bipolar tide speed with a deadband; centre = slack water.
@@ -48,7 +69,7 @@ S8 Lines     keyer select                  Contours / Hachures.
 S9 Sea       sea style                     Tints / Waterlines.
 S10 Grid     overlay                       Graticule + border on / off.
 S11 Source   source select                 Video / Osc (fractal oscillator terrain).
-P12 Sea Lvl  sea-level comparator          Dry land (0 %) .. only islands (100 %). Default 38 %.
+P12 Sea Lvl  sea-level comparator          Dry land (0 %) .. only islands (100 %). Default 50 %.
 
 VIDEO
 Same picture at SD, 720p and 1080p (virtual 1080-line coordinates). Interlaced classes draw per field line and
@@ -57,7 +78,7 @@ replaces it). processing_delay_clks 44.
 
 ENGINE
 Per-field microcoded engine (Hardline flute's, as kikuchi / shadowbox), started at every zone start with a
-watchdog: knob glides, camera gain, auto-range, sun / relief, tide, interval, hachure thresholds. 472
+watchdog: knob glides, camera gain, auto-range, sun / relief, tide, interval, hachure thresholds. 500
 microcode words; default run about 8,250 clocks, worst case 8,926 over a 1,680-run knob sweep (real NTSC
 vblank about 14.5k).
 
@@ -115,3 +136,6 @@ CUT / DEVIATIONS
 - Hardware doubts: none flashed. The auto-range's load behaviour (camera-less first field, two snaps) and the
   camera's black-level removal are simulated only; on a noisy analog camera the field minimum follows the
   darkest cell, so heavy noise lifts the whole map slightly (the auto-range absorbs it).
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 84.18, SD Analog 80.74, HD HDMI 83.44, SD HDMI 88.51, HD Dual 84.73, SD Dual 85.14, HD Standalone 81.35, SD Standalone 86.53; HD HDMI HSYNC -0.41 ns.
