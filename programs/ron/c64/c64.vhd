@@ -4,14 +4,14 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- Videomancer C64  v2.0.2
+-- Videomancer C64
 -- Commodore 64 display re-render
 --
 -- Re-draws the picture on a block grid in the C64's 16 colours (Colodore),
 -- with the native 320x200 grid of the 1080-line raster, multicolour
 -- (double-wide) pixels, per-block ordered dither on P12, a C64 border sized
--- as a fraction of the screen, tape-loading border stripes, a READY. prompt
--- and block-row scanlines.
+-- as a fraction of the screen, tape-loading border stripes, the start-up
+-- text with its READY. prompt, and block-row scanlines.
 --
 -- Pixelation (the CGA program's HW-proven scheme):
 --   1. DOWNSAMPLE: each cell on the FIRST line of its cell row averages its
@@ -22,14 +22,13 @@
 --      (A row's first line reads before that row's write, so the grid sits
 --      one line low; the field's first line is blanked.)
 --
--- Anti-flicker ("Stability", S7): a ping-pong pair of BRAM grids keeps 8
--- bits per 32x16-pixel tile (60x68 at 1080p), used two ways:
---   * Dither off -> DECISION hysteresis {pending, current}: margin-on-
---     challenger + two-field debounce (cga v1.3, HW-validated).
---   * Dither on  -> VALUE hysteresis: the tile stores luma bits 9:2; a cell's
---     undithered luma snaps to it within +-20 codes and the dither is added
---     after the snap (cga v2.0, HW-validated).
--- Any decision-side control change re-seeds the grids (two plain fields).
+-- Anti-flicker ("Stability", S7): one BRAM grid keeps the last colour (in
+-- Ramp mode the brightness zone) of every block, 4 bits each.  A block keeps
+-- it unless the new colour is more than one distance step closer; this is
+-- judged after the dither, so it works at every P12 position.  One entry per
+-- block from 16x8 virtual units up (the default size); smaller blocks share
+-- one between 2 and 32.  Any decision-side control change re-seeds the grid
+-- (two plain fields).
 --
 -- Resolution scaling (v2.0.2): block sizes are virtual 1080-line units.
 -- The cell counters step per pixel / per field line from the video timing
@@ -39,11 +38,15 @@
 -- relative to the screen height and stays square on a 4:3 screen
 -- (non-integer sizes alternate pixel widths); the READY. glyphs (one block
 -- per glyph pixel) scale with them.  A field line can cross several block
--- rows at SD; the row wrap runs one row per blanking clock.  Stability
--- tiles are 32x16 virtual units, Loading stripes change ~1 virtual line in
--- 16, and the border stays a fraction of the measured raster.
+-- rows at SD; the row wrap runs one row per blanking clock.  Loading
+-- stripes change ~1 virtual line in 16, and the border stays a fraction of
+-- the measured raster.
 --
--- Pipeline: match/decision path T1..T3b (writes land 11 clocks after the
+-- Start-up text (S11): at 2x, 4x and C64 the banner and the memory line
+-- stand above READY. wherever 32 characters fit between the borders, or
+-- their 22-character short form (SD, wide borders); else READY. alone.
+--
+-- Pipeline: match/decision path T1..T3b (writes land 12 clocks after the
 -- pixel, for later lines); display path buf -> 2 fabric regs -> palette
 -- lookup -> scanline multiply -> output.  Latency 7 clocks in every mode.
 --
@@ -73,6 +76,8 @@ architecture c64 of program_top is
   -- ==========================================================================
 
   constant C_LATENCY  : integer := 7;
+  constant C_HOLD     : integer := 1;     -- Stability: a new colour must be more than this
+                                          -- closer (32-code units, summed over Y, U and V)
   constant C_MAX_COLS : integer := 1024;  -- cells >= 2 px: <= 960 per HD line
 
   type t_pal_entry is record
@@ -135,15 +140,20 @@ architecture c64 of program_top is
 
   -- ==========================================================================
   -- Ramp mode (S9): 8 luma zones over the legal 64..940 range, each mapped
-  -- to one C64 colour, darkest to lightest: black, blue, purple, lt blue,
-  -- lt red, lt grey, yellow, white.  C_RAMP_INV maps a stored index back to
-  -- its zone for the hysteresis judgement (non-ramp colours -> zone 0; the
-  -- grids re-seed on a mode change, so they never hold one in Ramp mode).
+  -- to one C64 colour of the ramp K5 picks (top 3 bits), darkest to
+  -- lightest.  In Ramp mode the match path and the Stability grid carry the
+  -- ZONE; the colour is looked up on the way into the column buffer.
   -- ==========================================================================
-  type t_idx8 is array(0 to 7) of integer range 0 to 15;
-  constant C_RAMP : t_idx8 := (0, 6, 4, 14, 10, 15, 7, 1);
-  type t_zone16 is array(0 to 15) of integer range 0 to 7;
-  constant C_RAMP_INV : t_zone16 := (0, 7, 0, 0, 2, 0, 1, 6, 0, 0, 4, 0, 0, 0, 3, 5);
+  type t_idx64 is array(0 to 63) of integer range 0 to 15;
+  constant C_RAMP : t_idx64 := (
+     0, 11, 11, 12, 12, 15, 15,  1,    -- greys
+     0,  9,  2,  8,  8, 10,  7,  1,    -- fire
+     0,  9,  9,  8,  8,  7,  7,  1,    -- amber
+     0, 11,  5,  5, 13, 13,  7,  1,    -- greens
+     0,  6,  4, 14, 10, 15,  7,  1,    -- blue, purple, lt blue, lt red, yellow
+     0,  6,  6, 14, 14,  3,  3,  1,    -- ice
+     0,  6,  4,  4, 10, 10,  7,  1,    -- sunset
+     6,  4,  2,  8,  7, 13,  3,  1);   -- rainbow
   type t_bound8 is array(0 to 7) of unsigned(9 downto 0);
   constant C_ZLO : t_bound8 := (to_unsigned(  0, 10), to_unsigned(174, 10),
                                 to_unsigned(284, 10), to_unsigned(393, 10),
@@ -187,6 +197,41 @@ architecture c64 of program_top is
     end case;
   end function;
 
+  -- Timed motion (the cursor blink) in eighths per field, so that it keeps
+  -- the 1080p30 speed in every format.
+  function f_eighths(t : std_logic_vector(3 downto 0)) return unsigned is
+  begin
+    case to_integer(unsigned(t)) is
+      when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);   -- 60 fields
+      when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);   -- 50
+      when 3 | 9 | 11              => return to_unsigned(10, 4);  -- 24, 25
+      when others                  => return to_unsigned(8, 4);   -- 30
+    end case;
+  end function;
+
+  -- Drop 0..3 bits of a column / row number: the lowest ones, or the ones
+  -- just above the Bayer bits (1 downto 0).
+  function f_fold(n : unsigned(9 downto 0); f : unsigned(1 downto 0); wide : std_logic)
+    return unsigned is
+    variable v : unsigned(9 downto 0);
+  begin
+    case f is
+      when "00"   => v := n;
+      when "01"   => v := '0' & n(9 downto 1);
+      when "10"   => v := "00" & n(9 downto 2);
+      when others => v := "000" & n(9 downto 3);
+    end case;
+    if wide = '1' then v(1 downto 0) := n(1 downto 0);
+      case f is
+        when "00"   => v(9 downto 2) := n(9 downto 2);
+        when "01"   => v(9 downto 2) := '0' & n(9 downto 3);
+        when "10"   => v(9 downto 2) := "00" & n(9 downto 4);
+        when others => v(9 downto 2) := "000" & n(9 downto 5);
+      end case;
+    end if;
+    return v;
+  end function;
+
   -- READY. prompt glyphs from the C64 character ROM: R E A D Y . cursor blank
   type t_glyph_rows is array(0 to 63) of std_logic_vector(7 downto 0);
   constant C_FONT : t_glyph_rows := (
@@ -198,6 +243,78 @@ architecture c64 of program_top is
     x"00", x"00", x"00", x"00", x"00", x"18", x"18", x"00",   -- .
     x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF", x"FF",   -- cursor
     x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00"    -- blank
+  );
+
+  -- Start-up text above the prompt, one byte per glyph row: address =
+  -- line (1) & character (5) & glyph row (3).  32 characters a line, the
+  -- first one blank: "**** COMMODORE 64 BASIC V2 ****" and
+  -- "64K RAM  38911 BASIC BYTES FREE".
+  type t_banner is array(0 to 511) of std_logic_vector(7 downto 0);
+  constant C_BANNER : t_banner := (
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"00", x"66", x"3C", x"FF", x"3C", x"66", x"00", x"00",   -- *
+    x"00", x"66", x"3C", x"FF", x"3C", x"66", x"00", x"00",   -- *
+    x"00", x"66", x"3C", x"FF", x"3C", x"66", x"00", x"00",   -- *
+    x"00", x"66", x"3C", x"FF", x"3C", x"66", x"00", x"00",   -- *
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"3C", x"66", x"60", x"60", x"60", x"66", x"3C", x"00",   -- C
+    x"3C", x"66", x"66", x"66", x"66", x"66", x"3C", x"00",   -- O
+    x"63", x"77", x"7F", x"6B", x"63", x"63", x"63", x"00",   -- M
+    x"63", x"77", x"7F", x"6B", x"63", x"63", x"63", x"00",   -- M
+    x"3C", x"66", x"66", x"66", x"66", x"66", x"3C", x"00",   -- O
+    x"78", x"6C", x"66", x"66", x"66", x"6C", x"78", x"00",   -- D
+    x"3C", x"66", x"66", x"66", x"66", x"66", x"3C", x"00",   -- O
+    x"7C", x"66", x"66", x"7C", x"78", x"6C", x"66", x"00",   -- R
+    x"7E", x"60", x"60", x"78", x"60", x"60", x"7E", x"00",   -- E
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"3C", x"66", x"60", x"7C", x"66", x"66", x"3C", x"00",   -- 6
+    x"06", x"0E", x"1E", x"66", x"7F", x"06", x"06", x"00",   -- 4
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"7C", x"66", x"66", x"7C", x"66", x"66", x"7C", x"00",   -- B
+    x"18", x"3C", x"66", x"7E", x"66", x"66", x"66", x"00",   -- A
+    x"3C", x"66", x"60", x"3C", x"06", x"66", x"3C", x"00",   -- S
+    x"3C", x"18", x"18", x"18", x"18", x"18", x"3C", x"00",   -- I
+    x"3C", x"66", x"60", x"60", x"60", x"66", x"3C", x"00",   -- C
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"66", x"66", x"66", x"66", x"66", x"3C", x"18", x"00",   -- V
+    x"3C", x"66", x"06", x"0C", x"30", x"60", x"7E", x"00",   -- 2
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"00", x"66", x"3C", x"FF", x"3C", x"66", x"00", x"00",   -- *
+    x"00", x"66", x"3C", x"FF", x"3C", x"66", x"00", x"00",   -- *
+    x"00", x"66", x"3C", x"FF", x"3C", x"66", x"00", x"00",   -- *
+    x"00", x"66", x"3C", x"FF", x"3C", x"66", x"00", x"00",   -- *
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"3C", x"66", x"60", x"7C", x"66", x"66", x"3C", x"00",   -- 6
+    x"06", x"0E", x"1E", x"66", x"7F", x"06", x"06", x"00",   -- 4
+    x"66", x"6C", x"78", x"70", x"78", x"6C", x"66", x"00",   -- K
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"7C", x"66", x"66", x"7C", x"78", x"6C", x"66", x"00",   -- R
+    x"18", x"3C", x"66", x"7E", x"66", x"66", x"66", x"00",   -- A
+    x"63", x"77", x"7F", x"6B", x"63", x"63", x"63", x"00",   -- M
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"3C", x"66", x"06", x"1C", x"06", x"66", x"3C", x"00",   -- 3
+    x"3C", x"66", x"66", x"3C", x"66", x"66", x"3C", x"00",   -- 8
+    x"3C", x"66", x"66", x"3E", x"06", x"66", x"3C", x"00",   -- 9
+    x"18", x"18", x"38", x"18", x"18", x"18", x"7E", x"00",   -- 1
+    x"18", x"18", x"38", x"18", x"18", x"18", x"7E", x"00",   -- 1
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"7C", x"66", x"66", x"7C", x"66", x"66", x"7C", x"00",   -- B
+    x"18", x"3C", x"66", x"7E", x"66", x"66", x"66", x"00",   -- A
+    x"3C", x"66", x"60", x"3C", x"06", x"66", x"3C", x"00",   -- S
+    x"3C", x"18", x"18", x"18", x"18", x"18", x"3C", x"00",   -- I
+    x"3C", x"66", x"60", x"60", x"60", x"66", x"3C", x"00",   -- C
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"7C", x"66", x"66", x"7C", x"66", x"66", x"7C", x"00",   -- B
+    x"66", x"66", x"66", x"3C", x"18", x"18", x"18", x"00",   -- Y
+    x"7E", x"18", x"18", x"18", x"18", x"18", x"18", x"00",   -- T
+    x"7E", x"60", x"60", x"78", x"60", x"60", x"7E", x"00",   -- E
+    x"3C", x"66", x"60", x"3C", x"06", x"66", x"3C", x"00",   -- S
+    x"00", x"00", x"00", x"00", x"00", x"00", x"00", x"00",   -- blank
+    x"7E", x"60", x"60", x"78", x"60", x"60", x"60", x"00",   -- F
+    x"7C", x"66", x"66", x"7C", x"78", x"6C", x"66", x"00",   -- R
+    x"7E", x"60", x"60", x"78", x"60", x"60", x"7E", x"00",   -- E
+    x"7E", x"60", x"60", x"78", x"60", x"60", x"7E", x"00"    -- E
   );
 
   -- ==========================================================================
@@ -228,6 +345,9 @@ architecture c64 of program_top is
   signal s_color      : unsigned(9 downto 0) := to_unsigned(512, 10);
   signal s_damp       : unsigned(7 downto 0) := (others => '0');
   signal s_dith_on    : std_logic := '0';
+  signal s_k1_live, s_k3_live : std_logic := '0';               -- knob has left its default
+  signal s_ramp       : unsigned(2 downto 0) := to_unsigned(4, 3);  -- K5 in Ramp mode
+  signal s_spd        : unsigned(3 downto 0) := to_unsigned(8, 4);  -- eighths per field
   signal s_k2         : unsigned(7 downto 0) := (others => '0');
 
   -- Per-frame arithmetic constants
@@ -256,6 +376,9 @@ architecture c64 of program_top is
   signal s_h_size  : unsigned(5 downto 0) := to_unsigned(6, 6);
   signal s_v_size  : unsigned(4 downto 0) := to_unsigned(5, 5);
   signal s_h_shift : unsigned(2 downto 0) := to_unsigned(2, 3);
+  signal s_foldx   : unsigned(1 downto 0) := "00";   -- Stability grid: column bits dropped
+  signal s_foldy   : unsigned(1 downto 0) := "00";   -- row bits dropped
+  signal s_wide    : std_logic := '0';                 -- share between equal dither steps
   signal s_acc_lim : unsigned(5 downto 0) := to_unsigned(4, 6);
 
   -- Cell tracking
@@ -271,21 +394,23 @@ architecture c64 of program_top is
   signal s_vhalf    : std_logic := '0';  -- block rows < 2 lines tall
   signal s_cell_xh  : unsigned(6 downto 0)  := (others => '0');  -- virtual x in cell, half units
   signal s_hth      : unsigned(6 downto 0)  := to_unsigned(10, 7); -- 2 * h_size - x step
-  signal s_cell_orgv : unsigned(10 downto 0) := (others => '0'); -- cell origin, virtual units
-  signal s_vy       : unsigned(19 downto 0) := (others => '0');  -- virtual y, Q.8
   signal s_vyl      : unsigned(13 downto 0) := (others => '0');  -- virtual y in cell row, Q.8
   signal s_row_new  : std_logic := '1';                          -- first line of a cell row
   signal s_cell_col : unsigned(10 downto 0) := (others => '0');
-  signal s_cell_row : unsigned(7 downto 0)  := (others => '0');
+  signal s_cell_row : unsigned(9 downto 0)  := (others => '0');
   signal s_line_act : std_logic := '0';
   signal s_act_row  : unsigned(10 downto 0) := (others => '0');
   signal s_px       : unsigned(10 downto 0) := (others => '0');
   signal s_saw_act  : std_logic := '0';
   signal s_fcount   : unsigned(6 downto 0) := (others => '0');
+  signal s_blink    : unsigned(7 downto 0) := (others => '0');   -- eighths of 1/30 s
 
   -- READY. prompt: cell coordinates inside the border
-  signal s_icol      : unsigned(6 downto 0) := (others => '0');
-  signal s_irow      : unsigned(4 downto 0) := (others => '0');
+  signal s_icol      : unsigned(8 downto 0) := (others => '0');  -- holds at 256
+  signal s_irow      : unsigned(6 downto 0) := (others => '0');  -- holds at 64
+  signal s_fit_full  : std_logic := '0';   -- 32 characters fit between the borders
+  signal s_fit_short : std_logic := '0';   -- 23 do
+  signal s_text      : std_logic := '0';   -- start-up text shown (else READY. only)
   signal s_col_inner : std_logic := '0';
   signal s_row_inner : std_logic := '0';
 
@@ -303,8 +428,7 @@ architecture c64 of program_top is
   signal s_con_snap : unsigned(9 downto 0) := to_unsigned(512, 10);
   signal s_col_snap : unsigned(9 downto 0) := to_unsigned(512, 10);
   signal s_sig_chg, s_con_chg, s_col_chg : std_logic := '0';
-  signal s_vsnap    : std_logic := '0';   -- value-hysteresis active
-  signal s_dhyst    : std_logic := '0';   -- decision-hysteresis active
+  signal s_hold     : std_logic := '0';   -- Stability active
 
   -- Per-column buffer (palette index)
   type t_pidx_buf is array(0 to C_MAX_COLS - 1) of unsigned(3 downto 0);
@@ -316,58 +440,60 @@ architecture c64 of program_top is
   signal s_buf_rdata : unsigned(3 downto 0) := (others => '0');
   signal s_bufq, s_bufq2 : unsigned(3 downto 0) := (others => '0');
 
-  -- Hysteresis grid (32x16-px tiles, 60x68 at 1080p), ping-pong banks
-  constant C_GRID_SIZE : integer := 4096;
-  type t_hyst_grid is array(0 to C_GRID_SIZE - 1) of unsigned(7 downto 0);
-  signal s_grid_a : t_hyst_grid := (others => x"00");
-  signal s_grid_b : t_hyst_grid := (others => x"00");
-  signal s_fparity    : std_logic := '0';
-  signal s_grid_raddr : unsigned(11 downto 0) := (others => '0');
-  signal s_grid_waddr : unsigned(11 downto 0) := (others => '0');
+  -- Stability grid: the last colour (Ramp: zone) of every block; at the
+  -- small sizes some blocks share an entry (f_fold).  One bank: a block's
+  -- entry is read 9 clocks before its write.  A shared entry can be read
+  -- in the clock it is written, so this RAM keeps its read-before-write
+  -- logic; the column buffer cannot (see p_buf).
+  type t_hyst_grid is array(0 to 16383) of unsigned(3 downto 0);
+  signal s_grid : t_hyst_grid := (others => x"0");
+  attribute no_rw_check : boolean;
+  attribute no_rw_check of s_pidx_buf : signal is true;
+  signal s_grid_raddr : unsigned(13 downto 0) := (others => '0');
+  signal s_grid_waddr : unsigned(13 downto 0) := (others => '0');
   signal s_grid_we    : std_logic := '0';
-  signal s_grid_wdata : unsigned(7 downto 0) := (others => '0');
-  signal s_grid_rd_a, s_grid_rd_b : unsigned(7 downto 0) := (others => '0');
+  signal s_grid_wdata : unsigned(3 downto 0) := (others => '0');
+  signal s_grid_rd    : unsigned(3 downto 0) := (others => '0');
 
   -- Match pipeline
-  signal s_trow_d1  : unsigned(6 downto 0) := (others => '0');
-  signal s_tcol_d1  : unsigned(5 downto 0) := (others => '0');
+  signal s_trow_d1  : unsigned(7 downto 0) := (others => '0');
+  signal s_tcol_d1  : unsigned(6 downto 0) := (others => '0');
   signal s_bay_d1   : unsigned(3 downto 0) := (others => '0');
   signal s_match_y, s_match_u, s_match_v : unsigned(9 downto 0) := (others => '0');
   signal s_dith2, s_dith3, s_dith4 : signed(10 downto 0) := (others => '0');
   signal s_yprod    : unsigned(16 downto 0) := (others => '0');
   signal s_uprod, s_vprod : unsigned(17 downto 0) := (others => '0');
   signal s_ycon, s_ucon4, s_vcon4 : unsigned(9 downto 0) := (others => '0');
-  signal s_gprev4, s_gprev5, s_gprev6, s_gprev7, s_gprev8 : unsigned(7 downto 0) := (others => '0');
-  signal s_d11      : signed(10 downto 0) := (others => '0');
-  signal s_q5       : unsigned(7 downto 0) := (others => '0');
-  signal s_snap6    : std_logic := '0';
-  signal s_ya5, s_ya6, s_yb6 : signed(11 downto 0) := (others => '0');
-  signal s_lnew6, s_lnew7, s_lnew8, s_lnew9, s_lnew10 : unsigned(7 downto 0) := (others => '0');
+  signal s_gprev4, s_gprev5, s_gprev6, s_gprev7, s_gprev8 : unsigned(3 downto 0) := (others => '0');
+  signal s_ya5, s_ya6 : signed(11 downto 0) := (others => '0');
   signal s_uc5, s_vc5, s_uc6, s_vc6, s_uc7, s_vc7 : unsigned(9 downto 0) := (others => '0');
   signal s_ym7, s_ym8 : unsigned(9 downto 0) := (others => '0');
 
   type t_dist_arr is array(0 to 15) of unsigned(6 downto 0);
   signal s_dist     : t_dist_arr := (others => (others => '0'));
   signal s_luma_idx8, s_luma_idx9 : unsigned(3 downto 0) := (others => '0');
-  signal s_pz8      : integer range 0 to 7 := 0;
 
   -- T3a: 16 -> 4 group winners + incumbent distances
   signal s_gmin_a, s_gmin_b, s_gmin_c, s_gmin_d : unsigned(6 downto 0) := (others => '0');
   signal s_gidx_a, s_gidx_b, s_gidx_c, s_gidx_d : unsigned(3 downto 0) := (others => '0');
   signal s_pdist_n9, s_pdist_l9 : unsigned(6 downto 0) := (others => '0');
-  signal s_gprev9   : unsigned(7 downto 0) := (others => '0');
+  signal s_gprev9   : unsigned(3 downto 0) := (others => '0');
 
   -- T3a2: challenger
   signal s_chal      : unsigned(3 downto 0) := (others => '0');
   signal s_chal_dist : unsigned(6 downto 0) := (others => '0');
   signal s_prev_dist : unsigned(6 downto 0) := (others => '0');
-  signal s_prev10, s_pend10 : unsigned(3 downto 0) := (others => '0');
+  signal s_prev10    : unsigned(3 downto 0) := (others => '0');
+
+  -- T3b: the block's decision, one clock before the buffer write
+  signal s_we11      : std_logic := '0';
+  signal s_wcol11    : unsigned(9 downto 0) := (others => '0');
 
   -- write-side delay chains (index = stage)
   -- (stage 1 is driven by p_t1, so it gets its own signals: one driver
   -- per signal, or GHDL resolves the arrays to 'X')
   type t_col_arr  is array(2 to 10) of unsigned(9 downto 0);
-  type t_gad_arr  is array(3 to 10) of unsigned(11 downto 0);
+  type t_gad_arr  is array(3 to 10) of unsigned(13 downto 0);
   signal s_we1   : std_logic := '0';
   signal s_wcol1 : unsigned(9 downto 0) := (others => '0');
   signal s_we    : std_logic_vector(2 to 10) := (others => '0');
@@ -379,6 +505,10 @@ architecture c64 of program_top is
   signal s_tbyte1 : std_logic_vector(7 downto 0) := (others => '0');
   signal s_tcol1  : unsigned(2 downto 0) := (others => '0');
   signal s_ton1, s_txt2, s_txt3 : std_logic := '0';
+  signal s_ban_addr : unsigned(8 downto 0) := (others => '0');
+  signal s_bbyte1, s_bbyte2 : std_logic_vector(7 downto 0) := (others => '0');
+  signal s_bon1, s_bon2 : std_logic := '0';
+  signal s_tcol2  : unsigned(2 downto 0) := (others => '0');
   signal s_disp_y, s_disp_u, s_disp_v : unsigned(9 downto 0) := (others => '0');
   signal s_sf4    : unsigned(4 downto 0) := to_unsigned(16, 5);   -- scanline factor, 16 = 1x
   signal s_pyd    : unsigned(14 downto 0) := (others => '0');
@@ -404,8 +534,11 @@ begin
       v_r7 := unsigned(registers_in(7));
 
       -- K1 Size: 5 labels.  The firmware loads a labelled default as the
-      -- raw label INDEX (0..4), not a 0..1023 position: treat v < 5 as one.
-      if    v_r0 < 5   then s_scode <= v_r0(2 downto 0);
+      -- raw label INDEX (0..4), not a 0..1023 position: until the knob has
+      -- moved, v < 5 is one.  Afterwards 0..4 is simply the bottom.
+      if v_r0 >= 5  then s_k1_live <= '1'; end if;
+      if v_r2 >= 16 then s_k3_live <= '1'; end if;
+      if    v_r0 < 5 and s_k1_live = '0' then s_scode <= v_r0(2 downto 0);
       elsif v_r0 < 205 then s_scode <= "000";
       elsif v_r0 < 410 then s_scode <= "001";
       elsif v_r0 < 615 then s_scode <= "010";
@@ -414,14 +547,16 @@ begin
       end if;
 
       -- K3 Border Col: 16 labels (same default-index rule)
-      if v_r2 < 16 then s_bcol <= v_r2(3 downto 0);
-      else              s_bcol <= v_r2(9 downto 6);
+      if v_r2 < 16 and s_k3_live = '0' then s_bcol <= v_r2(3 downto 0);
+      else                                  s_bcol <= v_r2(9 downto 6);
       end if;
 
       s_k2       <= v_r1(9 downto 2);
       s_scan4    <= v_r3(9 downto 6);
       s_contrast <= unsigned(registers_in(5));
       s_color    <= unsigned(registers_in(4));
+      s_ramp     <= s_color(9 downto 7);
+      s_spd      <= f_eighths(registers_in(8)(3 downto 0));
 
       s_stab_on  <= registers_in(6)(0);
       s_multi    <= registers_in(6)(1);
@@ -432,6 +567,7 @@ begin
       -- P12 Dither (deadband at the bottom so pot noise can't flip modes)
       s_damp <= v_r7(9 downto 2);
       if v_r7 >= 32 then s_dith_on <= '1'; else s_dith_on <= '0'; end if;
+      if v_r7 >= 192 then s_wide <= '1'; else s_wide <= '0'; end if;
 
       -- Resolution scaling: per-mode steps (constant within a mode).
       s_xs  <= f_vstep_x(registers_in(8)(3 downto 0));
@@ -450,6 +586,21 @@ begin
         when others => s_h_base <= to_unsigned(6, 6);  v_v := to_unsigned(5, 5);
       end case;
       s_v_size <= v_v;
+      -- Stability grid entries: 2^fold blocks share one across and down.
+      case s_scode is
+        when "000"  => s_foldx <= "11"; s_foldy <= "10";
+        when "001"  => s_foldx <= "10"; s_foldy <= "01";
+        when "010"  => s_foldx <= "10"; s_foldy <= "01";
+        when "011"  => s_foldx <= "01"; s_foldy <= "00";
+        when others => s_foldx <= "00"; s_foldy <= "00";
+      end case;
+      if s_multi = '1' then
+        case s_scode is
+          when "000"         => s_foldx <= "10";
+          when "001" | "010" => s_foldx <= "01";
+          when others        => s_foldx <= "00";
+        end case;
+      end if;
       if s_multi = '1' then s_h_size <= s_h_base(4 downto 0) & '0';
       else                  s_h_size <= s_h_base;
       end if;
@@ -513,7 +664,7 @@ begin
 
       -- Decision-side signature: any change re-seeds the grids.
       s_sig <= std_logic_vector(s_scode) & s_multi & s_ramp_on & s_dith_on
-               & s_stab_on & '0';
+               & s_stab_on & s_wide;
       if s_sig /= s_sig_snap then s_sig_chg <= '1'; else s_sig_chg <= '0'; end if;
       if (s_contrast > s_con_snap and s_contrast - s_con_snap > 16)
          or (s_con_snap > s_contrast and s_con_snap - s_contrast > 16) then
@@ -528,16 +679,13 @@ begin
         s_col_chg <= '0';
       end if;
 
-      -- Both modes wait out a pending control change: the grids switch
-      -- meaning with the dither/stability setting, and until the re-seed at
-      -- the next field they hold the other mode's data.
-      if s_stab_on = '1' and s_boot = "11" and s_sig_chg = '0' then
-        s_vsnap <= s_dith_on;
-        s_dhyst <= not s_dith_on;
-      else
-        s_vsnap <= '0';
-        s_dhyst <= '0';
-      end if;
+      -- Stability waits out a pending control change: until the re-seed at
+      -- the next field the grid holds the old setting's colours.
+      s_hold <= s_stab_on and s_boot(1) and s_boot(0) and not s_sig_chg;
+
+      -- Start-up text above READY.: only at 2x, 4x and C64, and only where
+      -- its short form fits between the borders.
+      if s_scode <= 2 then s_text <= s_fit_short; else s_text <= '0'; end if;
     end if;
   end process p_ctl;
 
@@ -579,9 +727,8 @@ begin
           s_cell_xh   <= s_cell_xh - s_hth;
           v_at_cell_end := true;
           s_cell_col  <= s_cell_col + 1;
-          s_cell_orgv <= s_cell_orgv + s_h_size;
-          -- READY. columns count whole cells that start inside the border
-          if s_col_inner = '1' and s_icol(6) = '0' then
+          -- text columns count whole cells that start inside the border
+          if s_col_inner = '1' and s_icol(8) = '0' then
             s_icol <= s_icol + 1;
           end if;
           if s_px + 1 >= s_bx then s_col_inner <= '1'; else s_col_inner <= '0'; end if;
@@ -589,7 +736,6 @@ begin
           s_cell_x  <= s_cell_x + 1;
           s_cell_xh <= s_cell_xh + s_xs;
         end if;
-
         -- Average the first acc_lim (power of 2) pixels of the cell
         if s_row_new = '1' then
           if s_cell_x = 0 then
@@ -604,10 +750,21 @@ begin
         end if;
       end if;
 
+      -- Characters between the borders, counted at the right border of
+      -- every line (in the blanking when there is no border); one block of
+      -- slack so that a wandering line length cannot switch the text.
+      if s_line_act = '1' and s_px = s_xr then
+        if    s_icol(8) = '1'                       then s_fit_full <= '1';
+        elsif s_icol(7 downto 1) /= "1111111"       then s_fit_full <= '0';
+        end if;
+        if    s_icol >= 184 then s_fit_short <= '1';
+        elsif s_icol <  182 then s_fit_short <= '0';
+        end if;
+      end if;
+
       if data_in.hsync_n = '0' and s_prev_hsync_n = '1' then
         s_cell_x    <= (others => '0');
         s_cell_xh   <= (others => '0');
-        s_cell_orgv <= (others => '0');
         s_cell_col  <= (others => '0');
         s_px        <= (others => '0');
         s_icol      <= (others => '0');
@@ -617,7 +774,6 @@ begin
         if s_line_act = '1' then
           s_width   <= s_px;
           s_act_row <= s_act_row + 1;
-          s_vy      <= s_vy + s_ys;
           s_vyl     <= s_vyl + s_ys;
           s_row_new <= '0';
           -- Loading stripes: a new random colour on ~1 virtual line in 16
@@ -637,7 +793,7 @@ begin
         s_vyl      <= s_vyl - (s_v_size & "00000000");
         s_cell_row <= s_cell_row + 1;
         s_row_new  <= '1';
-        if s_row_inner = '1' and s_irow(4) = '0' then
+        if s_row_inner = '1' and s_irow(6) = '0' then
           s_irow <= s_irow + 1;
         end if;
         if s_act_row >= s_by then s_row_inner <= '1'; else s_row_inner <= '0'; end if;
@@ -646,7 +802,6 @@ begin
       if data_in.vsync_n = '0' and s_prev_vsync_n = '1' then
         s_cell_x    <= (others => '0');
         s_cell_xh   <= (others => '0');
-        s_cell_orgv <= (others => '0');
         s_cell_col  <= (others => '0');
         s_cell_row  <= (others => '0');
         s_px        <= (others => '0');
@@ -657,22 +812,20 @@ begin
         -- the bottom field starts half a field step (one frame line) down
         -- (inert on hardware, whose core ties field_n high)
         if data_in.field_n = '0' then
-          s_vy  <= resize(s_ys(11 downto 1), 20);
           s_vyl <= resize(s_ys(11 downto 1), 14);
         else
-          s_vy  <= (others => '0');
           s_vyl <= (others => '0');
         end if;
         if s_by = 0 then s_row_inner <= '1'; else s_row_inner <= '0'; end if;
         -- Once per field, on the first vsync edge after active video
-        -- (analog vsync is serrated): bank swap, raster, boot and re-seed.
+        -- (analog vsync is serrated): raster, blink, boot and re-seed.
         -- Change flags are free-running 1-bit registers.
         if s_saw_act = '1' then
-          s_fparity <= not s_fparity;
           s_saw_act <= '0';
           s_height  <= s_act_row;
           s_width_f <= s_width;
           s_fcount  <= s_fcount + 1;
+          s_blink   <= s_blink + s_spd;
           if s_boot /= "11" then
             s_boot <= s_boot + 1;
           end if;
@@ -696,10 +849,11 @@ begin
         s_use_avg <= '1';
         s_we1     <= '1';
         s_wcol1   <= s_cell_col(9 downto 0);
-        -- 32x16 stability tiles in virtual units (same cells per tile in
-        -- every mode; at 1080p the old pixel / active-line tiles)
-        s_trow_d1 <= s_vy(18 downto 12);
-        s_tcol_d1 <= s_cell_orgv(10 downto 5);
+        -- Stability grid entry: at most 120 x 136.  At sizes with more
+        -- blocks than that, 2 to 32 share one: neighbours, or with strong
+        -- dither blocks 4 apart, which have the same dither step.
+        s_tcol_d1 <= f_fold(resize(s_cell_col, 10), s_foldx, s_wide)(6 downto 0);
+        s_trow_d1 <= f_fold(s_cell_row, s_foldy, s_wide)(7 downto 0);
         -- Bayer grain never finer than ~2 px / lines (blocks under 1.5 px
         -- or lines: 2x at 720p, the small sizes at SD; never at 1080p)
         if s_vgrain = '1' then v_br := s_cell_row(2 downto 1);
@@ -725,12 +879,10 @@ begin
     variable v_dp    : signed(14 downto 0);
     variable v_ys    : signed(18 downto 0);
     variable v_us, v_vs : signed(19 downto 0);
-    variable v_ysel  : signed(11 downto 0);
     variable v_z     : integer range 0 to 7;
     variable v_lo, v_hi : unsigned(6 downto 0);
     variable v_loi, v_hii : unsigned(3 downto 0);
     variable v_blo, v_bhi, v_dy : unsigned(9 downto 0);
-    variable v_idx, v_cur, v_pend : unsigned(3 downto 0);
   begin
     if rising_edge(clk) then
       -- ---- T1b: average divide / raw select, grid address, dither offset
@@ -743,11 +895,11 @@ begin
         s_match_u <= unsigned(s_in.u);
         s_match_v <= unsigned(s_in.v);
       end if;
-      -- tile = trow*60 + tcol
+      -- entry = row*120 + column (136 x 120 = 16320)
       s_grid_raddr <= resize(
-          shift_left(resize(s_trow_d1, 13), 6)
-        - shift_left(resize(s_trow_d1, 13), 2)
-        + resize(s_tcol_d1, 13), 12);
+          shift_left(resize(s_trow_d1, 15), 7)
+        - shift_left(resize(s_trow_d1, 15), 3)
+        + resize(s_tcol_d1, 15), 14);
       -- Bayer offset: (2b - 15) * amp / 16  ->  +-239 codes at 100%
       v_sb := signed('0' & s_bay_d1 & '0') - to_signed(15, 6);
       if s_dith_on = '1' then
@@ -763,7 +915,7 @@ begin
       s_vprod <= s_match_v * s_cg;
       s_dith3 <= s_dith2;
 
-      -- ---- T2c: bias, scale, clamp; last field's grid entry (bank mux)
+      -- ---- T2c: bias, scale, clamp; the block's stored colour
       v_ys := signed(resize(s_yprod, 19)) + resize(s_cbias, 19);
       v_ys := shift_right(v_ys, 6);
       if    v_ys < 0    then s_ycon <= (others => '0');
@@ -780,43 +932,28 @@ begin
       elsif v_vs > 1023 then s_vcon4 <= to_unsigned(1023, 10);
       else                   s_vcon4 <= unsigned(v_vs(9 downto 0));
       end if;
-      if s_fparity = '0' then s_gprev4 <= s_grid_rd_a;
-      else                    s_gprev4 <= s_grid_rd_b;
-      end if;
+      s_gprev4 <= s_grid_rd;
       s_dith4 <= s_dith3;
 
-      -- ---- T2d: distance to the tile's stored luma (bits 9:2)
-      s_d11 <= signed(resize(s_ycon, 11)) - signed(shift_left(resize(s_gprev4, 11), 2));
-      s_q5  <= s_ycon(9 downto 2);
+      -- ---- T2d: add the dither
       s_ya5 <= signed(resize(s_ycon, 12)) + resize(s_dith4, 12);
       s_uc5 <= s_ucon4;
       s_vc5 <= s_vcon4;
       s_gprev5 <= s_gprev4;
 
-      -- ---- T2e: snap within +-20 (stored value is within 3 of its
-      -- source, leaving ~16 codes of noise margin)
-      if s_vsnap = '1' and s_d11 >= -20 and s_d11 <= 20 then
-        s_snap6 <= '1';
-        s_lnew6 <= s_gprev5;
-      else
-        s_snap6 <= '0';
-        s_lnew6 <= s_q5;
-      end if;
+      -- ---- T2e
       s_ya6 <= s_ya5;
-      s_yb6 <= s_ya5 - resize(s_d11, 12);
       s_uc6 <= s_uc5;
       s_vc6 <= s_vc5;
       s_gprev6 <= s_gprev5;
 
-      -- ---- T2f: select + clamp the match luma
-      if s_snap6 = '1' then v_ysel := s_yb6; else v_ysel := s_ya6; end if;
-      if    v_ysel < 0    then s_ym7 <= (others => '0');
-      elsif v_ysel > 1023 then s_ym7 <= to_unsigned(1023, 10);
-      else                     s_ym7 <= unsigned(v_ysel(9 downto 0));
+      -- ---- T2f: clamp the match luma
+      if    s_ya6 < 0    then s_ym7 <= (others => '0');
+      elsif s_ya6 > 1023 then s_ym7 <= to_unsigned(1023, 10);
+      else                    s_ym7 <= unsigned(s_ya6(9 downto 0));
       end if;
       s_uc7 <= s_uc6;
       s_vc7 <= s_vc6;
-      s_lnew7  <= s_lnew6;
       s_gprev7 <= s_gprev6;
 
       -- ---- T2g: sixteen palette distances + ramp-zone pick
@@ -832,10 +969,8 @@ begin
       elsif s_ym7 < 831 then v_z := 6;
       else                   v_z := 7;
       end if;
-      s_luma_idx8 <= to_unsigned(C_RAMP(v_z), 4);
-      s_pz8    <= C_RAMP_INV(to_integer(s_gprev7(3 downto 0)));
+      s_luma_idx8 <= to_unsigned(v_z, 4);
       s_ym8    <= s_ym7;
-      s_lnew8  <= s_lnew7;
       s_gprev8 <= s_gprev7;
 
       -- ---- T3a: 16 -> 4 group winners (2-deep trees) + incumbent distances
@@ -868,10 +1003,10 @@ begin
       else                s_gmin_d <= v_lo; s_gidx_d <= v_loi; end if;
 
       -- Nearest: the incumbent's own distance.  Ramp: how far y sits
-      -- outside the incumbent's zone, in the same 32-code units.
-      s_pdist_n9 <= s_dist(to_integer(s_gprev8(3 downto 0)));
-      v_blo := C_ZLO(s_pz8);
-      v_bhi := C_ZHI(s_pz8);
+      -- outside the incumbent's zone, in 16-code units.
+      s_pdist_n9 <= s_dist(to_integer(s_gprev8));
+      v_blo := C_ZLO(to_integer(s_gprev8(2 downto 0)));
+      v_bhi := C_ZHI(to_integer(s_gprev8(2 downto 0)));
       if s_ym8 < v_blo then
         v_dy := v_blo - s_ym8;
       elsif s_ym8 > v_bhi then
@@ -879,10 +1014,9 @@ begin
       else
         v_dy := (others => '0');
       end if;
-      s_pdist_l9  <= resize(v_dy(9 downto 5), 7);
+      s_pdist_l9  <= resize(v_dy(9 downto 4), 7);
       s_luma_idx9 <= s_luma_idx8;
       s_gprev9    <= s_gprev8;
-      s_lnew9     <= s_lnew8;
 
       -- ---- T3a2: challenger (4 -> 1), or the ramp pick
       if s_ramp_on = '1' then
@@ -898,35 +1032,27 @@ begin
         else                s_chal <= v_loi; s_chal_dist <= v_lo; end if;
         s_prev_dist <= s_pdist_n9;
       end if;
-      s_prev10 <= s_gprev9(3 downto 0);
-      s_pend10 <= s_gprev9(7 downto 4);
-      s_lnew10 <= s_lnew9;
+      s_prev10 <= s_gprev9;
 
-      -- ---- T3b: decision (margin 2 + debounce), buffer + grid writes
-      if s_dhyst = '0' then
-        v_idx := s_chal; v_cur := s_chal; v_pend := s_chal;
-      elsif resize(s_chal_dist, 8) + 6 < resize(s_prev_dist, 8) then
-        v_idx := s_chal; v_cur := s_chal; v_pend := s_chal;
-      elsif resize(s_chal_dist, 8) + 2 < resize(s_prev_dist, 8) then
-        if s_chal = s_pend10 then
-          v_idx := s_chal;   v_cur := s_chal;   v_pend := s_chal;
-        else
-          v_idx := s_prev10; v_cur := s_prev10; v_pend := s_chal;
-        end if;
-      else
-        v_idx := s_prev10; v_cur := s_prev10; v_pend := s_prev10;
-      end if;
-
-      s_buf_we    <= s_we(10);
-      s_buf_waddr <= s_wcol(10);
-      s_buf_wdata <= v_idx;
-
+      -- ---- T3b: decision.  With Stability a block keeps its own colour
+      -- unless the new one is clearly closer.
       s_grid_we    <= s_we(10);
       s_grid_waddr <= s_gaddr(10);
-      if s_dith_on = '1' then
-        s_grid_wdata <= s_lnew10;
+      if s_hold = '1' and resize(s_prev_dist, 8) <= resize(s_chal_dist, 8) + C_HOLD then
+        s_grid_wdata <= s_prev10;
       else
-        s_grid_wdata <= v_pend & v_cur;
+        s_grid_wdata <= s_chal;
+      end if;
+      s_we11   <= s_we(10);
+      s_wcol11 <= s_wcol(10);
+
+      -- ---- T3c: Ramp colour lookup, buffer write
+      s_buf_we    <= s_we11;
+      s_buf_waddr <= s_wcol11;
+      if s_ramp_on = '1' then
+        s_buf_wdata <= to_unsigned(C_RAMP(to_integer(s_ramp & s_grid_wdata(2 downto 0))), 4);
+      else
+        s_buf_wdata <= s_grid_wdata;
       end if;
 
       -- write-side delay chains
@@ -959,26 +1085,31 @@ begin
 
   s_buf_raddr <= s_cell_col(9 downto 0);
 
-  -- Hysteresis grid banks: read the bank written LAST field (no collision).
-  p_grid_a : process(clk)
+  -- Stability grid (1W1R)
+  p_grid : process(clk)
   begin
     if rising_edge(clk) then
-      if s_grid_we = '1' and s_fparity = '1' then
-        s_grid_a(to_integer(s_grid_waddr)) <= s_grid_wdata;
+      if s_grid_we = '1' then
+        s_grid(to_integer(s_grid_waddr)) <= s_grid_wdata;
       end if;
-      s_grid_rd_a <= s_grid_a(to_integer(s_grid_raddr));
+      s_grid_rd <= s_grid(to_integer(s_grid_raddr));
     end if;
-  end process p_grid_a;
+  end process p_grid;
 
-  p_grid_b : process(clk)
+  -- Start-up text (one EBR).  Full form: 32 characters from the left edge of
+  -- the picture area.  Short form (SD, wide borders): the same two lines from
+  -- "COMMODORE" and from "38911" on, 22 characters.
+  s_ban_addr(8)          <= s_irow(4);
+  s_ban_addr(2 downto 0) <= s_irow(2 downto 0);
+  s_ban_addr(7 downto 3) <= s_icol(7 downto 3)      when s_fit_full = '1'
+                       else s_icol(7 downto 3) + 9  when s_irow(4) = '1'
+                       else s_icol(7 downto 3) + 5;
+  p_banner : process(clk)
   begin
     if rising_edge(clk) then
-      if s_grid_we = '1' and s_fparity = '0' then
-        s_grid_b(to_integer(s_grid_waddr)) <= s_grid_wdata;
-      end if;
-      s_grid_rd_b <= s_grid_b(to_integer(s_grid_raddr));
+      s_bbyte1 <= C_BANNER(to_integer(s_ban_addr));
     end if;
-  end process p_grid_b;
+  end process p_banner;
 
   -- ==========================================================================
   -- Display path: buffer read -> 2 fabric registers (border / READY. flags
@@ -986,6 +1117,7 @@ begin
   -- ==========================================================================
   p_disp : process(clk)
     variable v_ch   : integer range 0 to 7;
+    variable v_r5   : boolean;
     variable v_idx  : unsigned(3 downto 0);
     variable v_dim  : boolean;
     variable v_su, v_sv : signed(10 downto 0);
@@ -998,24 +1130,38 @@ begin
       else
         s_bord1 <= '0';
       end if;
-      if s_irow(3) = '0' then
+      -- READY. on text row 0 and the cursor on row 1, or on rows 5 and 6
+      -- under the start-up text (rows 1 and 3)
+      if s_text = '1' then v_r5 := s_irow(6 downto 3) = 5;
+      else                 v_r5 := s_irow(6 downto 3) = 0;
+      end if;
+      if v_r5 then
         if s_icol(5 downto 3) < 6 then v_ch := to_integer(s_icol(5 downto 3));
         else                           v_ch := 7;
         end if;
       else
-        -- blinking cursor under the R (C64 blink ~ 1/3 s)
-        if s_icol(5 downto 3) = 0 and s_fcount(4) = '0' then v_ch := 6;
-        else                                                  v_ch := 7;
+        -- blinking cursor under the R (about half a second on, half off)
+        if s_icol(5 downto 3) = 0 and s_blink(7) = '0' then v_ch := 6;
+        else                                                v_ch := 7;
         end if;
       end if;
       s_tbyte1 <= C_FONT(v_ch * 8 + to_integer(s_irow(2 downto 0)));
       s_tcol1  <= s_icol(2 downto 0);
       if s_ready_on = '1' and s_col_inner = '1' and s_row_inner = '1'
-         and s_icol(6) = '0' and s_icol(5 downto 4) /= "11"
-         and s_irow(4) = '0' then
+         and s_icol(8 downto 6) = 0 and s_icol(5 downto 4) /= "11"
+         and (v_r5 or (s_text = '1' and s_irow(6 downto 3) = 6)
+                   or (s_text = '0' and s_irow(6 downto 3) = 1)) then
         s_ton1 <= '1';
       else
         s_ton1 <= '0';
+      end if;
+      -- start-up text: rows 1 and 3, 32 or 23 characters
+      if s_ready_on = '1' and s_text = '1' and s_col_inner = '1' and s_row_inner = '1'
+         and s_icol(8) = '0' and (s_fit_full = '1' or s_icol(7 downto 3) < 23)
+         and s_irow(6 downto 5) = 0 and s_irow(3) = '1' then
+        s_bon1 <= '1';
+      else
+        s_bon1 <= '0';
       end if;
 
       -- stage 2/3: fabric registers after the EBR
@@ -1024,7 +1170,10 @@ begin
       s_bord2 <= s_bord1;
       s_bord3 <= s_bord2;
       s_txt2  <= s_ton1 and s_tbyte1(7 - to_integer(s_tcol1));
-      s_txt3  <= s_txt2;
+      s_bbyte2 <= s_bbyte1;
+      s_bon2   <= s_bon1;
+      s_tcol2  <= s_tcol1;
+      s_txt3  <= s_txt2 or (s_bon2 and s_bbyte2(7 - to_integer(s_tcol2)));
 
       -- stage 4: palette lookup.  The prompt and the border take the
       -- Border colour (a C64 boots with matching text and border); Loading
