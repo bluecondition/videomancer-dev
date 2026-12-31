@@ -12,7 +12,7 @@
 -- rotation, splits its light red/blue by infall direction, rings itself in
 -- glowing photon shells, swallows debris, and past the horizon collapses
 -- into voids (or white holes). P12 is the gravitational constant: 0 = flat
--- spacetime (exact dry video with K2 at the centre), 100% = full collapse -- black space, ringed
+-- spacetime (exact dry video), 100% = full collapse -- black space, ringed
 -- singularities, spaghettified light. EVERY control acts on this one
 -- always-on system; nothing is zone-gated.
 --
@@ -23,7 +23,8 @@
 --                 matter (low = only highlights; high = everything, x4)
 --   K2 Spin       frame-dragging: signed shear of the deflection by the
 --                 field's vertical slope, eased from line to line so the
---                 twist has no cuts (center = no spin, both ends = full)
+--                 twist has no cuts (center = no spin, both ends = full);
+--                 fades in over the bottom quarter of P12
 --   K3 Shells     width of THREE concentric photon shells (coloured light
 --                 at stepped field levels, the picture shows through it)
 --   K4 Doppler    signed chroma shift by deflection (blue toward, red
@@ -297,6 +298,7 @@ architecture redshift of program_top is
     signal s_dlim   : unsigned(8 downto 0) := to_unsigned(255, 9);
     signal s_geffx  : signed(8 downto 0) := (others => '0');
     signal s_spinx  : signed(7 downto 0) := (others => '0');
+    signal s_spf8   : signed(7 downto 0) := (others => '0');      -- spin gain, faded by Collapse
     signal s_hazex  : unsigned(7 downto 0) := (others => '0');
     signal s_dopx   : unsigned(8 downto 0) := (others => '0');
     signal s_pgx    : unsigned(7 downto 0) := (others => '0');
@@ -678,6 +680,7 @@ begin
     ------------------------------------------------------------------------
     p_frame : process(clk)
         variable v_ge : signed(10 downto 0);
+        variable v_sp : signed(8 downto 0);
         variable v_pz : unsigned(7 downto 0);
         variable v_h  : unsigned(10 downto 0);
     begin
@@ -784,8 +787,22 @@ begin
                 s_rimph <= unsigned(registers_in(3))
                            + shift_left(resize(s_fph, 10), 1);
 
-                s_seq <= "1001";        -- 9-step capture chain
+                s_seq <= "1111";        -- spin fade (15 .. 8), 9-step capture chain
             elsif s_seq /= 0 and data_in.avid = '0' then
+                -- the spin fades in over the slider's bottom quarter: x P12 / 256,
+                -- bit by bit (P12 bits 1 .. 7 at steps 14 .. 8); from there on the
+                -- whole gain, which the halving leaves as it is
+                if s_seq(3) = '1' then
+                    if s_seq = 15 then
+                        if s_p12(9 downto 8) = 0 then s_spf8 <= (others => '0'); else s_spf8 <= s_spin8; end if;
+                    else
+                        v_sp := resize(s_spf8, 9);
+                        if s_p12(9 downto 8) /= 0 or s_p12(to_integer(not s_seq(2 downto 0))) = '1' then
+                            v_sp := v_sp + resize(s_spin8, 9);
+                        end if;
+                        s_spf8 <= v_sp(8 downto 1);
+                    end if;
+                end if;
                 case to_integer(s_seq) is
                     when 9 =>
                         -- master G and its derivatives, all from P12
@@ -848,7 +865,7 @@ begin
                         -- deflection terms / xstep, Doppler and debris
                         -- column density x xstep
                         s_geffx <= f_rx1(s_geff9, s_sd, s_h7);
-                        s_spinx <= f_rx1(s_spin8, s_sd, s_h7);
+                        s_spinx <= f_rx1(s_spf8, s_sd, s_h7);
                         s_hazex <= unsigned(f_rx1(signed(s_hazeg8), s_sd, s_h7));
                         if s_sd = '1' then
                             s_dopx <= resize(s_dop8 & '0', 9);
@@ -876,7 +893,7 @@ begin
                     when 5 =>
                         if s_h7 = '1' then          -- 720p: + 1/32 (~2/3)
                             s_geffx <= s_geffx + shift_right(s_geff9, 5);
-                            s_spinx <= s_spinx + shift_right(s_spin8, 5);
+                            s_spinx <= s_spinx + shift_right(s_spf8, 5);
                             s_hazex <= s_hazex + shift_right(s_hazeg8, 5);
                         end if;
                         s_h1v <= f_cu10(to_signed(512, 11)

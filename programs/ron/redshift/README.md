@@ -2,14 +2,14 @@
 
 Treats the picture's brightness as mass: the image bends, spins and red/blue-shifts around its own bright areas, with photon rings, debris streaks, and cores collapsing into voids or white holes.
 
-**P12 (Collapse):** Master gravity: 0 with Spin at the centre is the untouched picture, and rising adds deflection, darkens space and speeds up debris. Rings and cores form as soon as the slider leaves 0. 100% is black space with ringed singularities and spaghettified light.
+**P12 (Collapse):** Master gravity: 0 is the untouched picture, and rising adds deflection, darkens space and speeds up debris. Rings and cores form as soon as the slider leaves 0. 100% is black space with ringed singularities and spaghettified light.
 
 ## Controls
 
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Mass | 0–100% | How bright something must be to count as mass |
-| K2 | Spin | -100–100% | Twists the image around masses, one way or the other (centre = none) |
+| K2 | Spin | -100–100% | Twists the image around masses, one way or the other (centre = none). It fades in with Collapse and is at full strength from a quarter of the slider up |
 | K3 | Shells | 0–100% | Width of the glowing rings around masses; the picture shows through them |
 | K4 | Doppler | 0–100% | Blue/red colour shift and fringes |
 | K5 | Debris | 0–100% | How many streaks of light rain into the masses |

@@ -15,7 +15,7 @@ endpoint (bleach + black blobs) was a degenerate state instead of a climax.
 |---|---|---|
 | P12 | Collapse | master G: deflection (to ±255 px), space darkening, horizon engagement, debris speed. 0 = exact dry, 100% = the designed climax: black space, ringed singularities, spaghettified light |
 | K1 | Mass | mass-formation threshold `clamp((l8−(255−K1))<<2)`: low = only highlights are matter, high = everything ×4 — every ring and warp moves instantly |
-| K2 | Spin | frame drag: deflection sheared by the field's vertical slope (eased from line to line), signed, 0 at the centre, full at both ends |
+| K2 | Spin | frame drag: deflection sheared by the field's vertical slope (eased from line to line), signed, 0 at the centre, full at both ends; fades in over the bottom quarter of P12 (v2.4.0) |
 | K3 | Shells | width of 3 concentric photon shells (bands of the mass field at thr−40/−96/−152), hues rotating together, the picture visible in them |
 | K4 | Doppler | signed chroma shift by deflection (V+ / U− ∝ dx: blue toward, red away) + fringe zones |
 | K5 | Debris | density of the 2 px × 16 row streaks of light raining into the masses (consumed on arrival) |
@@ -90,6 +90,16 @@ Also added: a serrated-vsync guard (animation phases and the debris walk
 fire once per field; before, each serration edge advanced them again), and
 the blanking contract (output neutral 64/512/512 outside avid; it used to
 hold the line's last pixel through blanking).
+
+## v2.4.0, 2026-12-31 (Ron: fade Spin out with the slider)
+
+- **Spin fades in over the bottom quarter of Collapse**: gain x P12 / 256 below P12 = 256, the whole gain from there on (sequencer steps
+  15 .. 8, `s_spf8`: seven shift-add steps, sign and Repel already in the gain). P12 = 0 is now the dry picture for every position of
+  Spin (sim, 720p60, K2 0 / 100 / 1023, Repel and Turbulence on: d = 0 against K2 at the centre).
+- Power-up, all presets and P12 256 with full Spin, Attract and Repel: d = 0 against v2.3.0.
+- Seed 5 (was 4, which leaves only 74.7 MHz on HD Analog now): HD Analog 83.0 MHz, HD Dual 86.6, HD HDMI 87.9, HD Standalone 90.2, SD Standalone 84.9 (needs 27).
+  7,213 cells, 23 RAM (HD Analog), 7,337 on HD Dual. Latency check PASS, 16.
+- Build (stock LZX flow on core 1.0.3, seed 5, 8 of 8): MHz HD Analog 82.96, SD Analog 78.75, HD HDMI 87.91, SD HDMI 86.42, HD Dual 86.58, SD Dual 83.74, HD Standalone 90.24, SD Standalone 84.87; HD HDMI HSYNC -0.97 ns.
 
 ## v2.3.0, 2026-12-31 (changes Ron approved on the review page)
 
