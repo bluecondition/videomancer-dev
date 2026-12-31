@@ -1,6 +1,6 @@
 # Solarcell
 
-Colour-averaged mosaic cells, solarized before or after averaging; staircase threshold per row, contour lines, grid, vivid.
+The camera as a mosaic of solarized colour cells, with fold bands that roll upwards; the slider sets how much of it folds.
 
 **P12 (Fold):** the fold threshold: 0% folds the highlights only, 100% folds the whole picture
 
@@ -13,17 +13,17 @@ Colour-averaged mosaic cells, solarized before or after averaging; staircase thr
 | K3 | Rows | 1–64ln | cell height 1–64 lines |
 | K4 | Cell | 4–131px | cell width 4–131 px; each cell takes its exact mean colour |
 | K5 | Mix | 25–100% | mosaic over the picture, 25–100% |
-| K6 | Offset | 0–100% | threshold step per cell row (a staircase) |
+| K6 | Offset | 0–100% | each row of cells folds at its own brightness, a step further than the row above. The whole staircase rolls up the picture, faster the higher the knob (one cycle in about 8 seconds at the default). 0%: no steps, no motion |
 | S7 | Chroma | Keep / Fold | Keep: the fold keeps the colour / Fold: it inverts the colour too |
 | S8 | Order | Solar-Mos / Mos-Solar | Solar-Mos: solarize, then mosaic / Mos-Solar: mosaic, then solarize |
 | S9 | Colour | Average / Vivid | Average / Vivid (cell colours at double saturation) |
 | S10 | Grid | Off / On | black cell borders |
-| S11 | Iso | Off / On | contour lines in negative ink: black over light, light over dark, with the complementary hue |
+| S11 | Iso | Off / On | contour lines round the folds, in negative ink: black over light, light over dark, with the complementary hue. Specks only a few pixels big are left out |
 | P12 | Fold | 0–100% | the fold threshold: 0% folds the highlights only, 100% folds the whole picture |
 
 ## Presets
 
-Default, Staircase, Iso Mosaic, Fine Fold, Stained Glass.
+Default, Staircase, Iso Mosaic, Fine Fold, Stained Glass (solid panes in the camera's own colours, with black leading).
 
 ## Technical notes
 

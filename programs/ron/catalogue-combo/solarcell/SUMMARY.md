@@ -16,6 +16,36 @@ directly. To restore the sources, copy `solarcell.vhd`, `solarcell.toml`,
 into this folder. Then put `README_section.md` back into the combo README,
 `rm -rf build/programs/ron/solarcell/` and run `./build_combo.sh solarcell`.
 
+## v1.1.0, 2026-12-31 (review of the published set)
+
+- **The staircase rolls** (`s_roll`, p_ctrl frame step 3; added to the phase in
+  line step 0). A cycle (2048 phase counts) takes 8.1 s at the default K6, 5.7 s at
+  the top, in every format: travel per field = K6/4 x 12 / 15 / 24 / 30 (60 / 50 /
+  30 / 25 and 24 fields/s) / 512 (`s_f5`, `s_fslow`, `s_rst`). K6 at 0 resets it, so P12
+  is exact there. Speed follows K6 (the rows' own speed stays the same), so
+  the motion fades in from 0 instead of starting at full speed. It moves from
+  power-up. With the default big rows the staircase spans only a tenth of a cycle
+  over the screen, so there the whole picture swings between folded and
+  nearly plain; with fine rows (Fine Fold) bands roll upwards.
+- **Iso lines debounced** (p_rd d11..d14, `s_hrun` / `s_vrun`): the key {in
+  region, period} counts only once it has lasted 8 / 6 / 4 px (1080 / 720p / SD),
+  then 3 lines (1080p; 2 elsewhere). The line buffer holds {count, candidate,
+  accepted key, contour}, 9 bits (+3 EBR). The horizontal wait is taken back
+  at the output (`s_isoq` taps the iso delay 7 / 5 / 3 px earlier); lines sit 1-2
+  lines low. 8 px / 4 lines at 720p was tried: it broke thin slanted lines.
+- **Outer pixel columns**: the output's [1 2 1] takes the edge pixel as its own
+  neighbour (p_out d24..d26).
+- **Stained Glass** has its old settings back (all cell, Solar-Mos, Keep, K6 0).
+  The other presets keep today's values.
+- With K6 at 0 the picture is the old one except the two outer columns (d 0.1).
+- `no_rw_check`: the cell RAM is read 8 px, the iso line buffer 4 px ahead of
+  its write.
+- Same speed checked: after 0.5 s, 720p60, 1080p30 and 480i stand at the same phase.
+- Stepped once per field: `s_roll` (p_ctrl, frame step 3), the P12 glide `s_kpg`.
+- HD Analog 7,032 LC (6,849 before), 10 EBR, 90.5 / 91.5 MHz on seeds 1 / 2.
+  Latency 28, unchanged.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 90.47, SD Analog 83.14, HD HDMI 87.03, SD HDMI 91.22, HD Dual 89.40, SD Dual 85.08, HD Standalone 87.54, SD Standalone 89.12; HD HDMI HSYNC -1.49 ns.
+
 ## Controls (v0.3.0)
 
 | Control | Does |

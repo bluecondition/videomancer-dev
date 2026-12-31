@@ -7,13 +7,13 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.solarcell"
 program_name = "Solarcell"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Mosaic", "Camera"]
 program_type = "processing"
-description = "Colour-averaged mosaic cells, solarized before or after averaging; staircase threshold per row, contour lines, grid, vivid."
+description = "The camera as a mosaic of solarized colour cells, with fold bands that roll upwards; the slider sets how much of it folds."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -117,8 +117,7 @@ initial_value = 901
 display_float_digits = 1
 suffix_label = "%"
 
-# Presets are hand-written (v0.2 values remapped to the v0.3 controls);
-# capture real ones from the device with ./capture_preset.sh.
+# Every preset stores all twelve controls.
 
 [[preset]]
 name = "Default"
@@ -183,13 +182,13 @@ linear_potentiometer_12 = 901
 [[preset]]
 name = "Stained Glass"
 rotary_potentiometer_1 = 900
-rotary_potentiometer_2 = 202
+rotary_potentiometer_2 = 320
 rotary_potentiometer_3 = 848
 rotary_potentiometer_4 = 400
-rotary_potentiometer_5 = 535
-rotary_potentiometer_6 = 723
-toggle_switch_7 = 1
-toggle_switch_8 = 1
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0

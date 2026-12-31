@@ -13,7 +13,8 @@
 --   K3 Rows      cell height 1 .. 64 lines
 --   K4 Cell      cell width 4 .. 131 px
 --   K5 Mix       mosaic over the picture, 25 .. 100%
---   K6 Offset    threshold step per cell row (staircase; reflects at the ends)
+--   K6 Offset    threshold step per cell row (staircase; reflects at the
+--                ends); the staircase rolls up the picture, at 0 it stands still
 --
 --   S7  Chroma   fold keeps the colour / inverts it
 --   S8  Order    solarize, then mosaic / mosaic, then solarize
@@ -24,6 +25,13 @@
 --   P12 Fold     the threshold: from the highlights (0%) down to black
 --                (100%, the whole picture folds)
 --
+-- v1.1.0 (2026-12-31): the staircase travels one cycle of the phase (2048) in
+-- 8 s at K6 71%, at the same speed in every format.  Iso: a new
+-- {region, period} counts only once it has lasted 8 / 6 / 4 px (1080 / 720p /
+-- SD) and 3 lines (1080p; else 2), so specks drop out and the long contours
+-- stay; the line is moved back by the horizontal wait.  The [1 2 1] takes the
+-- edge pixel as its own neighbour (no darker outer column).
+--
 -- v0.3.2 (2026-10-17): resolution scaling.  The column and row DDAs run in
 -- virtual 1080-line units: x steps 1.0 / 1.5 / 2.0 per pixel at 1080 / 720p
 -- / SD (SD = a 1440-wide 4:3 window), y steps 1080 / active lines per field
@@ -33,7 +41,7 @@
 -- Rows smaller than a line are stepped over (the K6 staircase still steps
 -- once per row).  The Grid is at least 1 px / 1 line; rows under 2 lines on
 -- screen (no room for a band) get every N-th line instead, the 1080
--- coverage.  Iso stays at pixel scale.
+-- coverage.  Iso lines stay 2 px / 2 lines.
 -- 1080p is bit-identical.
 --
 -- v0.3.0 (Tier 2).  One cell RAM: each cell row is captured on the line
@@ -160,11 +168,12 @@ architecture solarcell of program_top is
     type t_cell is array (0 to 511) of std_logic_vector(31 downto 0);
     signal s_cell : t_cell := (others => C_NEUTRAL);
     signal s_crd  : std_logic_vector(31 downto 0) := (others => '0');
-    -- iso line buffer: {in region, period(1:0), contour} of the line above
-    type t_lb is array (0 to 2047) of std_logic_vector(3 downto 0);
+    -- iso line buffer, the line above: {lines the candidate has held, candidate
+    -- key, accepted key, contour}; a key = {in region, period(1:0)}
+    type t_lb is array (0 to 2047) of std_logic_vector(8 downto 0);
     signal s_lb   : t_lb := (others => (others => '0'));
-    signal s_lbrd : std_logic_vector(3 downto 0) := (others => '0');
-    -- both RAMs read an address 3+ clocks ahead of its write: no collisions
+    signal s_lbrd : std_logic_vector(8 downto 0) := (others => '0');
+    -- both RAMs read an address 4+ clocks ahead of its write: no collisions
     attribute no_rw_check : boolean;
     attribute no_rw_check of s_cell : signal is true;
     attribute no_rw_check of s_lb : signal is true;
@@ -194,6 +203,9 @@ architecture solarcell of program_top is
     signal s_ma, s_mb : unsigned(10 downto 0) := (others => '0');
     signal s_mix  : unsigned(8 downto 0) := to_unsigned(256, 9);      -- /256
     signal s_offr : unsigned(7 downto 0) := (others => '0');
+    signal s_f5, s_fslow : std_logic := '0';                          -- 50, 25 or 24 fields a second; 30 or fewer
+    signal s_rst  : unsigned(12 downto 0) := (others => '0');         -- the staircase's travel per field, 11.9 phase
+    signal s_roll : unsigned(19 downto 0) := (others => '0');         -- how far it has travelled, 11.9 phase, cyclic
     signal s_base : signed(11 downto 0) := to_signed(64, 12);
     -- resolution scaling: steps (free-running from the timing ID) and the
     -- per-frame virtual geometry
@@ -215,7 +227,7 @@ architecture solarcell of program_top is
     signal s_rwrap : std_logic := '0';
     signal s_stair : unsigned(14 downto 0) := (others => '0');        -- K6 staircase, 11.4 phase
     signal s_lstep : unsigned(2 downto 0) := "111";
-    signal s_ss    : signed(12 downto 0) := (others => '0');
+    signal s_ss    : unsigned(10 downto 0) := (others => '0');       -- modulo one cycle (2048)
     signal s_tri : unsigned(9 downto 0) := (others => '0');
     signal s_ta  : unsigned(17 downto 0) := (others => '0');
     signal s_thr_next, s_thr : unsigned(9 downto 0) := to_unsigned(406, 10);
@@ -269,18 +281,26 @@ architecture solarcell of program_top is
     -- output-side solar (out at d22)
     signal s_yb, s_ub, s_vb : unsigned(9 downto 0);
 
-    -- grid column flag (d8..d22); iso contour (d10..d22)
+    -- grid column flag (d8..d22)
     type t_gx is array (8 to 22) of std_logic;
     signal s_gx : t_gx := (others => '0');
-    signal s_k10, s_k11, s_k12 : std_logic_vector(2 downto 0) := (others => '0');
-    signal s_x10, s_x11 : unsigned(10 downto 0) := (others => '0');
-    signal s_ab11 : std_logic_vector(3 downto 0) := (others => '0');
-    signal s_c12, s_c13, s_ac12 : std_logic := '0';
-    signal s_lbwe12 : std_logic := '0';
-    signal s_lbwa12 : unsigned(10 downto 0) := (others => '0');
-    signal s_lbwd12 : std_logic_vector(3 downto 0) := (others => '0');
-    type t_iso is array (13 to 22) of std_logic;
+    -- iso contour (d10..d19): the fold key, held until a new one has lasted
+    -- s_hrun + 2 pixels, then s_vrun + 1 lines
+    signal s_k10, s_k11, s_h11 : std_logic_vector(2 downto 0) := (others => '0');
+    signal s_run  : unsigned(2 downto 0) := (others => '0');          -- equal pixels before the d11 one
+    signal s_hrun : unsigned(2 downto 0) := to_unsigned(6, 3);        -- 1080 8 px, 720p 6, SD 4
+    signal s_vrun : unsigned(1 downto 0) := to_unsigned(2, 2);        -- 1080p 3 lines, else 2
+    signal s_x10, s_x11, s_x12 : unsigned(10 downto 0) := (others => '0');
+    signal s_ab11 : std_logic_vector(8 downto 0) := (others => '0');
+    signal s_a12, s_a13, s_ka12, s_cd12 : std_logic_vector(2 downto 0) := (others => '0');
+    signal s_n12  : unsigned(1 downto 0) := (others => '0');
+    signal s_c13, s_c14, s_ac12, s_ac13 : std_logic := '0';
+    signal s_lbwe13 : std_logic := '0';
+    signal s_lbwa13 : unsigned(10 downto 0) := (others => '0');
+    signal s_lbwd13 : std_logic_vector(8 downto 0) := (others => '0');
+    type t_iso is array (14 to 18) of std_logic;
     signal s_iso : t_iso := (others => '0');
+    signal s_isoq : std_logic := '0';                                 -- the contour of the d22 pixel
 
     -- output: overlay (d23), clamp + neutral (d24), [1 2 1] (d26), knee + gate (d27)
     signal s_y23, s_u23, s_v23 : unsigned(9 downto 0) := (others => '0');
@@ -303,6 +323,20 @@ begin
         if rising_edge(clk) then
             s_stx <= f_vstep_x(registers_in(8)(3 downto 0));
             s_sty <= f_vstep_y(registers_in(8)(3 downto 0));
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 1 | 5 | 8 | 12 => s_f5 <= '1'; s_fslow <= '0';   -- 50 fields a second
+                when 3 | 9 | 11     => s_f5 <= '1'; s_fslow <= '1';   -- 24, 25
+                when 7 | 13         => s_f5 <= '0'; s_fslow <= '1';   -- 30
+                when others         => s_f5 <= '0'; s_fslow <= '0';   -- 60
+            end case;
+            s_hrun <= to_unsigned(6, 3); s_vrun <= "01";
+            if s_stx(0) = '1' then
+                s_hrun <= to_unsigned(4, 3);
+            elsif s_stx(2) = '1' then
+                s_hrun <= to_unsigned(2, 3);
+            elsif s_sty(8) = '1' then
+                s_vrun <= "10";
+            end if;
             s_k1 <= unsigned(registers_in(0)); s_k2 <= unsigned(registers_in(1));
             s_k3 <= unsigned(registers_in(2)); s_k4 <= unsigned(registers_in(3));
             s_k5 <= unsigned(registers_in(4)); s_k6 <= unsigned(registers_in(5));
@@ -341,6 +375,13 @@ begin
                     s_pa  <= resize(s_kpg(13 downto 4) & "0000", 15) + resize(s_kpg(13 downto 4) & "000", 15);   -- 24 P
                     s_ma  <= resize(s_k5(9 downto 2), 11) + 1;
                     s_offr <= s_k6(9 downto 2);
+                    -- the same speed in every format: 12 K6 a field at 60 fields/s, 15 at
+                    -- 50, 24 at 30 and 30 at 25 / 24
+                    if s_f5 = '1' then
+                        s_rst <= resize(s_k6(9 downto 2) & "0000", 13) - resize(s_k6(9 downto 2), 13);
+                    else
+                        s_rst <= resize(s_k6(9 downto 2) & "000", 13) + resize(s_k6(9 downto 2) & "00", 13);
+                    end if;
                 when 3 =>
                     s_gain <= resize(s_ga - resize(s_k2(9 downto 2), 13), 12);   -- 256 + 3.75 K2: 1x .. 16x
                     s_level <= resize(s_la(16 downto 10), 7) + 16;                -- 16 .. 87 (/64)
@@ -348,6 +389,11 @@ begin
                     s_mb <= s_ma + shift_left(s_ma, 1);
                     s_tx <= resize(s_wm1(7 downto 5), 3) + 1;
                     if s_nm1 < 3 then s_ty <= "000"; else s_ty <= resize(s_nm1(5 downto 4), 3) + 1; end if;
+                    -- the staircase rolls up the picture: a cycle in 8 s at K6
+                    -- 71%, the rows' own speed at any K6; still at 0
+                    if s_offr = 0 then s_roll <= (others => '0');
+                    elsif s_fslow = '1' then s_roll <= s_roll + shift_left(resize(s_rst, 20), 1);
+                    else s_roll <= s_roll + s_rst; end if;
                 when 4 =>
                     s_pph <= to_unsigned(800, 10) - s_pa(14 downto 5);             -- 800 - 25 P / 32: 800 .. 1
                     s_mix <= resize(s_mb(10 downto 2), 9) + 64;                    -- 64 .. 256
@@ -384,18 +430,20 @@ begin
             if s_fstep /= 7 then s_fstep <= s_fstep + 1; end if;
 
             -- per line (from hsync, idempotent): threshold phase = P12 phase
-            -- + staircase, reflected into 0..1023, then mapped onto the luma
-            -- range 64 + 0.855 * phase
+            -- + staircase + its travel, reflected into 0..1023, then mapped onto
+            -- the luma range 64 + 0.855 * phase
             case to_integer(s_lstep) is
                 when 0 =>
-                    s_ss <= signed(resize(s_pph, 13)) + signed(resize(s_stair(14 downto 4), 13));
+                    s_ss <= s_stair(14 downto 4) + s_roll(19 downto 9);
                 when 1 =>
-                    if s_ss(10) = '1' then s_tri <= not unsigned(s_ss(9 downto 0));
-                    else s_tri <= unsigned(s_ss(9 downto 0)); end if;
-                when 2 => s_ta <= resize(s_tri & "00000000", 18) - resize(s_tri & "00000", 18);  -- 219 tri
-                when 3 => s_ta <= s_ta - resize(s_tri & "00", 18);
-                when 4 => s_ta <= s_ta - resize(s_tri, 18);
-                when 5 => s_thr_next <= s_ta(17 downto 8) + 64;
+                    s_ss <= s_ss + s_pph;
+                when 2 =>
+                    if s_ss(10) = '1' then s_tri <= not s_ss(9 downto 0);
+                    else s_tri <= s_ss(9 downto 0); end if;
+                when 3 => s_ta <= resize(s_tri & "00000000", 18) - resize(s_tri & "00000", 18);  -- 219 tri
+                when 4 => s_ta <= s_ta - resize(s_tri & "00", 18);
+                when 5 => s_ta <= s_ta - resize(s_tri, 18);
+                when 6 => s_thr_next <= s_ta(17 downto 8) + 64;
                 when others => null;
             end case;
             if s_lstep /= 7 then s_lstep <= s_lstep + 1; end if;
@@ -528,11 +576,11 @@ begin
         end if;
     end process p_cell;
 
-    -- iso line buffer: read at d9, written at d12 (3 px behind)
+    -- iso line buffer: read at d9, written at d13 (4 px behind)
     p_lb : process(clk)
     begin
         if rising_edge(clk) then
-            if s_lbwe12 = '1' then s_lb(to_integer(s_lbwa12)) <= s_lbwd12; end if;
+            if s_lbwe13 = '1' then s_lb(to_integer(s_lbwa13)) <= s_lbwd13; end if;
             s_lbrd <= s_lb(to_integer(s_wx9));
         end if;
     end process p_lb;
@@ -593,19 +641,40 @@ begin
 
             -- iso: key = {in region, period mod 4} of the input-side fold (d9)
             if s_rega = '1' then s_k10 <= '1' & std_logic_vector(s_pera); else s_k10 <= "000"; end if;
-            s_k11 <= s_k10; s_k12 <= s_k11;
-            s_x10 <= s_wx9; s_x11 <= s_x10;
+            -- d11: along the line, a new key counts once it has lasted (specks go)
+            s_k11 <= s_k10;
+            if s_avid_sr(9) = '0' or s_avid_sr(10) = '0' or s_k10 /= s_k11 then
+                s_run <= (others => '0');
+            elsif s_run /= 7 then
+                s_run <= s_run + 1;
+            end if;
+            if s_avid_sr(10) = '0' or (s_k10 = s_k11 and s_run >= s_hrun) then s_h11 <= s_k10; end if;
+            s_x10 <= s_wx9; s_x11 <= s_x10; s_x12 <= s_x11;
             s_ab11 <= s_lbrd;
-            -- d12: contour = key differs from the left pixel or the line above
+            -- d12: down the column, the same (line 0 counts at once)
+            s_ka12 <= s_ab11(3 downto 1); s_ac12 <= s_ab11(0); s_cd12 <= s_h11;
+            if s_l0 = '1' then
+                s_a12 <= s_h11; s_ka12 <= s_h11; s_n12 <= "11";
+            elsif s_h11 /= s_ab11(6 downto 4) then
+                s_a12 <= s_ab11(3 downto 1); s_n12 <= "01";
+            else
+                if unsigned(s_ab11(8 downto 7)) >= s_vrun then s_a12 <= s_h11; else s_a12 <= s_ab11(3 downto 1); end if;
+                if s_ab11(8 downto 7) = "11" then s_n12 <= "11"; else s_n12 <= unsigned(s_ab11(8 downto 7)) + 1; end if;
+            end if;
+            -- d13: contour = the key differs from the left pixel's or the line above's
             v_c := '0';
-            if s_k11 /= s_k12 and s_avid_sr(11) = '1' then v_c := '1'; end if;
-            if s_k11 /= s_ab11(3 downto 1) and s_l0 = '0' then v_c := '1'; end if;
-            s_c12 <= v_c; s_ac12 <= s_ab11(0);
-            s_lbwe12 <= s_avid_sr(10); s_lbwa12 <= s_x11; s_lbwd12 <= s_k11 & v_c;
-            -- d13: 2 px wide, 2 lines tall
-            s_c13 <= s_c12;
-            s_iso(13) <= s_sw_iso and (s_c12 or s_c13 or s_ac12);
-            for i in 14 to 22 loop s_iso(i) <= s_iso(i - 1); end loop;
+            if s_a12 /= s_a13 and s_avid_sr(12) = '1' then v_c := '1'; end if;
+            if s_a12 /= s_ka12 then v_c := '1'; end if;
+            if s_avid_sr(11) = '0' then v_c := '0'; end if;
+            s_a13 <= s_a12;
+            s_c13 <= v_c; s_c14 <= s_c13; s_ac13 <= s_ac12;
+            s_lbwe13 <= s_avid_sr(11); s_lbwa13 <= s_x12;
+            s_lbwd13 <= std_logic_vector(s_n12) & s_cd12 & s_a12 & v_c;
+            -- d14: 2 px wide, 2 lines tall
+            s_iso(14) <= s_sw_iso and (s_c13 or s_c14 or s_ac13);
+            for i in 15 to 18 loop s_iso(i) <= s_iso(i - 1); end loop;
+            -- d22: the key came 7 / 5 / 3 px late, so the tap is that much earlier
+            if s_hrun(2) = '0' then s_isoq <= s_iso(18); elsif s_hrun(1) = '0' then s_isoq <= s_iso(16); else s_isoq <= s_iso(14); end if;
         end if;
     end process p_rd;
 
@@ -625,25 +694,27 @@ begin
             -- over dark, complementary hue)
             if s_sw_grid = '1' and (s_gx(22) = '1' or s_rgrid = '1') then
                 s_y23 <= to_unsigned(64, 10); s_u23 <= to_unsigned(512, 10); s_v23 <= to_unsigned(512, 10);
-            elsif s_iso(22) = '1' then
+            elsif s_isoq = '1' then
                 if s_yb >= 502 then s_y23 <= to_unsigned(64, 10); else s_y23 <= to_unsigned(768, 10); end if;
                 s_u23 <= not s_ub; s_v23 <= not s_vb;
             else
                 s_y23 <= s_yb; s_u23 <= s_ub; s_v23 <= s_vb;
             end if;
-            -- d24: luma 64..940; neutral outside the avid (the smoothing's edges)
+            -- d24: luma 64..940; outside the line the last pixel stays
             if s_avid_sr(22) = '1' then
                 if s_y23 < 64 then s_y24 <= to_unsigned(64, 10);
                 elsif s_y23 > 940 then s_y24 <= to_unsigned(940, 10);
                 else s_y24 <= s_y23; end if;
                 s_u24 <= s_u23; s_v24 <= s_v23;
-            else
-                s_y24 <= to_unsigned(64, 10); s_u24 <= to_unsigned(512, 10); s_v24 <= to_unsigned(512, 10);
             end if;
-            -- d25..d26: horizontal [1 2 1]/4 on Y/U/V (HD HDMI bar guard)
-            s_g1y <= s_y24; s_g2y <= s_g1y;
-            s_g1u <= s_u24; s_g2u <= s_g1u;
-            s_g1v <= s_v24; s_g2v <= s_g1v;
+            -- d25..d26: horizontal [1 2 1]/4 on Y/U/V (HD HDMI bar guard); the
+            -- first pixel is its own left neighbour, as the last is its right one
+            s_g1y <= s_y24; s_g1u <= s_u24; s_g1v <= s_v24;
+            if s_avid_sr(24) = '0' then
+                s_g2y <= s_y24; s_g2u <= s_u24; s_g2v <= s_v24;
+            else
+                s_g2y <= s_g1y; s_g2u <= s_g1u; s_g2v <= s_g1v;
+            end if;
             v_sy := resize(s_g2y, 12) + shift_left(resize(s_g1y, 12), 1) + resize(s_y24, 12);
             v_su := resize(s_g2u, 12) + shift_left(resize(s_g1u, 12), 1) + resize(s_u24, 12);
             v_sv := resize(s_g2v, 12) + shift_left(resize(s_g1v, 12), 1) + resize(s_v24, 12);
