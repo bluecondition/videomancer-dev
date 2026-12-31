@@ -12,6 +12,12 @@
 -- (reciprocal-LUT wavelength DDA, Rays or Rows chevrons, K5 Walk flow).
 -- S10 Flicker = random Lynch light bursts; S11 Key = input video floor.
 --
+-- v1.1.0 (2026-12-31): K2 Depth turned round (up = deeper shadows); the Key
+-- video goes through the floor's lighting (hem shadow, vignette, flicker);
+-- the chevron edges are smooth (the phase of the row above runs beside this
+-- row's, see ch_*); sway, walk and flicker keep their 1080p30 speed in every
+-- format (f_speed).
+--
 -- v1.0.2 (2026-10-17): resolution scaling.  The x/line counters run in
 -- virtual 1080-line units, stepped per pixel / per field line from the video
 -- timing ID (registers_in(8)): 1.0 at 1080p (identical to before), 1.5 at
@@ -33,7 +39,7 @@
 --
 -- Register map:
 --   registers_in(0) = Folds    (fold density, continuous)
---   registers_in(1) = Depth    (fold shadow level)
+--   registers_in(1) = Depth    (fold shadow level, up = darker)
 --   registers_in(2) = Width    (stripe width at the horizon, 4..36 units)
 --   registers_in(3) = Apex     (vanishing-point x)
 --   registers_in(4) = Walk     (bipolar floor flow speed, centre = still)
@@ -91,6 +97,29 @@ architecture blacklodge of program_top is
     constant C_FLR_BR_YR : unsigned(9 downto 0) := to_unsigned(106, 10);
     constant C_FLR_BR_US : signed(10 downto 0)  := to_signed(108, 11);
     constant C_FLR_BR_VS : signed(10 downto 0)  := to_signed(-54, 11);
+
+    -- Floor colour for a pixel of which n quarters lie on a cream stripe.
+    function f_mix(lt, dk : integer; n : natural) return integer is
+    begin
+        return dk + ((lt - dk) * n) / 4;
+    end function;
+    type t_mix is array (0 to 15) of integer range -512 to 1023;
+    function f_mix_rom(lt, dk, br : integer) return t_mix is    -- index: S9 Brown & n
+        variable r : t_mix;
+    begin
+        for i in 0 to 7 loop
+            if i <= 4 then
+                r(i)     := f_mix(lt, dk, i);
+                r(8 + i) := f_mix(lt, br, i);
+            else
+                r(i) := lt;  r(8 + i) := lt;
+            end if;
+        end loop;
+        return r;
+    end function;
+    constant C_MIX_Y : t_mix := f_mix_rom(to_integer(C_FLR_LT_YR), to_integer(C_FLR_DK_YR), to_integer(C_FLR_BR_YR));
+    constant C_MIX_U : t_mix := f_mix_rom(to_integer(C_FLR_LT_US), to_integer(C_FLR_DK_US), to_integer(C_FLR_BR_US));
+    constant C_MIX_V : t_mix := f_mix_rom(to_integer(C_FLR_LT_VS), to_integer(C_FLR_DK_VS), to_integer(C_FLR_BR_VS));
 
     ----------------------------------------------------------------------
     -- Curtain hem LUT: parabolic bulge 0..12 px across each fold.
@@ -159,11 +188,41 @@ architecture blacklodge of program_top is
     constant C_FREQ_LUT : t_freq_lut := gen_freq_lut;
 
     -- Sway waves: per-pixel phase steps (period ~640 px and ~1075 px,
-    -- travelling in opposite directions) and per-frame drift speeds.
+    -- travelling in opposite directions).
     constant C_WAVE1_K  : unsigned(15 downto 0) := to_unsigned(102, 16);
     constant C_WAVE2_K  : unsigned(15 downto 0) := to_unsigned(61, 16);
-    constant C_WAVE1_DT : unsigned(15 downto 0) := to_unsigned(197, 16);
-    constant C_WAVE2_DT : unsigned(15 downto 0) := to_unsigned(131, 16);
+
+    -- Chevron phase of a pixel (mod two stripes): one coordinate plus the
+    -- other one folded into a triangle.
+    function f_chev(rows : std_logic; dx, y : unsigned(19 downto 0)) return unsigned is
+        variable a, b : unsigned(17 downto 0);
+        variable t    : std_logic;
+    begin
+        if rows = '1' then
+            a := y(17 downto 0);   b := dx(17 downto 0);  t := dx(18);
+        else
+            a := dx(17 downto 0);  b := y(17 downto 0);   t := y(18);
+        end if;
+        if t = '1' then
+            b := not b;
+        end if;
+        return a + b;
+    end function;
+
+    ----------------------------------------------------------------------
+    -- Same speed in every format: the sway, the walk and the flicker are
+    -- stepped once per field in eighths of the 1080p30 step.  60 fields a
+    -- second 4/8, 50 fields 5/8, 30 frames 8/8, 24 and 25 frames 10/8.
+    ----------------------------------------------------------------------
+    function f_speed(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
+    end function;
 
     ----------------------------------------------------------------------
     -- Resolution scaling: per-mode steps from the video timing ID.
@@ -256,14 +315,17 @@ architecture blacklodge of program_top is
     signal chev_dir_r      : std_logic := '0';
     signal flick_en_r      : std_logic := '0';
     signal key_en_r        : std_logic := '0';
-    signal dk_yr_r         : unsigned(9 downto 0) := C_FLR_BR_YR;
-    signal dk_us_r         : signed(10 downto 0)  := C_FLR_BR_US;
-    signal dk_vs_r         : signed(10 downto 0)  := C_FLR_BR_VS;
-    signal walk_phase_r    : unsigned(19 downto 0) := (others => '0');
-    signal sway_t1_r       : unsigned(15 downto 0) := (others => '0');
-    signal sway_t2_r       : unsigned(15 downto 0) := to_unsigned(16#5A00#, 16);
+    signal brown_r         : std_logic := '1';
+    -- Motion phases with three fraction bits (steps in eighths, f_speed).
+    signal speed_r         : unsigned(3 downto 0)  := to_unsigned(8, 4);
+    signal walk_step_r     : unsigned(17 downto 0) := (others => '0');
+    signal sway_dt1_r      : unsigned(10 downto 0) := to_unsigned(197 * 8, 11);
+    signal sway_dt2_r      : unsigned(10 downto 0) := to_unsigned(131 * 8, 11);
+    signal walk_phase_r    : unsigned(22 downto 0) := (others => '0');
+    signal sway_t1_r       : unsigned(18 downto 0) := (others => '0');
+    signal sway_t2_r       : unsigned(18 downto 0) := to_unsigned(16#5A00# * 8, 19);
     signal rnd_r           : unsigned(15 downto 0) := to_unsigned(16#ACE1#, 16);
-    signal flick_cnt_r     : unsigned(3 downto 0)  := (others => '0');
+    signal flick_cnt_r     : unsigned(6 downto 0)  := (others => '0');  -- eighths of a 1080p30 frame
     signal flick_shift_r   : unsigned(2 downto 0)  := (others => '0');
 
     ----------------------------------------------------------------------
@@ -307,10 +369,26 @@ architecture blacklodge of program_top is
     signal dx_phase_r : unsigned(19 downto 0) := (others => '0');
     signal y_acc_r    : unsigned(19 downto 0) := (others => '0');
 
-    signal chev_x_color_d1 : std_logic := '0';
-    signal chev_y_color_d1 : std_logic := '0';
-    signal chev_color_d2   : std_logic := '0';
-    signal chev_color_d3   : std_logic := '0';
+    -- Smooth stripe edges.  The previous row's phase runs beside this row's;
+    -- |difference| + one pixel's step = how far the phase moves across a
+    -- pixel, down and across.  The stripe bit of four points spread evenly
+    -- over that distance gives the cream share of the pixel in quarters, so
+    -- a shallow edge is softened over as many pixels as its stair-steps are
+    -- long.  The four extra stages are won back by starting the phase four
+    -- pixels ahead (dx_start_r); the line's first four pixels repeat, black
+    -- under the vignette.
+    signal dx_start_r  : unsigned(19 downto 0) := (others => '0');
+    signal dx_start_p  : unsigned(19 downto 0) := (others => '0');   -- _p = the previous row's
+    signal dx_phase_p  : unsigned(19 downto 0) := (others => '0');
+    signal y_acc_p     : unsigned(19 downto 0) := (others => '0');
+    signal freq_px_p   : unsigned(17 downto 0) := (others => '0');
+    signal ch_ph1, ch_pp1 : unsigned(17 downto 0) := (others => '0');
+    signal ch_ph2, ch_ph3, ch_ph4 : unsigned(12 downto 0) := (others => '0');  -- phase / 32 from here on
+    signal ch_dl2      : unsigned(12 downto 0) := (others => '0');
+    signal ch_w3       : unsigned(12 downto 0) := (others => '0');
+    signal ch_o1, ch_o3 : unsigned(12 downto 0) := (others => '0');
+    signal ch_a, ch_b, ch_c, ch_d : std_logic := '0';
+    signal ch_n6, ch_n7 : unsigned(2 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------
     -- Vignette (always on) + flicker gain.  fade 128 = unity.
@@ -338,6 +416,11 @@ architecture blacklodge of program_top is
     signal s3_shadow_amt   : unsigned(3 downto 0) := (others => '0');
     signal s3_blend_factor : unsigned(5 downto 0) := (others => '0');
 
+    -- Key video in the same domain (luma above black, signed chroma)
+    signal s3_key_yr   : unsigned(9 downto 0) := (others => '0');
+    signal s3_key_us   : signed(10 downto 0)  := (others => '0');
+    signal s3_key_vs   : signed(10 downto 0)  := (others => '0');
+
     signal s4_is_floor : std_logic := '0';
     signal s4_cur_yr   : unsigned(9 downto 0) := (others => '0');
     signal s4_cur_us   : signed(10 downto 0)  := (others => '0');
@@ -350,17 +433,14 @@ architecture blacklodge of program_top is
     signal s5_us       : signed(10 downto 0)  := (others => '0');
     signal s5_vs       : signed(10 downto 0)  := (others => '0');
     signal s5_fade     : unsigned(7 downto 0) := (others => '0');
-    signal s5_is_floor : std_logic := '0';
 
     signal s6_ym       : unsigned(17 downto 0) := (others => '0');
     signal s6_um       : signed(19 downto 0)   := (others => '0');
     signal s6_vm       : signed(19 downto 0)   := (others => '0');
-    signal s6_is_floor : std_logic := '0';
 
     signal s7_y        : unsigned(9 downto 0) := C_BLACK_Y;
     signal s7_u        : unsigned(9 downto 0) := C_CHROMA_MID;
     signal s7_v        : unsigned(9 downto 0) := C_CHROMA_MID;
-    signal s7_is_floor : std_logic := '0';
 
     signal out_y : unsigned(9 downto 0) := C_BLACK_Y;
     signal out_u : unsigned(9 downto 0) := C_CHROMA_MID;
@@ -382,10 +462,6 @@ begin
         variable v_rnd         : unsigned(15 downto 0);
         variable v_tri1        : unsigned(8 downto 0);
         variable v_tri2        : unsigned(8 downto 0);
-        variable v_tooth_y     : unsigned(19 downto 0);
-        variable v_tooth_x     : unsigned(19 downto 0);
-        variable v_chev_x      : unsigned(19 downto 0);
-        variable v_chev_y      : unsigned(19 downto 0);
         variable v_fade        : unsigned(7 downto 0);
         variable v_tri_a       : unsigned(9 downto 0);
         variable v_hem_raw     : unsigned(3 downto 0);
@@ -393,6 +469,14 @@ begin
         variable v_shadow_d    : unsigned(11 downto 0);
         variable v_blend       : signed(11 downto 0);
         variable v_flr_yr      : unsigned(9 downto 0);
+        variable v_pt          : unsigned(12 downto 0);
+        variable v_abs         : unsigned(12 downto 0);
+        variable v_wc          : unsigned(12 downto 0);
+        variable v_n           : unsigned(2 downto 0);
+        variable v_mi          : integer range 0 to 15;
+        variable v_w0, v_w1    : unsigned(17 downto 0);
+        variable v_fc          : unsigned(6 downto 0);
+        variable v_hit         : boolean;
         variable v_bf          : integer range 0 to 63;
         variable v_c11         : signed(10 downto 0);
         variable v_vya_nx      : unsigned(19 downto 0);
@@ -496,6 +580,22 @@ begin
             end if;
             k5_sq_r <= k5_mag_r * k5_mag_r;
 
+            -- Per-field steps for this format, in eighths.
+            speed_r <= f_speed(registers_in(8)(3 downto 0));
+            v_w0 := resize(k5_sq_r(17 downto 4), 18);
+            v_w1 := (others => '0');
+            case to_integer(speed_r) is
+                when 4      => v_w0 := shift_left(v_w0, 2);
+                               sway_dt1_r <= to_unsigned(197 * 4, 11);  sway_dt2_r <= to_unsigned(131 * 4, 11);
+                when 5      => v_w1 := v_w0;  v_w0 := shift_left(v_w0, 2);
+                               sway_dt1_r <= to_unsigned(197 * 5, 11);  sway_dt2_r <= to_unsigned(131 * 5, 11);
+                when 10     => v_w1 := shift_left(v_w0, 1);  v_w0 := shift_left(v_w0, 3);
+                               sway_dt1_r <= to_unsigned(197 * 10, 11); sway_dt2_r <= to_unsigned(131 * 10, 11);
+                when others => v_w0 := shift_left(v_w0, 3);
+                               sway_dt1_r <= to_unsigned(197 * 8, 11);  sway_dt2_r <= to_unsigned(131 * 8, 11);
+            end case;
+            walk_step_r <= v_w0 + v_w1;
+
             if vy_nx_r >= horizon_r then
                 next_floor_r <= '1';
             else
@@ -561,35 +661,28 @@ begin
                 fold_freq_r <= v_fold_freq;
                 hem_shift_r <= v_fold_freq(11 downto 10);
 
-                depth_off_s_r <= signed(resize(unsigned(registers_in(1)), 12))
-                               - to_signed(512, 12);
+                -- K2 Depth: up = the folds sink into shadow
+                depth_off_s_r <= to_signed(511, 12)
+                               - signed(resize(unsigned(registers_in(1)), 12));
 
                 sway_en_r  <= registers_in(6)(0);
                 chev_dir_r <= registers_in(6)(1);
                 flick_en_r <= registers_in(6)(3);
                 key_en_r   <= registers_in(6)(4);
 
-                if registers_in(6)(2) = '1' then
-                    dk_yr_r <= C_FLR_BR_YR;
-                    dk_us_r <= C_FLR_BR_US;
-                    dk_vs_r <= C_FLR_BR_VS;
-                else
-                    dk_yr_r <= C_FLR_DK_YR;
-                    dk_us_r <= C_FLR_DK_US;
-                    dk_vs_r <= C_FLR_DK_VS;
-                end if;
+                brown_r    <= registers_in(6)(2);
 
                 -- Walk: K5 right = bands flow toward the viewer.
                 if k5_fwd_r = '1' then
-                    walk_phase_r <= walk_phase_r - resize(k5_sq_r(17 downto 4), 20);
+                    walk_phase_r <= walk_phase_r - resize(walk_step_r, 23);
                 else
-                    walk_phase_r <= walk_phase_r + resize(k5_sq_r(17 downto 4), 20);
+                    walk_phase_r <= walk_phase_r + resize(walk_step_r, 23);
                 end if;
 
                 -- Sway off freezes the drape in place (keeps its shape).
                 if sway_en_r = '1' then
-                    sway_t1_r <= sway_t1_r + C_WAVE1_DT;
-                    sway_t2_r <= sway_t2_r + C_WAVE2_DT;
+                    sway_t1_r <= sway_t1_r + resize(sway_dt1_r, 19);
+                    sway_t2_r <= sway_t2_r + resize(sway_dt2_r, 19);
                 end if;
 
                 -- xorshift16 (7,9,8) per frame
@@ -599,25 +692,41 @@ begin
                 v_rnd := v_rnd xor shift_left(v_rnd, 8);
                 rnd_r <= v_rnd;
 
-                -- Flicker: ~3/256 chance per frame of a 4..11-frame
+                -- Flicker: ~3/256 chance per 1080p30 frame of a 4..11-frame
                 -- burst; each burst frame picks gain 1, 1/2, 1/4 or 1/16.
+                -- (Other formats: the same chance per second, and the burst
+                -- is counted in eighths of such a frame.)
+                case to_integer(speed_r) is
+                    when 4      => v_hit := v_rnd(7 downto 0) < 3 and v_rnd(14) = '0';
+                    when 5      => v_hit := v_rnd(7 downto 0) < 3 and v_rnd(14 downto 12) < 5;
+                    when 10     => v_hit := v_rnd(7 downto 0) < 3
+                                            or (v_rnd(7 downto 0) = 3 and v_rnd(14 downto 13) /= 0);
+                    when others => v_hit := v_rnd(7 downto 0) < 3;
+                end case;
+                if flick_cnt_r > speed_r then
+                    v_fc := flick_cnt_r - speed_r;
+                else
+                    v_fc := (others => '0');
+                end if;
                 if flick_en_r = '0' then
                     flick_cnt_r   <= (others => '0');
                     flick_shift_r <= (others => '0');
                 elsif flick_cnt_r = 0 then
                     flick_shift_r <= (others => '0');
-                    if v_rnd(7 downto 0) < to_unsigned(3, 8) then
-                        flick_cnt_r <= resize(v_rnd(10 downto 8), 4)
-                                     + to_unsigned(4, 4);
+                    if v_hit then
+                        flick_cnt_r <= (resize(v_rnd(10 downto 8), 4)
+                                     + to_unsigned(4, 4)) & "000";
                     end if;
                 else
-                    flick_cnt_r <= flick_cnt_r - 1;
-                    case v_rnd(13 downto 12) is
-                        when "00"   => flick_shift_r <= to_unsigned(0, 3);
-                        when "01"   => flick_shift_r <= to_unsigned(1, 3);
-                        when "10"   => flick_shift_r <= to_unsigned(2, 3);
-                        when others => flick_shift_r <= to_unsigned(4, 3);
-                    end case;
+                    flick_cnt_r <= v_fc;
+                    if v_fc(6 downto 3) /= flick_cnt_r(6 downto 3) then
+                        case v_rnd(13 downto 12) is
+                            when "00"   => flick_shift_r <= to_unsigned(0, 3);
+                            when "01"   => flick_shift_r <= to_unsigned(1, 3);
+                            when "10"   => flick_shift_r <= to_unsigned(2, 3);
+                            when others => flick_shift_r <= to_unsigned(4, 3);
+                        end case;
+                    end if;
                 end if;
             end if;
 
@@ -626,8 +735,8 @@ begin
             ------------------------------------------------------------
             if v_hs_edge then
                 fold_phase_r <= (others => '0');
-                wph1_r       <= sway_t1_r;
-                wph2_r       <= sway_t2_r;
+                wph1_r       <= sway_t1_r(18 downto 3);
+                wph2_r       <= sway_t2_r(18 downto 3);
             elsif data_in.avid = '1' then
                 fold_phase_r <= fold_phase_r + resize(fold_step_r, 16);
                 wph1_r       <= wph1_r + wav1_k_r;
@@ -670,7 +779,7 @@ begin
             if v_vs_edge then
                 wavelen_int_r  <= chev_min_int_r;
                 wavelen_frac_r <= chev_min_frac_r;
-                y_acc_r        <= walk_phase_r;
+                y_acc_r        <= walk_phase_r(22 downto 3);
                 amp_r          <= to_unsigned(16, 7);
                 row_seq_r      <= (others => '0');
             elsif v_avid_fall then
@@ -686,7 +795,7 @@ begin
                 else
                     wavelen_int_r  <= chev_min_int_r;
                     wavelen_frac_r <= chev_min_frac_r;
-                    y_acc_r        <= walk_phase_r;
+                    y_acc_r        <= walk_phase_r(22 downto 3);
                 end if;
             elsif row_seq_r /= to_unsigned(63, 6) then
                 row_seq_r <= row_seq_r + 1;
@@ -748,34 +857,51 @@ begin
 
             -- Per-pixel dx phase: zero at the vanishing point (freq_px =
             -- freq_row x the x step, so the phase is in virtual units).
+            dx_start_r <= dx_init_r + shift_left(resize(freq_px_r, 20), 2);
+            if v_avid_fall then
+                dx_start_p <= dx_start_r;
+                freq_px_p  <= freq_px_r;
+                y_acc_p    <= y_acc_r;
+            end if;
             if data_in.avid = '0' then
-                dx_phase_r <= dx_init_r;
+                dx_phase_r <= dx_start_r;
+                dx_phase_p <= dx_start_p;
             else
                 dx_phase_r <= dx_phase_r + resize(freq_px_r, 20);
+                dx_phase_p <= dx_phase_p + resize(freq_px_p, 20);
             end if;
 
             -- Rays: stripe = dx_phase + tri(y_acc).  Rows: stripe =
             -- y_acc + tri(dx_phase).  Both 90-degree apex at every depth.
-            if y_acc_r(18) = '0' then
-                v_tooth_y := "00" & y_acc_r(17 downto 0);
+            -- Bit 17 of the phase = the stripe.
+            ch_ph1 <= f_chev(chev_dir_r, dx_phase_r, y_acc_r);
+            ch_pp1 <= f_chev(chev_dir_r, dx_phase_p, y_acc_p);
+            ch_ph2 <= ch_ph1(17 downto 5);
+            ch_dl2 <= ch_ph1(17 downto 5) - ch_pp1(17 downto 5);
+            ch_ph3 <= ch_ph2;
+            if ch_dl2(12) = '1' then
+                v_abs := not ch_dl2;
             else
-                v_tooth_y := "00" & (not y_acc_r(17 downto 0));
+                v_abs := ch_dl2;
             end if;
-            if dx_phase_r(18) = '0' then
-                v_tooth_x := "00" & dx_phase_r(17 downto 0);
+            ch_w3  <= v_abs + freq_px_r(17 downto 5);
+            ch_ph4 <= ch_ph3;
+            if ch_w3(12) = '1' then            -- never wider than a stripe
+                v_wc := to_unsigned(4095, 13);
             else
-                v_tooth_x := "00" & (not dx_phase_r(17 downto 0));
+                v_wc := ch_w3;
             end if;
-            v_chev_x := dx_phase_r + v_tooth_y;
-            v_chev_y := y_acc_r + v_tooth_x;
-            chev_x_color_d1 <= v_chev_x(17);
-            chev_y_color_d1 <= v_chev_y(17);
-            if chev_dir_r = '1' then
-                chev_color_d2 <= chev_y_color_d1;
-            else
-                chev_color_d2 <= chev_x_color_d1;
-            end if;
-            chev_color_d3 <= chev_color_d2;
+            ch_o1 <= shift_right(v_wc, 3);
+            ch_o3 <= shift_right(v_wc, 2) + shift_right(v_wc, 3);
+            v_pt := ch_ph4 - ch_o3;  ch_a <= v_pt(12);
+            v_pt := ch_ph4 - ch_o1;  ch_b <= v_pt(12);
+            v_pt := ch_ph4 + ch_o1;  ch_c <= v_pt(12);
+            v_pt := ch_ph4 + ch_o3;  ch_d <= v_pt(12);
+            v_n(0) := ch_a xor ch_b xor ch_c xor ch_d;
+            v_n(2) := ch_a and ch_b and ch_c and ch_d;
+            v_n(1) := ((ch_a and ch_b) or (ch_c and ch_d) or ((ch_a or ch_b) and (ch_c or ch_d))) and not v_n(2);
+            ch_n6 <= v_n;
+            ch_n7 <= ch_n6;
 
             ------------------------------------------------------------
             -- Vignette (4 stages, aligned with s4) x flicker gain
@@ -857,6 +983,14 @@ begin
                 s3_is_floor   <= '0';
                 s3_shadow_amt <= (others => '0');
             end if;
+            -- Key: the camera in the floor's place, lit like the floor
+            if unsigned(pipe(1).y) > C_BLACK_Y then
+                s3_key_yr <= unsigned(pipe(1).y) - C_BLACK_Y;
+            else
+                s3_key_yr <= (others => '0');
+            end if;
+            s3_key_us <= signed('0' & unsigned(pipe(1).u)) - to_signed(512, 11);
+            s3_key_vs <= signed('0' & unsigned(pipe(1).v)) - to_signed(512, 11);
             v_blend := signed(resize(s2_tri_a, 12)) + depth_off_s_r;
             if v_blend < 0 then
                 s3_blend_factor <= (others => '0');
@@ -875,14 +1009,15 @@ begin
             s4_cur_us <= C_CUR_LO_US + to_signed(C_LERP_U_LUT(v_bf), 11);
             s4_cur_vs <= C_CUR_LO_VS - to_signed(C_LERP_V_LUT(v_bf), 11);
 
-            if chev_color_d3 = '1' then
-                v_flr_yr  := C_FLR_LT_YR;
-                s4_flr_us <= C_FLR_LT_US;
-                s4_flr_vs <= C_FLR_LT_VS;
+            v_mi := to_integer(brown_r & ch_n7);
+            if key_en_r = '1' then
+                v_flr_yr  := s3_key_yr;
+                s4_flr_us <= s3_key_us;
+                s4_flr_vs <= s3_key_vs;
             else
-                v_flr_yr  := dk_yr_r;
-                s4_flr_us <= dk_us_r;
-                s4_flr_vs <= dk_vs_r;
+                v_flr_yr  := to_unsigned(C_MIX_Y(v_mi), 10);
+                s4_flr_us <= to_signed(C_MIX_U(v_mi), 11);
+                s4_flr_vs <= to_signed(C_MIX_V(v_mi), 11);
             end if;
             -- Hem drop shadow, scaling luma above black (never sub-black).
             case s3_shadow_amt(3 downto 2) is
@@ -906,7 +1041,6 @@ begin
                 s5_vs <= s4_cur_vs;
             end if;
             s5_fade     <= fade_lvl_r;
-            s5_is_floor <= s4_is_floor;
 
             ------------------------------------------------------------
             -- Stage 6: vignette/flicker gain on luma AND chroma offsets
@@ -914,7 +1048,6 @@ begin
             s6_ym       <= s5_yr * s5_fade;
             s6_um       <= s5_us * signed(resize(s5_fade, 9));
             s6_vm       <= s5_vs * signed(resize(s5_fade, 9));
-            s6_is_floor <= s5_is_floor;
 
             ------------------------------------------------------------
             -- Stage 7: restore black / chroma centre
@@ -924,20 +1057,15 @@ begin
             s7_u  <= unsigned(v_c11(9 downto 0));
             v_c11 := signed(resize(C_CHROMA_MID, 11)) + s6_vm(17 downto 7);
             s7_v  <= unsigned(v_c11(9 downto 0));
-            s7_is_floor <= s6_is_floor;
 
             ------------------------------------------------------------
-            -- Output register: blanking gate, then Key (S11).  pipe(6)
-            -- here lines up with pipe(7) syncs at the output.
+            -- Output register: blanking gate.  pipe(6) here lines up with
+            -- pipe(7) syncs at the output.
             ------------------------------------------------------------
             if pipe(LATENCY - 2).avid = '0' then
                 out_y <= C_BLACK_Y;
                 out_u <= C_CHROMA_MID;
                 out_v <= C_CHROMA_MID;
-            elsif key_en_r = '1' and s7_is_floor = '1' then
-                out_y <= unsigned(pipe(LATENCY - 2).y);
-                out_u <= unsigned(pipe(LATENCY - 2).u);
-                out_v <= unsigned(pipe(LATENCY - 2).v);
             else
                 out_y <= s7_y;
                 out_u <= s7_u;
