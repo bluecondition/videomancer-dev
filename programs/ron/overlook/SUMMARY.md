@@ -5,9 +5,12 @@ zoomable pattern generator** — v1.0 built from the user's exact vector
 spec (`proto/proto_v22.png` is the accepted prototype); v1.3 (2026-10-05) adds a
 corridor-floor perspective, a video halftone and the hardware contracts.
 
-**Status: v1.3.1 FINAL except presets — signed off by Ron 2026-10-06.**
+**Status: v1.3.1 signed off by Ron 2026-10-06; v1.4.0 (2026-12-31) holds the
+changes he approved in the review.**
 Presets are hand-set placeholders; recapture with `./capture_preset.sh`.
 Build with router1.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 80.69, SD Analog 82.96, HD HDMI 88.13, SD HDMI 85.85, HD Dual 79.18, SD Dual 82.48, HD Standalone 76.64, SD Standalone 83.20; HD HDMI HSYNC -0.20 ns.
 
 ## The pattern (definitive spec)
 
@@ -23,6 +26,32 @@ Build with router1.
 - Red hexagons: regular pointy-top, circumradius 169, at (0,430) and
   (512,993) per tile.
 - Colors (user spec): plum #341A23, orange #F05632, red #B41E37.
+
+## v1.4.0, 2026-12-31 (approved review changes)
+- **halftone-ragged**: `p_half` + `p_hram`. The camera's luma goes through a one-pole along the line, is sampled once
+  per 8 virtual px and mixed into a column memory (`h_ram`, 256 x 16, one block RAM) down the picture. The pattern
+  reads that memory a few columns ahead, which takes back the lag. Width 8 / 16 / 32 / 64 virtual px by the row's
+  hexagon size (`s_hk` from the row's du), so neighbouring cells stay apart. The first line of a field is taken as it
+  is (`s_top`). Radius = luma x (40 + K5/16) / 16: white at K5 100 % reaches the orange lines, at 0 % it leaves a dot.
+  - `no_rw_check` on `h_ram`: while column c is written, the read address is c + 1 or a column at least 3 further on.
+- **halftone-preset-hides-camera**: Zoom 200, Night On; Hex Size 1023, not 900: with the smoothed halftone faces read
+  best there (compared at 700 / 900 / 1023).
+- **perspective-jumps**: `s_kg` = K3 with 4 fraction bits and the zoom's 1/16 glide (vblank steps 56..54); `|s'| x K`
+  is multiplied in two parts (line steps 63, 62). K3 40 -> 44 was one 6 px hop at 720p, now it is spread over some 40 fields.
+- **camera-above-horizon**: only with S9 on. `p_cam` taps `data_in`, 5 clocks to R5, and fades it to 64 / 512 / 512 with
+  `s_cf` (0..63), full 126 virtual rows above the horizon row found in the field before (`s_hrow`). The blanking gate
+  comes first in R5, the latency stays 8. Mirror has no rows beyond the horizon, nothing changes there.
+- **knob-bottom**: `s_k6live`; K6 below 5 is a label index only until the knob has once read 5 or more.
+- **same-speed**: drift step x 1 / 1.25 / 2 / 2.5 for 60 / 50 / 30 / 24-25 fields a second, and the base step is half
+  of what it was, so 1080p30 keeps its speed bit for bit (`s_dst`, `f_spd`). At 720p60 the picture after 20 fields is
+  the one of 10 fields before the change (d = 0.00), in the corridor too. The zoom and K3 glides are per field as before.
+- Checks: flat carpet (K3 = 0, drift at the centre) bit-identical at 720p, plain, Weave + Gold Room and Night +
+  Inverse + Lobby Blue. 1080p30: power-up, Gold Room, Room 237 and Wall to Wall d = 0.
+  Corridor, Lobby Drift and Valley with the drift still: d = 0 at 720p once the K3 glide has settled; at K3 = 1020
+  0.06 % of the pixels differ, on edges.
+- 6943 / 7680 LC, 1 RAM on HD Analog: 80.7 / 83.1 MHz (seeds 1, 2); HD HDMI 88.1, HD Dual 79.2 (7095 LC), seed 1.
+  HD Standalone does not route on seed 1 (router1 stops at 14562 open arcs, killed after 300 s, as often with the
+  Standalone core); seed 2 gives 76.6 and seed 3 85.3 MHz, so the stock build falls back to seed 2 there.
 
 ## How it works
 
@@ -99,18 +128,18 @@ Night + Inverse.  Categories fixed to Pattern / Film / Render (Generative
 and Art are not in the firmware's 37-name list).  Build (router1): all 6 configs seed 1 — HD Analog 87.0,
 HD HDMI 89.8, HD Dual 89.2 MHz (SD 83.7 / 88.1 / 84.7); 5,636–5,657 LC (74%).
 
-## Controls (v1.3)
+## Controls
 
 | Control | Function |
 |---|---|
 | K1/K2 | **Drift X/Y**: bipolar, deadbanded, constant screen speed (Y = walk the corridor) |
-| K3 | **Perspective**: flat carpet -> corridor floor, horizon from the top, fogged |
+| K3 | **Perspective**: flat carpet -> corridor floor, horizon from the top, fogged; full resolution, 1/16 glide (v1.4.0) |
 | K4 | **Weight**: serpentine stroke width |
-| K5 | **Hex Size**: red hexagons ~60..140% (halftone gain/offset under S9) |
+| K5 | **Hex Size**: red hexagons ~60..140%; under S9 the halftone's gain, white fills the cell at 100% |
 | K6 | **Scheme**: Classic / Gold Room / Lobby Blue / Deep Night / Mono Amber |
 | S7 | **Mirror**: rows mirror about centre; with Perspective, a carpet valley |
 | S8 | **Weave**: texture-anchored pile grain |
-| S9 | **Halftone**: input luma sets each red hexagon's size |
+| S9 | **Halftone**: smoothed input luma sets each red hexagon's size; the camera shows above the corridor's horizon |
 | S10 | **Inverse**: field and serpentine colours swap (orange ground, plum serpentines; the hexagon gaps read as orange cells) |
 | S11 | **Night**: field 1/4, orange 1/2 toward black, reds full |
 | P12 | **Zoom**: exponential, continuous, centre-anchored, glided |

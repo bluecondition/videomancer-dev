@@ -4,7 +4,12 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- overlook.vhd  (v1.3.1 -- the Overlook Hotel corridor carpet)
+-- overlook.vhd  (v1.4.0 -- the Overlook Hotel corridor carpet)
+--
+-- v1.4.0 (2026-12-31): the halftone reads a smoothed camera, so its
+-- hexagons keep clean edges (p_half, p_hram); K5 is its gain; with S9 on the
+-- camera shows above the corridor's horizon (p_cam); K3 has all its steps and
+-- the zoom's glide; the drift has the same speed in every video format.
 --
 -- v1.3.3 (2026-10-17): resolution scaling.  The texture step is now per
 -- virtual 1080-line unit: the measured width/height, the row counter that
@@ -48,14 +53,16 @@
 --
 -- Controls:
 --   K1 Drift X / K2 Drift Y : bipolar drift, constant screen speed at any zoom
+--                             and in every video format
 --   K3 Perspective          : flat carpet -> corridor floor with horizon
 --   K4 Weight               : stroke half-width ~20..84 texels
---   K5 Hex Size             : red hexagons ~60..140%
+--   K5 Hex Size             : red hexagons ~60..140%; under S9 the halftone's gain
 --   K6 Scheme               : Classic / Gold Room / Lobby Blue / Deep Night /
 --                             Mono Amber (labelled; v<5 read as label index)
 --   S7 Mirror   (rows mirror about centre; with Perspective a carpet valley)
 --   S8 Weave    (texture-anchored pile grain, hashed with adds)
---   S9 Halftone (input luma sets each red hexagon's size per pixel)
+--   S9 Halftone (smoothed input luma sets each red hexagon's size; the camera
+--               fills the rows above the corridor's horizon)
 --   S10 Inverse (field and serpentine colours swap: orange ground,
 --               plum serpentines, the hexagon gaps read as orange cells)
 --   S11 Night   (field 1/4, orange 1/2, reds full -- toward black, not below)
@@ -63,7 +70,7 @@
 --
 -- Hardware contracts: processing type (S9 reads data_in), outputs gated to
 -- neutral outside avid, serrated-vsync guard (saw-active flag), bottom
--- field = field_n '0', one 6-clock latency for all modes.
+-- field = field_n '0', one 8-clock latency for all modes.
 --
 -- Palette stored U/V (Cb/Cr) swapped for the Videomancer output convention.
 --
@@ -153,6 +160,18 @@ architecture overlook of program_top is
         end case;
     end function;
 
+    -- Drift per field in eighths of the 1080p30 step, so that every format
+    -- moves at the same speed: 60 fields 4, 50 fields 5, 30 8, 24 / 25 10.
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return "00";
+            when 1 | 5 | 8 | 12          => return "01";
+            when 3 | 9 | 11              => return "11";
+            when others                  => return "10";
+        end case;
+    end function;
+
     ----------------------------------------------------------------------
     -- frame-latched controls
     ----------------------------------------------------------------------
@@ -174,6 +193,8 @@ architecture overlook of program_top is
     -- video timing ID (static while a mode runs; decoded every clock)
     signal s_xs   : unsigned(2 downto 0)  := to_unsigned(2, 3);
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
+    signal s_spd  : unsigned(1 downto 0)  := "10";   -- 4 / 5 / 8 / 10 eighths
+    signal s_dst  : unsigned(21 downto 0) := (others => '0');  -- drift step of this field
 
     -- measured raster, virtual units (width Q.1, height Q.8)
     signal s_wcnt : unsigned(12 downto 0) := (others => '0');
@@ -224,6 +245,7 @@ architecture overlook of program_top is
     signal s_pre_u : unsigned(9 downto 0) := to_unsigned(768, 10);
     signal s_pre_v : unsigned(9 downto 0) := to_unsigned(467, 10);
     signal s_sidx  : unsigned(2 downto 0) := (others => '0');
+    signal s_k6live : std_logic := '0';   -- K6 has read 5 or more: a position from now on
 
     -- per-frame pattern thresholds (Weight / Hex Size), x16 fixed point
     signal s_hs    : unsigned(13 downto 0) := to_unsigned(1024, 14);
@@ -241,10 +263,12 @@ architecture overlook of program_top is
     signal s_c4xl  : unsigned(13 downto 0) := to_unsigned(1264, 14);
     signal s_c4xh  : unsigned(13 downto 0) := to_unsigned(3312, 14);
     signal s_hr    : unsigned(12 downto 0) := to_unsigned(2704, 13);
-    signal s_hrb   : signed(13 downto 0)   := to_signed(-196, 14);
+    signal s_hg    : unsigned(6 downto 0)  := to_unsigned(72, 7);
 
     -- per-frame geometry for the line engine
-    signal s_kq    : unsigned(7 downto 0)  := (others => '0');
+    signal s_kg    : unsigned(13 downto 0) := (others => '0');   -- K3, 10.4 bits, glided
+    signal s_kdd   : signed(14 downto 0) := (others => '0');
+    signal s_kq    : unsigned(13 downto 0) := (others => '0');
     signal s_h2f   : unsigned(10 downto 0) := to_unsigned(240, 11);
     signal s_s0e   : signed(11 downto 0)   := to_signed(-240, 12);
 
@@ -257,6 +281,11 @@ architecture overlook of program_top is
     signal s_dq     : signed(19 downto 0) := (others => '0');
     signal s_dd     : unsigned(17 downto 0) := to_unsigned(15360, 18);
     signal s_beyond : std_logic := '0';
+    -- camera above the corridor (S9): distance to the horizon row of the
+    -- last field -> 0..63 fade; next-line and current-line copies
+    signal s_hrow, s_hrown : unsigned(9 downto 0) := (others => '1');
+    signal s_camn, s_cam   : std_logic := '0';
+    signal s_cfn, s_cf     : unsigned(5 downto 0) := (others => '0');
     signal s_rem    : unsigned(17 downto 0) := (others => '0');
     signal s_q      : unsigned(15 downto 0) := (others => '0');
     signal s_ar     : unsigned(4 downto 0) := (others => '0');
@@ -297,7 +326,44 @@ architecture overlook of program_top is
     signal s_accu   : unsigned(21 downto 0) := (others => '0');  -- 6 frac bits
     signal s_vline  : unsigned(16 downto 0) := (others => '0');
     signal s_avid_p : std_logic := '0';
-    signal s_lum4   : unsigned(11 downto 0) := (others => '0');  -- (Y-64)*4
+
+    ----------------------------------------------------------------------
+    -- S9 Halftone: the camera's luma, smoothed before it sets the size
+    ----------------------------------------------------------------------
+    signal s_lum    : unsigned(9 downto 0) := (others => '0');   -- Y - 64, held in the blanking
+    signal h_av     : std_logic := '0';
+    signal h_run    : std_logic := '0';
+    signal h_col    : unsigned(7 downto 0) := (others => '0');   -- column, 8 virtual px
+    signal h_cfr    : unsigned(3 downto 0) := (others => '0');   -- place in it, half px
+    signal h_ext    : unsigned(3 downto 0) := (others => '0');   -- columns run on after the line
+    signal h_st     : std_logic_vector(1 to 5) := (others => '0');
+    signal h_acc    : unsigned(15 downto 0) := (others => '0');  -- along the line, 6 frac bits
+    signal h_smp    : unsigned(15 downto 0) := (others => '0');
+    signal h_dif    : signed(16 downto 0) := (others => '0');
+    signal h_old    : unsigned(15 downto 0) := (others => '0');
+    signal h_disp   : unsigned(15 downto 0) := (others => '0');
+    signal h_out    : unsigned(15 downto 0) := (others => '0');
+    signal h_ra, h_wa, h_wc : unsigned(7 downto 0) := (others => '0');
+    signal h_lead   : unsigned(3 downto 0) := "0011";
+    signal h_we     : std_logic := '0';
+    signal h_wd, h_rd : unsigned(15 downto 0) := (others => '0');
+    signal h_prod   : unsigned(16 downto 0) := (others => '0');
+    signal s_hk     : unsigned(1 downto 0) := "10";
+    signal s_vstb   : std_logic := '1';
+    signal s_top, s_toparm : std_logic := '0';   -- first line: nothing above it to mix with
+    type t_hram is array (0 to 255) of std_logic_vector(15 downto 0);
+    signal h_ram    : t_hram := (others => (others => '0'));
+    -- never written and read at one address: the write of column c comes
+    -- while c+1 or a column at least 3 further on is being read
+    attribute no_rw_check : boolean;
+    attribute no_rw_check of h_ram : signal is true;
+
+    -- the camera's own way to R5 (5 clocks), with the horizon fade on it
+    signal k1_y, k1_u, k1_v : unsigned(9 downto 0) := (others => '0');
+    signal k2_y, k2_u, k2_v : signed(10 downto 0) := (others => '0');
+    signal k3_y, k3_u, k3_v : signed(17 downto 0) := (others => '0');
+    signal k4_y, k4_u, k4_v : signed(11 downto 0) := (others => '0');
+    signal k5_y, k5_u, k5_v : unsigned(9 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------
     -- pixel pipeline (all pattern coordinates carry 4 fractional bits)
@@ -356,6 +422,7 @@ begin
         if rising_edge(clk) then
             s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
+            s_spd <= f_spd(registers_in(8)(3 downto 0));
 
             -- width / height in virtual units (1080p: the pixel / line counts)
             if data_in.avid = '1' then
@@ -377,7 +444,7 @@ begin
 
     ------------------------------------------------------------------------
     -- per-frame control latch + vblank sequencer (63 steps) + per-line
-    -- engine (57 steps, during the previous line).  One process so the two
+    -- engine (59 steps, during the previous line).  One process so the two
     -- can share the registered multiplier; they are disjoint in time.
     ------------------------------------------------------------------------
     p_frame : process(clk)
@@ -395,6 +462,9 @@ begin
         variable v_ref : unsigned(9 downto 0);
         variable v_lp  : unsigned(9 downto 0);
         variable v_ix  : integer range 0 to 7;
+        variable v_cd  : signed(10 downto 0);
+        variable v_dst : unsigned(21 downto 0);
+        variable v_ns  : signed(19 downto 0);
     begin
         if rising_edge(clk) then
             s_prev_vsync_n <= data_in.vsync_n;
@@ -442,6 +512,14 @@ begin
             ----------------------------------------------------------------
             -- vblank sequencer
             ----------------------------------------------------------------
+            -- drift step = product x 2 at 1080p30, x 1, 1 1/4 or 2 1/2 elsewhere
+            case s_spd is
+                when "00"   => v_dst := resize(s_mp, 22);
+                when "01"   => v_dst := resize(s_mp, 22) + resize(s_mp(19 downto 2), 22);
+                when "11"   => v_dst := resize(s_mp & '0', 22) + resize(s_mp(19 downto 1), 22);
+                when others => v_dst := resize(s_mp & '0', 22);
+            end case;
+
             if s_seq /= 0 and s_avid_d = '0' then
                 s_seq <= s_seq - 1;
 
@@ -471,6 +549,18 @@ begin
                             end if;
                         end if;
                         s_du <= unsigned(resize(signed(resize(s_du, 15)) + v_st, 14));
+
+                    -- ==== the same glide for the perspective (K3) ====
+                    when 56 =>
+                        s_kdd <= signed('0' & s_k3 & "0000") - signed(resize(s_kg, 15));
+                    when 55 =>
+                        s_gsh <= shift_right(s_kdd, 4);
+                    when 54 =>
+                        v_st := s_gsh;
+                        if v_st = 0 and s_kdd /= 0 then
+                            v_st := to_signed(1, 15);
+                        end if;
+                        s_kg <= unsigned(resize(signed(resize(s_kg, 15)) + v_st, 14));
 
                     when 52 => s_due <= s_du;
 
@@ -503,25 +593,29 @@ begin
                         v_ab    := abs(v_d9);
                         s_dmagy <= unsigned(v_ab(7 downto 0));
                     when 49 =>
-                        s_mb <= s_dmagy;
+                        s_mb  <= s_dmagy;
+                        s_dst <= v_dst;
+                    when 48 =>
                         if s_bsg = '0' then
-                            s_ucen <= s_ucen + resize(s_mp & '0', 22);
+                            s_ucen <= s_ucen + s_dst;
                         else
-                            s_ucen <= s_ucen - resize(s_mp & '0', 22);
+                            s_ucen <= s_ucen - s_dst;
                         end if;
                     when 47 =>
-                        if s_dsgy = '0' then
-                            s_vraw <= signed(resize(s_vcen, 25)) + signed(resize(s_mp & '0', 25));
-                        else
-                            s_vraw <= signed(resize(s_vcen, 25)) - signed(resize(s_mp & '0', 25));
-                        end if;
+                        s_dst <= v_dst;
                     when 46 =>
+                        if s_dsgy = '0' then
+                            s_vraw <= signed(resize(s_vcen, 25)) + signed(resize(s_dst, 25));
+                        else
+                            s_vraw <= signed(resize(s_vcen, 25)) - signed(resize(s_dst, 25));
+                        end if;
+                    when 45 =>
                         if s_vraw < 0 then
                             s_vraw <= s_vraw + to_signed(C_VW64, 25);
                         elsif s_vraw >= to_signed(C_VW64, 25) then
                             s_vraw <= s_vraw - to_signed(C_VW64, 25);
                         end if;
-                    when 45 =>
+                    when 29 =>
                         s_vcen <= unsigned(s_vraw(22 downto 0));
 
                     -- ==== Weight (K4): stroke half-width + slab bounds ====
@@ -542,17 +636,20 @@ begin
                     when 37 => s_c3l <= to_signed(13576, 16) - s_hd;
                                s_c3h <= to_signed(13576, 16) + s_hd;
 
-                    -- ==== Hex Size (K5): hr = 1622 + 2.125*K5; halftone
-                    -- base hrb = hr - 2900 (luma*4 is added per pixel) ====
+                    -- ==== Hex Size (K5): hr = 1622 + 2.125*K5; under
+                    -- Halftone it is the gain, 2.5 .. 6.4: at the top a white
+                    -- picture fills the whole cell ====
                     when 36 => s_hr <= resize(to_unsigned(1622, 13)
                                        + resize(s_k5 & '0', 13)
                                        + resize(s_k5(9 downto 3), 13), 13);
-                    when 35 => s_hrb <= signed(resize(s_hr, 14)) - to_signed(2900, 14);
+                    when 35 => s_hg <= to_unsigned(40, 7) + resize(s_k5(9 downto 4), 7);
 
                     -- ==== Scheme (K6): labelled; v<5 is a raw label index
-                    -- (firmware load-default quirk), else equal fifths ====
+                    -- until the knob has first moved (the firmware loads a
+                    -- default as its label number), else equal fifths ====
                     when 34 =>
-                        if s_k6 < 5 then
+                        if s_k6 >= 5 then s_k6live <= '1'; end if;
+                        if s_k6 < 5 and s_k6live = '0' then
                             s_sidx <= s_k6(2 downto 0);
                         elsif s_k6 < 205 then s_sidx <= to_unsigned(0, 3);
                         elsif s_k6 < 410 then s_sidx <= to_unsigned(1, 3);
@@ -617,7 +714,7 @@ begin
 
                     -- ==== line-engine frame constants ====
                     when 32 =>
-                        s_kq <= s_k3(9 downto 2);
+                        s_kq <= s_kg;
                         s_h2f <= s_h2;          -- virtual: interlace is in s_ys
                     when 31 =>
                         s_s0e <= -signed(resize(s_h2f, 12));
@@ -648,7 +745,16 @@ begin
                     -- units: the integer part of a Q.8 row accumulator
                     when 63 =>
                         v_s := s_snext(19 downto 8);
-                        s_snext <= s_snext + signed(resize(s_ys, 20));
+                        v_ns := s_snext + signed(resize(s_ys, 20));
+                        s_snext <= v_ns;
+                        -- the halftone filter works down the columns every
+                        -- second virtual row (every line when lines are farther
+                        -- apart)
+                        if s_ys(11 downto 9) /= 0 then
+                            s_vstb <= '1';
+                        else
+                            s_vstb <= s_snext(9) xor v_ns(9);
+                        end if;
                         if v_s < 0 and s_sw(0) = '0' then
                             s_sneg <= '1';
                         else
@@ -657,18 +763,26 @@ begin
                         v_sa   := abs(v_s);
                         s_sabs <= unsigned(v_sa(9 downto 0));
                         s_ma   <= resize(unsigned(v_sa(9 downto 0)), 12);
-                        s_mb   <= s_kq;
+                        s_mb   <= s_kq(13 downto 6);
+                    when 62 =>
+                        s_mb   <= "00" & s_kq(5 downto 0);
 
-                    -- D = 64*H/2 +- K*|s'|  (6 frac bits)
+                    -- D = 64*H/2 +- K*|s'|  (6 frac bits; K in two parts)
                     when 61 =>
                         if s_sneg = '1' then
                             s_dq <= signed(resize(s_h2f & "000000", 20)) - signed(resize(s_mp, 20));
                         else
                             s_dq <= signed(resize(s_h2f & "000000", 20)) + signed(resize(s_mp, 20));
                         end if;
+                    when 60 =>     -- K's lowest 6 bits
+                        if s_sneg = '1' then
+                            s_dq <= s_dq - signed(resize(s_mp(19 downto 6), 20));
+                        else
+                            s_dq <= s_dq + signed(resize(s_mp(19 downto 6), 20));
+                        end if;
 
                     -- beyond the horizon (D <= H/32 * 2) clamps; divider init
-                    when 60 =>
+                    when 59 =>
                         v_lim := resize(s_h2f & "00", 18);
                         if s_dq <= signed(resize(v_lim, 20)) then
                             s_dd     <= v_lim + 1;
@@ -681,7 +795,7 @@ begin
                         s_q   <= (others => '0');
 
                     -- r = (H/2 * 2^18) / D  ->  1/w, Q4.12
-                    when 44 to 59 =>
+                    when 43 to 58 =>
                         v_r := s_rem & '0';
                         if v_r >= ('0' & s_dd) then
                             v_r := v_r - ('0' & s_dd);
@@ -692,21 +806,27 @@ begin
                         s_rem <= v_r(17 downto 0);
 
                     -- du = du0 * r  (6 frac bits)
-                    when 43 =>
+                    when 42 =>
                         s_ma <= s_due(11 downto 0);
                         s_mb <= s_q(15 downto 8);
                         s_ar <= f_fog(s_q(15 downto 10));
-                    when 42 => s_mb <= s_q(7 downto 0);
-                    when 41 => s_pa <= s_mp;
-                    when 40 =>
+                    when 41 => s_mb <= s_q(7 downto 0);
+                    when 40 => s_pa <= s_mp;
+                    when 39 =>
                         v_w28 := shift_left(resize(s_pa, 28), 8) + resize(s_mp, 28);
                         s_dun <= v_w28(27 downto 6);
 
                     -- u0 = ucen - du * W/2  (mod 2^22)
-                    when 39 =>
-                        s_ma <= resize(s_w2, 12);
-                        s_mb <= "00" & s_dun(21 downto 16);
                     when 38 =>
+                        s_ma <= resize(s_w2, 12);
+                        -- how wide the halftone filter is: 8, 16, 32 or 64
+                        -- virtual px, with the size of this row's hexagons
+                        if    s_dun(21 downto 16) /= 0 then s_hk <= "00";
+                        elsif s_dun(15) = '1'          then s_hk <= "01";
+                        elsif s_dun(14) = '1'          then s_hk <= "10";
+                        else                                s_hk <= "11"; end if;
+                        s_mb <= "00" & s_dun(21 downto 16);
+                    when 37 =>
                         s_mb <= s_dun(15 downto 8);
                         -- density fog: full to du 3072, gone at du 5120
                         v_adu := to_signed(327680, 24) - signed(resize(s_dun, 24));
@@ -717,11 +837,26 @@ begin
                         else
                             s_adu <= '0' & unsigned(v_adu(16 downto 13));
                         end if;
-                    when 37 =>
+                    when 36 =>
                         s_mb <= s_dun(7 downto 0);
                         s_pa <= s_mp;
-                    when 36 =>
+                    when 35 =>
                         s_t32 <= shift_left(resize(s_pa, 32), 16) + shift_left(resize(s_mp, 32), 8);
+                        -- rows beyond the horizon: with Halftone on they show
+                        -- the camera, out of the fog at the horizon to full
+                        -- strength 126 virtual rows above it
+                        v_cd := signed(resize(s_sabs, 11)) - signed(resize(s_hrow, 11));
+                        s_camn <= s_beyond and s_sw(2);
+                        if v_cd < 0 then
+                            s_cfn <= (others => '0');
+                        elsif v_cd > 126 then
+                            s_cfn <= (others => '1');
+                        else
+                            s_cfn <= unsigned(v_cd(6 downto 1));
+                        end if;
+                        if s_beyond = '1' then
+                            s_hrown <= s_sabs;      -- the last such row is the horizon
+                        end if;
                         if s_beyond = '1' then
                             s_a <= (others => '0');
                         elsif s_ar < s_adu then
@@ -729,23 +864,23 @@ begin
                         else
                             s_a <= s_adu;
                         end if;
-                    when 35 =>
+                    when 34 =>
                         s_t32 <= s_t32 + resize(s_mp, 32);
                         s_ma  <= resize(s_sabs, 12);
                         s_mb  <= "00" & s_dun(21 downto 16);
-                    when 34 =>
+                    when 33 =>
                         s_u0n <= s_ucen - s_t32(21 downto 0);
                         s_mb  <= s_dun(15 downto 8);
 
                     -- v = vcen +- |s'| * du  (mod 93056)
-                    when 33 =>
+                    when 32 =>
                         s_mb <= s_dun(7 downto 0);
                         s_pa <= s_mp;
-                    when 32 =>
-                        s_t32 <= shift_left(resize(s_pa, 32), 16) + shift_left(resize(s_mp, 32), 8);
                     when 31 =>
-                        s_t32 <= s_t32 + resize(s_mp, 32);
+                        s_t32 <= shift_left(resize(s_pa, 32), 16) + shift_left(resize(s_mp, 32), 8);
                     when 30 =>
+                        s_t32 <= s_t32 + resize(s_mp, 32);
+                    when 29 =>
                         s_vm   <= s_t32(31 downto 6);
                         s_modc <= to_unsigned(C_VWRAP * 256, 25);
                         -- fog factors: Night = field 1/4, orange 1/2
@@ -758,12 +893,12 @@ begin
                             s_for <= s_a;
                         end if;
                         s_wampn <= s_a(4 downto 2);
-                    when 21 to 29 =>
+                    when 20 to 28 =>
                         if ('0' & s_vm) >= ("00" & s_modc) then
                             s_vm <= s_vm - resize(s_modc, 26);
                         end if;
                         s_modc <= '0' & s_modc(24 downto 1);
-                    when 20 =>
+                    when 19 =>
                         if s_sneg = '1' then
                             s_vr <= signed(resize(s_vcen(22 downto 6), 19))
                                     - signed(resize(s_vm(16 downto 0), 19));
@@ -771,7 +906,7 @@ begin
                             s_vr <= signed(resize(s_vcen(22 downto 6), 19))
                                     + signed(resize(s_vm(16 downto 0), 19));
                         end if;
-                    when 19 =>
+                    when 18 =>
                         if s_vr < 0 then
                             s_vn <= unsigned(resize(s_vr + to_signed(C_VWRAP, 19), 17));
                         elsif s_vr >= to_signed(C_VWRAP, 19) then
@@ -780,46 +915,46 @@ begin
                             s_vn <= unsigned(s_vr(16 downto 0));
                         end if;
 
-                    -- palette fade: issue (18..10), result copied 3 later
-                    when 18 =>
+                    -- palette fade: issue (17..9), result copied 3 later
+                    when 17 =>
                         s_ma <= resize(s_pbg_y - 64, 12); s_mb <= "000" & s_fbg;
                         s_lsg0 <= '0'; s_lyc0 <= '1';
-                    when 17 =>
+                    when 16 =>
                         s_ma <= resize(f_cmag(s_pbg_u), 12); s_mb <= "000" & s_fbg;
                         s_lsg0 <= not s_pbg_u(9); s_lyc0 <= '0';
-                    when 16 =>
+                    when 15 =>
                         s_ma <= resize(f_cmag(s_pbg_v), 12); s_mb <= "000" & s_fbg;
                         s_lsg0 <= not s_pbg_v(9); s_lyc0 <= '0';
-                    when 15 =>
+                    when 14 =>
                         n_bg_y <= s_lr;
                         s_ma <= resize(s_por_y - 64, 12); s_mb <= "000" & s_for;
                         s_lsg0 <= '0'; s_lyc0 <= '1';
-                    when 14 =>
+                    when 13 =>
                         n_bg_u <= s_lr;
                         s_ma <= resize(f_cmag(s_por_u), 12); s_mb <= "000" & s_for;
                         s_lsg0 <= not s_por_u(9); s_lyc0 <= '0';
-                    when 13 =>
+                    when 12 =>
                         n_bg_v <= s_lr;
                         s_ma <= resize(f_cmag(s_por_v), 12); s_mb <= "000" & s_for;
                         s_lsg0 <= not s_por_v(9); s_lyc0 <= '0';
-                    when 12 =>
+                    when 11 =>
                         n_or_y <= s_lr;
                         s_ma <= resize(s_pre_y - 64, 12); s_mb <= "000" & s_fre;
                         s_lsg0 <= '0'; s_lyc0 <= '1';
-                    when 11 =>
+                    when 10 =>
                         n_or_u <= s_lr;
                         s_ma <= resize(f_cmag(s_pre_u), 12); s_mb <= "000" & s_fre;
                         s_lsg0 <= not s_pre_u(9); s_lyc0 <= '0';
-                    when 10 =>
+                    when 9 =>
                         n_or_v <= s_lr;
                         s_ma <= resize(f_cmag(s_pre_v), 12); s_mb <= "000" & s_fre;
                         s_lsg0 <= not s_pre_v(9); s_lyc0 <= '0';
-                    when 9 => n_re_y <= s_lr;
-                    when 8 => n_re_u <= s_lr;
-                    when 7 => n_re_v <= s_lr;
+                    when 8 => n_re_y <= s_lr;
+                    when 7 => n_re_u <= s_lr;
+                    when 6 => n_re_v <= s_lr;
 
                     -- per-pixel u step = du (per virtual unit) * x step
-                    when 6 =>
+                    when 5 =>
                         case s_xs is
                             when "100"  => s_dupn <= s_dun(20 downto 0) & '0';
                             when "011"  => s_dupn <= s_dun + ('0' & s_dun(21 downto 1));
@@ -836,6 +971,8 @@ begin
                 s_saw      <= '0';
                 s_vs_pulse <= '1';
                 s_first    <= '1';
+                s_hrow     <= s_hrown;
+                s_hrown    <= (others => '1');
 
                 s_k1  <= unsigned(registers_in(0));
                 s_k2  <= unsigned(registers_in(1));
@@ -855,6 +992,8 @@ begin
             if s_e_av = '1' then
                 s_first  <= '0';
                 s_wamp   <= s_wampn;
+                s_cam    <= s_camn;
+                s_cf     <= s_cfn;
                 c_bg_y <= n_bg_y;  c_bg_u <= n_bg_u;  c_bg_v <= n_bg_v;
                 c_or_y <= n_or_y;  c_or_u <= n_or_u;  c_or_v <= n_or_v;
                 c_re_y <= n_re_y;  c_re_u <= n_re_u;  c_re_v <= n_re_v;
@@ -883,10 +1022,12 @@ begin
             s_avid_p <= data_in.avid;
 
             v_y := unsigned(data_in.y);
-            if v_y > 64 then
-                s_lum4 <= resize(v_y - 64, 10) & "00";
-            else
-                s_lum4 <= (others => '0');
+            if data_in.avid = '1' then
+                if v_y > 64 then
+                    s_lum <= v_y - 64;
+                else
+                    s_lum <= (others => '0');
+                end if;
             end if;
 
             if data_in.avid = '1' and s_avid_p = '0' then
@@ -900,13 +1041,161 @@ begin
     end process p_acc;
 
     ------------------------------------------------------------------------
+    -- S9 HALFTONE FILTER.  The luma runs through a one-pole along the line
+    -- (h_acc, stepped every 2nd virtual px), is sampled once per 8-px column
+    -- and mixed into that column's memory (h_ram, stepped every 2nd virtual
+    -- row).  The hexagons read the memory a few columns ahead, which takes
+    -- back the lag of the pole, through a short one-pole (h_out) that rounds
+    -- the column steps.  Widths follow the row's hexagon size (s_hk).
+    ------------------------------------------------------------------------
+    p_half : process(clk)
+        variable v_c   : unsigned(4 downto 0);
+        variable v_d   : signed(16 downto 0);
+        variable v_x   : signed(16 downto 0);
+        variable v_stb : std_logic;
+    begin
+        if rising_edge(clk) then
+            h_av <= data_in.avid;
+            case s_hk is
+                when "00"   => h_lead <= "0011";
+                when "01"   => h_lead <= "0100";
+                when "10"   => h_lead <= "0110";
+                when others => h_lead <= "1010";
+            end case;
+
+            v_c   := resize(h_cfr, 5) + resize(s_xs, 5);
+            v_stb := v_c(2) xor h_cfr(2);
+            h_st  <= '0' & h_st(1 to 4);
+
+            if data_in.avid = '1' and h_av = '0' then
+                h_run <= '1';
+                s_top   <= s_toparm;
+                s_toparm <= '0';
+                h_col <= (others => '0');
+                h_cfr <= (others => '0');
+                h_ext <= (others => '0');
+            elsif h_run = '1' then
+                h_cfr <= v_c(3 downto 0);
+                -- along the line (the first column just follows the picture:
+                -- the pole must not start on the end of the line above)
+                v_d := signed('0' & s_lum & "000000") - signed('0' & h_acc);
+                case s_hk is
+                    when "00"   => v_x := shift_right(v_d, 2);
+                    when "01"   => v_x := shift_right(v_d, 3);
+                    when "10"   => v_x := shift_right(v_d, 4);
+                    when others => v_x := shift_right(v_d, 5);
+                end case;
+                if h_col = 0 then
+                    h_acc <= s_lum & "000000";
+                elsif v_stb = '1' then
+                    h_acc <= unsigned(signed(h_acc) + v_x(15 downto 0));
+                end if;
+                if v_c(4) = '1' then            -- column finished
+                    h_smp   <= h_acc;
+                    h_wc    <= h_col;
+                    h_st(1) <= '1';
+                    h_col   <= h_col + 1;
+                    if h_av = '0' then
+                        h_ext <= h_ext + 1;
+                        if h_ext = 11 then
+                            h_run <= '0';
+                        end if;
+                    end if;
+                end if;
+            end if;
+
+            -- column memory: read c, read c + lead, mix, write c
+            if h_st(1) = '1' then
+                h_ra <= h_wc;
+            elsif h_st(2) = '1' then
+                h_ra <= h_wc + resize(h_lead, 8);
+                h_wa <= h_wc;
+            elsif h_run = '0' and h_st = "00000" then   -- blanking: ready for column 0
+                h_ra <= resize(h_lead, 8) - 1;
+            end if;
+            if h_st(3) = '1' then
+                h_old <= h_rd;
+            end if;
+            if h_st(4) = '1' or (h_run = '0' and h_st = "00000") then
+                h_disp <= h_rd;
+            end if;
+            if h_st(4) = '1' then
+                h_dif <= signed('0' & h_smp) - signed('0' & h_old);
+            end if;
+            if s_ys(11 downto 10) /= 0 or s_ys(9 downto 8) = "11" then  -- lines 4 virtual rows apart
+                v_x := h_dif;
+            else
+                v_x := shift_right(h_dif, 1);
+            end if;
+            case s_hk is
+                when "00"   => null;
+                when "01"   => v_x := shift_right(v_x, 1);
+                when "10"   => v_x := shift_right(v_x, 2);
+                when others => v_x := shift_right(v_x, 3);
+            end case;
+            if s_top = '1' then                 -- first line: take it as it is
+                v_x := h_dif;
+            end if;
+            h_wd <= unsigned(signed(h_old) + v_x(15 downto 0));
+            h_we <= h_st(5) and (s_vstb or s_top);
+
+            -- the size the pattern sees
+            if h_run = '0' then
+                h_out <= h_disp;
+            elsif v_stb = '1' then
+                v_d := signed('0' & h_disp) - signed('0' & h_out);
+                h_out <= unsigned(signed(h_out) + resize(shift_right(v_d, 2), 16));
+            end if;
+            h_prod <= h_out(15 downto 6) * s_hg;
+
+            if s_vs_pulse = '1' then
+                s_toparm <= '1';
+            end if;
+        end if;
+    end process p_half;
+
+    p_hram : process(clk)
+    begin
+        if rising_edge(clk) then
+            h_rd <= unsigned(h_ram(to_integer(h_ra)));
+            if h_we = '1' then
+                h_ram(to_integer(h_wa)) <= std_logic_vector(h_wd);
+            end if;
+        end if;
+    end process p_hram;
+
+    ------------------------------------------------------------------------
+    -- the camera for the rows beyond the horizon: tapped from data_in, 5
+    -- clocks to R5; one step per clock: offset, x fade, offset back
+    ------------------------------------------------------------------------
+    p_cam : process(clk)
+    begin
+        if rising_edge(clk) then
+            k1_y <= unsigned(data_in.y);
+            k1_u <= unsigned(data_in.u);
+            k1_v <= unsigned(data_in.v);
+            k2_y <= signed('0' & k1_y) - to_signed(64, 11);
+            k2_u <= signed('0' & k1_u) - to_signed(512, 11);
+            k2_v <= signed('0' & k1_v) - to_signed(512, 11);
+            k3_y <= k2_y * signed('0' & s_cf);
+            k3_u <= k2_u * signed('0' & s_cf);
+            k3_v <= k2_v * signed('0' & s_cf);
+            k4_y <= k3_y(17 downto 6) + to_signed(64, 12);
+            k4_u <= k3_u(17 downto 6) + to_signed(512, 12);
+            k4_v <= k3_v(17 downto 6) + to_signed(512, 12);
+            k5_y <= unsigned(k4_y(9 downto 0));
+            k5_u <= unsigned(k4_u(9 downto 0));
+            k5_v <= unsigned(k4_v(9 downto 0));
+        end if;
+    end process p_cam;
+
+    ------------------------------------------------------------------------
     -- R1: fold u to |x| (14-bit, 4 frac bits), raw v, halftone radius,
     -- weave cell indices (cell ~1-2 px at the frame zoom octave).
     ------------------------------------------------------------------------
     p_r1 : process(clk)
         variable v_u  : unsigned(13 downto 0);
         variable v_s  : signed(14 downto 0);
-        variable v_h  : signed(14 downto 0);
         variable v_cu : unsigned(8 downto 0);
         variable v_cv : unsigned(9 downto 0);
     begin
@@ -922,14 +1211,7 @@ begin
 
             -- S9 Halftone: bright input = big red hexagon
             if s_sw(2) = '1' then
-                v_h := resize(s_hrb, 15) + signed(resize(s_lum4, 15));
-                if v_h < 0 then
-                    r1_hr <= (others => '0');
-                elsif v_h > 6880 then
-                    r1_hr <= to_unsigned(6880, 13);
-                else
-                    r1_hr <= unsigned(v_h(12 downto 0));
-                end if;
+                r1_hr <= h_prod(16 downto 4);
             else
                 r1_hr <= s_hr;
             end if;
@@ -1137,6 +1419,10 @@ begin
                 s_out_y <= to_unsigned(64, 10);
                 s_out_u <= to_unsigned(512, 10);
                 s_out_v <= to_unsigned(512, 10);
+            elsif s_cam = '1' then           -- S9: the camera beyond the horizon
+                s_out_y <= k5_y;
+                s_out_u <= k5_u;
+                s_out_v <= k5_v;
             else
                 s_out_y <= v_y;
                 s_out_u <= v_u;
