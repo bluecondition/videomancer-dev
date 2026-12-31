@@ -26,9 +26,11 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-EXPB, P2B = 0, 256
+EXPB, P2B, F8B = 0, 256, 272
 FT = [int(round(32768 * 2 ** (i / 256.0))) for i in range(256)]
 FT += [1 << k for k in range(16)]
+# the motion per field in eighths, by timing ID: 1080p30 is the reference, every other field rate moves at its speed
+FT += [4, 5, 4, 10, 4, 5, 4, 8, 5, 10, 4, 10, 5, 8, 4, 8]
 FT += [0] * (512 - len(FT))
 
 DEFAULTS = dict(k1=512, k2=512, k3=409, k4=731, k5=680, k6=1023, p12=1023)
@@ -38,7 +40,7 @@ DEFAULTS = dict(k1=512, k2=512, k3=409, k4=731, k5=680, k6=1023, p12=1023)
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, W=8, H=9, YS=10, ROM=11, CNT=12, XS=13)
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, W=8, H=9, YS=10, ROM=11, CNT=12, XS=13, TID=14)
 CONDS = dict(LT=0, GLIDE=1, INK=2, FINE=3, DIVE=4, GE=8, NGLIDE=9, NINK=10, NFINE=11, NDIVE=12)
 OUTS = dict(ADR=0, NK1=1, NK2=2, NK3=3, NK4=4, NK5=5, NK6=6, NK7=7, MD=8, NH=9, P0=10, DP=11, S0=12, DS=13,
             H0=14, DOFF=15, KB=16, MU=17, RW=18, HW=19, VX0=20, G6=21, HZ=22, HF=23)
@@ -180,17 +182,19 @@ def PROGRAM():
         hold(inp, h); glide(h, acc, sh)
 
     # ---- DRIFT (Hypnos v1.1.0): v = K5 - 512; |v| < 24 still, else 2^-12 .. 2^-3.9 cycle per field,
-    #      exponential (mantissa from the exp table, octave by 2^k); the phase wraps at one cycle (Q18).
+    #      exponential (mantissa from the exp table, octave by 2^k); the phase wraps at one cycle (Q21:
+    #      three bits under the speed's unit, so that the step can be scaled in eighths by the field rate).
     #      One cycle = four bands of stream (Flake and Dive) and one level (x3) of zoom (Dive).
     still, dpos, dwrap = a.new(), a.new(), a.new()
     a.LD('a5'); a.SHR(6); a.SUBI(512); a.ST('v'); a.abs_('t9'); a.SUBI(24); a.SKIP('GE'); a.JMP(still)
     a.ST('u'); a.SHR(4); a.ADD('u'); a.ST('ls'); a.SHR(6); a.ST('t5'); a.MULI(64); a.ST('t4')
     a.LD('ls'); a.SUB('t4'); a.MULI(4); a.ADDI(EXPB); a.OUT('ADR'); a.IN('ROM'); a.SHR(9); a.ST('t4')
     a.LD('t5'); a.ADDI(P2B); a.OUT('ADR'); a.IN('ROM'); a.MUL('t4'); a.ST('spd')
+    a.IN('TID'); a.ADDI(F8B); a.OUT('ADR'); a.IN('ROM'); a.MUL('spd'); a.ST('spd')
     a.LD('v'); a.SKIP('LT'); a.JMP(dpos)
-    a.LD('ph'); a.SUB('spd'); a.SKIP('GE'); a.ADD(1 << 18); a.JMP(dwrap)
+    a.LD('ph'); a.SUB('spd'); a.SKIP('GE'); a.ADD(1 << 21); a.JMP(dwrap)
     a.label(dpos)
-    a.LD('ph'); a.ADD('spd'); a.ST('t4'); a.SUB(1 << 18); a.SKIP('GE'); a.LD('t4')
+    a.LD('ph'); a.ADD('spd'); a.ST('t4'); a.SUB(1 << 21); a.SKIP('GE'); a.LD('t4')
     a.label(dwrap)
     a.ST('ph')
     a.label(still)
@@ -219,7 +223,7 @@ def PROGRAM():
     a.ST('gq'); a.MUL('R2'); a.SHR(16); a.ST('G2')
     a.LD('kq'); a.ADDI(4 + P2B); a.OUT('ADR'); a.IN('ROM'); a.ST('P2k')            # one band, LSBs
     a.LD('kq'); a.ADDI(6 + P2B); a.OUT('ADR'); a.IN('ROM'); a.ST('P2k4')           # the tone cycle (4 bands)
-    a.LD('ph'); a.SHR(4); a.MUL('P2k4'); a.SHR(14); a.OUT('DOFF')                  # the stream, LSBs
+    a.LD('ph'); a.SHR(7); a.MUL('P2k4'); a.SHR(14); a.OUT('DOFF')                  # the stream, LSBs
     # the rim (Grey / Fine: P / 4; Ink Bold: two pixels) and the Fine half width max(P / 12, one pixel)
     rwi, rwd, hwk = a.new(), a.new(), a.new()
     a.SKIP('NINK'); a.JMP(rwi)
@@ -247,7 +251,7 @@ def PROGRAM():
     a.label(dc7)
     a.LD('psq'); a.MUL('t4'); a.SHR(16); a.ST('D8'); a.JMP(sd)
     a.label(dv)
-    a.LD('a3'); a.SUB(26176); a.MULI(808); a.SHR(16); a.ST('t4'); a.LD('ph'); a.SHR(10); a.ADD('t4'); a.ST('t5')
+    a.LD('a3'); a.SUB(26176); a.MULI(808); a.SHR(16); a.ST('t4'); a.LD('ph'); a.SHR(13); a.ADD('t4'); a.ST('t5')
     a.SHR(8); a.MULI(256); a.ST('t4'); a.LD('t5'); a.SUB('t4'); a.ST('lev')
     a.MULI(406); a.SHR(8); a.ADD(2825); a.ST('lS')
     a.LD('psq'); a.MULI(1536); a.SHR(16); a.ADD('lev'); a.ST('D8')

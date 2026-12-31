@@ -1,5 +1,22 @@
 # Koch (Straightedge)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- The live picture shows across the whole screen. Star size (koch.vhd, gain table fill): start at 16 of 255 and step 1.25 instead of
+  64 and 2, so the first small stars stand at about 7 % of white and full ones at 95 % (the Osc source keeps twice the gain); the
+  smallest stars are drawn from 2 px radius (`v7_r < 2`, was 3). Grey: the stars blend toward black where the tone under them is light
+  (`bl_y(2)(9)`), else toward white as before, so the white flake carries the picture too. Ink and Fine draw them as before.
+  Faces, Camera 0 against 100 %, Grey: mean change 30 of 1023 (17 before), 5.6 % of the pixels far apart (3.1 %); 16 grey bars: the stars
+  grow from the second bar on. A black input keeps the clean figure bit for bit.
+- Same speed in every format (1080p30 is the reference): koch.py FT words 272 .. 287 hold the motion per field in eighths by timing ID
+  (4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25 fields); the engine multiplies the Drift step with it and keeps the phase in Q21. The Osc
+  lattice counts eighths (s_ot, 14 bits). Glide stays per field.
+- Done before this pass: HSYNC / VSYNC wait four clocks (latency 52), all presets store twelve controls. Preset Init added.
+- Regression, black input: power-up and all presets d = 0.00 against the published source at 720p and 480i (Drift still) and at 1080p30
+  with the default Drift. 60 fields a second: the picture after 2 n fields is today's after n (480i and 720p step alike; bands and dive at Drift 850 keep the same distance over the run).
+- Size 6,264 cells, 17 RAM; Fmax HD Analog 95.1 MHz (seed 1), 90.4 (seed 2). Latency check PASS, 52.
+- Build (stock LZX flow on core 1.0.3, seed 23, 8 of 8): MHz HD Analog 88.32, SD Analog 89.60, HD HDMI 88.82, SD HDMI 90.76, HD Dual 94.23, SD Dual 92.58, HD Standalone 89.37, SD Standalone 89.51; HD HDMI HSYNC -0.84 ns.
+
 **v0.1.0 built 2026-11-17, not flashed.** Flash `out/rev_b/ron/straightedge/koch.vmprog`.
 
 ## What it draws
@@ -44,9 +61,9 @@ reflections are exact and there is no per-pixel multiplier in the geometry:
 
 ## Motion
 
-One drift phase (Q18 cycles), stepped once per field by a signed speed from K5: zero within 24 counts of the
-centre, then exponential from 2^-12 to 2^-3.9 cycle per field (capped there: a quarter cycle per field strobes).
-Default K5 = 680: 332 / 2^18 per field, one cycle every 13 s at 60 Hz. The phase is advanced by the per-field
+One drift phase (Q21 cycles), stepped once per field by a signed speed from K5: zero within 24 counts of the
+centre, then exponential from 2^-12 to 2^-3.9 cycle per 1080p30 field, other formats in proportion (capped there: a quarter cycle per field strobes).
+Default K5 = 680: 332 / 2^18 per 1080p30 field, one cycle every 26 s. The phase is advanced by the per-field
 engine, which is started once per field at the vertical-blank zone ("no active video for 1024 clocks").
 - Flake: one cycle = 4 bands of stream (the tone cycle), so the wrap is seamless.
 - Dive: one cycle = one level of zoom (x3 about the tip) and 4 bands of stream. At the wrap every generation
@@ -59,16 +76,16 @@ RTL-checked: see Status.
 Changed from the spec (the block luma setting the depth, or the band phase): neither makes a subject readable
 (depth only changes how fine the edge is; a phase step tears the bands). Tone steps and band weight per block
 were also tried and dropped. What is built is a halftone made of the program's own primitive:
-- luma (or Osc) -> gain table from K6 (dark areas below luma8 64 give nothing) -> 32-px box -> a vertical
+- luma (or Osc) -> gain table from K6 (v1.1.0: only the darkest 7 % give nothing) -> 32-px box -> a vertical
   one-pole per block column -> sampled at the end of every 32 x 32 virtual-px block (60 x 34 blocks) as a star
   size 0 .. 15 px, 4 bits, into block RAM: one write statement, two banks swapped once per field at the zone
   start, so the bank being read is never the bank being written; power-up contents 0 = no stars.
 - the next field draws one hexagram flake (Koch generation 1) at the centre of every block, its circumradius the
-  held size (constant across the block; sizes under 3 px are not drawn). Grey: a white film. Ink: XOR. Fine:
+  held size (constant across the block; sizes under 2 px are not drawn). Grey: a white film on dark tones, a black one on light tones. Ink: XOR. Fine:
   2.5-px outlines.
 - 0 % or a black input = exactly the clean figure. 25 %: small stars in the bright areas only. 50 %: half size.
-  100 %: bright areas are a dense screen of large stars, dark areas keep the clean figure, so the subject reads
-  as a halftone behind the flake (the flake's own white hides the screen in Grey).
+  100 %: bright areas are a dense screen of large stars, dark areas small ones, black areas none, so the subject
+  reads as a halftone across the whole screen.
 - Osc: the drifting lattice at twice the level: diamonds of large and small stars crossing the picture.
 
 ## Engine
@@ -83,7 +100,7 @@ were also tried and dropped. What is built is a halftone made of the program's o
 - Per pixel (48 clocks): one beam DDA (p = a1 - a2), the front (3 stages), seven levels of sort / fold
   (2 stages each), the fold distance, band number and edge distance, coverage (two 7 x 6 multiplies by the
   LSB size), three blends (band, rim, stars), luma [1 2 1]/4, 13/16 toward black (white 777), blanking gate.
-- Generated avid (the shell's parity-locked start), one latency (48) in every mode, virtual 1080-line
+- Generated avid (the shell's parity-locked start), one latency (52) in every mode, virtual 1080-line
   coordinates (SD shows the centre 4:3), anti-aliasing in real pixels.
 
 ## Status
@@ -128,10 +145,10 @@ were also tried and dropped. What is built is a halftone made of the program's o
 - The outside bands follow the hexagram (generation 1), not the full curve: the fold distance of the fine
   generations serrates every far band and throws thin spurs along the notch axes. In Dive the outside is the
   plain corner. The inside bands and the curve use every generation.
-- Camera target changed to the star screen (see Camera). In Grey the screen is hidden where the figure is
-  already white (the rim and the white bands).
+- Camera target changed to the star screen (see Camera). In Grey the stars are black where the figure is
+  light (v1.1.0).
 - Dive: K1 / K2 are limited to +-600 / +-337 so that the zoom's wrap stays off screen. K3 is a zoom offset there.
-- Drift tops out at 2^-3.9 cycle per field.
+- Drift tops out at 2^-3.9 cycle per 1080p30 field.
 - Seven generations; the finest drawn has segments of about 3 virtual px.
 - Anti-aliasing uses the horizontal pixel as its unit: on interlaced SD rasters edges are a little hard vertically.
 - The first field after configuration is not valid (the source width is not yet measured).

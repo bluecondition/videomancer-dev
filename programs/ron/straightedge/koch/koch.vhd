@@ -22,7 +22,7 @@
 --   K4  Bands    band period 16 .. 256 virtual px, exponential                     (glided)
 --   K5  Drift    bipolar speed (Hypnos): bands stream out of (into) the curve; Dive: + the endless zoom
 --   K6  Camera   a screen of little hexagram flakes, one per 32-px block, sized by the block's luma (glided);
---                a white film in Grey, XOR in Ink
+--                white on the dark tones and black on the light ones in Grey, XOR in Ink
 --   S7  Glide    Off / On      S8 View   Flake / Dive       S9 Tone   Grey / Ink
 --   S10 Weight   Bold / Fine   S11 Source Video / Osc
 --   P12 Depth    the generations, continuous: triangle -> the full curve          (glided)
@@ -208,7 +208,8 @@ architecture koch of program_top is
     -- [D] source field (riley's / dazzle's front: Osc lattice, gain table, box)
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field: 128 and 96 a field both close at the wrap
+    signal s_ospd : unsigned(3 downto 0) := "1000";            -- 4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25 fields: the same speed everywhere
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -220,7 +221,8 @@ architecture koch of program_top is
     signal gt_q, s_tv, s_tvd, s_sfirst, gt_wd : unsigned(15 downto 0) := (others => '0');
     signal gt_wa, gt_i : unsigned(7 downto 0) := (others => '0');
     signal gt_we, gt_run : std_logic := '0';
-    signal gt_acc : signed(23 downto 0) := (others => '0');
+    signal gt_acc : signed(24 downto 0) := (others => '0');
+    signal c_g65 : unsigned(15 downto 0) := (others => '0');            -- 5 c_g6
     signal s_col : unsigned(10 downto 0) := (others => '0');
     signal bx_ram : t_gt := (others => (others => '0'));
     attribute no_rw_check of bx_ram : signal is true;
@@ -387,6 +389,12 @@ begin
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             s_ilr <= f_il(s_tid);
+            case s_tid is
+                when x"7" | x"D" | x"F" => s_ospd <= "1000";
+                when x"3" | x"9" | x"B" => s_ospd <= "1010";
+                when x"1" | x"5" | x"8" | x"C" => s_ospd <= "0101";
+                when others => s_ospd <= "0100";
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -466,6 +474,7 @@ begin
         unsigned(ft_q)              when x"B",
         resize(e_cnt, 16)           when x"C",
         resize(s_xs, 16)            when x"D",
+        resize(unsigned(s_tid), 16) when x"E",
         resize(unsigned(registers_in(to_integer(unsigned(e_irf(2 downto 0))))), 16) when others;
 
     e_out <= '1' when e_run = '1' and e_ph = "10" and x_out = '1' else '0';
@@ -674,14 +683,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -784,18 +793,19 @@ begin
                 when others => cs_st <= "000";
             end case;
 
-            -- gain table fill (zone, after the engine): T(i) = max(0, (i - 64) * 2 K6 * 8) >> 9 (Osc: >> 8), by
-            -- accumulation: dark areas keep the clean figure, bright ones reach the full star
+            -- gain table fill (zone, after the engine): T(i) = max(0, (i - 16) * 5 K6 * 8) >> 11 (Osc: >> 10), by
+            -- accumulation: the stars start at 7 % of white and are full at 95 %; black keeps the clean figure
             gt_we <= '0';
+            c_g65 <= resize(c_g6 & "00", 16) + resize(c_g6, 16);
             if e_rund = '1' and e_run = '0' then
                 gt_run <= '1'; gt_i <= (others => '0');
-                gt_acc <= to_signed(0, 24) - signed(resize(c_g6 & "0000000", 24));
+                gt_acc <= to_signed(0, 25) - signed(resize(c_g65 & "0000", 25));
             elsif gt_run = '1' then
                 gt_we <= '1'; gt_wa <= gt_i;
-                if gt_acc(23) = '1' then gt_wd <= (others => '0');
-                elsif s_src = '1' then gt_wd <= resize(unsigned(gt_acc(21 downto 8)), 16);
-                else gt_wd <= resize(unsigned(gt_acc(21 downto 9)), 16); end if;
-                gt_acc <= gt_acc + signed(resize(c_g6 & '0', 24)); gt_i <= gt_i + 1;
+                if gt_acc(24) = '1' then gt_wd <= (others => '0');
+                elsif s_src = '1' then gt_wd <= resize(unsigned(gt_acc(23 downto 10)), 16);
+                else gt_wd <= resize(unsigned(gt_acc(23 downto 11)), 16); end if;
+                gt_acc <= gt_acc + signed(resize(c_g65, 25)); gt_i <= gt_i + 1;
                 if gt_i = 255 then gt_run <= '0'; end if;
             end if;
         end if;
@@ -1107,7 +1117,7 @@ begin
                 when others => v7_c <= v_sd + 8;
             end case;
             v7_r <= v6_r;
-            if v7_r < 3 or v7_c < 0 then v8_cs <= (others => '0');
+            if v7_r < 2 or v7_c < 0 then v8_cs <= (others => '0');
             elsif v7_c > 16 then v8_cs <= to_unsigned(16, 5);
             else v8_cs <= unsigned(v7_c(4 downto 0)); end if;
         end if;
@@ -1117,7 +1127,7 @@ begin
     -- [E] THE THREE BLENDS, y = base + ((target - base) cov + 8) / 16, three clocks each:
     --   1  the band (far -> own)                T + 35 .. 37
     --   2  the rim (-> the rim tone)            T + 38 .. 40
-    --   3  the stars (Grey: -> white; Ink: -> the inverse, 1004 - y)  T + 41 .. 43
+    --   3  the stars (Grey: -> white, on the light tones -> black; Ink: -> the inverse, 1004 - y)  T + 41 .. 43
     ---------------------------------------------------------------------------
     p_blend : process(clk)
         variable v_g : signed(15 downto 0);
@@ -1129,7 +1139,9 @@ begin
             bl_df(2) <= signed(resize(c_rt, 11)) - signed(resize(bl_y(1), 11));
             bl_cv(2) <= cr_p(19 downto 15); bl_b1(2) <= bl_y(1);
             if s_ink = '1' then bl_df(3) <= to_signed(1004, 11) - signed(resize(bl_y(2) & '0', 11));     -- Ink: XOR
-            else bl_df(3) <= to_signed(940, 11) - signed(resize(bl_y(2), 11)); end if;                  -- Grey: a white film
+            elsif bl_y(2)(9) = '1' then bl_df(3) <= to_signed(64, 11) - signed(resize(bl_y(2), 11));     -- Grey: black on
+            else bl_df(3) <= to_signed(940, 11) - signed(resize(bl_y(2), 11)); end if;                  -- the light tones,
+                                                                                                        -- white on the dark
             bl_cv(3) <= v8_cs; bl_b1(3) <= bl_y(2);
             for k in 1 to 3 loop
                 if bl_cv(k)(4) = '1' then
