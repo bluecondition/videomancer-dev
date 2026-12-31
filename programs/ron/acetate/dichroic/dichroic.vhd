@@ -104,6 +104,8 @@ architecture dichroic of program_top is
     signal lp_a, lp_r : unsigned(15 downto 0) := (others => '0');
     signal q_x    : unsigned(15 downto 0) := (others => '0');
     signal q_om   : unsigned(8 downto 0) := (others => '0');
+    signal q_tb   : unsigned(8 downto 0) := (others => '0');
+    signal q_omt  : unsigned(11 downto 0) := (others => '0');              -- Twist's share of its strength x 2048
     signal q_ap   : unsigned(14 downto 0) := (others => '0');
     signal q_n    : unsigned(5 downto 0) := to_unsigned(14, 6);
     signal q_rn, q_step, q_gstep : unsigned(15 downto 0) := (others => '0');
@@ -269,7 +271,7 @@ architecture dichroic of program_top is
     signal cm_o2, cm_h1s : unsigned(15 downto 0) := (others => '0');
     signal cm_dd  : signed(16 downto 0) := (others => '0');
     signal cm_nv  : unsigned(7 downto 0) := (others => '0');
-    signal cm_mr  : unsigned(6 downto 0) := (others => '0');
+    signal cm_mr  : unsigned(7 downto 0) := (others => '0');
     signal cm_acc, cm_c : unsigned(15 downto 0) := (others => '0');
 
     ---------------------------------------------------------------------------
@@ -371,11 +373,9 @@ begin
                 s_w <= s_wmax; s_wmax <= (others => '0');
             end if;
 
-            -- K4: the label index at load (0 .. 3), else four zones latched 8 counts inside (the ends at once)
+            -- K4: four zones latched 8 counts inside (the ends at once; the load value, label index 0, is the first)
             v_k := unsigned(r_kin(3));
-            if v_k < 4 then
-                s_z4 <= v_k(1 downto 0);
-            elsif v_k(7 downto 3) /= "00000" and v_k(7 downto 3) /= "11111" then
+            if v_k(7 downto 3) /= "00000" and v_k(7 downto 3) /= "11111" then
                 s_z4 <= v_k(9 downto 8);
             elsif v_k(9 downto 3) = "0000000" then
                 s_z4 <= "00";
@@ -503,11 +503,11 @@ begin
                     when 7 => v_ma := resize(q_x, 20); v_mb := unsigned(sq_r);
                     when 8 => v_ma := to_unsigned(2129, 20); v_mb := resize(v_um, 16);
                     when 9 => v_ma := to_unsigned(C_DC_T_KT(s_tid), 20); v_mb := lp_r;
-                    when 10 => v_ma := resize(lp_r, 20); v_mb := resize(q_om, 16);
+                    when 10 => v_ma := resize(lp_r, 20); v_mb := resize(q_omt, 16);
                     when 11 =>
                         if r_cols = '1' then v_ma := to_unsigned(C_DC_T_KY(s_tid), 20);
                         else v_ma := to_unsigned(C_DC_T_KX(s_tid), 20); end if;
-                        v_mb := resize(v_pm(22 downto 8), 16);
+                        v_mb := resize(v_pm(25 downto 11), 16);
                     when 12 =>
                         v_ma := resize(v_pm(32 downto 16), 20);
                         if r_cols = '1' then v_mb := to_unsigned(C_DC_T_HM1(s_tid), 16);
@@ -633,7 +633,7 @@ begin
                         if k_h5 < 512 then r_P <= r_P - resize(v_p(35 downto 16), 24);
                         else r_P <= r_P + resize(v_p(35 downto 16), 24); end if;
                         lerp(C_DC_SEQ_C16, k_g12(12 downto 3), '0', 26);
-                    -- Twist: tq = cP (1 - mix); its step per px (Rows) or per line (Columns), centred
+                    -- Twist: tq = cP x its share (p_twist); its step per px (Rows) or per line (Columns), centred
                     when 26 => mulc(10, 27);
                     when 27 =>
                         mulc(11, 28);
@@ -749,6 +749,21 @@ begin
         end if;
     end process p_seq;
 
+    -- Twist's share: 1 - mix like Angle's up to the slider's middle; the upper half gives back up to a quarter of the
+    -- mix, so at full Camera the top still grows its lenses (0.37 of the strength instead of 0.16).  Settles long
+    -- before the sequencer reads it (state 26).
+    p_twist : process(clk)
+        variable v_lim : unsigned(8 downto 0);
+    begin
+        if rising_edge(clk) then
+            v_lim := not (q_om(7 downto 0) & '0');                             -- 2 mix - 1
+            if k_g12(12) = '0' or q_om(8) = '1' then q_tb <= (others => '0');
+            elsif k_g12(11 downto 3) > v_lim then q_tb <= v_lim;
+            else q_tb <= k_g12(11 downto 3); end if;
+            q_omt <= (q_om & "000") + resize(q_tb, 12);
+        end if;
+    end process p_twist;
+
     -- the window's exponent from S = min(pitch steepness, the Twist clamp): highest set bit in 2 .. 10 (2 below),
     -- the next bit as m (1 + m/2); 2^10 and up as 2^9 x 1.5
     p_em : process(clk)
@@ -860,14 +875,20 @@ begin
                 cm_h1 <= unsigned(v_f(15 downto 0));
             end if;
             -- cells: read, slew (1/8, SD 1/4; the field's first row loads), write; the gain on 7 bits
+            -- in the blanking the chain runs twice for column 0 without writing (s_idle(4) = '1', cm_col = 0), so the
+            -- next line starts on its own left edge instead of the last line's right one
             cm_ce(0) <= '0';
-            if cm_col(2 downto 0) = "111" then cm_ce(0) <= '1'; cms_ra <= cm_col(10 downto 3); end if;
+            if cm_col(2 downto 0) = "111"
+               or (s_idle(9 downto 5) = 0 and s_idle(4) /= s_idle(3) and s_idle(2 downto 0) = 7) then
+                cm_ce(0) <= '1'; cms_ra <= cm_col(10 downto 3);
+            end if;
             cm_ce(1 to 4) <= cm_ce(0 to 3);
             cm_old <= unsigned(cms_q);
             -- (timing) the slew in three steps: difference, update + write, clamp
             if cm_ce(2) = '1' then
                 cm_o2 <= cm_old; cm_h1s <= cm_h1;
                 cm_dd <= signed('0' & cm_h1) - signed('0' & cm_old);
+                if s_idle(4) = '1' then cm_dd <= (others => '0'); end if;
             end if;
             cms_we <= '0';
             if cm_ce(3) = '1' then
@@ -878,7 +899,7 @@ begin
                 else
                     v_n := signed('0' & cm_o2) + shift_right(cm_dd, 3);
                 end if;
-                cms_wd <= std_logic_vector(v_n(15 downto 0)); cms_wa <= cms_ra; cms_we <= '1';
+                cms_wd <= std_logic_vector(v_n(15 downto 0)); cms_wa <= cms_ra; cms_we <= not s_idle(4);
                 cm_nv <= unsigned(v_n(15 downto 8));
             end if;
             if cm_ce(4) = '1' then
@@ -887,12 +908,12 @@ begin
                 if v_c < 26 then cm_md <= (others => '0');
                 elsif v_c > 179 then cm_md <= to_unsigned(153, 8);
                 else cm_md <= v_c - 26; end if;
-                cm_mr <= r_gc; cm_acc <= (others => '0');
+                cm_mr <= '1' & r_gc; cm_acc <= (others => '0');
                 cm_c <= cm_acc;
-            else
+            elsif cm_mr(7 downto 1) /= 0 then                                 -- 7 steps, then the product stays
                 if cm_mr(0) = '1' then v_a := resize(cm_acc, 17) + shift_left(resize(cm_md, 17), 7);
                 else v_a := resize(cm_acc, 17); end if;
-                cm_acc <= v_a(16 downto 1); cm_mr <= '0' & cm_mr(6 downto 1);
+                cm_acc <= v_a(16 downto 1); cm_mr <= '0' & cm_mr(7 downto 1);
             end if;
             v_e := signed(resize(cm_c, 18)) - signed(resize(cm_h2, 18));
             v_f := signed(resize(cm_h2, 18)) + shift_right(v_e, 3);
@@ -1091,18 +1112,16 @@ begin
             p26_y <= unsigned(v_y(17 downto 8));
             p26_u <= unsigned(v_uu(15 downto 6));
             p26_v <= unsigned(v_vv(15 downto 6));
-            -- 27: black outside the generated avid
-            if av(C_D0 + 26) = '0' then
-                s_y11 <= to_unsigned(64, 10); s_u11 <= to_unsigned(512, 10); s_v11 <= to_unsigned(512, 10);
-            else
+            -- 27: outside the generated avid the last pixel stays (the filter's right edge)
+            if av(C_D0 + 26) = '1' then
                 s_y11 <= p26_y; s_u11 <= p26_u; s_v11 <= p26_v;
             end if;
         end if;
     end process p_pix;
 
     ---------------------------------------------------------------------------
-    -- [F] Output conditioning: [1 2 1]/4 on Y, U and V (neutral outside the
-    -- row), luma 13/16 above black, the blanking gate (stages 28 .. 30)
+    -- [F] Output conditioning: [1 2 1]/4 on Y, U and V (the first and last
+    -- pixel are their own neighbours), luma 13/16 above black, the blanking gate (stages 28 .. 30)
     ---------------------------------------------------------------------------
     p_out : process(clk)
         variable v_s : unsigned(11 downto 0);
@@ -1110,7 +1129,11 @@ begin
     begin
         if rising_edge(clk) then
             s_d1(0) <= s_y11; s_d1(1) <= s_u11; s_d1(2) <= s_v11;
-            s_d2 <= s_d1;
+            if av(C_D0 + 28) = '0' then
+                s_d2(0) <= s_y11; s_d2(1) <= s_u11; s_d2(2) <= s_v11;             -- the first pixel
+            else
+                s_d2 <= s_d1;
+            end if;
             v_s := resize(s_y11, 12) + shift_left(resize(s_d1(0), 12), 1) + resize(s_d2(0), 12);
             s_y13 <= v_s(11 downto 2);
             v_s := resize(s_u11, 12) + shift_left(resize(s_d1(1), 12), 1) + resize(s_d2(1), 12);

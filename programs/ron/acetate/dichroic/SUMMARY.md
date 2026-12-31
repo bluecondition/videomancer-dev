@@ -1,6 +1,27 @@
-DICHROIC v0.1.0 (Acetate #4): timing-closed, all 8 configs built; never flashed
+DICHROIC v1.1.0 (Acetate #4)
 programs/ron/acetate/dichroic/   vmprog: out/rev_b/ron/acetate/dichroic.vmprog
 Rebuild: ./build_set.sh acetate dichroic   ([firmware] seed = 3 in the TOML, for the HD HDMI HSYNC skew)
+
+## v1.1.0, 2026-12-31: approved changes from the published-set review
+
+- **No seam down the left edge.** The camera's gain product (`cm_acc`, p_cam) went on shifting after its 7 steps and
+  was 0 when a line's first cell latched it. `cm_mr` now carries a leading 1 and stops the multiplier, so the product
+  stays. In the blanking the cell chain runs twice more for column 0 without writing (`s_idle` 15 and 23), so the
+  next line starts on the left edge's own value instead of the right edge's. Column steps at x = 3-7 on the flat
+  source: 21-23 codes before, 1-2 now.
+- **Twist's top works at full Camera.** `p_twist`: up to the slider's middle Twist keeps today's share 1 - mix; from
+  512 up it gets back up to a quarter of the mix (`q_omt`, x 2048), so at K6 100 % the top carries 0.37 of the full
+  strength (0.16 before) and the lens lattice comes through the picture, in Rows and Columns. Done this way instead of
+  a lower default so that the starting picture and every preset except Helix stay the same, with and without a camera.
+- **First and last pixel column** repeat the picture's edge (p_pix stage 27, p_out) instead of being mixed with black.
+- **K4 Coating**: the lowest four counts are Magenta/Green like the rest of that zone (the label-index decode is gone;
+  the default is the first label).
+- Presets carry all twelve controls (packed bytes unchanged).
+- Speed: nothing to do, the wave and the Osc already run in real time (`KT16`, `OT` per timing ID).
+- Numbers: 7252 cells on HD Analog (7205 before), 24 block RAMs, HD Analog 84.0 MHz (seed 3) / 86.6 (seed 1), latency 40 in every mode. Fast model
+  against v1.0.0: power-up and all presets
+  except Helix differ only in the left 60 columns (the seam) and the last one, d 0.9-2.4 over the picture at 1080p;
+  Helix d 40 at 1080p, 202 with Glide settled (its lenses); a black input is identical apart from the edge columns.
 
 WHAT IT DRAWS
 Rows of dichroic-glass slats on a light table, filling the frame, turning in a slow travelling wave. Each slat's
@@ -73,3 +94,6 @@ HW UNKNOWNS
 - The parity-locked generated avid, the camera presence flag on a real black input, and HD HDMI bars are unverified
   (output conditioning is built in).
 - The K4 label-index decode and the hold end exceptions have only been checked in sims.
+
+
+Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 84.00, SD Analog 82.84, HD HDMI 78.73, SD HDMI 82.64, HD Dual 75.56, SD Dual 75.75, HD Standalone 75.15, SD Standalone 80.85; HD HDMI HSYNC -2.62 ns.

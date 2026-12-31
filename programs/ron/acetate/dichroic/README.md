@@ -2,7 +2,7 @@
 
 Slats of dichroic glass turning in a wave on a light table: the colour is the angle, overlaps multiply, Twist makes helices.
 
-**P12 (Twist):** twists each slat along its length: at 0% the slats are rigid bands coloured only by their tilt, and toward 100% every slat becomes a rainbow helix, the neighbours' turns lining up into a lattice of lenses.
+**P12 (Twist):** twists each slat along its length: at 0% the slats are rigid bands coloured only by their tilt, and toward 100% every slat becomes a rainbow helix, the neighbours' turns lining up into a lattice of lenses. With Camera at full the input picture holds the slats straighter, but the upper half of the slider still grows lenses through it.
 
 ## Controls
 
