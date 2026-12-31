@@ -1,5 +1,22 @@
 # Cassini (Vellum)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Targets: the second ring set runs at 3/4 of the first one's speed, against it** (`cassini.py`, label `dd`): it ran at 3 times the speed (the table adds 4 c_d16 to a phase that holds -1 drift, and c_d16 was
+  the whole drift). c_d16 is now 7/16 of the drift, so 4 c_d16 - drift = 3/4 drift. The accumulator `dl` keeps 36 bits and has no wrap of its own, so 3/4 of it never jumps. At full Drift, 1080p30:
+  set 1 -1/4 band per field, set 2 +3/16 (before: +3/4, which flickered).
+- **K4 Angle takes the short way round** (Cassini family; `cassini.py`, the K4 part of the knob loop): when the knob is half a turn or more away, the glide first moves one whole turn (8192 = 1024 counts) to
+  the knob's side, and comes back into 0 .. 8191 after the step: 1000 to 20 goes 1000, 1002, 1005 .. 1023, 0 .. 20. With Targets the two ends are not the same picture, so there it goes straight as before.
+- **Graph Paper** (`cassini.toml`): S9 Ink and K6 360 (35 %).
+- **Same speed in every format** (1080p30 is the reference): `s_spd8` = 4 / 5 / 8 / 10 eighths at 60 / 50 / 30 / 24-25 fields; the microprogram (IN SPD, port 14) scales the step of `dl`, which has three more
+  fraction bits (Q21); the Osc drift `s_ot` counts eighths (14 bits). Times given for 60 Hz further down are now twice as long.
+- Preset Init first (the defaults).
+- The knob subroutine CH now takes the knob in ACC and returns the glide in ACC, and the constants sit in the register file's power-up values (room for the changes; every other engine output checked equal to the published
+  program's over 2,400 fields of random knobs).
+- Checks: 1080p30 with the camera, power-up, Lemniscate, Field Plate, Wide Foci and Zoom Rings equal to the published program; Checkerboard (ring speed) and Graph Paper (its new values) differ as asked.
+- Microcode 488 of 512 words. Size 6,015 cells, 20 RAM (HD Analog). Fmax HD Analog 92.5 MHz (seed 1), 89.6 (seed 2). Two cells that got the same signal on two pins are gone (`p17_v` and the 3d fade term, written with the sign on top): the router could hang on them, on seed 1 too. Latency check PASS, 32.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 92.52, SD Analog 96.50, HD HDMI 90.05, SD HDMI 90.99, HD Dual 89.88, SD Dual 87.73, HD Standalone 90.05, SD Standalone 85.03; HD HDMI HSYNC +0.08 ns.
+
 **v0.1.0 built 2026-11-16, not flashed.** Flash `out/rev_b/ron/vellum/cassini.vmprog`.
 
 ## What it draws

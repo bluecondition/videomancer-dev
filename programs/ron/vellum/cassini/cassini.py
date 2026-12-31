@@ -52,7 +52,7 @@ DEFAULTS = dict(k1=512, k2=512, k3=512, k4=512, k5=660, k6=1023, p12=512)
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, XS=8, S2=9, LEFT=10, ROM=11, LPIX=13)
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, XS=8, S2=9, LEFT=10, ROM=11, LPIX=13, SPD=14)
 CONDS = dict(LT=0, GLIDE=1, TGT=2, SRC=3, GE=8, NGLIDE=9, NTGT=10, NSRC=11)
 OUTS = dict(ADR=0, EST=1, KB=2, GST=3, A2=4, ZY=5, DY=6, IY=7, D0=8, LDX=9, LY=10, DLY=11, E0=12, D16=13)
 RFW = 36
@@ -144,6 +144,8 @@ def PROGRAM():
     a.reg('vgs', (D['k5'] - 512) * 64)
     a.reg('dl', 0)
     a.reg('first', -1)
+    for n, v in (('c4096', 4096), ('c8192', 8192), ('c32k', 32768)):       # constants
+        a.reg(n, v)
 
     def sine():
         """ACC = sin(ACC) Q15, ACC = 0 .. 16384 a quarter turn: lo + ((hi - lo) fr) >> 6"""
@@ -157,9 +159,9 @@ def PROGRAM():
     a.LD('ix'); a.OUT('ADR'); a.IN('ROM'); a.ST('v0'); a.LD('ix'); a.ADDI(1); a.OUT('ADR'); a.IN('ROM')
     a.SUB('v0'); a.ST('dv'); a.LD('fx'); a.MUL('dv'); a.SHR(6); a.ADD('v0'); a.RET()
 
-    # ---- CH: hold + glide of one knob (see the loop below)
+    # ---- CH: hold + glide of one knob (see the loop below); ACC = the knob, returns ACC = the new glide
     a.label('CH')
-    a.LD('kin'); a.SUB('hh'); a.ADDI(1); a.SKIP('GE'); a.JMP('chtk')
+    a.ST('kin'); a.SUB('hh'); a.ADDI(1); a.SKIP('GE'); a.JMP('chtk')
     a.SUBI(3); a.SKIP('LT'); a.JMP('chtk')
     a.LD('first'); a.SKIP('GE'); a.JMP('chtk')
     a.LD('kin'); a.SUBI(1); a.SKIP('GE'); a.JMP('chtk')
@@ -173,15 +175,13 @@ def PROGRAM():
     a.LD('t2'); a.abs_('t3')
     a.SUBI(65); a.SKIP('LT'); a.JMP('ches')
     a.ADDI(60); a.SKIP('LT'); a.JMP('chst')                # |gap| - 5
-    a.label('chsn'); a.LD('t1'); a.ST('gg'); a.RET()
-    a.label('ches'); a.LD('t2'); a.SHR(4); a.ADD('gg'); a.ST('gg'); a.RET()
+    a.label('chsn'); a.LD('t1'); a.RET()
+    a.label('ches'); a.LD('t2'); a.SHR(4); a.ADD('gg'); a.RET()
     a.label('chst'); a.LDI(4); a.ST('t1'); a.LD('t2'); a.SKIP('GE'); a.LDI(-4); a.SKIP('LT'); a.LD('t1')
-    a.ADD('gg'); a.ST('gg'); a.RET()
+    a.ADD('gg'); a.RET()
 
     a.label('main')
     a.IN('XS'); a.ST('xs'); a.IN('S2'); a.ST('s2'); a.IN('LEFT'); a.ST('left'); a.IN('LPIX'); a.ST('lpix')
-    a.LDI(1024); a.MULI(32); a.ST('c32k')                                  # 32768
-    a.LDI(1024); a.MULI(256); a.ST('c18')                                  # 2^18
 
     # ---- SCALE first (last field's glided K3; the T fill starts on the E step):  B/2 = 2^(oB/256),
     # oB = g3/8 - 384; the E step (B/2) 16384 = MB << (3 + sB), MB the 12-bit mantissa
@@ -196,14 +196,28 @@ def PROGRAM():
     # exactly; Glide off or the first field: the held value.  (K5's glide is unused: Drift has its own.)
     for inp, h, g in (('K1', 'h1', 'g1'), ('K2', 'h2', 'g2'), ('K3', 'h3', 'g3'), ('K4', 'h4', 'g4'),
                       ('K5', 'h5', 'g5'), ('K6', 'h6', 'g6'), ('P12', 'h12', 'g12')):
-        a.IN(inp); a.ST('kin'); a.LD(h); a.ST('hh'); a.LD(g); a.ST('gg'); a.CALL('CH')
-        a.LD('hh'); a.ST(h); a.LD('gg'); a.ST(g)
+        if inp == 'K4':
+            # the Angle knob's ends are the same axis (Cassini; the two targets differ, so not there): when the
+            # knob is half a turn or more away, the glide first moves a whole turn (8192) to the knob's side
+            swm, sws, swo = a.new(), a.new(), a.new()
+            a.SKIP('NTGT'); a.JMP(swo)
+            a.IN('K4'); a.MULI(8); a.SUB(g); a.ADD('c4096'); a.SKIP('GE'); a.JMP(swm)
+            a.SUB('c8192'); a.SKIP('GE'); a.JMP(swo)
+            a.LD(g); a.ADD('c8192'); a.JMP(sws)
+            a.label(swm); a.LD(g); a.SUB('c8192')
+            a.label(sws); a.ST(g)
+            a.label(swo)
+        a.LD(h); a.ST('hh'); a.LD(g); a.ST('gg'); a.IN(inp); a.CALL('CH')
+        if inp == 'K4':                                                    # back into 0 .. 8191
+            a.SKIP('GE'); a.ADD('c8192'); a.ST(g); a.SUB('c8192'); a.SKIP('LT')
+        a.ST(g); a.LD('hh'); a.ST(h)
     # ---- CAMERA gain step: K6 x 7 (Osc 2.5 x); starts the gain table fill
     a.LD('g6'); a.SHR(3); a.MULI(7); a.SKIP('NSRC'); a.MULI(5); a.SKIP('NSRC'); a.SHR(1)
     a.OUT('GST')
 
     # ---- DRIFT (Hypnos): speed glide 1/8 per field (Q6); |v| < 24 still, else 2^(ls/64 - 12) cycle per
-    # field, ls = u + u/16 (at most 512), u = |v| - 24; the accumulator (Q18 cycles of 4 bands) wraps
+    # field at 30 fields a second (times SPD / 8 at the other rates), ls = u + u/16 (at most 512), u = |v| - 24;
+    # the accumulator dl (Q21 cycles of 4 bands) needs no wrap: only its bits 5 .. 22 are used, 36 are kept
     a.LD('h5'); a.SUBI(512); a.MULI(64); a.ST('t1')
     a.SKIP('GLIDE'); a.JMP('vsn')
     a.LD('first'); a.SKIP('GE'); a.JMP('vsn')
@@ -213,13 +227,11 @@ def PROGRAM():
     a.LD('vgs'); a.SHR(6); a.ST('v'); a.abs_('t3'); a.SUBI(24); a.SKIP('GE'); a.JMP('dd')
     a.ST('u'); a.SHR(4); a.ADD('u'); a.SUBI(512); a.SKIP('LT'); a.LDI(0); a.ADDI(512)
     a.ST('ls'); a.SHR(6); a.ST('k'); a.MULI(64); a.ST('t0'); a.LD('ls'); a.SUB('t0'); a.MULI(4); a.rom(EXPB)
-    a.SHR(9); a.ST('m'); a.LD('k'); a.rom(P2B); a.MUL('m'); a.ST('spd')
-    a.LD('v'); a.SKIP('LT'); a.JMP('fwd')
-    a.LD('dl'); a.SUB('spd'); a.SKIP('GE'); a.ADD('c18'); a.JMP('dst')
-    a.label('fwd')
-    a.LD('dl'); a.ADD('spd'); a.ST('t0'); a.SUB('c18'); a.SKIP('GE'); a.LD('t0')
-    a.label('dst'); a.ST('dl')
-    a.label('dd'); a.LD('dl'); a.SHR(2); a.ST('d16'); a.OUT('D16')
+    a.SHR(9); a.ST('m'); a.LD('k'); a.rom(P2B); a.MUL('m'); a.ST('spd'); a.IN('SPD'); a.MUL('spd'); a.ST('spd')
+    a.LD('v'); a.SKIP('LT'); a.JMP('fwd'); a.LDI(0); a.SUB('spd'); a.ST('spd')
+    a.label('fwd'); a.LD('dl'); a.ADD('spd'); a.ST('dl')
+    # d16 = the drift, Q16 cycles: ring set 1 moves by -d16.  D16 = 7/16 d16: set 2 moves by 4 D16 - d16 = +3/4 d16
+    a.label('dd'); a.LD('dl'); a.SHR(5); a.ST('d16'); a.MULI(7); a.SHR(4); a.OUT('D16')
 
     # ---- POSITION (h; Y in Q4 h) and the pre-pixel offsets
     a.LD('g1'); a.SUBI(2047); a.SUBI(129); a.ST('X')
@@ -227,14 +239,14 @@ def PROGRAM():
     a.LD('g2'); a.SUBI(1936); a.MULI(8); a.ST('Y4'); a.LDI(0); a.SUB('Y4'); a.ST('dy0')
 
     # ---- ANGLE: (K4 - 512) past an 8-count detent, 65536 per turn (|th| <= 16380); cos >= 0, |sin|, sign
-    a.LD('g4'); a.ADDI(-2048); a.ADDI(-2048); a.ST('dg'); a.abs_('t3'); a.SUBI(64); a.SKIP('GE'); a.LDI(0)
+    a.LD('g4'); a.SUB('c4096'); a.ST('dg'); a.abs_('t3'); a.SUBI(64); a.SKIP('GE'); a.LDI(0)
     a.ST('av'); a.SHR(4); a.ST('t0'); a.LD('av'); a.MULI(4); a.ADD('t0'); a.ST('th')
     sine(); a.ST('sn')
     a.LDI(1024); a.MULI(16); a.SUB('th'); sine(); a.ST('cs')
 
     # ---- SPREAD: below the default a_h = 536 (2^(p12/512) - 1); above it 536 2^(la/256), la 0 .. 434;
     # Targets: at least 128
-    a.LD('g12'); a.ADDI(-2048); a.ADDI(-2048); a.SKIP('GE'); a.JMP('below')
+    a.LD('g12'); a.SUB('c4096'); a.SKIP('GE'); a.JMP('below')
     a.MULI(435); a.SHR(12); a.ST('la'); a.SHR(8); a.ST('t0'); a.MULI(256); a.ST('t1'); a.LD('la'); a.SUB('t1')
     a.rom(EXPB); a.ST('t1'); a.LD('t0'); a.rom(P2B); a.MUL('t1'); a.MULI(536); a.SHR(15); a.ST('ah')
     a.JMP('sdone')
@@ -293,7 +305,7 @@ def _sx(v, bits):
 
 
 def emulate(inp, flags, rf=None, max_instr=100000):
-    """inp: dict over INS names (K1.. raw knobs, XS, S2, LEFT, LPIX); flags: GLIDE, TGT, SRC.
+    """inp: dict over INS names (K1.. raw knobs, XS, S2, LEFT, LPIX, SPD = the timing's eighths); flags: GLIDE, TGT, SRC.
     rf: the register file (list of 256 ints, updated in place; None = the power-up file).
     Returns (outs dict by OUTS name, rf, clocks)."""
     if rf is None:

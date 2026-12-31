@@ -11,6 +11,7 @@
 --             Grey: a four-step staircase by band (black, 1/3, 2/3, white); Ink: black / white bands.  One
 --             coverage unit per pixel blends across the nearest band edge.  Fine: lines on the band edges
 --   Targets   phi1 = (B/2)(log2 R1 - 18.14) - 4 drift + camera,  phi2 = (B/2)(log2 R2 - 18.14) + 3 drift + camera
+--             (the second ring set runs against the first at 3/4 of its speed)
 --             Grey: target 1 x 1/3 + target 2 x 2/3;  Ink: XOR (the bipolar checkerboard)
 --   R1, R2 = squared distances to the foci (h = half virtual px)
 --
@@ -150,6 +151,8 @@ architecture cassini of program_top is
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_ilr, s_il : std_logic := '0';
+    -- the motion's step per field in eighths of the 30-field step, so every format moves at the same speed
+    signal s_spd8 : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal s_lpr, c_lpix : unsigned(7 downto 0) := to_unsigned(64, 8);
     signal c_s2   : unsigned(7 downto 0) := to_unsigned(32, 8);       -- h per field line, Q4
     signal c_left : unsigned(8 downto 0) := (others => '0');           -- h left of column 0 (SD: 480)
@@ -248,7 +251,7 @@ architecture cassini of program_top is
     signal f_acc  : unsigned(32 downto 0) := (others => '0');
     signal f_mm   : unsigned(15 downto 0) := (others => '0');
     signal f_T, f_Tp : unsigned(17 downto 0) := (others => '0');
-    -- E tables (copy 2 = copy 1 + 4 drift: the second target)
+    -- E tables (copy 2 = copy 1 + 4 c_d16: the second target)
     type t_eram is array (0 to 255) of unsigned(15 downto 0);
     signal e1_ram, e2_ram : t_eram := (others => (others => '0'));
     attribute no_rw_check of e1_ram : signal is true;
@@ -265,7 +268,7 @@ architecture cassini of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- the drift's clock in eighths: 16 and 12 per eighth both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -432,6 +435,12 @@ begin
             s_xsr <= f_vstep_x(s_tid);
             s_ilr <= f_il(s_tid);
             s_lpr <= f_lpix(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd8 <= to_unsigned(4, 4);     -- 60 fields a second
+                when 1 | 5 | 8 | 12          => s_spd8 <= to_unsigned(5, 4);     -- 50
+                when 3 | 9 | 11              => s_spd8 <= to_unsigned(10, 4);    -- 24, 25
+                when others                  => s_spd8 <= to_unsigned(8, 4);     -- 30
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -504,6 +513,7 @@ begin
         resize(c_left, 16)          when x"A",
         unsigned(ft_q)              when x"B",
         resize(c_lpix, 16)          when x"D",
+        resize(s_spd8, 16)          when x"E",
         resize(unsigned(registers_in(to_integer(unsigned(u_irf(2 downto 0))))), 16) when others;
 
     u_out <= '1' when u_run = '1' and u_ph = "10" and u_xo = '1' else '0';
@@ -643,8 +653,8 @@ begin
                 e_ly <= e_ly + resize(c_dLy, 35);
             end if;
 
-            -- [C] E tables fill (64 clocks from the E start): E(n) = E0 + n (B/2) - 4 drift; copy 2 + 4 drift
-            -- (Targets)
+            -- [C] E tables fill (64 clocks from the E start): E(n) = E0 + n (B/2) - 4 drift; copy 2 + 4 c_d16
+            -- = 7/4 of the drift (Targets: the second ring set, against the first at 3/4 of its speed)
             e_we <= '0';
             if u_out = '1' and u_irf(3 downto 0) = x"C" then
                 e_acc <= unsigned(u_acc(15 downto 0));
@@ -898,6 +908,7 @@ begin
         variable v_dy  : signed(10 downto 0);
         variable v_d11 : signed(10 downto 0);
         variable v_d12 : signed(11 downto 0);
+        variable v_h11 : unsigned(10 downto 0);
         variable v_dly : unsigned(9 downto 0);
         variable v_y   : unsigned(11 downto 0);
     begin
@@ -966,7 +977,10 @@ begin
             end if;
             p16_hf <= p15_hf; p16_b <= p15_b; p16_sa <= p15_sa; p16_sb <= p15_sb;
             -- 17: x 1.5 for a half octave
-            if p16_hf = '1' then p17_v <= resize(p16_v, 12) + resize(shift_right(p16_v, 1), 12);
+            -- (the sign is put on top: both operands' own signs in one cell can hang the router)
+            if p16_hf = '1' then
+                v_h11 := ('0' & unsigned(p16_v(9 downto 0))) + ('0' & unsigned(p16_v(10 downto 1)));
+                p17_v <= p16_v(10) & signed(v_h11);
             else p17_v <= resize(p16_v, 12); end if;
             p17_b <= p16_b; p17_sa <= p16_sa; p17_sb <= p16_sb;
             -- 18: the coverage, 0 .. 256: Bold 128 + v, Fine 128 + half width - v; the two films' coverages
@@ -1028,7 +1042,7 @@ begin
                 when 0      => v_dy := (others => '0');
                 when 1      => v_dy := shift_right(p23_d, 2);
                 when 2      => v_dy := shift_right(p23_d, 1);
-                when 3      => v_d12 := resize(p23_d, 12) + shift_left(resize(p23_d, 12), 1);   -- 3 d: 12 bits
+                when 3      => v_d11 := p23_d + shift_left(p23_d, 1); v_d12 := p23_d(10) & v_d11;   -- 3 d: 12 bits, the sign on top
                                v_d12 := shift_right(v_d12, 2);
                                v_dy := v_d12(10 downto 0);
                 when others => v_dy := p23_d;
@@ -1075,14 +1089,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd8; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
