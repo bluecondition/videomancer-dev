@@ -10,18 +10,62 @@ sliding down-screen. Processing program (`program_type = "processing"`).
 
 | ctl | name | what it does |
 |---|---|---|
-| **P12** | **Shear** | trail angle: 0 = straight-down drips → ~15 px/line flat streaks. Piecewise (half the travel below 3 px/line), 1/16 px/line resolution via a per-line Bresenham carry |
+| **P12** | **Shear** | trail angle: 0 = straight-down drips → ~15 px/line flat streaks. Piecewise (half the travel below 3 px/line), 1/64 px/line resolution via a per-line Bresenham carry |
 | K1 | **Fan** | bipolar, noon = parallel trails (±16 deadband). CW: each line redraws the one above zoomed out about the centre → trails spray outward (warp speed). CCW: converge into a tunnel |
-| K2 | **Trail** | blend weight t, exponential: trail length doubles every 1/8 turn, ~4 lines → 1000+ (top 1/8 = t 1023) |
-| K3 | **Slope Mod** | per-line random jitter added to the shear (0..31 px) → ragged, shimmering diagonals |
+| K2 | **Trail** | blend weight t, exponential: trail length doubles every 1/8 turn, ~4 lines → 1000+, 4 fraction bits so the top end keeps moving |
+| K3 | **Slope Mod** | per-line random jitter to both sides of the shear (±15.5 px) → ragged, torn trails; the mean angle is the slider's alone |
 | K4 | **Spectrum** | chroma rotates a little on every recursion (0..0.25 rad/line), plus a luma-scaled +U seed so grey trails pick up colour too: trails age through the hues |
 | K5 | **Mix** | dry/wet (100% = exactly wet) |
+| K6 | **Key** | brightness level a pixel needs to start a trail (Shadow: must stay below its mirror image); in Smear pixels below it stay sharp; 0 = off |
 | S7 | **Direction** | Right / Left |
 | S8 | **Blend** | Smear (lerp toward live: the picture dissolves into diagonal blur) / Comet (trail fades to black, brighter of live/trail wins: only highlights streak, picture stays sharp) |
+| S9 | **Sway** | Off / On: ±4 px/line sine down the picture, 410 virtual lines, 8.5 s a wave |
+| S10 | **Streak** | Light / Shadow: the darker of picture and trail wins, trails fade to white (940) |
 | S11 | **Bypass** | dry at the same latency (Mix forced to 0) |
 
-Presets (designed, not yet HW-captured): Drip, Comet, Warp Speed, Rainbow
+Presets (designed, not yet HW-captured): Init, Drip, Comet, Warp Speed, Rainbow
 Tail, Tunnel, Screamer, Left Sweep.
+
+## v1.2.0, 2026-12-31: approved changes of the published-set review
+
+- **Trail top steps** (`p_ctrl` s_g, multiplier slot 2): 1024 - t keeps 4
+  fraction bits (8.4), so K2 896 / 960 / 1023 differ (d 12.6, 21.6 at 720p;
+  they were one picture). Default and presets moved to the knob position that
+  gives today's length exactly (376 -> 379, 640 -> 671, 720 -> 735,
+  780 / 820 -> 831, 760 / 740 -> 767, 900 -> 1023).
+- **Spectrum** (`p_w1`..`p_w4`, s_seed_a / s_seed_off / s_rdith): the seed is
+  a product, (Y - 64) x 5/8 a / 4096, instead of a shift by a's octave; 5/8 is
+  the published average over the knob, so default, Rainbow Tail and Tunnel keep
+  their tint. Seed and rotation are dithered by the golden line phase instead
+  of rounded. Steps K4 336..348 and 680..688 are now 0.3-0.45 (8-bit RGB) each;
+  they were up to 10. Write-back is one stage longer (E16); output latency
+  unchanged.
+- **Slope Mod** (line-rate precompute, s_jit_c / s_jit / s_dsh / s_tot):
+  slope x (rand - 15.5), signed, added to the Bresenham phase with its
+  fraction, so the mean angle is the slider's at every K3. S is signed 8 bits.
+  Default Shear 494 -> 562, Screamer 900 -> 1000 to keep the angles.
+- **Shear fine steps** (`p_ctrl`): 4.6 instead of 4.4 px a line; the old step
+  positions give the old values.
+- **K6 Key** (`p_e4` s_head, `p_e9` s_wb9): level 71..959, off in the lowest 8
+  counts. Comet stores the pixel only when it passes; Smear takes t = 0 below
+  it. Shadow mirrors the level; in Smear + Shadow pixels that don't pass pull
+  the trail toward white instead of toward themselves. Used in Comet and
+  Rainbow Tail (600).
+- **S9 Sway** (s_swt / s_swph / f_qsin, multiplier slot 5): phase step ys x 5/8
+  per field line (410 virtual lines), time in eighths of a 1080p30 field, so
+  the wave travels at one speed in every format.
+- **S10 Streak: Shadow**: fades to 940, not to the 760 of the proposal: the
+  darker one wins, so the trail can never be brighter than the picture, and 760
+  turned a white sky into a flat grey area.
+- Same speed: no motion of its own before; Sway is even by design. Slope Mod's
+  random numbers stay new in every picture.
+- Regression: Drip, Warp Speed, Left Sweep d = 0 at 720p and 480i (from a clean
+  start; the chroma rounding toggle keeps its phase from the scene before).
+  Pack hd_analog 6149 LC, 22 RAM, no transparency cells; route 84.3 MHz seed 1,
+  79.5 seed 2. HD Standalone: seed 1 hangs in the router (the core's own
+  sync generator, two CARRY I0==I1 cells, none in the program); seed 2 gives
+  88.4, seed 3 87.4, so the stock fallback covers it.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 84.27, SD Analog 90.42, HD HDMI 88.29, SD HDMI 87.80, HD Dual 89.00, SD Dual 88.50, HD Standalone 88.35, SD Standalone 91.13; HD HDMI HSYNC -1.37 ns.
 
 ## v1.1.0 (2026-10-10): finalization rework
 

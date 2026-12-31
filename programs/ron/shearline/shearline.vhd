@@ -15,15 +15,24 @@
 -- Per active pixel x on the current line:
 --   rd     = x -/+ S_n - D(x)                     column read in the line above
 --   prev   = buffer[rd]                           (already Spectrum-rotated)
---   ref    = live (Smear)  |  black/neutral (Comet)
+--   ref    = live (Smear)  |  black/neutral (Comet; white with S10 Shadow)
 --   res    = ref + rtz( t * (prev - ref) / 1024 ) t = Trail weight
 --   wet    = res  (Smear)  |  brighter of live / res (Comet)
+--            |  darker of live / res (Shadow, in Smear and in Comet)
 --   buffer[x] = rotate(wet);   out = mix(live, wet, Mix)
 --
+-- Key (K6): only pixels at or above the key level (Shadow: at or below its
+--   mirror image) start trails; the others show live but store the fading
+--   trail. In plain Smear the pixels below it take t = 0 and stay sharp.
+--   0 % (lowest 8 counts) switches the test off. Latched per field.
+--
 -- Shear (P12): S_n is the integer carry of a per-line Bresenham accumulator
---   of a 4.4 fixed-point slope (px per 1080p line; 4.8 per field line after
---   resolution scaling), so fractional slopes (1/16 px/line) draw steep
---   trails as regular staircases. Slope Mod adds per-line random jitter.
+--   of a 4.6 fixed-point slope (px per 1080p line; 4.8 per field line after
+--   resolution scaling), so fractional slopes (1/64 px/line) draw steep
+--   trails as regular staircases. S_n is signed: Slope Mod (K3) adds random
+--   jitter of up to +/-15.5 px a line around the slider's angle, and Sway
+--   (S9) a sine of +/-4 px a line, 410 lines long, whose phase moves with
+--   time (8.5 s a wave, the same speed in every format).
 -- Fan (K1): D(x) = k*(x - c), a per-pixel 7.14 fixed-point DDA about c = half
 --   the measured width: each line re-draws the one above zoomed about the
 --   centre, + sprays trails outward, - converges them. c*k comes free from a
@@ -34,7 +43,7 @@
 --   luma-scaled seed along +U so grey trails cycle through the hues too.
 -- Rounding: the blend is round-toward-zero (t * |diff|, sign applied after),
 --   so the recursion settles exactly on its target -- floor() biased long
---   trails toward green/black. The rotation rounds to nearest.
+--   trails toward green/black. Rotation and seed are dithered line by line.
 --
 -- Buffer: dual-bank (ping-pong by line parity) EBR, one pair per channel.
 --   Reads use the live parity (the line above); each pixel's write parity is
@@ -57,8 +66,8 @@
 --     Shear and Slope Mod  x ys/xs  (px per field line; 720p 1.0, 480i 2.22)
 --     Trail (1024 - t)     x ys     (Q.8, fraction carried line to line)
 --     Fan k, Spectrum a    x ys     (zoom / rotation per field line)
---   One serial shift-add multiplier forms the five products. At 1080p both
---   steps are 1.0 and the output is bit-identical to v1.1.1.
+--   One serial shift-add multiplier forms the six products (Sway's wave is
+--   the sixth). At 1080p both steps are 1.0.
 --
 -- Pipeline (data_in -> data_out = 14 clocks in every mode):
 --   E1  input regs, counters, line/field bookkeeping
@@ -69,11 +78,11 @@
 --   E6  t * |diff|, operand split hi/lo
 --   E7  combine partial products
 --   E8  res = ref +/- q
---   E9  Comet select -> wet / dry
+--   E9  Comet / Shadow select -> wet / dry, stored pixel
 --   E10-E13 Mix: wet + rtz((dry - wet) * (1023 - Mix)), split multiply
 --           (exactly wet at 100%; Bypass selects dry at the same latency)
 --   E14 blanking gate -> data_out
---   Write-back: E10-E15 Spectrum rotation, EBR write from the E15 registers.
+--   Write-back: E10-E16 Spectrum rotation, EBR write from the E16 registers.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -106,6 +115,7 @@ architecture shearline of program_top is
 
     constant C_BLACK  : unsigned(C_DW - 1 downto 0) := to_unsigned(64, C_DW);
     constant C_NEUT   : unsigned(C_DW - 1 downto 0) := to_unsigned(512, C_DW);
+    constant C_WHITE  : unsigned(C_DW - 1 downto 0) := to_unsigned(940, C_DW);  -- Shadow trails end here
     constant C_GOLDEN : unsigned(13 downto 0)       := to_unsigned(10125, 14);  -- 0.618 * 2^14
 
     type t_yuv is record
@@ -124,7 +134,7 @@ architecture shearline of program_top is
     constant C_CTX_0 : t_ctx := (px => (others => '0'), par => '0', we => '0');
 
     type t_live_pipe is array (2 to 9) of t_yuv;
-    type t_ctx_pipe  is array (2 to 15) of t_ctx;
+    type t_ctx_pipe  is array (2 to 16) of t_ctx;
 
     -- |a - b| in the low C_DW bits, sign (a < b) in the top bit.
     function f_sdiff(a, b : unsigned(C_DW - 1 downto 0)) return unsigned is
@@ -182,6 +192,40 @@ architecture shearline of program_top is
         end case;
     end function;
 
+    -- Sway: field rate in eighths of 1080p30, so the wave travels at the same
+    -- speed in every format.
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 7 | 13      => return to_unsigned(8, 4);   -- 30 fields/s
+            when 3 | 9 | 11  => return to_unsigned(10, 4);  -- 24, 25
+            when 1 | 5 | 8 | 12 => return to_unsigned(5, 4);  -- 50
+            when others      => return to_unsigned(4, 4);   -- 60
+        end case;
+    end function;
+    -- Quarter sine, 255 = 4 px per line.
+    function f_qsin(i : unsigned(3 downto 0)) return unsigned is
+    begin
+        case to_integer(i) is
+            when 0  => return to_unsigned(13, 8);
+            when 1  => return to_unsigned(37, 8);
+            when 2  => return to_unsigned(62, 8);
+            when 3  => return to_unsigned(86, 8);
+            when 4  => return to_unsigned(109, 8);
+            when 5  => return to_unsigned(131, 8);
+            when 6  => return to_unsigned(152, 8);
+            when 7  => return to_unsigned(171, 8);
+            when 8  => return to_unsigned(189, 8);
+            when 9  => return to_unsigned(205, 8);
+            when 10 => return to_unsigned(219, 8);
+            when 11 => return to_unsigned(231, 8);
+            when 12 => return to_unsigned(240, 8);
+            when 13 => return to_unsigned(247, 8);
+            when 14 => return to_unsigned(252, 8);
+            when others => return to_unsigned(255, 8);
+        end case;
+    end function;
+
     -- Clamp to signed 10-bit chroma (-512..511).
     function f_clamp_c(x : signed) return signed is
     begin
@@ -221,34 +265,40 @@ architecture shearline of program_top is
     -- Control (registered decode; quasi-static)
     --------------------------------------------------------------------------
     signal s_kq       : signed(9 downto 0)          := (others => '0');  -- Fan, 2^-14 px/px
-    signal s_g        : unsigned(7 downto 0)        := (others => '0');  -- 1024 - t (1080p)
-    signal s_sh_off   : unsigned(7 downto 0)        := (others => '0');
-    signal s_sh_inc   : unsigned(7 downto 0)        := (others => '0');
-    signal s_shear    : unsigned(7 downto 0)        := (others => '0');  -- 4.4 px/line
+    signal s_g        : unsigned(11 downto 0)       := (others => '0');  -- 1024 - t (1080p), 8.4
+    signal s_sh_off   : unsigned(9 downto 0)        := (others => '0');
+    signal s_sh_inc   : unsigned(9 downto 0)        := (others => '0');
+    signal s_shear    : unsigned(9 downto 0)        := (others => '0');  -- 4.6 px/line
     signal s_slope    : unsigned(C_DW - 1 downto 0) := (others => '0');
     signal s_a_raw    : unsigned(7 downto 0)        := (others => '0');  -- Spectrum knob
     signal s_spec_a   : signed(11 downto 0)         := (others => '0');  -- 2^-10 rad/line
-    signal s_seed_sel : unsigned(3 downto 0)        := (others => '0');
 
     -- Resolution scaling: every per-line quantity is defined per 1080p line
     -- and converted to per FIELD line by one serial shift-add multiplier
-    -- (quasi-static, round-robin over five products). At 1080p both steps
+    -- (quasi-static, round-robin over six products). At 1080p both steps
     -- are 1.0 and every product equals its old value bit for bit.
     signal s_rq       : unsigned(9 downto 0)  := to_unsigned(256, 10);   -- Q.8 ys/xs
     signal s_ysq      : unsigned(11 downto 0) := to_unsigned(256, 12);   -- Q.8 ys
     signal s_mstep    : unsigned(3 downto 0)  := (others => '0');
     signal s_mslot    : unsigned(2 downto 0)  := (others => '0');
-    signal s_ma       : unsigned(9 downto 0)  := (others => '0');
+    signal s_ma       : unsigned(11 downto 0) := (others => '0');
     signal s_mb       : unsigned(10 downto 0) := (others => '0');
-    signal s_macc     : unsigned(20 downto 0) := (others => '0');
+    signal s_macc     : unsigned(23 downto 0) := (others => '0');
     signal s_mneg     : std_logic := '0';
     signal s_shear_e  : unsigned(13 downto 0) := (others => '0');  -- 4.8 px / field line
     signal s_slope_e  : unsigned(11 downto 0) := (others => '0');  -- Slope Mod * r
     signal s_g_e      : unsigned(18 downto 0) := (others => '0');  -- (1024 - t) * ys, Q.8
     signal s_k_e      : signed(12 downto 0)   := (others => '0');  -- Fan * ys
     signal s_a_e      : unsigned(10 downto 0) := (others => '0');  -- Spectrum * ys
+    signal s_sway_e   : signed(12 downto 0)   := (others => '0');  -- Sway, 4.8 px / field line
     signal s_dir      : std_logic := '0';
     signal s_comet    : std_logic := '0';
+    signal s_sway     : std_logic := '0';
+    signal s_shadow   : std_logic := '0';                          -- dark things streak
+    signal s_pick     : std_logic := '0';                          -- live / trail contest (Comet, Shadow)
+    signal s_ref_y    : unsigned(C_DW - 1 downto 0) := C_BLACK;    -- what trails fade to
+    signal s_key_d, s_key : unsigned(C_DW - 1 downto 0) := (others => '0');  -- Key level (field-latched)
+    signal s_key_off_d, s_key_off : std_logic := '1';
     signal s_mix_w    : unsigned(C_DW - 1 downto 0) := (others => '0');  -- 1023 - Mix
     signal s_bypass   : std_logic := '0';
 
@@ -279,7 +329,7 @@ architecture shearline of program_top is
     signal s_phi      : unsigned(7 downto 0)  := (others => '0');  -- shear phase
     signal s_gold     : unsigned(13 downto 0) := (others => '0');  -- fan dither
     signal s_cbit     : std_logic := '0';                          -- chroma rounding toggle
-    signal s_shcur    : unsigned(6 downto 0)  := (others => '0');  -- S for the next line
+    signal s_shcur    : signed(7 downto 0)    := (others => '0');  -- S for the next line
     signal s_tacc     : unsigned(7 downto 0)  := (others => '0');  -- trail-decay phase
     signal s_gcur     : unsigned(11 downto 0) := (others => '0');  -- 1024 - t, next line
     signal s_tline    : unsigned(C_DW - 1 downto 0) := (others => '0');  -- t, this line
@@ -288,8 +338,21 @@ architecture shearline of program_top is
     signal s_lfsr_q    : std_logic_vector(15 downto 0);
     signal s_line_rand : unsigned(4 downto 0)        := (others => '0');
     signal s_jit_p     : unsigned(16 downto 0)       := (others => '0');
+    signal s_jit_c     : unsigned(16 downto 0)       := (others => '0');  -- half the jitter span
+    signal s_jit       : signed(17 downto 0)         := (others => '0');  -- +/-15.5 px at full, Q.10
+    signal s_dsh       : signed(16 downto 0)         := (others => '0');  -- jitter + sway, Q.8
     signal s_sum       : unsigned(14 downto 0)       := (others => '0');
-    signal s_shnext    : unsigned(6 downto 0)        := (others => '0');
+    signal s_tot       : signed(16 downto 0)         := (others => '0');  -- S for the next line, Q.8
+    signal s_shnext    : signed(7 downto 0);
+    signal s_swstep    : unsigned(11 downto 0)       := (others => '0');  -- Sway phase per field line
+    signal s_swph      : unsigned(15 downto 0)       := (others => '0');  -- Sway phase, this line
+    signal s_swt       : unsigned(15 downto 0)       := (others => '0');  -- Sway phase, top line
+    signal s_swmag     : unsigned(7 downto 0)        := (others => '0');  -- |wave|, Q.6 px / line
+    signal s_swneg     : std_logic := '0';
+    signal s_spd       : unsigned(3 downto 0)        := to_unsigned(8, 4);  -- eighths of a 1080p30 field
+    signal s_seed_a    : unsigned(11 downto 0)       := (others => '0');  -- seed gain, 5/2 a
+    signal s_rdith     : unsigned(7 downto 0)        := to_unsigned(128, 8);  -- rotation dither of this line
+    signal s_seed_off  : signed(15 downto 0)         := (others => '0');  -- seed dither - black, Q.11
     signal s_gsum      : unsigned(8 downto 0)        := (others => '0');
     signal s_gnext     : unsigned(11 downto 0)       := (others => '0');
     signal s_tnext     : unsigned(C_DW - 1 downto 0) := (others => '0');
@@ -309,6 +372,7 @@ architecture shearline of program_top is
     signal s_bg3           : std_logic := '0';                               -- E3
     signal s_p4            : t_yuv := C_YUV_BLACK;                           -- E4
     signal s_tz4           : std_logic := '0';
+    signal s_head          : std_logic_vector(4 to 8) := (others => '1');    -- Key: this pixel may streak
 
     signal s_m5, s_b5      : t_yuv := C_YUV_BLACK;                           -- E5
     signal s_n5            : std_logic_vector(2 downto 0) := (others => '0');
@@ -325,32 +389,38 @@ architecture shearline of program_top is
 
     signal s_r8            : t_yuv := C_YUV_BLACK;                           -- E8
     signal s_wet9, s_dry9  : t_yuv := C_YUV_BLACK;                           -- E9
+    signal s_wb9           : t_yuv := C_YUV_BLACK;                           -- E9, stored for the next line
 
     --------------------------------------------------------------------------
-    -- Spectrum write-back pipeline (E10-E15)
+    -- Spectrum write-back pipeline (E10-E16)
     --------------------------------------------------------------------------
     signal s_p1_10 : signed(19 downto 0)         := (others => '0');
-    signal s_yb10  : unsigned(C_DW - 1 downto 0) := (others => '0');
+    signal s_ps10  : unsigned(18 downto 0)       := (others => '0');
     signal s_cu10, s_cv10 : signed(C_DW - 1 downto 0) := (others => '0');
     signal s_y10   : unsigned(C_DW - 1 downto 0) := (others => '0');
 
     signal s_p1r11 : signed(11 downto 0)         := (others => '0');
-    signal s_cus11 : signed(C_DW downto 0)       := (others => '0');
-    signal s_cv11  : signed(C_DW - 1 downto 0)   := (others => '0');
+    signal s_seed11 : signed(9 downto 0)         := (others => '0');
+    signal s_cu11, s_cv11 : signed(C_DW - 1 downto 0) := (others => '0');
     signal s_y11   : unsigned(C_DW - 1 downto 0) := (others => '0');
 
-    signal s_u12, s_cv12  : signed(C_DW - 1 downto 0) := (others => '0');
+    signal s_p1r12 : signed(11 downto 0)         := (others => '0');
+    signal s_cus12 : signed(C_DW downto 0)       := (others => '0');
+    signal s_cv12  : signed(C_DW - 1 downto 0)   := (others => '0');
     signal s_y12   : unsigned(C_DW - 1 downto 0) := (others => '0');
 
-    signal s_p2_13 : signed(19 downto 0)         := (others => '0');
     signal s_u13, s_cv13  : signed(C_DW - 1 downto 0) := (others => '0');
     signal s_y13   : unsigned(C_DW - 1 downto 0) := (others => '0');
 
-    signal s_p2r14 : signed(11 downto 0)         := (others => '0');
+    signal s_p2_14 : signed(19 downto 0)         := (others => '0');
     signal s_u14, s_cv14  : signed(C_DW - 1 downto 0) := (others => '0');
     signal s_y14   : unsigned(C_DW - 1 downto 0) := (others => '0');
 
-    signal s_wy15, s_wu15, s_wv15 : std_logic_vector(C_DW - 1 downto 0) := (others => '0');
+    signal s_p2r15 : signed(11 downto 0)         := (others => '0');
+    signal s_u15, s_cv15  : signed(C_DW - 1 downto 0) := (others => '0');
+    signal s_y15   : unsigned(C_DW - 1 downto 0) := (others => '0');
+
+    signal s_wy16, s_wu16, s_wv16 : std_logic_vector(C_DW - 1 downto 0) := (others => '0');
 
     --------------------------------------------------------------------------
     -- Sync delay shift registers (length = C_TOTAL_LATENCY)
@@ -387,7 +457,6 @@ begin
     p_ctrl : process(clk)
         variable v_k : signed(10 downto 0);
         variable v_p : unsigned(9 downto 0);
-        variable v_e : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
             -- K1 Fan: bipolar about noon with a +/-16 deadband, so the knob's
@@ -401,41 +470,48 @@ begin
 
             -- K2 Trail: exponential. t = 1024 - (('1' & ~m) >> e), e = top 3
             -- bits: trail length doubles every 1/8 turn, 4 lines -> 1000+.
-            -- (t itself is formed per line from s_g * ys, below.)
-            s_g <= shift_right('1' & not unsigned(registers_in(1)(6 downto 0)),
+            -- Four fraction bits keep the long end smooth. (t itself is formed
+            -- per line from s_g * ys, below.)
+            s_g <= shift_right(('1' & not unsigned(registers_in(1)(6 downto 0))) & "0000",
                                to_integer(unsigned(registers_in(1)(9 downto 7))));
 
-            -- P12 Shear: piecewise slope (4.4 px/line), half the travel below
+            -- P12 Shear: piecewise slope (4.6 px/line), half the travel below
             -- 3 px/line where the steep angles live.
             v_p := unsigned(registers_in(7));
             case v_p(9 downto 8) is
-                when "00"   => s_sh_off <= to_unsigned(0, 8);   s_sh_inc <= resize(v_p(7 downto 4), 8);
-                when "01"   => s_sh_off <= to_unsigned(16, 8);  s_sh_inc <= resize(v_p(7 downto 3), 8);
-                when "10"   => s_sh_off <= to_unsigned(48, 8);  s_sh_inc <= resize(v_p(7 downto 2), 8);
-                when others => s_sh_off <= to_unsigned(112, 8); s_sh_inc <= resize(v_p(7 downto 1), 8);
+                when "00"   => s_sh_off <= to_unsigned(0, 10);   s_sh_inc <= resize(v_p(7 downto 2), 10);
+                when "01"   => s_sh_off <= to_unsigned(64, 10);  s_sh_inc <= resize(v_p(7 downto 1), 10);
+                when "10"   => s_sh_off <= to_unsigned(192, 10); s_sh_inc <= resize(v_p(7 downto 0), 10);
+                when others => s_sh_off <= to_unsigned(448, 10); s_sh_inc <= '0' & v_p(7 downto 0) & '0';
             end case;
             s_shear <= s_sh_off + s_sh_inc;
 
             -- K4 Spectrum: rotation step a (0..0.25 rad per 1080p line; times
-            -- ys per field line) and a luma seed of ~a/4096 per line (shift
-            -- by a's octave) so grey trails tint.
+            -- ys per field line). Grey trails tint from a luma seed of
+            -- 5/8 a/4096 per line (write-back, E10-E12).
             s_a_raw  <= unsigned(registers_in(3)(9 downto 2));
-            v_e      := s_a_e;
-            s_spec_a <= signed(resize(v_e, 12));
-            if v_e(10) = '1' then   s_seed_sel <= to_unsigned(8, 4);
-            elsif v_e(9) = '1' then s_seed_sel <= to_unsigned(7, 4);
-            elsif v_e(8) = '1' then s_seed_sel <= to_unsigned(6, 4);
-            elsif v_e(7) = '1' then s_seed_sel <= to_unsigned(5, 4);
-            elsif v_e(6) = '1' then s_seed_sel <= to_unsigned(4, 4);
-            elsif v_e(5) = '1' then s_seed_sel <= to_unsigned(3, 4);
-            elsif v_e(4) = '1' then s_seed_sel <= to_unsigned(2, 4);
-            elsif v_e(3) = '1' then s_seed_sel <= to_unsigned(1, 4);
-            else                    s_seed_sel <= to_unsigned(0, 4);
+            s_spec_a <= signed(resize(s_a_e, 12));
+
+            -- K6 Key: level 71..959 over the travel; the lowest 8 counts = off.
+            s_key_d <= to_unsigned(64, C_DW) + unsigned(registers_in(5))
+                       - resize(unsigned(registers_in(5)(9 downto 3)), C_DW);
+            if unsigned(registers_in(5)(9 downto 3)) = 0 then
+                s_key_off_d <= '1';
+            else
+                s_key_off_d <= '0';
             end if;
 
             s_slope <= unsigned(registers_in(2));
             s_dir   <= registers_in(6)(0);
             s_comet <= registers_in(6)(1);
+            s_sway  <= registers_in(6)(2);
+            s_shadow <= registers_in(6)(3);
+            s_pick  <= s_comet or s_shadow;
+            if s_shadow = '1' then
+                s_ref_y <= C_WHITE;
+            else
+                s_ref_y <= C_BLACK;
+            end if;
             s_bypass <= registers_in(6)(4);
             s_mix_w  <= not unsigned(registers_in(4));
         end if;
@@ -444,10 +520,11 @@ begin
     --------------------------------------------------------------------------
     -- Resolution scaling. The steps decode free-running from the timing ID
     -- (static while a mode runs). One serial shift-add multiplier (MSB
-    -- first, 11 steps) cycles through the five per-line products:
+    -- first, 11 steps) cycles through the six per-line products:
     --   0 Shear * r -> 4.8 px/field line   1 Slope Mod * r
     --   2 (1024 - t) * ys, Q.8 (the fraction is dithered per line)
     --   3 |Fan| * ys (sign re-applied)     4 Spectrum * ys
+    --   5 |Sway wave| * r (sign re-applied; changes every line)
     -- r = ys / xs converts a slope in px per 1080p line to px per field line;
     -- ys alone converts a per-line rate (decay, zoom, rotation).
     --------------------------------------------------------------------------
@@ -464,43 +541,53 @@ begin
                 v_km   := abs(resize(s_kq, 11));
                 case s_mslot is
                     when "000" =>
-                        s_ma <= resize(s_shear, 10);
+                        s_ma <= resize(s_shear, 12);
                         s_mb <= resize(s_rq, 11);
                     when "001" =>
-                        s_ma <= s_slope;
+                        s_ma <= resize(s_slope, 12);
                         s_mb <= resize(s_rq, 11);
                     when "010" =>
-                        s_ma <= resize(s_g, 10);
+                        s_ma <= s_g;
                         s_mb <= s_ysq(10 downto 0);
                     when "011" =>
-                        s_ma   <= unsigned(v_km(9 downto 0));
+                        s_ma   <= resize(unsigned(v_km(9 downto 0)), 12);
                         s_mb   <= s_ysq(10 downto 0);
                         s_mneg <= s_kq(9);
-                    when others =>
-                        s_ma <= resize(s_a_raw, 10);
+                    when "100" =>
+                        s_ma <= resize(s_a_raw, 12);
                         s_mb <= s_ysq(10 downto 0);
+                    when others =>
+                        s_ma   <= resize(s_swmag, 12);
+                        s_mb   <= resize(s_rq, 11);
+                        s_mneg <= s_swneg;
                 end case;
             elsif s_mstep <= 11 then
                 if s_mb(10) = '1' then
-                    s_macc <= shift_left(s_macc, 1) + resize(s_ma, 21);
+                    s_macc <= shift_left(s_macc, 1) + resize(s_ma, 24);
                 else
                     s_macc <= shift_left(s_macc, 1);
                 end if;
                 s_mb <= shift_left(s_mb, 1);
             elsif s_mstep = 12 then
                 case s_mslot is
-                    when "000" => s_shear_e <= s_macc(17 downto 4);
+                    when "000" => s_shear_e <= s_macc(19 downto 6);
                     when "001" => s_slope_e <= s_macc(19 downto 8);
-                    when "010" => s_g_e     <= s_macc(18 downto 0);
+                    when "010" => s_g_e     <= s_macc(22 downto 4);
                     when "011" =>
                         if s_mneg = '1' then
                             s_k_e <= -signed('0' & s_macc(19 downto 8));
                         else
                             s_k_e <= signed('0' & s_macc(19 downto 8));
                         end if;
-                    when others => s_a_e <= s_macc(18 downto 8);
+                    when "100" => s_a_e <= s_macc(18 downto 8);
+                    when others =>
+                        if s_mneg = '1' then
+                            s_sway_e <= -signed('0' & s_macc(17 downto 6));
+                        else
+                            s_sway_e <= signed('0' & s_macc(17 downto 6));
+                        end if;
                 end case;
-                if s_mslot = 4 then
+                if s_mslot = 5 then
                     s_mslot <= (others => '0');
                 else
                     s_mslot <= s_mslot + 1;
@@ -510,6 +597,7 @@ begin
     end process p_scale;
 
     s_half <= '0' & s_width(C_Y_AW - 1 downto 1);
+    s_shnext <= s_tot(15 downto 8);
 
     --------------------------------------------------------------------------
     -- E1: input register, per-pixel counters, line and field bookkeeping.
@@ -567,7 +655,8 @@ begin
                 if s_seedline = '1' then
                     s_first <= '0';
                 end if;
-                s_phi   <= s_sum(7 downto 0);
+                s_phi   <= unsigned(s_tot(7 downto 0));
+                s_swph  <= s_swph + s_swstep;
                 s_shcur <= s_shnext;
                 if s_shnext(0) = '1' then
                     s_cbit <= not s_cbit;
@@ -593,7 +682,11 @@ begin
                 s_phi   <= (others => '0');
                 s_gold  <= (others => '0');
                 s_tacc  <= (others => '0');
+                s_key     <= s_key_d;
+                s_key_off <= s_key_off_d;
+                s_swph    <= s_swt;
                 if s_saw_act = '1' then
+                    s_swt     <= s_swt - shift_left(resize(s_spd, 16), 5);  -- 8.5 s a wave
                     s_width   <= s_wmax;
                     s_wmax    <= (others => '0');
                     s_saw_act <= '0';
@@ -605,8 +698,32 @@ begin
             -- Shear: 4.8 Bresenham (the 1080p slope's fraction has 4 bits, so
             -- at 1080p the low 4 phase bits stay 0 and S_n is unchanged).
             s_sum    <= resize(s_shear_e, 15) + resize(s_phi, 15);
+            -- Slope Mod: +/-15.5 px of jitter around the slider's angle
+            -- (rand - 15.5, so its mean is exactly 0); Sway: the wave of this
+            -- line. Both go into the same phase, so their fractions add up
+            -- down the picture instead of being rounded away.
             s_jit_p  <= s_slope_e * s_line_rand;
-            s_shnext <= resize(s_sum(14 downto 8), 7) + resize(s_jit_p(16 downto 10), 7);
+            s_jit_c  <= shift_left(resize(s_slope_e, 17), 4) - resize(s_slope_e(11 downto 1), 17);
+            s_jit    <= signed('0' & s_jit_p) - signed('0' & s_jit_c);
+            s_dsh    <= resize(s_jit(17 downto 2), 17) + resize(s_sway_e, 17);
+            s_tot    <= signed(resize(s_sum, 17)) + s_dsh;
+            s_spd    <= f_spd(registers_in(8)(3 downto 0));
+            s_swstep <= resize(s_ysq(11 downto 1), 12) + resize(s_ysq(11 downto 3), 12);  -- 410 lines a wave
+            if s_sway = '0' then
+                s_swmag <= (others => '0');
+            elsif s_swph(14) = '1' then
+                s_swmag <= f_qsin(not s_swph(13 downto 10));
+            else
+                s_swmag <= f_qsin(s_swph(13 downto 10));
+            end if;
+            s_swneg <= s_swph(15);
+            -- Spectrum seed: golden dither of this line minus the black level
+            -- (8 * gain), so the seed is (Y - 64) * 5/8 a / 4096 on average.
+            s_seed_a   <= shift_left(resize(unsigned(s_spec_a(10 downto 0)), 12), 1)
+                          + resize(unsigned(s_spec_a(10 downto 1)), 12);
+            s_rdith    <= s_gold(12 downto 5);
+            s_seed_off <= signed(resize(s_gold(13 downto 3), 16))
+                          - signed(resize(s_seed_a & "000", 16));
             -- Trail: g = (1024 - t) * ys per field line; its Q.8 fraction
             -- is carried line to line so the mean decay is exact (1080p: the
             -- fraction is 0 and t = 1024 - g). Latched into s_tline at hsync.
@@ -618,9 +735,9 @@ begin
                 s_tnext <= resize(to_unsigned(1024, 11) - resize(s_gcur, 11), C_DW);
             end if;
             if s_dir = '0' then
-                s_rp_load <= -signed(resize(s_shcur, C_RW));  -- Right: read from the left
+                s_rp_load <= -resize(s_shcur, C_RW);  -- Right: read from the left
             else
-                s_rp_load <= signed(resize(s_shcur, C_RW));   -- Left: read from the right
+                s_rp_load <= resize(s_shcur, C_RW);   -- Left: read from the right
             end if;
             if s_cbit = '1' then
                 s_rpu_load <= s_rp_load;
@@ -654,7 +771,7 @@ begin
                 s_live(i) <= s_live(i - 1);
             end loop;
             s_ctx(2) <= (px => s_px, par => s_par, we => s_in_avid);
-            for i in 3 to 15 loop
+            for i in 3 to 16 loop
                 s_ctx(i) <= s_ctx(i - 1);
             end loop;
         end if;
@@ -698,6 +815,13 @@ begin
     p_e4 : process(clk)
     begin
         if rising_edge(clk) then
+            -- Key: may this pixel streak? (Shadow: counted from white.)
+            if s_key_off = '1' or (s_live(3).y xor (9 downto 0 => s_shadow)) >= s_key then
+                s_head(4) <= '1';
+            else
+                s_head(4) <= '0';
+            end if;
+            s_head(5 to 8) <= s_head(4 to 7);
             if s_ctx(3).par = '1' then
                 s_p4 <= (y => unsigned(s_rdY0), u => unsigned(s_rdU0), v => unsigned(s_rdV0));
             else
@@ -708,16 +832,17 @@ begin
     end process p_e4;
 
     --------------------------------------------------------------------------
-    -- E5: reference (live for Smear, black for Comet), |prev - ref| and its
-    -- sign, blend weight (0 off-line and on a field's first line).
+    -- E5: reference (live for Smear, black for Comet, white with Shadow),
+    -- |prev - ref| and its sign, blend weight (0 off-line, on a field's first
+    -- line and, in plain Smear, on pixels below Key: they stay sharp).
     --------------------------------------------------------------------------
     p_e5 : process(clk)
         variable v_ref : t_yuv;
         variable v_dy, v_du, v_dv : unsigned(C_DW downto 0);
     begin
         if rising_edge(clk) then
-            if s_comet = '1' then
-                v_ref := C_YUV_BLACK;
+            if s_comet = '1' or (s_shadow = '1' and s_head(4) = '0') then
+                v_ref := (y => s_ref_y, u => C_NEUT, v => C_NEUT);
             else
                 v_ref := s_live(4);
             end if;
@@ -728,7 +853,7 @@ begin
                      v => v_dv(C_DW - 1 downto 0));
             s_n5 <= v_dv(C_DW) & v_du(C_DW) & v_dy(C_DW);
             s_b5 <= v_ref;
-            if s_tz4 = '1' then
+            if s_tz4 = '1' or (s_pick = '0' and s_head(4) = '0') then
                 s_t5 <= (others => '0');
             else
                 s_t5 <= s_tline;
@@ -775,90 +900,93 @@ begin
         end if;
     end process p_e8;
 
-    -- E9: Comet keeps whichever of live / faded trail is brighter.
+    -- E9: Comet keeps whichever of live / faded trail is brighter, Shadow
+    -- whichever is darker. Only pixels that pass Key are stored as new heads.
     p_e9 : process(clk)
+        variable v_live : boolean;
     begin
         if rising_edge(clk) then
-            if s_comet = '1' and s_live(8).y >= s_r8.y then
+            v_live := s_pick = '1' and (s_live(8).y xor (9 downto 0 => s_shadow))
+                                    >= (s_r8.y xor (9 downto 0 => s_shadow));
+            if v_live then
                 s_wet9 <= s_live(8);
             else
                 s_wet9 <= s_r8;
+            end if;
+            if v_live and s_head(8) = '1' then
+                s_wb9 <= s_live(8);
+            else
+                s_wb9 <= s_r8;
             end if;
             s_dry9 <= s_live(8);
         end if;
     end process p_e9;
 
     --------------------------------------------------------------------------
-    -- Spectrum write-back (E10-E15). Minsky step on signed chroma:
-    --   u' = clamp(u + seed - round(a*v/1024));  v' = clamp(v + round(a*u'/1024))
+    -- Spectrum write-back (E10-E16). Minsky step on signed chroma:
+    --   u' = clamp(u + seed - a*v/1024);  v' = clamp(v + a*u'/1024)
     -- Multiplies take the top 8 chroma bits (so /256); identity at a = 0.
+    -- seed = (Y - 64) * 5/8 a / 4096. Seed and rotation are both dithered line
+    -- by line instead of rounded, so small steps add up in the trail and
+    -- neither hue nor strength jumps along the knob.
     --------------------------------------------------------------------------
     p_w1 : process(clk)
         variable v_cv : signed(C_DW - 1 downto 0);
+        variable v_y  : unsigned(6 downto 0);
     begin
         if rising_edge(clk) then
-            v_cv    := signed(s_wet9.v xor C_NEUT);
+            v_cv    := signed(s_wb9.v xor C_NEUT);
             s_p1_10 <= s_spec_a * v_cv(C_DW - 1 downto 2);
-            s_cu10  <= signed(s_wet9.u xor C_NEUT);
+            s_cu10  <= signed(s_wb9.u xor C_NEUT);
             s_cv10  <= v_cv;
-            if s_wet9.y > C_BLACK then
-                s_yb10 <= s_wet9.y - C_BLACK;
+            if s_wb9.y(9 downto 6) = "0000" then
+                v_y := to_unsigned(8, 7);            -- below black: no seed
             else
-                s_yb10 <= (others => '0');
+                v_y := s_wb9.y(9 downto 3);
             end if;
-            s_y10 <= s_wet9.y;
+            s_ps10 <= v_y * s_seed_a;
+            s_y10  <= s_wb9.y;
         end if;
     end process p_w1;
 
     p_w2 : process(clk)
-        variable v_rb   : signed(1 downto 0);
-        variable v_seed : unsigned(7 downto 0);
+        variable v_r  : signed(19 downto 0);
+        variable v_s  : signed(19 downto 0);
     begin
         if rising_edge(clk) then
-            v_rb    := '0' & s_p1_10(7);
-            s_p1r11 <= s_p1_10(19 downto 8) + v_rb;
-            case to_integer(s_seed_sel) is
-                when 8      => v_seed := s_yb10(9 downto 2);
-                when 7      => v_seed := resize(s_yb10(9 downto 3), 8);
-                when 6      => v_seed := resize(s_yb10(9 downto 4), 8);
-                when 5      => v_seed := resize(s_yb10(9 downto 5), 8);
-                when 4      => v_seed := resize(s_yb10(9 downto 6), 8);
-                when 3      => v_seed := resize(s_yb10(9 downto 7), 8);
-                when 2      => v_seed := resize(s_yb10(9 downto 8), 8);
-                when 1      => v_seed := resize(s_yb10(9 downto 9), 8);
-                when others => v_seed := (others => '0');
-            end case;
-            s_cus11 <= resize(s_cu10, C_DW + 1) + signed(resize(v_seed, C_DW + 1));
-            s_cv11  <= s_cv10;
-            s_y11   <= s_y10;
+            v_r      := s_p1_10 + signed('0' & s_rdith);
+            s_p1r11  <= v_r(19 downto 8);
+            v_s      := signed('0' & s_ps10) + resize(s_seed_off, 20);
+            s_seed11 <= resize(v_s(19 downto 11), 10);
+            s_cu11   <= s_cu10;
+            s_cv11   <= s_cv10;
+            s_y11    <= s_y10;
         end if;
     end process p_w2;
 
     p_w3 : process(clk)
     begin
         if rising_edge(clk) then
-            s_u12  <= f_clamp_c(resize(s_cus11, C_DW + 2) - resize(s_p1r11, C_DW + 2));
-            s_cv12 <= s_cv11;
-            s_y12  <= s_y11;
+            s_cus12 <= resize(s_cu11, C_DW + 1) + resize(s_seed11, C_DW + 1);
+            s_p1r12 <= s_p1r11;
+            s_cv12  <= s_cv11;
+            s_y12   <= s_y11;
         end if;
     end process p_w3;
 
     p_w4 : process(clk)
     begin
         if rising_edge(clk) then
-            s_p2_13 <= s_spec_a * s_u12(C_DW - 1 downto 2);
-            s_u13   <= s_u12;
-            s_cv13  <= s_cv12;
-            s_y13   <= s_y12;
+            s_u13  <= f_clamp_c(resize(s_cus12, C_DW + 2) - resize(s_p1r12, C_DW + 2));
+            s_cv13 <= s_cv12;
+            s_y13  <= s_y12;
         end if;
     end process p_w4;
 
     p_w5 : process(clk)
-        variable v_rb : signed(1 downto 0);
     begin
         if rising_edge(clk) then
-            v_rb    := '0' & s_p2_13(7);
-            s_p2r14 <= s_p2_13(19 downto 8) + v_rb;
+            s_p2_14 <= s_spec_a * s_u13(C_DW - 1 downto 2);
             s_u14   <= s_u13;
             s_cv14  <= s_cv13;
             s_y14   <= s_y13;
@@ -866,15 +994,27 @@ begin
     end process p_w5;
 
     p_w6 : process(clk)
+        variable v_r : signed(19 downto 0);
     begin
         if rising_edge(clk) then
-            s_wv15 <= std_logic_vector(unsigned(
-                          f_clamp_c(resize(s_cv14, C_DW + 2) + resize(s_p2r14, C_DW + 2)))
-                      xor C_NEUT);
-            s_wu15 <= std_logic_vector(unsigned(s_u14) xor C_NEUT);
-            s_wy15 <= std_logic_vector(s_y14);
+            v_r     := s_p2_14 + signed('0' & not s_rdith);
+            s_p2r15 <= v_r(19 downto 8);
+            s_u15   <= s_u14;
+            s_cv15  <= s_cv14;
+            s_y15   <= s_y14;
         end if;
     end process p_w6;
+
+    p_w7 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_wv16 <= std_logic_vector(unsigned(
+                          f_clamp_c(resize(s_cv15, C_DW + 2) + resize(s_p2r15, C_DW + 2)))
+                      xor C_NEUT);
+            s_wu16 <= std_logic_vector(unsigned(s_u15) xor C_NEUT);
+            s_wy16 <= std_logic_vector(s_y15);
+        end if;
+    end process p_w7;
 
     --------------------------------------------------------------------------
     -- Bank arrays: one process per bank, one write port each (canonical 1W1R:
@@ -886,8 +1026,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdY0 <= lbY0(to_integer(unsigned(s_rd_y(C_Y_AW - 1 downto 0))));
-            if s_ctx(15).we = '1' and s_ctx(15).par = '0' then
-                lbY0(to_integer(s_ctx(15).px)) <= s_wy15;
+            if s_ctx(16).we = '1' and s_ctx(16).par = '0' then
+                lbY0(to_integer(s_ctx(16).px)) <= s_wy16;
             end if;
         end if;
     end process p_lbY0;
@@ -896,8 +1036,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdY1 <= lbY1(to_integer(unsigned(s_rd_y(C_Y_AW - 1 downto 0))));
-            if s_ctx(15).we = '1' and s_ctx(15).par = '1' then
-                lbY1(to_integer(s_ctx(15).px)) <= s_wy15;
+            if s_ctx(16).we = '1' and s_ctx(16).par = '1' then
+                lbY1(to_integer(s_ctx(16).px)) <= s_wy16;
             end if;
         end if;
     end process p_lbY1;
@@ -906,8 +1046,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdU0 <= lbU0(to_integer(s_ra_uv));
-            if s_ctx(15).we = '1' and s_ctx(15).par = '0' then
-                lbU0(to_integer(s_ctx(15).px(C_Y_AW - 1 downto 1))) <= s_wu15;
+            if s_ctx(16).we = '1' and s_ctx(16).par = '0' then
+                lbU0(to_integer(s_ctx(16).px(C_Y_AW - 1 downto 1))) <= s_wu16;
             end if;
         end if;
     end process p_lbU0;
@@ -916,8 +1056,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdU1 <= lbU1(to_integer(s_ra_uv));
-            if s_ctx(15).we = '1' and s_ctx(15).par = '1' then
-                lbU1(to_integer(s_ctx(15).px(C_Y_AW - 1 downto 1))) <= s_wu15;
+            if s_ctx(16).we = '1' and s_ctx(16).par = '1' then
+                lbU1(to_integer(s_ctx(16).px(C_Y_AW - 1 downto 1))) <= s_wu16;
             end if;
         end if;
     end process p_lbU1;
@@ -926,8 +1066,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdV0 <= lbV0(to_integer(s_ra_uv));
-            if s_ctx(15).we = '1' and s_ctx(15).par = '0' then
-                lbV0(to_integer(s_ctx(15).px(C_Y_AW - 1 downto 1))) <= s_wv15;
+            if s_ctx(16).we = '1' and s_ctx(16).par = '0' then
+                lbV0(to_integer(s_ctx(16).px(C_Y_AW - 1 downto 1))) <= s_wv16;
             end if;
         end if;
     end process p_lbV0;
@@ -936,8 +1076,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdV1 <= lbV1(to_integer(s_ra_uv));
-            if s_ctx(15).we = '1' and s_ctx(15).par = '1' then
-                lbV1(to_integer(s_ctx(15).px(C_Y_AW - 1 downto 1))) <= s_wv15;
+            if s_ctx(16).we = '1' and s_ctx(16).par = '1' then
+                lbV1(to_integer(s_ctx(16).px(C_Y_AW - 1 downto 1))) <= s_wv16;
             end if;
         end if;
     end process p_lbV1;

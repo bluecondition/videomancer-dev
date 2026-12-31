@@ -1,7 +1,7 @@
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.shearline"
-program_version = "1.1.3"
+program_version = "1.2.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Shearline"
 author = "czartroniks"
@@ -31,7 +31,7 @@ parameter_id = "rotary_potentiometer_2"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 376
+initial_value = 379
 display_min_value = 0
 display_max_value = 100
 name_label = "Trail"
@@ -70,6 +70,17 @@ display_max_value = 100
 name_label = "Mix"
 suffix_label = "%"
 
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 0
+display_min_value = 0
+display_max_value = 100
+name_label = "Key"
+suffix_label = "%"
+
 # --- Toggle Switches (7-11) ---
 
 [[parameter]]
@@ -85,6 +96,18 @@ value_labels = ["Smear", "Comet"]
 initial_value_label = "Smear"
 
 [[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Sway"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Streak"
+value_labels = ["Light", "Shadow"]
+initial_value_label = "Light"
+
+[[parameter]]
 parameter_id = "toggle_switch_11"
 name_label = "Bypass"
 value_labels = ["Off", "On"]
@@ -97,7 +120,7 @@ parameter_id = "linear_potentiometer_12"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 494
+initial_value = 562
 display_min_value = 0
 display_max_value = 100
 name_label = "Shear"
@@ -106,85 +129,121 @@ suffix_label = "%"
 # --- Presets (designed, not yet HW-captured) ---
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 565
+rotary_potentiometer_2 = 379
+rotary_potentiometer_3 = 94
+rotary_potentiometer_4 = 71
+rotary_potentiometer_5 = 943
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 562
+
+[[preset]]
 name = "Drip"
 rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 640
+rotary_potentiometer_2 = 671
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 0
 toggle_switch_7 = 0
 toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 64
 
 [[preset]]
 name = "Comet"
 rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 720
+rotary_potentiometer_2 = 735
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 600
 toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 256
 
 [[preset]]
 name = "Warp Speed"
 rotary_potentiometer_1 = 900
-rotary_potentiometer_2 = 780
+rotary_potentiometer_2 = 831
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 0
 toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Rainbow Tail"
 rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 820
+rotary_potentiometer_2 = 831
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 420
 rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 600
 toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 384
 
 [[preset]]
 name = "Tunnel"
 rotary_potentiometer_1 = 140
-rotary_potentiometer_2 = 760
+rotary_potentiometer_2 = 767
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 200
 rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 0
 toggle_switch_7 = 0
 toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Screamer"
 rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 900
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 0
 toggle_switch_7 = 0
 toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 900
+linear_potentiometer_12 = 1000
 
 [[preset]]
 name = "Left Sweep"
 rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 740
+rotary_potentiometer_2 = 767
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 0
 toggle_switch_7 = 1
 toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 0
 linear_potentiometer_12 = 512
