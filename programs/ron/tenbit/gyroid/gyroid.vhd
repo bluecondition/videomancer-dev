@@ -246,7 +246,7 @@ architecture gyroid of program_top is
     -- [C] per-field scalars (copied at the zone start)
     signal c_m    : signed(12 downto 0) := (others => '0');       -- mid threshold (+ sum bias), units
     signal c_h0   : signed(15 downto 0) := to_signed(1000, 16);   -- 4 x half gap
-    signal c_hc   : signed(15 downto 0) := to_signed(1700, 16);   -- the widest the picture may open it (thin struts stay)
+    signal c_hc   : signed(15 downto 0) := to_signed(1700, 16);   -- the widest the picture may open it (nothing solid left)
     signal c_kcm  : unsigned(5 downto 0) := (others => '0');      -- camera gain m << e
     signal c_kce  : unsigned(3 downto 0) := (others => '0');
     signal c_lae  : unsigned(2 downto 0) := (others => '0');      -- light: the slope's shift
@@ -1012,7 +1012,8 @@ begin
     -- 9: e = |F - m| - h + |grad| / 2 (two networks: ones' complement), the
     -- coverage numerator (covered when >= 0).  The camera's h for the layer
     -- that arrives 3 clocks later: h0 - (cf - its mean) x (1, 1.5, 2, 2.5),
-    -- held within 0 .. c_hc: bright parts close the gaps, dark parts open them.
+    -- held within 0 .. c_hc: bright parts close the gaps, dark parts (x 4) open them
+    -- down to the bare ground.
     ---------------------------------------------------------------------------
     p_layer : process(clk)
         variable v_l  : signed(9 downto 0);
@@ -1034,6 +1035,8 @@ begin
                 when "10"   => k_off <= shift_left(resize(k_d, 19), 1);
                 when others => k_off <= signed(resize(v_2, 19)); k_off(18) <= k_d(16);
             end case;
+            -- darker than the picture's mean: x 4 in every layer, so that dark parts open down to the bare ground
+            if k_d(16) = '1' then k_off <= shift_left(resize(k_d, 19), 2); end if;
             k_hr <= resize(c_h0, 20) - resize(k_off, 20);
             if k_hr < 0 then k_h1 <= (others => '0');
             elsif k_hr > resize(c_hc, 20) then k_h1 <= c_hc(14 downto 0);

@@ -13,7 +13,7 @@ A drifting 3-D crystal cut in four sheets like stacked paper; the slider fills i
 | K3 | Axis | 0–100% | The direction you look into the crystal, walking through four classic viewing axes so the cut shows squares, diagonals or three-fold patterns. |
 | K4 | Turn | 0–360deg | Rotates the lattice on the screen through a full turn. |
 | K5 | Light | 0–100% | Embosses the sheets: from flat cut paper at 0% to every sheet lit on one side and shaded on the other. The light follows the crystal, not the input picture. |
-| K6 | Camera | 0–100% | How strongly the input picture shapes the lattice, measured against the picture's own average: bright areas close the gaps and grow one network, dark areas open the gaps down to thin struts on a dark ground and grow the other. At 0% the crystal is untouched. |
+| K6 | Camera | 0–100% | How strongly the input picture shapes the lattice, measured against the picture's own average: bright areas close the gaps and grow one network, dark areas open the gaps all the way to the dark ground. At 0% the crystal is untouched. |
 | S7 | Network | Double / Single | Double shows both interlocking networks in two colours; Single shows one network on its own. |
 | S8 | Bands | On / Off | On adds contour bands inside every sheet, down to small cells (they fade out when they would get too thin to draw); Off leaves the sheets plain. |
 | S9 | Wave | Sine / Facet | Sine gives rounded, flowing surfaces; Facet gives straight-edged, crystalline cuts. |

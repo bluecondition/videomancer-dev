@@ -4,6 +4,14 @@ Tenbit set, from the concept slate (Ron: "let's do kikuchi and gyroid first"). W
 `.tenbit_work/rb_gyroid/` (notes.md has the block-by-block design log). The sections from "The machine" on describe
 v0.1.1; where v1.1.0 differs, the section below decides.
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **Dark parts open to the bare ground.** Where the camera is darker than its own mean the gap grows x 4 in every layer (was x 1 / 1.5 / 2 / 2.5 front to back; bright
+  parts keep those), and the widest gap `c_hc` is 1/16 past the last quantile point (was halfway between the last two, about 12 % solid). A gentler x 2.5 was
+  tried and still left the front layer's struts standing in black areas.
+- A black or flat grey input still gives the plain lattice; K6 0 likewise.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 77.66, SD Analog 80.18, HD HDMI 87.91, SD HDMI 87.91, HD Dual 87.91, SD Dual 86.90, HD Standalone 85.14, SD Standalone 77.85; HD HDMI HSYNC +0.32 ns.
+
 ## v1.1.0, 2026-12-31: approved changes from the published-set review
 
 - **The picture carves the lattice instead of clogging it.** The gap was h0 - cf x (1 / 1.5 / 2 / 2.5 front to back)

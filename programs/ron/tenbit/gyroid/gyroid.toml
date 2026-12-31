@@ -7,7 +7,7 @@
 processing_delay_clks = 48
 program_id = "com.czartroniks.gyroid"
 program_name = "Gyroid"
-program_version = "1.1.0"
+program_version = "1.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

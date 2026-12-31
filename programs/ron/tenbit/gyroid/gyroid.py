@@ -510,8 +510,8 @@ def program():
     a.LD('tt'); a.SUB('tb'); a.SHL(1); a.ST('t6')                                             # double: 4 x half gap
     a.LD('q0'); a.SUB('t5'); a.MUL('sg'); a.MRD(0); a.ADD('t5'); a.ST('m')
     a.LD('tt'); a.SUB('q0'); a.SHL(2); a.SUB('t6'); a.MUL('sg'); a.MRD(0); a.ADD('t6'); a.MAX(0); a.ST('h0')
-    # the widest gap the picture may open: halfway between the last two quantile points, about 12 % solid
-    a.RDR('qb', 7); a.ST('t1'); a.RDR('qb', 8); a.ADD('t1'); a.ST('t1')
+    # the widest gap the picture may open: the last quantile point and 1/16 more, nothing solid left (bare ground)
+    a.RDR('qb', 8); a.ST('t1'); a.SAR(3); a.ST('t0'); a.LD('t1'); a.SHL(1); a.ADD('t0'); a.ST('t1')
     a.RDR('qb', 1); a.ADD('q0'); a.RSB('t1'); a.ST('t2')                                      # double: 4 x half gap
     a.LD('q0'); a.SHL(1); a.RSB('t1'); a.SHL(1); a.SUB('t2'); a.MUL('sg'); a.MRD(0); a.ADD('t2')
     a.MAX('h0'); a.ST('hc')
