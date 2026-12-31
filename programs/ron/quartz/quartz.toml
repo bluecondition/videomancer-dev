@@ -6,7 +6,7 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.quartz"
 program_name = "Quartz"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -63,7 +63,7 @@ initial_value = 0
 display_min_value = 0
 display_max_value = 360
 
-# the lamp swings from side to side by itself; still at 0, about once a second at the top
+# the lamp swings from side to side by itself and the crystals lean with it; still at 0, about once a second at the top
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Sweep"
@@ -75,7 +75,7 @@ display_min_value = 0
 display_max_value = 100
 suffix_label = "%"
 
-# camera strength: how tall the picture's crystals grow
+# camera strength: fades the picture, 0 = the crystals alone on black (Tips Flat: how tall the crystals grow)
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
 name_label = "Camera"
