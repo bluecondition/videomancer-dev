@@ -8,13 +8,13 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.tearcut"
 program_name = "Tearcut"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Edges", "Glitch"]
 program_type = "processing"
-description = "Edge-detected line drawing torn per band or waved, with moshed blocks, inked over paper or the untorn picture."
+description = "Your camera as a line drawing, torn into strips or a rolling zigzag. The slider fades the picture in behind the lines."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -142,18 +142,18 @@ linear_potentiometer_12 = 200
 
 [[preset]]
 name = "Wavy Neon"
-rotary_potentiometer_1 = 700
-rotary_potentiometer_2 = 101
-rotary_potentiometer_3 = 700
-rotary_potentiometer_4 = 600
-rotary_potentiometer_5 = 900
-rotary_potentiometer_6 = 1000
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 200
+rotary_potentiometer_3 = 640
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 330
+rotary_potentiometer_6 = 640
 toggle_switch_7 = 1
 toggle_switch_8 = 1
-toggle_switch_9 = 1
+toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 400
+linear_potentiometer_12 = 60
 
 [[preset]]
 name = "Held Blocks"

@@ -7,6 +7,20 @@ over the untorn picture). v0.2.0 (2026-10-13) is the first finalizing pass,
 built from a review of v0.1.0. Backup: `.tearcut_work/v010_backup/` (vhd,
 toml, vmprog; also git 3fa438d).
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **Ink by format** (`f_ink`, `s_vstep` 3): the edge gain is scaled by 1/2 in SD, 3/4 in 1080i, 13/16 in 720p; 1080p unchanged. Mean luma at power-up
+  on `street`, before -> now: 1080p 371 -> 371, 720p 418 -> 367, 1080i 444 -> 367, 480p 513 -> 334, 480i 561 -> 384. K1 at 50 %: 1080p 231, 720p 234, 480i 255.
+- **Wave rolls down** (`s_wph`, `s_wl`): S8 Wave takes the virtual line minus a travel of 2 lines per 1080p30 field, in quarter lines, 11 bits. All wave
+  periods are powers of two, so the wrap is seamless. At 256 lines one zigzag passes in about 4 s. Random stands still between two re-rolls as before.
+- **Same speed** (`f_speed`): wave travel and re-roll timer count eighths of the 1080p30 step (4 at 60 fields, 5 at 50, 8 at 30, 10 at 24 / 25). Checked:
+  the wave stands in the same place after 30 fields at 1080p30 and after 60 at 720p60 and 480i. The re-roll comes every 6 s in every format (it was 3 s at 60).
+- **Knob bottom**: K3 Block has no index decode any more (its default is the first choice); K6 Bands honours the label index only until the knob has
+  shown a value above 3 (`s_k6_live`).
+- **Wavy Neon** has new values: tinted lines on black in a clean zigzag, few blocks. The other presets are the same picture (d = 0 at 1080p30).
+- Plain description. 4,948 cells, 20 RAM, no transparency cells. HD Analog 82.8 / 90.3 MHz, HD HDMI 85.5 / 92.1 MHz (seeds 1 / 2).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 82.82, SD Analog 89.06, HD HDMI 85.54, SD HDMI 90.13, HD Dual 84.78, SD Dual 85.95, HD Standalone 89.23, SD Standalone 88.02; HD HDMI HSYNC -1.60 ns.
+
 ## Controls (v0.2.0)
 
 | Control | Does |

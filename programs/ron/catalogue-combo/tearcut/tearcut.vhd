@@ -17,7 +17,7 @@
 --               wave period 64 / 128 / 256 / 512 lines (Wave)
 --
 --   S7  Edges   white / tinted (picture chroma at double saturation)
---   S8  Tear    random per band / triangle wave down the picture
+--   S8  Tear    random per band / triangle wave rolling down the picture
 --   S9  Blocks  plain / moshed blocks go negative
 --   S10 Mosh    shift / hold (block repeats its first column)
 --   S11 Ink     light edges on dark / dark edges on light
@@ -38,7 +38,8 @@
 --
 -- v0.2.3 (2026-10-17): K3 Block / K6 Bands honour the firmware's labelled
 -- default, which arrives as the label INDEX (K6 "8 ln" loaded as 2 and gave
--- 2 ln): a value below 4 is the label itself.
+-- 2 ln).  v1.1.0: K6 only until the knob has shown a real position; K3's
+-- default is its first choice, so it needs no index.
 -- Resolution scaling: block columns/rows, tear bands and the tear wave
 -- count virtual 1080-line units, stepped per pixel / per field line from
 -- the video timing ID (registers_in(8)): 1.0 at 1080p
@@ -49,6 +50,10 @@
 -- height in every mode and blocks stay square on a 4:3 screen.  The mosh
 -- and tear displacements are in the same units (2/3 of the pixel offsets
 -- at 720p, half at SD); Hold reads the first pixel of the virtual block.
+--
+-- v1.1.0 (2026-12-31): the edge gain follows the format (an edge is a
+-- pixel-to-pixel step, so SD drew twice the ink); the wave travels down the
+-- picture; travel and re-roll keep the 1080p30 speed in every format.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -71,7 +76,7 @@ architecture tearcut of program_top is
 
     constant C_LAT  : integer := 19;
     constant C_EDGE : integer := 12;
-    constant C_RATE : integer := 180;   -- re-roll every C_RATE + 1 fields (~3 s)
+    constant C_RATE : integer := 1440;  -- re-roll period in eighths of a 1080p30 field (~6 s)
 
     function f_round1(k : unsigned(15 downto 0)) return unsigned is
         variable t : unsigned(15 downto 0);
@@ -119,6 +124,28 @@ architecture tearcut of program_top is
         end case;
     end function;
 
+    -- same speed in every format: eighths of the 1080p30 step per field
+    function f_speed(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
+    end function;
+    -- edge gain by format, in sixteenths: an edge is a pixel-to-pixel step,
+    -- and one pixel spans more of the picture in the smaller formats
+    function f_ink(t : std_logic_vector(3 downto 0)) return std_logic_vector is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 4 | 8 | 12 => return "00";   -- SD 8/16
+            when 1 | 2 | 10     => return "01";   -- 1080i 12/16
+            when 5 | 6 | 14     => return "10";   -- 720p 13/16
+            when others         => return "11";   -- 1080p 16/16
+        end case;
+    end function;
+
     type t_lb_y is array (0 to 2047) of std_logic_vector(9 downto 0);
     type t_lb_e is array (0 to 2047) of std_logic_vector(7 downto 0);
     type t_ring is array (0 to 31) of std_logic_vector(31 downto 0);
@@ -154,7 +181,12 @@ architecture tearcut of program_top is
     signal s_bs     : unsigned(2 downto 0) := to_unsigned(4, 3);       -- block shift 3..6
     signal s_bmask  : unsigned(10 downto 0) := (others => '0');
     signal s_roll, s_sd, s_seed : unsigned(15 downto 0) := (others => '0');
-    signal s_rate_cnt : unsigned(7 downto 0) := (others => '0');
+    signal s_rate_cnt : unsigned(10 downto 0) := (others => '0');
+    signal s_spd    : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_ink    : std_logic_vector(1 downto 0) := "11";
+    signal s_k6_live : std_logic := '0';     -- K6 has shown a real position
+    signal s_wph    : unsigned(10 downto 0) := (others => '0');  -- wave travel, 1/4 lines
+    signal s_wl     : unsigned(8 downto 0) := (others => '0');   -- virtual line - travel
     signal s_vstep  : unsigned(2 downto 0) := "111";
     -- resolution scaling: steps (free-running from the timing ID), virtual
     -- x (Q.1, pixel on data_in) and field-line y (Q.8), per-mode mosh
@@ -274,6 +306,9 @@ begin
         if rising_edge(clk) then
             s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
+            s_spd <= f_speed(registers_in(8)(3 downto 0));
+            s_ink <= f_ink(registers_in(8)(3 downto 0));
+            s_wl <= s_vya(16 downto 8) - s_wph(10 downto 2);
             s_prev_hsync_n <= data_in.hsync_n; s_prev_vsync_n <= data_in.vsync_n; s_prev_avid <= data_in.avid;
             if data_in.avid = '1' then s_rx <= s_rx + 1; s_saw_active <= '1'; else s_rx <= (others => '0'); end if;
             -- virtual x of the pixel on data_in, and whether it starts a block
@@ -328,9 +363,7 @@ begin
                 when 0 =>
                     s_thr   <= s_k_thr(9 downto 2);
                     s_blend <= s_p_blend(9 downto 2);
-                    -- labelled defaults: the firmware loads the label INDEX
-                    if s_k_block(9 downto 2) = 0 then s_bs <= resize(s_k_block(1 downto 0), 3) + 3;
-                    else s_bs <= resize(s_k_block(9 downto 8), 3) + 3; end if;
+                    s_bs <= resize(s_k_block(9 downto 8), 3) + 3;
                     -- mosh amount and clamp per mode (+-511 px at 1080p)
                     if s_xs = 4 then
                         s_shift <= to_unsigned(100, 8); s_omax <= to_signed(255, 13); s_omaxn <= to_signed(-255, 13);
@@ -339,7 +372,10 @@ begin
                     else
                         s_shift <= to_unsigned(200, 8); s_omax <= to_signed(511, 13); s_omaxn <= to_signed(-511, 13);
                     end if;
-                    if s_k_bands(9 downto 2) = 0 then s_bsh <= resize(s_k_bands(1 downto 0), 3) + 1;
+                    -- labelled default: the firmware loads the label INDEX (2 =
+                    -- 8 ln); it counts only until the knob shows a position
+                    if s_k_bands(9 downto 2) /= 0 then s_k6_live <= '1'; end if;
+                    if s_k6_live = '0' and s_k_bands(9 downto 2) = 0 then s_bsh <= resize(s_k_bands(1 downto 0), 3) + 1;
                     else s_bsh <= resize(s_k_bands(9 downto 8), 3) + 1; end if;
                     s_lk_g <= s_k_gain; s_lk_d <= s_k_dens; s_lk_t <= s_k_tear;
                     s_lw    <= s_line_width;
@@ -347,8 +383,10 @@ begin
                         s_rate_cnt <= (others => '0');
                         s_roll <= s_roll + 1013;
                     else
-                        s_rate_cnt <= s_rate_cnt + 1;
+                        s_rate_cnt <= s_rate_cnt + s_spd;
                     end if;
+                    -- the wave travels down 2 lines per 1080p30 field
+                    s_wph <= s_wph + s_spd;
                     s_vstep <= s_vstep + 1;
                 when 1 =>
                     for i in 0 to 10 loop
@@ -374,6 +412,12 @@ begin
                     -- tear amount in pixels: 2/3 at 720p, half at SD
                     if s_xs = 3 then s_tear <= s_tsa + s_tsb;
                     elsif s_xs = 4 then s_tear <= '0' & s_tear(8 downto 1); end if;
+                    case s_ink is
+                        when "00"   => s_gain <= '0' & s_gain(8 downto 1);
+                        when "01"   => s_gain <= ('0' & s_gain(8 downto 1)) + ("00" & s_gain(8 downto 2));
+                        when "10"   => s_gain <= s_gain - ("000" & s_gain(8 downto 3)) - ("0000" & s_gain(8 downto 4));
+                        when others => null;
+                    end case;
                     s_vstep <= "111";
                 when others => null;
             end case;
@@ -389,10 +433,10 @@ begin
                     s_tkey <= x"2C9F" + s_roll + shift_left(resize(shift_right(s_vya(18 downto 8), to_integer(s_bsh)), 16), 5);
                     -- triangle wave: period 2^(bsh+5) lines
                     case to_integer(s_bsh) is
-                        when 1      => s_tri <= shift_left(s_vya(18 downto 8), 3)(8 downto 0);
-                        when 2      => s_tri <= shift_left(s_vya(18 downto 8), 2)(8 downto 0);
-                        when 3      => s_tri <= shift_left(s_vya(18 downto 8), 1)(8 downto 0);
-                        when others => s_tri <= s_vya(16 downto 8);
+                        when 1      => s_tri <= shift_left(s_wl, 3);
+                        when 2      => s_tri <= shift_left(s_wl, 2);
+                        when 3      => s_tri <= shift_left(s_wl, 1);
+                        when others => s_tri <= s_wl;
                     end case;
                     s_tstep <= s_tstep + 1;
                 when 1 =>
