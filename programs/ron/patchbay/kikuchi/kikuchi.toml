@@ -1,4 +1,4 @@
-# Kikuchi - Patchbay (v0.1.0, 2026-12-04): a crystal's diffraction bands.
+# Kikuchi - Patchbay (v1.1.0, 2026-12-31): a crystal's diffraction bands.
 # Twenty-five rotated ramps, one per plane of atoms of one rigid crystal, each feeding a narrow and a wide window
 # comparator; a mixer sums them (plus the camera's four-level luma), an edge keyer leads every pane and a
 # colourizer paints the overlap count.  See kikuchi.vhd and kikuchi.py.
@@ -7,7 +7,7 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.kikuchi"
 program_name = "Kikuchi"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -116,6 +116,21 @@ display_max_value = 100
 initial_value = 605
 display_float_digits = 0
 suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 394
+rotary_potentiometer_4 = 647
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 605
 
 [[preset]]
 name = "Kikuchi"

@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Kikuchi v0.1.0 -- Patchbay: a crystal's diffraction bands (Kikuchi lines).
+-- Kikuchi v1.1.0 -- Patchbay: a crystal's diffraction bands (Kikuchi lines).
 --
 -- The patch:
 --   sequencer (crystal orientation: Tilt X / Tilt Y / spin + two wobble LFOs) -> 25 rotated ramps, one per
@@ -21,7 +21,7 @@
 --   S7  Draw       Bands / Lines        S8  Lattice  Cubic / Hexagonal
 --   S9  Colourizer Hot / Cold           S10 Film     Positive / Negative
 --   S11 Source     Video / Osc
---   P12 ORDER      planes open one at a time: 3 at 0 %, 16 at the default, all 25 at 100 %
+--   P12 ORDER      planes open one at a time: 3 at 0 %, 16 at the default, all 25 at 100 % (the last eight wider and wider)
 --
 -- Engine:
 --   per field: Hardline flute's microcoded engine (37-bit accumulator, 256 x 32 register file, serial 18 x 18
@@ -35,10 +35,11 @@
 --     ramp start, -k at its end; read-modify-write, two clocks a deposit); deposits left of the screen go to two
 --     line-start registers instead.
 --   per pixel: slope += buffer[x] (the word is cleared after it is read); S += slope (Q6.6, modulo 2^12, exact);
---     + the camera; keyer = the range of the sum over 4 px across and 3 rows down (a half-res line store);
+--     + the camera; keyer = the range of the sum over 4 px across and 3 rows down (a half-res line store;
+--     SD 3 px and 2 rows);
 --     colourizer RAM (64 steps per palette); key blend; output conditioning (chroma [1 2 2 2 2 2 2 2 1]/16,
 --     luma [1 2 1]/4 and 13/16) and the blanking gate.  Generated avid; one latency; virtual 1080-line
---     coordinates.  Colours in the hardware convention (U = Cr).
+--     coordinates; every motion runs at its 1080p30 speed in all formats.  Colours in the hardware convention (U = Cr).
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -75,6 +76,15 @@ architecture kikuchi of program_top is
             when 0 | 4 | 8 | 12 => return to_unsigned(4, 3);
             when 5 | 6 | 14     => return to_unsigned(3, 3);
             when others         => return to_unsigned(2, 3);
+        end case;
+    end function;
+    function f_speed(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
         end case;
     end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
@@ -123,6 +133,10 @@ architecture kikuchi of program_top is
 
     -- [B] switches (field latched)
     signal s_lines, s_hex, s_cold, s_neg, s_src : std_logic := '0';
+    -- motion a field in eighths of a 1080p30 step (4 at 60 fields a second, 5 at 50, 8 at 30, 10 at 24 / 25)
+    signal s_spd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_fast, s_odd : std_logic := '0';
+    signal s_sd : std_logic := '0';
 
     ---------------------------------------------------------------------------
     -- [C] the per-field engine (Hardline flute's)
@@ -171,6 +185,7 @@ architecture kikuchi of program_top is
     signal c_l2   : unsigned(21 downto 0) := to_unsigned(360000, 22);   -- L^2 (virtual px^2)
     signal c_cx   : unsigned(11 downto 0) := to_unsigned(960, 12);      -- the centre column (real px)
     signal c_xm   : unsigned(10 downto 0) := to_unsigned(960, 11);      -- |x - cx| clamp (real px)
+    signal c_xn   : signed(11 downto 0) := to_signed(-960, 12);         -- - c_xm
     signal c_gc, c_go : unsigned(7 downto 0) := (others => '0');        -- camera / Osc gains
     signal z_ld   : unsigned(2 downto 0) := (others => '0');
     signal z_lrun : std_logic := '0';
@@ -274,7 +289,7 @@ architecture kikuchi of program_top is
     -- [S] source: Osc lattice; camera cell store (one 12-bit vertical-slew state per 8-pixel cell)
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; x 16 and x 12 both close
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -288,6 +303,7 @@ architecture kikuchi of program_top is
     signal s_wcol  : unsigned(10 downto 0) := (others => '0');
     signal s_lin   : unsigned(7 downto 0) := (others => '0');
     signal s_lav, s_f1, s_f2, s_f3 : std_logic := '0';
+    signal s_fln, s_fl : std_logic := '0';                     -- the field's first active line: next, now
     signal s_lc    : unsigned(2 downto 0) := (others => '0');
     signal s_lcell, s_fcell, s_c2, s_wcell : unsigned(7 downto 0) := (others => '0');
     signal s_acc, s_sum8 : unsigned(10 downto 0) := (others => '0');
@@ -432,6 +448,8 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            s_spd <= f_speed(s_tid);
+            s_fast <= s_spd(2); s_odd <= s_spd(0) or s_spd(1);     -- the engine's SCL: x 1/2, then x 5/4
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -466,6 +484,7 @@ begin
                 s_neg   <= registers_in(6)(3);
                 s_src   <= registers_in(6)(4);
                 s_xs    <= s_xsr;
+                s_sd    <= s_xsr(2);
                 case to_integer(s_xsr) is
                     when 4      => s_oxs <= to_unsigned(204, 9);
                     when 3      => s_oxs <= to_unsigned(153, 9);
@@ -551,7 +570,9 @@ begin
                         elsif v_op = OP_SHR then e_cnt <= unsigned(v_arg(4 downto 0)) - 1; end if;
                         case v_arg(2 downto 0) is
                             when "000"  => v_cond := e_acc(36);
-                            when others => v_cond := s_hex;
+                            when "001"  => v_cond := s_hex;
+                            when "010"  => v_cond := s_fast;
+                            when others => v_cond := s_odd;
                         end case;
                         v_cond := v_cond xor v_arg(3);
                         if v_op = OP_SKIP and v_cond = '1' then e_pc <= e_pc + 2;
@@ -801,6 +822,7 @@ begin
                     else d_gc <= "01"; end if;
                 end if;
 
+                c_xn <= -signed(resize(c_xm, 12));
                 -- stage M1 tail: xc (saturated), X = clamp(xc - cx), |X| in virtual px; the ramp class from |dxc|
                 case to_integer(e_sc) is
                     when 12 =>
@@ -813,9 +835,10 @@ begin
                         elsif m1_xs < to_signed(-1073741824, 34) then m1_xc <= to_signed(-1073741824, 32);
                         else m1_xc <= m1_xs(31 downto 0); end if;
                         v_x := resize(shift_right(m1_xs, 8), 27) - signed(resize(c_cx, 27));
-                        if v_x > signed(resize(c_xm, 27)) then v_x := signed(resize(c_xm, 27));
-                        elsif v_x < -signed(resize(c_xm, 27)) then v_x := -signed(resize(c_xm, 27)); end if;
-                        m1_x <= v_x(11 downto 0);
+                        -- (c_xm = cx, so the clamp is xc < 0 and xc > 2 cx: beside the difference, not behind it)
+                        if m1_xs(33) = '1' then m1_x <= c_xn;
+                        elsif m1_xs(33 downto 8) > signed(resize(c_xm & '0', 26)) then m1_x <= signed(resize(c_xm, 12));
+                        else m1_x <= v_x(11 downto 0); end if;
                         -- edge ramp 2^lw px: lw = how many of |dxc| >= 1.33, 2.66, 5.3, 10.6, 21.3, 42.6 px a row hold
                         if m1_ad >= 2789216 then m1_lw <= "110";
                         elsif m1_ad >= 1394608 then m1_lw <= "101";
@@ -966,11 +989,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -982,6 +1005,11 @@ begin
                 if v_l > 64 then s_lin <= v_l - 64; else s_lin <= (others => '0'); end if;
             end if;
             s_lav   <= data_in.avid;
+            if data_in.avid = '1' and s_lav = '0' then       -- (the zone's flag still stands at this clock)
+                s_fl <= s_fln; s_fln <= '0';
+            elsif s_zone = '1' and data_in.avid = '0' then
+                s_fln <= '1';
+            end if;
             s_lc    <= s_wcol(2 downto 0);
             s_lcell <= s_wcol(10 downto 3);
             if data_in.avid = '1' then
@@ -1010,7 +1038,9 @@ begin
             s_gm <= s_sum8 * s_gq;
             s_old2 <= s_old; s_c2 <= s_fcell; s_f2 <= s_f1;
             v_d := signed(resize(s_gm(18 downto 6), 14)) - signed(resize(s_old2, 14));
-            v_d := signed(resize(s_old2, 14)) + shift_right(v_d, 2);
+            -- (the first line takes the cell as it is: the store still holds the last field's bottom line)
+            if s_fl = '0' then v_d := shift_right(v_d, 2); end if;
+            v_d := signed(resize(s_old2, 14)) + v_d;
             if v_d < 0 then s_new <= (others => '0');
             elsif v_d > 4095 then s_new <= (others => '1');
             else s_new <= unsigned(v_d(11 downto 0)); end if;
@@ -1022,7 +1052,8 @@ begin
             s_lb_wd <= "0000" & std_logic_vector(s_new);
 
             -- pixel side: the cell stream (the line above's state), two slews across, soft quantiser
-            s_lv <= unsigned(s_lb_q(11 downto 0));
+            -- (on the first line the cell just finished)
+            if s_fl = '1' then s_lv <= s_new; else s_lv <= unsigned(s_lb_q(11 downto 0)); end if;
             v_e  := signed(resize(s_lv & "0000", 17)) - signed(resize(s_h1, 17));
             v_e  := signed(resize(s_h1, 17)) + shift_right(v_e, 3);
             s_h1 <= unsigned(v_e(15 downto 0));
@@ -1079,7 +1110,9 @@ begin
             ls_f <= ls_q;
             -- 8: pair max / min; the vertical step |T - T(above)|; the colour sample T(x - 1)
             p8_mx0 <= umax(p7_h0, p7_h1); p8_mn0 <= umin(p7_h0, p7_h1);
-            p8_mx1 <= umax(p7_h2, p7_h3); p8_mn1 <= umin(p7_h2, p7_h3);
+            -- (SD, whose pixels and rows are large: three samples, and only this row's vertical step)
+            if s_sd = '1' then p8_mx1 <= p7_h2; p8_mn1 <= p7_h2;
+            else p8_mx1 <= umax(p7_h2, p7_h3); p8_mn1 <= umin(p7_h2, p7_h3); end if;
             if p7_h0 > unsigned(ls_f(11 downto 4)) then v_d := p7_h0 - unsigned(ls_f(11 downto 4));
             else v_d := unsigned(ls_f(11 downto 4)) - p7_h0; end if;
             -- the top row has no row above (the store holds the previous field's last row): no vertical key
@@ -1095,7 +1128,7 @@ begin
             ls_wa <= p_xp(8)(10 downto 1);
             -- 9: horizontal range, vertical key (this row's step and the row above's)
             p9_dh <= umax(p8_mx0, p8_mx1) - umin(p8_mn0, p8_mn1);
-            p9_kv <= umax(p8_kv, p8_kvu);
+            if s_sd = '1' then p9_kv <= p8_kv; else p9_kv <= umax(p8_kv, p8_kvu); end if;
             ls_wd <= std_logic_vector(p8_t) & std_logic_vector(p8_kv);
             p9_c <= p8_c;
             -- 10: key = clamp((max - 1) * 16 / 3) over quarter steps; colour address

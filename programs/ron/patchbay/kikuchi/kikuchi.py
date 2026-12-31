@@ -2,14 +2,14 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-KIKUCHI v0.1.0 (Patchbay) - build hook.  Writes kikuchi_pkg.vhd next to this file (pure python: the builder runs
+KIKUCHI v1.1.0 (Patchbay) - build hook.  Writes kikuchi_pkg.vhd next to this file (pure python: the builder runs
 it with the system python3).  The integer model imports this file and runs
 the same microprogram through emulate(), so the per-field arithmetic has one source.
 
 Package contents:
   C_KK_TAB   256 x 16   the engine's ROM: 0 .. 74 the cubic plane normals (25 x (n0, n1, n2), Q14, already turned
                         to the home view, near [111]; scaled by 9800 / the family's width), 75 .. 149
-                        the hexagonal ones (home view near the c axis), 152 .. 215 2^(i/64) (Q14), 216 .. 249 a quarter sine (32 steps, Q15)
+                        the hexagonal ones (home view near the c axis), 152 .. 216 2^(i/64) (Q14), 217 .. 250 a quarter sine (32 steps, Q15)
   C_KK_UC    512 x 16   the per-field microprogram (PROGRAM below)
   C_KK_RFI   256 x 32   the engine's register file at power-up (knob glides at the TOML defaults, constants)
   C_KK_PAL   256 x 32   the colourizers: Y | U | V (10 bits each, hardware convention u = Cr), 64 steps of a
@@ -103,6 +103,9 @@ def _mv(m, v):
 
 
 WIDTH = (1.0, 0.74, 0.56, 0.30)           # window width of each family, as a share of K3 Voltage's
+# the bands that Order opens above its power-up place (planes 17 .. 24) come wider and wider, so the stars close up
+# into a dense weave at 100 %: their own widths instead of the family's 0.30
+WIDTH_LATE = {17: 0.40, 18: 0.50, 19: 0.60, 20: 0.70, 21: 0.80, 22: 0.90, 23: 1.00, 24: 1.10}
 GAINS = ((2, 1), (1, 1), (1, 1), (0, 1))  # (core, band) gains per family (the core gain is decoded in the RTL)
 FAMILIES = {'cubic': [f for f, _ in cubic()], 'hex': [f for f, _ in hexagonal()]}
 SN = 9800                                 # normal scale: a ROM normal is n x SN / WIDTH (|value| <= 32667)
@@ -136,8 +139,8 @@ def rom_normals():
     vals = []
     for lat, planes in (('cubic', cubic()), ('hex', hexagonal())):
         R = home(lat)
-        for fam, n in planes:
-            vals += [int(round(SN / WIDTH[fam] * c)) for c in _mv(R, n)]
+        for p, (fam, n) in enumerate(planes):
+            vals += [int(round(SN / WIDTH_LATE.get(p, WIDTH[fam]) * c)) for c in _mv(R, n)]
     assert max(abs(v) for v in vals) <= 32767
     return vals
 
@@ -146,8 +149,8 @@ def rom_normals():
 # the engine ROM
 # ---------------------------------------------------------------------------------------------------------
 NRM = 0            # 150 words of normals, two's complement (cubic 0 .. 74, hexagonal 75 .. 149)
-EXPA = 152         # 2^(i/64), i = 0 .. 63, Q14
-SINA = 216         # sin(pi/2 i/32), i = 0 .. 33, Q15
+EXPA = 152         # 2^(i/64), i = 0 .. 64, Q14 (the last clipped to 32767)
+SINA = 217         # sin(pi/2 i/32), i = 0 .. 33, Q15
 NSIN = 32
 
 
@@ -155,8 +158,8 @@ def tab_rom():
     t = [0] * 256
     for i, v in enumerate(rom_normals()):
         t[NRM + i] = v & 0xFFFF
-    for i in range(64):
-        t[EXPA + i] = int(round(16384 * 2 ** (i / 64.0)))
+    for i in range(65):
+        t[EXPA + i] = min(int(round(16384 * 2 ** (i / 64.0))), 32767)
     for i in range(NSIN + 2):
         t[SINA + i] = min(int(round(32768 * math.sin(math.pi / 2 * min(i, NSIN) / NSIN))), 32767)
     assert SINA + NSIN + 1 < 256
@@ -224,7 +227,7 @@ PAPER_WORD = pal_word(PAPER[0][1], 1.0)
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
 INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, YS=8, XS=9, ROM=11, W=12, ZERO=15)
-CONDS = dict(LT=0, HEX=1, GE=8, NHEX=9)
+CONDS = dict(LT=0, HEX=1, FAST=2, ODD=3, GE=8, NHEX=9, NFAST=10, NODD=11)
 OUTS = dict(ADR=0, TA=1, TD=2)
 
 
@@ -330,32 +333,40 @@ def PROGRAM():
     a.LD('st'); a.SUB(C(QT)); a.SKIP('GE'); a.JMP('sp1')
     a.LD(C(QT)); a.SUB('st'); a.ADD(C(QT)); a.ST('st')                     # pi - t
     a.label('sp1')
-    a.LD('st'); a.SHR(9); a.ST('x0'); a.SHR(16); a.ST('si'); a.ADDI(SINA); a.OUT('ADR'); a.IN('ROM'); a.ST('s0')
-    a.LD('si'); a.ADDI(SINA + 1); a.OUT('ADR'); a.IN('ROM'); a.SUB('s0'); a.ST('sd')
-    a.LD('si'); a.MULI(1024); a.MULI(64); a.ST('x1'); a.LD('x0'); a.SUB('x1')    # the fraction, 16 bits
-    a.MUL('sd'); a.SHR(16); a.ADD('s0'); a.MUL('ng'); a.RET()
+    a.LD('st'); a.SHR(9); a.ADD(C(SINA << 16)); a.ST('x0'); a.LDI(14); a.ST('x1'); a.JMP('LKP')
 
-    # ---- EXPV: ACC = EXP[L & 63] 2^(L >> 6) / 16384 = 2^(L / 64), L = ACC >= 0
+    # ---- EXPV: ACC = 2^(L / 64), L = ACC / 65536 >= 0 (table steps of 1/64 octave, interpolated)
     a.label('EXPV')
-    a.ST('x0'); a.SHR(6); a.ST('x1'); a.MULI(64); a.ST('x2'); a.LD('x0'); a.SUB('x2'); a.ADDI(EXPA)
-    a.OUT('ADR'); a.IN('ROM'); a.ST('x2')
+    a.ST('x0'); a.SHR(22); a.ST('x1'); a.MULI(64); a.MUL(C(65536)); a.ST('x2'); a.LD('x0'); a.SUB('x2')
+    a.ADD(C(EXPA << 16)); a.ST('x0'); a.LDI(1); a.ST('ng')
+
+    # ---- LKP (the end of both): ACC = ng x the table at x0 (address Q16, interpolated) x 2^(x1 - 14)
+    a.label('LKP')
+    a.LD('x0'); a.SHR(16); a.ST('si'); a.OUT('ADR'); a.IN('ROM'); a.ST('s0')
+    a.LD('si'); a.ADDI(1); a.OUT('ADR'); a.IN('ROM'); a.SUB('s0'); a.ST('sd')
+    a.LD('si'); a.MUL(C(65536)); a.ST('x2'); a.LD('x0'); a.SUB('x2')             # the fraction, 16 bits
+    a.MUL('sd'); a.SHR(16); a.ADD('s0'); a.MUL('ng'); a.ST('x2')
     a.label('exl')
     a.LD('x1'); a.SUBI(14); a.SKIP('LT'); a.JMP('exu')
     a.LD('x2'); a.SHR(1); a.ST('x2'); a.LD('x1'); a.ADDI(1); a.ST('x1'); a.JMP('exl')
     a.label('exu')
-    a.LD('x1'); a.SUBI(15); a.SKIP('GE'); a.JMP('exd')
-    a.ADDI(14); a.ST('x1'); a.LD('x2'); a.ADD('x2'); a.ST('x2'); a.JMP('exu')
+    a.SUBI(1); a.SKIP('GE'); a.JMP('exd')
+    a.ADDI(14); a.ST('x1'); a.LD('x2'); a.ADD('x2'); a.ST('x2'); a.JMP('exl')
     a.label('exd')
     a.LD('x2'); a.RET()
+
+    # ---- SCL: ACC = ACC x 8/8 (30 fields a second), 4/8 (60), 5/8 (50) or 10/8 (24, 25): a step a field, so that
+    #      the lattice turns at the speed of 1080p30 in every format
+    a.label('SCL')
+    a.SKIP('NFAST'); a.SHR(1); a.SKIP('ODD'); a.RET()
+    a.ST('x0'); a.SHR(2); a.ADD('x0'); a.RET()
 
     # ---- DIVF: ACC = dn 2^9 / den rounded toward zero, |dn| < 2^28, 1 <= den < 2^17; +-(2^31 - 1) when the
     #      magnitude would be >= 2^30.  den is doubled k times into [2^14, 2^17) and shifted up 13 bits;
     #      23 + k restoring steps.
     a.label('DIVF')
-    a.LD('den'); a.ST('dd'); a.LD('dn'); a.ST('dsg'); a.SKIP('LT'); a.JMP('dvp')
-    a.LDI(0); a.SUB('dn'); a.ST('dn')
-    a.label('dvp')
-    a.LD('dn'); a.SHR(21); a.SUB('dd'); a.SKIP('LT'); a.JMP('dvsat')
+    a.LD('den'); a.ST('dd'); a.LD('dn'); a.ST('dsg'); a.LDI(0); a.SUB('dn'); a.SKIP('GE'); a.LD('dn'); a.ST('dn')
+    a.SHR(21); a.SUB('dd'); a.SKIP('LT'); a.JMP('dvsat')
     a.LDI(22); a.ST('dk')
     a.label('dvn')
     a.LD('dd'); a.SUB(C(1 << 14)); a.SKIP('LT'); a.JMP('dvs')
@@ -401,20 +412,19 @@ def PROGRAM():
     a.LDI(0); a.SUB('v')
     a.label('vab')
     a.SUBI(24); a.SKIP('GE'); a.JMP('still')
-    a.MULI(59); a.SHR(6); a.ADDI(1152); a.CALL('EXPV'); a.ST('rt')
+    a.MULI(59); a.SHR(6); a.ADDI(1152); a.MUL(C(65536)); a.CALL('EXPV'); a.CALL('SCL'); a.ST('rt')
     a.LD('v'); a.SKIP('LT'); a.JMP('vpos')
     a.LDI(0); a.SUB('rt'); a.ST('rt')
     a.label('vpos')
     a.LD('sp'); a.ADD('rt'); a.ST('sp')
     a.label('still')
     # ---- wobble LFOs (23 s, 37 s) and the three angles (Q32 turns) about the lattice's home view
-    a.LD('w1'); a.ADD(C(WR1)); a.ST('w1')
-    a.LD('w2'); a.ADD(C(WR2)); a.ST('w2')
+    a.LD(C(WR1)); a.CALL('SCL'); a.ADD('w1'); a.ST('w1')
+    a.LD(C(WR2)); a.CALL('SCL'); a.ADD('w2'); a.ST('w2')
     for w, k, ang in (('w1', 'a1', 'ax'), ('w2', 'a2', 'ay')):
         a.LD(w); a.CALL('SIN'); a.MUL(C(WOB)); a.ST(ang)
         a.LD(k); a.SUB(C(32768)); a.MUL(C(TILT)); a.ADD(ang); a.ST(ang)
-    a.LD('sp'); a.ST('az')
-    for ang, s, c in (('ax', 'sx', 'cx'), ('ay', 'sy', 'cy'), ('az', 'sz', 'cz')):
+    for ang, s, c in (('ax', 'sx', 'cx'), ('ay', 'sy', 'cy'), ('sp', 'sz', 'cz')):
         a.LD(ang); a.CALL('SIN'); a.ST(s); a.LD(ang); a.ADD(C(QT)); a.CALL('SIN'); a.ST(c)
     # ---- B = Rx Ry: rows (cy, 0, sy), (sx sy, cx, -sx cy), (-cx sy, sx, cx cy); M = Rz B
     for x, y, out in (('sx', 'sy', 'ss'), ('sx', 'cy', 'sc'), ('cx', 'sy', 'cs'), ('cx', 'cy', 'cc')):
@@ -423,16 +433,17 @@ def PROGRAM():
     # ---- the raster: xs2 (half virtual px a pixel), ys8 (virtual lines a line, Q8), centre cx = W / 2
     a.IN('XS'); a.ST('xs2'); a.IN('YS'); a.ST('ys8'); a.IN('W'); a.SHR(1); a.ST('cxr'); a.MUL(C(256)); a.ST('cx8')
     # ---- K5 Length 300 .. 1700 virtual px = 2^(L64 / 64), L64 = 526.6 + 160.2 t
-    a.LD('a5'); a.MULI(160); a.SHR(16); a.ADDI(527); a.CALL('EXPV'); a.ST('L')
+    #      (every sixteenth of the knob's sixteenths counts: the zoom moves 0.06 .. 0.3 % at a time)
+    a.LD('a5'); a.MULI(160); a.ADD(C(34478490)); a.CALL('EXPV'); a.ST('L')
     # ---- K3 Voltage 0.085 .. 0.012 (Q20) = 2^(L64 / 64), L64 = 1052.4 - 180.8 t
-    a.LD('a3'); a.MULI(181); a.SHR(16); a.ST('x0'); a.LD(C(1052)); a.SUB('x0'); a.CALL('EXPV'); a.ST('vt')
+    a.LD('a3'); a.MULI(-181); a.SUBI(1); a.SHR(16); a.ADDI(1053); a.MUL(C(65536)); a.CALL('EXPV'); a.ST('vt')
     # ---- P12 Order: nop = 3 + 22 P12 / 1023 planes (Q8); the running opening register nr = nop - 256 p
     a.LD('ap'); a.MULI(1416); a.SHR(14); a.ADDI(760); a.ST('nr')        # (resting glide at 0 % opens 3 exactly)
     # ---- K6: the camera gain (the Osc's is twice it)
     a.LD('a6'); a.SHR(6); a.MULI(CAM_G); a.SHR(10); a.ST('gc')
 
     # ---- the planes: 4 table words each from address 0
-    a.LDI(0); a.OUT('TA'); a.LDI(NRM); a.SKIP('NHEX'); a.ADDI(75); a.ST('pr'); a.ADDI(75); a.ST('pe')
+    a.LDI(0); a.OUT('TA'); a.SKIP('NHEX'); a.ADDI(75); a.ST('pr'); a.ADDI(75); a.ST('pe')
     a.label('pl')
     a.LD('pr'); a.OUT('ADR'); a.IN('ROM'); a.ST('nn0')     # the normal (ROM words are sign-extended)
     for j in (1, 2):
@@ -449,9 +460,7 @@ def PROGRAM():
     a.LD('n0'); a.SKIP('LT'); a.JMP('nfp')
     a.LDI(0); a.SUB('n0'); a.ST('n0'); a.LDI(0); a.SUB('n1'); a.ST('n1'); a.LDI(0); a.SUB('n2'); a.ST('n2')
     a.label('nfp')
-    a.LD('n0'); a.SUBI(N0MIN); a.SKIP('LT'); a.JMP('nfc'); a.LDI(N0MIN); a.ST('n0')
-    a.label('nfc')
-    a.LD('n0'); a.MUL('xs2'); a.ST('den')
+    a.LD('n0'); a.SUBI(N0MIN); a.SKIP('GE'); a.LDI(0); a.ADDI(N0MIN); a.ST('n0'); a.MUL('xs2'); a.ST('den')
     # opening (Q8) = clamp(nop - 256 p, 0, 256)
     a.LD('nr'); a.SKIP('GE'); a.LDI(0); a.SUBI(256); a.SKIP('LT'); a.LDI(0); a.ADDI(256); a.ST('op')
     # q = s SN 2^15 / (n0 xs2) (Q.14), s = Voltage x opening
@@ -468,9 +477,7 @@ def PROGRAM():
     a.label('pf')
     # f (Q8) = 256 - xs2 q |dxc| / 2^17, at least 0: how much the band's width follows |x - cx| (fades out for
     # shallow, wide bands, whose edges would otherwise kink where the centre crossing leaves the screen)
-    a.LD('dx'); a.SKIP('LT'); a.JMP('fa'); a.LDI(0); a.SUB('dx')
-    a.label('fa')
-    a.SHR(12); a.ST('x0'); a.LD('q'); a.SHR(6); a.MUL('xs2'); a.MUL('x0'); a.SHR(5); a.ST('x0')
+    a.LDI(0); a.SUB('dx'); a.SKIP('GE'); a.LD('dx'); a.SHR(12); a.ST('x0'); a.LD('q'); a.SHR(6); a.MUL('xs2'); a.MUL('x0'); a.SHR(5); a.ST('x0')
     a.LDI(256); a.SUB('x0'); a.SKIP('GE'); a.LDI(0); a.ST('f')
     # write the four words; next plane
     a.LD('xc'); a.OUT('TD'); a.LD('dx'); a.OUT('TD'); a.LD('q'); a.OUT('TD'); a.LD('f'); a.OUT('TD')
@@ -501,7 +508,7 @@ def _sx(v, bits):
 
 
 def emulate(inp, flags, rf=None, max_instr=400000, check=False):
-    """inp: dict over INS names (K1 .. P12 raw 10-bit registers, YS, XS, W); flags: dict with HEX.
+    """inp: dict over INS names (K1 .. P12 raw 10-bit registers, YS, XS, W); flags: dict with HEX, FAST, ODD.
     rf: the register file (list of 256 ints, updated in place; None = the power-up file).
     Returns (table: dict address -> 32-bit word, rf, clocks)."""
     if rf is None:
@@ -554,7 +561,7 @@ def emulate(inp, flags, rf=None, max_instr=400000, check=False):
             clocks += (arg & 31) - 1
         elif op == 12:
             c = arg & 7
-            t = (acc < 0) if c == 0 else bool(flags['HEX'])
+            t = (acc < 0) if c == 0 else bool(flags.get(('HEX', 'FAST', 'ODD')[c - 1]))
             if arg & 8:
                 t = not t
             if t:

@@ -1,7 +1,30 @@
 # Kikuchi: a crystal's diffraction bands
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **K5 Length zooms smoothly** (kikuchi.py EXPV / LKP): the exponent keeps its 16 fraction bits and the exponential table is read with a linear
+  interpolation (the sine's own look-up, now shared by both). L moves 0.06 to 0.3 % at a time instead of 1.09 %. L is 595 at the default as before
+  (298 .. 1684 at the ends, 301 .. 1685 before). K3 still rounds to a table step, so its values are unchanged.
+- **P12 Order gives more above 60 %** (kikuchi.py WIDTH_LATE): planes 17 to 24, the ones that open above the power-up place, have their own widths, 0.40 rising to
+  1.10 of the main bands' (all 0.30 before), in both lattices. Planes 0 to 16 as before, so the power-up picture stays. The band strengths are unchanged.
+- **Thinner outlines on SD** (kikuchi.vhd p_pix, stages 8 and 9, s_sd): three samples across instead of four, and only this row's vertical step.
+- **Top edge** (p_src, s_fln / s_fl): the first active line takes each camera cell as it is; the store no longer carries the last field's bottom line into the top rows.
+  carry.py: 1 row now.
+- **Same speed in every format** (1080p30 is the reference): the engine scales the spin and both wobbles through SCL by 4 / 5 / 8 / 10 eighths at 60 / 50 / 30 / 24-25 fields a
+  second; the Osc drift counts the same eighths (s_ot, 14 bits). 1080p30 keeps its steps.
+- Preset Init comes first.
+- Microprogram 507 of 512 words. To make room: one look-up for sine and exponential, shorter absolute values and clamps; every register that is not L is bit for bit the same
+  (24 random knob sets through both emulators).
+- Timing: the clamp of each band's X to the screen is worked out beside the difference, not behind it (m1_xs, c_xn); same values.
+- Size 6,385 cells, 26 RAM (HD Analog); HD Dual 6,498 cells, 27 RAM. Fmax HD Analog 90.5 / 88.2 / 90.1 MHz, HD Dual 82.8 / 90.9 / 85.8 MHz (seeds 1 / 2 / 3).
+  Latency check PASS, 24.
+
+Everything further down is of the versions before.
+
 v0.1.0 built 2026-12-04, not flashed. Patchbay set, from the 2026-12 concept slate (Ron picked it from the concept
 renders; .ideas_work/out/b_kikuchi_*.png are the target). Presets are hand-written.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 90.47, SD Analog 89.96, HD HDMI 95.75, SD HDMI 91.22, HD Dual 82.77, SD Dual 87.16, HD Standalone 90.64, SD Standalone 88.51; HD HDMI HSYNC -2.04 ns.
 
 ## The patch
 
@@ -42,10 +65,10 @@ Speed) while two tilt wobbles (+-0.06 rad over 23 s and 37 s) walk the stars acr
 | S9 Colourizer | colourizer | Hot (indigo, magenta, orange) / Cold (blue, cyan, pink) |
 | S10 Film | colourizer | Positive / Negative (the bands as ink on a beige paper ground: its own two tables) |
 | S11 Source | camera input | Video / Osc (the shell's drifting triangle lattice through the same quantiser: terraced diamonds under the web) |
-| P12 Order | window comparators | planes open one at a time, each from zero width: the 3 primary bands at 0 %, 16 at the default 59 %, all 25 at 100 % |
+| P12 Order | window comparators | planes open one at a time, each from zero width: the 3 primary bands at 0 %, 16 at the default 59 %, all 25 at 100 %, the last eight wider and wider |
 
 All knobs glide 1/8 of the gap a field (resting within 1.5 counts); the first field after loading takes them whole.
-Presets: Kikuchi (defaults), Leaded Glass, Hairline Web, Hex Star, Blueprint, Terraces.
+Presets: Init, Kikuchi (the same as Init), Leaded Glass, Hairline Web, Hex Star, Blueprint, Terraces.
 
 ## Video
 
