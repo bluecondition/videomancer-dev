@@ -6,7 +6,7 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.cartridge"
 program_name = "Cartridge"
-program_version = "1.1.0"
+program_version = "1.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -123,7 +123,7 @@ linear_potentiometer_12 = 0
 name = "Handheld"
 rotary_potentiometer_1 = 220
 rotary_potentiometer_2 = 704
-rotary_potentiometer_3 = 0
+rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 64
 rotary_potentiometer_5 = 350
 rotary_potentiometer_6 = 256

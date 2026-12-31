@@ -5,6 +5,10 @@ luma bands) + retro palette quantization. v0.1.0 (2026-09-10) was flashed and
 liked ("cartridge is good", 2026-09-11). v0.2.0 is the first finalizing pass,
 built from a review of v0.1.0 on 2026-10-12.
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **Handheld with big pixels**: K3 = 900, 160 pixels across, as on the real handheld (was 2-px cells). TOML only.
+
 ## v1.1.0, 2026-12-31 (approved changes of the published-set review)
 
 - **inking-floods**: P12 is the pen alone now, eight sizes (`C_TAP_*`, `C_EXT_*`: lines 2, 4 .. 16 px at 1080p), and the threshold never falls
