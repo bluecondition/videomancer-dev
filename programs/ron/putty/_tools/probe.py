@@ -57,7 +57,9 @@ gl, gx = np.mgrid[0:R.f.shape[0], 0:R.W]
 for i, w in enumerate((PY, PU, PV)):
     R.f[..., i] = eval(w)
 if R.store:
-    R.store = num.store(R.f, R.W, R.f.shape[0], emu.LINES[tid][1])
+    R.store = (num.ringstore if R.b.ringed else num.store)(R.f, R.W, R.f.shape[0], emu.LINES[tid][1])
+if hasattr(R.m, "prepare"):
+    R.m.prepare(R, R.f, n)
 E = R.blocks({s: nodes[s] for s in sig}, rows=[line])
 for i, s in enumerate(sig):
     x = nodes[s]

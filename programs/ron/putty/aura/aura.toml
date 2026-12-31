@@ -1,0 +1,186 @@
+# Aura - putty set, concept round 38, 2026-12-30 (v0.1.0).  Waves run along the shapes in the picture, line after line round everything bright, and bend it as they go.  See aura.vhd.
+
+[program]
+processing_delay_clks = 48
+program_id = "com.czartroniks.aura"
+program_name = "Aura"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Op-Art"]
+program_type = "processing"
+description = "Waves run along the shapes in the picture, line after line round everything bright, and bend it as they go."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how many waves lie between black and white: 3 to 17
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Lines"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 389
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast the waves run
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 358
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how far a wave pulls the picture to and fro
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Reach"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the colour of the lines: white at 0 %, then round the colour wheel
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 532
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how bright the lines and their halo are
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Glow"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 512
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the waves run out of the light instead of into it
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Other Way"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# every other half wave shows the picture as a negative
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Negative Bands"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the lines change colour from dark to light, nearly once round the wheel
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Colour By Height"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the picture goes dark between the lines
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Lines Only"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how strongly the waves bend the picture and light it
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Strength"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 491
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Saint"
+rotary_potentiometer_1 = 307
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 818
+rotary_potentiometer_4 = 123
+rotary_potentiometer_5 = 870
+toggle_switch_7 = 1
+linear_potentiometer_12 = 634
+
+[[preset]]
+name = "Rainbow Skin"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 921
+toggle_switch_9 = 1
+linear_potentiometer_12 = 757
+
+[[preset]]
+name = "Neon Wire"
+rotary_potentiometer_1 = 368
+rotary_potentiometer_2 = 123
+rotary_potentiometer_3 = 307
+rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 1023
+toggle_switch_10 = 1
+linear_potentiometer_12 = 593
+
+[[preset]]
+name = "Zebra"
+rotary_potentiometer_1 = 266
+rotary_potentiometer_2 = 123
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 256
+toggle_switch_8 = 1
+linear_potentiometer_12 = 941
+
+[[preset]]
+name = "Faint Halo"
+rotary_potentiometer_1 = 225
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 665
+rotary_potentiometer_4 = 460
+rotary_potentiometer_5 = 460
+linear_potentiometer_12 = 164

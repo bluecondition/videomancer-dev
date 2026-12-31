@@ -340,11 +340,11 @@ class Pipe:
         return X(s, "par", (name,), math.floor(lo * 2 ** f), math.ceil(hi * 2 ** f), f)
 
     # ---- registers
-    def hold(s, x, en, name=None):
-        """follows x where en is 1, else keeps what it had one pixel to the left. It also follows x on the two pixels before the picture"""
+    def hold(s, x, en, name=None, strict=False):
+        """follows x where en is 1, else keeps what it had one pixel to the left. It also follows x outside the picture, unless strict (for two numbers that share a wire by the pixel's parity)"""
         r = s.reg(x, name)
         n = r.a[0]
-        n.e = mux(en | ~s.av if s.pre == "n_" else en, x, r.px(1))
+        n.e = mux(en | ~s.av if s.pre == "n_" and not strict else en, x, r.px(1))
         n.held = True
         n.refs = []
         s._refs(n.e, n, 1, set())
