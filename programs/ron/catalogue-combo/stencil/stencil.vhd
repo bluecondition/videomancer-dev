@@ -9,8 +9,8 @@
 -- stencil: the mosaic eats into the picture as the slider rises.
 --
 -- v0.2.2 (community, 2026-10-17): the labelled K2 Aspect default loads as
--- its label INDEX (firmware): K2 follows directly for 15 frames past the
--- deadband, and values below 4 decode as the index.
+-- its label INDEX (firmware): values below 4 decode as the index, and pass
+-- the deadband, until the knob or a preset has first sent a position.
 --
 -- v0.2.3 (2026-10-17): resolution scaling.  Cells and rows are measured in
 -- virtual 1080-line units: x steps 1.0 / 1.5 / 2.0 per pixel at 1080 / 720p
@@ -30,11 +30,14 @@
 --
 --   K1 Cells    cell width 2 .. 256 px, eight octave steps (deadbanded)
 --   K2 Aspect   cell height = width / 1, 2, 4, 8
---   K3 Grout    dark lines between cells, 1/16 of a cell thick (min 1 px)
+--   K3 Grout    lines between cells, 1/16 of a cell thick (min 1 px): darker
+--               to black over the lower half; over the upper half they widen
+--               to 1/4 of the cell and lose their colour, like lead
 --   K4 Tint     0-3% off; above, the mosaic cells are washed toward a hue
 --               that walks once round the colour wheel
 --   K5 Soft     key edge, hard (+-16 codes) .. very soft (+-512), 5 octaves
---   K6 Source   key from luma (0) .. saturation |U|+|V| (100), blended
+--   K6 Source   key from luma (0) .. saturation |U|+|V| (100), blended;
+--               saturation counts x1.5 up to 55%, then climbs to x4
 --
 --   S7  Mask    Normal: the mosaic eats the shadows first / Invert: highlights
 --   S8  Key     key from the original / from the mosaic (cell by cell)
@@ -43,6 +46,9 @@
 --   S11 Grout   grid everywhere / only on the mosaic
 --   P12 Stencil the key threshold, glided: 0% = only the deepest shadows are
 --               mosaic, 100% = all but the brightest highlights
+--
+-- v1.1.0 (2026-12-31): K3 widens the grout, K6 counts colour up to x4, the
+-- [1 2 1] takes the edge pixel as its own neighbour (no darker outer column).
 --
 -- Horizontal cell average = an exact N-sample running box sum (EBR ring read
 -- N-1 back; the line's first pixel stands in for the samples before it), so
@@ -222,7 +228,7 @@ architecture stencil of program_top is
     signal s_saw_active : std_logic := '0';
     signal s_k1h    : unsigned(9 downto 0) := to_unsigned(400, 10);
     signal s_k2h    : unsigned(9 downto 0) := (others => '0');
-    signal s_kwarm  : unsigned(3 downto 0) := (others => '0');   -- K2 follows directly for 15 frames after load
+    signal s_k2live : std_logic := '0';                          -- K2 has sent a position (4+), so 0..3 is one too
     signal s_k4h    : unsigned(9 downto 0) := (others => '0');
     signal s_d1, s_d2, s_d4 : signed(10 downto 0) := (others => '0');
     signal s_soft_q : std_logic_vector(9 downto 0) := C_SOFT(18);
@@ -235,8 +241,9 @@ architecture stencil of program_top is
     signal s_nmask  : unsigned(10 downto 0) := not to_unsigned(15, 11);
     signal s_cmaskh : unsigned(8 downto 0) := to_unsigned(31, 9);         -- cell, virtual half units - 1
     signal s_cm     : unsigned(8 downto 0) := to_unsigned(15, 9);         -- cell, virtual units - 1
+    signal s_gm     : unsigned(11 downto 0) := to_unsigned(512, 12);      -- grout width, 512 = 1/16 of a cell .. 2049 = 1/4
     signal s_gtx    : unsigned(8 downto 0) := to_unsigned(2, 9);          -- grout columns, half units
-    signal s_gty    : unsigned(12 downto 0) := to_unsigned(256, 13);      -- grout lines, Q.8
+    signal s_gty    : unsigned(14 downto 0) := to_unsigned(256, 15);      -- grout lines, Q.8
     signal s_nb     : unsigned(3 downto 0) := to_unsigned(4, 4);          -- box = 2^nb pixels
     signal s_r2ok   : std_logic := '1';                                   -- rows are 2+ lines on screen
     signal s_cfine  : std_logic := '0';                                   -- cells are under 2 px on screen
@@ -258,7 +265,9 @@ architecture stencil of program_top is
     signal s_G      : unsigned(6 downto 0) := to_unsigned(64, 7);
     signal s_S      : unsigned(3 downto 0) := to_unsigned(5, 4);
     signal s_wl0    : unsigned(7 downto 0) := (others => '0');
-    signal s_wl, s_ws : unsigned(8 downto 0) := (others => '0');
+    signal s_wl     : unsigned(8 downto 0) := (others => '0');
+    signal s_ws     : unsigned(9 downto 0) := (others => '0');
+    signal s_wt     : unsigned(6 downto 0) := (others => '0');              -- K6 above 55%
     signal s_pd     : signed(14 downto 0) := (others => '0');
     signal s_pg     : unsigned(13 downto 0) := to_unsigned(512 * 16, 14);   -- glided P12, 4 frac bits
     signal s_t0     : unsigned(10 downto 0) := (others => '0');
@@ -266,6 +275,7 @@ architecture stencil of program_top is
     signal s_cu, s_cv : unsigned(9 downto 0) := to_unsigned(256, 10);
     signal s_tint_on : std_logic := '0';
     signal s_grout  : unsigned(9 downto 0) := (others => '0');
+    signal s_lead   : std_logic := '0';                                   -- K3's upper half: the wide lines lose their colour
     signal s_inv, s_keymos, s_neg, s_sharp, s_groutin : std_logic := '0';
 
     --------------------------------------------------------------------------
@@ -312,8 +322,8 @@ architecture stencil of program_top is
     signal s_vy10     : unsigned(9 downto 0) := (others => '0');
     signal s_sat10    : unsigned(10 downto 0) := (others => '0');
     signal s_pl11     : unsigned(18 downto 0) := (others => '0');
-    signal s_ps11     : unsigned(19 downto 0) := (others => '0');
-    signal s_sum12    : unsigned(20 downto 0) := (others => '0');
+    signal s_ps11     : unsigned(20 downto 0) := (others => '0');
+    signal s_sum12    : unsigned(21 downto 0) := (others => '0');
     signal s_val13    : unsigned(9 downto 0) := (others => '0');
     signal s_dif14    : signed(11 downto 0) := (others => '0');
     signal s_ap15     : signed(19 downto 0) := (others => '0');
@@ -526,23 +536,27 @@ begin
                     -- deadband the stepped knobs (no flicker at a step edge)
                     if s_d1 > 12 or s_d1 < -12 then s_k1h <= unsigned(registers_in(0)); end if;
                     -- (K2's labelled default arrives as its index 0..3, inside
-                    -- the deadband, so K2 follows directly for 15 frames)
-                    if s_kwarm /= 15 or s_d2 > 12 or s_d2 < -12 then s_k2h <= unsigned(registers_in(1)); end if;
-                    if s_kwarm /= 15 then s_kwarm <= s_kwarm + 1; end if;
+                    -- the deadband, so K2 follows directly until it has moved)
+                    if s_k2live = '0' or s_d2 > 12 or s_d2 < -12 then s_k2h <= unsigned(registers_in(1)); end if;
+                    if unsigned(registers_in(1)(9 downto 2)) /= 0 then s_k2live <= '1'; end if;
                     if s_d4 > 12 or s_d4 < -12 then s_k4h <= unsigned(registers_in(3)); end if;
                     s_soft_q <= C_SOFT(to_integer(unsigned(registers_in(4)(9 downto 4))));
                     s_vstep <= s_vstep + 1;
                 when 2 =>
                     s_nsh <= resize(s_k1h(9 downto 7), 4) + 1;
-                    -- labelled default: the firmware loads the label INDEX
-                    if s_k2h(9 downto 2) = 0 then s_ash <= s_k2h(1 downto 0);
+                    -- labelled default: the firmware loads the label INDEX,
+                    -- which counts until the knob (or a preset) first moves it
+                    if s_k2live = '0' then s_ash <= s_k2h(1 downto 0);
                     else s_ash <= s_k2h(9 downto 8); end if;
                     s_G <= unsigned(s_soft_q(9 downto 3));
                     s_S <= resize(unsigned(s_soft_q(2 downto 0)), 4) + 3;
                     s_sin_a <= s_k4h(9 downto 4) + 16;       -- cos
                     if s_k4h(9 downto 5) /= 0 then s_tint_on <= '1'; else s_tint_on <= '0'; end if;
                     s_vstep <= s_vstep + 1;
+                    -- K3's upper half widens the grout: 3 K3 - 1020
+                    s_gm <= resize(unsigned(registers_in(2)), 12) + shift_left(resize(unsigned(registers_in(2)), 12), 1);
                 when 3 =>
+                    if registers_in(2)(9) = '1' then s_gm <= s_gm - 1020; else s_gm <= to_unsigned(512, 12); end if;
                     if s_nsh > resize(s_ash, 4) then
                         s_msh <= s_nsh - resize(s_ash, 4);
                     else
@@ -568,38 +582,47 @@ begin
                     s_nmask  <= not s_mask;
                     s_rm1    <= f_therm(s_msh, 9, 0);
                     s_cmaskh <= s_cm(7 downto 0) & '1';
-                    -- grout columns: 1/16 of the cell (min 1 unit), in half
-                    -- units, at least one pixel on screen; none on cells
-                    -- narrower than 2 px on screen
-                    if s_nsh >= 4 then
-                        v_t := shift_right(resize(s_cm, 13) + 1, 3);
-                    else
-                        v_t := to_unsigned(2, 13);
-                    end if;
-                    if resize(s_cm, 13) + 1 < resize(s_stx, 13) then
-                        s_gtx <= (others => '0');             -- every other pixel instead
-                    elsif v_t < resize(s_stx, 13) then
-                        s_gtx <= resize(s_stx, 9);
-                    else
-                        s_gtx <= v_t(8 downto 0);
-                    end if;
+                    -- grout columns: 1/16 .. 1/4 of the cell (min 1 unit), in
+                    -- half units (cell x gm / 4096)
+                    case to_integer(s_nsh) is
+                        when 8 => s_gtx <= resize(s_gm(11 downto 4), 9);
+                        when 7 => s_gtx <= resize(s_gm(11 downto 5), 9);
+                        when 6 => s_gtx <= resize(s_gm(11 downto 6), 9);
+                        when 5 => s_gtx <= resize(s_gm(11 downto 7), 9);
+                        when 4 => s_gtx <= resize(s_gm(11 downto 8), 9);
+                        when others => s_gtx <= to_unsigned(2, 9);
+                    end case;
+                    if s_nsh = 3 and s_gm >= 1536 then s_gtx <= to_unsigned(4, 9); end if;
                     s_vstep <= s_vstep + 1;
                 when 6 =>
                     s_wl0 <= to_unsigned(255, 8) - unsigned(registers_in(5)(9 downto 2));
-                    s_ws  <= resize(unsigned(registers_in(5)(9 downto 2)), 9)
-                             + resize(unsigned(registers_in(5)(9 downto 3)), 9);   -- sat x1.5
-                    -- grout lines: 1/16 of the row (min 1 unit), at least one
-                    -- line on screen; none on rows under 2 lines on screen
-                    if s_msh >= 4 then
-                        v_t := shift_left(resize(s_rm1, 13) + 1, 4);
+                    -- saturation x1.5 up to K6 55%, from there climbing to x4
+                    -- at 100%, where camera colour then spans P12's whole travel
+                    s_ws  <= resize(unsigned(registers_in(5)(9 downto 2)), 10)
+                             + resize(unsigned(registers_in(5)(9 downto 3)), 10);
+                    if unsigned(registers_in(5)(9 downto 2)) > 140 then
+                        s_wt <= resize(unsigned(registers_in(5)(9 downto 2)) - 140, 7);
                     else
-                        v_t := to_unsigned(256, 13);
+                        s_wt <= (others => '0');
                     end if;
-                    if v_t < resize(s_sty, 13) then
-                        s_gty <= resize(s_sty, 13);
-                    else
-                        s_gty <= v_t;
+                    -- at least one pixel on screen; none on cells narrower
+                    -- than 2 px on screen
+                    if resize(s_cm, 13) + 1 < resize(s_stx, 13) then
+                        s_gtx <= (others => '0');             -- every other pixel instead
+                    elsif s_gtx < resize(s_stx, 9) then
+                        s_gtx <= resize(s_stx, 9);
                     end if;
+                    -- grout lines: 1/16 .. 1/4 of the row (min 1 unit), Q.8
+                    -- (row x gm / 8192)
+                    case to_integer(s_msh) is
+                        when 8 => s_gty <= s_gm & "000";
+                        when 7 => s_gty <= resize(s_gm & "00", 15);
+                        when 6 => s_gty <= resize(s_gm & '0', 15);
+                        when 5 => s_gty <= resize(s_gm, 15);
+                        when 4 => s_gty <= resize(s_gm(11 downto 1), 15);
+                        when others => s_gty <= to_unsigned(256, 15);
+                    end case;
+                    if s_msh = 3 and s_gm >= 1536 then s_gty <= to_unsigned(512, 15); end if;
                     if shift_left(resize(s_rm1, 17) + 1, 8) >= shift_left(resize(s_sty, 17), 1) then
                         s_r2ok <= '1';
                     else
@@ -611,6 +634,9 @@ begin
                     s_vstep <= s_vstep + 1;
                 when 7 =>
                     s_wl <= resize(s_wl0, 9) + resize(s_wl0(7 downto 3), 9);         -- luma x1.125
+                    -- at least one line on screen; none on rows under 2 lines
+                    if s_gty < resize(s_sty, 15) then s_gty <= resize(s_sty, 15); end if;
+                    s_ws <= s_ws + shift_left(resize(s_wt, 10), 2);
                     if s_msh /= 0 then s_grow_en <= '1'; else s_grow_en <= '0'; end if;
                     s_pd <= signed(shift_left(resize(unsigned(registers_in(7)), 15), 4)) - signed(resize(s_pg, 15));
                     s_vstep <= s_vstep + 1;
@@ -618,14 +644,17 @@ begin
                     -- P12 glide, 1/8 per frame
                     v_pg := signed('0' & s_pg) + shift_right(s_pd, 3);
                     s_pg <= unsigned(v_pg(13 downto 0));
+                    s_ws <= s_ws + s_wt;
                     s_vstep <= s_vstep + 1;
                 when 9 =>
                     s_t0 <= resize(s_pg(13 downto 4), 11) + 48;
+                    s_ws <= s_ws + s_wt(6 downto 1);
                     s_vstep <= s_vstep + 1;
                 when 10 =>
                     -- threshold 48 .. 1007 in key units
                     s_T <= s_t0 - resize(s_pg(13 downto 8), 11);
                     s_grout <= unsigned(registers_in(2));
+                    s_lead  <= registers_in(2)(9);
                     s_vstep <= (others => '1');
                 when others => null;
             end case;
@@ -722,7 +751,7 @@ begin
     --------------------------------------------------------------------------
     p_pix : process(clk)
         variable v_u, v_v : unsigned(9 downto 0);
-        variable v_s : unsigned(12 downto 0);
+        variable v_s : unsigned(13 downto 0);
         variable v_a : signed(19 downto 0);
         variable v_y, v_c1, v_c2 : signed(11 downto 0);
         variable v_sy, v_su, v_sv : unsigned(11 downto 0);
@@ -776,10 +805,10 @@ begin
             s_pl11 <= s_vy10 * s_wl;
             s_ps11 <= s_sat10 * s_ws;
             -- stage 12
-            s_sum12 <= resize(s_pl11, 21) + resize(s_ps11, 21);
+            s_sum12 <= resize(s_pl11, 22) + resize(s_ps11, 22);
             -- stage 13: key value 0..1023, complemented for Invert
-            v_s := s_sum12(20 downto 8);
-            if v_s(12 downto 10) /= 0 then
+            v_s := s_sum12(21 downto 8);
+            if v_s(13 downto 10) /= 0 then
                 s_val13 <= (others => not s_inv);
             elsif s_inv = '1' then
                 s_val13 <= not v_s(9 downto 0);
@@ -819,16 +848,18 @@ begin
             end if;
             if s_sharp = '1' then s_my17 <= s_dqy; else s_my17 <= s_my(16); end if;
             s_mu17 <= s_mu(16); s_mv17 <= s_mv(16);
-            -- stage 18: grout on the mosaic (and on the reveal unless Masked)
+            -- stage 18: grout on the mosaic (and on the reveal unless Masked);
+            -- the wide lines of K3's upper half are colourless, like lead
+            s_my18 <= s_my17; s_mu18 <= s_mu17; s_mv18 <= s_mv17;
+            s_ry18 <= s_ry17; s_ru18 <= s_ru17; s_rv18 <= s_rv17;
             if s_gf(17) = '1' then
                 s_my18 <= f_grout(s_my17, s_grout);
-                if s_groutin = '0' then s_ry18 <= f_grout(s_ry17, s_grout); else s_ry18 <= s_ry17; end if;
-            else
-                s_my18 <= s_my17;
-                s_ry18 <= s_ry17;
+                if s_groutin = '0' then s_ry18 <= f_grout(s_ry17, s_grout); end if;
+                if s_lead = '1' then
+                    s_mu18 <= to_unsigned(512, 10); s_mv18 <= to_unsigned(512, 10);
+                    if s_groutin = '0' then s_ru18 <= to_unsigned(512, 10); s_rv18 <= to_unsigned(512, 10); end if;
+                end if;
             end if;
-            s_mu18 <= s_mu17; s_mv18 <= s_mv17;
-            s_ru18 <= s_ru17; s_rv18 <= s_rv17;
             s_al18 <= s_al17;
             -- stage 19: differences (reveal - mosaic), alpha 0..256
             s_ey19 <= signed('0' & s_ry18) - signed('0' & s_my18);
@@ -841,13 +872,11 @@ begin
             s_pu20 <= s_eu19 * signed('0' & s_a19);
             s_pv20 <= s_ev19 * signed('0' & s_a19);
             s_my20 <= s_my19; s_mu20 <= s_mu19; s_mv20 <= s_mv19;
-            -- stage 21: blend; neutral outside the avid (the smoothing's edges)
+            -- stage 21: blend; outside the line the last pixel stays
             v_y  := signed(resize(s_my20, 12)) + resize(shift_right(s_py20, 8), 12);
             v_c1 := signed(resize(s_mu20, 12)) + resize(shift_right(s_pu20, 8), 12);
             v_c2 := signed(resize(s_mv20, 12)) + resize(shift_right(s_pv20, 8), 12);
-            if s_avid_sr(19) = '0' then
-                s_y21 <= to_unsigned(64, 10); s_u21 <= to_unsigned(512, 10); s_v21 <= to_unsigned(512, 10);
-            else
+            if s_avid_sr(19) = '1' then
                 if v_y < 64 then s_y21 <= to_unsigned(64, 10);
                 elsif v_y > 1023 then s_y21 <= to_unsigned(1023, 10);
                 else s_y21 <= unsigned(v_y(9 downto 0)); end if;
@@ -858,10 +887,14 @@ begin
                 elsif v_c2 > 1023 then s_v21 <= (others => '1');
                 else s_v21 <= unsigned(v_c2(9 downto 0)); end if;
             end if;
-            -- stages 22..23: horizontal [1 2 1]/4 (g1 the centre)
-            s_g1y <= s_y21; s_g2y <= s_g1y;
-            s_g1u <= s_u21; s_g2u <= s_g1u;
-            s_g1v <= s_v21; s_g2v <= s_g1v;
+            -- stages 22..23: horizontal [1 2 1]/4 (g1 the centre); the first
+            -- pixel is its own left neighbour, as the last is its right one
+            s_g1y <= s_y21; s_g1u <= s_u21; s_g1v <= s_v21;
+            if s_avid_sr(21) = '0' then
+                s_g2y <= s_y21; s_g2u <= s_u21; s_g2v <= s_v21;
+            else
+                s_g2y <= s_g1y; s_g2u <= s_g1u; s_g2v <= s_g1v;
+            end if;
             v_sy := resize(s_g2y, 12) + shift_left(resize(s_g1y, 12), 1) + resize(s_y21, 12);
             v_su := resize(s_g2u, 12) + shift_left(resize(s_g1u, 12), 1) + resize(s_u21, 12);
             v_sv := resize(s_g2v, 12) + shift_left(resize(s_g1v, 12), 1) + resize(s_v21, 12);

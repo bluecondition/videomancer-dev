@@ -5,6 +5,28 @@ original by luma or saturation. Ron flashed v0.1.1 on 2026-09-11 and said
 "stencil is good". v0.2.0 (2026-10-12) is the first finalizing batch. It
 comes from a code review of v0.1.1 plus the shelf audit's notes.
 
+## v1.1.0, 2026-12-31 (review of the published set)
+
+- **Presets**: the old values are back (square cells, K6 0, harder key), all
+  twelve controls stored, Init first. Colour Key: P12 330, so that coloured parts
+  turn negative (at 500 the key never opened). Stained Glass has wide lead now (K3 900).
+- **K3 Grout** (`s_gm`, frame steps 2-7): the lower half is as before, bit for
+  bit; above 50% the lines widen from 1/16 to 1/4 of the cell and row, in step
+  with the knob, and lose their colour (`s_lead`, stage 18: wide lines showed dark
+  red and blue otherwise). Not doubled (2 x K3) as first suggested: that
+  darkened the presets and the bright parts of the power-up picture.
+- **K6 Source** (`s_ws`, `s_wt`, frame steps 6-9): saturation counts x1.5 up to 55%
+  as before, then climbs to x4 at 100%, so the power-up mask is unchanged. At K6
+  100%, P12 at 128 / 384 / 640 / 896 gives four different masks.
+- **K2 Aspect** (`s_k2live`): raw 0..3 is the label index only until the knob or a
+  preset has sent a position; afterwards it is Square. Replaces the 15-frame rule.
+- **Outer pixel columns**: the output's [1 2 1] takes the edge pixel as its own
+  neighbour (p_pix stages 21-23).
+- Power-up and the untouched looks: d 0.04-0.13 against 1.0.1 (the two columns only).
+- No motion of its own; per field only the P12 glide `s_pg` (frame step 8).
+- HD Analog 5,907 LC, 20 EBR, 86.3 / 82.0 MHz on seeds 1 / 2. Latency 24, unchanged.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 86.32, SD Analog 86.32, HD HDMI 86.69, SD HDMI 88.40, HD Dual 87.21, SD Dual 84.88, HD Standalone 86.27, SD Standalone 84.03; HD HDMI HSYNC -0.94 ns.
+
 ## Controls (v0.2.0)
 
 | Control | Does |
