@@ -7,6 +7,36 @@ liked ("stratamix is good"), with no later hardware notes. v0.2.0
 **Not flashed yet.** The v0.1.0 sources and vmprog are in `.stratamix_work/v010/`
 (also git 3fa438d).
 
+## v1.1.0, 2026-12-31 (review of the published set)
+
+- **Grain** (`p_cut`): the luma is smoothed along the line ([1 2 2 2 1]/8, SD
+  [1 2 1]/4) and cut into levels by one cutter. Within `s_hold` (a quarter step,
+  at most 64) of a level's edge the left, upper and own pixel vote, so an edge is one
+  firm line. A hold against the left neighbour alone was tried in a model: it
+  smears the edges into horizontal streaks. The level line above: 3 EBR (`lbL`).
+  S7 Before cuts ahead of the shift, After cuts the mixed luma (same hardware,
+  `s_aft`). Still scene with grain, change per frame, old / new: power-up 27.8 /
+  11.7, Terraces 68.7 / 31.3 (6.2 without the lines), Colour Ghost 16.5 / 12.4.
+- **S11 Contour** (`p_cont`, `lbK` 2 EBR): black where the level of the drawn
+  layer (the shifted one; the mixed one in After) differs from the left pixel's
+  or the line above's; 2 px wide, 2 lines tall (1 at SD and 1080i). Only along areas
+  3+ px wide, otherwise shattered patches (Relief Map) filled with black.
+  Above 8 levels there is a line at every eighth of the range.
+- **K2 Pivot** glides like K1 and P12 (`s_piv`, frame steps 1-3). No extra hold.
+- **P12 top quarter** (`s_lim`): at most 16 levels from 75%, 8 from 83%, 4 from 92%
+  (+-4 counts between). At the 4-level step the cut is always before the shift, so
+  100% ends in sliding slabs with S7 on After too. Relief Map (P12 800, 8 levels) is
+  not touched by it.
+- **Outer pixel columns**: the output's [1 2 1] takes the edge pixel as its own
+  neighbour (stages 27-28).
+- Latency 32 -> 40 clocks in all modes; the luma ring, both chroma paths, avid
+  and syncs moved together. Read banks and the U/V swap are now taken once per line.
+- `no_rw_check`: `lbL` is read 4 px and `lbK` 3 px ahead of its write; the rings are read
+  7 and 32 behind it.
+- No motion of its own; per field only the glides `s_dep`, `s_p12`, `s_piv` (step 2).
+- HD Analog 5,305 LC, 26 EBR, 90.70 / 89.51 MHz (seeds 1 / 2, LZX core of 2026-12).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 90.70, SD Analog 87.16, HD HDMI 88.40, SD HDMI 90.02, HD Dual 83.01, SD Dual 86.99, HD Standalone 87.00, SD Standalone 86.42; HD HDMI HSYNC -0.51 ns.
+
 ## Controls (v0.2.0)
 
 | Control | Does |
@@ -108,14 +138,14 @@ Tier 2, look changes (your call):
   there are only four tint bands whatever Levels says. At 64 levels the
   "alternating hues" change only every 256 codes. Proposal: key the tint to
   the current band index (alternating per stratum, a 4-hue cycle).
-- **Real contour lines.** S11 blackens the bottom eighth of each band of the
+- **Real contour lines (built in v1.1.0).** S11 blackens the bottom eighth of each band of the
   still picture. On flat areas that makes black slabs, on gradients bands,
   and they don't follow the displaced terraces. Proposal: 1–2 px lines where
   the output's band index changes (left neighbour or the line above).
 - **S10 Key: does the background stay put?** "Above" sets Mix to 0 below the
   pivot, which shows the displaced layer, not the still picture. Option: show
   the still picture below the pivot, so the background really doesn't move.
-- **P12 climax.** 100% is full mix plus double depth, and terraces appear only
+- **P12 climax (built in v1.1.0).** 100% is full mix plus double depth, and terraces appear only
   with S7 Before. Proposal: the top quarter of P12 also forces stepped depth
   and coarsens toward 4 levels, so 100% always separates into terraces.
 - **Occlusion.** The shift is a gather at the destination's own luma, so layer
