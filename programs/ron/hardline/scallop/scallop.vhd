@@ -1,20 +1,22 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Scallop v0.1.0 -- Hardline.  Seigaiha (the Japanese "blue sea wave" pattern of overlapping concentric-arc
+-- Scallop v1.1.0 -- Hardline.  Seigaiha (the Japanese "blue sea wave" pattern of overlapping concentric-arc
 -- fans) and Art Deco scale ornament, in black and white.
 --
 -- Rows of scales of radius rho = Fan * R on a lattice of pitch 2 R; rows step down by Overlap * R and every
 -- other row is offset by R; lower rows lie in front.  A pixel belongs to the lowest row whose scale contains
 -- it (four candidate rows: the lowest one that can reach it and the three above) and is inked by concentric
--- arcs:  phi = n (1 - d / rho) + camera,  d = the distance to the scale's centre (Round) or |dx| + |dy|
--- (Pointed).  Every scale carries a rigid black keyline at its rim, which the camera never moves, so the
+-- arcs:  phi = n (1 - d / rho) + drift + camera,  d = the distance to the scale's centre (Round) or |dx| + |dy|
+-- (Pointed).  Every scale carries a rigid black keyline at its rim, which neither the camera nor the drift moves, so the
 -- lattice stays whole while the arcs inside each scale bend.
 --
---   K1  X        pan, +-960 virtual px          K2  Y        pan, +-960 virtual px
+--   K1  X        pan, two whole scales over the knob: both ends are the same picture
+--   K2  Overlap  row step, R / 4 (deep fans) .. R (shallow scales), exponential
 --   K3  Period   R, 20 .. 300 virtual px (exponential)
 --   K4  Rings    arcs per scale, 1 .. 8 (stepped; fewer when a band would fall under 3 pixels)
---   K5  Overlap  row step, R / 4 (deep fans) .. R (shallow scales), exponential
+--   K5  Drift    bipolar: the arcs flow outward (up) or inward (down) through every scale, 2^-12 .. 2^-2 band
+--                per 1080p30 frame, the same speed in every video format; +-24 counts at the centre = still
 --   K6  Camera   the luma added to the arc phase, 0 .. 3.4 bands at white (default 100 %)
 --   S7  Glide    Off = the knobs act the same field; On = 1/16 of the gap per field
 --   S8  Form     Round / Pointed (diamond scales, chevrons)
@@ -64,7 +66,8 @@ architecture scallop of program_top is
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
     -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
     -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
-    -- program opens on the default the screen shows.
+    -- program opens on the default the screen shows.  Only until the knob first reads 8 or more (s_live3):
+    -- after that every value is a position, so the bottom of the travel is 1 ring.
     function f_lbl8(v : unsigned(9 downto 0)) return unsigned is
     begin
         if v < 8 then
@@ -82,13 +85,14 @@ architecture scallop of program_top is
         return v;
     end function;
     signal s_lbl3 : unsigned(9 downto 0) := (others => '0');   -- K4, label number -> zone middle
+    signal s_live3 : std_logic := '0';                         -- K4 has moved: a position, not a label number
     constant C_LAT : integer := 32;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
 
     -- TOML defaults: the glides start there
     constant C_DEF_K1  : integer := 512;
     constant C_DEF_K2  : integer := 512;
     constant C_DEF_K3  : integer := 760;
-    constant C_DEF_K5  : integer := 512;
+    constant C_DEF_K5  : integer := 768;
     constant C_DEF_K6  : integer := 1023;
     constant C_DEF_P12 : integer := 683;
 
@@ -229,8 +233,12 @@ architecture scallop of program_top is
     signal z_oR, z_oF : unsigned(10 downto 0) := (others => '0');
     signal z_e, z_ex : unsigned(11 downto 0) := (others => '0');   -- exponent accumulator: 256 * (shift) + ROM index
     signal z_eop, z_esub : std_logic := '0';
-    signal z_p    : signed(13 downto 0) := (others => '0');
-    signal z_A, z_B : signed(18 downto 0) := (others => '0');
+    -- DRIFT: the arcs' phase (Q20 = one band; it wraps without a seam)
+    signal z_v    : unsigned(8 downto 0) := (others => '0');       -- |K5 - centre|
+    signal z_neg, z_still : std_logic := '0';
+    signal s_dbase : unsigned(11 downto 0) := to_unsigned(130, 12); -- the exponent's start: the format's speed
+    signal s_ph   : unsigned(19 downto 0) := (others => '0');
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);     -- the same for the Osc wave, in eighths
     signal z_xc   : unsigned(15 downto 0) := (others => '0');
     signal z_wpB, z_wp : unsigned(19 downto 0) := (others => '0');
     signal z_M    : unsigned(15 downto 0) := (others => '0');
@@ -323,14 +331,15 @@ architecture scallop of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 step (128 and 96): both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     signal s_l9  : unsigned(8 downto 0) := (others => '0');
     signal s_g8  : unsigned(7 downto 0) := (others => '1');
     signal s_p, s_sfirst : unsigned(12 downto 0) := (others => '0');
-    signal s_sv, s_sv1, s_svd, s_bv, s_ev : std_logic := '0';
+    signal s_sv, s_sv1, s_svd, s_bv, s_bvd, s_ev : std_logic := '0';
+    signal s_top : std_logic := '1';                                -- before / on the field's first active line
     signal s_col, s_bcol, s_ecol : unsigned(10 downto 0) := (others => '0');
     type t_bx is array (0 to 255) of unsigned(15 downto 0);
     signal bx_ram : t_bx := (others => (others => '0'));
@@ -348,6 +357,7 @@ architecture scallop of program_top is
     signal lb_wa : unsigned(9 downto 0) := (others => '0');
     signal lb_we : std_logic := '0';
     signal s_upd, c_a, c_b, c_dy, s_Ls, s_wcam : unsigned(12 downto 0) := (others => '0');
+    signal s_Lq  : unsigned(11 downto 0) := (others => '0');        -- camera + drift phase, Q12 (one band)
     signal c_new : std_logic := '0';
 
     -- [F] output conditioning
@@ -360,7 +370,9 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl3 <= f_lbl8(unsigned(registers_in(3)));
+            if unsigned(registers_in(3)) >= 8 then s_live3 <= '1'; end if;
+            if s_live3 = '1' then s_lbl3 <= unsigned(registers_in(3));
+            else                  s_lbl3 <= f_lbl8(unsigned(registers_in(3))); end if;
         end if;
     end process;
 
@@ -415,12 +427,21 @@ begin
         variable v_x  : unsigned(15 downto 0);
         variable v_w  : unsigned(16 downto 0);
         variable v_d2 : unsigned(15 downto 0);
+        variable v_gd : signed(16 downto 0);
     begin
         if rising_edge(clk) then
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            -- speed: the same in every format (motion is stepped once per field): 60 fields 1/2, 50 fields 5/8,
+            -- 30 frames 1, 24 / 25 frames 5/4 of the 1080p30 step; the drift takes it as 256 log2 of that
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_ospd <= to_unsigned(4, 4);  s_dbase <= to_unsigned(3970, 12);
+                when 1 | 5 | 8 | 12          => s_ospd <= to_unsigned(5, 4);  s_dbase <= to_unsigned(4052, 12);
+                when 3 | 9 | 11              => s_ospd <= to_unsigned(10, 4); s_dbase <= to_unsigned(212, 12);
+                when others                  => s_ospd <= to_unsigned(8, 4);  s_dbase <= to_unsigned(130, 12);
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -490,7 +511,10 @@ begin
                         end case;
                         z_gp <= "11";
                     when "11" =>
-                        s_gd <= signed(resize(s_gr & "000000", 17)) - signed(resize(s_gm, 17));
+                        -- X (channel 0) is a ring, its two ends are the same picture: the short way round
+                        v_gd := signed(resize(s_gr & "000000", 17)) - signed(resize(s_gm, 17));
+                        if z_gc = 0 then v_gd(16) := v_gd(15); end if;
+                        s_gd <= v_gd;
                         z_gp <= "01";
                     when "01" =>
                         if s_gd(16 downto 7) = "0000000000" or s_gd(16 downto 7) = "1111111111" then
@@ -542,6 +566,7 @@ begin
                     when 358 => z_sel <= to_unsigned(12, 4); z_pre <= '1';
                     when 382 => z_sel <= to_unsigned(13, 4); z_pre <= '1';
                     when 454 => z_sel <= to_unsigned(14, 4); z_pre <= '1';
+                    when 478 => z_sel <= to_unsigned(15, 4); z_pre <= '1';
                     when others => null;
                 end case;
             end if;
@@ -550,13 +575,13 @@ begin
                 case to_integer(z_sel) is
                     when 0  => z_fa <= resize(s_a3(15 downto 3), 32); z_fb <= to_unsigned(1001, 16);     -- octaves of R
                     when 1  => z_fa <= resize(s_ap(15 downto 3), 32); z_fb <= to_unsigned(769, 16);      -- octaves of the fan
-                    when 2 | 3 | 4 | 10 =>                                                               -- mantissa << shift
+                    when 2 | 3 | 4 | 10 | 15 =>                                                          -- mantissa << shift
                         z_fa <= resize(r_exf, 32); z_fb <= shift_left(to_unsigned(1, 16), to_integer(z_e(11 downto 8)));
-                    when 5  => z_fa <= unsigned(resize(z_A, 32)); z_fb <= r_exf;                         -- pre-pixel, cells
+                    when 5  => z_fa <= resize(w_dxm & "00000", 32); z_fb <= r_exf;                         -- pre-pixel, cells
                     when 6 | 9 =>
                         z_fa <= f_acc; z_fb <= shift_left(to_unsigned(1, 16), to_integer(z_e(11 downto 8)));
                     when 7  => z_fa <= resize(c_CH(26 downto 11), 32); z_fb <= z_xc;                     -- its place in the cell
-                    when 8  => z_fa <= unsigned(resize(z_B, 32)); z_fb <= r_exf;                         -- line 0, row pairs
+                    when 8  => z_fa <= to_unsigned(34560, 32); z_fb <= r_exf;                            -- line 0, row pairs
                     when 11 => z_fa <= resize(w_Sq, 32); z_fb <= z_wp(18 downto 3);                      -- its row remainder
                     when 12 => z_fa <= resize(c_DUh, 32); z_fb <= resize(s_xs, 16);                      -- per pixel
                     when 13 => z_fa <= resize(c_DUh, 32); z_fb <= resize(s_ys, 16);                      -- per field line
@@ -582,13 +607,6 @@ begin
             e_zk <= '0';
             if s_zone = '1' then
                 case to_integer(s_zc) is
-                    -- pan: +-960 virtual px = +-1920 h for +-512 counts: (knob - 512) * 15 in Q5 h
-                    when 30  => z_p <= signed(resize(s_a1(15 downto 3), 14)) - 4096;
-                    when 31  => z_A <= shift_left(resize(z_p, 19), 4) - resize(z_p, 19);
-                    when 32  => z_A <= z_A + signed(resize(w_dxm & "00000", 19));
-                    when 33  => z_p <= signed(resize(s_a2(15 downto 3), 14)) - 4096;
-                    when 34  => z_B <= shift_left(resize(z_p, 19), 4) - resize(z_p, 19);
-                    when 35  => z_B <= z_B + to_signed(34560, 19);
                     when 36  => s_g8 <= s_a6(15 downto 8);
 
                     when 66  => z_oR <= f_acc(23 downto 13);
@@ -604,22 +622,25 @@ begin
                     when 162 => c_CH <= f_acc(26 downto 0);
                     -- row step = overlap / fan: 2^((oO - oF) / 256), Q24
                     when 144 => z_e <= to_unsigned(2304, 12); z_ex <= resize(z_oF, 12); z_esub <= '1'; z_eop <= '1';
-                    when 145 => z_ex <= resize(s_a5(15 downto 7), 12); z_esub <= '0'; z_eop <= '1';
+                    when 145 => z_ex <= resize(s_a2(15 downto 7), 12); z_esub <= '0'; z_eop <= '1';
                     when 148 => r_ex_a <= z_e(7 downto 0);
                     when 186 => c_S <= f_acc(25 downto 0);
                     -- cells per h: 2^(-(oR + 1618) / 256)
                     when 168 => z_e <= to_unsigned(1198, 12); z_ex <= resize(z_oR, 12); z_esub <= '1'; z_eop <= '1';
                     when 171 => r_ex_a <= z_e(7 downto 0);
+                    -- the pre-pixel's place in its cell (65536 = one cell); X slides it by two whole cells over the
+                    -- knob at any Period, so both ends look alike and the centre stays
                     when 234 => z_xc <= to_unsigned(32768, 16) - f_acc(30 downto 15);
+                    when 235 => z_xc <= z_xc - (s_a1(14 downto 0) & '0');
                     when 258 => c_r0 <= signed(resize(f_acc(31 downto 4), 28)) - signed(resize(c_CH & '0', 28));   -- u0 - C
                     -- row pairs per h: 2^(-(oR + oO + 1106) / 256)
                     when 240 => z_e <= to_unsigned(1710, 12); z_ex <= resize(z_oR, 12); z_esub <= '1'; z_eop <= '1';
-                    when 241 => z_ex <= resize(s_a5(15 downto 7), 12); z_esub <= '1'; z_eop <= '1';
+                    when 241 => z_ex <= resize(s_a2(15 downto 7), 12); z_esub <= '1'; z_eop <= '1';
                     when 244 => r_ex_a <= z_e(7 downto 0);
                     when 306 => z_wpB <= f_acc(30 downto 11);
                     -- rho / 2s: 2^((oF - oO - 256) / 256), Q20
                     when 288 => z_e <= to_unsigned(1024, 12); z_ex <= resize(z_oF, 12); z_esub <= '0'; z_eop <= '1';
-                    when 289 => z_ex <= resize(s_a5(15 downto 7), 12); z_esub <= '1'; z_eop <= '1';
+                    when 289 => z_ex <= resize(s_a2(15 downto 7), 12); z_esub <= '1'; z_eop <= '1';
                     when 292 => r_ex_a <= z_e(7 downto 0);
                     when 330 => z_wp <= f_acc(19 downto 0) - z_wpB;
                     when 354 => c_yrem0 <= f_acc(31 downto 6); c_pb0 <= z_wp(19);
@@ -670,7 +691,18 @@ begin
                         if s_ptd = '1' then c_Dk <= resize(c_O16(15 downto 1), 17) + resize(c_Dq, 17);
                         else c_Dk <= resize(c_O16, 17) + resize(c_Dq, 17); end if;
                     when 477 => c_dupc <= signed(resize(c_DUP, 28)) - signed(resize(c_CH & '0', 28));
-                    when 494 => e_zk <= '1';            -- line 0
+                    -- drift: 2^-12 .. 2^-2 band per 1080p30 frame, exponential (5.25 / 256 octave per count past the
+                    -- still centre, +-24 counts); up = the arcs move outward
+                    when 455 =>
+                        z_neg <= not s_a5(15);
+                        if s_a5(15) = '1' then z_v <= s_a5(14 downto 6); else z_v <= not s_a5(14 downto 6); end if;
+                    when 456 => z_e <= s_dbase; z_ex <= resize(z_v & "00", 12); z_esub <= '0'; z_eop <= '1';
+                        if z_v < 24 then z_still <= '1'; else z_still <= '0'; end if;
+                    when 457 => z_ex <= resize(z_v, 12); z_eop <= '1';
+                    when 458 => z_ex <= resize(z_v(8 downto 2), 12); z_eop <= '1';
+                    when 461 => r_ex_a <= z_e(7 downto 0);
+                    when 498 => if z_still = '0' then s_ph <= f_addsub(s_ph, f_acc(27 downto 8), z_neg); end if;
+                    when 500 => e_zk <= '1';            -- line 0
                     when others => null;
                 end case;
                 -- normalise the pixel: shift up until the top bit is set
@@ -958,7 +990,7 @@ begin
             else s18_phib <= (v_n0 + v_n1) + v_n2; end if;
             s18_eown <= shift_left(resize(s17_v, 20), 4) - signed(resize(c_O16, 20));
             -- 19: + the camera's phase; bands per pixel (the rings' or the camera's, whichever is steeper)
-            s19_phi <= s18_phib + resize(s_Ls & "00", 16);
+            s19_phi <= s18_phib + s_Lq;
             if s_wcam > c_wb then s19_w <= s_wcam; else s19_w <= c_wb; end if;
             s19_eos <= f_es7(s18_eown, c_kq, c_msk);
             -- 20: the smaller of the two keyline distances; 21: G = clamp(1/2 + that), 17 steps
@@ -1055,7 +1087,7 @@ begin
     p_src : process(clk)
         variable v_l : unsigned(7 downto 0);
         variable v_s : unsigned(7 downto 0);
-        variable v_tap : unsigned(12 downto 0);
+        variable v_tap, v_eb : unsigned(12 downto 0);
         variable v_pr : unsigned(16 downto 0);
         variable v_d : signed(16 downto 0);
         variable v_u, v_n : signed(16 downto 0);
@@ -1068,11 +1100,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 per 8
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- 96 per 8
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1107,8 +1139,13 @@ begin
             s_bv <= s_sv1; s_bcol <= s_col;
 
             -- vertical one-pole on the odd columns: q += (box - q) >> sh
-            if s_lg7 = '1' then s_eb <= s_bsum(19 downto 7); else s_eb <= s_bsum(18 downto 6); end if;
-            s_eq <= lb_q;
+            -- (the field's first line stores the box itself, so the last picture's bottom doesn't reach the top)
+            s_bvd <= s_bv;
+            if s_zone = '1' then s_top <= '1';
+            elsif s_bvd = '1' and s_bv = '0' then s_top <= '0'; end if;
+            if s_lg7 = '1' then v_eb := s_bsum(19 downto 7); else v_eb := s_bsum(18 downto 6); end if;
+            s_eb <= v_eb;
+            if s_top = '1' then s_eq <= v_eb & "000"; else s_eq <= lb_q; end if;
             s_ev <= s_bv and not s_bcol(0); s_ecol <= s_bcol;
             v_d := signed(resize(s_eb & "000", 17)) - signed(resize(s_eq, 17));
             case to_integer(s_ish) is
@@ -1129,6 +1166,7 @@ begin
             end if;
             v_mn := resize(c_a, 14) + resize(c_b, 14);
             if c_new = '1' then s_Ls <= v_mn(13 downto 1); else s_Ls <= c_a; end if;
+            s_Lq <= (s_Ls(9 downto 0) & "00") + s_ph(19 downto 8);
             if c_a > c_b then v_df := c_a - c_b; else v_df := c_b - c_a; end if;
             v_wc := resize(v_df & '0', 15) + resize(c_dy(12 downto 1), 15);
             if v_wc(14 downto 13) /= "00" then s_wcam <= (others => '1'); else s_wcam <= v_wc(12 downto 0); end if;

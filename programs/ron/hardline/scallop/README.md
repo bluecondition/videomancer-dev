@@ -1,6 +1,6 @@
 # Scallop
 
-Seigaiha wave scales in black and white: arc fans that open on the slider; video bends the arcs.
+Seigaiha wave scales in black and white: arc fans that open on the slider; video bends the arcs. The arcs flow slowly outward through every scale; Drift sets how fast and which way.
 
 **P12 (Fan):** opens every scale's fan: at 0% the scales are small ringed buds on a black ground; they grow until they touch at about two thirds (the classic wave pattern) and overlap deeper until at 100% only bold wave crests are left.
 
@@ -8,11 +8,11 @@ Seigaiha wave scales in black and white: arc fans that open on the slider; video
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | X | -100–100% | Pans the pattern of scales left and right. |
-| K2 | Y | -100–100% | Pans the pattern of scales up and down. |
+| K1 | X | -100–100% | Slides the pattern of scales left and right, by two whole scales over the knob's travel. Both ends show the same picture, so a ramp on X slides it for ever. |
+| K2 | Overlap | 0–100% | How far apart the rows are: low settings tuck the rows deep into flattened fans, the centre gives the classic wave pattern, and high settings pack the scales as whole discs, like coins. |
 | K3 | Period | 0–100% | Size of the scales, zooming from a fine pattern of many small scales to a few large ones. |
 | K4 | Rings | 1 / 2 / 3 / 4 / 5 / 6 / 7 / 8 | How many arcs are drawn inside each scale, from 1 to 8. At very small sizes fewer arcs are drawn so the lines stay crisp. |
-| K5 | Overlap | 0–100% | How far apart the rows are: low settings tuck the rows deep into flattened fans, the centre gives the classic wave pattern, and high settings pack the scales as whole discs, like coins. |
+| K5 | Drift | -100–100% | Lets the arcs flow through the scales: right of the centre outward, left of it inward, faster toward the ends. The centre holds them still. The scale outlines stay put, and the speed is the same in every video format. |
 | K6 | Camera | 0–100% | How far the input picture bends the arcs inside each scale while the scale outlines stay put. At 0% you see the clean pattern; at 100% the subject reads as bold, distorted linework. |
 | S7 | Glide | Off / On | On: knob moves ease smoothly into place. Off: the pattern follows the knobs immediately. |
 | S8 | Form | Round / Pointed | Round draws circular scales; Pointed draws diamond scales and chevrons. |
@@ -23,12 +23,12 @@ Seigaiha wave scales in black and white: arc fans that open on the slider; video
 
 ## Presets
 
-Seigaiha, Shell, Deco Fan, Chevron, Buds, Dragon Scale.
+Init (the power-up settings), Seigaiha, Shell, Deco Fan, Chevron, Buds, Dragon Scale.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 32 clocks (`processing_delay_clks`).
+- Input-to-output latency: 36 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

@@ -1,4 +1,4 @@
-# Scallop - Hardline (v0.1.0, 2026-11-15).  Seigaiha: rows of overlapping concentric-arc scales in black and
+# Scallop - Hardline (v1.1.0).  Seigaiha: rows of overlapping concentric-arc scales in black and
 # white; the slider opens the fan, the camera bends the arcs inside each scale.
 # See scallop.vhd and scallop.py.
 
@@ -6,7 +6,7 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.scallop"
 program_name = "Scallop"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -28,9 +28,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-name_label = "Y"
+name_label = "Overlap"
 control_mode = "linear"
-display_min_value = -100
+display_min_value = 0
 display_max_value = 100
 initial_value = 512
 display_float_digits = 0
@@ -54,11 +54,11 @@ initial_value_label = "4"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
-name_label = "Overlap"
+name_label = "Drift"
 control_mode = "linear"
-display_min_value = 0
+display_min_value = -100
 display_max_value = 100
-initial_value = 512
+initial_value = 768
 display_float_digits = 0
 suffix_label = "%"
 
@@ -113,12 +113,27 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 760
+rotary_potentiometer_4 = 438
+rotary_potentiometer_5 = 768
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 683
+
+[[preset]]
 name = "Seigaiha"
 rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 760
 rotary_potentiometer_4 = 438
-rotary_potentiometer_5 = 512
+rotary_potentiometer_5 = 768
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 0
@@ -133,7 +148,7 @@ rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 830
 rotary_potentiometer_4 = 320
-rotary_potentiometer_5 = 512
+rotary_potentiometer_5 = 768
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 0
@@ -145,10 +160,10 @@ linear_potentiometer_12 = 683
 [[preset]]
 name = "Deco Fan"
 rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 512
+rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 880
 rotary_potentiometer_4 = 704
-rotary_potentiometer_5 = 300
+rotary_potentiometer_5 = 768
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 0
@@ -163,7 +178,7 @@ rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 320
-rotary_potentiometer_5 = 512
+rotary_potentiometer_5 = 768
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -175,10 +190,10 @@ linear_potentiometer_12 = 683
 [[preset]]
 name = "Buds"
 rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 512
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 320
-rotary_potentiometer_5 = 1023
+rotary_potentiometer_5 = 768
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 0
@@ -190,10 +205,10 @@ linear_potentiometer_12 = 200
 [[preset]]
 name = "Dragon Scale"
 rotary_potentiometer_1 = 512
-rotary_potentiometer_2 = 512
+rotary_potentiometer_2 = 900
 rotary_potentiometer_3 = 720
 rotary_potentiometer_4 = 192
-rotary_potentiometer_5 = 900
+rotary_potentiometer_5 = 768
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 0
