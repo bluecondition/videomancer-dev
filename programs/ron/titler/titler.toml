@@ -8,7 +8,7 @@
 processing_delay_clks = 8
 program_id = "com.czartroniks.titler"
 program_name = "Titler"
-program_version = "2.2.4"
+program_version = "2.3.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -54,7 +54,7 @@ value_labels = [
 initial_value_label = "Black Edge"
 
 # Knob 4 is dual-purpose. With Edit Mode OFF it picks one of 8 preset text
-# colors (the latched value persists when Edit Mode is enabled). With Edit
+# colors (it stays through Edit Mode and after it, until knob 4 is turned again). With Edit
 # Mode ON it becomes an Erase-and-scroll knob: its position drags the editing
 # cursor along all 32 cells, and every cell the cursor lands on is blanked.
 # Knob 5 still works for moving the cursor without erasing.
@@ -83,9 +83,13 @@ initial_value = 711
 display_float_digits = 0
 suffix_label = "%"
 
+# Knob 6 is dual-purpose as well. With Edit Mode ON it is the letter written
+# at the cursor (0-63). With Edit Mode OFF its travel is 16 equal steps of
+# stock messages (C_MSG_TEXT in the VHDL; turning it replaces the text); the
+# top step is the power-on greeting, so the default leaves the greeting alone.
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-name_label = "Letter"
+name_label = "Letter/Message"
 control_mode = "steps_64"
 display_min_value = 0
 display_max_value = 63
@@ -133,7 +137,8 @@ initial_value_label = "Left"
 # Crawl is a bipolar news-ticker scroll: centre holds the text still (with a
 # small deadband), above centre it crawls left, below centre right, faster
 # toward either end. The text leaves one side completely before it re-enters
-# the other; H Position sets where it rests.
+# the other. Back at centre it glides home to H Position. While it moves, the
+# panel styles (Box, Half Box, Reverse) are a bar across the whole picture.
 [[parameter]]
 parameter_id = "linear_potentiometer_12"
 name_label = "Crawl"
@@ -143,6 +148,21 @@ display_max_value = 100
 initial_value = 81
 display_float_digits = 0
 suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 498
+rotary_potentiometer_2 = 405
+rotary_potentiometer_3 = 292
+rotary_potentiometer_4 = 438
+rotary_potentiometer_5 = 711
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 81
 
 [[preset]]
 name = "Lower Third"
@@ -166,7 +186,7 @@ rotary_potentiometer_2 = 830
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 300
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 32
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -196,7 +216,7 @@ rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 438
 rotary_potentiometer_5 = 850
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 352
 toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
@@ -211,7 +231,7 @@ rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 580
 rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 600
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 160
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -226,7 +246,7 @@ rotary_potentiometer_2 = 830
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 300
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 480
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0

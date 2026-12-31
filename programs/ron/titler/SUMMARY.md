@@ -1,4 +1,4 @@
-# Titler — lo-res video character generator (v2.2.3)
+# Titler — lo-res video character generator (v2.3.0)
 
 ## What it does
 A 1980s/90s hardware character generator: two lines of 16 characters over
@@ -8,6 +8,7 @@ drop shadow, black edge, hollow and emboss to a solid, half-tone or reversed
 panel behind the whole block. P12 is a bipolar news-ticker Crawl: centre
 holds the text still, either side scrolls it left or right, faster toward the
 ends. K5 scales the type from small caption to full-height hero letters.
+Outside Edit Mode K6 picks one of 16 stock messages.
 Text is edited live on the front panel: in Edit Mode K5 walks a cursor over
 the 32 cells, K6 picks the letter under it, K4 doubles as an erase-and-scroll
 knob, and T11 centres each line automatically.
@@ -65,9 +66,9 @@ smax   = min(32, chars * 2)   slider 100% (~8 chars across — the climax)
 scale  = smin + (Size * (smax - smin)) >> 10
 cx     = (H Pos * meas_w) >> 10        text centre, active coordinates
 cy     = (V Pos * meas_h) >> 10
-v      = (max(0, |P12-512| - 24))^2 >> 10   crawl speed, 1/16 px per field
+v      = (max(0, |P12-512| - 24))^2 >> 10   crawl speed, 1/16 px per 1/30 s
 P      = meas_w + 2*half_w                  wrap period
-crawl  = (crawl -/+ v) mod P                above centre = leftward
+crawl  = (crawl -/+ v) mod P                above centre = leftward; v = 0: home, 1/4 per field
 L      = cx - half_w + int(crawl), minus P if L >= meas_w
 origin = L (horizontal), cy - half_h (vertical)   negative = off left/top
 ```
@@ -94,12 +95,14 @@ vblank.
 - **K2 V Position** — text centre down the active height
 - **K3 Style** — Plain / Drop Shadow / Black Edge / Hollow / Emboss / Box /
   Half Box / Reverse
-- **K4 Color/Erase** — Edit Off: 1 of 8 inks (latched). Edit On: drag the
-  cursor and blank every cell it passes.
+- **K4 Color/Erase** — Edit Off: 1 of 8 inks. Edit On: drag the cursor and
+  blank every cell it passes. Leaving Edit Mode keeps the old colour until K4
+  is actually turned (or a preset moves it).
 - **K5 Size/Cursor** — Edit Off: screen-relative size, caption → hero type.
   Edit On: non-destructive cursor over 32 cells (line, column). Leaving Edit
   Mode keeps the old size until K5 is actually turned.
-- **K6 Letter** — character code (0..63) written at cursor in Edit Mode
+- **K6 Letter/Message** — Edit On: character code (0..63) written at the
+  cursor. Edit Off: one of 16 stock messages, the top one being the greeting
 - **T7 Edit Mode** — Off / On (enable cursor + writes)
 - **T8 Background** — Video passthrough / Solid black
 - **T9 Matte** — Off / On (text glyphs reveal incoming video)
@@ -107,10 +110,45 @@ vblank.
 - **T11 Justify** — Left / Center (per-line, rescanned every field)
 - **P12 Crawl** — bipolar ticker scroll: centre (±24 deadband) = stopped,
   up = crawl left, down = crawl right; speed is quadratic, up to ~14.5
-  px/field
+  units per 1/30 s, the same in every format. At rest the text glides home to
+  H Position; while it moves the panel styles are a full-width bar
 
-Presets (all load stopped except Ticker): Lower Third, News Bar, Hero Card,
-Video Fill, Sci-Fi Emboss, Ticker.
+Presets (all load stopped except Init and Ticker): Init (the power-up
+setting), Lower Third, News Bar (BREAKING NEWS), Hero Card, Video Fill (ON AIR),
+Sci-Fi Emboss (NO SIGNAL), Ticker (MORE NEWS AT 11). The messages of the
+presets are short enough to fit at their size, on 4:3 too; Hero Card keeps the
+greeting, which at its size is wider than the screen.
+
+## v2.3.0, 2026-12-31: approved changes of the published-set review
+- **Stopped presets are never cut off**: with the slider in its deadband the
+  crawl offset goes to 0 by the shorter way round, 1/4 of the distance per
+  field (1/2 at 30 fields and below): SM_HOME0..2 in the vblank sequencer. The
+  offset now has 7 fraction bits (was 4) so the glide and the 60-field steps
+  stay smooth. The pixel path and the 8-clock latency are untouched.
+- **Colour pickup**: `colour_follow`, like `size_follow`: Edit Mode clears it, a
+  K4 move of more than 3 counts from the position held when Edit Mode ended
+  sets it.
+- **Messages on K6**: C_MSG_ROM, 512 x 8 in one block RAM (16 messages of 2 x 16
+  characters; edit the strings in C_MSG_TEXT). A new K6 zone (4 counts of
+  hysteresis, none at the ends) outside Edit Mode copies 32 cells into
+  `text_buf` in vblank. In Edit Mode the reference zone follows K6, so leaving
+  Edit Mode never overwrites what was typed. Power-up (K6 at the top) keeps the
+  greeting. text_buf has one write port for the editor and the copy.
+- **Full-width bar**: Box, Half Box and Reverse span the picture and stand still
+  while the text crawls (`s_crawl_on`, once per field).
+- **Bottom of K3 and K4**: once the knob has been moved, its bottom is Plain /
+  White (the label index the firmware loads counts only until then).
+- **Same speed in every format**: the crawl, the cursor's colour cycle and the
+  underscore flash count in eighths of a 1080p30 frame; 1080p30 is unchanged.
+
+Checks: 1080p30 power-up unchanged bit for bit; a stopped preset loaded after
+100 fields of crawl lands exactly where it stands at power-up; typed text and
+colour survive leaving Edit Mode. Latency 8, HSYNC in step. HD Analog 3,990
+cells, 4 block RAMs, 86.8 MHz on seed 1 (89.2 on seed 2); HD Dual 4,079 cells,
+77.0 MHz on seed 1 (83.1 on seed 2).
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 86.79, SD Analog 90.03, HD HDMI 90.33, SD HDMI 93.48, HD Dual 76.98, SD Dual 81.33, HD Standalone 89.87, SD Standalone 87.72; HD HDMI HSYNC -1.78 ns.
 
 ## v2.2.3 — resolution scaling + label-index fix (2026-10-17)
 

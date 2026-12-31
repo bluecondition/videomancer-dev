@@ -20,6 +20,12 @@
 -- were hard-coded to a 4092-pixel span, which crammed all of SD's placement
 -- into the bottom 20% of the knob).
 --
+-- v2.3.0 (2026-12-31): a stopped Crawl brings the text home to its H Position;
+-- while it crawls the panel styles become a full-width bar that stands still;
+-- outside Edit Mode K6 picks one of 16 stock messages (C_MSG_ROM); the colour
+-- waits for K4 to move after Edit Mode, as the size waits for K5; the crawl and
+-- the edit cursor run at the same speed in every video format.
+--
 -- v2.2.3: K3 Style / K4 Color label-index fix folded in from community
 -- v2.2.2 (a value below 8 is the label index the firmware loads).
 --
@@ -87,14 +93,17 @@
 --   reg(4)    : Size / Cursor    Edit Mode OFF -> screen-relative Size
 --                                Edit Mode ON  -> top 5 bits select 1 of 32
 --                                                 cells (bit 4 = line)
---   reg(5)    : Letter        top 6 bits = char code 0..63
+--   reg(5)    : Letter / Message   Edit Mode ON  -> top 6 bits = char code
+--                                Edit Mode OFF -> top 4 bits pick a stock
+--                                                 message (top = greeting)
 --   reg(6)(0) : Edit Mode     1 = enable cursor + writes
 --   reg(6)(1) : Background    0 = passthrough video, 1 = solid black
 --   reg(6)(2) : Matte         1 = glyph pixels reveal the incoming video
 --   reg(6)(3) : Font          0 = default, 1 = sci-fi
 --   reg(6)(4) : Justify       0 = left, 1 = centre each line
 --   reg(7)    : Crawl         P12 slider, bipolar: centre = stopped,
---                             above = crawl left, below = crawl right
+--                             above = crawl left, below = crawl right;
+--                             at rest the text glides home to H Position
 --
 -- Colour convention: the palette below is authored in standard BT.601 and
 -- swapped (U<->V) at the single compose point in S7, because Videomancer
@@ -169,6 +178,47 @@ architecture titler of program_top is
     constant C_Y_BLACK      : integer := 64;
     constant C_MID          : integer := 512;
 
+    -- Stock messages for K6: 16 of 2 x 16 characters, codes as in the font
+    -- (space, A-Z, 0-9, then . , ! ? - + : ' / ( ) < > = *).  The last one is
+    -- the power-on greeting.
+    constant C_MSG_TEXT : string(1 to 512) :=
+        "BREAKING NEWS                   " &
+        "PLEASE STAND BY                 " &
+        "NO SIGNAL                       " &
+        "THE END                         " &
+        "LIVE                            " &
+        "ON AIR                          " &
+        "COMING UP NEXT                  " &
+        "MORE NEWS AT 11                 " &
+        "TO BE CONTINUED                 " &
+        "DO NOT ADJUST   YOUR SCREEN     " &
+        "WE INTERRUPT    THIS PROGRAM    " &
+        "TECHNICAL       DIFFICULTIES    " &
+        "TURN IT UP!                     " &
+        "INSERT COIN                     " &
+        "GOOD NIGHT!                     " &
+        "LZX VIDEOMANCER!                ";
+    type t_msg_rom is array (0 to 511) of std_logic_vector(7 downto 0);
+    function f_make_msg return t_msg_rom is
+        variable r : t_msg_rom;
+        variable p : integer;
+        variable c : integer;
+    begin
+        for i in 0 to 511 loop
+            p := character'pos(C_MSG_TEXT(i + 1));
+            c := 0;                                         -- space
+            if p >= 65 and p <= 90 then    c := p - 64;     -- A-Z = 1..26
+            elsif p >= 48 and p <= 57 then c := p - 21;     -- 0-9 = 27..36
+            elsif p = 33 then              c := 39;         -- !
+            end if;
+            r(i) := std_logic_vector(to_unsigned(c, 8));
+        end loop;
+        return r;
+    end function;
+    signal C_MSG_ROM : t_msg_rom := f_make_msg;
+    attribute ram_style : string;
+    attribute ram_style of C_MSG_ROM : signal is "block";
+
     type t_step_lut is array (1 to C_SCALE_MAX)
         of unsigned(C_STEP_BITS - 1 downto 0);
 
@@ -217,7 +267,15 @@ architecture titler of program_top is
 
     -- Colour is latched: only updates when not in edit mode (knob 4 is then
     -- repurposed as the Erase-and-scroll knob).
+    -- After Edit Mode it stays until K4 is really turned (or a preset moves
+    -- it): colour_follow, set by a move of more than 3 counts from k4_ref, the
+    -- position one or two fields before Edit Mode ended.
     signal s_color_sel   : unsigned(2 downto 0) := "000";  -- 8 preset colours
+    signal colour_follow : std_logic := '1';
+    signal k4_d, k4_ref  : unsigned(9 downto 0) := (others => '0');
+    signal k4_dif        : signed(10 downto 0)  := (others => '0');
+    -- K3 / K4 have been moved off the label index the firmware loads
+    signal s_k3_live, s_k4_live : std_logic := '0';
 
     -- Dual cursor sources: knob 5 (top 5 bits of reg(4)) walks the cursor
     -- non-destructively; knob 4 (top 5 bits of reg(3)) also drags the cursor
@@ -250,6 +308,19 @@ architecture titler of program_top is
     signal wr_letter     : std_logic := '0';
     signal wr_erase      : std_logic := '0';
     signal wr_code       : unsigned(5 downto 0) := (others => '0');
+    signal w_en          : std_logic := '0';               -- the write itself
+    signal w_idx         : unsigned(C_CURSOR_BIT - 1 downto 0) := (others => '0');
+    signal w_code        : unsigned(5 downto 0) := (others => '0');
+
+    -- Stock messages (K6 outside Edit Mode).  msg_zone = K6's zone, held at a
+    -- zone's edges; msg_ref = the zone the text belongs to.  In Edit Mode it
+    -- follows K6 one or two fields late, so leaving Edit Mode copies nothing.
+    signal msg_zone, msg_zone_d, msg_ref : unsigned(3 downto 0) := (others => '1');
+    signal cp_run        : std_logic := '0';
+    signal cp_i          : unsigned(4 downto 0) := (others => '0');
+    signal cp_v1, cp_v2  : std_logic := '0';
+    signal cp_i1, cp_i2  : unsigned(4 downto 0) := (others => '0');
+    signal cp_q1, cp_q2  : std_logic_vector(7 downto 0) := (others => '0');
 
     -- Size shares K5 with the cursor.  r_size is the latched size; it only
     -- follows K5 while size_follow is set, which Edit Mode clears and a real
@@ -275,7 +346,12 @@ architecture titler of program_top is
     -- Anything that toggles or increments must fire exactly once, gated on
     -- having seen active video since the last time it fired.
     signal saw_active    : std_logic := '0';
-    signal frame_counter : unsigned(7 downto 0) := (others => '0');
+    signal s_fld         : std_logic := '0';    -- one clock per field, in vblank
+    -- counts 1/8 of a 1080p30 frame; s_eighths per field (60 fields 4, 50 5,
+    -- 30 8, 24 and 25 10) keeps everything timed at one speed
+    signal s_eighths     : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal frame_cnt8    : unsigned(10 downto 0) := (others => '0');
+    signal frame_counter : unsigned(7 downto 0);
 
     --==========================================================================
     -- Per-frame geometry, produced by the vblank sequencer below.
@@ -330,7 +406,8 @@ architecture titler of program_top is
     --==========================================================================
     type t_sm_state is (SM_IDLE, SM_RANGE, SM_MUL_S, SM_SCALE,
                         SM_MUL_CX, SM_CX, SM_MUL_CY, SM_CY,
-                        SM_MUL_V, SM_V, SM_PERIOD, SM_CRAWL, SM_WRAP,
+                        SM_MUL_V, SM_V, SM_PERIOD, SM_HOME0, SM_HOME1,
+                        SM_HOME2, SM_CRAWL, SM_WRAP,
                         SM_LEFT, SM_LEFT2, SM_LWRAP, SM_ORIGIN,
                         SM_MUL_H, SM_H, SM_MUL_LX, SM_LX, SM_MUL_OY, SM_OY,
                         SM_MUL_VS, SM_VS, SM_V_DIV, SM_SCAN, SM_JUST);
@@ -354,12 +431,18 @@ architecture titler of program_top is
     signal sq_vneg     : std_logic := '0';
 
     -- Crawl.  crawl_q is the text's offset from its resting position in
-    -- 1/16 px (14 integer + 4 fractional bits), kept in [0, P) where
+    -- 1/128 px (14 integer + 7 fractional bits), kept in [0, P) where
     -- P = meas_w + 2*half_w is the wrap period: the text leaves one side
     -- completely before it re-enters the other.  At hero size half_w reaches
     -- 32*64 = 2048, so P reaches ~6016 px - hence the wide terms here.
-    signal crawl_q     : unsigned(17 downto 0) := (others => '0');
-    signal sq_ctmp     : signed(18 downto 0)   := (others => '0');
+    signal crawl_q     : unsigned(20 downto 0) := (others => '0');
+    signal sq_ctmp     : signed(21 downto 0)   := (others => '0');
+    signal s_crawl_on  : std_logic := '0';      -- the text is moving (P12 off centre)
+    signal sq_far      : signed(21 downto 0)   := (others => '0');  -- P - crawl_q
+    signal sq_dist     : unsigned(20 downto 0) := (others => '0');  -- way home
+    signal sq_mv       : unsigned(20 downto 0) := (others => '0');  -- this field's step
+    signal sq_up       : std_logic := '0';      -- home lies past the period's end
+    signal sq_minus    : std_logic := '0';
     signal sq_vel      : unsigned(7 downto 0)  := (others => '0');
     signal sq_left     : std_logic := '0';      -- '1' = crawl leftward
     signal sq_period   : unsigned(13 downto 0) := to_unsigned(1920, 14);
@@ -516,6 +599,7 @@ begin
     s_font_sel    <= registers_in(6)(3);
     s_justify     <= registers_in(6)(4);
     s_crawl_raw   <= unsigned(registers_in(7));   -- P12 slider
+    frame_counter <= frame_cnt8(10 downto 3);
 
     -- Colour is latched while in edit mode (knob 4 then becomes the eraser).
     -- The drawn cursor column is registered here too: it is quasi-static, and
@@ -526,13 +610,29 @@ begin
         if rising_edge(clk) then
             -- labelled defaults: the firmware loads the label INDEX (0..7),
             -- so a value below 8 is the label, not the bottom zone
-            if unsigned(registers_in(2)(9 downto 3)) = 0 then
+            -- until the knob has first been moved
+            if unsigned(registers_in(2)(9 downto 3)) /= 0 then s_k3_live <= '1'; end if;
+            if unsigned(registers_in(3)(9 downto 3)) /= 0 then s_k4_live <= '1'; end if;
+            if s_k3_live = '0' and unsigned(registers_in(2)(9 downto 3)) = 0 then
                 s_style <= unsigned(registers_in(2)(2 downto 0));
             else
                 s_style <= unsigned(registers_in(2)(9 downto 7));
             end if;
-            if s_edit_mode = '0' then
-                if unsigned(registers_in(3)(9 downto 3)) = 0 then
+
+            -- Colour pickup: Edit Mode drops the link to K4, a real move of the
+            -- knob after it picks it up again.
+            if s_fld = '1' then
+                k4_d <= unsigned(registers_in(3));
+                if s_edit_mode = '1' then k4_ref <= k4_d; end if;
+            end if;
+            k4_dif <= signed(resize(unsigned(registers_in(3)), 11)) - signed(resize(k4_ref, 11));
+            if s_edit_mode = '1' then
+                colour_follow <= '0';
+            elsif k4_dif > 3 or k4_dif < -3 then
+                colour_follow <= '1';
+            end if;
+            if s_edit_mode = '0' and colour_follow = '1' then
+                if s_k4_live = '0' and unsigned(registers_in(3)(9 downto 3)) = 0 then
                     s_color_sel <= unsigned(registers_in(3)(2 downto 0));
                 else
                     s_color_sel <= unsigned(registers_in(3)(9 downto 7));
@@ -625,6 +725,7 @@ begin
             v_vs_falling := prev_vsync_n and (not data_in.vsync_n);
             v_avid_start := data_in.avid and (not prev_avid);
             v_avid_end   := prev_avid and (not data_in.avid);
+            s_fld        <= '0';
 
             -- Horizontal active counter, and the width measurement taken at
             -- the end of each active line.
@@ -657,7 +758,8 @@ begin
                 saw_active <= '1';
             elsif v_vs_falling = '1' and saw_active = '1' then
                 saw_active    <= '0';
-                frame_counter <= frame_counter + 1;
+                frame_cnt8    <= frame_cnt8 + s_eighths;
+                s_fld         <= '1';
                 if v_act > 0 then
                     meas_h <= v_act;
                 end if;
@@ -707,6 +809,12 @@ begin
     p_tclass : process(clk)
     begin
         if rising_edge(clk) then
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13         => s_eighths <= to_unsigned(8, 4);     -- 30
+                when 1 | 5 | 8 | 12 => s_eighths <= to_unsigned(5, 4);     -- 50
+                when 3 | 9 | 11     => s_eighths <= to_unsigned(10, 4);    -- 24, 25
+                when others         => s_eighths <= to_unsigned(4, 4);     -- 60
+            end case;
             s_t1080p <= '0';
             case to_integer(unsigned(registers_in(8)(3 downto 0))) is
                 when 0 =>            -- 480i: 2 x 1080/486 per field line
@@ -764,6 +872,9 @@ begin
     --                                          (~14.5 px/field flat out; the
     --                                          square gives fine control near
     --                                          the centre)
+    --             (at 30 fields; s_eighths / 8 of it elsewhere)
+    --   v = 0: the text goes home, a quarter of the way per field (half at 30
+    --          fields and below), forward or back, whichever is shorter
     --   P       = meas_w + 2 * half_w          wrap period
     --   crawl   = (crawl -/+ v) mod P          above centre = leftward
     --   L       = cx - half_w + int(crawl)     left edge; if L >= meas_w then
@@ -792,8 +903,8 @@ begin
         variable v_cy         : unsigned(12 downto 0);
         variable v_dev        : unsigned(8 downto 0);
         variable v_d          : unsigned(8 downto 0);
-        variable v_p16        : signed(19 downto 0);
-        variable v_sub        : signed(19 downto 0);
+        variable v_p16        : signed(22 downto 0);
+        variable v_sub        : signed(22 downto 0);
         variable v_neg        : signed(14 downto 0);
         variable v_cell       : unsigned(5 downto 0);
         variable v_u0, v_u1   : unsigned(4 downto 0);
@@ -912,6 +1023,8 @@ begin
                 when SM_V =>
                     if mul_cnt = 0 then
                         sq_vel   <= mul_acc(17 downto 10);   -- <= 487^2 >> 10
+                        if mul_acc(17 downto 10) = 0 then s_crawl_on <= '0';
+                        else                              s_crawl_on <= '1'; end if;
                         sm_state <= SM_PERIOD;
                     end if;
 
@@ -919,15 +1032,55 @@ begin
                     -- P = W + 2*half_w = W + scale*128.
                     sq_period <= resize(sq_wv, 14)
                                  + shift_left(resize(sq_scale, 14), 7);
-                    sm_state  <= SM_CRAWL;
+                    sm_state  <= SM_HOME0;
+
+                when SM_HOME0 =>
+                    -- how far to the period's end (home, seen from the far side)
+                    sq_far   <= signed(resize(shift_left(resize(sq_period, 22), 7), 22))
+                                - signed(resize(crawl_q, 22));
+                    sm_state <= SM_HOME1;
+
+                when SM_HOME1 =>
+                    -- the shorter way home (none while Size has just shrunk P
+                    -- below crawl_q: SM_WRAP takes P off first)
+                    if sq_far < signed(resize(crawl_q, 22)) then
+                        sq_up <= '1';
+                        if sq_far(21) = '1' then sq_dist <= (others => '0');
+                        else                     sq_dist <= unsigned(sq_far(20 downto 0)); end if;
+                    else
+                        sq_up   <= '0';
+                        sq_dist <= crawl_q;
+                    end if;
+                    sm_state <= SM_HOME2;
+
+                when SM_HOME2 =>
+                    -- this field's step: the crawl, or part of the way home
+                    if s_crawl_on = '1' then
+                        sq_minus <= sq_left;
+                        case to_integer(s_eighths) is
+                            when 8      => sq_mv <= shift_left(resize(sq_vel, 21), 3);
+                            when 5      => sq_mv <= shift_left(resize(sq_vel, 21), 2) + sq_vel;
+                            when 10     => sq_mv <= shift_left(resize(sq_vel, 21), 3)
+                                                    + shift_left(resize(sq_vel, 21), 1);
+                            when others => sq_mv <= shift_left(resize(sq_vel, 21), 2);
+                        end case;
+                    else
+                        sq_minus <= not sq_up;
+                        if sq_dist(20 downto 2) = 0 then        -- the last 1/32 px
+                            sq_mv <= sq_dist;
+                        elsif s_eighths(3) = '1' then
+                            sq_mv <= shift_right(sq_dist, 1);
+                        else
+                            sq_mv <= shift_right(sq_dist, 2);
+                        end if;
+                    end if;
+                    sm_state <= SM_CRAWL;
 
                 when SM_CRAWL =>
-                    if sq_left = '1' then
-                        sq_ctmp <= signed(resize(crawl_q, 19))
-                                   - signed(resize(sq_vel, 19));
+                    if sq_minus = '1' then
+                        sq_ctmp <= signed(resize(crawl_q, 22)) - signed(resize(sq_mv, 22));
                     else
-                        sq_ctmp <= signed(resize(crawl_q, 19))
-                                   + signed(resize(sq_vel, 19));
+                        sq_ctmp <= signed(resize(crawl_q, 22)) + signed(resize(sq_mv, 22));
                     end if;
                     sm_state <= SM_WRAP;
 
@@ -936,16 +1089,14 @@ begin
                     -- shrank P a lot the offset converges over a few fields,
                     -- and SM_ORIGIN hides the text meanwhile if it lands
                     -- off-screen.
-                    v_p16 := signed(resize(shift_left(resize(sq_period, 18), 4),
-                                           20));
-                    v_sub := resize(sq_ctmp, 20) - v_p16;
-                    if sq_ctmp(18) = '1' then
-                        crawl_q <= unsigned(resize(resize(sq_ctmp, 20) + v_p16,
-                                                   18));
-                    elsif v_sub(19) = '0' then
-                        crawl_q <= unsigned(v_sub(17 downto 0));
+                    v_p16 := signed(resize(shift_left(resize(sq_period, 21), 7), 23));
+                    v_sub := resize(sq_ctmp, 23) - v_p16;
+                    if sq_ctmp(21) = '1' then
+                        crawl_q <= unsigned(resize(resize(sq_ctmp, 23) + v_p16, 21));
+                    elsif v_sub(22) = '0' then
+                        crawl_q <= unsigned(v_sub(20 downto 0));
                     else
-                        crawl_q <= unsigned(sq_ctmp(17 downto 0));
+                        crawl_q <= unsigned(sq_ctmp(20 downto 0));
                     end if;
                     sm_state <= SM_LEFT;
 
@@ -956,7 +1107,7 @@ begin
                     sm_state <= SM_LEFT2;
 
                 when SM_LEFT2 =>
-                    sq_l <= sq_l + signed(resize(crawl_q(17 downto 4), 15));
+                    sq_l <= sq_l + signed(resize(crawl_q(20 downto 7), 15));
                     sm_state <= SM_LWRAP;
 
                 when SM_LWRAP =>
@@ -1156,7 +1307,7 @@ begin
     -- update unconditionally so entering Edit Mode never fires a spurious
     -- write.
     --
-    -- The write itself lands one clock after the edge: the request is
+    -- The write itself lands two clocks after the edge: the request is
     -- registered alongside r_cursor, and the next cycle decodes r_cursor into
     -- the cell enables.  (Doing it all in one cycle put the edge compare, the
     -- cursor mux and the 32-way decode into the enables of all 192 buffer
@@ -1165,7 +1316,7 @@ begin
     p_cursor_edit : process(clk)
         variable v_new_cursor : unsigned(C_CURSOR_BIT - 1 downto 0);
         variable v_do_erase   : std_logic;
-        variable v_flat_idx   : integer range 0 to C_TEXT_LEN - 1;
+        variable v_k6         : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             prev_letter    <= s_letter;
@@ -1194,18 +1345,55 @@ begin
                 end if;
             end if;
 
-            -- Stage 2: write at the registered cursor.
-            v_flat_idx :=
-                to_integer(r_cursor(C_CURSOR_BIT - 1 downto C_COL_BIT))
-                * C_TEXT_COLS
-                + to_integer(r_cursor(C_COL_BIT - 1 downto 0));
-            if wr_letter = '1' then
-                text_buf(v_flat_idx) <= wr_code;
-            elsif wr_erase = '1' then
-                text_buf(v_flat_idx) <= to_unsigned(0, 6);
+            -- Stock messages.  K6's zone counts once the knob is 4 counts
+            -- inside it (the two ends of the travel always do); a new zone
+            -- outside Edit Mode copies its message in the blanking zone.
+            v_k6 := unsigned(registers_in(5));
+            if (v_k6(5 downto 2) /= 0 or v_k6(9 downto 6) = 0)
+               and (v_k6(5 downto 2) /= 15 or v_k6(9 downto 6) = 15) then
+                msg_zone <= v_k6(9 downto 6);
+            end if;
+            if s_fld = '1' then
+                msg_zone_d <= msg_zone;
+                if s_edit_mode = '1' then
+                    msg_ref <= msg_zone_d;
+                elsif msg_zone /= msg_ref then
+                    msg_ref <= msg_zone;
+                    cp_run  <= '1';
+                    cp_i    <= (others => '0');
+                end if;
+            elsif cp_run = '1' then
+                cp_i <= cp_i + 1;
+                if cp_i = 31 then cp_run <= '0'; end if;
+            end if;
+            cp_v1 <= cp_run;  cp_i1 <= cp_i;        -- ROM read
+            cp_v2 <= cp_v1;   cp_i2 <= cp_i1;       -- fabric register
+            cp_q2 <= cp_q1;
+
+            -- Stage 2: pick the writer, at the registered cursor or the copy's
+            -- cell.  Stage 3: write.
+            w_en   <= wr_letter or wr_erase or cp_v2;
+            w_idx  <= r_cursor;
+            w_code <= wr_code;
+            if cp_v2 = '1' then
+                w_idx  <= cp_i2;
+                w_code <= unsigned(cp_q2(5 downto 0));
+            elsif wr_letter = '0' then
+                w_code <= (others => '0');
+            end if;
+            if w_en = '1' then
+                text_buf(to_integer(w_idx)) <= w_code;
             end if;
         end if;
     end process p_cursor_edit;
+
+    -- Message ROM (block RAM): registered read; cp_q2 is its fabric register.
+    p_msg_rom : process(clk)
+    begin
+        if rising_edge(clk) then
+            cp_q1 <= C_MSG_ROM(to_integer(msg_ref & cp_i));
+        end if;
+    end process p_msg_rom;
 
     --==========================================================================
     -- S2: glyph indices from the accumulator integer parts, plus the centring
@@ -1322,7 +1510,9 @@ begin
             end if;
 
             s2_in_text <= v_h_in and (v_in_rows or v_top);
-            s2_in_box  <= v_h_in and v_in_box_v;
+            -- While the text crawls the panel is a bar across the whole
+            -- picture that stands still, with the letters running through it.
+            s2_in_box  <= (v_h_in or s_crawl_on) and v_in_box_v;
             s2_top     <= v_h_in and v_top;
         end if;
     end process p_stage2;
