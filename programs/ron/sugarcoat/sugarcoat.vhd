@@ -41,18 +41,28 @@
 --     Level -10 %, Variety 5).
 -- Latency 84 clocks, as v2.0.0.
 --
+-- v2.2.0 (2026-12-31): Shade stops at a per-candy floor so that the darkest
+-- candy keeps its pattern; the sprinkles grow and a second layer joins with
+-- K2; the Chroma map picks by hue AND brightness (dark / middle / light); Scale
+-- zooms about the middle of the screen; four themes re-dealt; the strip along
+-- the top edge and the dark outer columns are gone; K1's bottom counts are the
+-- first theme.  The syncs now leave with the picture, 84 clocks after the input
+-- (they left at 82: the left edge began with two columns of a wrong candy).
+--
 -- Controls
 --   K1   Theme (8): Candy Shop, Bakery, Chocolate, Frosting, Liquorice, Pastel, Gummy, Peppermint
---   K2   Sprinkles (density of the sprinkle overlay; 0 = none)
---   K3   Scale (continuous, x1 .. x16)
---   K4   Shade (how much of the picture's light and dark the candy keeps)
+--   K2   Sprinkles (number and size of the sprinkles, a second layer from 2 % up; 0 = only
+--        the candies that always carry a few)
+--   K3   Scale (continuous, x1 .. x16, about the middle of the screen)
+--   K4   Shade (how much of the picture's light and dark the candy keeps; never so dark
+--        that the candy's pattern is lost)
 --   K5   Level (bipolar: more dark candy / more light candy; centre = unchanged)
 --   K6   Gloss (shading, highlights and emboss; 0 = flat cut paper)
 --   S7   Lines: Off / On (thin black line where the candy changes)
 --   S8   Split: Fixed / Adaptive thresholds
 --   S9   Bank: A / B (a second helping of each theme)
 --   S10  Angle: Straight / Bias (every candy turned 45 degrees)
---   S11  Map: Chroma (coloured regions get a hue-matched candy) / Luma
+--   S11  Map: Chroma (coloured regions get a dark, middle or light candy of their hue) / Luma
 --   P12  Variety: 2..8 luma levels (and 2 / 4 / 8 hue groups)
 --
 -- Architecture: an F domain (every clock) and an H domain (one step per pixel
@@ -85,17 +95,16 @@ architecture sugarcoat of program_top is
     constant C_SIM_FAST     : boolean := false;    -- previews only: adaptive thresholds settle in one frame
 
     ------------------------------------------------------------------------
-    -- latency: 2 * 37 H steps + 3 (front end) + 7 F stages = 84
+    -- latency: 2 * 37 H steps + 10 = 84, data_in to data_out (stage 16 is skipped)
     ------------------------------------------------------------------------
     constant C_PROCESSING_DELAY_CLKS : natural := 84;
-    constant C_RING_RD : integer := 79;      -- sync ring read offset
-    constant C_NH      : integer := 37;      -- last H stage (hand-off "current")
+    constant C_RING_RD : integer := 81;      -- sync ring read offset
+    constant C_NH      : integer := 38;      -- last H stage (hand-off "current")
 
     -- tuning constants (8-bit luma units unless noted)
     constant C_HYST   : integer := 1;        -- spatial hysteresis band (3 dragged level edges sideways on smooth gradients)
     constant C_SAT1   : integer := 10;       -- grey below (octagonal |c|)
     constant C_SAT2   : integer := 36;       -- mid below, high above
-    constant C_TOPG   : integer := 6;        -- lines blanked at the top of frame
     constant C_BLKY   : unsigned(9 downto 0) := to_unsigned(64, 10);
     constant C_MID    : unsigned(9 downto 0) := to_unsigned(512, 10);
 
@@ -272,20 +281,28 @@ architecture sugarcoat of program_top is
     end function;
     -- class of a region: label {lum, hue, sat} -> 0..7 luma slot (the levels in
     -- force spread over the 8 slots, dark -> light) or, for a coloured region
-    -- in the Chroma map, 8 + hue sector (2 / 4 / 8 hue groups by the levels)
+    -- in the Chroma map, step & hue sector (2 / 4 / 8 hue groups by the levels),
+    -- step 1 dark (slots 0..2), 2 middle (3..5), 3 light (6, 7)
     type t_spread is array (0 to 63) of integer range 0 to 7;
     constant C_SPREAD : t_spread := (0, 7, 7, 7, 7, 7, 7, 7,   0, 4, 7, 7, 7, 7, 7, 7,   0, 2, 5, 7, 7, 7, 7, 7,
                                      0, 2, 4, 5, 7, 7, 7, 7,   0, 1, 3, 4, 6, 7, 7, 7,   0, 1, 2, 4, 5, 6, 7, 7,
                                      0, 1, 2, 3, 4, 5, 6, 7,   0, 1, 2, 3, 4, 5, 6, 7);
     function f_cls(lab : unsigned(7 downto 0); lumamap : std_logic; nl : unsigned(2 downto 0)) return unsigned is
-        variable hm : unsigned(2 downto 0);
+        variable hm, sl : unsigned(2 downto 0);
+        variable st : unsigned(1 downto 0);
     begin
         -- nl = levels - 2
         if nl(2 downto 1) = "00" then hm := "100"; elsif nl(2 downto 1) = "01" then hm := "110"; else hm := "111"; end if;
+        sl := to_unsigned(C_SPREAD(to_integer(nl & lab(7 downto 5))), 3);
+        case sl is
+            when "000" | "001" | "010" => st := "01";
+            when "110" | "111"         => st := "11";
+            when others                => st := "10";
+        end case;
         if lumamap = '0' and lab(1 downto 0) /= "00" then
-            return '1' & (lab(4 downto 2) and hm);
+            return st & (lab(4 downto 2) and hm);
         else
-            return '0' & to_unsigned(C_SPREAD(to_integer(nl & lab(7 downto 5))), 3);
+            return "00" & sl;
         end if;
     end function;
     -- compare against a constant as plain gates (a `<` operator would be built
@@ -312,6 +329,11 @@ architecture sugarcoat of program_top is
         xv := unsigned(x); xv(n - 1) := not xv(n - 1);
         return f_lt(xv, c + 2 ** (n - 1));
     end function;
+    -- sprinkle rods: half length and half width by (diagonal, K2 in eighths); the diagonal
+    -- ones are measured in sums of both axes, 1.41 times as long
+    type t_rod is array (0 to 15) of integer range 0 to 31;
+    constant C_RODL : t_rod := (12, 13, 15, 16, 18, 19, 21, 22,   17, 18, 21, 23, 25, 27, 30, 31);
+    constant C_RODW : t_rod := ( 3,  3,  4,  4,  5,  5,  6,  6,    4,  4,  5,  6,  7,  7,  8,  8);
     -- gem facets by (not na, not nb, not hg)
     type t_facet is array (0 to 7) of integer range 0 to 15;
     constant C_FACET : t_facet := (13, 11, 10, 8, 7, 5, 4, 2);
@@ -321,7 +343,7 @@ architecture sugarcoat of program_top is
     ------------------------------------------------------------------------
     -- TABLES BEGIN
     type t_rom16 is array (0 to 255) of std_logic_vector(15 downto 0);
-    type t_rom8  is array (0 to 255) of std_logic_vector(7 downto 0);
+    type t_rom8  is array (0 to 511) of std_logic_vector(7 downto 0);
     -- palette: Y / 16, U / 32, V / 32
     constant C_PAL : t_rom16 := (
         x"61BA", x"9517", x"C0D4", x"898A", x"7EEA", x"72B2", x"8E38", x"EA10",
@@ -331,7 +353,7 @@ architecture sugarcoat of program_top is
         x"2A10", x"55BA", x"81EA", x"AE15", x"E610", x"DDF1", x"D172", x"49F8",
         x"29F1", x"BA30", x"A216", x"8249", x"4EAE", x"A154", x"A8F4", x"4E10",
         x"A98F", x"85D8", x"A272", x"AA8C", x"4633", x"6996", x"7590", x"7E10",
-        x"7E10", x"7E10", x"7E10", x"7E10", x"7E10", x"7E10", x"7E10", x"EA10",
+        x"3E91", x"4635", x"5590", x"45EC", x"464C", x"36AE", x"7E10", x"EA10",
         x"2210", x"2210", x"2210", x"2210", x"2210", x"2210", x"2210", x"2210",
         x"2210", x"2210", x"2210", x"2210", x"2210", x"2210", x"2210", x"2210",
         x"2210", x"2210", x"2210", x"2210", x"2210", x"2210", x"2210", x"2210",
@@ -383,46 +405,46 @@ architecture sugarcoat of program_top is
         x"4821", x"0019", x"040F", x"0001", x"10D1", x"0018", x"0894", x"0001",
         x"0410", x"0001", x"4863", x"0022", x"48E6", x"0002", x"0829", x"0001",
         x"0869", x"0015", x"006C", x"0000", x"0050", x"0002", x"02AA", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"004B", x"0002", x"044B", x"0002", x"004B", x"0002", x"044B", x"0002",
+        x"004B", x"0002", x"044B", x"0002", x"0894", x"0001", x"040F", x"0001",
+        x"0010", x"0001", x"0092", x"0001", x"00B3", x"0002", x"10B1", x"0001",
+        x"4821", x"0003", x"48C2", x"0001", x"10D1", x"0000", x"006C", x"0000",
+        x"006C", x"0000", x"48C2", x"0001", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000"
     );
     -- candy colours, 2 words per candy
     constant C_CROM : t_rom16 := (
-        x"061E", x"003F", x"065E", x"003F", x"079E", x"003F", x"02DE", x"0028",
-        x"0668", x"001F", x"061E", x"003F", x"069E", x"0035", x"0668", x"003F",
-        x"066D", x"003F", x"069E", x"0018", x"02E8", x"003F", x"12D8", x"003F",
-        x"061B", x"001C", x"079F", x"0028", x"0A24", x"003F", x"0765", x"0023",
-        x"06DE", x"0027", x"071E", x"0024", x"075E", x"003F", x"08DD", x"0019",
-        x"099E", x"001B", x"08E6", x"000A", x"075E", x"0027", x"0B5E", x"001A",
-        x"08DE", x"003F", x"0208", x"003F", x"099E", x"003F", x"095E", x"003F",
-        x"02DE", x"003F", x"091E", x"003F", x"065E", x"003F", x"08DE", x"003F",
-        x"0925", x"003F", x"031E", x"003F", x"0865", x"0022", x"0848", x"003F",
-        x"088C", x"003F", x"300B", x"003F", x"300B", x"003F", x"320B", x"003F",
-        x"0B9E", x"003F", x"0848", x"003F", x"3225", x"003F", x"3224", x"003F",
-        x"009F", x"0001", x"095E", x"003F", x"320B", x"003F", x"084B", x"003F",
-        x"300B", x"003F", x"3425", x"003F", x"340B", x"003F", x"240B", x"003F",
-        x"301E", x"003F", x"080B", x"002A", x"0BE0", x"003F", x"0874", x"003F",
-        x"020B", x"000C", x"12C8", x"003F", x"069E", x"003F", x"0C4B", x"003F",
-        x"2325", x"001F", x"3019", x"003F", x"11A0", x"003F", x"065E", x"001E",
-        x"0C4B", x"0019", x"1C0B", x"003F", x"118F", x"003F", x"054E", x"003F",
-        x"03B2", x"003F", x"014E", x"003F", x"0188", x"003F", x"0C48", x"000B",
-        x"0508", x"003F", x"0C5E", x"003F", x"0409", x"003F", x"044A", x"003F",
-        x"048A", x"003F", x"0C1E", x"000B", x"05CC", x"003F", x"060C", x"0022",
-        x"0ACF", x"003F", x"0ACF", x"003F", x"03DE", x"003F", x"058D", x"003F",
-        x"0B0D", x"003F", x"0CDE", x"003F", x"021E", x"000D", x"0668", x"003F",
-        x"0C1E", x"003F", x"014E", x"003F", x"010B", x"003F", x"0668", x"003F",
-        x"0C4B", x"0017", x"084B", x"0008", x"085E", x"000B", x"034B", x"0008",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
-        x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
+        x"061E", x"EC3F", x"065E", x"CC3F", x"079E", x"4C3F", x"02DE", x"4528",
+        x"0668", x"DE1F", x"061E", x"A83F", x"069E", x"9635", x"0668", x"D13F",
+        x"066D", x"AF3F", x"069E", x"A118", x"02E8", x"633F", x"12D8", x"D23F",
+        x"061B", x"8D1C", x"079F", x"CC28", x"0A24", x"AF3F", x"0765", x"6123",
+        x"06DE", x"6927", x"071E", x"A924", x"075E", x"6D3F", x"08DD", x"7819",
+        x"099E", x"521B", x"08E6", x"5D0A", x"075E", x"7827", x"0B5E", x"8E1A",
+        x"08DE", x"753F", x"0208", x"633F", x"099E", x"513F", x"095E", x"453F",
+        x"02DE", x"393F", x"091E", x"4A3F", x"065E", x"CC3F", x"08DE", x"713F",
+        x"0925", x"3F3F", x"031E", x"5C3F", x"0865", x"7622", x"0848", x"6E3F",
+        x"088C", x"623F", x"300B", x"6B3F", x"300B", x"6C3F", x"320B", x"583F",
+        x"0B9E", x"623F", x"0848", x"813F", x"3225", x"4D3F", x"3224", x"433F",
+        x"009F", x"A201", x"095E", x"433F", x"320B", x"473F", x"084B", x"5C3F",
+        x"300B", x"523F", x"3425", x"783F", x"340B", x"653F", x"240B", x"5D3F",
+        x"301E", x"8B3F", x"080B", x"842A", x"0BE0", x"D83F", x"0874", x"CE3F",
+        x"020B", x"4A0C", x"12C8", x"563F", x"069E", x"693F", x"0C4B", x"4D3F",
+        x"2325", x"4C1F", x"3019", x"B03F", x"11A0", x"E93F", x"065E", x"8B1E",
+        x"0C4B", x"7519", x"1C0B", x"3F3F", x"118F", x"663F", x"054E", x"913F",
+        x"03B2", x"713F", x"014E", x"843F", x"0188", x"803F", x"0C48", x"6F0B",
+        x"0508", x"913F", x"0C5E", x"9E3F", x"0409", x"733F", x"044A", x"5D3F",
+        x"048A", x"663F", x"0C1E", x"580B", x"05CC", x"7E3F", x"060C", x"7522",
+        x"0ACF", x"7F3F", x"0ACF", x"773F", x"03DE", x"623F", x"058D", x"8E3F",
+        x"0B0D", x"923F", x"0CDE", x"793F", x"021E", x"610D", x"0668", x"D93F",
+        x"0C1E", x"783F", x"014E", x"7A3F", x"010B", x"563F", x"0668", x"E13F",
+        x"0C4B", x"6517", x"084B", x"7008", x"085E", x"810B", x"034B", x"4F08",
+        x"0E20", x"E63F", x"0E60", x"DF3F", x"0EA0", x"D13F", x"0EE0", x"DF3F",
+        x"0F20", x"DF3F", x"0F60", x"ED3F", x"0E38", x"E73F", x"0E5E", x"DD3F",
+        x"0E9E", x"CC3F", x"0EDE", x"DC3F", x"0F1E", x"D73F", x"0F5E", x"EC3F",
+        x"09F4", x"DD3F", x"038B", x"4F32", x"029E", x"530C", x"088B", x"630C",
+        x"0ACB", x"670F", x"034B", x"4D33", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000",
         x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000", x"0000"
@@ -430,37 +452,69 @@ architecture sugarcoat of program_top is
     -- theme map: bank, theme, class -> candy
     constant C_TROM : t_rom8 := (
         x"00", x"36", x"3D", x"2C", x"35", x"22", x"26", x"30",
-        x"43", x"46", x"29", x"28", x"4C", x"24", x"50", x"53",
+        x"60", x"61", x"37", x"06", x"62", x"63", x"64", x"65",
+        x"43", x"46", x"29", x"4A", x"4C", x"4E", x"50", x"53",
+        x"56", x"2A", x"2F", x"28", x"6E", x"6F", x"52", x"5A",
         x"0D", x"0E", x"11", x"17", x"0C", x"12", x"0F", x"20",
-        x"44", x"47", x"10", x"14", x"4D", x"4F", x"21", x"55",
+        x"66", x"67", x"57", x"09", x"68", x"69", x"6A", x"6B",
+        x"44", x"1F", x"47", x"16", x"58", x"4F", x"50", x"55",
+        x"6D", x"39", x"15", x"14", x"4D", x"21", x"52", x"71",
         x"00", x"04", x"1E", x"01", x"08", x"05", x"09", x"02",
-        x"3D", x"0B", x"37", x"06", x"3F", x"4F", x"03", x"07",
+        x"66", x"67", x"5B", x"07", x"68", x"69", x"6A", x"6B",
+        x"3D", x"40", x"3F", x"06", x"58", x"4F", x"50", x"54",
+        x"44", x"3B", x"0A", x"3A", x"4D", x"21", x"03", x"71",
         x"57", x"1E", x"18", x"1F", x"1A", x"1D", x"20", x"1C",
-        x"44", x"19", x"49", x"1B", x"58", x"21", x"52", x"55",
+        x"66", x"67", x"11", x"09", x"68", x"69", x"6A", x"6B",
+        x"44", x"49", x"47", x"12", x"58", x"4F", x"50", x"55",
+        x"56", x"19", x"15", x"1B", x"6E", x"21", x"70", x"71",
         x"3E", x"36", x"37", x"0E", x"35", x"40", x"0A", x"03",
-        x"45", x"5D", x"37", x"2C", x"4B", x"4E", x"51", x"5A",
-        x"31", x"1F", x"39", x"2A", x"3C", x"38", x"2E", x"2B",
-        x"44", x"56", x"47", x"1A", x"4D", x"21", x"52", x"5F",
-        x"37", x"34", x"31", x"32", x"33", x"30", x"3B", x"2E",
-        x"43", x"46", x"48", x"4A", x"4C", x"4E", x"51", x"53",
+        x"60", x"61", x"07", x"2C", x"62", x"63", x"64", x"65",
+        x"45", x"46", x"5E", x"4A", x"4C", x"4E", x"51", x"53",
+        x"5F", x"2A", x"2F", x"4B", x"6E", x"6F", x"70", x"5A",
+        x"66", x"49", x"53", x"4F", x"42", x"39", x"2E", x"1C",
+        x"43", x"67", x"48", x"17", x"68", x"69", x"6A", x"54",
+        x"44", x"1F", x"47", x"31", x"58", x"4E", x"50", x"55",
+        x"5F", x"2A", x"56", x"1A", x"4D", x"21", x"52", x"71",
+        x"37", x"3D", x"54", x"45", x"4A", x"24", x"3B", x"20",
+        x"60", x"61", x"6C", x"2C", x"62", x"63", x"64", x"65",
+        x"43", x"46", x"48", x"31", x"4C", x"4E", x"51", x"53",
+        x"56", x"2A", x"5C", x"4B", x"6E", x"6F", x"52", x"5A",
         x"00", x"37", x"11", x"22", x"23", x"24", x"2F", x"1C",
-        x"59", x"5E", x"29", x"3A", x"58", x"24", x"21", x"5A",
+        x"60", x"61", x"6C", x"08", x"62", x"63", x"64", x"65",
+        x"59", x"46", x"5E", x"17", x"58", x"4E", x"51", x"53",
+        x"56", x"19", x"5D", x"28", x"6E", x"6F", x"70", x"5A",
         x"37", x"01", x"08", x"34", x"23", x"25", x"42", x"2B",
-        x"45", x"1F", x"5E", x"2C", x"4B", x"4E", x"27", x"5A",
+        x"60", x"67", x"6C", x"2C", x"68", x"63", x"64", x"6B",
+        x"59", x"1F", x"5E", x"4A", x"4C", x"4E", x"51", x"54",
+        x"6D", x"39", x"5C", x"28", x"27", x"6F", x"70", x"5A",
         x"5B", x"0B", x"3F", x"16", x"13", x"0A", x"15", x"14",
-        x"43", x"0F", x"10", x"12", x"4D", x"21", x"52", x"55",
+        x"66", x"67", x"04", x"11", x"68", x"69", x"6A", x"6B",
+        x"43", x"1F", x"0C", x"17", x"58", x"4F", x"50", x"55",
+        x"6D", x"19", x"0F", x"1A", x"4D", x"21", x"52", x"71",
         x"00", x"5B", x"0B", x"07", x"0D", x"3D", x"3F", x"03",
-        x"05", x"40", x"04", x"08", x"09", x"4F", x"02", x"0E",
+        x"66", x"67", x"04", x"08", x"68", x"69", x"6A", x"6B",
+        x"43", x"40", x"05", x"06", x"58", x"4F", x"50", x"54",
+        x"44", x"3B", x"13", x"02", x"4D", x"21", x"70", x"71",
         x"57", x"09", x"49", x"19", x"21", x"1D", x"1B", x"2D",
-        x"45", x"1F", x"18", x"1A", x"58", x"24", x"52", x"56",
+        x"66", x"67", x"1E", x"11", x"68", x"69", x"6A", x"6B",
+        x"44", x"1F", x"18", x"12", x"58", x"4F", x"50", x"55",
+        x"56", x"39", x"0F", x"1A", x"6E", x"6F", x"52", x"71",
         x"00", x"3E", x"04", x"36", x"0B", x"0D", x"05", x"35",
-        x"59", x"3E", x"37", x"06", x"2C", x"4F", x"51", x"3D",
-        x"42", x"56", x"27", x"39", x"5F", x"3B", x"20", x"41",
-        x"43", x"2A", x"5D", x"38", x"3C", x"4D", x"50", x"54",
-        x"3D", x"48", x"26", x"25", x"5C", x"32", x"28", x"4B",
-        x"59", x"46", x"5C", x"4A", x"4B", x"4C", x"50", x"54",
+        x"60", x"61", x"37", x"2C", x"62", x"63", x"64", x"65",
+        x"43", x"49", x"48", x"06", x"58", x"4E", x"6A", x"54",
+        x"59", x"46", x"22", x"4A", x"4C", x"4F", x"51", x"55",
+        x"61", x"05", x"54", x"29", x"44", x"56", x"5F", x"41",
+        x"43", x"49", x"48", x"17", x"68", x"69", x"6A", x"6B",
+        x"59", x"19", x"5D", x"3A", x"4C", x"4E", x"50", x"55",
+        x"6D", x"2A", x"39", x"1A", x"4D", x"21", x"70", x"71",
+        x"60", x"3D", x"48", x"50", x"26", x"4B", x"2A", x"41",
+        x"66", x"61", x"37", x"2C", x"62", x"63", x"64", x"65",
+        x"59", x"46", x"29", x"4A", x"4C", x"4E", x"51", x"54",
+        x"56", x"3B", x"5C", x"33", x"6E", x"24", x"52", x"5A",
         x"5B", x"36", x"11", x"5E", x"29", x"22", x"2F", x"2D",
-        x"45", x"23", x"37", x"2C", x"58", x"24", x"50", x"5A"
+        x"60", x"67", x"37", x"08", x"62", x"63", x"64", x"65",
+        x"45", x"18", x"48", x"06", x"58", x"4E", x"50", x"53",
+        x"56", x"19", x"23", x"28", x"6E", x"6F", x"70", x"5A"
     );
     -- TABLES END
 
@@ -520,6 +574,8 @@ architecture sugarcoat of program_top is
     signal c_lout, c_sk_on, c_ct_on : std_logic := '0'; -- lines / (sketch / contour: VENEER INK, never on)
     signal c_theme : unsigned(2 downto 0) := "000";    -- K1 theme
     signal c_sprk, c_sprkf : unsigned(7 downto 0) := (others => '0');   -- K2 sprinkle density, and its floor for "always sprinkled" candies
+    signal c_rod   : unsigned(2 downto 0) := "000";                     -- K2 size of the sprinkles
+    signal c_two   : std_logic := '0';                                  -- K2 second layer of sprinkles
     signal c_shade : unsigned(3 downto 0) := (others => '0');           -- K4
     signal c_lev   : signed(7 downto 0) := (others => '0');             -- K5 level offset (8-bit luma codes)
     signal c_gloss : unsigned(3 downto 0) := (others => '0');           -- K6
@@ -528,13 +584,14 @@ architecture sugarcoat of program_top is
     signal c_kd    : signed(10 downto 0) := (others => '0');
     signal c_kf    : unsigned(13 downto 0) := (others => '0');
     signal c_gd    : signed(14 downto 0) := (others => '0');
-    signal c_mant  : unsigned(13 downto 0) := to_unsigned(8192, 14);
-    signal c_vs    : unsigned(12 downto 0) := to_unsigned(4096, 13);
+    signal c_mant  : signed(14 downto 0) := to_signed(8192, 15);
+    signal c_vs    : signed(13 downto 0) := to_signed(4096, 14);
+    signal c_sd    : std_logic := '0';
     signal c_tm    : unsigned(2 downto 0) := "000";    -- timing class (see p_ctl)
-    signal c_xa, c_xb, c_xs : unsigned(13 downto 0) := (others => '0');
-    signal c_ya    : unsigned(14 downto 0) := (others => '0');
+    signal c_xa, c_xb, c_xs : signed(14 downto 0) := (others => '0');
+    signal c_ya    : signed(15 downto 0) := (others => '0');
     signal c_yb    : signed(13 downto 0) := (others => '0');
-    signal c_ys    : unsigned(14 downto 0) := (others => '0');
+    signal c_ys    : signed(15 downto 0) := (others => '0');
     signal c_nz    : unsigned(2 downto 0) := "010";
     signal c_nlev  : integer range 2 to 8 := 4;
     signal c_width : unsigned(1 downto 0) := "00";     -- outline 0 thin 1 medium 2 bold
@@ -595,6 +652,7 @@ architecture sugarcoat of program_top is
     attribute keep of ce : signal is true;
     signal meas_w : unsigned(11 downto 0) := to_unsigned(1920, 12);
     signal aline  : unsigned(10 downto 0) := (others => '0');
+    signal s_top4, s_top2 : std_logic := '0';                    -- the picture's first four / two lines
     signal vs_prev, saw_act, vs_edge : std_logic := '0';
     signal hs_prev : std_logic := '1';
     signal par_ph, par_usual, line_off : std_logic := '0';
@@ -619,7 +677,7 @@ architecture sugarcoat of program_top is
     type t_c3s is array (0 to 2) of unsigned(9 downto 0);
     signal c3s : t_c3s := (others => (others => '0'));
     signal x5_g1 : unsigned(11 downto 0) := (others => '0');
-    signal xa10, xa22, xa32, ca32 : unsigned(1 downto 0) := (others => '0');  -- fine-line alpha (stage 10 / 22 / at the ink RAM write)
+    signal xa10, xa22, xa32, ca32, xa33, ca33 : unsigned(1 downto 0) := (others => '0');  -- fine-line alpha (stage 10 / 22 / at the ink RAM write)
     signal ys17, ys18 : unsigned(7 downto 0) := (others => '0');  -- smoothed luma (after K5 Level)
     signal ys17r, ys18r : unsigned(7 downto 0) := (others => '0');  -- smoothed luma as captured (histogram)
     -- chroma class
@@ -658,32 +716,34 @@ architecture sugarcoat of program_top is
     signal mvc : t_lab5 := (others => (others => '0'));
     signal cl29, ab29 : unsigned(7 downto 0) := (others => '0');
     -- label delay, fill lookups
-    type t_ld is array (30 to 34) of unsigned(7 downto 0);
+    type t_ld is array (30 to 35) of unsigned(7 downto 0);
     signal ld : t_ld := (others => (others => '0'));
-    signal ym35 : unsigned(7 downto 0) := (others => '0');
-    signal lum35 : unsigned(2 downto 0) := (others => '0');
-    type t_kc3 is array (0 to 2) of unsigned(3 downto 0);
+    signal ym36 : unsigned(7 downto 0) := (others => '0');
+    signal lum36 : unsigned(2 downto 0) := (others => '0');
+    signal k30, ka30 : unsigned(4 downto 0) := (others => '0');   -- class of the label / of the cleaned row above
+    type t_kc3 is array (0 to 2) of unsigned(4 downto 0);
     signal kc3 : t_kc3 := (others => (others => '0'));            -- class of cw3 (the lines follow the candy)
-    signal cand30, cand31, cand32 : unsigned(6 downto 0) := (others => '0');      -- candy id
-    signal r31_w, r32_w0, r33_w0 : std_logic_vector(15 downto 0) := (others => '0');   -- geometry word 0
-    signal r32_w1, r33_w1, r34_w1 : std_logic_vector(7 downto 0) := (others => '0');   -- geometry word 1
-    signal cw33, cw34 : std_logic_vector(15 downto 0) := (others => '0');              -- colour word 0
-    signal cx34 : std_logic_vector(5 downto 0) := (others => '0');                     -- colour word 1
-    signal ym33 : unsigned(7 downto 0) := (others => '0');
-    signal ps34a : signed(10 downto 0) := (others => '0');
-    signal ps34b, ps35 : signed(12 downto 0) := (others => '0');
-    signal ps36 : signed(10 downto 0) := (others => '0');          -- the picture's shade (10-bit luma units)
+    signal cand31, cand32, cand33 : unsigned(6 downto 0) := (others => '0');      -- candy id
+    signal r32_w, r33_w0, r34_w0 : std_logic_vector(15 downto 0) := (others => '0');   -- geometry word 0
+    signal r33_w1, r34_w1, r35_w1 : std_logic_vector(7 downto 0) := (others => '0');   -- geometry word 1
+    signal cw34, cw35 : std_logic_vector(15 downto 0) := (others => '0');              -- colour word 0
+    signal cx35 : std_logic_vector(5 downto 0) := (others => '0');                     -- colour word 1
+    signal cf35, cf36 : std_logic_vector(7 downto 0) := (others => '0');               -- its upper byte: the candy's lowest Shade offset / 4 (minus 256)
+    signal ym34 : unsigned(7 downto 0) := (others => '0');
+    signal ps35a : signed(10 downto 0) := (others => '0');
+    signal ps35b, ps36 : signed(12 downto 0) := (others => '0');
+    signal ps37 : signed(10 downto 0) := (others => '0');          -- the picture's shade (10-bit luma units)
     -- ink
     type t_lab3 is array (0 to 2) of unsigned(7 downto 0);
     signal cw3 : t_lab3 := (others => (others => '0'));
-    signal cnt30, cnt30_d, cnt30_dd : unsigned(9 downto 0) := (others => '0');
-    signal da30, da31, t32, dr32 : std_logic := '0';
-    signal inkq32 : std_logic_vector(7 downto 0) := (others => '0');
+    signal cnt30, cnt30_d, cnt30_dd, cnt30_ddd : unsigned(9 downto 0) := (others => '0');
+    signal da31, da32, t33, dr33 : std_logic := '0';
+    signal inkq33 : std_logic_vector(7 downto 0) := (others => '0');
     type t_bit3 is array (0 to 2) of std_logic;
     signal srt, srdr, srt1, srt2 : t_bit3 := (others => '0');
     type t_a2 is array (0 to 1) of unsigned(1 downto 0);
     signal srxs, srxc : t_a2 := (others => (others => '0'));
-    signal ia35 : unsigned(1 downto 0) := (others => '0');        -- ink alpha 0 / quarter / half / full
+    signal ia36 : unsigned(1 downto 0) := (others => '0');        -- ink alpha 0 / quarter / half / full
     -- hand-off
     signal ho_n_y, ho_c_y : unsigned(7 downto 0) := (others => '0');
     signal ho_n_lum, ho_c_lum : unsigned(2 downto 0) := (others => '0');
@@ -701,6 +761,10 @@ architecture sugarcoat of program_top is
     -- coordinates: Q14.10 pattern positions (64 per cell at size 0)
     signal xacc, yacc : unsigned(23 downto 0) := (others => '0');
     signal yfirst : std_logic := '1';
+    -- the zoom is pinned at the middle of the screen: start value of a line, made in vertical blanking
+    signal x0 : unsigned(17 downto 0) := (others => '0');          -- Q14.4
+    signal gz : unsigned(1 downto 0) := "00";
+    signal gz_neg, gz_x, gz_y : std_logic := '0';
     signal px : unsigned(10 downto 0) := (others => '0');
     signal run, runx, st_r, st_d1, st_d2, rc_r, ls_r : std_logic := '0';
     signal g_x, g_y : unsigned(13 downto 0) := (others => '0');
@@ -755,6 +819,9 @@ architecture sugarcoat of program_top is
     signal f11_ps : signed(10 downto 0) := (others => '0');
     signal f12_ys : signed(12 downto 0) := (others => '0');
     -- sprinkle overlay
+    signal gs_x, gs_y : unsigned(4 downto 0) := (others => '0');       -- cell
+    signal gs_ph, s1_ph, s2_ph, s3_ph, s4_ph, s4b_on : std_logic := '0';   -- layer; the pixel before
+    signal s4b_k : unsigned(2 downto 0) := "000";
     signal s1_h : std_logic_vector(15 downto 0) := (others => '0');
     signal s1_pa, s1_pb : unsigned(5 downto 0) := (others => '0');
     signal s2_da, s2_db, s3_da, s3_db : unsigned(4 downto 0) := (others => '0');
@@ -779,6 +846,7 @@ architecture sugarcoat of program_top is
     signal o3_y, o3_u, o3_v : unsigned(9 downto 0) := (others => '0');
     signal o3_py, o3_pu, o3_pv : signed(10 downto 0) := (others => '0');
     signal o4_y, o4_u, o4_v : unsigned(9 downto 0) := (others => '0');
+    signal ov1, ov3, ov4, ovg : std_logic := '0';
     signal g1_y, g1_u, g1_v, g2_y, g2_u, g2_v : unsigned(9 downto 0) := (others => '0');
     signal o6_y, o6_u, o6_v : unsigned(9 downto 0) := (others => '0');
     signal o7_y, o7_u, o7_v : unsigned(9 downto 0) := (others => '0');
@@ -813,7 +881,7 @@ architecture sugarcoat of program_top is
     signal tf_h1y, tf_h2y : unsigned(13 downto 0) := (others => '0');
     signal tf_e1u, tf_e1v : signed(12 downto 0) := (others => '0');
     signal tf_h1u, tf_h1v : unsigned(11 downto 0) := to_unsigned(2056, 12);   -- chroma: one pole
-    type t_tfyd is array (1 to 3) of unsigned(7 downto 0);
+    type t_tfyd is array (1 to 2) of unsigned(7 downto 0);
     signal tf_yd : t_tfyd := (others => (others => '0'));
     signal tk4_du, tk4_dv : signed(8 downto 0) := (others => '0');
     signal tk4_au, tk4_av : unsigned(7 downto 0) := (others => '0');
@@ -821,7 +889,7 @@ architecture sugarcoat of program_top is
     signal tk5_sdu, tk5_sdv, tk5_gt : std_logic := '0';
     signal tk6_hue : unsigned(2 downto 0) := (others => '0');
     signal tk6_sat : unsigned(1 downto 0) := (others => '0');
-    type t_tfcc is array (0 to 6) of unsigned(4 downto 0);
+    type t_tfcc is array (0 to 5) of unsigned(4 downto 0);
     signal tf_cc : t_tfcc := (others => (others => '0'));
 
 begin
@@ -836,6 +904,7 @@ begin
         variable v_h  : signed(14 downto 0);
         variable v_y  : signed(15 downto 0);
         variable v_l  : signed(10 downto 0);
+        variable v_m  : unsigned(14 downto 0);
     begin
         if rising_edge(clk) then
             k1 <= unsigned(registers_in(0)); k2 <= unsigned(registers_in(1));
@@ -864,15 +933,21 @@ begin
                 when 5 | 6 | 14  => c_il <= '0'; c_tm <= "010";
                 when others      => c_il <= '0'; c_tm <= "000";
             end case;
+            c_sd <= f_b2sl(registers_in(8)(1 downto 0) = "00");   -- 0 / 4 / 8 / 12: the four SD timings
+            if gz_neg = '1' then c_tm <= "000"; end if;            -- (blanking: steps of one virtual pixel, p_geo)
 
             -- K1 Theme, 8 zones
-            if k1 < 8 then c_theme <= k1(2 downto 0);
-            elsif (k1(6 downto 3) /= "0000" and k1(6 downto 3) /= "1111") or k1(9 downto 3) = "1111111" then c_theme <= k1(9 downto 7); end if;
-            -- (the top of the last zone is not a zone edge: a knob resting at full scale must still select it)
-            -- K2 Sprinkles: share of the sprinkle cells that carry one (0 = none);
+            if (k1(6 downto 3) /= "0000" and k1(6 downto 3) /= "1111") or k1(9 downto 3) = "1111111" or k1(9 downto 3) = "0000000" then
+                c_theme <= k1(9 downto 7);
+            end if;
+            -- (the two ends of the knob are not zone edges: resting there must still select the last / the first theme.
+            -- The default arrives as its label index, 0, which is also the bottom of the knob)
+            -- K2 Sprinkles: share of the sprinkle cells that carry one (0 = none),
+            -- the size of the rods, and (from 2 % up) a second layer between the first;
             -- "always sprinkled" candies never go below 150 / 256
             c_sprk <= k2(9 downto 2);
             if k2(9 downto 2) < 150 then c_sprkf <= to_unsigned(150, 8); else c_sprkf <= k2(9 downto 2); end if;
+            c_rod <= k2(9 downto 7); c_two <= f_b2sl(k2(9 downto 4) /= "000000");
             -- K4 Shade, K6 Gloss
             c_shade <= k4(9 downto 6);
             c_gloss <= k6(9 downto 6);
@@ -898,33 +973,35 @@ begin
             end if;
             -- step in pattern positions per virtual pixel (Q.10): 4 at 0%, halving
             -- every quarter of the knob (straight lines between the octaves)
-            c_mant <= to_unsigned(8192, 14) - resize(c_kf(11 downto 0), 14);
+            -- (8192 - f, and for the walk back to the start values in p_geo its negative)
+            v_m := resize(c_kf(11 downto 0), 15) + to_unsigned(2 ** 15 - 8193, 15);
+            if gz_neg = '1' then c_mant <= signed(v_m); else c_mant <= signed(not v_m); end if;
             case c_kf(13 downto 12) is
-                when "00"   => c_vs <= c_mant(13 downto 1);
-                when "01"   => c_vs <= resize(c_mant(13 downto 2), 13);
-                when "10"   => c_vs <= resize(c_mant(13 downto 3), 13);
-                when others => c_vs <= resize(c_mant(13 downto 4), 13);
+                when "00"   => c_vs <= c_mant(14 downto 1);
+                when "01"   => c_vs <= resize(c_mant(14 downto 2), 14);
+                when "10"   => c_vs <= resize(c_mant(14 downto 3), 14);
+                when others => c_vs <= resize(c_mant(14 downto 4), 14);
             end case;
             -- per pixel: x1 (1080), x1.5 (720p), x2 (SD)
             case c_tm is
-                when "010"                   => c_xa <= resize(c_vs, 14); c_xb <= resize(shift_right(c_vs, 1), 14);
-                when "011" | "100" | "101" | "110" => c_xa <= shift_left(resize(c_vs, 14), 1); c_xb <= (others => '0');
-                when others                  => c_xa <= resize(c_vs, 14); c_xb <= (others => '0');
+                when "010"                   => c_xa <= resize(c_vs, 15); c_xb <= resize(shift_right(c_vs, 1), 15);
+                when "011" | "100" | "101" | "110" => c_xa <= shift_left(resize(c_vs, 15), 1); c_xb <= (others => '0');
+                when others                  => c_xa <= resize(c_vs, 15); c_xb <= (others => '0');
             end case;
             c_xs <= c_xa + c_xb;
             -- per (field) line: x1, x2 (1080i), x1.5 (720p), x4.5 (480i), x3.75 (576i),
             -- x2.25 (480p), x1.875 (576p)
             case c_tm is
-                when "001"  => c_ya <= shift_left(resize(c_vs, 15), 1); c_yb <= (others => '0');
-                when "010"  => c_ya <= resize(c_vs, 15);                c_yb <= signed(resize(shift_right(c_vs, 1), 14));
-                when "011"  => c_ya <= shift_left(resize(c_vs, 15), 2); c_yb <= signed(resize(shift_right(c_vs, 1), 14));
-                when "100"  => c_ya <= shift_left(resize(c_vs, 15), 2); c_yb <= -signed(resize(shift_right(c_vs, 2), 14));
-                when "101"  => c_ya <= shift_left(resize(c_vs, 15), 1); c_yb <= signed(resize(shift_right(c_vs, 2), 14));
-                when "110"  => c_ya <= shift_left(resize(c_vs, 15), 1); c_yb <= -signed(resize(shift_right(c_vs, 3), 14));
-                when others => c_ya <= resize(c_vs, 15);                c_yb <= (others => '0');
+                when "001"  => c_ya <= shift_left(resize(c_vs, 16), 1); c_yb <= (others => '0');
+                when "010"  => c_ya <= resize(c_vs, 16);                c_yb <= resize(shift_right(c_vs, 1), 14);
+                when "011"  => c_ya <= shift_left(resize(c_vs, 16), 2); c_yb <= resize(shift_right(c_vs, 1), 14);
+                when "100"  => c_ya <= shift_left(resize(c_vs, 16), 2); c_yb <= -resize(shift_right(c_vs, 2), 14);
+                when "101"  => c_ya <= shift_left(resize(c_vs, 16), 1); c_yb <= resize(shift_right(c_vs, 2), 14);
+                when "110"  => c_ya <= shift_left(resize(c_vs, 16), 1); c_yb <= -resize(shift_right(c_vs, 3), 14);
+                when others => c_ya <= resize(c_vs, 16);                c_yb <= (others => '0');
             end case;
-            v_y := signed('0' & c_ya) + resize(c_yb, 16);
-            c_ys <= unsigned(v_y(14 downto 0));
+            v_y := c_ya + resize(c_yb, 16);
+            c_ys <= v_y;
 
             -- P12 Variety: 7 zones (2..8 levels) = top bits of 7 x p12
             v_q7 := (p12 & "000") - resize(p12, 13);
@@ -961,6 +1038,9 @@ begin
                 meas_w <= f0_x;                       -- f0_x = last index + 1 here
                 if aline /= 2047 then aline <= aline + 1; end if;
             end if;
+            if f0_avid = '1' and f0p_avid = '0' then              -- (taken at the line's start, so they hold for all of its stages)
+                s_top4 <= f_b2sl(aline(10 downto 2) = 0); s_top2 <= f_b2sl(aline(10 downto 1) = 0);
+            end if;
             -- frame anchor: first vsync falling edge after active video
             vs_prev <= f0_vs;
             vs_edge <= '0';
@@ -987,7 +1067,7 @@ begin
         end if;
     end process p_front;
 
-    -- sync ring: the output syncs are the input syncs 80 clocks later, so they
+    -- sync ring: the output syncs are the input syncs 84 clocks later, so they
     -- line up with the video whatever the pipeline does
     p_ring : process(clk)
     begin
@@ -1053,9 +1133,9 @@ begin
     p_lbink : process(clk)
     begin
         if rising_edge(clk) then
-            lbink_q <= lbink(to_integer(cnt30_d));
-            if ce_d = '1' and hv_c(32) = '1' then
-                lbink(to_integer(cnt30_dd)) <= std_logic_vector(xa32) & inkq32(7 downto 6) & std_logic_vector(ca32) & t32 & inkq32(1);
+            lbink_q <= lbink(to_integer(cnt30_dd));
+            if ce_d = '1' and hv_c(33) = '1' then
+                lbink(to_integer(cnt30_ddd)) <= std_logic_vector(xa33) & inkq33(7 downto 6) & std_logic_vector(ca33) & t33 & inkq33(1);
             end if;
         end if;
     end process p_lbink;
@@ -1093,12 +1173,12 @@ begin
     end process p_hist;
 
     -- delay ring: {smoothed luma (stage 5), sketch alpha (stage 10), chroma class}
-    -- come back 12 H steps
-    -- later (write and read pointers are 10 apart, never equal)
+    -- come back 11 H steps
+    -- later (write and read pointers are 9 apart, never equal)
     p_dring : process(clk)
     begin
         if rising_edge(clk) then
-            dr_q <= dring(to_integer(dr_w - 10));
+            dr_q <= dring(to_integer(dr_w - 9));
             if ce = '1' then
                 dring(to_integer(dr_w)) <= std_logic_vector(x5_g1(11 downto 4)) & std_logic_vector(xa10) & '0' & std_logic_vector(cc0);
             end if;
@@ -1117,7 +1197,7 @@ begin
         variable v_t : std_logic;
         variable v_vs : unsigned(8 downto 0);
         variable v_oa : unsigned(1 downto 0);
-        variable v_k29 : unsigned(3 downto 0);
+        variable v_fl : signed(8 downto 0);
         variable v_ysl : signed(9 downto 0);
         variable v_ys8 : unsigned(7 downto 0);
         variable v_d9 : signed(8 downto 0);
@@ -1133,6 +1213,9 @@ begin
                 for i in 1 to C_NH loop
                     hv_c(i) <= hv_c(i - 1); hf_c(i) <= hf_c(i - 1);
                 end loop;
+                -- There is no stage 16: from 17 on, stage k holds column m during step m+k-1 (one
+                -- register less after the filter), so that the picture leaves with its syncs.
+                hv_c(17) <= hv_c(15); hf_c(17) <= hf_c(15);
 
                 ----------------------------------------------------------
                 -- STAGE 0: pair average of F0 (this pixel) and the previous
@@ -1165,7 +1248,7 @@ begin
                 -- (SUGARCOAT K5 Level: the quantizer sees the luma plus an offset; the
                 -- histogram keeps the luma as captured, so Adaptive does not cancel it)
                 -- (DIAG: the quantizer and the histogram read the tone filter instead of g1)
-                if C_TONE = '1' then v_ys8 := tf_yd(3); else v_ys8 := unsigned(dr_c(15 downto 8)); end if;
+                if C_TONE = '1' then v_ys8 := tf_yd(2); else v_ys8 := unsigned(dr_c(15 downto 8)); end if;
                 v_ysl := signed(resize(v_ys8, 10)) + resize(c_lev, 10);
                 if v_ysl < 0 then ys17 <= (others => '0'); elsif v_ysl > 255 then ys17 <= (others => '1');
                 else ys17 <= unsigned(v_ysl(7 downto 0)); end if;
@@ -1214,7 +1297,7 @@ begin
                 end if;
                 c6_hue <= v_hue;
                 if c5_sat < C_SAT1 then c6_sat <= "00"; elsif c5_sat < C_SAT2 then c6_sat <= "01"; else c6_sat <= "10"; end if;
-                -- the class of quarter column q lands at step 2q+8; delayed 12 more
+                -- the class of quarter column q lands at step 2q+8; delayed 11 more
                 -- steps (delay ring) it meets the luma of half-res column m at stage 20
                 cc0 <= c6_hue & c6_sat;
 
@@ -1269,7 +1352,7 @@ begin
                     v_lum := lab21(7 downto 5);
                 end if;
                 -- DIAG: the chroma class of the filtered U, V (also at stage 20)
-                if C_TONE = '1' then lab21 <= v_lum & tf_cc(6);
+                if C_TONE = '1' then lab21 <= v_lum & tf_cc(5);
                 else lab21 <= v_lum & unsigned(dr_c(4 downto 0)); end if;
 
                 ----------------------------------------------------------
@@ -1299,8 +1382,15 @@ begin
                 -- are row-modes (this row, r-1, centre r-2); rows 3, 4 are the
                 -- already cleaned rows above (see p_lbl).
                 ----------------------------------------------------------
-                mv(0) <= rm26; mv(1) <= unsigned(lbl_q1); mv(2) <= unsigned(lbl_q2);
-                mv(3) <= unsigned(lbl_q3); mv(4) <= unsigned(lbl_q4);
+                -- On the picture's first four lines the stored rows are still the bottom of the
+                -- field before: the newest row stands in for all of them.
+                mv(0) <= rm26;
+                if s_top4 = '1' then
+                    for i in 1 to 4 loop mv(i) <= rm26; end loop;
+                else
+                    mv(1) <= unsigned(lbl_q1); mv(2) <= unsigned(lbl_q2);
+                    mv(3) <= unsigned(lbl_q3); mv(4) <= unsigned(lbl_q4);
+                end if;
                 for i in 0 to 4 loop v_s5(i) := mv(i)(7 downto 5); v_c5(i) := mv(i)(4 downto 0); end loop;
                 mv_cl <= f_cnt5(v_s5); mv_cc <= f_cnt5c(v_c5);
                 mvc <= mv;
@@ -1308,35 +1398,40 @@ begin
                 ab29 <= mvc(3);                                  -- the cleaned row above
 
                 ----------------------------------------------------------
-                -- STAGE 30..37: label delay, matte luma (bin centroid), the
-                -- fill lookups (set ROM -> recipe at 33, colours at 36)
+                -- STAGE 30..38: label delay, matte luma (bin centroid), the
+                -- fill lookups (theme map -> candy -> its words)
                 ----------------------------------------------------------
                 ld(30) <= cl29;
-                for i in 31 to 34 loop ld(i) <= ld(i - 1); end loop;
-                ym35 <= cen(to_integer(ld(34)(7 downto 5)));
-                lum35 <= ld(34)(7 downto 5);
-                -- class of the region (from the stage 29 label, p_roms) -> candy id at 30;
-                -- geometry words at 31 / 32, colour words at 33 / 34, carried to where
+                for i in 31 to 35 loop ld(i) <= ld(i - 1); end loop;
+                ym36 <= cen(to_integer(ld(35)(7 downto 5)));
+                lum36 <= ld(35)(7 downto 5);
+                -- class of the region (and of the cleaned row above it) at 30 -> candy id at 31
+                -- (p_roms); geometry words at 32 / 33, colour words at 34 / 35, carried to where
                 -- the F stages read them
-                cand30 <= unsigned(trom_q(6 downto 0)); cand31 <= cand30; cand32 <= cand31;
-                r31_w <= grom_q; r32_w0 <= r31_w; r33_w0 <= r32_w0;
-                r32_w1 <= wg_f(7 downto 0); r33_w1 <= r32_w1; r34_w1 <= r33_w1;
-                cw33 <= crom_q; cw34 <= cw33; cx34 <= wcc_f(5 downto 0);
-                -- K4 Shade: (bin centroid - 128) x shade / 4 in 10-bit units, at stage 36
-                -- (one add of gated operands per stage)
-                ym33 <= cen(to_integer(ld(32)(7 downto 5)));
-                v_d9 := signed(resize(ym33, 9)) - to_signed(128, 9);
+                k30 <= f_cls(cl29, s_luma, f_nl); ka30 <= f_cls(ab29, s_luma, f_nl);
+                cand31 <= unsigned(trom_q(6 downto 0)); cand32 <= cand31; cand33 <= cand32;
+                r32_w <= grom_q; r33_w0 <= r32_w; r34_w0 <= r33_w0;
+                r33_w1 <= wg_f(7 downto 0); r34_w1 <= r33_w1; r35_w1 <= r34_w1;
+                cw34 <= crom_q; cw35 <= cw34; cx35 <= wcc_f(5 downto 0);
+                cf35 <= wcc_f(15 downto 8); cf36 <= cf35;
+                -- K4 Shade: (bin centroid - 128) x shade / 4 in 10-bit units, at stage 37
+                -- (one add of gated operands per stage), but never further down than the
+                -- candy's own limit: a dark candy keeps its pattern above black
+                ym34 <= cen(to_integer(ld(33)(7 downto 5)));
+                v_d9 := signed(resize(ym34, 9)) - to_signed(128, 9);
                 v_pq := (others => '0');
                 if c_shade(0) = '1' then v_pq := resize(v_d9, 13); end if;
-                if c_shade(1) = '1' then ps34a <= resize(v_pq + shift_left(resize(v_d9, 13), 1), 11); else ps34a <= resize(v_pq, 11); end if;
+                if c_shade(1) = '1' then ps35a <= resize(v_pq + shift_left(resize(v_d9, 13), 1), 11); else ps35a <= resize(v_pq, 11); end if;
                 v_pq := (others => '0');
                 if c_shade(2) = '1' then v_pq := shift_left(resize(v_d9, 13), 2); end if;
-                if c_shade(3) = '1' then ps34b <= v_pq + shift_left(resize(v_d9, 13), 3); else ps34b <= v_pq; end if;
-                ps35 <= resize(ps34a, 13) + ps34b;
-                ps36 <= resize(shift_right(ps35, 2), 11);
+                if c_shade(3) = '1' then ps35b <= v_pq + shift_left(resize(v_d9, 13), 3); else ps35b <= v_pq; end if;
+                ps36 <= resize(ps35a, 13) + ps35b;
+                v_fl := signed('1' & cf36);
+                if ps36(12 downto 4) < v_fl then ps37 <= v_fl & "00";
+                else ps37 <= ps36(12 downto 2); end if;
 
                 ----------------------------------------------------------
-                -- STAGE 30..35: INK.  Outline = the cleaned label differs from
+                -- STAGE 30..36: INK.  Outline = the cleaned label differs from
                 -- the left / right neighbour or the cleaned row above; sketch and
                 -- contour come back from the ink history RAM (two lines / one
                 -- line old) so they land on the matte row.
@@ -1344,31 +1439,31 @@ begin
                 cw3(0) <= cl29; cw3(1) <= cw3(0); cw3(2) <= cw3(1);
                 if hf_c(29) = '1' then cw3(1) <= cl29; cw3(2) <= cl29; end if;
                 -- (SUGARCOAT: a line is drawn only where the candy changes: compare classes)
-                v_k29 := f_cls(cl29, s_luma, f_nl);
-                kc3(0) <= v_k29; kc3(1) <= kc3(0); kc3(2) <= kc3(1);
-                if hf_c(29) = '1' then kc3(1) <= v_k29; kc3(2) <= v_k29; end if;
+                kc3(0) <= k30; kc3(1) <= kc3(0); kc3(2) <= kc3(1);
+                if hf_c(30) = '1' then kc3(1) <= k30; kc3(2) <= k30; end if;
                 if hv_c(29) = '1' then
                     if hf_c(29) = '1' then cnt30 <= (others => '0'); else cnt30 <= cnt30 + 1; end if;
                 end if;
-                cnt30_d <= cnt30; cnt30_dd <= cnt30_d;
-                if v_k29 /= f_cls(ab29, s_luma, f_nl) then da30 <= '1'; else da30 <= '0'; end if;
-                da31 <= da30;
-                -- (cw3 at step v+31 holds (v+1, v, v-1); da31 = differs from above (v))
-                if kc3(1) /= kc3(2) or da31 = '1' then t32 <= '1'; else t32 <= '0'; end if;
-                if kc3(1) /= kc3(0) then dr32 <= '1'; else dr32 <= '0'; end if;
-                inkq32 <= lbink_q;
+                cnt30_d <= cnt30; cnt30_dd <= cnt30_d; cnt30_ddd <= cnt30_dd;
+                xa33 <= xa32; ca33 <= ca32;
+                if k30 /= ka30 then da31 <= '1'; else da31 <= '0'; end if;
+                da32 <= da31;
+                -- (kc3 at step v+32 holds (v+1, v, v-1); da32 = differs from above (v))
+                if kc3(1) /= kc3(2) or da32 = '1' then t33 <= '1'; else t33 <= '0'; end if;
+                if kc3(1) /= kc3(0) then dr33 <= '1'; else dr33 <= '0'; end if;
+                inkq33 <= lbink_q;
                 -- 3-wide windows for the outline footprint (centre = sr(1))
-                srt(0) <= t32; srt(1) <= srt(0); srt(2) <= srt(1);
-                srdr(0) <= dr32; srdr(1) <= srdr(0); srdr(2) <= srdr(1);
-                srt1(0) <= inkq32(1); srt1(1) <= srt1(0); srt1(2) <= srt1(1);
-                srt2(0) <= inkq32(0); srt2(1) <= srt2(0); srt2(2) <= srt2(1);
-                srxs(0) <= unsigned(inkq32(5 downto 4)); srxs(1) <= srxs(0);
-                srxc(0) <= unsigned(inkq32(3 downto 2)); srxc(1) <= srxc(0);
-                if hf_c(32) = '1' then
-                    srt(1) <= t32; srt(2) <= t32; srdr(1) <= dr32; srdr(2) <= dr32;
-                    srt1(1) <= inkq32(1); srt1(2) <= inkq32(1); srt2(1) <= inkq32(0); srt2(2) <= inkq32(0);
+                srt(0) <= t33; srt(1) <= srt(0); srt(2) <= srt(1);
+                srdr(0) <= dr33; srdr(1) <= srdr(0); srdr(2) <= srdr(1);
+                srt1(0) <= inkq33(1); srt1(1) <= srt1(0); srt1(2) <= srt1(1);
+                srt2(0) <= inkq33(0); srt2(1) <= srt2(0); srt2(2) <= srt2(1);
+                srxs(0) <= unsigned(inkq33(5 downto 4)); srxs(1) <= srxs(0);
+                srxc(0) <= unsigned(inkq33(3 downto 2)); srxc(1) <= srxc(0);
+                if hf_c(33) = '1' then
+                    srt(1) <= t33; srt(2) <= t33; srdr(1) <= dr33; srdr(2) <= dr33;
+                    srt1(1) <= inkq33(1); srt1(2) <= inkq33(1); srt2(1) <= inkq33(0); srt2(2) <= inkq33(0);
                 end if;
-                -- stage 35: outline bit by footprint, sketch and contour alpha: the
+                -- stage 36: outline bit by footprint, sketch and contour alpha: the
                 -- three layers are independent, the strongest ink wins
                 if c_width = "00" then
                     v_t := srt(1);
@@ -1381,12 +1476,12 @@ begin
                 if c_lout = '1' and v_t = '1' then v_oa := "11"; else v_oa := "00"; end if;
                 if c_sk_on = '1' and srxs(1) > v_oa then v_oa := srxs(1); end if;
                 if c_ct_on = '1' and srxc(1) > v_oa then v_oa := srxc(1); end if;
-                ia35 <= v_oa;
+                ia36 <= v_oa;
 
                 ----------------------------------------------------------
-                -- hand-off: stage 36 (next) and 37 (current)
+                -- hand-off: stage 37 (next) and 38 (current)
                 ----------------------------------------------------------
-                ho_n_y <= ym35; ho_n_lum <= lum35; ho_n_a <= ia35;
+                ho_n_y <= ym36; ho_n_lum <= lum36; ho_n_a <= ia36;
                 ho_c_y <= ho_n_y; ho_c_lum <= ho_n_lum; ho_c_a <= ho_n_a;
             end if;
 
@@ -1435,12 +1530,12 @@ begin
     --   poles           two one-poles across, 1/4 a step; the difference is taken
     --                   on the clock between enables, so each update is one add;
     --                   both load the first cell of a line
-    --   out             luma h2 >> 6 + 3 registers -> ys17 (stage 17 holds column m
+    --   out             luma h2 >> 6 + 2 registers -> ys17 (stage 17 holds column m
     --                   at step m+17: the h2 of step m+13, which the model's bars
     --                   test puts on the old g1 to 0.1 column / 0.1 line)
     --   chroma          SUGARCOAT DIAG: ONE pole across (the second did not fit).
     --                   h1 >> 4 -> class (4 stages, a copy of the c4..cc0 logic,
-    --                   grey hue held at 0) + 6 registers -> stage 20: h1 leads h2
+    --                   grey hue held at 0) + 5 registers -> stage 20: h1 leads h2
     --                   by its group delay, 3 steps, so the tap is h1 of step m+10
     --                   (3 more registers than veneer_ink_diag's h2 tap)
     ------------------------------------------------------------------------
@@ -1540,9 +1635,8 @@ begin
                     v_g := signed(resize(tf_h1u, 13)) + shift_right(tf_e1u, 2); tf_h1u <= unsigned(v_g(11 downto 0));
                     v_g := signed(resize(tf_h1v, 13)) + shift_right(tf_e1v, 2); tf_h1v <= unsigned(v_g(11 downto 0));
                 end if;
-                -- luma out: h2 >> 6, three registers -> ys17 (in p_h)
+                -- luma out: h2 >> 6, two registers -> ys17 (in p_h)
                 tf_yd(1) <= tf_h2y(13 downto 6); tf_yd(2) <= tf_yd(1);
-                tf_yd(3) <= tf_yd(2);
                 -- chroma class of the filtered U, V (a copy of c4..cc0), from the one pole h1
                 tk4_du <= signed(resize(tf_h1u(11 downto 4), 9)) - to_signed(128, 9);
                 tk4_dv <= signed(resize(tf_h1v(11 downto 4), 9)) - to_signed(128, 9);
@@ -1566,7 +1660,7 @@ begin
                 tk6_hue <= v_hue;
                 if tk5_sat < C_SAT1 then tk6_sat <= "00"; elsif tk5_sat < C_SAT2 then tk6_sat <= "01"; else tk6_sat <= "10"; end if;
                 tf_cc(0) <= tk6_hue & tk6_sat;
-                for i in 1 to 6 loop tf_cc(i) <= tf_cc(i - 1); end loop;
+                for i in 1 to 5 loop tf_cc(i) <= tf_cc(i - 1); end loop;
             end if;
         end if;
     end process p_tone;
@@ -1961,8 +2055,8 @@ begin
     end process p_seq;
 
     ------------------------------------------------------------------------
-    -- ROMs (block RAM, read every clock).  The theme map is addressed straight
-    -- from the cleaned label of stage 29 (its class is a few LUTs); the candy
+    -- ROMs (block RAM, read every clock).  The theme map is addressed by the
+    -- region's class (stage 30); the candy
     -- ROMs hold 2 words per candy: word 0 is read while ce = '0' (caught by an H
     -- register at the next enable), word 1 a clock later (caught here, then by
     -- an H register an enable after that).
@@ -1970,10 +2064,10 @@ begin
     p_roms : process(clk)
     begin
         if rising_edge(clk) then
-            trom_q <= C_TROM(to_integer(s_bank & c_theme & f_cls(cl29, s_luma, f_nl)));
-            grom_q <= C_GROM(to_integer(cand30 & ce));
+            trom_q <= C_TROM(to_integer(s_bank & c_theme & k30));
+            grom_q <= C_GROM(to_integer(cand31 & ce));
             if ce = '0' then wg_f <= grom_q; end if;
-            crom_q <= C_CROM(to_integer(cand32 & ce));
+            crom_q <= C_CROM(to_integer(cand33 & ce));
             if ce = '0' then wcc_f <= crom_q; end if;
             pal_q <= C_PAL(to_integer("00" & f8_idx));
         end if;
@@ -1986,33 +2080,57 @@ begin
     -- y every active line; the steps carry the Scale knob and the timing's
     -- pixel size (virtual 1080-line units).  T0 registers x, y and the bias
     -- axes x + y, x - y one clock ahead of C1.  Nothing moves on its own.
+    -- Position 0, 0 is the middle of the screen, so Scale zooms about it: in
+    -- vertical blanking the two accumulators walk back from 0 in negative steps of
+    -- one virtual pixel, half the screen's height (540) and width (960, or 720 on
+    -- the 4:3 timings); the free-running pixel counter counts the steps.
     -- (strobes are registered a clock ahead, as in VENEER: `ce and hf_c(k)`
     -- taken combinationally was a 13 ns routing path)
     ------------------------------------------------------------------------
     p_geo : process(clk)
+        variable v_ph : std_logic;
     begin
         if rising_edge(clk) then
-            st_r <= (not ce) and hf_c(30);           -- '1' in the cycle before pixel 0 enters C1
+            st_r <= (not ce) and hf_c(31);           -- '1' in the cycle before pixel 0 enters C1
             st_d1 <= st_r; st_d2 <= st_d1;           -- the relief counter starts two stages later (C6 where APPLIQUE had T4)
-            rc_r <= (not ce) and (not hv_c(30));
-            ls_r <= (not ce) and hf_c(1);            -- line start, in blanking
-            if runx = '1' or st_r = '1' then xacc <= xacc + resize(c_xs, 24); end if;
+            rc_r <= (not ce) and (not hv_c(31));
+            ls_r <= (not ce) and hf_c(1) and hv_c(1);   -- line start, before the line's first candy pixel
+            if runx = '1' or st_r = '1' or gz_x = '1' then xacc <= xacc + unsigned(resize(c_xs, 24)); end if;
             if run = '1' then px <= px + 1; end if;
             if rc_r = '1' then run <= '0'; runx <= '0'; end if;
             if st_r = '1' then runx <= '1'; end if;
             if st_d2 = '1' then run <= '1'; end if;
             if ls_r = '1' then
                 run <= '0'; runx <= '0'; px <= (others => '0');
-                xacc <= (others => '0');
-                if yfirst = '1' then yacc <= (others => '0'); else yacc <= yacc + resize(c_ys, 24); end if;
+                xacc <= x0 & "000000";
                 yfirst <= '0';
             end if;
-            -- frame start (vblank): y back to the top
+            if (ls_r = '1' and yfirst = '0') or gz_y = '1' then yacc <= yacc + unsigned(resize(c_ys, 24)); end if;
+            -- the start values: gz 1 waits for the middle of the counter's round (the steps have settled by
+            -- then), 2 for its next round
+            gz_x <= '0'; gz_y <= '0';
+            if gz = 1 then
+                if f0_x(11 downto 10) = "10" then gz <= "10"; end if;
+            elsif gz = 2 then
+                if f0_x(11) = '0' then
+                    gz_y <= f_b2sl(f_lt(f0_x(10 downto 0), 540));
+                    if c_sd = '1' then gz_x <= f_b2sl(f_lt(f0_x(10 downto 0), 720)); else gz_x <= f_b2sl(f_lt(f0_x(10 downto 0), 960)); end if;
+                    if f0_x(10) = '1' then x0 <= xacc(23 downto 6); gz <= "00"; gz_neg <= '0'; end if;
+                end if;
+            end if;
+            if ls_r = '1' then gz <= "00"; gz_neg <= '0'; end if;
+            -- frame start (vblank)
             if vs_edge = '1' then
                 run <= '0'; runx <= '0'; yfirst <= '1';
+                xacc <= (others => '0'); yacc <= (others => '0');
+                gz <= "01"; gz_neg <= '1';
             end if;
             -- T0
             g_x <= xacc(23 downto 10); g_y <= yacc(23 downto 10);
+            -- the sprinkle cell: every second pixel is the second layer's turn, half a cell further
+            v_ph := c_two and ce;
+            gs_ph <= v_ph;
+            gs_x <= xacc(20 downto 16) + unsigned'("" & (xacc(15) and v_ph)); gs_y <= yacc(20 downto 16) + unsigned'("" & (yacc(15) and v_ph));
             g_u <= xacc(23 downto 8) + yacc(23 downto 8);
             g_v <= xacc(23 downto 8) - yacc(23 downto 8);
         end if;
@@ -2037,19 +2155,19 @@ begin
     ------------------------------------------------------------------------
     -- CANDY + COLOUR (F domain, per pixel; the recipe and the colours of the
     -- pixel's region are read from the H stages named below.  An F stage 2k
-    -- clocks before O1 reads H stage 37 - k for both pixels of a pair, so H
+    -- clocks before O1 reads H stage 38 - k for both pixels of a pair, so H
     -- values are only read at even offsets.)
-    --   C1  (-12, H 31) axes: straight (x, y) or bias (x + y, x - y), turned or not
+    --   C1  (-12, H 32) axes: straight (x, y) or bias (x + y, x - y), turned or not
     --   C2  (-11)       size (11-bit field: 5 cell bits + 6 position bits), stagger
-    --   C3  (-10, H 32) cell hash
+    --   C3  (-10, H 33) cell hash
     --   C4  (-9)        jitter, folds (distance from the cell's centre lines), random quarter turn
-    --   C5  (-8, H 33)  features: sums, differences, compares, squares, the light term
+    --   C5  (-8, H 34)  features: sums, differences, compares, squares, the light term
     --   C6  (-7)        shape -> region, assortment index, height, shading selects: bit tests only
-    --   C7  (-6, H 34)  shade (light term, shading model, grain, sprinkles), relief
+    --   C7  (-6, H 35)  shade (light term, shading model, grain, sprinkles), relief
     --   C8  (-5)        palette index; e = shade + relief
     --   C9  (-4)        palette ROM; partial products e x gloss
     --   C10 (-3)        palette word in fabric; e x gloss
-    --   C11 (-2, H 36)  luma = palette + e x gloss / 8
+    --   C11 (-2, H 37)  luma = palette + e x gloss / 8
     --   C12 (-1)        + the picture's shade
     -- Geometry word 0: [4:0] shape [6:5] variant [8:7] size [9] bias [10] turn [11] stagger
     --                  [12] half stagger [13] wide [15:14] jitter
@@ -2095,15 +2213,16 @@ begin
         variable v_q : signed(13 downto 0);
         variable v_dens : unsigned(7 downto 0);
         variable v_rod : boolean;
+        variable v_ro : integer range 0 to 15;
     begin
         if rising_edge(clk) then
             ----------------------------------------------------------
             -- C1: axes
             ----------------------------------------------------------
-            if (r31_w(9) xor s_bias) = '1' then v_a := g_u(15 downto 2); v_b := g_v(15 downto 2);
+            if (r32_w(9) xor s_bias) = '1' then v_a := g_u(15 downto 2); v_b := g_v(15 downto 2);
             else v_a := g_x; v_b := g_y; end if;
-            if r31_w(10) = '1' then f1_a <= v_b; f1_b <= v_a; else f1_a <= v_a; f1_b <= v_b; end if;
-            f1_size <= r31_w(8 downto 7); f1_stg <= r31_w(11); f1_hst <= r31_w(12); f1_wide <= r31_w(13);
+            if r32_w(10) = '1' then f1_a <= v_b; f1_b <= v_a; else f1_a <= v_a; f1_b <= v_b; end if;
+            f1_size <= r32_w(8 downto 7); f1_stg <= r32_w(11); f1_hst <= r32_w(12); f1_wide <= r32_w(13);
 
             ----------------------------------------------------------
             -- C2: size (a case of fixed slices, no barrel); wide = two rows of
@@ -2124,13 +2243,13 @@ begin
             f2_pb <= v_pb; f2_cb <= v_cb;
 
             ----------------------------------------------------------
-            -- C3 (H 32): cell hash (1-D for candies coloured per column)
+            -- C3 (H 33): cell hash (1-D for candies coloured per column)
             ----------------------------------------------------------
-            if r32_w1(6) = '1' then v_cb := (others => '0'); else v_cb := f2_cb; end if;
+            if r33_w1(6) = '1' then v_cb := (others => '0'); else v_cb := f2_cb; end if;
             v_key := std_logic_vector(v_cb(2 downto 0)) & std_logic_vector(f2_ca(2 downto 0)) & std_logic_vector(v_cb) & std_logic_vector(f2_ca);
             f3_h <= f_spn(v_key, x"A53C", x"3C96", x"69A5", x"5AC3");
             f3_pa <= f2_pa; f3_pb <= f2_pb; f3_ia0 <= f2_ca(0); f3_ib0 <= f2_cb(0);
-            f3_jit <= r32_w0(15 downto 14); f3_rot <= r32_w1(5); f3_var <= r32_w0(6 downto 5); f3_sprk <= r32_w1(7);
+            f3_jit <= r33_w0(15 downto 14); f3_rot <= r33_w1(5); f3_var <= r33_w0(6 downto 5); f3_sprk <= r33_w1(7);
 
             ----------------------------------------------------------
             -- C4: jitter (sign-extended slices of the hash), folds, quarter turn
@@ -2171,7 +2290,7 @@ begin
             end case;
 
             ----------------------------------------------------------
-            -- C5 (H 33): features (every carry chain of the generator is here)
+            -- C5 (H 34): features (every carry chain of the generator is here)
             ----------------------------------------------------------
             v_da := f4_da; v_db := f4_db;
             v_sqa := f_sq5(v_da); v_sqb := f_sq5(v_db);
@@ -2194,21 +2313,21 @@ begin
             -- the light term (light from the upper left), sign-magnitude so there
             -- is no negation: straight axes -(a + b), bias axes -2 x the axis that
             -- faces the light
-            if (r33_w0(9) xor s_bias) = '0' then
+            if (r34_w0(9) xor s_bias) = '0' then
                 if f4_na = f4_nb then
                     if f4_na = '1' then v_lit := signed('0' & v_l1); else v_lit := not signed('0' & v_l1); end if;
                 else
                     if f4_na = '1' then v_lit := resize(v_dd, 7); else v_lit := not resize(v_dd, 7); end if;
                 end if;
             else
-                v_useb := f4_sw xor r33_w0(10);
+                v_useb := f4_sw xor r34_w0(10);
                 if v_useb = '1' then v_d := v_db; v_n := f4_nb; else v_d := v_da; v_n := f4_na; end if;
                 if v_n = '1' then v_lit := signed('0' & v_d & '0'); else v_lit := not signed('0' & v_d & '0'); end if;
             end if;
             f5_lit <= v_lit;
             f5_da <= v_da; f5_db <= v_db; f5_na <= f4_na; f5_nb <= f4_nb; f5_pa <= f4_pa; f5_pb <= f4_pb;
             f5_hk <= f4_hk; f5_hp <= f4_hp; f5_hs <= f4_hs; f5_cs <= f4_cs; f5_ia0 <= f4_ia0; f5_ib0 <= f4_ib0;
-            f5_shape <= r33_w0(4 downto 0); f5_var <= r33_w0(6 downto 5);
+            f5_shape <= r34_w0(4 downto 0); f5_var <= r34_w0(6 downto 5);
 
             ----------------------------------------------------------
             -- C6: shape (lookup-style logic on the features)
@@ -2569,7 +2688,7 @@ begin
             if f5_na = '1' then f6_lita <= signed('0' & f5_da); else f6_lita <= not signed('0' & f5_da); end if;
 
             ----------------------------------------------------------
-            -- C7 (H 34): shade.  Light term by the shape's select, the candy's
+            -- C7 (H 35): shade.  Light term by the shape's select, the candy's
             -- shading model (0 matte, 1 soft, 2 glossy, 3 jelly), limb and grain
             -- as one constant; grain and sprinkles pick the colour; relief
             ----------------------------------------------------------
@@ -2582,16 +2701,16 @@ begin
             if f6_lsh = '1' and f6_lsel /= "11" then v_L := shift_left(v_L, 1); end if;
             if f6_linv = '1' then v_L := not v_L; end if;
             if f6_reg = "00" then v_L := (others => '0'); end if;
-            case r34_w1(1 downto 0) is
+            case r35_w1(1 downto 0) is
                 when "00"   => v_L := shift_right(v_L, 1);
                 when "11"   => if v_L(7) = '1' then v_L := not v_L; end if;
                 when others => null;
             end case;
             v_piece := f6_reg /= "00";
-            v_gz := v_piece = (r34_w1(4) = '1');
+            v_gz := v_piece = (r35_w1(4) = '1');
             v_gd := v_gz and gr(6)(0) = '1'; v_gl := v_gz and gr(6)(1) = '1'; v_gn := v_gz and gr(6)(2) = '1';
-            v_cv := f6_limb & f_b2sl(r34_w1(1 downto 0) = "11")
-                    & f_b2sl(r34_w1(3 downto 2) = "01" and v_gl and not v_gd) & f_b2sl(r34_w1(3 downto 2) = "10" and v_gl);
+            v_cv := f6_limb & f_b2sl(r35_w1(1 downto 0) = "11")
+                    & f_b2sl(r35_w1(3 downto 2) = "01" and v_gl and not v_gd) & f_b2sl(r35_w1(3 downto 2) = "10" and v_gl);
             case v_cv is                                                     -- limb -32, jelly -24, crumb light +40, sugar +72
                 when "0000" => v_ci := 0;    when "0001" => v_ci := 72;   when "0010" => v_ci := 40;   when "0011" => v_ci := 112;
                 when "0100" => v_ci := -24;  when "0101" => v_ci := 48;   when "0110" => v_ci := 16;   when "0111" => v_ci := 88;
@@ -2600,22 +2719,22 @@ begin
             end case;
             v_sv := resize(v_L, 9) + to_signed(v_ci, 9);
             v_sel := '0' & f6_reg; v_k := f6_k;
-            if r34_w1(3 downto 2) = "01" and v_gd then v_sel := "010"; end if;              -- crumbs take colour C
-            if r34_w1(3 downto 2) = "11" and v_gn then v_sel := "100"; v_k := unsigned(gr(6)(5 downto 3)); end if;   -- nonpareils
-            v_spec := (f6_spc = '1' and r34_w1(1) = '1') or (r34_w1(3 downto 2) = "10" and v_gl and v_gd);
+            if r35_w1(3 downto 2) = "01" and v_gd then v_sel := "010"; end if;              -- crumbs take colour C
+            if r35_w1(3 downto 2) = "11" and v_gn then v_sel := "100"; v_k := unsigned(gr(6)(5 downto 3)); end if;   -- nonpareils
+            v_spec := (f6_spc = '1' and r35_w1(1) = '1') or (r35_w1(3 downto 2) = "10" and v_gl and v_gd);
             if s6_on = '1' then
                 v_sel := "100"; v_k := s6_k; v_sv := to_signed(16, 9); v_spec := false;
             end if;
             if v_spec and c_gloss(3 downto 1) /= "000" then v_sel := "011"; v_sv := (others => '0'); end if;
             f7_sel <= v_sel; f7_k <= v_k; f7_sv <= v_sv;
-            f7_ca <= unsigned(cw34(5 downto 0)); f7_cb <= unsigned(cw34(11 downto 6)); f7_asst <= cw34(13 downto 12);
-            f7_cc <= unsigned(cx34);
+            f7_ca <= unsigned(cw35(5 downto 0)); f7_cb <= unsigned(cw35(11 downto 6)); f7_asst <= cw35(13 downto 12);
+            f7_cc <= unsigned(cx35);
             -- relief = height against the sample 2..3 pixels left and two lines up
             -- (one field line when interlaced), -3..3 -> x21
             if c_il = '1' then v_ref := unsigned(rl_d2(3 downto 2)); else v_ref := unsigned(rl_d2(1 downto 0)); end if;
             v_r3 := signed(resize(f6_ht, 3)) - signed(resize(v_ref, 3));
-            if px(10 downto 4) = 0 then
-                f7_rel <= (others => '0');                                     -- the line's first pixels have no sample yet
+            if px(10 downto 4) = 0 or s_top2 = '1' then
+                f7_rel <= (others => '0');                                     -- the line's first pixels and the picture's first two lines have no sample yet
             else
                 case v_r3 is
                     when "001"  => f7_rel <= to_signed(21, 7);
@@ -2662,19 +2781,22 @@ begin
             f10_y6 <= unsigned(pal_q(15 downto 10)); f10_u5 <= unsigned(pal_q(9 downto 5)); f10_v5 <= unsigned(pal_q(4 downto 0));
             f11_yb <= signed(resize(f10_y6 & "0000", 12)) + resize(shift_right(f10_ey, 3), 12);
             f11_u5 <= f10_u5; f11_v5 <= f10_v5;
-            f11_ps <= ps36;
+            f11_ps <= ps37;
             f12_ys <= resize(f11_yb, 13) + resize(f11_ps, 13);
             f12_u5 <= f11_u5; f12_v5 <= f11_v5;
 
             ----------------------------------------------------------
             -- SPRINKLE OVERLAY (straight axes, 64-position cells): one rod per
             -- cell at a random place, one of four directions and eight colours,
-            -- present when the cell's hash byte is below the density
-            --   S1 (-12) hash   S2 (-11) jitter, folds   S3 (-10) sums   S4 (-9) rod, presence
+            -- present when the cell's hash byte is below the density; K2 also sets
+            -- the rod's size.  Two layers, the second half a cell further on both
+            -- axes, take turns pixel by pixel (at K2 0 the first has every pixel)
+            --   S1 (-12) hash   S2 (-11) jitter, folds   S3 (-10) sums   S4 (-9) rod, presence   S5 both layers
             ----------------------------------------------------------
-            v_key := std_logic_vector(g_y(8 downto 6)) & std_logic_vector(g_x(8 downto 6)) & std_logic_vector(g_y(10 downto 6)) & std_logic_vector(g_x(10 downto 6));
+            v_key := (gs_y(2) xor gs_ph) & std_logic_vector(gs_y(1 downto 0)) & std_logic_vector(gs_x(2 downto 0)) & std_logic_vector(gs_y) & std_logic_vector(gs_x);
             s1_h <= f_spn(v_key, x"1D2E", x"B74A", x"52F1", x"E08D");
-            s1_pa <= g_x(5 downto 0); s1_pb <= g_y(5 downto 0);
+            s1_pa <= (g_x(5) xor gs_ph) & g_x(4 downto 0); s1_pb <= (g_y(5) xor gs_ph) & g_y(4 downto 0);
+            s1_ph <= gs_ph; s2_ph <= s1_ph; s3_ph <= s2_ph; s4_ph <= s3_ph;
             v_pa := s1_pa + unsigned(resize(signed(s1_h(6 downto 3)), 6));
             v_pb := s1_pb + unsigned(resize(signed(s1_h(10 downto 7)), 6));
             s2_da <= f_fold(v_pa); s2_db <= f_fold(v_pb); s2_same <= not (v_pa(5) xor v_pb(5));
@@ -2685,15 +2807,20 @@ begin
             if s2_same = '1' then s3_big <= v_l1; s3_small <= unsigned(v_ad);
             else s3_big <= unsigned(v_ad); s3_small <= v_l1; end if;
             s3_da <= s2_da; s3_db <= s2_db; s3_o <= s2_o; s3_p <= s2_p; s3_k <= s2_k;
-            case s3_o is
-                when "00"   => v_rod := f_lt(s3_da, 12) and f_lt(s3_db, 3);
-                when "01"   => v_rod := f_lt(s3_db, 12) and f_lt(s3_da, 3);
-                when "10"   => v_rod := f_lt(s3_small, 4) and f_lt(s3_big, 17);
-                when others => v_rod := f_lt(s3_big, 4) and f_lt(s3_small, 17);
+            case s3_o is                                                     -- along the rod / across it
+                when "00"   => v_big := resize(s3_da, 6); v_small := resize(s3_db, 6);
+                when "01"   => v_big := resize(s3_db, 6); v_small := resize(s3_da, 6);
+                when "10"   => v_big := s3_big; v_small := s3_small;
+                when others => v_big := s3_small; v_small := s3_big;
             end case;
-            if f3_sprk = '1' then v_dens := c_sprkf; else v_dens := c_sprk; end if;
+            v_ro := to_integer(s3_o(1) & c_rod);
+            v_rod := v_big < to_unsigned(C_RODL(v_ro), 6) and v_small < to_unsigned(C_RODW(v_ro), 6);
+            if f3_sprk = '1' and s3_ph = '0' then v_dens := c_sprkf; else v_dens := c_sprk; end if;
             s4_on <= f_b2sl(v_rod and s3_p < v_dens); s4_k <= s3_k;
-            s5_on <= s4_on; s5_k <= s4_k; s6_on <= s5_on; s6_k <= s5_k;
+            s4b_on <= s4_on and c_two; s4b_k <= s4_k;                        -- the other layer, from the pixel before
+            s5_on <= s4_on or s4b_on;
+            if (s4_ph = '0' and s4_on = '1') or s4b_on = '0' then s5_k <= s4_k; else s5_k <= s4b_k; end if;   -- the first layer lies on top
+            s6_on <= s5_on; s6_k <= s5_k;
 
             ----------------------------------------------------------
             -- GRAIN (straight axes, 4-position micro cells, a 3 x 3 dot in each):
@@ -2708,7 +2835,7 @@ begin
     end process p_fill;
 
     ------------------------------------------------------------------------
-    -- F composite.  O1 holds pixel x during cycle t_in + x + 79.
+    -- F composite.  O1 holds pixel x during cycle t_in + x + 77.
     --   O1 fill colour (the C12 candy values), line alpha
     --   O2/O3 ink over the fill   O4 compose
     --   O5..O7 [1 2 1] on Y/U/V + luma toward black (HD HDMI bar conditioning)
@@ -2744,7 +2871,7 @@ begin
             v_a3 := resize(ho_c_a, 3) + resize(ho_n_a, 3) + 1;
             if ce = '1' then o1_a <= v_a3(2 downto 1); else o1_a <= ho_c_a; end if;
             o1_noink <= '0';
-            if aline < C_TOPG then o1_a <= (others => '0'); o1_bg <= '1'; o1_noink <= '1'; end if;
+            ov1 <= hv_c(C_NH); ov3 <= ov1; ov4 <= ov3; ovg <= ov4;            -- '1' while O1 / O3 / O4 / O5 hold a pixel of the picture
 
             ----------------------------------------------------------
             -- O2/O3: ink delta scaled by the alpha code; O4: compose
@@ -2768,15 +2895,18 @@ begin
             o3_y <= v_cy; o3_u <= v_cu; o3_v <= v_cv;
             -- the blend is convex (0..1023): SLICE the 12-bit sum, never resize a
             -- signed value to 10 bits (that keeps the sign and drops bit 9)
-            v_sum := signed(resize(o3_y, 12)) + resize(o3_py, 12); o4_y <= unsigned(v_sum(9 downto 0));
-            v_sum := signed(resize(o3_u, 12)) + resize(o3_pu, 12); o4_u <= unsigned(v_sum(9 downto 0));
-            v_sum := signed(resize(o3_v, 12)) + resize(o3_pv, 12); o4_v <= unsigned(v_sum(9 downto 0));
+            if ov3 = '1' then                                                 -- (after the line its last pixel stays)
+                v_sum := signed(resize(o3_y, 12)) + resize(o3_py, 12); o4_y <= unsigned(v_sum(9 downto 0));
+                v_sum := signed(resize(o3_u, 12)) + resize(o3_pu, 12); o4_u <= unsigned(v_sum(9 downto 0));
+                v_sum := signed(resize(o3_v, 12)) + resize(o3_pv, 12); o4_v <= unsigned(v_sum(9 downto 0));
+            end if;
 
             ----------------------------------------------------------
             -- O5..O7: [1 2 1] on Y/U/V, luma toward black
             ----------------------------------------------------------
             g1_y <= o4_y; g1_u <= o4_u; g1_v <= o4_v;
-            g2_y <= g1_y; g2_u <= g1_u; g2_v <= g1_v;
+            if ov4 = '1' and ovg = '0' then g2_y <= o4_y; g2_u <= o4_u; g2_v <= o4_v;   -- the first pixel is its own left neighbour
+            else g2_y <= g1_y; g2_u <= g1_u; g2_v <= g1_v; end if;
             v_sy := resize(g2_y, 12) + shift_left(resize(g1_y, 12), 1) + resize(o4_y, 12);
             v_su := resize(g2_u, 12) + shift_left(resize(g1_u, 12), 1) + resize(o4_u, 12);
             v_sv := resize(g2_v, 12) + shift_left(resize(g1_v, 12), 1) + resize(o4_v, 12);

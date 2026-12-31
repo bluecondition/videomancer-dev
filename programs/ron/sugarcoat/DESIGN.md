@@ -26,11 +26,10 @@ Edits inside the shared code (all marked `SUGARCOAT` in comments):
 - **K5 Level**: the smoothed luma gets an offset before the quantizer; the histogram keeps the
   luma as captured (`ys17r` / `ys18r`), so Adaptive thresholds do not cancel the knob.
 - **Class instead of slot**: the cleaned label of stage 29 goes through `f_cls` (a few LUTs)
-  straight into the theme ROM's address, so the candy id is ready at stage 30 and the recipe at
-  31, two H stages (four clocks) earlier than APPLIQUE's. That bought the generator four more
-  pipeline stages at the same latency.
+  into the theme ROM's address (since v2.2.0 through a register), so the candy id is ready at stage
+  31 and the recipe at 32, before APPLIQUE's. That bought the generator four more pipeline stages.
 - **Lines** compare classes, so a line is drawn only where the candy changes.
-- **K4 Shade** is computed in the H domain (stages 33..36) from the bin centroid.
+- **K4 Shade** is computed in the H domain (stages 34..37) from the bin centroid.
 - **Zone latching at full scale**: APPLIQUE's stepped knobs refuse to latch inside 8 counts of
   a zone edge, which includes the top 8 counts of the last zone. A knob or the slider resting at
   full scale from power-up would never select its last zone. Fixed here for K1 and P12; APPLIQUE
@@ -62,16 +61,17 @@ unchanged, and it shows more here: a region that flips level swaps its whole can
 
 ## 2. From label to candy
 
-- **Class** (16): 0..7 are luma slots, 8..15 hue sectors. In the Luma map every region uses its
-  luma level; in the Chroma map a region with any saturation uses its hue sector instead. The
+- **Class** (32): 0..7 are luma slots, 8..31 brightness step (1 dark, 2 middle, 3 light) and hue
+  sector. In the Luma map every region uses its luma level; in the Chroma map a region with any
+  saturation uses its hue sector and the step its level falls in (slots 0–2, 3–5, 6–7). The
   levels in force (P12, 2..8) are spread over the 8 slots (2 levels use slots 0 and 7, 4 use
   0 / 2 / 5 / 7), so the darkest region always gets a theme's darkest candy and the lightest its
   lightest; the hue sectors merge into 2 / 4 / 8 groups with the same slider.
-- **Theme ROM** (256 x 8): bank, theme, class → candy id. 16 themes; each lists 8 candies for
-  the luma slots, re-sorted by measured mean luma when the tables are stamped, and 8 for the hue
-  sectors (violet, pink, red, orange / yellow, yellow-green, green, teal, blue), picked by
+- **Theme ROM** (512 x 8): bank, theme, class → candy id. 16 themes; each lists 8 candies for
+  the luma slots, re-sorted by measured mean luma when the tables are stamped, and 8 x 3 (dark,
+  middle, light) for the hue sectors (violet, pink, red, orange / yellow, yellow-green, green, teal, blue), picked by
   colour as far as the theme allows.
-- **Candy ROMs** (two, 256 x 16, two words per candy): geometry recipe and colours. 96 candies
+- **Candy ROMs** (two, 256 x 16, two words per candy): geometry recipe and colours. 114 candies
   are defined, 128 fit. A candy is a shape, a variant, a size, layout flags and three palette
   colours, so a new candy is a line in `tables.py`, not logic.
 - **Palette ROM** (64 colours): Y / 16, U / 32, V / 32 so that chroma has an exact neutral.
@@ -80,7 +80,7 @@ unchanged, and it shows more here: a region that flips level swaps its whole can
 
 ## 3. Candy generator (F domain, full pixel rate)
 
-Twelve stages, C1..C12, beside H stages 31..37. The first five are APPLIQUE's recipe with a
+Twelve stages, C1..C12, beside H stages 32..38. The first five are APPLIQUE's recipe with a
 hash and a scatter added:
 
 - **Coordinates**: APPLIQUE's two accumulators (Scale is the step; virtual 1080-line units),
@@ -112,7 +112,7 @@ What makes it read as candy rather than as pattern:
 | Edge | APPLIQUE's relief line buffer on a 2-bit height: a lit rim on the upper left of every piece and a contact shadow on the ground at its lower right. |
 | Scatter | Position, size, silhouette, colour and turn per cell from the hash. |
 | Surface | Grain from a second hash on 4-position micro cells: crumbs (take the candy's detail colour), sugar (bright specks, some of them white), nonpareils (eight colours). |
-| Sprinkles | A second small generator on straight axes: one rod per 64-position cell, four directions, eight colours, present when the cell's hash byte is below the density. It overrides colour and height, so sprinkles get rims and shadows too. |
+| Sprinkles | A second small generator on straight axes: one rod per 64-position cell, four directions, eight colours, present when the cell's hash byte is below the density; half length 12 to 22 and half width 3 to 6 with K2. From K2 = 16 up a second layer half a cell further on both axes shares the same hardware: the two layers are computed on alternate pixels. It overrides colour and height, so sprinkles get rims and shadows too. |
 
 Shapes: plain surface (flat, knife waves, pillows, glaze sheen), disc, ring / filled disc,
 bean, chip, rounded square (plain or layered), wedge disc (starlight, citrus slice, quarters),
@@ -146,10 +146,12 @@ lists are sorted from the file `--stats` writes.
 
 ## 5. Things to know
 
-- **Scale is anchored at the top-left corner**, with a 4-count deadband and a quarter-per-frame
-  glide (APPLIQUE's).
-- **Value comes from the candy, not the picture.** K4 Shade adds the region's level back; in
-  the Chroma map a dark coloured region otherwise gets a candy as bright as its hue's candy is.
+- **Scale is anchored at the middle of the screen** (since v2.2.0; it was the top left corner),
+  with a 4-count deadband and a quarter-per-frame glide (APPLIQUE's). In vertical blanking the two
+  coordinate accumulators walk 960 (SD 720) and 540 steps down from zero, and the picture starts there.
+- **Value comes from the candy, not the picture.** K4 Shade adds the region's level back, down to a
+  floor per candy (its mean luma may fall to 60 codes above black; upper byte of colour word 1), so
+  the darkest candies keep their pattern.
 - **Whites are about 81% on screen**: the output stage scales luma toward black (the HD HDMI
   bar conditioning, kept as built in APPLIQUE).
 - `C_SIM_FAST` (sim copies only) makes the adaptive thresholds and the Scale glide settle in

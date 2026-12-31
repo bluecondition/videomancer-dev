@@ -1,5 +1,34 @@
 # SUGARCOAT
 
+## v2.2.0, 2026-12-31 (approved changes of the program review)
+
+- **The darkest candy keeps its pattern** (`cf35` / `cf36` / `ps37` in p_h, floors in `tables.py` `shade_floor`): every candy has a lowest Shade offset, 60 codes above
+  black minus its own mean luma, in the free upper byte of colour word 1. K4 Shade adds the picture's light and dark as before but stops there. At power-up the plain
+  black quarter of the faces clip is now dim chocolate bar; candies that never reached black are unchanged.
+- **K2 Sprinkles buries the candy** (rod tables `C_RODL` / `C_RODW`, second layer `c_two`): rods grow from 24 x 6 to 44 x 12 positions with K2, and from K2 = 16 up a second layer
+  half a cell further on both axes shares the hardware (the layers take turns pixel by pixel). Cover: 2.9 / 8.7 / 18 / 25 % at 25 / 50 / 75 / 100 % (was 3.5 % at most). K2 0 is
+  unchanged; Birthday Cake is bolder (d 100).
+- **Chroma map keeps people in shape** (`f_cls`, `C_TROM` now 512 words, 5 class bits): a coloured region takes its hue AND its level's step, so each hue has a dark, a
+  middle and a light candy. 18 new candies (ids 96 to 113: twists, icings, gingham, macarons, sherbet, black cherry drops) fill the missing dark and light ones. Up to 32 candies.
+- **Scale zooms about the middle of the screen** (p_geo: `gz`, `x0`; p_ctl: signed steps): in vertical blanking the two accumulators walk back from 0 in steps of one
+  virtual pixel (960, SD 720, and 540 of them), counted by the free-running pixel counter. No multiply. The candy sits differently on the picture at every Scale.
+- **Pastel and Gummy, both banks, re-dealt** (`tables.py` TS lines): neighbours are at least 57 codes of mean luma apart at every Variety (were 8 to 40), each set has one
+  truly dark candy, no two white grounds side by side. Gummy Bias and Cut Paper use these sets and change with them.
+- **No black strip along the top** (`C_TOPG` gone; `s_top4`, `s_top2`): the picture's first four lines feed their own newest row into the vertical clean-up instead of
+  the bottom of the field before, and the first two get no relief. (Approved in Applique's review, which says that Sugarcoat gets the same cure.)
+- **Picture edges** (p_out `ov1` .. `ovg`; `C_RING_RD` 81; the valid chain skips stage 16): the first and last pixel are their own neighbours in the output's [1 2 1]. And the
+  syncs left 2 clocks before the picture (82 against 84), so every line began with two columns of a wrong candy from the blanking and lost its last two. Picture
+  and syncs now both take the declared 84.
+- **K1 at the bottom is Candy Shop** (p_ctl): the label-index decode is gone (the default is the first theme anyway); both ends of the knob are exempt from the hysteresis.
+- One register stage more after the clean-up (the class compare left the theme map's address path) and one less after the tone filter: `C_NH` 38, latency unchanged.
+- Preset Init first (the defaults).
+- Against the published version with the zoom pinned at the old corner and Shade off, the unchanged sets are bit-identical inside the picture (rows 8 and down, columns 3 and up).
+  With the new centre every pattern moves: power-up d 166, Chocolate Box 78, Bakery Case 152, Birthday Cake 100, Gummy Bias 211 (720p faces clip).
+  The centre stays put from K3 0 to 1023 at 720p and 480i. Looked at in 1080p30, 720p60 and 480i. No motion of its own, so nothing for the same-speed change.
+- Size 7,151 cells, 17 RAM (HD Analog; was 6,978). Fmax HD Analog 95.3 MHz (seed 14), 93.3 (seed 1). Latency check PASS, 84.
+- Bar risk on HD HDMI: K2 above half and Birthday Cake put many small bright pieces on the picture; look there first.
+- Build (stock LZX flow on core 1.0.3, seed 14, 8 of 8): MHz HD Analog 95.30, SD Analog 93.31, HD HDMI 93.98, SD HDMI 88.18, HD Dual 86.47, SD Dual 88.00, HD Standalone 87.16, SD Standalone 93.07; HD HDMI HSYNC -0.93 ns.
+
 **STATUS: v2.1.0 built 2026-12-05 (router1, seed 1 on all six configs), not yet flashed as Sugarcoat.** Its picture
 is Sugarcoat Diag3's, which Ron approved on hardware ("diag3 is better than I thought, maybe it was
 just settings throwing it off before"), with his dialled-in look captured as the defaults. Design

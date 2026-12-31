@@ -40,11 +40,13 @@ def steps(scale_k, timing=13):
           14: v + (v >> 1), 6: v + (v >> 1), 5: v + (v >> 1), 10: v << 1, 2: v << 1, 1: v << 1}.get(timing, v)
     return xs, ys
 
-def coords(W, H, scale_k=384, timing=13):
+def coords(W, H, scale_k=384, timing=13, centre=True):
     """the four 15-bit coordinates x, y, x+y, x-y of every pixel (T0)"""
     xs, ys = steps(scale_k, timing)
-    xa = (np.arange(W, dtype=np.int64) * xs) & M25
-    ya = (np.arange(H, dtype=np.int64) * ys) & M25
+    # position 0, 0 is the middle of the screen (p_geo: x0, yacc at the first line)
+    v = vstep(scale_k) + 1 if centre else 0
+    xa = (np.arange(W, dtype=np.int64) * xs - v * (720 if timing in (0, 8, 4, 12) else 960)) & M25
+    ya = (np.arange(H, dtype=np.int64) * ys - v * 540) & M25
     X, Y = np.meshgrid(xa, ya)
     gu = (((X >> 8) + (Y >> 8)) & 0x1FFFF) >> 2
     gv = (((X >> 8) - (Y >> 8)) & 0x1FFFF) >> 2
@@ -352,10 +354,14 @@ def grain(cx, cy):
     dot = ((cx & 3) != 0) & ((cy & 3) != 0)
     return dict(dark=dot & ((g & 7) == 0), light=dot & (((g >> 3) & 15) == 0), np=dot & (((g >> 7) & 3) == 0), k=(g >> 9) & 7)
 
-def sprinkles(cx, cy, dens):
-    """dens 0..255 (array or scalar): a cell carries a sprinkle when its hash byte is below it"""
-    pa = cx & 63; pb = cy & 63
-    h = spn16(cell_key((cx >> 6) & 31, (cy >> 6) & 31), RC_SPRK)
+RODL = (12, 13, 15, 16, 18, 19, 21, 22, 17, 18, 21, 23, 25, 27, 30, 31)
+RODW = (3, 3, 4, 4, 5, 5, 6, 6, 4, 4, 5, 6, 7, 7, 8, 8)
+
+def rods(cx, cy, dens, size, layer):
+    """one layer of rods: layer 1 lies half a cell further and has other hashes"""
+    px = cx + 32 * layer; py = cy + 32 * layer
+    pa = px & 63; pb = py & 63
+    h = spn16(cell_key((px >> 6) & 31, (py >> 6) & 31) ^ (layer << 15), RC_SPRK)
     sx = lambda x: x - ((x >> 3) & 1) * 16
     pa = (pa + sx((h >> 3) & 15)) & 63; pb = (pb + sx((h >> 7) & 15)) & 63
     na = 1 - ((pa >> 5) & 1); nb = 1 - ((pb >> 5) & 1)
@@ -364,10 +370,19 @@ def sprinkles(cx, cy, dens):
     same = na == nb
     big = W_(same, l1, ad); small = W_(same, ad, l1)
     o = (h >> 11) & 3
-    rod = W_(o == 0, (da < 12) & (db < 3), W_(o == 1, (db < 12) & (da < 3),
-          W_(o == 2, (small < 4) & (big < 17), (big < 4) & (small < 17))))
-    on = rod & (((h >> 8) & 255) < dens)
-    return on, h & 7
+    al = W_(o == 0, da, W_(o == 1, db, W_(o == 2, big, small)))
+    ac = W_(o == 0, db, W_(o == 1, da, W_(o == 2, small, big)))
+    t = (o >> 1) * 8 + size
+    rod = (al < np.array(RODL)[t]) & (ac < np.array(RODW)[t])
+    return rod & (((h >> 8) & 255) < dens), h & 7
+
+def sprinkles(cx, cy, dens, k2=0):
+    """dens 0..255: a cell carries a sprinkle when its hash byte is below it (array: the first layer,
+    with the floor of the always sprinkled candies); k2 = the knob / 4: the rods' size, the second layer"""
+    on, k = rods(cx, cy, dens, k2 >> 5, 0)
+    if k2 < 4: return on, k
+    on2, k_2 = rods(cx, cy, k2, k2 >> 5, 1)
+    return on | on2, W_(on, k, k_2)
 
 # ----------------------------------------------------------------------------------------
 # relief (as APPLIQUE): height against the sample 2..3 pixels left and two lines up
@@ -382,7 +397,7 @@ def relief_of(ht, il=0):
     return rel
 
 # ----------------------------------------------------------------------------------------
-# fill: class map (H x W, candy class 0..15) -> 10-bit Y, U, V
+# fill: class map (H x W, candy class 0..31) -> 10-bit Y, U, V
 # ----------------------------------------------------------------------------------------
 PALW = np.array(tables.pal_words())
 
@@ -412,7 +427,7 @@ def render(cand, cx, cy, cu, cv, gloss=9, sprk=0, angle=False, il=0, ybias=None)
         if (g1 >> 7) & 1: dens[mk] = np.maximum(dens[mk], 150)
         reg[mk] = r[mk]; ht[mk] = o['ht'][mk]; sv[mk] = s[mk]; spec[mk] = sp[mk]; idx[mk] = ix[mk]
     # sprinkle overlay
-    on, sk = sprinkles(cx, cy, dens)
+    on, sk = sprinkles(cx, cy, dens, sprk)
     idx = W_(on, sk, idx); ht = W_(on, 3, ht); sv = W_(on, 16, sv); spec = spec & ~on
     if gloss < 2: spec = spec & False
     idx = W_(spec, tables.WHITE, idx); sv = W_(spec, 0, sv)
@@ -433,7 +448,7 @@ def to_rgb(Y, U, V):
     return (np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 # ----------------------------------------------------------------------------------------
-# class map (as p_h stage 29 -> 30): label {lum, hue, sat} -> class 0..15
+# class map (as p_h stage 29 -> 30): label {lum, hue, sat} -> class 0..31
 # ----------------------------------------------------------------------------------------
 SPREAD = {2: [0, 7], 3: [0, 4, 7], 4: [0, 2, 5, 7], 5: [0, 2, 4, 5, 7], 6: [0, 1, 3, 4, 6, 7],
           7: [0, 1, 2, 4, 5, 6, 7], 8: [0, 1, 2, 3, 4, 5, 6, 7]}
@@ -442,7 +457,8 @@ HMASK = {2: 4, 3: 4, 4: 6, 5: 6, 6: 7, 7: 7, 8: 7}
 def classes(lab, nlev, luma_map=False):
     lum = np.array(SPREAD[nlev] + [7] * (8 - nlev))[lab['lum']]
     if luma_map: return lum
-    return W_(lab['sat'] != 0, 8 + (lab['hue'] & HMASK[nlev]), lum)
+    step = W_(lum < 3, 1, W_(lum < 6, 2, 3))                  # dark, middle, light candy of the hue
+    return W_(lab['sat'] != 0, 8 * step + (lab['hue'] & HMASK[nlev]), lum)
 
 def theme_candies(theme, bank=0):
     _, luma, hue = tables.THEMES[bank * 8 + theme]
@@ -509,6 +525,7 @@ def picture(img, theme=0, bank=0, nlev=5, luma_map=False, scale_k=384, gloss=9, 
     cand = theme_candies(theme, bank)[cls]
     cx, cy, cu, cv = coords(W, H, scale_k)
     yb = ((cen[lab['lum']] - 128) * shade) >> 2          # K4 Shade: (cen - 128) x shade / 4, 10-bit units
+    yb = np.maximum(yb, np.array([-4 * tables.shade_floor(c['name']) for c in tables.CANDIES])[cand])   # ... down to the candy's own limit
     Y, U, V = render(cand, cx, cy, cu, cv, gloss, sprk, angle, 0, yb)
     if lines:
         bd = (cls != np.hstack([cls[:, :2], cls[:, :-2]])) | (cls != np.vstack([cls[:1], cls[:-1]]))
@@ -536,18 +553,18 @@ def sheet(out, scale_k=384, S=224, cols=8, ids=None, gloss=9, sprk=0, angle=Fals
 
 def themes_sheet(out, scale_k=384, S=150):
     n = len(tables.THEMES)
-    img = Image.new('RGB', (16 * (S + 4) + 4, n * (S + 16) + 4), (24, 24, 24))
+    img = Image.new('RGB', (32 * (S + 4) + 4, n * (S + 16) + 4), (24, 24, 24))
     d = ImageDraw.Draw(img)
     for ti, (name, luma, hue) in enumerate(tables.THEMES):
         for j, ci in enumerate(luma + hue):
             img.paste(Image.fromarray(swatch(ci, S, scale_k)), (4 + j * (S + 4), 16 + ti * (S + 16)))
-        d.text((6, 3 + ti * (S + 16)), f'{ti} {name}   (8 luma slots dark -> light, then 8 hue sectors)', fill=(235, 235, 235))
+        d.text((6, 3 + ti * (S + 16)), f'{ti} {name}   (8 luma slots dark -> light, then the dark, middle and light candy of the 8 hue sectors)', fill=(235, 235, 235))
     img.save(out)
 
 def stats(scale_k=384, S=256):
     """mean 10-bit luma and mean hue sector of every candy (for sorting the themes)"""
     res = []
-    cx, cy, cu, cv = coords(S, S, scale_k)
+    cx, cy, cu, cv = coords(S, S, scale_k, centre=False)
     for ci, c in enumerate(tables.CANDIES):
         Y, U, V = render(np.full((S, S), ci, np.int64), cx, cy, cu, cv, 9, 0)
         du = U.mean() - 512; dv = V.mean() - 512

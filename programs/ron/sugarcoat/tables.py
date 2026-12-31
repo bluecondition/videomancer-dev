@@ -10,9 +10,11 @@
   CROM (256 x 16)           2 words per candy id: the colours (palette indices)
         word 0: [5:0] A (ground)  [11:6] B (piece)  [13:12] assortment (0 one colour, 1 pair,
                 2 four, 3 eight: the low bits of B come from the cell hash / band index)
-        word 1: [5:0] C (detail)
-  TROM (256 x 8)            theme map: [bank][theme 2:0][class 3:0] -> candy id.  Classes 0..7
-                            are the luma slots (dark -> light), 8..15 the hue sectors.
+        word 1: [5:0] C (detail)  [15:8] lowest K4 Shade offset / 4, minus 256: how far the
+                picture's shade may darken this candy before its pattern drowns in black
+  TROM (512 x 8)            theme map: [bank][theme 2:0][class 4:0] -> candy id.  Classes 0..7
+                            are the luma slots (dark -> light), 8..15 the dark, 16..23 the
+                            middle and 24..31 the light candy of the eight hue sectors.
 
 Shapes, variants and what the fields mean: see p_fill in sugarcoat.vhd; model.py mirrors it
 operation for operation.  `python3 tables.py` rewrites the constants between the TABLES
@@ -44,6 +46,9 @@ PALETTE = [
     # 48..55
     ('pistachio', (165, 200, 110)), ('strawberry', (235, 90, 110)), ('lilac', (190, 150, 220)), ('sky', (120, 190, 240)),
     ('plum', (95, 40, 80)), ('rust', (175, 80, 35)), ('olive', (120, 125, 50)), ('grey', (128, 128, 128)),
+    # 56..61 the dark end of the hues that had none
+    ('d violet', (66, 30, 112)), ('d berry', (128, 20, 76)), ('d moss', (78, 90, 16)), ('d green', (14, 84, 48)),
+    ('d teal', (6, 82, 92)), ('navy', (22, 40, 118)),
 ]
 PALETTE += [('spare', (128, 128, 128))] * (63 - len(PALETTE)) + [('WHITE', (255, 255, 255))]
 PIDX = {n: i for i, (n, _) in enumerate(PALETTE)}
@@ -184,6 +189,26 @@ CANDIES = [
     K('candy gingham', 'check', 3, 0, A='p white', B='cane red', C='p pink', shd=MATTE),
     K('ribbon candy', 'zigzag', 2, 0, B='cane red', C='p white', shd=GLOSSY),
     K('fondant stripes', 'stripe', 1, 1, A='p white', B='p blue', C='p pink', shd=MATTE, bias=1),
+    # ---- dark kin for the Chroma map: every hue needs a dark, a middle and a light candy ----
+    K('grape twists', 'tube', 2, 0, A='liquorice', B='d violet', shd=GLOSSY),
+    K('raspberry twists', 'tube', 2, 0, A='liquorice', B='d berry', shd=GLOSSY, turn=1),
+    K('sour apple twists', 'tube', 2, 0, A='liquorice', B='d moss', shd=GLOSSY),
+    K('spearmint twists', 'tube', 2, 0, A='liquorice', B='d green', shd=GLOSSY, turn=1),
+    K('blue mint twists', 'tube', 2, 0, A='liquorice', B='d teal', shd=GLOSSY),
+    K('blueberry twists', 'tube', 2, 0, A='liquorice', B='navy', shd=GLOSSY, turn=1),
+    K('blackberry icing', 'rosette', 0, 1, A='d violet', B='d violet', shd=SOFT, stg=1),
+    K('raspberry icing', 'ridge', 0, 0, B='d berry', shd=SOFT, turn=1),
+    K('lime icing', 'zigzag', 0, 0, B='d moss', shd=SOFT),
+    K('dark mint icing', 'basket', 0, 1, B='d green', shd=SOFT),
+    K('peacock icing', 'quilt', 1, 1, B='d teal', shd=GLOSSY),
+    K('midnight icing', 'scallop', 1, 1, B='navy', hst=1, shd=SOFT),
+    K('black cherry drops', 'disc', 1, 0, A='plum', B='jam', shd=JELLY, stg=1, jit=1),
+    # ---- light kin ----
+    K('violet macarons', 'ring', 2, 1, A='p white', B='p lavender', C='lilac', shd=SOFT, stg=1, jit=1),
+    K('lime sherbet', 'scallop', 2, 1, B='p lemon', C='p mint', hst=1, shd=MATTE),
+    K('mint gingham', 'check', 3, 0, A='p white', B='mint green', C='p mint', shd=MATTE),
+    K('aqua gingham', 'check', 3, 0, A='p white', B='teal', C='p aqua', shd=MATTE),
+    K('sky macarons', 'ring', 2, 1, A='p white', B='p blue', C='sky', shd=SOFT, stg=1, jit=1),
 ]
 CIDX = {c['name']: i for i, c in enumerate(CANDIES)}
 assert len(CANDIES) <= 128 and len(CIDX) == len(CANDIES)
@@ -196,24 +221,29 @@ assert len(CANDIES) <= 128 and len(CIDX) == len(CANDIES)
 THEMES = []        # filled in after the candies are tuned (see bottom)
 
 def T(name, luma, hue):
-    assert len(luma) == 8 and len(hue) == 8
-    THEMES.append((name, [CIDX[n] for n in luma], [CIDX[n] for n in hue]))
+    assert len(luma) == 8 and len(hue) == 8 and all(len(h) == 3 for h in hue)
+    THEMES.append((name, [CIDX[n] for n in luma], [CIDX[h[k]] for k in range(3) for h in hue]))
 
 def trom_words():
     assert len(THEMES) == 16, len(THEMES)
     w = []
     for _, luma, hue in THEMES:
         w += luma + hue
-    return w + [0] * (256 - len(w))
+    return w + [0] * (512 - len(w))
 
 def grom_words():
     w = []
     for c in CANDIES: w += [c['g0'], c['g1']]
     return w + [0] * (256 - len(w))
 
+def shade_floor(name):
+    """how far K4 Shade may darken this candy, in steps of 4 luma codes (1..256): its own mean
+    luma may fall to 60 codes above black"""
+    return max(1, (LUMA_Y.get(name, 1023) - 64 - 60) // 4)
+
 def crom_words():
     w = []
-    for c in CANDIES: w += [c['c0'], c['c1']]
+    for c in CANDIES: w += [c['c0'], c['c1'] | (256 - shade_floor(c['name'])) << 8]
     return w + [0] * (256 - len(w))
 
 # ----------------------------------------------------------------------------------------
@@ -227,7 +257,7 @@ def _arr(name, typ, words, digits):
 
 def vhdl_consts():
     return ('    type t_rom16 is array (0 to 255) of std_logic_vector(15 downto 0);\n'
-            '    type t_rom8  is array (0 to 255) of std_logic_vector(7 downto 0);\n'
+            '    type t_rom8  is array (0 to 511) of std_logic_vector(7 downto 0);\n'
             '    -- palette: Y / 16, U / 32, V / 32\n' + _arr('C_PAL', 't_rom16', pal_words(), 4)
             + '    -- candy geometry, 2 words per candy\n' + _arr('C_GROM', 't_rom16', grom_words(), 4)
             + '    -- candy colours, 2 words per candy\n' + _arr('C_CROM', 't_rom16', crom_words(), 4)
@@ -242,7 +272,8 @@ def stamp(path):
 # ----------------------------------------------------------------------------------------
 # the 16 themes (K1 x S9).  Luma lists are re-sorted by the measured mean luma of each candy
 # (LUMA_Y, from `model.py --stats`) so a theme always runs dark -> light.
-# hue order: violet, pink, red, orange / yellow, yellow-green, green, teal, blue
+# hue order: violet, pink, red, orange / yellow, yellow-green, green, teal, blue; each with
+# its dark, middle and light candy (the Chroma map picks by the region's brightness level)
 # ----------------------------------------------------------------------------------------
 import json as _json
 _yf = pathlib.Path(__file__).resolve().parent / 'candy_luma.json'
@@ -253,38 +284,86 @@ def TS(name, luma, hue):
 
 # bank A
 TS('Candy Shop', ['dark chocolate bar', 'liquorice twists', 'chocolate lentils', 'candy corn', 'liquorice allsorts', 'candy canes', 'gumballs', 'jelly beans'],
-   ['grape gumdrops', 'bubblegum', 'cinnamon hearts', 'butterscotch discs', 'lime slices', 'spearmint starlights', 'aqua rock candy', 'blue raspberry rings'])
+   [('grape twists', 'grape gumdrops', 'cotton candy'), ('raspberry twists', 'bubblegum', 'conversation hearts'),
+    ('red twists', 'cinnamon hearts', 'peppermint bark'), ('honeycomb toffee', 'orange slices', 'butterscotch discs'),
+    ('sour apple twists', 'lime slices', 'lime sherbet'), ('spearmint twists', 'green apple rings', 'mint gingham'),
+    ('blue mint twists', 'aqua rock candy', 'aqua fondant'), ('blueberry twists', 'blue raspberry rings', 'blue lollies')])
 TS('Bakery', ['double chocolate cookie', 'sandwich cookies', 'gingerbread icing', 'chocolate chip cookie', 'stroopwafel', 'waffle cone', 'iced sugar cookies', 'meringue kisses'],
-   ['lavender rosettes', 'raspberry macarons', 'jam thumbprints', 'shortbread', 'pistachio macarons', 'mint chip', 'mint frosting', 'blue buttercream'])
+   [('blackberry icing', 'lavender rosettes', 'violet macarons'), ('raspberry icing', 'doughnut glaze', 'marshmallows'),
+    ('chocolate rosettes', 'raspberry macarons', 'battenberg'), ('caramel drizzle', 'lattice pie', 'shortbread'),
+    ('lime icing', 'pistachio frosting', 'pistachio macarons'), ('dark mint icing', 'mint chip', 'mint frosting'),
+    ('peacock icing', 'aqua rock candy', 'aqua fondant'), ('midnight icing', 'blue buttercream', 'sky macarons')])
 TS('Chocolate', ['dark chocolate bar', 'chocolate truffles', 'milk chocolate bar', 'chocolate frosting', 'peanut butter cups', 'nonpareil chocolates', 'caramel drizzle', 'white chocolate bar'],
-   ['chocolate lentils', 'rocky road', 'red twists', 'honeycomb toffee', 'marble fudge', 'mint chip', 'cookies and cream bar', 'chocolate fingers'])
+   [('blackberry icing', 'chocolate lentils', 'lavender rosettes'), ('raspberry icing', 'neapolitan', 'turkish delight'),
+    ('toblerone', 'marble fudge', 'crinkle cookie'), ('chocolate fingers', 'honeycomb toffee', 'caramels'),
+    ('lime icing', 'pistachio frosting', 'pistachio macarons'), ('dark mint icing', 'mint chip', 'mint frosting'),
+    ('peacock icing', 'aqua rock candy', 'cookies and cream bar'), ('midnight icing', 'blueberry gumdrops', 'sky macarons')])
 TS('Frosting', ['chocolate rosettes', 'chocolate frosting', 'doughnut glaze', 'piped buttercream', 'shell border', 'funfetti frosting', 'quilted fondant', 'meringue kisses'],
-   ['lavender rosettes', 'rosettes', 'strawberry buttercream', 'basketweave piping', 'pistachio frosting', 'mint frosting', 'aqua fondant', 'blue buttercream'])
+   [('blackberry icing', 'lavender rosettes', 'cotton candy'), ('raspberry icing', 'strawberry buttercream', 'rosettes'),
+    ('gingerbread icing', 'raspberry macarons', 'battenberg'), ('caramel drizzle', 'waffle cone', 'basketweave piping'),
+    ('lime icing', 'pistachio frosting', 'lime sherbet'), ('dark mint icing', 'mint chip', 'mint frosting'),
+    ('peacock icing', 'aqua rock candy', 'aqua gingham'), ('midnight icing', 'blue buttercream', 'sky macarons')])
 TS('Liquorice', ['pink and white capsules', 'liquorice twists', 'red twists', 'sandwich cookies', 'liquorice allsorts', 'neapolitan', 'crinkle cookie', 'cookies and cream bar'],
-   ['violet rock candy', 'candy gingham', 'red twists', 'candy corn', 'lemon drops', 'green apple rings', 'teal jelly beans', 'blue lollies'])
-TS('Pastel', ['doughnut glaze', 'gummy rings', 'marshmallows', 'speckled eggs', 'conversation hearts', 'saltwater taffy', 'rock candy', 'candy buttons'],
-   ['lavender rosettes', 'cotton candy', 'raspberry macarons', 'shell border', 'pistachio macarons', 'mint frosting', 'aqua fondant', 'fondant stripes'])
-TS('Gummy', ['red twists', 'sour belts', 'gummy rings', 'gumdrops', 'fruit slices', 'jelly beans', 'turkish delight', 'rock candy'],
-   ['grape gumdrops', 'bubblegum', 'cherry drops', 'orange slices', 'lime slices', 'green apple rings', 'teal jelly beans', 'blue raspberry rings'])
+   [('grape twists', 'violet rock candy', 'fondant stripes'), ('raspberry twists', 'bubblegum', 'conversation hearts'),
+    ('chocolate fingers', 'ribbon candy', 'peppermint bark'), ('candy corn', 'orange slices', 'lemon drops'),
+    ('sour apple twists', 'lime slices', 'lime sherbet'), ('spearmint twists', 'green apple rings', 'mint gingham'),
+    ('blue mint twists', 'teal jelly beans', 'aqua gingham'), ('blueberry twists', 'blue raspberry rings', 'blue lollies')])
+TS('Pastel', ['blackberry icing', 'strawberry buttercream', 'blue raspberry rings', 'mint chip', 'bullseyes', 'marshmallows', 'rock candy', 'quilted fondant'],
+   [('grape gumdrops', 'lavender rosettes', 'fondant stripes'), ('raspberry icing', 'doughnut glaze', 'conversation hearts'),
+    ('cherry drops', 'raspberry macarons', 'cotton candy'), ('stroopwafel', 'gummy rings', 'shell border'),
+    ('lime icing', 'pistachio frosting', 'pistachio macarons'), ('dark mint icing', 'green apple rings', 'mint frosting'),
+    ('peacock icing', 'aqua rock candy', 'aqua fondant'), ('blueberry gumdrops', 'blue buttercream', 'sky macarons')])
+TS('Gummy', ['red twists', 'chocolate lentils', 'blueberry gumdrops', 'violet rock candy', 'orange slices', 'spearmint starlights', 'turkish delight', 'meringue kisses'],
+   [('grape twists', 'grape gumdrops', 'cotton candy'), ('raspberry twists', 'bubblegum', 'conversation hearts'),
+    ('black cherry drops', 'cherry drops', 'watermelon slices'), ('candy corn', 'gummy rings', 'lemon drops'),
+    ('sour apple twists', 'lime slices', 'lime sherbet'), ('spearmint twists', 'green apple rings', 'mint gingham'),
+    ('blue mint twists', 'teal jelly beans', 'aqua fondant'), ('blueberry twists', 'blue raspberry rings', 'blue lollies')])
 TS('Peppermint', ['dark chocolate bar', 'red twists', 'gingerbread icing', 'candy canes', 'starlight mints', 'spearmint starlights', 'peppermint bark', 'quilted fondant'],
-   ['grape jelly beans', 'ribbon candy', 'cinnamon hearts', 'caramels', 'pistachio frosting', 'spearmint starlights', 'mint frosting', 'blue lollies'])
+   [('grape twists', 'grape jelly beans', 'cotton candy'), ('raspberry twists', 'bubblegum', 'rosettes'),
+    ('black cherry drops', 'ribbon candy', 'candy gingham'), ('peanut butter cups', 'stroopwafel', 'butterscotch discs'),
+    ('sour apple twists', 'pistachio frosting', 'lime sherbet'), ('spearmint twists', 'green apple rings', 'mint gingham'),
+    ('blue mint twists', 'teal jelly beans', 'aqua gingham'), ('blueberry twists', 'blue raspberry rings', 'blue lollies')])
 # bank B: a second helping of each
 TS('Candy Shop B', ['milk chocolate bar', 'red twists', 'peanut butter cups', 'sour belts', 'starlight mints', 'lollipops', 'bullseyes', 'candy buttons'],
-   ['violet rock candy', 'doughnut glaze', 'ribbon candy', 'candy corn', 'lemon drops', 'green apple rings', 'candy sticks', 'blue lollies'])
+   [('grape twists', 'grape jelly beans', 'violet macarons'), ('raspberry icing', 'doughnut glaze', 'marshmallows'),
+    ('black cherry drops', 'ribbon candy', 'watermelon slices'), ('candy corn', 'orange slices', 'butterscotch discs'),
+    ('lime icing', 'lime slices', 'candy sticks'), ('spearmint twists', 'green apple rings', 'mint gingham'),
+    ('blue mint twists', 'teal jelly beans', 'aqua gingham'), ('midnight icing', 'blueberry gumdrops', 'blue lollies')])
 TS('Bakery B', ['rocky road', 'toblerone', 'marble fudge', 'lattice pie', 'wafer layers', 'shortbread', 'battenberg', 'crinkle cookie'],
-   ['grape gumdrops', 'iced sugar cookies', 'jam thumbprints', 'waffle cone', 'pistachio macarons', 'mint frosting', 'aqua fondant', 'blue buttercream'])
+   [('blackberry icing', 'grape gumdrops', 'violet macarons'), ('raspberry icing', 'doughnut glaze', 'rosettes'),
+    ('chocolate truffles', 'chocolate chip cookie', 'iced sugar cookies'), ('gingerbread icing', 'stroopwafel', 'shell border'),
+    ('lime icing', 'pistachio frosting', 'pistachio macarons'), ('dark mint icing', 'mint chip', 'mint frosting'),
+    ('peacock icing', 'aqua rock candy', 'aqua fondant'), ('midnight icing', 'blue buttercream', 'sky macarons')])
 TS('Chocolate B', ['dark chocolate bar', 'chocolate fingers', 'rocky road', 'toblerone', 'double chocolate cookie', 'chocolate lentils', 'marble fudge', 'cookies and cream bar'],
-   ['nonpareil chocolates', 'neapolitan', 'chocolate truffles', 'peanut butter cups', 'caramel drizzle', 'mint chip', 'white chocolate bar', 'sandwich cookies'])
+   [('blackberry icing', 'grape gumdrops', 'lavender rosettes'), ('raspberry icing', 'neapolitan', 'turkish delight'),
+    ('chocolate truffles', 'nonpareil chocolates', 'wafer layers'), ('peanut butter cups', 'honeycomb toffee', 'white chocolate bar'),
+    ('lime icing', 'pistachio frosting', 'pistachio macarons'), ('dark mint icing', 'mint chip', 'mint frosting'),
+    ('peacock icing', 'aqua rock candy', 'aqua gingham'), ('midnight icing', 'blueberry gumdrops', 'sky macarons')])
 TS('Frosting B', ['chocolate rosettes', 'caramel drizzle', 'strawberry buttercream', 'rosettes', 'mint frosting', 'basketweave piping', 'sugar pearls', 'funfetti frosting'],
-   ['violet rock candy', 'doughnut glaze', 'piped buttercream', 'shell border', 'pistachio frosting', 'spearmint starlights', 'aqua fondant', 'cotton candy'])
+   [('blackberry icing', 'lavender rosettes', 'cotton candy'), ('raspberry icing', 'doughnut glaze', 'marshmallows'),
+    ('chocolate frosting', 'piped buttercream', 'iced sugar cookies'), ('gingerbread icing', 'waffle cone', 'shell border'),
+    ('lime icing', 'pistachio frosting', 'lime sherbet'), ('dark mint icing', 'mint chip', 'mint gingham'),
+    ('peacock icing', 'aqua rock candy', 'aqua fondant'), ('midnight icing', 'blue buttercream', 'sky macarons')])
 TS('Liquorice B', ['dark chocolate bar', 'pink and white capsules', 'chocolate truffles', 'liquorice twists', 'rocky road', 'double chocolate cookie', 'nonpareil chocolates', 'liquorice allsorts'],
-   ['grape jelly beans', 'pink and white capsules', 'red twists', 'honeycomb toffee', 'candy corn', 'mint chip', 'teal jelly beans', 'chocolate lentils'])
-TS('Pastel B', ['bullseyes', 'candy sticks', 'marshmallows', 'turkish delight', 'nougat', 'meringue kisses', 'fondant stripes', 'cotton candy'],
-   ['grape gumdrops', 'conversation hearts', 'candy gingham', 'saltwater taffy', 'speckled eggs', 'pistachio macarons', 'aqua rock candy', 'blueberry gumdrops'])
-TS('Gummy B', ['chocolate lentils', 'watermelon slices', 'butterscotch discs', 'gumballs', 'lollipops', 'cherry drops', 'lemon drops', 'gumdrops'],
-   ['grape jelly beans', 'bubblegum', 'watermelon slices', 'orange slices', 'lemon drops', 'lime slices', 'aqua rock candy', 'blueberry gumdrops'])
+   [('grape twists', 'grape gumdrops', 'grape jelly beans'), ('raspberry twists', 'strawberry buttercream', 'bubblegum'),
+    ('red twists', 'cherry drops', 'candy canes'), ('candy corn', 'honeycomb toffee', 'orange slices'),
+    ('sour apple twists', 'pistachio frosting', 'lime slices'), ('spearmint twists', 'green apple rings', 'mint chip'),
+    ('blue mint twists', 'peacock icing', 'teal jelly beans'), ('blueberry twists', 'blueberry gumdrops', 'blue buttercream')])
+TS('Pastel B', ['raspberry twists', 'nonpareil chocolates', 'blueberry gumdrops', 'cinnamon hearts', 'lavender rosettes', 'cotton candy', 'fondant stripes', 'nougat'],
+   [('grape gumdrops', 'grape jelly beans', 'violet macarons'), ('strawberry buttercream', 'rosettes', 'conversation hearts'),
+    ('cherry drops', 'candy gingham', 'marshmallows'), ('stroopwafel', 'caramels', 'shell border'),
+    ('lime icing', 'lime slices', 'pistachio macarons'), ('dark mint icing', 'green apple rings', 'mint frosting'),
+    ('peacock icing', 'aqua rock candy', 'aqua gingham'), ('midnight icing', 'blue buttercream', 'sky macarons')])
+TS('Gummy B', ['grape twists', 'chocolate lentils', 'cherry drops', 'aqua rock candy', 'gumballs', 'lemon drops', 'conversation hearts', 'nougat'],
+   [('blackberry icing', 'grape jelly beans', 'cotton candy'), ('raspberry twists', 'bubblegum', 'turkish delight'),
+    ('red twists', 'cinnamon hearts', 'watermelon slices'), ('candy corn', 'orange slices', 'fruit slices'),
+    ('sour apple twists', 'lime slices', 'lime sherbet'), ('spearmint twists', 'green apple rings', 'spearmint starlights'),
+    ('blue mint twists', 'teal jelly beans', 'aqua fondant'), ('blueberry twists', 'blueberry gumdrops', 'blue lollies')])
 TS('Peppermint B', ['liquorice twists', 'toblerone', 'gingerbread icing', 'cinnamon hearts', 'candy canes', 'ribbon candy', 'peppermint bark', 'sugar pearls'],
-   ['violet rock candy', 'starlight mints', 'red twists', 'candy corn', 'pistachio frosting', 'spearmint starlights', 'aqua rock candy', 'blue lollies'])
+   [('grape twists', 'violet rock candy', 'cotton candy'), ('raspberry icing', 'piped buttercream', 'rosettes'),
+    ('red twists', 'cherry drops', 'starlight mints'), ('peanut butter cups', 'honeycomb toffee', 'butterscotch discs'),
+    ('sour apple twists', 'pistachio frosting', 'lime sherbet'), ('spearmint twists', 'green apple rings', 'mint gingham'),
+    ('blue mint twists', 'aqua rock candy', 'aqua gingham'), ('blueberry twists', 'blue raspberry rings', 'blue lollies')])
 
 if __name__ == '__main__':
     p = pathlib.Path(__file__).resolve().parent / 'sugarcoat.vhd'
