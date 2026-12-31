@@ -4,7 +4,7 @@
 processing_delay_clks = 16
 program_id = "com.czartroniks.etchwarp"
 program_name = "Etchwarp"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -20,7 +20,7 @@ name_label = "Threshold"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 388
+initial_value = 960
 display_float_digits = 1
 suffix_label = "%"
 
@@ -112,7 +112,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
-rotary_potentiometer_1 = 388
+rotary_potentiometer_1 = 960
 rotary_potentiometer_2 = 864
 rotary_potentiometer_3 = 424
 rotary_potentiometer_4 = 371
@@ -127,45 +127,45 @@ linear_potentiometer_12 = 172
 
 [[preset]]
 name = "Block Etch"
-rotary_potentiometer_1 = 60
-rotary_potentiometer_2 = 864
-rotary_potentiometer_3 = 424
-rotary_potentiometer_4 = 371
-rotary_potentiometer_5 = 600
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_1 = 380
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 500
+rotary_potentiometer_4 = 200
+rotary_potentiometer_5 = 900
+rotary_potentiometer_6 = 128
 toggle_switch_7 = 0
 toggle_switch_8 = 1
-toggle_switch_9 = 1
+toggle_switch_9 = 0
 toggle_switch_10 = 1
-toggle_switch_11 = 0
-linear_potentiometer_12 = 172
+toggle_switch_11 = 1
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Boiling Grid"
-rotary_potentiometer_1 = 388
-rotary_potentiometer_2 = 864
-rotary_potentiometer_3 = 700
-rotary_potentiometer_4 = 371
-rotary_potentiometer_5 = 500
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_1 = 347
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 350
+rotary_potentiometer_4 = 200
+rotary_potentiometer_5 = 780
+rotary_potentiometer_6 = 128
 toggle_switch_7 = 1
 toggle_switch_8 = 1
-toggle_switch_9 = 1
-toggle_switch_10 = 1
-toggle_switch_11 = 0
-linear_potentiometer_12 = 600
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 500
 
 [[preset]]
 name = "Sharp Colour"
-rotary_potentiometer_1 = 388
-rotary_potentiometer_2 = 400
-rotary_potentiometer_3 = 424
-rotary_potentiometer_4 = 371
+rotary_potentiometer_1 = 496
+rotary_potentiometer_2 = 800
+rotary_potentiometer_3 = 350
+rotary_potentiometer_4 = 200
 rotary_potentiometer_5 = 800
-rotary_potentiometer_6 = 600
+rotary_potentiometer_6 = 128
 toggle_switch_7 = 1
-toggle_switch_8 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
-toggle_switch_10 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 172
+linear_potentiometer_12 = 0

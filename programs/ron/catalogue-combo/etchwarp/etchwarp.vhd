@@ -8,29 +8,36 @@
 -- value-noise displacement + pixelation.  Two knobs each; the switches and
 -- the slider decide how they combine.
 --
---   K1 Threshold edge threshold
+--   K1 Threshold edge threshold, squared curve: many lines .. almost none
 --   K2 Ink       edge line strength (mixed over the picture)
 --   K3 Noise     value-noise displacement amount (64x32 lattice, scrolling;
---                1080-line px, scaled per mode)
---   K4 Speed     lattice scroll speed
+--                1080-line px, scaled per mode); moves picture and lines
+--   K4 Speed     lattice scroll speed (the same in every video format)
 --   K5 Cells     pixel cell width 1 .. 64 px (1080-line px, scaled per mode)
 --   K6 Rows      cell height = width / 1, 2, 4, 8
 --
 --   S7  Lines    edges drawn over the picture / edges only on black
 --   S8  Order    noise moves the cell grid / noise moves the content
 --   S9  Luma     pixelate luma only (chroma stays sharp)
---   S10 Colour   edge lines take the source chroma / are white
+--   S10 Colour   edge lines take the source chroma, fuller and darker / white
 --   S11 Blocks   edges detected on the pixelated picture / on the smooth one
 --   P12 Flow     extra noise scroll speed and amount together
 --
+-- Smooth edges (S11 off): p_edge finds them on the way IN, across and down,
+-- in luma averaged over 4 px (SD: 2), and stores a 2-bit line strength per
+-- pixel in two line banks of its own.  The strength is read at the noise-
+-- displaced address without the cells, so the lines bend with the picture.
+-- Block edges (S11 on): the 2-px step of the fetched, pixelated luma.
+--
 -- Edge clamp: reads that leave the line, or land in its C_EDGE blanking
 -- columns, take the line's own edge pixel -- the fill continues the colour
--- leading up to it, with no black seam.
--- Line buffer read a line late; noise lattice engine (roulette) drives the
--- read address, cells hold it; edges from the fetched luma.  Latency 14
--- clocks, all modes, blanking-gated.
+-- leading up to it, with no black seam; no line is drawn there.
 --
--- v0.1.6 (2026-10-17): resolution scaling.  The lattice, the cells and the
+-- One dual-bank line buffer (pixel cells and noise both only bend its
+-- read address, cells hold it).  Latency 16 clocks, all modes, blanking-
+-- gated; stages 13..16 are the [1 2 1] of the lines-only picture.
+--
+-- Resolution scaling: the lattice, the cells and the
 -- displacement live on a virtual 1080-line canvas, stepped per mode from the
 -- video timing ID (registers_in(8)): x in half units per pixel (1080: 2,
 -- 720p: 3, SD: 4 -- 720 px span 1440 units), y in Q.8 units per FIELD line
@@ -40,8 +47,7 @@
 -- cell width / height count virtual units (wrap by subtracting the size);
 -- the displacement amplitude is x 2/3 at 720p and x 1/2 at SD.  So the warp
 -- and the blocks keep their size relative to the screen height, and SD's
--- cells stay square on the 4:3 screen.  1080p is unchanged (every step is
--- exactly 1.0).
+-- cells stay square on the 4:3 screen.  At 1080p every step is exactly 1.0.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -54,15 +60,9 @@ use work.core_pkg.all;
 use work.all;
 
 architecture etchwarp of program_top is
-    -- IO-align pad: 2 register stages after the program's own output so the
-    -- data_in -> data_out latency (14 + 2 = 16 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 16;
-    signal s_io_align_in : t_video_stream_yuv444_30b;
-    type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
-    signal s_io_align_pad : t_io_align_pad;
-
-    constant C_LAT : integer := 14;
+    -- data_in -> data_out latency in clocks; a multiple of 4, as the SDK
+    -- requires; must match processing_delay_clks in the TOML.
+    constant C_LAT : integer := 16;
     constant C_SEED_NOISE : unsigned(15 downto 0) := x"3C6E";
 
     function f_round1(k : unsigned(15 downto 0)) return unsigned is
@@ -107,6 +107,17 @@ architecture etchwarp of program_top is
             when others     => return to_unsigned(256, 12);   -- 1080p: 1.0
         end case;
     end function;
+    -- eighths of the scroll step per field: 1080p30 moves by whole steps, the
+    -- other formats by as much less or more as they have more or fewer fields
+    function f_ospd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 1 | 5 | 8 | 12 => return to_unsigned(5, 4);    -- 50 fields a second
+            when 7 | 13         => return to_unsigned(8, 4);    -- 30
+            when 3 | 9 | 11     => return to_unsigned(10, 4);   -- 24, 25
+            when others         => return to_unsigned(4, 4);    -- 60
+        end case;
+    end function;
     -- (x step) * d for x steps 2 / 3 / 4
     function f_xmul(d : signed(10 downto 0); xs : unsigned(2 downto 0)) return signed is
     begin
@@ -140,11 +151,15 @@ architecture etchwarp of program_top is
     signal s_k_thr, s_k_ink, s_k_noise, s_k_speed, s_k_cells, s_k_rows : unsigned(9 downto 0);
     -- K6 Rows label decode, registered.  Labelled defaults: at program load
     -- the firmware writes the initial_value_label's INDEX (0..3) into the
-    -- register, not a 0..1023 position, so a value below 4 is the index.
+    -- register, not a 0..1023 position, so a value below 4 is the index --
+    -- until the knob has been at 4 or more once (s_rows_live).
     signal s_rows_idx : unsigned(1 downto 0) := (others => '0');
+    signal s_rows_live : std_logic := '0';
     signal s_sw_over, s_sw_order, s_sw_lumaonly, s_sw_colour, s_sw_blocks : std_logic;
     signal s_p_flow : unsigned(9 downto 0);
-    signal s_thr    : unsigned(9 downto 0) := (others => '0');
+    signal s_thr_sq : unsigned(19 downto 0) := (others => '1');
+    signal s_thr    : unsigned(9 downto 0) := (others => '1');    -- 12 + 3/8 K1^2 / 1024
+    signal s_thr3   : unsigned(11 downto 0) := (others => '1');
     signal s_ink    : unsigned(7 downto 0) := (others => '0');
     signal s_amp_eff : unsigned(9 downto 0) := (others => '0');
     signal s_amp_pre : unsigned(19 downto 0) := (others => '0');
@@ -182,7 +197,10 @@ architecture etchwarp of program_top is
     signal s_prev_hsync_n, s_prev_vsync_n, s_prev_avid : std_logic := '1';
     signal s_saw_active : std_logic := '0';
     signal s_line_width : unsigned(10 downto 0) := to_unsigned(480, 11);
-    signal s_oy     : unsigned(15 downto 0) := (others => '0');
+    signal s_oy     : unsigned(18 downto 0) := (others => '0');   -- scroll, virtual lines Q16.3
+    signal s_ospd   : unsigned(3 downto 0)  := to_unsigned(8, 4);
+    signal s_ostp   : unsigned(4 downto 0)  := (others => '0');
+    signal s_oinc   : unsigned(8 downto 0)  := (others => '0');
     signal s_capture : std_logic := '1';
     signal s_wpar, s_rbank, s_we : std_logic := '0';
 
@@ -196,7 +214,7 @@ architecture etchwarp of program_top is
     signal s_nshift : std_logic := '0';
     signal s_ha, s_hb : unsigned(15 downto 0) := (others => '0');
     signal s_h0     : unsigned(7 downto 0) := (others => '0');
-    signal s_hd     : signed(8 downto 0) := (others => '0');
+    signal s_hdf    : signed(8 downto 0) := (others => '0');
     signal s_hp     : signed(14 downto 0) := (others => '0');
     signal s_hl     : signed(9 downto 0) := (others => '0');
     signal s_hlc    : signed(8 downto 0) := (others => '0');
@@ -219,23 +237,63 @@ architecture etchwarp of program_top is
     signal s_yp1, s_yp2 : unsigned(9 downto 0) := (others => '0');
     signal s_d8     : signed(10 downto 0) := (others => '0');
     signal s_y8, s_u8, s_v8 : unsigned(9 downto 0) := (others => '0');
-    signal s_edge9  : std_logic := '0';
+    signal s_lv9    : unsigned(1 downto 0) := "00";
     signal s_y9, s_u9, s_v9 : unsigned(9 downto 0) := (others => '0');
     signal s_e10    : signed(10 downto 0) := (others => '0');
     signal s_y10, s_u10, s_v10 : unsigned(9 downto 0) := (others => '0');
-    signal s_edge10 : std_logic := '0';
+    signal s_lv10   : unsigned(1 downto 0) := "00";
+    signal s_ink10  : unsigned(7 downto 0) := (others => '0');
+    signal s_cu10, s_cv10 : signed(10 downto 0) := (others => '0');
+    signal s_pu11, s_pv11 : signed(19 downto 0) := (others => '0');
     signal s_pe11   : signed(19 downto 0) := (others => '0');
     signal s_y11, s_u11, s_v11 : unsigned(9 downto 0) := (others => '0');
-    signal s_edge11 : std_logic := '0';
     signal s_y12, s_u12, s_v12 : unsigned(9 downto 0) := (others => '0');
+    -- [1 2 1] of the lines-only picture
     signal s_y13, s_u13, s_v13 : unsigned(9 downto 0) := (others => '0');
     signal s_y14, s_u14, s_v14 : unsigned(9 downto 0) := (others => '0');
-    -- smooth-luma reference for edge detection (dry ring, aligned to stage 7)
-    type t_ring is array (0 to 31) of std_logic_vector(9 downto 0);
-    signal ringY : t_ring := (others => "0001000000");
-    signal s_ring_qy : std_logic_vector(9 downto 0) := (others => '0');
-    signal s_ring_w : unsigned(4 downto 0) := (others => '0');
-    signal s_dp1, s_dp2, s_dry7 : unsigned(9 downto 0) := (others => '0');
+    signal s_yl14, s_ul14, s_vl14 : unsigned(9 downto 0) := (others => '0');
+    signal s_y15, s_u15, s_v15 : unsigned(9 downto 0) := (others => '0');
+    signal s_yf15, s_uf15, s_vf15 : unsigned(9 downto 0) := (others => '0');
+    signal s_y16, s_u16, s_v16 : unsigned(9 downto 0) := (others => '0');
+
+    -- Smooth edges, found on the way in (p_edge).  Line store: one word per
+    -- pixel pair with the averaged luma of the last line and the one before.
+    type t_lb_e2 is array (0 to 1023) of std_logic_vector(15 downto 0);
+    signal lbE2   : t_lb_e2 := (others => (others => '0'));
+    signal s_e2q, s_e2r : std_logic_vector(15 downto 0) := (others => '0');
+    signal s_e2wa : unsigned(9 downto 0) := (others => '0');
+    signal s_e2wd : std_logic_vector(15 downto 0) := (others => '0');
+    signal s_e2we : std_logic := '0';
+    signal s_hd, s_e2l : std_logic := '1';                         -- HD taps; down-step over two lines
+    signal s_ey1  : unsigned(9 downto 0) := (others => '0');
+    signal s_ep, s_epa, s_epb : unsigned(10 downto 0) := (others => '0');
+    signal s_es   : unsigned(7 downto 0) := (others => '0');
+    signal s_ex2, s_ex3 : unsigned(10 downto 0) := (others => '0');
+    type t_em is array (0 to 4) of unsigned(8 downto 0);
+    signal s_em   : t_em := (others => (others => '0'));
+    signal s_egy  : signed(8 downto 0) := (others => '0');
+    signal s_egx  : signed(9 downto 0) := (others => '0');
+    signal s_agy, s_agy2, s_agx, s_eg : unsigned(7 downto 0) := (others => '0');
+    signal s_et1, s_et2, s_et3 : unsigned(7 downto 0) := (others => '1');
+    signal s_ec   : std_logic_vector(1 downto 0) := "00";
+    signal s_ewx  : unsigned(10 downto 0) := (others => '0');
+    signal s_eav, s_ewe : std_logic := '0';
+    signal s_ebk  : std_logic := '0';                              -- bank being written
+    signal s_ecnt : unsigned(1 downto 0) := "00";                  -- line of the field, 0 .. 3
+    -- line strength 0 .. 3 per pixel, two banks swapped at every line end
+    type t_lb_e is array (0 to 2047) of std_logic_vector(1 downto 0);
+    signal lbE0, lbE1 : t_lb_e := (others => "00");
+    signal s_rdE0, s_rdE1 : std_logic_vector(1 downto 0) := "00";
+    signal s_addr_e : unsigned(10 downto 0) := (others => '0');
+    signal s_eok5, s_eok6 : std_logic := '0';
+    signal s_lv7, s_lv8 : unsigned(1 downto 0) := "00";
+    -- No RAM here is read at the address being written with the result used:
+    -- lbE2 is written two pixel pairs behind its read, and the
+    -- strength bank being written is never the one that is picked.
+    attribute no_rw_check : boolean;
+    attribute no_rw_check of lbE2 : signal is true;
+    attribute no_rw_check of lbE0 : signal is true;
+    attribute no_rw_check of lbE1 : signal is true;
 
     type t_bit_shift is array (0 to C_LAT - 1) of std_logic;
     signal s_hsync_sr : t_bit_shift := (others => '1');
@@ -274,12 +332,75 @@ begin
     s_sw_blocks   <= registers_in(6)(4);
     s_p_flow  <= unsigned(registers_in(7));
 
-    p_ring : process(clk)
+    -- Edges of the incoming picture.  Pixel x is in s_in_y one clock after
+    -- data_in; k = clocks after data_in.
+    p_edge : process(clk)
+        variable v_b : unsigned(11 downto 0);
+        variable v_o : unsigned(7 downto 0);
+        variable v_t : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            s_ring_w  <= s_ring_w + 1;
-            s_ring_qy <= ringY(to_integer(s_ring_w - 6));
-            ringY(to_integer(s_ring_w)) <= data_in.y;
+            s_hd  <= not s_vxs(2);                                 -- 1080 and 720 lines
+            if s_vys < 400 then s_e2l <= '1'; else s_e2l <= '0'; end if;   -- 1080p, 720p: two lines; interlaced, SD: one
+            -- k = 2, 3: luma averaged over 4 px (SD: 2), 8 bits
+            s_ey1 <= s_in_y;
+            s_ep  <= resize(s_in_y, 11) + resize(s_ey1, 11);
+            s_epa <= s_ep; s_epb <= s_epa;
+            if s_hd = '1' then v_b := resize(s_ep, 12) + resize(s_epb, 12); else v_b := s_ep & '0'; end if;
+            s_es  <= v_b(11 downto 4);
+            s_ex2 <= s_wr_x; s_ex3 <= s_ex2;
+            -- the two lines above, per pixel pair (address at k = 1, word at k = 3)
+            s_e2q <= lbE2(to_integer(s_wr_x(10 downto 1)));
+            s_e2r <= s_e2q;
+            s_e2wa <= s_ex3(10 downto 1);
+            s_e2wd <= std_logic_vector(s_es) & s_e2r(15 downto 8);
+            s_e2we <= s_avid_sr(2) and s_ex3(0);
+            if s_e2we = '1' then lbE2(to_integer(s_e2wa)) <= s_e2wd; end if;
+            -- k = 4: step down (once per pair); this line + the one above
+            if s_e2l = '1' then v_o := unsigned(s_e2r(7 downto 0)); else v_o := unsigned(s_e2r(15 downto 8)); end if;
+            if s_ex3(0) = '1' then s_egy <= signed('0' & s_es) - signed('0' & v_o); end if;
+            s_em(0) <= resize(s_es, 9) + resize(unsigned(s_e2r(15 downto 8)), 9);
+            for i in 1 to 4 loop s_em(i) <= s_em(i - 1); end loop;
+            -- k = 5: step across over 4 px (SD: 2)
+            if s_hd = '1' then s_egx <= signed('0' & s_em(0)) - signed('0' & s_em(4));
+            else               s_egx <= signed('0' & s_em(0)) - signed('0' & s_em(2)); end if;
+            if s_egy < 0 then s_agy <= resize(unsigned(-s_egy), 8); else s_agy <= unsigned(s_egy(7 downto 0)); end if;
+            -- k = 6, 7: the larger of the two
+            s_agy2 <= s_agy;
+            if s_egx < 0 then s_agx <= resize(shift_right(unsigned(-s_egx), 1), 8); else s_agx <= unsigned(s_egx(8 downto 1)); end if;
+            if s_agx > s_agy2 then s_eg <= s_agx; else s_eg <= s_agy2; end if;
+            -- k = 8: strength 1 .. 3 from 1, 1.25 and 1.5 times the threshold
+            v_t   := resize(s_thr(9 downto 2), 10);
+            s_et1 <= v_t(7 downto 0);
+            v_t   := resize(s_thr(9 downto 2), 10) + resize(s_thr(9 downto 4), 10);
+            s_et2 <= v_t(7 downto 0);
+            v_t   := resize(s_thr(9 downto 2), 10) + resize(s_thr(9 downto 3), 10);
+            s_et3 <= v_t(7 downto 0);
+            if s_eg > s_et3 then s_ec <= "11"; elsif s_eg > s_et2 then s_ec <= "10"; elsif s_eg > s_et1 then s_ec <= "01"; else s_ec <= "00"; end if;
+            if s_ecnt < 2 then s_ec <= "00"; end if;               -- the lines above belong to the last field
+            -- written under the middle of the taps: 4 px back (SD: 2)
+            if s_hd = '1' then s_eav <= s_avid_sr(9); else s_eav <= s_avid_sr(7); end if;
+            s_ewe <= s_eav;
+            if s_eav = '1' and s_ewe = '1' then s_ewx <= s_ewx + 1; else s_ewx <= (others => '0'); end if;
+            if s_eav = '0' and s_ewe = '1' then
+                s_ebk <= not s_ebk;
+                if s_ecnt /= 3 then s_ecnt <= s_ecnt + 1; end if;
+            end if;
+            if data_in.vsync_n = '0' and s_prev_vsync_n = '1' then s_ecnt <= "00"; end if;
+        end if;
+    end process;
+    p_lbE0 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_rdE0 <= lbE0(to_integer(s_addr_e));
+            if s_ewe = '1' and s_ebk = '0' then lbE0(to_integer(s_ewx)) <= s_ec; end if;
+        end if;
+    end process;
+    p_lbE1 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_rdE1 <= lbE1(to_integer(s_addr_e));
+            if s_ewe = '1' and s_ebk = '1' then lbE1(to_integer(s_ewx)) <= s_ec; end if;
         end if;
     end process;
 
@@ -294,7 +415,8 @@ begin
         variable v_vl   : signed(16 downto 0);
     begin
         if rising_edge(clk) then
-            if s_k_rows < 4 then
+            if s_k_rows >= 4 then s_rows_live <= '1'; end if;
+            if s_k_rows < 4 and s_rows_live = '0' then
                 s_rows_idx <= s_k_rows(1 downto 0);
             else
                 s_rows_idx <= s_k_rows(9 downto 8);
@@ -306,12 +428,17 @@ begin
             if s_in_avid = '1' then s_wr_x <= s_wr_x + 1; else s_wr_x <= (others => '0'); end if;
             s_we <= data_in.avid and s_capture;
             s_x1 <= s_rx;
-            s_thr <= s_k_thr;
+            s_thr_sq <= s_k_thr * s_k_thr;
+            s_thr3 <= resize(s_thr_sq(19 downto 10), 12) + resize(s_thr_sq(19 downto 10) & '0', 12);
+            s_thr <= resize(s_thr3(11 downto 3), 10) + 12;
             s_ink <= s_k_ink(9 downto 2);
 
             -- resolution scaling: mode steps (static per mode)
             s_vxs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_vys <= f_vstep_y(registers_in(8)(3 downto 0));
+            s_ospd <= f_ospd(registers_in(8)(3 downto 0));
+            s_ostp <= resize(s_k_speed(9 downto 6), 5) + resize(s_p_flow(9 downto 6), 5);
+            s_oinc <= s_ostp * s_ospd;
             -- cell limits (size - step, floored at 0: a cell no wider than a
             -- step makes every pixel / line its own cell)
             v_hl := signed(resize(s_pixn & '0', 10)) - signed(resize(s_vxs, 10));
@@ -364,9 +491,9 @@ begin
                 when 3 => s_ha <= f_round3(s_ha); s_hb <= f_round3(s_hb); s_nstep <= s_nstep + 1;
                 when 4 =>
                     s_h0 <= s_ha(15 downto 8);
-                    s_hd <= signed('0' & s_hb(15 downto 8)) - signed('0' & s_ha(15 downto 8));
+                    s_hdf <= signed('0' & s_hb(15 downto 8)) - signed('0' & s_ha(15 downto 8));
                     s_nstep <= s_nstep + 1;
-                when 5 => s_hp <= s_hd * signed('0' & s_nfy); s_nstep <= s_nstep + 1;
+                when 5 => s_hp <= s_hdf * signed('0' & s_nfy); s_nstep <= s_nstep + 1;
                 when 6 => s_hl <= signed(resize(s_h0, 10)) + resize(shift_right(s_hp, 5), 10); s_nstep <= s_nstep + 1;
                 when 7 => s_hlc <= resize(s_hl - to_signed(128, 10), 9); s_nstep <= s_nstep + 1;
                 when 8 => s_hq <= s_hlc * signed('0' & s_amp_eff); s_nstep <= s_nstep + 1;
@@ -382,7 +509,7 @@ begin
 
             case to_integer(s_lstep) is
                 when 0 =>
-                    v_ysum := resize(s_lya(19 downto 8), 16) + s_oy;
+                    v_ysum := resize(s_lya(19 downto 8), 16) + s_oy(18 downto 3);
                     s_ncy  <= v_ysum(13 downto 5);
                     s_ncy1 <= v_ysum(13 downto 5) + 1;
                     s_nfy  <= v_ysum(4 downto 0);
@@ -397,7 +524,7 @@ begin
                     if v_a > 1023 then v_a := to_unsigned(1023, 11); end if;
                     s_ampin   <= v_a(9 downto 0);
                     s_n_pre   <= s_k_cells * s_k_cells;
-                    s_oy <= s_oy + resize(s_k_speed(9 downto 6), 16) + resize(s_p_flow(9 downto 6), 16);
+                    s_oy <= s_oy + resize(s_oinc, 19);
                     s_vstep <= s_vstep + 1;
                 when 1 =>
                     s_amp_pre <= s_ampin * s_ampin;
@@ -486,6 +613,8 @@ begin
             -- stage 5: range
             v_w := signed(resize(s_line_width, 14));
             s_addr_y <= f_edge_addr(s_u4, s_w_edge);
+            s_addr_e <= f_edge_addr(s_uc4, s_w_edge);
+            if s_uc4 < C_EDGE or s_uc4 > signed(resize(s_w_edge, 14)) then s_eok5 <= '0'; else s_eok5 <= '1'; end if;
             if s_sw_lumaonly = '1' then s_addr_c <= f_edge_addr(s_uc4, s_w_edge); else s_addr_c <= f_edge_addr(s_u4, s_w_edge); end if;
         end if;
     end process p_addr;
@@ -534,7 +663,8 @@ begin
     end process;
 
     p_pix : process(clk)
-        variable v_src : unsigned(9 downto 0);
+        variable v_l : signed(11 downto 0);
+        variable v_f : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
             -- stage 6 ctx / 7 fetch
@@ -542,66 +672,88 @@ begin
             if s_a_rbank = '1' then s_wet_y <= unsigned(s_rdY1); else s_wet_y <= unsigned(s_rdY0); end if;
             if s_a_rbank = '1' then s_wet_u <= unsigned(s_rdU1) & "00"; s_wet_v <= unsigned(s_rdV1) & "00";
             else s_wet_u <= unsigned(s_rdU0) & "00"; s_wet_v <= unsigned(s_rdV0) & "00"; end if;
-            s_dry7 <= unsigned(s_ring_qy);
-            -- stage 8: 2-px gradient on the chosen luma (pixelated fetch or smooth dry)
-            if s_sw_blocks = '1' then v_src := s_wet_y; else v_src := s_dry7; end if;
-            s_yp1 <= v_src; s_yp2 <= s_yp1;
-            s_d8 <= signed('0' & v_src) - signed('0' & s_yp2);
+            s_eok6 <= s_eok5;
+            if s_eok6 = '0' or s_ecnt = 0 then s_lv7 <= "00";
+            elsif s_ebk = '1' then s_lv7 <= unsigned(s_rdE0); else s_lv7 <= unsigned(s_rdE1); end if;
+            -- stage 8: 2-px step of the pixelated fetch
+            s_yp1 <= s_wet_y; s_yp2 <= s_yp1;
+            s_d8 <= signed('0' & s_wet_y) - signed('0' & s_yp2);
+            s_lv8 <= s_lv7;
             s_y8 <= s_wet_y; s_u8 <= s_wet_u; s_v8 <= s_wet_v;
-            -- stage 9: edge flag
-            if s_d8 > signed('0' & s_thr) or s_d8 < -signed('0' & s_thr) then s_edge9 <= '1'; else s_edge9 <= '0'; end if;
+            -- stage 9: line strength 0 .. 3 (a block edge needs all its pixels inside the line)
+            if s_sw_blocks = '0' then s_lv9 <= s_lv8;
+            elsif s_avid_sr(10) = '1' and (s_d8 > signed('0' & s_thr) or s_d8 < -signed('0' & s_thr)) then s_lv9 <= "11";
+            else s_lv9 <= "00"; end if;
             s_y9 <= s_y8; s_u9 <= s_u8; s_v9 <= s_v8;
-            -- stage 10: line target difference
-            if s_edge9 = '1' then
-                s_e10 <= to_signed(940, 11) - signed('0' & s_y9);
+            -- stage 10: line target difference (white 940; source-coloured lines over the picture 700), ink for the strength
+            if s_sw_over = '1' and s_sw_colour = '1' then
+                s_e10 <= to_signed(700, 11) - signed('0' & s_y9);
             else
-                s_e10 <= (others => '0');
+                s_e10 <= to_signed(940, 11) - signed('0' & s_y9);
             end if;
-            s_edge10 <= s_edge9;
+            case s_lv9 is
+                when "11"   => s_ink10 <= s_ink;
+                when "10"   => s_ink10 <= shift_right(s_ink, 1);
+                when "01"   => s_ink10 <= shift_right(s_ink, 2);
+                when others => s_ink10 <= (others => '0');
+            end case;
+            s_cu10 <= to_signed(512, 11) - signed('0' & s_u9);
+            s_cv10 <= to_signed(512, 11) - signed('0' & s_v9);
+            s_lv10 <= s_lv9;
             s_y10 <= s_y9; s_u10 <= s_u9; s_v10 <= s_v9;
-            -- stage 11: ink product
-            s_pe11 <= s_e10 * signed('0' & s_ink);
-            s_edge11 <= s_edge10;
+            -- stage 11: ink products
+            s_pe11 <= s_e10 * signed('0' & s_ink10);
+            s_pu11 <= s_cu10 * signed('0' & s_ink10);
+            s_pv11 <= s_cv10 * signed('0' & s_ink10);
             s_y11 <= s_y10; s_u11 <= s_u10; s_v11 <= s_v10;
-            -- stage 12: apply (over) or edges-only
+            -- stage 12: apply (over) or edges-only.  White lines take the
+            -- colour out by the ink, source lines make it fuller by the ink.
             if s_sw_over = '1' then
                 s_y12 <= f_clamp10(signed(resize(s_y11, 12)) + resize(shift_right(s_pe11, 8), 12));
-                s_u12 <= s_u11; s_v12 <= s_v11;
-            elsif s_edge11 = '1' then
-                s_y12 <= f_clamp10(to_signed(64, 12) + resize(shift_right(s_pe11, 8), 12) + resize(shift_right(s_pe11, 8), 12));
-                if s_sw_colour = '1' then s_u12 <= s_u11; s_v12 <= s_v11; else s_u12 <= to_unsigned(512, 10); s_v12 <= to_unsigned(512, 10); end if;
+                if s_sw_colour = '1' then
+                    s_u12 <= f_clamp10(signed(resize(s_u11, 12)) - resize(shift_right(s_pu11, 8), 12));
+                    s_v12 <= f_clamp10(signed(resize(s_v11, 12)) - resize(shift_right(s_pv11, 8), 12));
+                else
+                    s_u12 <= f_clamp10(signed(resize(s_u11, 12)) + resize(shift_right(s_pu11, 8), 12));
+                    s_v12 <= f_clamp10(signed(resize(s_v11, 12)) + resize(shift_right(s_pv11, 8), 12));
+                end if;
             else
-                s_y12 <= to_unsigned(64, 10); s_u12 <= to_unsigned(512, 10); s_v12 <= to_unsigned(512, 10);
+                v_l := to_signed(64, 12) + resize(shift_right(s_pe11, 7), 12);
+                if s_sw_colour = '1' then
+                    if v_l > 700 then s_y12 <= to_unsigned(700, 10); else s_y12 <= f_clamp10(v_l); end if;
+                    s_u12 <= f_clamp10(to_signed(512, 12) - resize(shift_right(s_pu11, 7), 12));
+                    s_v12 <= f_clamp10(to_signed(512, 12) - resize(shift_right(s_pv11, 7), 12));
+                else
+                    if v_l > 940 then s_y12 <= to_unsigned(940, 10); else s_y12 <= f_clamp10(v_l); end if;
+                    s_u12 <= to_unsigned(512, 10); s_v12 <= to_unsigned(512, 10);
+                end if;
             end if;
-            s_y13 <= s_y12; s_u13 <= s_u12; s_v13 <= s_v12;
-            if s_avid_sr(12) = '1' then
-                s_y14 <= s_y13; s_u14 <= s_u13; s_v14 <= s_v13;
+            -- stages 13 .. 15: [1 2 1] for the lines-only picture; the first and
+            -- the last pixel of the line are their own outer neighbours
+            if s_avid_sr(11) = '1' then s_y13 <= s_y12; s_u13 <= s_u12; s_v13 <= s_v12; end if;
+            s_y14 <= s_y13; s_u14 <= s_u13; s_v14 <= s_v13;
+            if s_avid_sr(13) = '0' then s_yl14 <= s_y13; s_ul14 <= s_u13; s_vl14 <= s_v13;
+            else                        s_yl14 <= s_y14; s_ul14 <= s_u14; s_vl14 <= s_v14; end if;
+            s_y15 <= s_y14; s_u15 <= s_u14; s_v15 <= s_v14;
+            v_f := resize(s_y13, 12) + resize(s_y14 & '0', 12) + resize(s_yl14, 12) + 2; s_yf15 <= v_f(11 downto 2);
+            v_f := resize(s_u13, 12) + resize(s_u14 & '0', 12) + resize(s_ul14, 12) + 2; s_uf15 <= v_f(11 downto 2);
+            v_f := resize(s_v13, 12) + resize(s_v14 & '0', 12) + resize(s_vl14, 12) + 2; s_vf15 <= v_f(11 downto 2);
+            if s_avid_sr(14) = '0' then
+                s_y16 <= to_unsigned(64, 10); s_u16 <= to_unsigned(512, 10); s_v16 <= to_unsigned(512, 10);
+            elsif s_sw_over = '1' then
+                s_y16 <= s_y15; s_u16 <= s_u15; s_v16 <= s_v15;
             else
-                s_y14 <= to_unsigned(64, 10); s_u14 <= to_unsigned(512, 10); s_v14 <= to_unsigned(512, 10);
+                s_y16 <= s_yf15; s_u16 <= s_uf15; s_v16 <= s_vf15;
             end if;
         end if;
     end process p_pix;
 
-    s_io_align_in.y       <= std_logic_vector(s_y14);
-    s_io_align_in.u       <= std_logic_vector(s_u14);
-    s_io_align_in.v       <= std_logic_vector(s_v14);
-    s_io_align_in.hsync_n <= s_hsync_sr(C_LAT - 1);
-    s_io_align_in.vsync_n <= s_vsync_sr(C_LAT - 1);
-    s_io_align_in.field_n <= s_field_sr(C_LAT - 1);
-    s_io_align_in.avid    <= s_avid_sr(C_LAT - 1);
-
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (14 -> 16).
-    p_io_align_pad : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_io_align_pad(0) <= s_io_align_in;
-            for i in 1 to 1 loop
-                s_io_align_pad(i) <= s_io_align_pad(i - 1);
-            end loop;
-        end if;
-    end process p_io_align_pad;
-
-    data_out <= s_io_align_pad(1);
+    data_out.y       <= std_logic_vector(s_y16);
+    data_out.u       <= std_logic_vector(s_u16);
+    data_out.v       <= std_logic_vector(s_v16);
+    data_out.hsync_n <= s_hsync_sr(C_LAT - 1);
+    data_out.vsync_n <= s_vsync_sr(C_LAT - 1);
+    data_out.field_n <= s_field_sr(C_LAT - 1);
+    data_out.avid    <= s_avid_sr(C_LAT - 1);
 
 end architecture etchwarp;
