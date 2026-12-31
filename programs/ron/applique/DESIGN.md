@@ -25,7 +25,7 @@ Different:
 | Fill value `t` | two noise octaves (node engine, 3 EBR) + 8 shapes | pattern generator: 16 patterns x 4 variants, no noise |
 | Relief | `t` against 3 pixels left | `t` against 2..3 pixels left **and 2 lines up** (1 EBR line buffer) |
 | Scale | none (fixed 64 / 16 px nodes) | continuous, x1..x16, in virtual 1080-line units |
-| Motion | octave 2 drifts | the whole cloth drifts |
+| Motion | octave 2 drifts | every cloth slides its own way |
 | Seams | none in the texture build | region outline (VENEER INK's Outline layer, Thin footprint) on S7 |
 | Fill switch | Ink / Texture | always pattern (Depth 0 = flat value, colour still alternates) |
 
@@ -40,16 +40,20 @@ applies to APPLIQUE unchanged.
 
 ## 2. Pattern generator (F domain, full pixel rate)
 
-The cloth is one fixed sheet seen through the regions (patterns are screen-anchored, as in
-VENEER). Per pixel:
+With K6 at 0 every cloth is a fixed sheet seen through the regions (patterns are screen-anchored,
+as in VENEER). Per pixel:
 
 - **Coordinates** (`p_geo`). Two accumulators in Q11.10 *pattern positions* (64 positions per
   cell at size 0): x steps every pixel, y every active line. T0 registers x, y and the bias
   axes x + y and x − y. The step is `4 / zoom` positions per virtual pixel, times the timing's
-  pixel size (section 4); the accumulators start at the Drift offset.
+  pixel size (section 4). Position 0, 0 is the middle of the screen: in vertical blanking the two
+  accumulators walk 960 (SD 720) and 540 steps down from zero, and the picture starts there.
 - **T1 axes.** The recipe picks straight (x, y) or bias (x + y, x − y) axes, turned 90° or
   not. (v0.1.1: S11 flipped the bias bit of every recipe. From v0.2.0 S11 is the Tone Filter and
   the flip is tied off: see SUMMARY.md "v0.2.0".)
+- **T1b slide** (v1.1.0). K6 Drift is one distance for the whole screen, counted in vertical blanking
+  at the same speed in every format; the recipe adds it, subtracts it or leaves it out on each of
+  the cloth's own axes a and b, in quarter positions so that a large cloth still moves smoothly.
 - **T2 size.** An 8-bit field per axis (2 cell-index bits + 6 position bits) taken at one of
   four fixed slices (cell = 16 / 32 / 64 / 128 virtual px at Scale 0%): a case of slices, not
   a barrel (the QUILT lesson). Stagger: every other row of cells (or half row) slides half a
@@ -91,7 +95,8 @@ VENEER). Per pixel:
   picture.**
 
 Recipe word (set ROM word 0): `[3:0]` pattern, `[5:4]` variant, `[7:6]` size, `[8]` bias,
-`[9]` turn, `[10]` stagger, `[11]` invert, `[12]` half stagger. Word 1 is VENEER's colour
+`[9]` turn, `[10]` stagger, `[11]` invert, `[12]` half stagger, `[13]` slides along a, `[14]` along b,
+`[15]` backwards. Word 1 is VENEER's colour
 word. `tables.py` holds the eight sets and rewrites the constant block of the VHDL;
 `model.py` is the integer model of the fill (it mirrors the RTL operation for operation) plus
 VENEER's approximate matte model, and draws contact sheets:
@@ -126,14 +131,16 @@ uniform patch wherever the picture's hue class changes.
 
 ## 5. Things to know
 
-- **Scale is anchored at the top-left corner**, not the screen centre (the centre would need
-  a per-frame multiply). Turning K5 slides the cloth out from that corner.
+- **Scale is anchored at the middle of the screen** (since v1.1.0; it was the top left corner): the
+  start values are made by repeated addition in vertical blanking, without a multiply.
 - **K5 has a 4-count deadband and a quarter-per-frame glide.** One count of scale moves the
   far edge of the screen by several pattern positions, so raw pot noise would make the whole
   sheet shimmer.
-- **Drift is in pattern positions per frame**, so at a larger Scale the cloth moves faster in
-  pixels (it always takes the same time to cross one cell). Direction: 2 right-to-left for
-  every 1 bottom-to-top, so straight, turned and bias patterns all move.
+- **Drift is in pattern positions**, so at a larger Scale the cloth moves faster in pixels (it always
+  takes the same time to cross one cell). Directions are the `slide` of each recipe in `tables.py`:
+  a stripe always travels across itself, and neighbouring levels go opposite ways.
+- **Adaptive placement is Sugarcoat's** (since v1.1.0): 256 bins, one luma code counts for at most 1/32
+  of the frame, two passes in vertical blanking (about 3,750 clocks).
 - **Levels and slots.** As in VENEER a region's slot is its luma level, so with 2 Levels only
   the first two entries of a set are on screen; Patchwork spreads regions over all eight.
 - `C_SIM_FAST` (sim copies only) makes the adaptive thresholds and the Scale glide settle in

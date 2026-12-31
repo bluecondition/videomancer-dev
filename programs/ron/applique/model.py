@@ -36,27 +36,32 @@ def steps(scale_k, timing=13):
           14: v + (v >> 1), 6: v + (v >> 1), 5: v + (v >> 1), 10: v << 1, 2: v << 1, 1: v << 1}.get(timing, v)
     return xs, ys
 
-def coords(W, H, scale_k=384, timing=13, xoff=0, yoff=0):
-    """the four 11-bit coordinates x, y, x+y, x-y of every pixel (T0)"""
+def coords(W, H, scale_k=384, timing=13):
+    """the four 13-bit coordinates x, y, x+y, x-y of every pixel, in quarter positions (T0)"""
     xs, ys = steps(scale_k, timing)
-    xa = (xoff + np.arange(W, dtype=np.int64) * xs) & M21
-    ya = (yoff + np.arange(H, dtype=np.int64) * ys) & M21
+    # position 0, 0 is the middle of the screen (p_geo: x0, yacc at the first line)
+    v = vstep(scale_k) + 1
+    xa = ((-v * (720 if timing in (0, 8, 4, 12) else 960) & M21 & ~63) + np.arange(W, dtype=np.int64) * xs) & M21
+    ya = (np.arange(H, dtype=np.int64) * ys - v * 540) & M21
     gx, gy = np.meshgrid(xa >> 8, ya >> 8)
-    gu = (gx + gy) & 8191; gv = (gx - gy) & 8191
-    return gx >> 2, gy >> 2, gu >> 2, gv >> 2
+    return gx, gy, (gx + gy) & 8191, (gx - gy) & 8191
 
 # ----------------------------------------------------------------------------------------
 # pattern generator (T1..T4): recipe word -> t4 (0..15, 0 = tone A, 15 = tone B)
 # ----------------------------------------------------------------------------------------
 BAYER = np.array([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5])
 
-def pattern(word, cx, cy, cu, cv, bias_sw=False, invert_sw=False):
+def pattern(word, cx, cy, cu, cv, bias_sw=False, invert_sw=False, drift=0):
+    """drift: how far K6 has moved the cloths, in quarter positions"""
     typ = word & 15; v = (word >> 4) & 3; size = (word >> 6) & 3
     bias = ((word >> 8) & 1) ^ (1 if bias_sw else 0); turn = (word >> 9) & 1
     stg = (word >> 10) & 1; inv = ((word >> 11) & 1) ^ (1 if invert_sw else 0); hst = (word >> 12) & 1
     # T1: axes
     if bias: a, b = (cv, cu) if turn else (cu, cv)
     else:    a, b = (cy, cx) if turn else (cx, cy)
+    # T1b: the cloth's own slide along its axes
+    d = -drift if word >> 15 & 1 else drift
+    a = (a + (d if word >> 13 & 1 else 0) & 8191) >> 2; b = (b + (d if word >> 14 & 1 else 0) & 8191) >> 2
     # T2: size, stagger, folds
     fa = (a >> size) & 255; fb = (b >> size) & 255
     if stg: fa = fa ^ (((fb >> 6) & 1) << 5)
@@ -172,15 +177,15 @@ def relief_of(t4, il=0):
     up = np.vstack([t2[:1].repeat(dy, axis=0), t2[:-dy]])
     xs = np.maximum((np.arange(W) - 2) & ~1, 0)
     rel = 21 * (t2 - up[:, xs])
-    rel[:, :12] = 0                                   # the line's first pixels have no sample yet
+    rel[:, :12] = 0; rel[:2] = 0                      # the line's first pixels and the picture's first two lines have no sample yet
     return rel
 
 def fill(lab, cen, set_i=0, depth=10, colour=2, relief=True, hue=0, bias=False, invert=False, seams=True,
-         scale_k=384, timing=13, xoff=0, yoff=0):
+         scale_k=384, timing=13, drift=0):
     """lab: dict lum/hue/sat (H x W, full res).  Returns 10-bit Y, U, V."""
     lum, hu, sat = lab['lum'], lab['hue'], lab['sat']
     H, W = lum.shape
-    cx, cy, cu, cv = coords(W, H, scale_k, timing, xoff, yoff)
+    cx, cy, cu, cv = coords(W, H, scale_k, timing)
     X = np.meshgrid(np.arange(W), np.arange(H))[0]
     slot = lum if colour != 3 else (lum + hu + ((hu & 3) << 1) + sat) & 7
     srom = tables.srom_words()
@@ -191,7 +196,7 @@ def fill(lab, cen, set_i=0, depth=10, colour=2, relief=True, hue=0, bias=False, 
         mk = slot == s_
         if not mk.any(): continue
         w0 = srom[(set_i * 8 + s_) * 2]; w1 = srom[(set_i * 8 + s_) * 2 + 1]
-        t4[mk] = pattern(w0, cx, cy, cu, cv, bias, invert)[mk]
+        t4[mk] = pattern(w0, cx, cy, cu, cv, bias, invert, drift)[mk]
         pa = (w1 >> 12) & 15; psa = (w1 >> 10) & 3; pb = (w1 >> 6) & 15; psb = (w1 >> 4) & 3
         dh = (w1 >> 1) & 7; dh = dh - 8 if dh >= 4 else dh; ds = w1 & 1
         if colour == 0:
@@ -254,9 +259,11 @@ def mattes(img, nlev=4, adaptive=True):
     c3 = p[:-2, :] + 2 * p[1:-1, :] + p[2:, :]
     ys = (c3[:, :-2] + 2 * c3[:, 1:-1] + c3[:, 2:]) >> 4
     if adaptive:
-        hist = np.bincount((ys >> 2).ravel(), minlength=64)[:64]; cum = np.cumsum(hist); tot = cum[-1]
-        thr = [min(235, int(np.searchsorted(cum, tot * k / nlev)) * 4 + 4) for k in range(1, nlev)]
-        cen = [min(235, int(np.searchsorted(cum, tot * (k + 0.5) / nlev)) * 4 + 2) for k in range(nlev)]
+        # 256 bins, one luma code counts for at most 1/32 of the frame (settled state)
+        hist = np.minimum(np.bincount(ys.ravel(), minlength=256)[:256], ys.size >> 5); cum = np.cumsum(hist); tot = cum[-1]
+        thr = [min(235, int(np.searchsorted(cum, tot * k / nlev))) for k in range(1, nlev)]
+        for k in range(1, nlev - 1): thr[k] = min(235, max(thr[k], thr[k - 1] + 2))
+        cen = [min(235, int(np.searchsorted(cum, tot * (k + 0.5) / nlev))) for k in range(nlev)]
     else:
         d = FDEL[nlev]; thr = [16 + d * k for k in range(1, nlev)]; cen = [16 + d * k + d // 2 for k in range(nlev)]
     lum = np.zeros_like(ys)
