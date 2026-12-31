@@ -11,15 +11,16 @@
 --     serial CORDIC turns w = (lamp - pixel) (Near) or (lamp - centre) (Far) into its angle psi and distance r,
 --     |w| = r / sqrt(r^2 + h^2) (a table, in the log domain)
 --   compare, in the log domain (no multiplier): log lambda_1 = log(d T) + log |w| + log |cos(phi - psi)|
---     (d = groove spacing K3, T = P12 Tilt)
+--     (T = P12 Tilt; the groove spacing d is fixed; K3 turns every facet's phi)
 --   window comparators + priority encoder (code ROM): the lowest order m = 1..4 with 400 <= lambda_1 / m < 712
 --   spectral colourizer: 14 flat steps per order (orders 2..4 fainter), silver where no order lands, a white glint
 --     under the lamp
 --   keyer: dark lines on facet borders, fine lines between colour steps, a light lip on the lamp side (Embossed)
 --   camera (or Osc) -> 8-px box -> x K6 -> vertical slew (1/8) -> two horizontal slews (1/8) -> four tone levels; the three
---     lighter levels replace the facets with smooth plates of their own (groove angle 0.25 rad + 22.5 deg a level)
+--     lighter levels are plates (groove angle 0.25 rad + 22.5 deg a level) through which the facets show, outlined and
+--     each turned a little by its tag
 --
---   K1  Lamp X      K2  Lamp Y      K3  Pitch (groove spacing, exponential)      K4  Pattern (8 foils, stepped)
+--   K1  Lamp X      K2  Lamp Y      K3  Grooves (their direction, half a turn)     K4  Pattern (8 foils, stepped)
 --   K5  Orbit (bipolar, deadband: the lamp circles its K1 / K2 point)            K6  Camera (stamp strength)
 --   S7  Lamp Near / Far    S8  Foil Silver / Gold    S9  Orders First / All    S10 Surface Flat / Embossed
 --   S11 Source Video / Osc    P12 TILT: mostly silver (0 %) .. about half the facets lit (55 %) .. all ablaze
@@ -86,6 +87,16 @@ architecture holofoil of program_top is
             when 5 | 6 | 14 => return to_unsigned(891, 12);
             when 1 | 2 | 10 => return to_unsigned(1188, 12);
             when others     => return to_unsigned(594, 12);
+        end case;
+    end function;
+    -- a field's length in eighths of a 1080p30 field: everything that moves by itself moves at one speed in every format
+    function f_rate(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 7 | 13         => return to_unsigned(8, 4);
+            when 3 | 9 | 11     => return to_unsigned(10, 4);
+            when 1 | 5 | 8 | 12 => return to_unsigned(5, 4);
+            when others         => return to_unsigned(4, 4);
         end case;
     end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
@@ -234,14 +245,16 @@ architecture holofoil of program_top is
     signal s_gr : unsigned(9 downto 0) := (others => '0');
     signal s_gd : signed(14 downto 0) := (others => '0');
     signal s_k4 : unsigned(9 downto 0) := (others => '0');
+    signal s_k4_live : std_logic := '0';
     signal c_pat : unsigned(2 downto 0) := "000";
     signal s_oneg, s_ozero : std_logic := '0';
     signal s_oav : unsigned(9 downto 0) := (others => '0');
     signal s_ol  : unsigned(9 downto 0) := (others => '0');
     signal s_sp  : unsigned(15 downto 0) := (others => '0');
     signal s_se  : unsigned(3 downto 0) := (others => '0');
-    signal c_po  : unsigned(15 downto 0) := (others => '0');
-    signal c_ph  : unsigned(15 downto 0) := (others => '0');
+    signal c_pof, c_phf : unsigned(18 downto 0) := (others => '0');   -- orbit and breath phases, turns in 1/2^19
+    signal c_po, c_ph : unsigned(15 downto 0);                        -- (their top 16 bits)
+    signal s_rt  : unsigned(3 downto 0) := to_unsigned(8, 4);         -- the field's length, 1/8 of a 1080p30 field
     signal sn_ra : unsigned(7 downto 0) := (others => '0');
     signal sn_q, sn_f : std_logic_vector(15 downto 0) := (others => '0');
     signal z_sa : unsigned(7 downto 0) := (others => '0');
@@ -300,7 +313,7 @@ architecture holofoil of program_top is
     -- [S] source: Osc lattice; camera cell store (one 12-bit vertical-slew state per 8-pixel cell)
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field: x 16 and x 12 both close after 2^14
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     type t_lb is array (0 to 255) of std_logic_vector(15 downto 0);
@@ -312,7 +325,8 @@ architecture holofoil of program_top is
     signal s_lb_q  : std_logic_vector(15 downto 0) := x"0000";
     signal s_wcol  : unsigned(10 downto 0) := (others => '0');
     signal s_lin   : unsigned(7 downto 0) := (others => '0');
-    signal s_lav   : std_logic := '0';
+    signal s_lav, s_lavd : std_logic := '0';
+    signal s_fln, s_fl : std_logic := '1';                             -- the field's first active line
     signal s_lc    : unsigned(2 downto 0) := (others => '0');
     signal s_lcell, s_fcell : unsigned(7 downto 0) := (others => '0');
     signal s_acc   : unsigned(10 downto 0) := (others => '0');
@@ -421,7 +435,8 @@ architecture holofoil of program_top is
     signal ls_q, ls_f, ls_wd : std_logic_vector(7 downto 0) := (others => '0');
     signal ls_we : std_logic := '0';
     signal k_x27, k_x31 : unsigned(10 downto 0) := (others => '0');
-    signal k_top : std_logic := '1';
+    signal k_top, k_top0 : std_logic := '1';
+    signal k_sd  : std_logic := '0';                                   -- SD: keylines one pixel wide (three at 1080)
     signal k31_tag : unsigned(3 downto 0) := (others => '0');
     signal k31_c1  : std_logic := '0';
     signal k31_e, k31_st, k31_ea, k31_ea2, k31_sta : std_logic := '0';
@@ -530,9 +545,12 @@ begin
         variable v_z : unsigned(9 downto 0);
         variable v_a : unsigned(15 downto 0);
         variable v_w : unsigned(13 downto 0);
+        variable v_gd : signed(14 downto 0);
+        variable v_po, v_pm : unsigned(18 downto 0);
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
+            s_rt  <= f_rate(s_tid);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
 
@@ -586,10 +604,11 @@ begin
             end if;
             g_wm1 <= s_w - 1;
 
-            -- K4 Pattern: a register under 8 is the label index (program load); else 8 zones of 128 with
+            -- K4 Pattern: a register under 8 is the label index (program load) until the knob has first moved; else 8 zones of 128 with
             -- hysteresis (a new zone latches 8 counts inside it), the two ends exempt
             s_k4 <= unsigned(registers_in(3));
-            if s_k4 < 8 then
+            if s_k4 >= 8 then s_k4_live <= '1'; end if;
+            if s_k4 < 8 and s_k4_live = '0' then
                 c_pat <= s_k4(2 downto 0);
             elsif s_k4(9 downto 7) /= c_pat then
                 if (s_k4(6 downto 3) /= "0000" and s_k4(6 downto 3) /= "1111")
@@ -617,10 +636,13 @@ begin
                         s_gd <= signed(resize(s_gr & "000", 15)) - signed(resize(s_gm, 15));
                         z_gp <= "01";
                     when "01" =>
+                        -- (K3's ends are the same groove direction: its gap is taken modulo the knob, the short way round)
+                        v_gd := s_gd;
+                        if z_gc = 2 then v_gd := resize(s_gd(12 downto 0), 15); end if;
                         if s_first = '1' then
                             null;
-                        elsif s_gd > 16 or s_gd < -16 then
-                            s_gd <= shift_right(s_gd, 3);
+                        elsif v_gd > 16 or v_gd < -16 then
+                            s_gd <= shift_right(v_gd, 3);
                         else
                             s_gd <= (others => '0');
                         end if;
@@ -657,14 +679,27 @@ begin
                     when 33 =>
                         s_sp <= resize(f_mant(s_ol(5 downto 2)), 16);
                         s_se <= s_ol(9 downto 6);
-                    when 34 to 42 =>
+                    when 34 to 41 =>
                         if s_se /= 0 then s_sp <= shift_left(s_sp, 1); s_se <= s_se - 1; end if;
-                    when 43 =>
-                        if s_ozero = '0' then
-                            if s_oneg = '1' then c_po <= c_po - resize(s_sp(15 downto 4), 16);
-                            else c_po <= c_po + resize(s_sp(15 downto 4), 16); end if;
+                    when 42 | 43 =>
+                        -- c_po += or -= speed x the field's length (4 / 5 / 8 / 10 eighths, in two adds)
+                        v_po := (others => '0');
+                        if s_zc(0) = '0' then
+                            if s_rt(3) = '1' then v_po := resize(s_sp(15 downto 4) & "000", 19);
+                            else v_po := resize(s_sp(15 downto 4) & "00", 19); end if;
+                        elsif s_rt(1) = '1' then v_po := resize(s_sp(15 downto 4) & '0', 19);
+                        elsif s_rt(0) = '1' then v_po := resize(s_sp(15 downto 4), 19); end if;
+                        if s_ozero = '1' then v_po := (others => '0'); end if;
+                        if s_oneg = '1' then c_pof <= c_pof - v_po; else c_pof <= c_pof + v_po; end if;
+                        if s_zc(0) = '0' then
+                            case to_integer(s_rt) is                       -- 47 x the length
+                                when 4      => v_pm := to_unsigned(188, 19);
+                                when 5      => v_pm := to_unsigned(235, 19);
+                                when 8      => v_pm := to_unsigned(376, 19);
+                                when others => v_pm := to_unsigned(470, 19);
+                            end case;
+                            c_phf <= c_phf + v_pm;
                         end if;
-                        c_ph <= c_ph + 47;
                     -- the orbit (cos, sin) and the breath (sin) from the quarter-wave table
                     when 44 =>
                         v_a := c_po + 16384;
@@ -678,7 +713,7 @@ begin
                         else c_oy <= signed(resize(unsigned(sn_f(15 downto 7)), 11)); end if;
                         z_sa <= f_qidx(c_ph); sn_neg <= c_ph(15);
                     when 54 =>
-                        z_ld <= to_signed(26, 12) + signed(resize(s_g3(12 downto 4), 12)) + signed(resize(z_lt, 12));
+                        z_ld <= to_signed(282, 12) + signed(resize(z_lt, 12));
                     when 56 =>
                         if sn_neg = '1' then c_br <= -signed(resize(unsigned(sn_f(15 downto 11)), 7));
                         else c_br <= signed(resize(unsigned(sn_f(15 downto 11)), 7)); end if;
@@ -690,7 +725,7 @@ begin
                         c_ly <= signed(resize(z_t2, 14)) - 2160 + resize(c_oy, 14);
                     when 58 =>
                         c_sx <= not c_lx(13);
-                        -- log(d T): 794 + (k3 - 512) / 2 + log T + breath (z_lt = log T + 512)
+                        -- log(d T): 794 + log T + breath (z_lt = log T + 512)
                         c_ld <= z_ld + resize(c_br, 12);
                     when 59 =>
                         c_laf <= c_ld - 445;
@@ -719,6 +754,8 @@ begin
         end if;
     end process p_ctrl;
     av(0) <= g_avid;
+    c_po <= c_pof(18 downto 3);
+    c_ph <= c_phf(18 downto 3);
 
     ---------------------------------------------------------------------------
     -- [A] Generated avid (parity-locked start 3/4 clocks after the source's
@@ -916,11 +953,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_rt; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -932,11 +969,15 @@ begin
                 if v_l > 16 then s_lin <= v_l - 16; else s_lin <= (others => '0'); end if;
             end if;
             s_lav   <= data_in.avid;
+            s_lavd  <= s_lav;
+            if s_zone = '1' then s_fln <= '1'; end if;
+            if data_in.avid = '1' and s_avq = '0' then s_fl <= s_fln; s_fln <= '0'; end if;
             s_lc    <= s_wcol(2 downto 0);
             s_lcell <= s_wcol(10 downto 3);
             if data_in.avid = '1' then
                 s_wcol  <= s_wcol + 1;
-                s_lb_ra <= s_wcol(10 downto 3) + 1;
+                -- (a cell ahead; on the line's last cell there is none: it stays)
+                if s_wcol(10 downto 3) /= g_wm1(10 downto 3) then s_lb_ra <= s_wcol(10 downto 3) + 1; end if;
             else
                 s_wcol  <= (others => '0');
                 s_lb_ra <= (others => '0');
@@ -968,7 +1009,8 @@ begin
                 s_old2 <= s_old; s_fcell2 <= s_fcell;
                 s_wf <= '1';
             end if;
-            -- 4: state += (scaled - state) / 8
+            -- 4: state += (scaled - state) / 8; the field's first line starts it afresh (the old state is the last
+            -- field's bottom)
             s_wf2 <= s_wf;
             if s_wf = '1' then
                 v_d := signed(resize(s_pfin, 14)) - signed(resize(s_old2, 14));
@@ -976,6 +1018,7 @@ begin
                 if v_d < 0 then s_new <= (others => '0');
                 elsif v_d > 4095 then s_new <= (others => '1');
                 else s_new <= unsigned(v_d(11 downto 0)); end if;
+                if s_fl = '1' then s_new <= s_pfin(11 downto 0); end if;        -- (at most 3809)
                 s_wcell <= s_fcell2;
             end if;
             -- 5: write
@@ -984,7 +1027,8 @@ begin
             s_lb_wd <= "0000" & std_logic_vector(s_new);
 
             -- pixel side: the cell stream (the line above's state), two slews across, the level comparators
-            s_lv <= unsigned(s_lb_q(11 downto 0));
+            -- (the display runs 25 clocks behind the source: past the line's end the last cell holds until it is done)
+            if s_lavd = '1' or av(20) = '0' then s_lv <= unsigned(s_lb_q(11 downto 0)); end if;
             v_e  := signed(resize(s_lv & "0000", 17)) - signed(resize(s_h1, 17));
             v_e  := signed(resize(s_h1, 17)) + shift_right(v_e, 3);
             s_h1 <= unsigned(v_e(15 downto 0));
@@ -1012,7 +1056,7 @@ begin
         variable v_q4  : unsigned(2 downto 0);
         variable v_left : std_logic;
         variable v_phi : unsigned(13 downto 0);
-        variable v_tag : unsigned(3 downto 0);
+        variable v_tag : unsigned(1 downto 0);
         variable v_e   : std_logic;
         variable v_cy, v_cu, v_cv : unsigned(9 downto 0);
         variable v_r   : signed(13 downto 0);
@@ -1146,17 +1190,17 @@ begin
             pps(21) <= i_ps(17 downto 4); pla(21) <= i_la(15 downto 4); pro(21) <= i_ro(9 downto 4);
 
             -- 22: groove angle (14-bit turns), facet tag, shade
-            v_tag := "0000"; v_phi := (others => '0');
+            v_tag := "00"; v_phi := (others => '0');
             case to_integer(c_pat) is
                 when 0 =>   -- pinwheel: 16 sectors to a ring, alternate rings offset half a sector
                     v_phi := (p21_k + p21_pw(13 downto 10)) & p21_pw(9 downto 0);
-                    v_tag := "00" & p21_k(0) & p21_rg(0);
+                    v_tag := p21_k(0) & p21_rg(0);
                 when 1 =>   -- sunburst: 48 wedges, radial and tangential grooves
                     if p21_k48(0) = '1' then v_phi := p21_th + 4096; else v_phi := p21_th; end if;
-                    v_tag := "000" & p21_k48(0);
+                    v_tag := '0' & p21_k48(0);
                 when 2 =>   -- diamonds: two lattices, two groove directions, each nudged by its hash
                     v_phi := p21_dph;
-                    v_tag := "00" & p21_c0(2) & p21_c0(1);
+                    v_tag := p21_c0(2) & p21_c0(1);
                 when 3 =>   -- fish scales: each a fan of 8 sectors under the scale of the row below
                     if p21_u2 = '1' then
                         v_a := p21_ol; v_b := r_o2l; v_ta := p21_tol; v_tb := r_t2l; v_left := p21_hi;
@@ -1169,38 +1213,38 @@ begin
                     if v_a < v_tb then v_q4 := "011"; end if;
                     if v_left = '0' then v_q4 := not v_q4; end if;
                     v_phi := '1' & v_q4 & "1000000000";      -- (q4 << 10) + 8704
-                    v_tag := "00" & (p21_c0(0) xor p21_u2) & (p21_c0(2) xor (p21_u2 and (p21_hi xor p21_c0(0))));
+                    v_tag := (p21_c0(0) xor p21_u2) & (p21_c0(2) xor (p21_u2 and (p21_hi xor p21_c0(0))));
                 when 4 =>   -- CD: one set of circular grooves
                     v_phi := p21_th;
-                    v_tag := "000" & p21_rg(0);
+                    v_tag := '0' & p21_rg(0);
                 when 5 =>   -- dot matrix: 30 px dots, 16 groove angles in a slow swirl
                     v_phi := shift_left(resize(p21_q, 14), 9);
-                    v_tag := "00" & p21_c0(2) & p21_c0(0);
+                    v_tag := p21_c0(2) & p21_c0(0);
                 when 6 =>   -- stars: four points, each split in two bevels with their own grooves
+                    -- (the eight bevels round a star alternate between two tags)
                     if p21_sa = '1' or p21_sb = '1' then
+                        v_tag := '1' & (p21_sh xor p21_sxp xor r_oyn);
                         if p21_sh = '1' then
                             v_phi := f_star('0' & (not p21_sxp) & r_oyn);
-                            v_tag := "10" & (not p21_sxp) & r_oyn;
                         else
                             v_phi := f_star('1' & r_oyn & (not p21_sxp));
-                            v_tag := "11" & r_oyn & (not p21_sxp);
                         end if;
                     else
                         v_phi := to_unsigned(782, 14);
-                        v_tag := "0000";
                     end if;
                 when others =>   -- brushed: one direction, a faint jitter every two lines
                     v_phi := to_unsigned(782, 14) + resize(r_bj & "0000", 14);
-                    v_tag := "0000";
             end case;
-            -- the camera's lighter levels: smooth plates turned 22.5 deg a level
+            -- the camera's lighter levels: plates turned 22.5 deg a level; the facets show through as a further turn of
+            -- 0 .. 16.9 deg by their tag (652 = 2 x 256 + 140).  The keyer's tag = level & facet tag, so it outlines
+            -- the plates and the facets inside them (Brushed has no facets: its plates stay smooth)
             if p21_lev /= "00" then
-                v_phi := to_unsigned(652, 14) + shift_left(resize(p21_lev, 14), 10);
-                v_tag := "01" & p21_lev;
+                v_phi := ((resize(p21_lev, 4) & v_tag) + 2) & to_unsigned(140, 8);
             end if;
-            p22_phi <= v_phi; p22_tag <= v_tag;
+            p22_phi <= v_phi; p22_tag <= p21_lev & v_tag;
             if p21_lev /= "00" then p22_sh <= '1' & p21_lev; else p22_sh <= f_hash(p21_ha, p21_hb); end if;
-            pps(22) <= pps(21); pla(22) <= pla(21); pro(22) <= pro(21);
+            -- K3 turns every facet's grooves: its whole travel is half a turn, after which grooves repeat (mid = no turn)
+            pps(22) <= pps(21) - ('0' & not s_g3(12) & s_g3(11 downto 0)); pla(22) <= pla(21); pro(22) <= pro(21);
 
             -- 23: phi - psi folded to a quarter turn -> the -log|cos| address
             v_d14 := p22_phi - pps(22);
@@ -1237,7 +1281,9 @@ begin
             if av(27) = '1' then k_x27 <= k_x27 + 1; else k_x27 <= (others => '0'); end if;
             ls_ra <= k_x27;
             ls_f <= ls_q;
-            if s_zone = '1' then k_top <= '1'; elsif av(32) = '1' and av(31) = '0' then k_top <= '0'; end if;
+            -- (two lines: the first one still shows the last field's camera tones, no edge is drawn where they end)
+            if s_zone = '1' then k_top <= '1'; k_top0 <= '1';
+            elsif av(32) = '1' and av(31) = '0' then k_top <= k_top0; k_top0 <= '0'; end if;
             -- 31: e = the tag differs from the left or from above; st = the code does
             v_e := '0';
             if ptag(30) /= k31_tag and av(31) = '1' then v_e := '1'; end if;
@@ -1264,7 +1310,10 @@ begin
             -- neighbour in the same row, one step toward the lamp, is (it follows every non-horizontal edge on the
             -- lamp side and never forms a single-row run)
             v_n4 := resize(f_pc3(k_e0), 4) + resize(f_pc3(k_e1), 4) + resize(f_pc3(k_e2), 4);
-            if v_n4 > 4 then k33_ne <= "100"; else k33_ne <= v_n4(2 downto 0); end if;
+            if s_xs = 4 then k_sd <= '1'; else k_sd <= '0'; end if;
+            if k_sd = '1' then
+                k33_ne <= k_e1(1) & '0' & ((k_e1(0) or k_e1(2)) and not k_e1(1));
+            elsif v_n4 > 4 then k33_ne <= "100"; else k33_ne <= v_n4(2 downto 0); end if;
             v_n4 := resize(f_pc3(k_s0), 4) + resize(f_pc3(k_s1), 4);
             if v_n4 > 4 then k33_ns <= "100"; else k33_ns <= v_n4(2 downto 0); end if;
             if c_sx = '1' then v_e := k_e1(2); else v_e := k_e1(0); end if;
@@ -1331,11 +1380,11 @@ begin
                                p35_v <= resize(shift_right(resize(v_cv, 11) + p34_tv, 1), 10);
                 when others => p35_u <= v_cu; p35_v <= v_cv;
             end case;
-            -- 36: base + (target - base) k / 16; black outside the generated avid
+            -- 36: base + (target - base) k / 16; neutral chroma outside the generated avid
             v_cy := unsigned(pcol(35)(29 downto 20));
             v_r := resize(p35_sy, 14) + shift_left(resize(p35_ty, 14), 2);
-            if av(35) = '0' then s_y36 <= to_unsigned(64, 10);
-            else v_r := signed(resize(v_cy, 14)) + shift_right(v_r, 4); s_y36 <= unsigned(v_r(9 downto 0)); end if;
+            v_r := signed(resize(v_cy, 14)) + shift_right(v_r, 4);
+            if av(35) = '1' then s_y36 <= unsigned(v_r(9 downto 0)); end if;      -- (outside the line the last pixel stays)
             if av(35) = '0' then s_u36 <= to_unsigned(512, 10); s_v36 <= to_unsigned(512, 10);
             else s_u36 <= p35_u; s_v36 <= p35_v; end if;
             s_bah <= s_bah(6 downto 0) & av(35);
@@ -1446,6 +1495,7 @@ begin
         if rising_edge(clk) then
             yd(1) <= s_y36;
             for k in 2 to 5 loop yd(k) <= yd(k - 1); end loop;
+            if av(40) = '0' then yd(5) <= yd(3); end if;          -- (the first pixel is its own left neighbour)
             -- 37: chroma sums ; luma [1 2 1]
             if s_bah = "00000000" then
                 s_bau <= to_unsigned(1024, 11); s_bav <= to_unsigned(1024, 11);

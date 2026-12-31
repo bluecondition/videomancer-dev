@@ -11,7 +11,7 @@ multiplier:  log2 lambda_1 = log2(2200 pitch T) + log2 |w| + log2 |cos(phi - psi
 Package contents:
   C_HF_G     1024 x 12  0..767: G'(e, m) = -256 log2 g, g = r / sqrt(r^2 + 780^2), r = the lamp distance from the
                         lamp CORDIC's radius (leading-one exponent e = 9..14 of K r in Q.3, 7-bit mantissa m);
-                        768..1023: P12 Tilt, 256 log2 T + 512, T = 0.42 + 1.25 tilt^1.2
+                        768..1023: P12 Tilt, 256 log2 T + 512, T = 0.42 + 1.92 tilt^1.92
   C_HF_LC    1024 x 10  -256 log2 |cos| over a quarter turn (bin centres), clipped at 1023 (4 octaves)
   C_HF_CODE  1024 x 6   the order / step code of lambda_1 = 2^((2048 + i + 0.5) / 256) nm: the lowest order m
                         (1..4) with 400 <= lambda_1 / m < 712 wins; code = 14 (m - 1) + step + 1, 0 = silver
@@ -101,7 +101,7 @@ def g_of_index(i):
 
 
 def lt_of(i):
-    t = 0.42 + 1.25 * ((i + 0.5) / 256.0) ** 1.2
+    t = 0.42 + 1.92 * ((i + 0.5) / 256.0) ** 1.92
     return int(round(256.0 * math.log2(t))) + 512
 
 

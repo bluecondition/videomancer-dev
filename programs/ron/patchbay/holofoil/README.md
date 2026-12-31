@@ -2,7 +2,7 @@
 
 Rainbow holographic foil: grooved facets split a moving lamp's light into spectra; the camera is stamped in.
 
-**P12 (Tilt):** tilts the foil into the light. At 0% it is mostly silver, with colour only near the lamp; around the middle about half the facets light up; at 100% every facet is ablaze with stacked rainbows.
+**P12 (Tilt):** tilts the foil into the light. At 0% it is mostly silver, with colour only near the lamp; around the middle about half the facets light up; at 100% every facet is ablaze with tight, stacked rainbows.
 
 ## Controls
 
@@ -10,10 +10,10 @@ Rainbow holographic foil: grooved facets split a moving lamp's light into spectr
 |---|---|---|---|
 | K1 | Lamp X | 0–100% | Moves the lamp left or right across the foil; the rainbow bands and glints follow it. |
 | K2 | Lamp Y | 0–100% | Moves the lamp up or down across the foil. |
-| K3 | Pitch | 0–100% | Groove spacing: wide, calm rainbow bands at the low end, tight stacked rainbows at the high end. |
+| K3 | Grooves | -90–90deg | Turns the grooves of all facets together, so the rainbows wander from facet to facet. Both ends of the knob are the same direction. |
 | K4 | Pattern | Pinwheel / Sunburst / Diamonds / Fish Scales / CD / Dot Matrix / Stars / Brushed | Facet pattern of the foil: Pinwheel, Sunburst, Diamonds, Fish Scales, CD, Dot Matrix, Stars or Brushed. |
 | K5 | Orbit | -100–100 | The lamp circles its position one way (right of centre) or the other (left), faster toward either end, sweeping the bands across the facets. Centre holds it still. |
-| K6 | Camera | 0–100% | How strongly the picture is stamped into the foil as smooth plates that flash and change colour as the lamp moves. 0% shows plain foil. |
+| K6 | Camera | 0–100% | How strongly the picture is stamped into the foil as plates that flash and change colour as the lamp moves; the pattern's facets show through them. 0% shows plain foil. |
 | S7 | Lamp | Near / Far | Near: the lamp is close, so the bands curve across each facet. Far: distant light, each facet one flat colour. |
 | S8 | Foil | Silver / Gold | Silver: silver foil with a pure spectrum. Gold: warmer gold foil and colours. |
 | S9 | Orders | First / All | First: one calm, wide rainbow per facet. All: several rainbows stacked. |
