@@ -15,7 +15,7 @@
 --   K4 Wobble    per-line sine displacement amplitude, 0..+-255 px (1080-
 --                line px, scaled per mode)
 --   K5 Rate      wobble roll speed, bipolar, centre = frozen
---   K6 Period    vertical wavelength of the wobble
+--   K6 Period    vertical wavelength of the wobble, counted from mid-height
 --
 --   S7  Warp     wobble moves both layers / the glow layer only
 --   S8  Tint     the glow carries a warm chroma cast
@@ -23,13 +23,13 @@
 --   S10 Blend    glow added / screened
 --   S11 Soft     the base picture is replaced by its blur (soft focus)
 --   P12 Halo     red halation: the un-warped glow read at +-d and added on
---                top -- a wider glow that splits into twin ghosts as d grows
+--                top, mostly as red -- a wider glow that splits into twin ghosts as d grows
 --                (d to 1/8 of the 1080p width, scaled with the height)
 --
 -- Blur: 8-bit luma through two cascaded running boxes of width n (4..128,
 -- 64 max in SD) that share one 256x16 EBR ring ({luma, box-1 mean} written
 -- together, read n back); 1/n is an 8-bit mantissa + shift from a per-frame
--- table.  The running sums are re-zeroed in vblank (avid absent 512+ clocks),
+-- table.  The running sums are re-zeroed in vblank (avid absent 1024+ clocks),
 -- where n is also latched, so they never drift.  The blur input is padded
 -- with the line's own inset edge pixels, so the glow reaches the borders.
 -- The glow goes to its own line buffer at its centre column (newest sample
@@ -39,6 +39,8 @@
 -- Edge clamp: reads that leave the line, or land in its C_EDGE blanking
 -- columns, take the line's own edge pixel -- the fill continues the colour
 -- leading up to it, with no black seam.
+-- The glow is then averaged down the screen too, per 4-px column (p_vert),
+-- so it spreads up and down as well as sideways.
 -- Latency 14 clocks, all modes, blanking-gated.
 --
 -- v1.0.2 (2026-10-17): resolution scaling.  Sizes are 1080-line pixels,
@@ -352,9 +354,17 @@ architecture halation of program_top is
     signal s_rofs   : unsigned(7 downto 0) := to_unsigned(243, 8);
     signal s_gofs   : unsigned(11 downto 0) := to_unsigned(23, 12);
     signal s_ghi    : unsigned(11 downto 0) := to_unsigned(503, 12);
-    signal s_freq   : unsigned(11 downto 0) := (others => '0');
+    signal s_freq   : unsigned(15 downto 0) := (others => '0');   -- phase step per virtual line, 1/2^20 turn
     signal s_rate   : signed(13 downto 0) := (others => '0');
-    signal s_frame_phase : unsigned(15 downto 0) := (others => '0');
+    signal s_frame_phase : unsigned(18 downto 0) := (others => '0');   -- 1/2^19 turn (3 fraction bits for the field-rate step)
+    signal s_rs     : signed(17 downto 0) := (others => '0');          -- roll per field = Rate x eighths of the 1080p30 step
+    signal s_spd    : unsigned(1 downto 0) := "10";                    -- fields a second: 60 / 50 / 30 / 24, 25
+    signal s_warm   : unsigned(3 downto 0) := (others => '0');         -- frames since load, stops at 15
+    signal s_kin    : unsigned(9 downto 0) := (others => '0');         -- Period knob off the SPI bus
+    signal s_kd     : signed(10 downto 0)  := (others => '0');
+    signal s_fe     : unsigned(19 downto 0) := (others => '0');        -- eased Period^2
+    signal s_fd     : signed(20 downto 0)  := (others => '0');
+    signal s_c1, s_c2 : unsigned(19 downto 0) := (others => '0');      -- half a picture's phase (540 virtual lines)
     signal s_vstep  : unsigned(3 downto 0) := "1111";
     signal s_d      : signed(10 downto 0) := (others => '0');
     signal s_absd   : unsigned(9 downto 0) := (others => '0');
@@ -379,10 +389,10 @@ architecture halation of program_top is
     -- Period line step = (s_freq * y step) >> 8 on a free-running 16-clock
     -- serial multiplier (both operands change only at vsync)
     signal s_sm_cnt : unsigned(3 downto 0)  := (others => '0');
-    signal s_sm_a   : unsigned(13 downto 0) := (others => '0');
+    signal s_sm_a   : unsigned(15 downto 0) := (others => '0');
     signal s_sm_b   : unsigned(11 downto 0) := (others => '0');
-    signal s_sm_p   : unsigned(25 downto 0) := (others => '0');
-    signal s_fstep  : unsigned(15 downto 0) := (others => '0');
+    signal s_sm_p   : unsigned(27 downto 0) := (others => '0');
+    signal s_fstep  : unsigned(19 downto 0) := (others => '0');
 
     --------------------------------------------------------------------------
     -- Input / tracking
@@ -393,7 +403,7 @@ architecture halation of program_top is
     signal s_line_width : unsigned(10 downto 0) := to_unsigned(480, 11);
     signal s_w_edge : unsigned(10 downto 0) := to_unsigned(200, 11);   -- line_width - 1 - C_EDGE
     signal s_wpar, s_rbank, s_gpar : std_logic := '0';
-    signal s_bcnt    : unsigned(9 downto 0) := (others => '1');        -- blank clocks, saturating
+    signal s_bcnt    : unsigned(10 downto 0):= (others => '1');        -- blank clocks, saturating
     signal s_esum    : unsigned(18 downto 0) := (others => '0');
     signal s_erow    : unsigned(9 downto 0) := to_unsigned(512, 10);
     -- base write port, one clock behind the input
@@ -419,12 +429,34 @@ architecture halation of program_top is
     signal s_gaddr   : unsigned(11 downto 0) := (others => '0');
     signal s_gwe     : std_logic := '0';
     signal s_gwd     : unsigned(7 downto 0) := x"10";
+    -- vertical half of the blur: a running average down the screen per
+    -- 4-px column, S <= S + (new - S) x a / 64 (8.4 fixed point)
+    type t_lb_s is array (0 to 511) of std_logic_vector(11 downto 0);
+    signal lbS       : t_lb_s := (others => (others => '0'));
+    signal s_rdS     : std_logic_vector(11 downto 0) := (others => '0');
+    attribute no_rw_check of lbS : signal is true;     -- written two columns behind the read
+    signal s_il      : std_logic := '0';
+    signal s_va1, s_va2 : unsigned(6 downto 0) := (others => '0');
+    signal s_va      : unsigned(5 downto 0) := to_unsigned(16, 6);
+    signal s_zs, s_vfirst : std_logic := '1';
+    signal s_e       : std_logic_vector(1 to 7) := (others => '0');
+    signal s_vcol, s_vcolw : unsigned(8 downto 0) := (others => '0');
+    signal s_vd      : unsigned(7 downto 0) := (others => '0');
+    signal s_vs2     : unsigned(11 downto 0) := (others => '0');
+    signal s_vdf3    : signed(12 downto 0) := (others => '0');
+    signal s_vpr4    : signed(19 downto 0) := (others => '0');
+    signal s_vnew    : unsigned(11 downto 0) := (others => '0');
+    signal s_vrn, s_vrp : unsigned(7 downto 0) := x"10";
+    signal s_gwe7    : std_logic := '0';
+    signal s_gad7    : unsigned(9 downto 0) := (others => '0');
+    signal s_gwd7    : unsigned(7 downto 0) := x"10";
 
     --------------------------------------------------------------------------
     -- Per-line sequencer
     --------------------------------------------------------------------------
     signal s_lstep    : unsigned(3 downto 0) := "1111";
-    signal s_line_phase : unsigned(15 downto 0) := (others => '0');
+    signal s_line_phase : unsigned(19 downto 0) := (others => '0');
+    signal s_line_act   : std_logic := '0';                            -- this line had picture
     signal s_sin_addr : unsigned(7 downto 0) := (others => '0');
     signal s_sin_q    : signed(9 downto 0) := (others => '0');
     signal s_sin      : signed(9 downto 0) := (others => '0');
@@ -455,13 +487,17 @@ architecture halation of program_top is
     signal s_hp7     : unsigned(18 downto 0) := (others => '0');
     signal s_g7      : unsigned(11 downto 0) := (others => '0');
     signal s_a8      : unsigned(12 downto 0) := (others => '0');
-    signal s_tu8     : unsigned(10 downto 0) := (others => '0');
+    signal s_tu8     : unsigned(11 downto 0) := (others => '0');
     signal s_tv8     : unsigned(9 downto 0) := (others => '0');
     signal s_by8, s_bu8, s_bv8 : unsigned(9 downto 0) := (others => '0');
     signal s_a9, s_a10, s_a11, s_a12 : unsigned(9 downto 0) := (others => '0');
     signal s_as10    : unsigned(10 downto 0) := (others => '0');
     signal s_md9     : signed(10 downto 0) := (others => '0');
     signal s_m10     : unsigned(9 downto 0) := (others => '0');
+    -- luma the added light may reach: 940, falling to 798 with the halo
+    signal s_lima    : unsigned(7 downto 0) := (others => '0');
+    signal s_lim, s_lim13 : unsigned(9 downto 0) := to_unsigned(940, 10);
+    signal s_hi10, s_hi11, s_hi12 : std_logic := '0';                  -- the picture itself is above it
     signal s_sph11, s_spl11 : unsigned(15 downto 0) := (others => '0');
     signal s_sp12    : unsigned(10 downto 0) := (others => '0');
     type t_c10 is array (9 to 12) of unsigned(9 downto 0);
@@ -507,11 +543,12 @@ begin
     -- Tracking, controls, base write port, sequencers, sync delay
     --------------------------------------------------------------------------
     p_ctrl : process(clk)
-        variable v_fp  : unsigned(15 downto 0);
         variable v_abs : signed(10 downto 0);
         variable v_mag : unsigned(13 downto 0);
         variable v_ri  : unsigned(6 downto 0);
-        variable v_sm  : unsigned(14 downto 0);
+        variable v_sm  : unsigned(16 downto 0);
+        variable v_ra, v_rb : signed(17 downto 0);
+        variable v_a2  : unsigned(5 downto 0);
     begin
         if rising_edge(clk) then
             s_prev_hsync_n <= data_in.hsync_n;
@@ -520,11 +557,12 @@ begin
             if data_in.avid = '1' then
                 s_rx <= s_rx + 1;
                 s_saw_active <= '1';
+                s_line_act <= '1';
                 s_bcnt <= (others => '0');
                 s_esum <= s_esum + resize(unsigned(data_in.y(9 downto 2)), 19);
             else
                 s_rx <= (others => '0');
-                if s_bcnt /= 1023 then
+                if s_bcnt /= 2047 then
                     s_bcnt <= s_bcnt + 1;
                 end if;
                 s_esum <= (others => '0');
@@ -547,6 +585,41 @@ begin
             -- resolution scaling: mode steps (static per mode)
             s_vxs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_vys <= f_vstep_y(registers_in(8)(3 downto 0));
+            s_il  <= '0';
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 1 | 2 | 8 | 10 => s_il <= '1';
+                when others             => null;
+            end case;
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd <= "00";          -- 60 fields: 4/8 of the step
+                when 1 | 5 | 8 | 12          => s_spd <= "01";          -- 50: 5/8
+                when 3 | 9 | 11              => s_spd <= "11";          -- 24, 25: 10/8
+                when others                  => s_spd <= "10";          -- 30: 8/8
+            end case;
+            -- vertical blur share a = 2.5 / n in 64ths (as wide as the two
+            -- boxes), at least 1/16 per 1080-line row (720p 6/64, SD 9/64;
+            -- interlaced fields skip a row: twice as much)
+            s_va1 <= resize(s_rm(7 downto 2), 7) + resize(s_rm(7 downto 4), 7);
+            case to_integer(s_sh) is
+                when 0 => s_va2 <= s_va1;
+                when 1 => s_va2 <= "0" & s_va1(6 downto 1);
+                when 2 => s_va2 <= "00" & s_va1(6 downto 2);
+                when 3 => s_va2 <= "000" & s_va1(6 downto 3);
+                when others => s_va2 <= "0000" & s_va1(6 downto 4);
+            end case;
+            v_a2 := s_va2(4 downto 0) & '0';
+            if s_il = '1' and s_va2 > 31 then
+                s_va <= (others => '1');
+            elsif s_il = '1' and v_a2 > s_vys(11 downto 6) then
+                s_va <= v_a2;
+            elsif s_il = '0' and s_va2 > s_vys(11 downto 6) then
+                s_va <= s_va2(5 downto 0);
+            else
+                s_va <= s_vys(11 downto 6);
+            end if;
+            -- light ceiling
+            s_lima <= resize(s_hg(7 downto 1), 8) + resize(s_hg(7 downto 4), 8);
+            s_lim  <= to_unsigned(940, 10) - resize(s_lima, 10);
             -- Radius index: -15 at 720p (x 2/3), -26 at SD (x 1/2), floored at 0
             v_ri := s_k_radius(9 downto 3);
             case s_vxs is
@@ -581,21 +654,21 @@ begin
             -- 0, 12 shift-add steps, latch at 13
             s_sm_cnt <= s_sm_cnt + 1;
             if s_sm_cnt = 0 then
-                s_sm_a <= resize(s_freq, 14); s_sm_b <= s_vys; s_sm_p <= (others => '0');
+                s_sm_a <= s_freq; s_sm_b <= s_vys; s_sm_p <= (others => '0');
             elsif s_sm_cnt <= 12 then
-                if s_sm_b(0) = '1' then v_sm := ('0' & s_sm_p(25 downto 12)) + ('0' & s_sm_a);
-                else v_sm := '0' & s_sm_p(25 downto 12); end if;
+                if s_sm_b(0) = '1' then v_sm := ('0' & s_sm_p(27 downto 12)) + ('0' & s_sm_a);
+                else v_sm := '0' & s_sm_p(27 downto 12); end if;
                 s_sm_p <= v_sm & s_sm_p(11 downto 1);
                 s_sm_b <= '0' & s_sm_b(11 downto 1);
             elsif s_sm_cnt = 13 then
-                s_fstep <= s_sm_p(23 downto 8);
+                s_fstep <= s_sm_p(27 downto 8);
             end if;
             if s_line_width > 1024 then
                 s_sd <= '0';
             else
                 s_sd <= '1';
             end if;
-            if s_bcnt = 511 then
+            if s_bcnt = 1023 then
                 if s_sd = '1' and unsigned(s_rtab(18 downto 11)) > 64 then
                     s_n  <= to_unsigned(64, 8);     -- SD hblank holds 2n-1 of padding only up to 64
                     s_rm <= to_unsigned(128, 8);
@@ -619,7 +692,7 @@ begin
             s_kwob <= s_k_wob;
             case to_integer(s_lstep) is
                 when 0 =>
-                    s_sin_addr <= s_line_phase(15 downto 8);
+                    s_sin_addr <= s_line_phase(19 downto 12);
                     s_ampe_h <= s_kwob * s_esel(9 downto 5);
                     s_ampe_l <= s_kwob * s_esel(4 downto 0);
                     s_lstep <= s_lstep + 1;
@@ -661,14 +734,19 @@ begin
             -- halo spread d = (P12/4)^2 * width / 2^19 and halo gain.  The
             -- squares are split hi/lo (states 2, 8).
             ------------------------------------------------------------------
-            s_kper <= s_k_period;
+            s_kin <= s_k_period;
             case to_integer(s_vstep) is
                 when 0 =>
                     s_d <= signed('0' & s_k_rate) - to_signed(512, 11);
+                    s_kd <= signed('0' & s_kin) - signed('0' & s_kper);
                     s_vstep <= s_vstep + 1;
                 when 1 =>
                     v_abs  := abs(s_d);
                     s_absd <= unsigned(v_abs(9 downto 0));
+                    -- Period: moves of a single step are ignored (the ends count)
+                    if s_warm /= 15 or s_kd > 1 or s_kd < -1 or s_kin = 0 or s_kin = 1023 then
+                        s_kper <= s_kin;
+                    end if;
                     s_vstep <= s_vstep + 1;
                 when 2 =>
                     s_dsq_h <= s_absd * s_absd(9 downto 5);
@@ -689,12 +767,38 @@ begin
                     else
                         s_rate <= signed(v_mag);
                     end if;
-                    s_freq <= s_k6sq(19 downto 8);
+                    s_fd <= signed('0' & s_k6sq) - signed('0' & s_fe);
+                    s_vstep <= to_unsigned(9, 4);
+                when 9 =>
+                    -- Period^2 eases to the knob (a quarter of the way a
+                    -- field); the roll takes this format's share of the step
+                    if s_warm /= 15 then
+                        s_fe   <= s_k6sq;
+                        s_warm <= s_warm + 1;
+                    else
+                        s_fe <= unsigned(signed(s_fe) + resize(shift_right(s_fd, 2), 20));
+                    end if;
+                    v_ra := shift_left(resize(s_rate, 18), 2);
+                    if s_spd(1) = '1' then v_ra := shift_left(resize(s_rate, 18), 3); end if;
+                    v_rb := (others => '0');
+                    if s_spd = "01" then v_rb := resize(s_rate, 18); end if;
+                    if s_spd = "11" then v_rb := shift_left(resize(s_rate, 18), 1); end if;
+                    s_rs <= v_ra + v_rb;
                     s_vstep <= s_vstep + 1;
+                when 10 =>
+                    s_freq <= s_fe(19 downto 4);
+                    s_frame_phase <= unsigned(signed(s_frame_phase) + resize(s_rs, 19));
+                    s_vstep <= s_vstep + 1;
+                when 11 =>
+                    s_c1 <= shift_left(resize(s_freq, 20), 5) - shift_left(resize(s_freq, 20), 2);
+                    s_vstep <= s_vstep + 1;
+                when 12 =>
+                    s_c2 <= shift_left(resize(s_freq, 20), 9) + s_c1;
+                    s_vstep <= to_unsigned(4, 4);
                 when 4 =>
-                    v_fp := unsigned(signed(s_frame_phase) + resize(s_rate, 16));
-                    s_frame_phase <= v_fp;
-                    s_line_phase  <= v_fp;
+                    -- the waves are counted from mid-height (540 virtual lines
+                    -- down), so Period stretches them about the centre
+                    s_line_phase <= (s_frame_phase & '0') - s_c2;
                     s_vstep <= s_vstep + 1;
                 when 5 =>
                     s_pp <= s_p_halo(9 downto 2) * s_p_halo(9 downto 2);
@@ -731,7 +835,10 @@ begin
             if data_in.hsync_n = '0' and s_prev_hsync_n = '1' then
                 s_wpar  <= not s_wpar;
                 s_rbank <= s_wpar;
-                s_line_phase <= s_line_phase + s_fstep;
+                if s_line_act = '1' then
+                    s_line_phase <= s_line_phase + s_fstep;             -- picture lines only
+                end if;
+                s_line_act <= '0';
                 s_lstep <= (others => '0');
             end if;
             if data_in.vsync_n = '0' and s_prev_vsync_n = '1' then
@@ -766,7 +873,7 @@ begin
         variable v_zone : boolean;
     begin
         if rising_edge(clk) then
-            v_zone := s_bcnt(9) = '1' and s_bcnt(8) = '0';
+            v_zone := s_bcnt(10) = '1' and s_bcnt(9 downto 8) = "00";
             -- input, padded: the capture's black edge columns and the blanking
             -- take the line's inset edge pixels -- its right edge first, then
             -- (n clocks on) its left edge as the next line's lead-in
@@ -803,6 +910,8 @@ begin
             if data_in.avid = '1' and s_prev_avid = '0' then
                 s_vc1  <= (others => '0');
                 s_gpar <= s_wpar;
+                s_vfirst <= s_zs;           -- first line after the frame gap
+                s_zs     <= '0';
             elsif s_vc1 /= 4095 then
                 s_vc1 <= s_vc1 + 1;
             end if;
@@ -856,8 +965,75 @@ begin
                 s_gwe <= '0';
             end if;
             s_gwd <= s_b2;
+            if v_zone then
+                s_zs <= '1';
+            end if;
         end if;
     end process p_blur;
+
+    --------------------------------------------------------------------------
+    -- Vertical half of the blur, one 4-px column every four clocks: read the
+    -- column's average, move it toward this line's glow, write it back; the
+    -- result feeds both glow buffers (the half-rate one interpolated).  The
+    -- frame's first line loads the column as it is.
+    --------------------------------------------------------------------------
+    p_vert : process(clk)
+        variable v_n : unsigned(12 downto 0);
+        variable v_a : unsigned(9 downto 0);
+    begin
+        if rising_edge(clk) then
+            s_e(1) <= '0';
+            if s_gwe = '1' and s_gaddr(1 downto 0) = "11" then
+                s_e(1) <= '1';
+                s_vcol <= s_gaddr(10 downto 2);
+                s_vd   <= s_gwd;
+            end if;
+            for i in 2 to 7 loop
+                s_e(i) <= s_e(i - 1);
+            end loop;
+            if s_e(1) = '1' then
+                if s_vfirst = '1' then
+                    s_vs2 <= s_vd & "0000";
+                else
+                    s_vs2 <= unsigned(s_rdS);
+                end if;
+            end if;
+            s_vdf3 <= signed(shift_left(resize(s_vd, 13), 4)) - signed(resize(s_vs2, 13));
+            s_vpr4 <= s_vdf3 * signed('0' & s_va);
+            if s_e(4) = '1' then
+                v_n := unsigned(signed(s_vs2 & '1') + s_vpr4(17 downto 5));     -- rounded
+                s_vnew  <= v_n(12 downto 1);
+                s_vcolw <= s_vcol;
+            end if;
+            if s_e(5) = '1' then
+                s_vrn <= s_vnew(11 downto 4) + resize(s_vnew(3 downto 3), 8);
+                if s_vcolw = 0 then
+                    s_vrp <= s_vnew(11 downto 4) + resize(s_vnew(3 downto 3), 8);
+                else
+                    s_vrp <= s_vrn;
+                end if;
+            end if;
+            -- glow buffer: the first half-cell lies between two columns
+            v_a := ('0' & s_vrn & '1') + ('0' & s_vrp & '1');
+            s_gwe7 <= s_e(6) or s_e(7);
+            s_gad7 <= s_vcolw & s_e(7);
+            if s_e(6) = '1' then
+                s_gwd7 <= v_a(9 downto 2);
+            else
+                s_gwd7 <= s_vrn;
+            end if;
+        end if;
+    end process p_vert;
+
+    p_lbS : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_rdS <= lbS(to_integer(s_gaddr(10 downto 2)));
+            if s_e(5) = '1' then
+                lbS(to_integer(s_vcolw)) <= std_logic_vector(s_vnew);
+            end if;
+        end if;
+    end process;
 
     p_ring : process(clk)
     begin
@@ -968,8 +1144,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdG0 <= lbG0(to_integer(s_ag2(10 downto 1)));
-            if s_gwe = '1' and s_gpar = '0' then
-                lbG0(to_integer(s_gaddr(10 downto 1))) <= std_logic_vector(s_gwd);
+            if s_gwe7 = '1' and s_gpar = '0' then
+                lbG0(to_integer(s_gad7)) <= std_logic_vector(s_gwd7);
             end if;
         end if;
     end process;
@@ -978,8 +1154,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdG1 <= lbG1(to_integer(s_ag2(10 downto 1)));
-            if s_gwe = '1' and s_gpar = '1' then
-                lbG1(to_integer(s_gaddr(10 downto 1))) <= std_logic_vector(s_gwd);
+            if s_gwe7 = '1' and s_gpar = '1' then
+                lbG1(to_integer(s_gad7)) <= std_logic_vector(s_gwd7);
             end if;
         end if;
     end process;
@@ -988,8 +1164,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdH0 <= lbH0(to_integer(s_ah2(10 downto 2)));
-            if s_gwe = '1' and s_gpar = '0' then
-                lbH0(to_integer(s_gaddr(10 downto 2))) <= std_logic_vector(s_gwd);
+            if s_e(6) = '1' and s_gpar = '0' then
+                lbH0(to_integer(s_vcolw)) <= std_logic_vector(s_vrn);
             end if;
         end if;
     end process;
@@ -998,8 +1174,8 @@ begin
     begin
         if rising_edge(clk) then
             s_rdH1 <= lbH1(to_integer(s_ah2(10 downto 2)));
-            if s_gwe = '1' and s_gpar = '1' then
-                lbH1(to_integer(s_gaddr(10 downto 2))) <= std_logic_vector(s_gwd);
+            if s_e(6) = '1' and s_gpar = '1' then
+                lbH1(to_integer(s_vcolw)) <= std_logic_vector(s_vrn);
             end if;
         end if;
     end process;
@@ -1061,13 +1237,14 @@ begin
             s_gq7 <= s_g6;
             -- stage 8: total light added; chroma = warm glow (S8) + red halo,
             -- u-heavy (the hardware carries Cr on u)
-            s_a8 <= resize(s_g7, 13) + resize(s_hp7(18 downto 7), 13);
+            -- (the halo adds a quarter of its strength as light, half as red)
+            s_a8 <= resize(s_g7, 13) + resize(s_hp7(18 downto 9), 13);
             if s_sw_tint = '1' then
-                s_tu8 <= resize(s_g7(11 downto 4), 11) + resize(s_hp7(18 downto 9), 11);
-                s_tv8 <= resize(s_g7(11 downto 3), 10) + resize(s_hp7(18 downto 11), 10);
+                s_tu8 <= resize(s_g7(11 downto 4), 12) + resize(s_hp7(18 downto 8), 12);
+                s_tv8 <= resize(s_g7(11 downto 3), 10) + resize(s_hp7(18 downto 10), 10);
             else
-                s_tu8 <= resize(s_hp7(18 downto 9), 11);
-                s_tv8 <= resize(s_hp7(18 downto 11), 10);
+                s_tu8 <= resize(s_hp7(18 downto 8), 12);
+                s_tv8 <= resize(s_hp7(18 downto 10), 10);
             end if;
             -- stage 8 (base): bank select; Soft swaps the blur in as the base luma
             if s_a_rbank = '1' then
@@ -1098,21 +1275,24 @@ begin
             else
                 s_tvc(9) <= s_tv8(8 downto 0);
             end if;
-            s_md9 <= to_signed(940, 11) - signed(resize(s_by8, 11));   -- headroom (sign-tested next)
+            s_md9 <= signed(resize(s_lim, 11)) - signed(resize(s_by8, 11));   -- headroom (sign-tested next)
             s_byc(9) <= s_by8; s_buc(9) <= s_bu8; s_bvc(9) <= s_bv8;
             for i in 10 to 12 loop
                 s_byc(i) <= s_byc(i - 1); s_buc(i) <= s_buc(i - 1); s_bvc(i) <= s_bvc(i - 1);
                 s_tuc(i) <= s_tuc(i - 1); s_tvc(i) <= s_tvc(i - 1);
             end loop;
             -- stage 10: screen operands -- light x 1.125 (~1024/876 per code),
-            -- headroom 940 - y floored at 0
+            -- headroom (ceiling - y) floored at 0; no light where the picture
+            -- is brighter than the ceiling
             s_as10 <= resize(s_a9, 11) + resize(shift_right(s_a9, 3), 11);
             if s_md9(10) = '1' then
                 s_m10 <= (others => '0');
+                s_a10 <= (others => '0');
             else
                 s_m10 <= unsigned(s_md9(9 downto 0));
+                s_a10 <= s_a9;
             end if;
-            s_a10 <= s_a9;
+            s_hi10 <= s_md9(10); s_hi11 <= s_hi10; s_hi12 <= s_hi11;
             -- stage 11: screen product, split on the headroom
             s_sph11 <= s_as10 * s_m10(9 downto 5);
             s_spl11 <= s_as10 * s_m10(4 downto 0);
@@ -1129,10 +1309,15 @@ begin
             end if;
             s_upre13 <= resize(s_buc(12), 12) + resize(s_tuc(12), 12);
             s_vpre13 <= signed(resize(s_bvc(12), 12)) - signed(resize(s_tvc(12), 12));
-            -- stage 14: clamp (luma to legal white) + gate
+            if s_hi12 = '1' then
+                s_lim13 <= to_unsigned(940, 10);
+            else
+                s_lim13 <= s_lim;
+            end if;
+            -- stage 14: clamp (luma to the light ceiling) + gate
             if s_avid_sr(12) = '1' then
-                if s_ypre13 > 940 then
-                    s_y14 <= to_unsigned(940, 10);
+                if s_ypre13 > s_lim13 then
+                    s_y14 <= s_lim13;
                 else
                     s_y14 <= s_ypre13(9 downto 0);
                 end if;

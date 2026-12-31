@@ -6,13 +6,52 @@ wobble. v0.1.x (2026-09-10..13) was flashed and liked ("halation is good",
 verified on hardware and signed off by Ron on 2026-10-12. Presets are still
 the hand-written ones.
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **K6 Period no longer jumps.** The line phase starts at frame phase - 540 x
+  step (p_ctrl, states 11, 12, 4), so the waves are counted from mid-height; it
+  advances on picture lines only (`s_line_act`). The step keeps four more bits
+  (1/2^20 turn). A move of one count is ignored (state 1; 0 and 1023 always
+  count, and the first 15 frames follow the knob), and Period^2 eases by a
+  quarter a field (state 9). K4 400, still wobble, 720p: K6 800 to 801 changes
+  the picture by 0.0 (was 57), 800 to 802 by 61 (was 84), spread over about
+  eight fields.
+- **Presets.** Warm Bloom, Loose Glow and Dream hold the values they were
+  first made with (P12, K2, K3, K5 and K6 had drifted with the defaults).
+- **Dark left edge at 50 and 25 Hz.** The blur's clearing zone is 1024..1279
+  blank clocks (was 512..767, which line gaps of 700 to 830 clocks reached),
+  and the blur width latches at 1023. S11 Soft at 720p50 now matches 720p60 at
+  the left edge.
+- **Round glow** (`p_vert`, `lbS`, 2 EBR). Each line's glow is averaged with
+  the lines above it, per 4-px column: S += (new - S) x a / 64, a = 2.5 / box
+  width, at least 1/16 per 1080-line row (720p 6/64, SD 9/64, twice that for
+  interlaced fields). The result feeds both glow buffers, the half-rate one
+  interpolated. The first line after the frame gap loads the column as it is.
+  From about two thirds of K3 up the glow is wider than tall (the 1/16 floor keeps
+  the downward lean at 15 lines).
+- **Deep red halo.** The halo adds 1/4 of its strength as light (was all of
+  it), 1/2 to u and 1/8 to v (were 1/4 and 1/16, same hue). The added light may
+  lift luma to 940 without halo, falling to 798 as the halo reaches full
+  strength at 25% of P12 (`s_lim`); a pixel already brighter than that keeps
+  its own luma. Default on the street clip: mean luma 820 to 631.
+- **Same speed in every format.** The roll steps in eighths of the 1080p30
+  step (`s_spd`: 60 fields 4/8, 50 5/8, 30 8/8, 24 and 25 10/8), with three
+  fraction bits under the frame phase.
+- `no_rw_check` on lbS: a column is written while the read is two columns
+  further on, and the write stops with the line.
+
+Checked with the review's models: 6,047 cells and 28 RAM on HD Analog, 98.8 /
+96.1 MHz (seeds 1 / 2); latency 16.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 98.79, SD Analog 101.68, HD HDMI 95.10, SD HDMI 96.29, HD Dual 92.63, SD Dual 95.05, HD Standalone 96.20, SD Standalone 90.52; HD HDMI HSYNC -1.32 ns.
+
 ## Controls (v1.0.0)
 
 | Control | Does |
 |---|---|
 | K1 Glow | bloom gain (0–4× the light above threshold) |
 | K2 Threshold | luma the blur must exceed to bloom, black .. ~white (64 + 0.81·K2) |
-| K3 Radius | blur width 7–255 px, exponential knob (127 px max in SD) |
+| K3 Radius | blur width 7–255 px, exponential knob (127 px max in SD); height follows (v1.1.0) |
 | K4 Wobble | per-line sine displacement, 0..±255 px |
 | K5 Rate | wobble roll speed, bipolar, centre = frozen |
 | K6 Period | vertical wavelength of the wobble |
