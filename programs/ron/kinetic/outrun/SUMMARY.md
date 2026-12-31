@@ -1,7 +1,42 @@
 # Outrun (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Hills up to the horizon** (`outrun.vhd`, f_alz, zc 290, p_line 303 / 304): the rows have their own fade, full to 4.6 lines a cell, none
+  from 2.9 (was 9.1 and 5.8, still the lanes' limits), and the widening by the wave's compression stops at 2 x (was 4 x). 1.25 x the rows'
+  lost alpha goes to the line's glow level (n_gl, 7 bits now), on the floor and in the tunnel, not in the sky: the far floor ends in an
+  even band that runs into the horizon glow. The first cross line used to move down with P12 (720p: row 507 to 567 of 720) and left a bare
+  strip; now there is none at any P12 setting (looked at in 1080p30, 720p60, 480i). 480i has fewer lines per cell, so its hills start
+  lower than in HD: at P12 100 % they fill the lower two fifths of the floor (had none), the band above is taller. K4 and P12 at
+  100 %, 720p: four fields in a row looked at, no patterns seen; motion itself is for the hardware.
+- **Far lanes unbroken** (p_line 252 .. 377, p_beam b_E, p_pix 13 .. 17): a lane's half-width = one pixel + half its sideways step per
+  line. That step is r |x| / 1024 (r = the rows' cells per line), so two more products on the serial multiplier (step per pixel, value at the
+  pre-pixel) and one accumulator do it; the second product stays in the multiplier until the beam takes it at the line start. The lanes'
+  alpha now comes from that width per pixel (f_al), so they fade where they would fill the cell. The dot patterns left and right are
+  gone in 1080p, 720p and 480i.
+- **Sharp camera sky** (sk_ram, s_sky): the sky takes the raw luma from a 256-word ring instead of the smooth field; gain, offset and the
+  16 tints are the same. Always, not only with S10 Off (the text's reading); the sun lies on top as before. Osc keeps the smooth field.
+  Aligned to within a pixel; both edge columns checked with a striped source.
+- **K3 Horizon** (zc 242): up is up now, 25 .. 75 % of the way up as the display says. Mirrored as 1024 - K3, which gives exactly the same row:
+  default 626 -> 398, Ripple Pool 400 -> 624, Ranges 700 -> 324, Tunnel 512. Looks saved on a device get the mirrored horizon.
+- **Preset Flatland**: K6 0.
+- **K2 bottom** (s_lbl_live): a value under 16 is a label number only until the knob has first been at 16 or above. After K2 = 300:
+  0, 3 and 15 give Ink (3 gave Vega, 15 Plum), 1023 Plum.
+- **Top edge** (s_fl): the field's first line is loaded into the line store instead of blended (480p, two stills that differ only at the
+  bottom: the top 5 % of the rows differed by 45 of 255, now 0).
+- **Same speed in every format** (1080p30 is the reference: its constants are unchanged): s_ospd / s_rk (p_ctrl) = eighths of the 1080p30
+  step per field from the timing ID, 4 at 60 fields, 5 at 50, 8 at 30, 10 at 24 / 25; flight, wave and sun stripes take it through product 7,
+  the Osc lattice through s_ot. 720p60, sun with its stripes: after 40 fields = the old picture after 20 (d = 0.00).
+- Preset Init first (the defaults). Latency 40 (moved centrally), Osc counter wrap (centrally).
+- no_rw_check on sk_ram: during the picture the read runs 18 addresses behind the write.
+- Latency check PASS, 40. Size 7,081 cells on HD Analog, 7,077 HD HDMI, 7,146 HD Standalone, 7,201 HD Dual (6,917 before); 14 RAM, 15 on
+  HD Dual. Fmax with the TOML's seed 10: HD Analog 80.1, HD HDMI 84.9, HD Dual 83.2, HD Standalone 77.1 MHz. The published build's 75.05 MHz
+  (HD Dual) was already 80.4 on the current core before these changes, so the speed margin needed no work of its own.
+
 v0.1.0 built 2026-11-14, all six configs, not flashed. Flash `out/rev_b/ron/kinetic/outrun.vmprog`.
 v0.1.1 (2026-11-15): the K6 camera pass (K6 = Camera, Colour moved to K2, Shape fixed); see "K6 camera pass".
+
+Build (stock LZX flow on core 1.0.3, seed 10, 8 of 8): MHz HD Analog 80.05, SD Analog 81.33, HD HDMI 84.86, SD HDMI 81.52, HD Dual 83.17, SD Dual 83.03, HD Standalone 77.08, SD Standalone 78.63; HD HDMI HSYNC +0.36 ns.
 
 ## What it draws
 
@@ -32,10 +67,10 @@ purple flies toward the viewer, its rows rolling as V-shaped ridgelines; the hor
 |---|---|---|
 | K1 | Scale | grid pitch: a cell is 60 .. 600 virtual px wide 512 rows below the horizon, exponential, glided (default 190) |
 | K2 | Colour | the 16 shared palettes with hysteresis: ground; A = sky haze, sky tint, sun bottom; B = grid and floor glow; accent = sun top (default Outrun). Was K6 until v0.1.1; Shape (the cell aspect) is now fixed at squares |
-| K3 | Horizon | horizon height 25 % .. 75 % of the screen, glided (default 56 %); the sun rides on it |
-| K4 | Rate | flight and wave speed, bipolar, centre = still (+-8 deadband); 60 s per wave cycle .. 2 cycles per second |
+| K3 | Horizon | horizon height 25 % .. 75 % of the way up the screen, glided (default 44 %); the sun rides on it |
+| K4 | Rate | flight and wave speed, bipolar, centre = still (+-8 deadband); 2 min per wave cycle .. 1 cycle per second in every format |
 | K5 | Spread | wave cycles per cell 0 .. 1/2, square law (default 1/6: hills six cells long) |
-| K6 | Camera | camera (and Osc) strength 0 .. 100 %, default 50 %: gain K6 / 256 on the source field (0 % = a black input, 25 % = the v0.1.0 strength, 50 % = twice it, 100 % = four times), glided; see "K6 camera pass" |
+| K6 | Camera | camera (and Osc) strength 0 .. 100 %, default 100 %: gain 1.25 x K6 / 256 on the source (0 % = a black input, 20 % = the v0.1.0 strength, 100 % = five times it), glided; the sky takes the sharp picture, the floor the smooth field; see "K6 camera pass" |
 | S7 | Wave | Smooth / Step (terraced hills: the rows break along fault lines). Step replaces the standard Snap: a dwell-and-flip wave only reads on discrete elements |
 | S8 | Field | Linear (hills roll toward the viewer) / Radial (diamond ripples from a point on the floor) |
 | S9 | Space | Sky (floor, horizon glow, sky) / Tunnel (floor and mirrored ceiling) |
@@ -44,7 +79,7 @@ purple flies toward the viewer, its rows rolling as V-shaped ridgelines; the hor
 | P12 | TERRAIN | the headline: wave depth on a square law, 0 % a dead-flat grid .. 100 % 1.5 cells (the rows fold over into steep ranges); default 58 % = half a cell |
 
 Depth is the headline, so it sits on P12 and K3 became Horizon (the slate's rule for this program).
-Presets: Sunset Drive (defaults), Flatland, Tunnel, Ripple Pool, Terraces, Ranges.
+Presets: Init and Sunset Drive (defaults), Flatland (K6 0), Tunnel, Ripple Pool, Terraces, Ranges.
 
 ## K6 camera pass (2026-11-15)
 

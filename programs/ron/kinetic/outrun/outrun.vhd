@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Outrun v0.1.0 -- Kinetic.  The neon perspective grid of 1980s computer graphics: a glowing grid floor
+-- Outrun v1.1.0 -- Kinetic.  The neon perspective grid of 1980s computer graphics: a glowing grid floor
 -- running to a horizon, a banded sun, optionally a mirrored ceiling.  Built on the riley chassis.
 --
 -- Element: a z row of the grid.  State: the terrain height under it.
@@ -13,17 +13,20 @@
 --                                                              200 rows below the horizon)
 --   h      = Depth * wave(theta) + source                     (cells)
 --   z'     = z + flight - h                                   (the height as a displacement of the sampled z)
---   lines  where frac(z') or frac(u') is near 0: anti-aliased core + halo, weight and alpha per line
+--   lines  where frac(z') or frac(u') is near 0: anti-aliased core + halo, weight and alpha per line; a lane's half-width
+--          also covers half its sideways step per line, so slanting far lanes have no gaps, and it fades out by that width
+--   far    where the rows fade out an even glow takes over, on top of the horizon's own
 --
 --   K1  Scale    grid pitch 60 .. 600 virtual px at 512 rows below the horizon (exponential, glided)
 --   K2  Colour   the 16 shared Kinetic palettes (ground, A = glow, B = grid, accent = sun top)
 --                [K6 camera pass: was K6; Shape (cell aspect) fixed at its default squares, 341]
---   K3  Horizon  horizon height, 25 % .. 75 % of the screen
---   K4  Rate     flight / wave speed, bipolar, centre = still
+--   K3  Horizon  horizon height, 25 % .. 75 % of the way up the screen
+--   K4  Rate     flight / wave speed, bipolar, centre = still; 2 min per wave .. 1 wave per second in every video format
 --   K5  Spread   wave cycles per cell, square law, 0 .. 1/2
 --   K6  Camera   camera (and Osc) strength: the source field's gain g = 1.25 K6 / 256 (0 = a black input,
 --                1 = the v0.1.0 look at 20 %, 2.5 at 50 %, 5 at 100 %: the 2026-11-15 +25 %), glided, one 8 x 8
---                multiply on the field at stage 9 (s9_g); lifts the terrain and tints the sky (the tint
+--                multiply on the source at stage 9 (s9_g); lifts the terrain (smooth field) and tints the sky
+--                (the sharp picture, sk_ram; with Osc the smooth field; the tint is
 --                centred on field value 96 above g = 1, so it gains contrast, not colour)
 --   S7  Wave     Smooth (sine) / Step (terraces)
 --   S8  Field    Linear / Radial
@@ -43,7 +46,7 @@
 --   [F] OUTPUT CONDITIONING              (riley chassis)
 --
 -- Stage numbering as in riley: a register "at stage S" holds pixel n at T + S + n (T = the g_start clock).
--- One latency (36) in every mode.  Colours in the hardware convention (u = Cr, v = Cb).
+-- One latency (36, 40 with the output's pads) in every mode.  Colours in the hardware convention (u = Cr, v = Cb).
 
 -- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K2 = Colour (was K6); K2 Shape fixed at 341 (C_KFIX_2).
 -- 2026-11-15: K6 camera top +25 %
@@ -64,7 +67,8 @@ architecture outrun of program_top is
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
     -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
     -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
-    -- program opens on the default the screen shows.
+    -- program opens on the default the screen shows; once the knob has been at N or above (s_lbl_live), a value
+    -- under N is what it is: the bottom of the travel, the first step.
     function f_lbl16(v : unsigned(9 downto 0)) return unsigned is
     begin
         if v < 16 then
@@ -90,13 +94,14 @@ architecture outrun of program_top is
         return v;
     end function;
     signal s_lbl1 : unsigned(9 downto 0) := (others => '0');   -- K2, label number -> zone middle
+    signal s_lbl_live : std_logic := '0';
     constant C_KFIX_2 : std_logic_vector(9 downto 0) := std_logic_vector(to_unsigned(341, 10));   -- K6 camera pass: fixed knob
     constant C_LAT : integer := 36;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
 
     -- TOML defaults: the glides start there
     constant C_DEF_K1  : integer := 512;
     constant C_DEF_K2  : integer := 341;
-    constant C_DEF_K3  : integer := 626;
+    constant C_DEF_K3  : integer := 398;
     constant C_DEF_K5  : integer := 591;
     constant C_DEF_P12 : integer := 590;
 
@@ -147,6 +152,15 @@ architecture outrun of program_top is
         v_t := to_unsigned(2816, 12) - r(11 downto 0);
         if v_t(11 downto 6) >= 16 then return to_unsigned(16, 5); end if;
         return '0' & v_t(9 downto 6);
+    end function;
+    -- the same for the z rows: they run on to 2.9 lines a cell (full alpha up to 4.6)
+    function f_alz(r : unsigned(15 downto 0)) return unsigned is
+        variable v_t : unsigned(12 downto 0);
+    begin
+        if r >= 5632 then return to_unsigned(0, 5); end if;
+        v_t := to_unsigned(5632, 13) - r(12 downto 0);
+        if v_t(12 downto 7) >= 16 then return to_unsigned(16, 5); end if;
+        return '0' & v_t(10 downto 7);
     end function;
     function f_hw(r : unsigned(15 downto 0)) return unsigned is
     begin
@@ -332,11 +346,12 @@ architecture outrun of program_top is
     signal n_dJ, l_dJ : unsigned(19 downto 0) := (others => '0');
     signal n_thl, l_thl : unsigned(17 downto 0) := (others => '0');
     signal n_zf, l_zf : unsigned(13 downto 0) := (others => '0');
-    signal n_alz, n_alu, l_alz, l_alu : unsigned(4 downto 0) := (others => '0');
+    signal n_alz, l_alz : unsigned(4 downto 0) := (others => '0');
+    signal n_dE, l_dE : unsigned(10 downto 0) := (others => '0');    -- half a lane's sideways step per line, growth per pixel (Q19 cells)
     signal n_hwz, n_hwu, l_hwz, l_hwu : unsigned(12 downto 0) := (others => '0');
     signal n_pz, n_pu, l_pz, l_pu : unsigned(3 downto 0) := (others => '0');
     signal n_nz, n_nu, l_nz, l_nu : unsigned(1 downto 0) := (others => '0');
-    signal n_gl, l_gl : unsigned(5 downto 0) := (others => '0');
+    signal n_gl, l_gl : unsigned(6 downto 0) := (others => '0');
     signal n_ceil, l_ceil, n_par, l_par : std_logic := '0';
     signal n_hw2  : signed(20 downto 0) := (others => '0');
     signal n_sa   : unsigned(4 downto 0) := (others => '0');
@@ -345,6 +360,11 @@ architecture outrun of program_top is
     -- [C] beam DDAs and the pixel path
     signal b_J : unsigned(25 downto 0) := (others => '0');
     signal b_U : unsigned(23 downto 0) := (others => '0');
+    signal b_E : signed(20 downto 0) := (others => '0');       -- half the lanes' sideways step per line here (Q19 cells, signed about the centre)
+    signal b_erun : std_logic := '0';
+    signal s13_ae : unsigned(14 downto 0) := (others => '0');
+    signal s14_hw : unsigned(15 downto 0) := (others => '0');  -- the lanes' half-width here (Q14 cells)
+    signal s15_al, s16_al, s17_al : unsigned(4 downto 0) := (others => '0');
     signal b_Q, b_D : unsigned(21 downto 0) := (others => '0');
     signal s3_th : unsigned(17 downto 0) := (others => '0');
     signal s4_neg, s5_neg, s6_neg, s7_neg, s8_neg, s9_neg : std_logic := '0';
@@ -373,7 +393,10 @@ architecture outrun of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(15 downto 0) := to_unsigned(9321, 16);   -- the flight's rate constant, scaled the same way
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -385,6 +408,12 @@ architecture outrun of program_top is
     attribute no_rw_check of bx_ram : signal is true;
     signal bx_wp, bx_rp : unsigned(7 downto 0) := (others => '0');
     signal bx_q : unsigned(7 downto 0) := (others => '0');
+    -- the sharp picture for the sky: the same samples, read 18 behind the write
+    signal sk_ram : t_bx := (others => (others => '0'));
+    attribute no_rw_check of sk_ram : signal is true;
+    signal sk_rp, sk_q : unsigned(7 downto 0) := (others => '0');
+    signal s_sky : std_logic := '0';
+    signal s_fl  : std_logic := '1';                           -- the field's first active line: load the store
     signal s_bcnt : unsigned(6 downto 0) := (others => '0');
     signal s_bsum : unsigned(13 downto 0) := (others => '0');
     signal s_bv, s_ev : std_logic := '0';
@@ -427,7 +456,9 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl1 <= f_lbl16(unsigned(registers_in(1)));
+            if unsigned(registers_in(1)) >= 16 then s_lbl_live <= '1'; end if;
+            if s_lbl_live = '1' then s_lbl1 <= unsigned(registers_in(1));
+            else s_lbl1 <= f_lbl16(unsigned(registers_in(1))); end if;
         end if;
     end process;
 
@@ -467,6 +498,15 @@ begin
             if s_sv = '1' then bx_ram(to_integer(bx_wp)) <= s_sl; end if;
         end if;
     end process p_bxram;
+
+    -- the sharp picture: written with the box delay, read by the pixel path (stage 15 address)
+    p_skram : process(clk)
+    begin
+        if rising_edge(clk) then
+            sk_q <= sk_ram(to_integer(sk_rp));
+            if s_sv = '1' then sk_ram(to_integer(bx_wp)) <= s_sl; end if;
+        end if;
+    end process p_skram;
 
     -- luma line store (half horizontal resolution): port 1 = the IIR's own read, port 2 = the pixel path
     p_lbram : process(clk)
@@ -510,6 +550,12 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13     => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(9321, 16);
+                when 3 | 9 | 11 => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(11651, 16);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4); s_rk <= to_unsigned(5826, 16);
+                when others     => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(4660, 16);
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -648,7 +694,7 @@ begin
                     when 4  => z_fa <= resize(c_sp, 40);  z_fb <= c_ai;                       -- Radial kx
                     when 5  => z_fa <= resize(s_gp, 40);  z_fb <= resize(s_gp, 16);           -- depth^2
                     when 6  => z_fa <= resize(s_vm, 40);  z_fb <= to_unsigned(897, 16);       -- rate exponent
-                    when 7  => z_fa <= resize(r_exf, 40); z_fb <= to_unsigned(9321, 16);      -- rate step
+                    when 7  => z_fa <= resize(r_exf, 40); z_fb <= s_rk;                       -- rate step
                     when 8  => z_fa <= resize(s_g3, 40);  z_fb <= to_unsigned(135, 16);       -- horizon
                     when 9  => z_fa <= resize(c_zk, 40); z_fb <= to_unsigned(41943, 16);      -- z at 200 rows below the horizon
                     when others => z_fa <= resize(c_F, 40); z_fb <= '0' & c_sp;               -- Depth * Spread
@@ -702,11 +748,11 @@ begin
                         v_r := resize(f_acc(29 downto 8), 28);
                         if s_vm = 0 then c_rstep <= (others => '0');
                         else c_rstep <= shift_left(v_r, to_integer(z_sh4)); end if;
-                    when 242 => c_yh8 <= to_unsigned(69120, 19) + resize(f_acc(20 downto 3), 19);
+                    when 242 => c_yh8 <= to_unsigned(207360, 19) - resize(f_acc(20 downto 3), 19);   -- row from the top: 3/4 .. 1/4
                     when 266 => c_zc <= f_acc(37 downto 16);
-                    when 290 =>                       -- 1 + Depth * 2 pi * Spread (Q4, 1 .. 4): the rows' worst compression
+                    when 290 =>                       -- 1 + Depth * 2 pi * Spread (Q4, 1 .. 2): the rows' worst compression
                         v_gq := resize(f_acc(26 downto 19), 9) + resize(f_acc(26 downto 20), 9);
-                        if v_gq > 48 then c_gq <= to_unsigned(64, 7);
+                        if v_gq > 16 then c_gq <= to_unsigned(32, 7);
                         else c_gq <= to_unsigned(16, 7) + v_gq(6 downto 0); end if;
                     when 570 =>
                         c_aay <= c_dy(0) - c_dy(2); c_aau <= c_du(0) - c_du(2); c_aav <= c_dv(0) - c_dv(2);
@@ -796,9 +842,9 @@ begin
 
     ---------------------------------------------------------------------------
     -- [C] ENGINE, line part: kicked at each line start (and once in the zone for line 0), computes the
-    -- NEXT line's constants: a 26-step divider (2^26 / s), fourteen products on one 24-step serial
+    -- NEXT line's constants: a 26-step divider (2^26 / s), sixteen products on one 24-step serial
     -- multiplier (result at load + 25), a serial normaliser for the two anti-aliasing gains, the sun's
-    -- colour and the glow.  About 355 clocks.  The beam copies n_* to l_* at the next g_start.
+    -- colour and the glow.  About 405 clocks.  The beam copies n_* to l_* at the next g_start.
     ---------------------------------------------------------------------------
     p_line : process(clk)
         variable v_ad : unsigned(19 downto 0);
@@ -866,7 +912,7 @@ begin
                     -- the horizon glow
                     if e_sqr(11 downto 9) = "000" then v_t1 := to_unsigned(32, 6) - resize(e_sqr(8 downto 4), 6); else v_t1 := (others => '0'); end if;
                     if e_sqr < 48 then v_t2 := to_unsigned(24, 6) - resize(e_sqr(5 downto 1), 6); else v_t2 := (others => '0'); end if;
-                    n_gl <= v_t1 + v_t2;
+                    n_gl <= resize(v_t1 + v_t2, 7);
                     -- the sun: gradient position, stripe phase, half-chord^2 (a 10-bit square: stable long before 27)
                     v_v := e_dy + 66560;
                     if v_v(20) = '1' then e_ts <= (others => '0');
@@ -911,7 +957,7 @@ begin
                     n_du <= e_dupx(23 downto 0);
                     e_r16 <= e_dupx(25 downto 10); e_nr <= e_dupx(25 downto 10); e_np <= (others => '1');
                 when 154 =>
-                    n_alu <= f_al(e_r16); n_hwu <= f_hw(e_r16);
+                    n_hwu <= f_hw(e_r16);
                 when 170 =>
                     n_pu <= e_np; n_nu <= not e_nr(14 downto 13);
                 when 177 =>                   -- z (cells, Q14) = Zk * q >> 17
@@ -929,25 +975,34 @@ begin
                     else e_zt <= unsigned(v_zd(21 downto 6)); end if;
                 when 227 =>                   -- cells per line
                     m_a <= resize(m_acc(43 downto 24), 44); m_b <= resize(s_ys, 24); m_acc <= (others => '0');
-                when 252 =>                   -- widened by the wave's worst compression (so no row gets thinner than a line)
+                when 252 =>                   -- how fast the lanes' half step per line grows along the line: r * xs / 2^12 cells per pixel
                     if m_acc(31 downto 24) /= x"00" then v_r16 := (others => '1'); else v_r16 := m_acc(23 downto 8); end if;
-                    m_a <= resize(v_r16, 44); m_b <= resize(c_gq, 24); m_acc <= (others => '0');
-                when 277 =>                   -- theta at the centre = phase +- Spread * z
+                    e_r16 <= v_r16;
+                    m_a <= resize(v_r16, 44); m_b <= resize(s_xs, 24); m_acc <= (others => '0');
+                when 277 =>                   -- widened by the wave's worst compression (so no row gets thinner than a line)
+                    n_dE <= m_acc(17 downto 7);
+                    m_a <= resize(e_r16, 44); m_b <= resize(c_gq, 24); m_acc <= (others => '0');
+                when 302 =>                   -- theta at the centre = phase +- Spread * z
                     if m_acc(22 downto 20) /= "000" then v_r16 := (others => '1'); else v_r16 := m_acc(19 downto 4); end if;
                     e_r16 <= v_r16; e_nr <= v_r16; e_np <= (others => '1');
                     m_a <= resize(c_sp, 44); m_b <= resize(e_zt, 24); m_acc <= (others => '0');
-                when 278 =>
-                    n_alz <= f_al(e_r16); n_hwz <= f_hw(e_r16);
-                when 294 =>
+                when 303 =>
+                    n_alz <= f_alz(e_r16); n_hwz <= f_hw(e_r16);
+                when 304 =>                   -- where the rows fade out, an even glow takes over (not in the sky)
+                    v_t1 := resize(to_unsigned(16, 5) - n_alz, 6);
+                    v_t2 := v_t1 + v_t1(5 downto 2);
+                    if n_ceil = '0' or s_tun = '1' then n_gl <= n_gl + v_t2; end if;
+                when 319 =>
                     n_pz <= e_np; n_nz <= not e_nr(14 downto 13);
-                when 302 =>                   -- theta step per pixel = kx * du_px >> 22
+                when 327 =>                   -- theta step per pixel = kx * du_px >> 22
                     n_thl <= f_addsub(c_ph(31 downto 14), m_acc(23 downto 6), s_rad);
                     m_a <= resize(e_dupx, 44); m_b <= resize(c_kx, 24); m_acc <= (others => '0');
-                when 327 =>                   -- and its value at the pre-pixel
+                when 352 =>                   -- and its value at the pre-pixel
                     n_dJ <= m_acc(41 downto 22);
                     m_a <= resize(m_acc(41 downto 22), 44); m_b <= resize(w_npre, 24); m_acc <= (others => '0');
-                when 352 =>
+                when 377 =>                   -- the lanes' half step per line at the pre-pixel: stays in m_acc for the beam
                     n_J0 <= to_unsigned(0, 26) - m_acc(25 downto 0);
+                    m_a <= resize(n_dE, 44); m_b <= resize(w_npre, 24); m_acc <= (others => '0');
                 when others => null;
             end case;
         end if;
@@ -957,6 +1012,7 @@ begin
     -- [C] ENGINE, beam: the line constants are taken over at g_start; free-running DDAs, loaded with
     -- the pre-pixel's values so that pixel 0 arrives at each one's stage.
     --   J = the x part of theta (signed), stage 2      U = the lane coordinate, stage 14
+    --   E = half of how far the lanes move sideways from one line to the next, stage 12
     --   Q = x^2 for the sun, stage 18
     ---------------------------------------------------------------------------
     p_beam : process(clk)
@@ -965,11 +1021,15 @@ begin
             if g_start = '1' then
                 l_du <= n_du; l_dJ <= n_dJ; l_thl <= n_thl; l_zf <= n_zf;
                 l_alz <= n_alz; l_hwz <= n_hwz; l_pz <= n_pz; l_nz <= n_nz;
-                l_alu <= n_alu; l_hwu <= n_hwu; l_pu <= n_pu; l_nu <= n_nu;
+                l_dE <= n_dE; l_hwu <= n_hwu; l_pu <= n_pu; l_nu <= n_nu;
                 l_gl <= n_gl; l_ceil <= n_ceil; l_par <= n_par;
             end if;
             if g_start = '1' then b_J <= n_J0; else b_J <= b_J + resize(l_dJ, 26); end if;
             if s_st(11) = '1' then b_U <= n_u0; else b_U <= b_U + l_du; end if;
+            -- (E is taken from the line engine's multiplier at g_start and waits for its pre-pixel)
+            if g_start = '1' then b_E <= signed('1' & not m_acc(19 downto 0));
+            elsif b_erun = '1' then b_E <= b_E + signed(resize(l_dE, 21)); end if;
+            if g_start = '1' then b_erun <= '0'; elsif s_st(9) = '1' then b_erun <= '1'; end if;
             if s_st(15) = '1' then
                 b_Q <= w_qx0; b_D <= to_unsigned(0, 22) - resize(w_d0m, 22);
             else
@@ -1020,11 +1080,16 @@ begin
             s14_vz <= f_man(s13_wz, l_nz);
             s15_gz <= f_cov(s14_vz, l_alz);
             s16_gz <= s15_gz; s17_gz <= s16_gz; s18_gz <= s17_gz;
+            -- 13, 14: the lanes' half-width: a pixel plus half their sideways step per line, so a slanting lane has no
+            -- gaps; 15: they fade out where that fills the cell (or a cell is under 6 pixels)
+            if b_E(20) = '1' then s13_ae <= not unsigned(b_E(19 downto 5)); else s13_ae <= unsigned(b_E(19 downto 5)); end if;
+            s14_hw <= resize(l_hwu, 16) + s13_ae;
+            s15_al <= f_al(s14_hw); s16_al <= s15_al; s17_al <= s16_al;
             -- 15 .. 18: the lanes
-            s15_eu <= f_edge(b_U(23 downto 10), l_hwu);
+            s15_eu <= f_edge(b_U(23 downto 10), s14_hw(12 downto 0));
             s16_wu <= f_bar(s15_eu, l_pu);
             s17_vu <= f_man(s16_wu, l_nu);
-            s18_gu <= f_cov(s17_vu, l_alu);
+            s18_gu <= f_cov(s17_vu, s17_al);
             -- 19: the grid's alpha; the sun's disc; 20: copies
             v_ag := resize(s18_gz, 6) + resize(s18_gu, 6);
             if v_ag > 16 then s19_ag <= to_unsigned(16, 5); else s19_ag <= v_ag(4 downto 0); end if;
@@ -1037,7 +1102,7 @@ begin
             -- 21: the two candidates.  Grid (floor, tunnel) or sky tint (the source, read 11 pixels ahead),
             -- plus the horizon glow, checkerboard-dithered (every row has the same mean); the sun.
             if s_tun = '1' or l_ceil = '0' then v_ag := '0' & s20_ag; else v_ag := "00" & s9_t; end if;
-            v_gd := resize(l_gl, 7) + resize((lb_rc(0) xor l_par) & '1', 7);
+            v_gd := l_gl + resize((lb_rc(0) xor l_par) & '1', 7);
             v_ag := v_ag + resize(v_gd(6 downto 2), 6);
             if v_ag > 16 then s21_a2 <= to_unsigned(16, 5); else s21_a2 <= v_ag(4 downto 0); end if;
             if s_sunoff = '1' or l_ceil = '0' then s21_a1 <= (others => '0');
@@ -1077,11 +1142,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1107,18 +1172,26 @@ begin
             end if;
             s_bv <= s_sv; s_bcol <= s_col;
 
-            -- vertical IIR on the odd columns: q += (box - q + 4) >> 3
+            -- vertical IIR on the odd columns: q += (box - q + 4) >> 3; the field's first line is loaded
+            if s_zone = '1' then s_fl <= '1'; elsif g_hsr = '1' then s_fl <= '0'; end if;
             s_eb8 <= s_bsum(13 downto 6); s_eq <= lb_q1;
             s_ev <= s_bv and s_bcol(0); s_ecol <= s_bcol;
             v_d := signed(resize(s_eb8, 10)) - signed(resize(s_eq, 10)) + 4;
             v_a := unsigned(signed(resize(s_eq, 9)) + resize(shift_right(v_d, 3), 9));
-            lb_wd <= v_a(7 downto 0);
+            if s_fl = '1' then lb_wd <= s_eb8; else lb_wd <= v_a(7 downto 0); end if;
             lb_we <= s_ev; lb_wa <= s_ecol(10 downto 1);
 
             -- pixel path: 8 fabric copies of this and the last read; 9 the mean
             s8_q <= lb_q2; s8_qp <= s8_q;
             v_a := resize(s8_q, 9) + resize(s8_qp, 9) + 1;
-            if s_gav_sr(6) = '1' then s9_l <= v_a(8 downto 1); end if;      -- held past the line end
+            -- the sky takes the sharp picture instead (17: its own pixel, 8 later than the smooth field's; not with Osc)
+            if s_st(13) = '1' then sk_rp <= (others => '0'); else sk_rp <= sk_rp + 1; end if;
+            s_sky <= l_ceil and not s_tun and not s_src;
+            if s_sky = '1' then
+                if s_gav_sr(14) = '1' then s9_l <= sk_q; end if;
+            elsif s_gav_sr(6) = '1' then                                     -- held past the line end
+                s9_l <= v_a(8 downto 1);
+            end if;
             -- K6 camera pass: the camera gain, one 8 x 8 multiply in its own stage (the field then sits
             -- one pixel later: invisible on a 64-px box); the tint offset next, the tint alpha (0 .. 15)
             -- one stage on
