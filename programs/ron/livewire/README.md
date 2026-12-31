@@ -9,11 +9,11 @@ Edges as a living material: the picture's outlines become neon tubes, a cracklin
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Mode | Neon / Kirlian / Spectral / Cel / Ink Bleed | Which edge material (shows 0-4 on the device) |
-| K2 | Scale | 0–100% | Fine to coarse edge detection |
+| K2 | Scale | 0–100% | Fine lines that follow every detail, up to bold, calm outlines of the big shapes |
 | K3 | Thresh | 0–100% | Edge sensitivity |
 | K4 | Material | 0–100% | Line weight and how far the material spreads |
 | K5 | Character | 0–100% | Per-mode: halo hue, swirl speed, filament scale or cel levels |
-| K6 | Colour | 0–100% | Palette and hue offset |
+| K6 | Colour | 0–100% | Turns the colour of the material; in Kirlian the corona goes once round the colour wheel, cyan and violet at both ends |
 | S7 | Invert | Normal / Inverted | True video negative |
 | S8 | Interior | Material / Video | Fill between edges with the material ground or the video |
 | S9 | Polarity | Both / One Side | Light both sides of an edge, or only one |
@@ -23,7 +23,14 @@ Edges as a living material: the picture's outlines become neon tubes, a cracklin
 
 ## Presets
 
-Neon Sign, Cel Shade, Oil Slick, Comet Trails.
+- **Init**: the state the program starts in, rainbow outlines over the live picture.
+- **Neon Sign**: thin neon tubes on black.
+- **Cel Shade**: a painted cartoon with black outlines.
+- **Oil Slick**: rainbow outlines on black.
+- **Comet Trails**: neon outlines that leave trails.
+- **Corona**: bold cyan and violet sparks over the picture (Kirlian).
+- **Watercolour**: wet ink outlines over the picture (Ink Bleed).
+- **Acid Paper**: yellow-green lines on white (Neon, inverted).
 
 ## Technical notes
 

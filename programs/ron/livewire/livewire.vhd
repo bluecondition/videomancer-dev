@@ -18,12 +18,14 @@
 --
 -- Controls:
 --   K1 Mode     5 materials, clean cuts (hysteresis on the zones)
---   K2 Scale    continuous fine -> coarse (blends the luma PYRAMID, one Sobel)
+--   K2 Scale    continuous fine -> coarse over the whole knob in every mode
+--               (blends the luma PYRAMID, one Sobel)
 --   K3 Thresh   edge sensitivity
 --   K4 Material line weight + how far the material reaches past the edge
 --   K5 Character per mode: Neon halo hue vs the tube / Kirlian + Ink filament
 --               scale / Spectral swirl speed / Cel flat count; S9's lit side
---   K6 Colour   per mode palette (tube hue, ink tint, hue-wheel offset, shade)
+--   K6 Colour   per mode palette (tube hue, ink tint, hue-wheel offset, shade;
+--               Kirlian: the corona once round the wheel, cyan at both ends)
 --   S7  Invert     dark-on-light <-> light-on-dark (a true negative)
 --   S8  Interior   video (tinted) <-> the material's native fill
 --   S9  Polarity   one-sided edges (lit from one side) <-> both polarities
@@ -235,6 +237,7 @@ architecture livewire of program_top is
     signal qs_rom  : t_qsrom := f_qsrom;
     attribute ram_style : string;
     attribute ram_style of qs_rom : signal is "block";
+    attribute no_rw_check : boolean;
     signal qs_addr : unsigned(7 downto 0) := (others => '0');
     signal qs_data : std_logic_vector(9 downto 0) := (others => '0');
     signal qs_neg1, qs_neg2 : std_logic := '0';
@@ -244,7 +247,8 @@ architecture livewire of program_top is
     -- controls (decoded free-running -- deadchannel lesson: latching every
     -- parameter in one frame-event branch made a whole program deaf)
     ----------------------------------------------------------------------
-    signal s_k1, s_k2, s_k3, s_k4, s_k5, s_k6, s_p12 : unsigned(9 downto 0)
+    signal s_k1 : unsigned(9 downto 0) := (others => '0');
+    signal s_k2, s_k3, s_k4, s_k5, s_k6, s_p12 : unsigned(9 downto 0)
         := to_unsigned(512, 10);
     signal s_inv, s_int_vid, s_1pol, s_spec, s_persist : std_logic := '0';
 
@@ -257,13 +261,20 @@ architecture livewire of program_top is
     -- parked on a boundary cannot flicker the whole frame between steps
     signal s_k1p, s_k1m : unsigned(10 downto 0) := (others => '0');
     signal s_k1zp, s_k1zm : unsigned(2 downto 0) := (others => '0');
+    signal s_k1live : std_logic := '0';    -- K1 has been turned (or preset)
     signal s_k5zp, s_k5zm : unsigned(3 downto 0) := (others => '0');
     signal s_k5h   : unsigned(3 downto 0) := "1000";
     -- K5 + K6 as one angle (NEON's halo hue sits K5 away from the tube's)
     signal s_k65   : unsigned(9 downto 0) := (others => '0');
     signal s_qhu, s_qhv : signed(9 downto 0) := (others => '0');
     -- SPECTRAL swirl: the hue wheel turns at K5's rate, 8.8 of a turn
-    signal s_hdrift : unsigned(15 downto 0) := (others => '0');
+    -- (three more fraction bits: K5 x eighths of a 1080p30 step per field)
+    signal s_hdrift : unsigned(18 downto 0) := (others => '0');
+    signal s_spd    : unsigned(3 downto 0) := to_unsigned(8, 4);
+    -- the random events (crackle, buzz) run on this tick: every field at
+    -- 1080p30, every second one at 60 fields
+    signal s_spa    : unsigned(2 downto 0) := (others => '0');
+    signal s_tick   : std_logic := '1';
     signal s_hoff   : unsigned(7 downto 0) := (others => '0');
     -- EMERGE dissolve level per frame (16 = fully in)
     signal s_wetn  : unsigned(4 downto 0) := (others => '0');
@@ -305,16 +316,18 @@ architecture livewire of program_top is
     -- through it two states apart; writing the products inline inferred a
     -- separate multiplier per expression (fringe/pinboard lesson).
     signal mula : unsigned(10 downto 0) := (others => '0');
-    signal mulb : unsigned(7 downto 0) := (others => '0');
-    signal mulp : unsigned(18 downto 0) := (others => '0');
+    signal mulb : unsigned(8 downto 0) := (others => '0');
+    signal mulp : unsigned(19 downto 0) := (others => '0');
     signal s_thrr : unsigned(10 downto 0) := to_unsigned(80, 11);
     signal s_thi  : unsigned(10 downto 0) := to_unsigned(160, 11);
     signal s_vsc  : unsigned(10 downto 0) := (others => '0');
+    signal s_w2k  : unsigned(3 downto 0) := (others => '0');
     signal s_tlo  : unsigned(7 downto 0) := to_unsigned(20, 8);
     signal s_tfloor : unsigned(7 downto 0) := to_unsigned(15, 8);
 
     signal s_seq   : unsigned(6 downto 0) := (others => '0');
-    signal s_qs_a  : unsigned(9 downto 0) := (others => '0');
+    signal s_qs_a, s_qs_b, s_qs_o : unsigned(9 downto 0) := (others => '0');
+    signal s_kir   : std_logic := '0';     -- mode is KIRLIAN
     signal s_qs_r  : signed(9 downto 0) := (others => '0');
     signal s_prev_vsync_n : std_logic := '1';
     signal s_prev_hsync_n : std_logic := '1';
@@ -374,6 +387,10 @@ architecture livewire of program_top is
     type t_lb8 is array (0 to 2047) of std_logic_vector(7 downto 0);
     signal lb1, lb2 : t_lb8 := (others => (others => '0'));
     signal q1, q2   : std_logic_vector(7 downto 0) := (others => '0');
+    -- (no_rw_check here and below: none of these RAMs ever uses a read of the
+    -- address being written, so yosys need not build a bypass around it)
+    attribute no_rw_check of lb1 : signal is true;   -- writes one behind the read
+    attribute no_rw_check of lb2 : signal is true;
     signal lrx, lwx : unsigned(10 downto 0) := (others => '0');
     signal qr1, qr2, y8d : unsigned(7 downto 0) := (others => '0');
 
@@ -499,20 +516,19 @@ architecture livewire of program_top is
     ----------------------------------------------------------------------
     type t_cl is array (0 to 127) of std_logic_vector(15 downto 0);
     signal clum   : t_cl := (others => (others => '0'));
+    attribute no_rw_check of clum : signal is true;  -- reads the next cell
     signal cl_q   : std_logic_vector(15 downto 0) := (others => '0');
     signal cl_rd, cl_wr : unsigned(6 downto 0) := (others => '0');
     signal cl_wdat : std_logic_vector(15 downto 0) := (others => '0');
     signal cl_we   : std_logic := '0';
     signal cacc    : unsigned(15 downto 0) := (others => '0');
-    signal cmean   : unsigned(7 downto 0) := (others => '0');
-    signal cfast, cslow : unsigned(7 downto 0) := (others => '0');
-    signal cfast_l, cfast_r : unsigned(7 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------
     -- field: 128 x 64 cells, 4-bit energy
     ----------------------------------------------------------------------
     type t_fld is array (0 to 8191) of std_logic_vector(3 downto 0);
     signal fld    : t_fld := (others => (others => '0'));
+    attribute no_rw_check of fld : signal is true;   -- reads col + 2, writes col - 1
     signal f_q    : std_logic_vector(3 downto 0) := (others => '0');
     signal f_addr : unsigned(12 downto 0) := (others => '0');
     signal f_wadr : unsigned(12 downto 0) := (others => '0');
@@ -522,6 +538,9 @@ architecture livewire of program_top is
     -- aux: {above-row old value, this row's running inject} per column
     type t_aux is array (0 to 127) of std_logic_vector(7 downto 0);
     signal aux    : t_aux := (others => (others => '0'));
+    -- same address on the write clock, but x_q is only used three clocks into
+    -- the next cell, after a read of that cell's own address
+    attribute no_rw_check of aux : signal is true;
     signal x_q    : std_logic_vector(7 downto 0) := (others => '0');
     signal x_radr, x_wadr : unsigned(6 downto 0) := (others => '0');
     signal x_wdat : std_logic_vector(7 downto 0) := (others => '0');
@@ -575,6 +594,7 @@ architecture livewire of program_top is
     ----------------------------------------------------------------------
     type t_ring is array (0 to 31) of std_logic_vector(31 downto 0);
     signal vring : t_ring := (others => (others => '0'));
+    attribute no_rw_check of vring : signal is true; -- reads nine behind
     signal ring_w : unsigned(4 downto 0) := (others => '0');
     signal ring_q : std_logic_vector(31 downto 0) := (others => '0');
     signal d_y, d_u, d_v : unsigned(9 downto 0) := (others => '0');
@@ -605,10 +625,21 @@ begin
     ------------------------------------------------------------------------
     -- one state earlier than the capture states now that the table read
     -- costs a clock: fold at N, read at N-1, sign-flip at N-2, capture at N-3
-    s_qs_a <= resize(g_k6(13 downto 4), 10) + to_unsigned(256, 10) when s_seq = 37 else
-              s_k65 + to_unsigned(768, 10)                           when s_seq = 35 else
-              s_k65                                                  when s_seq = 33 else
-              resize(g_k6(13 downto 4), 10);
+    --   39/37  sin, cos of K6: the body.  35/33  sin, cos of K6 + K5 - 90
+    --   degrees: NEON's halo.  In KIRLIAN both come from K6 alone, at the
+    --   fixed angles of the cyan body (413/1024 of a turn) and the violet
+    --   reach (159/1024), so K6 takes the corona once round the wheel.
+    s_qs_b <= s_k65 when (s_seq = 35 or s_seq = 33) and s_kir = '0' else
+              g_k6(13 downto 4);
+    s_qs_o <= to_unsigned(669, 10) when s_seq = 37 and s_kir = '1' else
+              to_unsigned(256, 10) when s_seq = 37 else
+              to_unsigned(159, 10) when s_seq = 35 and s_kir = '1' else
+              to_unsigned(768, 10) when s_seq = 35 else
+              to_unsigned(415, 10) when s_seq = 33 and s_kir = '1' else
+              to_unsigned(0, 10)   when s_seq = 33 else
+              to_unsigned(413, 10) when s_kir = '1' else
+              to_unsigned(0, 10);
+    s_qs_a <= s_qs_b + s_qs_o;
 
     ------------------------------------------------------------------------
     -- control decode + per-frame sequencer.  Controls are read continuously
@@ -627,7 +658,10 @@ begin
         variable v_t  : unsigned(13 downto 0);
         variable v_thr : unsigned(13 downto 0);
         variable v_sc : unsigned(10 downto 0);
+        variable v_k2 : unsigned(10 downto 0);
+        variable v_w2 : unsigned(3 downto 0);
         variable v_i  : integer range -8 to 12;
+        variable v_tk : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
             s_prev_vsync_n <= data_in.vsync_n;
@@ -639,6 +673,14 @@ begin
             else
                 s_qs_r <= signed(qs_data);
             end if;
+
+            -- eighths of a 1080p30 field step per field of this format
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 1 | 5 | 8 | 12 => s_spd <= to_unsigned(5, 4);
+                when 7 | 13 | 15    => s_spd <= to_unsigned(8, 4);
+                when 3 | 9 | 11     => s_spd <= to_unsigned(10, 4);
+                when others         => s_spd <= to_unsigned(4, 4);
+            end case;
 
             -- free-running raw control read
             s_k1 <= unsigned(registers_in(0));
@@ -686,7 +728,10 @@ begin
             -- Labelled default: at program load the firmware writes the
             -- initial_value_label's INDEX (0..4) into the register, not a
             -- 0..1023 position, so a value below 5 is the mode itself.
-            if s_k1 < 5 then
+            -- Only until the knob has first moved (looked at once a field,
+            -- state 60): after that 0..4 is the bottom of its travel, NEON.
+            if s_mode = 1 then s_kir <= '1'; else s_kir <= '0'; end if;
+            if s_k1 < 5 and s_k1live = '0' then
                 s_mode <= s_k1(2 downto 0);
             elsif s_k1zp = s_k1zm then
                 s_mode <= s_k1zp;     -- 0 NEON 1 KIRLIAN 2 SPECTRAL 3 CEL 4 INK
@@ -741,6 +786,12 @@ begin
                 case to_integer(s_seq) is
 
                     when 60 =>
+                        if s_k1 >= 5 then
+                            s_k1live <= '1';
+                        end if;
+                        v_tk := resize(s_spa, 5) + resize(s_spd, 5);
+                        s_spa  <= v_tk(2 downto 0);
+                        s_tick <= v_tk(3) or v_tk(4);
                         -- wet mix: exactly dry video at EMERGE 0
                         if v_e >= 51 then
                             s_wet <= to_unsigned(255, 8);
@@ -750,10 +801,12 @@ begin
 
                     when 59 =>
                         -- per-frame LFSR (Galois, x^16+x^14+x^13+x^11+1)
-                        if s_lfsr(0) = '1' then
-                            s_lfsr <= shift_right(s_lfsr, 1) xor x"B400";
-                        else
-                            s_lfsr <= shift_right(s_lfsr, 1);
+                        if s_tick = '1' then
+                            if s_lfsr(0) = '1' then
+                                s_lfsr <= shift_right(s_lfsr, 1) xor x"B400";
+                            else
+                                s_lfsr <= shift_right(s_lfsr, 1);
+                            end if;
                         end if;
 
                     when 58 =>
@@ -800,15 +853,25 @@ begin
                             v_sc := to_unsigned(1023, 11);
                         end if;
                         s_vsc <= v_sc;
+                        -- K2's own blend, 0..10 over the whole knob in every
+                        -- mode (K2 x 21/16 / 128; from ~11 the cells show)
+                        v_k2 := resize(g_k2(13 downto 4), 11)
+                                + resize(g_k2(13 downto 6), 11)
+                                + resize(g_k2(13 downto 8), 11);
+                        s_w2k <= v_k2(10 downto 7);
 
                     when 54 =>
-                        -- the knob's lower half is the fine level outright;
-                        -- only its upper half blends toward coarse
+                        -- the mode's native blend (fine below half way) or
+                        -- K2's own one, whichever is coarser
                         if s_vsc < 512 then
-                            s_w2 <= (others => '0');
+                            v_w2 := (others => '0');
                         else
-                            s_w2 <= resize(shift_right(s_vsc - 512, 5), 5);
+                            v_w2 := s_vsc(8 downto 5);
                         end if;
+                        if s_w2k > v_w2 then
+                            v_w2 := s_w2k;
+                        end if;
+                        s_w2 <= resize(v_w2, 5);
 
                     when 53 =>
                         -- the floor only exists to keep the coarse level's
@@ -832,13 +895,13 @@ begin
                                  + resize(shift_right(1023 - resize(g_k3(13 downto 4), 10), 5), 8);
                         mula <= s_thi - resize(s_tlo, 11);
                         if v_e < 256 then
-                            mulb <= to_unsigned(255, 8)
-                                    - resize(shift_right(v_e * 5, 3)(7 downto 0), 8);
+                            mulb <= to_unsigned(255, 9)
+                                    - resize(shift_right(v_e * 5, 3)(7 downto 0), 9);
                         elsif v_e < 717 then
-                            mulb <= to_unsigned(95, 8)
-                                    - resize(shift_right(v_e - 256, 3)(7 downto 0), 8);
+                            mulb <= to_unsigned(95, 9)
+                                    - resize(shift_right(v_e - 256, 3)(7 downto 0), 9);
                         else
-                            mulb <= to_unsigned(38, 8);
+                            mulb <= to_unsigned(38, 9);
                         end if;
 
                     when 50 =>
@@ -866,8 +929,10 @@ begin
                         -- WEIGHT thickens every line by lowering the
                         -- threshold (lagoon: move the threshold, not a gain)
                         mula <= resize(s_tlo, 11) + resize(shift_right(mulp, 8), 11);
-                        mulb <= to_unsigned(150, 8)
-                                + resize(shift_right(1023 - resize(g_k4(13 downto 4), 10), 3), 8);
+                        -- (150..277: nine bits, or the bottom sixth of K4
+                        -- wraps to a threshold of nothing)
+                        mulb <= to_unsigned(150, 9)
+                                + resize(shift_right(1023 - resize(g_k4(13 downto 4), 10), 3), 9);
 
                     when 47 =>
                         -- CEL: the flats ARE the interior replacement, so the
@@ -900,14 +965,16 @@ begin
                     when 41 =>
                         -- NEON buzz: now and then (~1 frame in 64) the tube
                         -- stutters -- 1..4 on/off flickers of a frame each
-                        s_buzz <= '0';
-                        if s_buzzc /= 0 then
-                            s_buzzc <= s_buzzc - 1;
-                            if s_mode = 0 then
-                                s_buzz <= s_buzzc(0);
+                        if s_tick = '1' then
+                            s_buzz <= '0';
+                            if s_buzzc /= 0 then
+                                s_buzzc <= s_buzzc - 1;
+                                if s_mode = 0 then
+                                    s_buzz <= s_buzzc(0);
+                                end if;
+                            elsif s_lfsr(5 downto 0) = 0 then
+                                s_buzzc <= '0' & s_lfsr(7 downto 6) & '1';
                             end if;
-                        elsif s_lfsr(5 downto 0) = 0 then
-                            s_buzzc <= '0' & s_lfsr(7 downto 6) & '1';
                         end if;
 
                     when 44 =>
@@ -969,6 +1036,9 @@ begin
 
                     when 34 =>
                         s_qsn <= s_qs_r;
+                        -- the swirl's step for state 30
+                        mula <= resize(g_k5(13 downto 4), 11);
+                        mulb <= resize(s_spd, 9);
 
                     when 32 =>
                         s_qhu <= s_qs_r;                   -- sin(K6+K5-90)
@@ -987,11 +1057,11 @@ begin
                         -- SPECTRAL swirl: K5 is the wheel's turning rate,
                         -- still at 0, about a turn a second at full
                         if s_mode = 2 then
-                            s_hdrift <= s_hdrift + resize(g_k5(13 downto 4), 16);
+                            s_hdrift <= s_hdrift + mulp(18 downto 0);
                         end if;
 
                     when 29 =>
-                        s_hoff <= g_k6(13 downto 6) + s_hdrift(15 downto 8);
+                        s_hoff <= g_k6(13 downto 6) + s_hdrift(18 downto 11);
 
                     when 28 =>
                         -- field character.  MATERIAL sets the reach; PERSIST
@@ -1037,9 +1107,11 @@ begin
                         s_cu <= to_unsigned(512, 10);
                         s_cv <= to_unsigned(512, 10);
                         case to_integer(s_mode) is
-                            when 1 =>            -- KIRLIAN: cyan body
-                                s_bu <= to_unsigned(660, 10);
-                                s_bv <= to_unsigned(300, 10);
+                            when 1 =>            -- KIRLIAN: cyan body (K6 0)
+                                s_bu <= f_cu10(to_signed(512, 11)
+                                        + resize(shift_right(s_qc, 1), 11));
+                                s_bv <= f_cu10(to_signed(512, 11)
+                                        + resize(shift_right(s_qsn, 1), 11));
                             when 3 =>            -- CEL: the line is black
                                 s_bu <= to_unsigned(512, 10);
                                 s_bv <= to_unsigned(512, 10);
@@ -1089,9 +1161,11 @@ begin
                                 s_gnd_v <= to_unsigned(512, 10);
                                 s_dark  <= '0';
                                 -- violet at the reach, cyan in the body,
-                                -- white at the source
-                                s_qu <= to_unsigned(700, 10);    -- violet reach
-                                s_qv <= to_unsigned(640, 10);
+                                -- white at the source; K6 turns both
+                                s_qu <= f_cu10(to_signed(512, 11)
+                                        + resize(shift_right(s_qhu, 1), 11));
+                                s_qv <= f_cu10(to_signed(512, 11)
+                                        + resize(shift_right(s_qhv, 1), 11));
                                 s_fil <= '1';
                                 s_ragged <= '0';
                                 s_sbias <= to_unsigned(790, 10);
@@ -1140,17 +1214,17 @@ begin
                     when 24 =>
                         s_intwc <= to_unsigned(64, 7) - resize(s_intw, 7);
                         mula <= resize(s_gnd_y, 11);
-                        mulb <= resize(s_intw, 8);
+                        mulb <= resize(s_intw, 9);
 
                     when 22 =>
                         s_gndw_y <= resize(shift_right(mulp, 6), 10);
                         mula <= resize(s_gnd_u, 11);
-                        mulb <= resize(s_intw, 8);
+                        mulb <= resize(s_intw, 9);
 
                     when 20 =>
                         s_gndw_u <= resize(shift_right(mulp, 6), 10);
                         mula <= resize(s_gnd_v, 11);
-                        mulb <= resize(s_intw, 8);
+                        mulb <= resize(s_intw, 9);
 
                     when 18 =>
                         s_gndw_v <= resize(shift_right(mulp, 6), 10);
@@ -1391,7 +1465,7 @@ begin
                 -- EMERGE 0..5%: the material dissolves in on an ordered
                 -- dither.  At 0 every alpha is zero, and a zero-alpha,
                 -- zero-interior compose passes the video through bit-exact.
-                if s_matoff = '1' or s_x < 28 or s_aline < 3 then
+                if s_matoff = '1' or s_x < 14 or s_aline < 3 then
                     a_body <= (others => '0');
                     a_core <= (others => '0');
                     a_glow <= (others => '0');
@@ -1822,7 +1896,7 @@ begin
     ------------------------------------------------------------------------
     p_coarse : process(clk)
         variable v_c : unsigned(6 downto 0);
-        variable v_f, v_s : unsigned(7 downto 0);
+        variable v_f, v_s, v_m : unsigned(7 downto 0);
         variable v_co     : signed(9 downto 0);
     begin
         if rising_edge(clk) then
@@ -1833,10 +1907,10 @@ begin
                    or (s_cwsh = 3 and s_x(2 downto 0) = "000") then
                     cacc <= resize(a1_y8, 16);
                     if s_cwsh = 4 then
-                        cmean <= resize(shift_right(cacc, 4), 8);
+                        v_m := cacc(11 downto 4);
                         v_c := resize(shift_right(s_x, 4), 7) - 1;
                     else
-                        cmean <= resize(shift_right(cacc, 3), 8);
+                        v_m := cacc(10 downto 3);
                         v_c := resize(shift_right(s_x, 3), 7) - 1;
                     end if;
                     -- the one-poles for the column just closed
@@ -1845,20 +1919,20 @@ begin
                     v_f := unsigned(cl_q(15 downto 8));
                     v_s := unsigned(cl_q(7 downto 0));
                     if s_aline < 2 then
-                        v_f := cmean;
-                        v_s := cmean;
+                        v_f := v_m;
+                        v_s := v_m;
                     else
-                        v_f := v_f - shift_right(v_f, 2) + shift_right(cmean, 2);
-                        v_s := v_s - shift_right(v_s, 4) + shift_right(cmean, 4);
+                        v_f := v_f - shift_right(v_f, 2) + shift_right(v_m, 2);
+                        v_s := v_s - shift_right(v_s, 4) + shift_right(v_m, 4);
                     end if;
                     cl_wdat <= std_logic_vector(v_f) & std_logic_vector(v_s);
                     cl_we <= '1';
-                    cfast_l <= cfast;
-                    cfast   <= v_f;
-                    cslow   <= v_s;
                 else
                     cacc <= cacc + resize(a1_y8, 16);
                 end if;
+            else
+                -- between lines: back to the first cell
+                cl_rd <= (others => '0');
             end if;
             -- The coarse level is one value per cell column, and the window
             -- that consumes it is a GRADIENT operator -- so a staircase is
@@ -1867,11 +1941,16 @@ begin
             -- between column means only weakens it: piecewise-linear has
             -- discontinuous slope at every knot, and slope is exactly what
             -- Sobel sees.  A one-pole along the line has no knots at all.
+            -- It follows the store's word for the cell UNDER the beam (as of
+            -- the line above), so an outline sits on its edge, and starts
+            -- every line on that line's own first cell.
             if av(2) = '1' then
                 v_co := signed(resize(co3, 10))
-                        + shift_right(signed(resize(cfast, 10))
+                        + shift_right(signed(resize(unsigned(cl_q(15 downto 8)), 10))
                                       - signed(resize(co3, 10)), 2);
                 co3 <= unsigned(v_co(7 downto 0));
+            else
+                co3 <= unsigned(cl_q(15 downto 8));
             end if;
         end if;
     end process p_coarse;

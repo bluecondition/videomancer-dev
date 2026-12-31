@@ -4,14 +4,58 @@
 fine I think we can finalize livewire"), HW-validated on v1.1.0/v1.1.1. Ship
 build = v1.1.1 (SD HDMI seed 3, all others seed 1). Remaining: the four
 presets are hand-written; capture real ones from the device with
-`./capture_preset.sh` (Kirlian and Ink Bleed have none yet), then rebuild
-per the note below. Five modes on K1: Neon, Kirlian, Spectral, Cel, Ink Bleed.
+`./capture_preset.sh`, then rebuild per the note below. Five modes on K1: Neon, Kirlian, Spectral, Cel, Ink Bleed.
 
 K1 shows 0–4 on the device, not the mode names. The vmprog carries the labels,
 encoded exactly like LZX's stic and Edge Lab. The converter sends 3+-label
 knobs as a plain range ("treated as linear for now"), so this is most likely
 a firmware display limitation, not a program bug. Ron accepted it as is. Full design and build
 history: [DESIGN.md](DESIGN.md) (§17 = v1.0.0 review fixes, §18 = v1.1.x).
+
+## v1.2.0, 2026-12-31 (changes Ron approved on the review page)
+
+* **Material (K4) below 17 %.** The edge threshold's factor 150 + (1023 - K4)/8
+  reaches 277 but was kept in 8 bits, so below K4 176 it wrapped to 0..21 and
+  the picture filled with speckle. `mulb` is now 9 bits and `mulp` 20
+  (sequencer `p_seq`). K4 176..1023 is bit-identical; mean luma falls 295, 293,
+  291, 288 at K4 300, 176, 100, 0 (faces, 720p60; it was 485 below 176).
+* **Coarse picture (K2 Scale) in its place**, `p_coarse`: a cell stores its own
+  mean (it stored the one before it), the beam reads the cell it is over (it
+  read one cell late), and each line starts on its own first cell (it started
+  on the end of the line above). That removes the two upright lines at the left
+  edge and the 36-pixel shift of the bold outlines. K2 = 0 with blend 0 is
+  bit-identical after the first second (the first fields after loading differ,
+  because the blend passes through 15 before the sequencer has run once).
+  The strip at the left edge that is kept free of outlines is 14 pixels
+  narrower (`s_x < 14`, was 28): with the false lines gone it shows only real
+  outlines there.
+* **Scale over the whole knob.** Blend = max(the old formula, K2 x 21/16 / 128)
+  = 0..10 in every mode (states 55 and 54, `s_w2k`). From about 11 of 16 the
+  cells begin to show, so only Kirlian's own formula goes there, as before.
+  Stored K2 values that did nothing are now 0: Neon Sign, Cel Shade, Oil Slick.
+  Comet Trails 112 (its old blend of 1 step is kept, and now sits on its edges).
+* **Colour (K6) in Kirlian.** The corona's two colours were constants. They now
+  come from the sine table at K6 + 413/1024 turn (body) and K6 + 159/1024 turn
+  (reach), both at half swing; cyan and violet at 0 and 1023 as before.
+  `s_kir`, `s_qs_b`, `s_qs_o` choose the angles, states 39-33.
+* **Mode (K1) at the bottom of the knob** is Neon. The first five positions are
+  read as a label number only until the knob has moved once (`s_k1live`, looked
+  at once a field in state 60); before, a knob turned to 3 showed Cel.
+* **Same speed in every format** (1080p30 keeps its speed bit for bit): the
+  Spectral swirl steps K5 x 4, 5, 8 or 10 eighths per field (60, 50, 30, 24/25
+  fields); the random events (Kirlian crackle, Neon buzz) run on a tick with
+  the same rate (`s_tick`).  Halo and trail decay stay per field, as published.
+* **Block RAM.** `no_rw_check` on six RAMs, about 210 cells less. Why each is
+  safe: `lb1`, `lb2` write one address behind the read; `clum` reads the next
+  cell; `fld` reads column + 2 and writes column - 1; `vring` reads nine behind
+  the write; `aux` can read the word being written, but that word is dropped:
+  the value used is read again three clocks into the next cell.
+* **Presets.** Init (the power-up picture), Corona, Watercolour and Acid Paper
+  added: eight now.
+* **Size and timing** (LZX's current core): 6,636 cells, 23 block RAM on HD
+  Analog; seed 2: HD Analog 86.8 MHz, HD Dual 91.0 MHz (seed 1: 87.8 / 85.9).
+  Latency unchanged at 20 clocks.
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 86.82, SD Analog 83.08, HD HDMI 92.80, SD HDMI 86.09, HD Dual 91.02, SD Dual 85.14, HD Standalone 95.75, SD Standalone 92.40; HD HDMI HSYNC -1.40 ns.
 
 ## Build (v1.1.1, 2026-10-09) — shipped vmprog
 
