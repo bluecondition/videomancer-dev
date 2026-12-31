@@ -1,4 +1,4 @@
-"""num.py: a program's pixel path worked out in numbers, whole pictures at once: every register, table and store as the VHDL has them (the store's writer: nearly), fed by the emulated processor.
+"""num.py: a program's pixel path worked out in numbers, whole pictures at once: every register, table and store as the VHDL has them, fed by the emulated processor.
 Seconds instead of minutes, and any inner number can be looked at.
 
     num.py <name> [preset ..] [k1=.. s7=.. p12=..] [tid=7] [n=24] [clip=street] [t=5]     pictures: view/num_<name>.jpg (all six side by side) or view/num_<name>_<preset>.png (one, full size)
@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make, cpu38, emu, p38, r34t, r24t, vsim
 from PIL import Image
-M = 8
+M = 34                                                                  # columns before and after the picture (elem.py runs up to 32 pixels ahead)
 
 
 def sx(v, w):
@@ -238,18 +238,31 @@ class QEnv(Env):
         E.drop = {c[1]: c[3] for c in Q.code if c[0] == "par"}
 
 
-def store(f, W, H):
-    """the 128 x 128 points of 4 bits and the 64 x 32 of colour (two of 4 bits, signed) from a frame, like the writer: means, sharpened, dithered"""
-    y = ((f[..., 0] >> 2) - 16).clip(0, 255).astype(np.float64)
-    cr, cb = ((f[..., 1] - 512) >> 2).astype(np.float64), ((f[..., 2] - 512) >> 2).astype(np.float64)
+def store(f, W, H, cls):
+    """the 128 x 128 points of 4 bits and the 64 x 32 of colour (two of 4 bits, signed) from a frame, exactly like the writer (base38.COPY_B): sums of some of a point's pixels and lines, sharpened, dithered"""
+    y = ((f[..., 0] >> 2) - 16).clip(0, 255).astype(np.int64)
+    cr, cb = ((f[..., 1] - 512) >> 2).astype(np.int64), ((f[..., 2] - 512) >> 2).astype(np.int64)
+    sd, md = cls >= 3, cls == 2
+    ph, k, col, use = 0, 0, np.zeros(W, np.int64), np.zeros(W, bool)
+    for x in range(W):
+        col[x], use[x] = k, not ph & (32 if sd else 8 if md else 2)
+        ph += 8 if sd else 1
+        n = 45 if sd else 10 if md else 15
+        if ph >= n:
+            ph, k = ph - n, k + 1
+    L = np.arange(H)
+    row = (L * {1: 971, 2: 728, 3: 1092, 4: 2184, 5: 910, 6: 1820}.get(cls, 485)) >> 12
+    ln = L - np.searchsorted(row, row)
+    cn = L - np.searchsorted(row >> 2, row >> 2)
+    tl = ln & {1: 4, 2: 4, 5: 4, 3: 2, 6: 2, 4: 1}.get(cls, 8) == 0
+    tc = cn & ({1: 16, 2: 16, 5: 16, 3: 8, 6: 8, 4: 4}.get(cls, 32) | 3) == 0
+    sh = {1: 5, 2: 5, 3: 3, 6: 3, 4: 2, 5: 4}.get(cls, 6)
 
-    def mean(a, nx, ny):
-        ex, ey = np.linspace(0, W, nx + 1), np.linspace(0, H, ny + 1)
-        c = np.zeros((H + 1, W + 1)); c[1:, 1:] = a.cumsum(0).cumsum(1)
-        ix, iy = ex.round().astype(int), ey.round().astype(int)
-        s = c[iy[1:]][:, ix[1:]] - c[iy[:-1]][:, ix[1:]] - c[iy[1:]][:, ix[:-1]] + c[iy[:-1]][:, ix[:-1]]
-        return s / np.outer(np.diff(iy), np.diff(ix))
-    m = np.floor(mean(y, 128, 128)).astype(np.int64)
+    def sums(a, ok, c, nc, ok2, r, nr):
+        t = np.zeros((nr, nc), np.int64)
+        np.add.at(t, (r[ok2][:, None], c[ok][None, :]), a[ok2][:, ok])
+        return t >> sh
+    m = sums(y, use, col, 128, tl, row, 128) & 255
     p = np.pad(m, 1, mode="edge")
     d = 4 * m - (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:])
     s = m + (d >> 1)
@@ -259,7 +272,8 @@ def store(f, W, H):
     st = ((s + dt) >> 4).clip(0, 15)
     r, c = np.mgrid[0:32, 0:64]
     dt = (((c ^ r) & 1) << 2) + ((r & 1) << 1) + 1
-    q = [((np.floor(mean(a, 64, 32)).astype(np.int64) + dt) >> 3).clip(-8, 7) for a in (cr, cb)]
+    odd = np.arange(W) & 1 == 1
+    q = [((sums(a, use & o, col >> 1, 64, tc, row >> 2, 32) + dt) >> 3).clip(-8, 7) for a, o in ((cr, ~odd), (cb, odd))]
     return dict(st=st, sc=q)
 
 
@@ -281,7 +295,7 @@ class Run:
         R.ports = {p: np.array([q.get(p, 0) for q in R.o], np.int64) for p in R.P.ports}
         cam = r34t.moment(clip, t, tid) if clip != "osc" else r34t.moment("street", t, tid)
         R.f = cam.astype(np.int64)
-        R.store = store(R.f, R.W, R.f.shape[0]) if not R.b.lined else None
+        R.store = store(R.f, R.W, R.f.shape[0], emu.LINES[tid][1]) if not R.b.lined else None
         R.tabs = R.tables()
         R.prev = {}
         sw = {"s_rb": "s8", "s_li": "s7", "s_sdv": None}
@@ -310,7 +324,7 @@ class Run:
             f[..., 0] = (q["y"] + 16) << 2
             f[:, 0::2, 1] = f[:, 1::2, 1] = (q["c"][:, 0::2] << 2) + 512
             f[:, 0::2, 2] = f[:, 1::2, 2] = (q["c"][:, 1::2] << 2) + 512
-            R.store = store(f, R.W, f.shape[0])
+            R.store = store(f, R.W, f.shape[0], emu.LINES[R.tid][1])
 
     def tables(R):
         """the tables the processor writes, as they are at every line (one copy when they are only written before the first)"""

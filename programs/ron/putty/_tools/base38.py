@@ -1,4 +1,5 @@
 """base38.py: the frame of VHDL around a pipeline (pipe.py) and a program for the little processor (cpu38.py), and the pipeline pieces the putty programs share."""
+import numpy as np
 from pipe import *
 
 LIB = """library ieee;
@@ -970,6 +971,11 @@ SYNC_FF_T = ""
 
 
 # ---------------------------------------------------------------------------------------------------------------- pipeline pieces
+def step(n, w, sd, md, hd):
+    """a counter's step, chosen once by the size of the picture (SD, 720p, 1080): a register, so the counter needs one adder only"""
+    return "if s_sd = '1' then %s <= to_unsigned(%d, %d); elsif s_md = '1' then %s <= to_unsigned(%d, %d); else %s <= to_unsigned(%d, %d); end if;" % (n, sd, w, n, md, w, n, hd, w)
+
+
 class Base:
     """what a program's pipeline is built with. b.y, b.c: the camera; b.par: even / odd pixel (0 = Cr, 1 = Cb)"""
 
@@ -994,8 +1000,7 @@ class Base:
         W = 13
 
         def emit(t, q):                                 # units / 2 from the middle of the picture, first pixel: 0
-            return [], ["if p_av(%d) = '1' then" % t,
-                        "    if s_sd = '1' then %s <= %s + 4; elsif s_md = '1' then %s <= %s + 3; else %s <= %s + 2; end if;" % ((q,) * 6),
+            return ["signal %s_i : unsigned(2 downto 0) := \"010\";" % q], [step("%s_i" % q, 3, 4, 3, 2), "if p_av(%d) = '1' then" % t, "    %s <= %s + %s_i;" % (q, q, q),
                         "elsif s_sd = '1' then %s <= to_unsigned(8192 - 1440, 13); else %s <= to_unsigned(8192 - 1920, 13);" % (q, q), "end if;"], []
         xc = P.gen("sx", -2048, 2047, 1, emit, W, num=lambda E: (-1440 if E.sd else -1920) + E.x.clip(0) * (4 if E.sd else 3 if E.md else 2), early=True)
         b.sh = P.par("sh", 0, 2047, 0, drop=5)
@@ -1022,11 +1027,11 @@ class Base:
         P = b.P
 
         def emit(t, q):
-            d = ["signal r_sq : unsigned(11 downto 0) := (others => '0');", "signal %s_d : unsigned(14 downto 0) := (others => '0');" % q]
-            c = ["if o_sq = '1' then r_sq <= c_a(11 downto 0); end if;",
+            d = ["signal r_sq : unsigned(11 downto 0) := (others => '0');", "signal %s_d : unsigned(14 downto 0) := (others => '0');" % q, "signal %s_i : unsigned(5 downto 0) := \"001000\";" % q]
+            c = ["if o_sq = '1' then r_sq <= c_a(11 downto 0); end if;", step("%s_i" % q, 6, 32, 18, 8),
                  "if p_av(%d) = '1' then" % t,
                  "    %s <= %s + f_sx(%s_d, 19);" % (q, q, q),
-                 "    if s_sd = '1' then %s_d <= %s_d + 32; elsif s_md = '1' then %s_d <= %s_d + 18; else %s_d <= %s_d + 8; end if;" % ((q,) * 6),
+                 "    %s_d <= %s_d + %s_i;" % (q, q, q),
                  "else", "    %s <= r_sq & \"0000000\";" % q,
                  "    if s_sd = '1' or s_md = '1' then %s_d <= to_unsigned(32768 - 11520, 15); else %s_d <= to_unsigned(32768 - 7676, 15); end if;" % (q, q),
                  "end if;"]
@@ -1115,7 +1120,7 @@ class Base:
     def across(b, name="xx"):
         """units from the middle of the picture, in halves: a counter (12 bits), first pixel -2"""
         def emit(t, q):
-            return [], ["if p_ax(%d) = '1' then" % t, "    if s_sd = '1' then %s <= %s + 4; elsif s_md = '1' then %s <= %s + 3; else %s <= %s + 2; end if;" % ((q,) * 6),
+            return ["signal %s_i : unsigned(2 downto 0) := \"010\";" % q], [step("%s_i" % q, 3, 4, 3, 2), "if p_ax(%d) = '1' then" % t, "    %s <= %s + %s_i;" % (q, q, q),
                         "elsif s_sd = '1' then %s <= to_unsigned(4096 - 1448, 12); else %s <= to_unsigned(4096 - 1924, 12);" % (q, q), "end if;"], []
         return b.P.gen(name, -1924, 1925, 1, emit, 12, num=lambda E: (-1448 if E.sd else -1924) + E.n * (4 if E.sd else 3 if E.md else 2))
 
@@ -1268,13 +1273,23 @@ class Base:
         P.live = True
 
         def emit(t, q):
-            d = ["type t_lr is array (0 to 511) of std_logic_vector(15 downto 0);", "signal r_lr : t_lr := (others => (others => '0'));", "signal q_lr : std_logic_vector(15 downto 0) := (others => '0');",
-                 "attribute no_rw_check of r_lr : signal is true;", "signal s_lw, s_lr : unsigned(8 downto 0) := (others => '0');"]
-            c = ["if p_av(C_TW) = '1' then r_lr(to_integer(s_lw)) <= std_logic_vector(n_x_wy & n_x_wc); s_lw <= s_lw + 1; end if;",
-                 "q_lr <= r_lr(to_integer(s_lr));", "if p_av(%d) = '1' then s_lr <= s_lr + 1; end if;" % (t - 2),
-                 "if p_av(%d) = '1' or p_av(%d) = '1' then %s <= unsigned(q_lr); end if;" % (t - 3, t - 1, q)]
+            d = ["type t_lr is array (0 to 255) of std_logic_vector(15 downto 0);", "signal r_lr : t_lr := (others => (others => '0'));", "signal q_lr : std_logic_vector(15 downto 0) := (others => '0');",
+                 "attribute no_rw_check of r_lr : signal is true;", "signal s_lw : unsigned(7 downto 0) := (others => '0');", "signal s_lr : unsigned(6 downto 0) := (others => '0');", "signal s_lo : unsigned(0 downto 0) := \"0\";"]
+            c = ["if p_av(C_TW) = '1' then r_lr(to_integer(s_lw)) <= std_logic_vector(n_x_wy & n_x_wc); s_lw <= s_lw + 1; else s_lw <= (others => '0'); end if;",
+                 "q_lr <= r_lr(to_integer(s_lr & s_lo));                             -- (by pairs: the two pixels outside on either side repeat the outermost pair)",
+                 "if p_ax(%d) = '1' then" % (t - 2),
+                 "    s_lo <= not s_lo;",
+                 "    if s_lo = 1 and p_av(%d) = '1' and p_av(%d) = '1' then s_lr <= s_lr + 1; end if;" % (t - 2, t - 3),
+                 "else", "    s_lo <= \"0\"; s_lr <= (others => '0');", "end if;",
+                 "%s <= unsigned(q_lr);" % q]
             return d, c, []
-        x = P.gen("lv", 0, 65535, 0, emit, 16, num=lambda E: ((E.val(b.wy) & 255) << 8) + (E.val(b.wc) & 255))
+
+        def num(E):
+            v = ((E.val(b.wy) & 255) << 8) + (E.val(b.wc) & 255)
+            k = np.arange(v.shape[1])
+            k = np.where(E.x[0] < 0, k + 2, np.where(E.x[0] >= E.W, k - 2, k)).clip(0, v.shape[1] - 1)
+            return v[:, k]
+        x = P.gen("lv", 0, 65535, 0, emit, 16, num=num)
         P.after.append((x.a[0], b.wy.a[0], 8))
         return x[15, 8], X(P, "bits", (x, 7, 0), -128, 127, 0)
 

@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
   bool mem = argc > 17; long clk = 0, last = 0; int vb = VT - H;
   static unsigned char hb[256], vb2[256], ab[256]; long L = atoi(argv[16]), eh = 0, ev = 0, ea = 0;
   auto tick = [&](int av, int hs, int vs) {
-    if (clk > 40000) { int k = (clk - L) & 255; eh += hb[k] != (int)t->data_out__05bhsync_n__05d; ev += vb2[k] != (int)t->data_out__05bvsync_n__05d; ea += ab[k] != (int)t->data_out__05bavid__05d; }
+    if (clk > 40000) { int k = (clk - L) & 255; eh += hb[k] != (int)t->data_out__05bhsync_n__05d; ev += vb2[k] != (int)t->data_out__05bvsync_n__05d; int d = ab[k] != (int)t->data_out__05bavid__05d; if (d && ea++ < 6) printf("D %ld: line %ld clock %ld, avid out %d\n", clk, clk / HT % VT - vb, clk % HT, (int)t->data_out__05bavid__05d); }
     hb[clk & 255] = hs; vb2[clk & 255] = vs; ab[clk & 255] = av;
     t->data_in__05by__05d = 64; t->data_in__05bu__05d = 512; t->data_in__05bv__05d = 512; t->data_in__05bavid__05d = av; t->data_in__05bhsync_n__05d = hs; t->data_in__05bvsync_n__05d = vs; t->data_in__05bfield_n__05d = 1;
     t->clk = 0; t->eval();

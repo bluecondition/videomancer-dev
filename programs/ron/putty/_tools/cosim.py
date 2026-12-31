@@ -1,4 +1,4 @@
-"""cosim.py <name> [preset ..] [tid=0] [k1=..]: the processor in the simulated chip against its emulator, word by word, over three fields; also the clock at which the last word of a line arrives"""
+"""cosim.py <name> [preset ..] [tid=0] [nf=3] [k1=..]: the processor in the simulated chip against its emulator, word by word, over nf fields; also the clock at which the last word of a line arrives"""
 import os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, "/home/ron/videomancer-dev/.r24_work/tools")
@@ -22,7 +22,7 @@ def main():
     a = sys.argv[1:]
     kw = dict(q.split("=") for q in a if "=" in q)
     kw0 = {k: kw.pop(k) for k in ("mem",) if k in kw}
-    tid = int(kw.pop("tid", 0))
+    tid, nf = int(kw.pop("tid", 0)), int(kw.pop("nf", 3))
     d = kw.pop("dir", make.R + "/programs/ron/putty") + "/" + a[0]
     ov = {k: float(v) for k, v in kw.items()}
     rest = [int(q) for q in a[1:] if "=" not in q]
@@ -35,7 +35,7 @@ def main():
         r = emu.regs(m, pre, tid, ov)
         reg = [r["k%d" % (i + 1)] >> 5 for i in range(6)] + [sum((1 << i) for i in range(5) if r["s%d" % (i + 7)]), r["p12"] >> 5, tid]
         t = vsim.TIMING[tid]
-        out = subprocess.run([exe] + [str(q) for q in t[:5]] + ["3"] + [str(q) for q in reg] + [str(lat)] + (["mem"] if "mem" in kw0 else []), capture_output=True, text=True).stdout.split("\n")
+        out = subprocess.run([exe] + [str(q) for q in t[:5]] + [str(nf)] + [str(q) for q in reg] + [str(lat)] + (["mem"] if "mem" in kw0 else []), capture_output=True, text=True).stdout.split("\n")
         hw, ticks = [], 0
         if kw0:
             M, on = [], False
@@ -58,6 +58,8 @@ def main():
                 ticks = 0
             elif l[:1] == "T":
                 ticks = 1
+            elif l[:1] == "D":
+                print("   " + l[2:])
             elif l[:1] == "S" and l[2:] != "0 0 0":
                 print("   syncs and avid against the input %d clocks before: %s clocks differ (hsync, vsync, avid)" % (lat, l[2:]))
             elif l[:1] == "O" and hw:
@@ -67,7 +69,7 @@ def main():
                     hw[-1].append((n, cpu38.sx(int(val), 18), int(ck), ticks))
         e = cpu38.Emu(c)
         bad = 0
-        for f in range(3):
+        for f in range(nf):
             e.field(r, emu.LINES[tid][0])
             em = [q for q in e.order]
             for i, (q, h) in enumerate(zip(em, hw[f] if f < len(hw) else [])):

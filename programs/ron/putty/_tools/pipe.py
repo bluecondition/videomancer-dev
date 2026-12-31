@@ -266,6 +266,8 @@ def net(x, i, memo={}):
                 r = net(y, j)
                 break
             j -= y.w
+    elif k == "mux" and net(a[1], i) == net(a[2], i):
+        r = net(a[1], i)
     elif k == "add" and _twins(x) is not None and i > _twins(x):
         r = net(a[0], a[0].w)
     else:
@@ -533,14 +535,18 @@ class Pipe:
 
     def sq(s, a, name=None, f=None):
         """the square of an unsigned number: every pair of its bits once (half the rows of a product), 2 clocks (8 bits at most: 4 rows each)"""
-        assert not a.s and a.w <= 10, "square"
+        assert not a.s and a.w <= 12, "square"
         name, w = s.nm(name, "sq"), a.w
         s.names.discard(name)
         full = lambda l, m, v: sum((1 << 2 * (i - l)) * (1 + sum((v >> j & 1) << (j - i + 1) for j in range(i + 1, w))) for i in range(l, m) if v >> i & 1)
         c = min(4, w)
         top = (1 << w) - 1
         g = [(0, c)] + ([(c, w)] if w > c else [])
+        if w > 10:
+            g = [(0, 4), (4, 8), (8, w)]
         P = [s.reg(X(s, "sqr", (a, l, m - 1), 0, full(l, m, top), 2 * a.f - 2 * l), name + "_%d" % i) for i, (l, m) in enumerate(g)]
+        if len(P) == 3:
+            P = [P[0], s.reg(P[1] + P[2], name + "_h")]
         e = P[0] if len(P) == 1 else P[0] + P[1]
         e = X(s, "same", (e,), a.lo * a.lo, min(e.hi, a.hi * a.hi), e.f, e.w, False)
         e = e if f is None or f >= e.f else e.q(f)

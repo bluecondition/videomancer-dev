@@ -34,6 +34,7 @@ z = np.stack([R.blocks({q: R.find(q)})[q] & 1023 for q in ("oy", "ou", "ov")], -
 e = np.abs(z - o[:z.shape[0], :z.shape[1]])
 print("differences in brightness %d, U %d, V %d pixels; by column (last 24): %s" % (*[(e[..., i] > 0).sum() for i in range(3)], (e.max(-1) > 0).sum(0)[-24:]))
 if (e > 0).any():
+    Image.fromarray((e.clip(0, 63) * 4).astype(np.uint8)).save(num.make.W + "/view/diff_%s.png" % name)     # (red: brightness, green: U, blue: V)
     L = np.argsort(-(e.max(-1) > 0).sum(1))[:2]
     for l in L:
         for i, q in enumerate(("oy", "ou", "ov")):

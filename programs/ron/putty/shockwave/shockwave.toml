@@ -1,0 +1,188 @@
+# Shockwave - putty set, concept round 38, 2026-12-30 (v0.1.0).  Blasts run out through the picture, and everything is thrown aside as the front passes.  See shockwave.vhd.
+
+[program]
+processing_delay_clks = 76
+program_id = "com.czartroniks.shockwave"
+program_name = "Shockwave"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Pattern"]
+program_type = "processing"
+description = "Blasts run out through the picture, and everything is thrown aside as the front passes."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how often there is a blast: one in two seconds to three a second
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Tempo"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how the front runs: evenly, or off like a shot and then slower and slower
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# the width of the wave, a thin ring to half the picture
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Width"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how far the colours come apart in the wave
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Colour Fringes"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# light and shade on the wave, and a bright line along the front
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Light"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# all in the middle of the picture, or each one somewhere else
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Blasts"
+value_labels = ["Middle", "Anywhere"]
+initial_value_label = "Middle"
+
+# round waves or square ones
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Shape"
+value_labels = ["Round", "Square"]
+initial_value_label = "Round"
+
+# the front runs out, or in to the middle
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Way"
+value_labels = ["Outwards", "Inwards"]
+initial_value_label = "Outwards"
+
+# two smaller waves follow every front
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Aftershocks"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how far everything is thrown aside
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Force"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 614
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Blast Site"
+rotary_potentiometer_1 = 358
+rotary_potentiometer_2 = 563
+rotary_potentiometer_3 = 818
+rotary_potentiometer_4 = 614
+rotary_potentiometer_5 = 716
+toggle_switch_10 = 1
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Hail"
+rotary_potentiometer_1 = 921
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 614
+toggle_switch_7 = 1
+linear_potentiometer_12 = 716
+
+[[preset]]
+name = "Square Bang"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 818
+rotary_potentiometer_5 = 563
+toggle_switch_8 = 1
+toggle_switch_10 = 1
+linear_potentiometer_12 = 839
+
+[[preset]]
+name = "Implosion"
+rotary_potentiometer_1 = 409
+rotary_potentiometer_2 = 460
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 409
+toggle_switch_9 = 1
+linear_potentiometer_12 = 675
+
+[[preset]]
+name = "Distant Thunder"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 614
+rotary_potentiometer_3 = 716
+rotary_potentiometer_4 = 205
+rotary_potentiometer_5 = 205
+toggle_switch_7 = 1
+linear_potentiometer_12 = 205
