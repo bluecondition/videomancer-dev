@@ -8,8 +8,8 @@ Nested polygons that turn into circles, then flowers, as they go out; the nest w
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | X | -100–100% | Moves the centre of the nest left or right, out to two screens off frame; a detent at the middle centres it. |
-| K2 | Y | -100–100% | Moves the centre of the nest up or down, out to two screens off frame; a detent at the middle centres it. |
+| K1 | X | -100–100% | Moves the centre of the nest left or right, almost two screens off frame at the ends; a small rest at the middle keeps it centred. |
+| K2 | Y | -100–100% | Moves the centre of the nest up or down, almost two screens off frame at the ends; a small rest at the middle keeps it centred. |
 | K3 | Scale | 0–100% | How tightly the bands are packed, from a few wide bands to many fine ones. |
 | K4 | Sides | 3 / 4 / 5 / 6 / 8 | Number of sides of the polygons: 3, 4, 5, 6 or 8. |
 | K5 | Drift | -100–100% | Bands stream out of the centre (right of centre) or into it (left), faster toward either end. Centre holds them still. |
@@ -23,12 +23,13 @@ Nested polygons that turn into circles, then flowers, as they go out; the nest w
 
 ## Presets
 
-Whorl, Nested Squares, Rose Window, Whirlpool, Fine Pentagons, Spiral Vortex.
+Init, Whorl, Nested Squares, Rose Window, Whirlpool, Fine Pentagons, Spiral Vortex.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
 - Input-to-output latency: 44 clocks (`processing_delay_clks`).
+- Everything moves at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

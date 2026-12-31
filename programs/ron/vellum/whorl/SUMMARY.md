@@ -1,5 +1,21 @@
 # Whorl (Vellum)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **X and Y leave the middle without a jump** (`whorl.vhd`, `s_kc`): outside the detent its width (14 counts) is subtracted, so the centre starts at 0 and moves on evenly; the ends reach
+  1.94 screens instead of 2. The value is registered before the multiplier (states 34 and 49; K2's product is taken at 62).
+  Picture against the centred one (720p, black, Glide off): K1 526 / 527 / 528 / 530 / 534 gives 0 / 30 / 59 / 110 / 202, before 312 / 325 / 336 / 356 / 384. With Glide on, K1 512 to 545:
+  the biggest step between two fields is 36, before 314.
+- **Top edge** (`whorl.vhd`, `s_fl`, `s_bvd`): the first line of a field loads the camera's vertical filter with its own value; the bottom of the last field no longer bends the bands at the top. `carry.py`: the rows that depend on the last field are 0.
+- **Same speed in every format** (1080p30 is the reference): `s_rate` = 4 / 5 / 8 / 10 eighths at 60 / 50 / 30 / 24-25 fields scales the drift's mantissa at state 41 (the accumulator keeps its size). The Osc
+  lattice stands still, so nothing changes there. Times given for 60 Hz further down are now twice as long. At 480p the picture
+  after 47 fields stands where the published one stands after 24 (d 4.7, a tenth of one field's step: the last bit of the halved speed).
+- Preset Init first (the defaults).
+- Old against new at 1080p30, black input: power-up and all six presets d = 0. On street 7.5
+  (1080p30) and 22 (480i, which also moves at half speed now): only the top of the picture, where the old bottom used to bend it, and the drift.
+- Size 6,813 cells, 26 RAM (HD Analog). Fmax HD Analog 80.5 MHz (seed 1), 78.2 (seed 2). Latency check PASS, 44.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 80.46, SD Analog 80.06, HD HDMI 81.01, SD HDMI 79.96, HD Dual 84.50, SD Dual 79.96, HD Standalone 82.13, SD Standalone 79.03; HD HDMI HSYNC -2.36 ns.
+
 **v0.1.0 built 2026-11-16, not flashed.** Flash `out/rev_b/ron/vellum/whorl.vmprog`.
 
 ## What it draws

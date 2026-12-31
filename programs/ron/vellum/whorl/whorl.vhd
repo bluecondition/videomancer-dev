@@ -342,6 +342,8 @@ architecture whorl of program_top is
     signal s_ls    : unsigned(9 downto 0) := (others => '0');
     signal s_ssh   : unsigned(3 downto 0) := (others => '0');
     signal s_spd   : unsigned(19 downto 0) := (others => '0');
+    signal s_rate  : unsigned(3 downto 0) := "1000";                 -- the drift's step per field in eighths
+    signal s_kc    : signed(14 downto 0) := (others => '0');         -- K1 / K2 about the detent, Q4 counts
     signal s_anim  : unsigned(21 downto 0) := (others => '0');
 
     -- sequencer ROM port (exp2 mantissa)
@@ -516,7 +518,8 @@ architecture whorl of program_top is
     signal bx_q    : unsigned(7 downto 0) := (others => '0');
     signal s_bcnt  : unsigned(7 downto 0) := (others => '0');
     signal s_bsum  : unsigned(14 downto 0) := (others => '0');
-    signal s_bv, s_ev : std_logic := '0';
+    signal s_bv, s_bvd, s_ev : std_logic := '0';
+    signal s_fl    : std_logic := '1';                                 -- the field's first line: the IIR loads
     signal s_bcol, s_ecol : unsigned(10 downto 0) := (others => '0');
     signal s_eb    : unsigned(11 downto 0) := (others => '0');        -- box, Q4
     type t_lb is array (0 to 1023) of unsigned(15 downto 0);
@@ -626,6 +629,13 @@ begin
                 when 1 | 2 | 10 => s_ystp <= to_unsigned(512, 10); s_mcls <= "00"; s_ksh <= to_unsigned(4, 3);  -- 1080i
                 when others     => s_ystp <= to_unsigned(256, 10); s_mcls <= "00"; s_ksh <= to_unsigned(5, 3);  -- 1080p
             end case;
+            -- the same speed in every format: eighths of the 30-field step per field
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_rate <= to_unsigned(4, 4);
+                when 1 | 5 | 8 | 12          => s_rate <= to_unsigned(5, 4);
+                when 3 | 9 | 11              => s_rate <= to_unsigned(10, 4);
+                when others                  => s_rate <= to_unsigned(8, 4);
+            end case;
             -- log2(120 virtual px) - log2(s): SD 1 octave, 720p log2(1.5) = 0.585 (Q14 9585)
             case s_mcls is
                 when "10"   => s_lref <= to_signed(C_LREF - 16384, 20);
@@ -681,6 +691,7 @@ begin
         variable v_zp   : unsigned(9 downto 0);
         variable v_v    : signed(10 downto 0);
         variable v_g6   : unsigned(9 downto 0);
+        variable v_m, v_ma, v_mb : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             s_prev_vsync <= data_in.vsync_n;
@@ -700,7 +711,7 @@ begin
             end if;
 
             v_ch := to_integer(s_sq(4 downto 2));
-            if s_sq(3) = '0' then v_wh := s_W; else v_wh := s_H; end if;                                -- 48 vs 61
+            if s_sq(3) = '0' then v_wh := s_W; else v_wh := s_H; end if;                                -- 48 vs 62
             -- the knob and its glided value for this channel (v_ch - 2: 0 K1, 1 K2, 2 K3, 3 K5, 4 K6, 5 P12)
             case v_ch is
                 when 2      => v_reg := unsigned(registers_in(0)); v_gl := s_gl(0);
@@ -710,12 +721,22 @@ begin
                 when 6      => v_reg := unsigned(registers_in(5)); v_gl := s_gl(4);
                 when others => v_reg := unsigned(registers_in(7)); v_gl := s_gl(5);
             end case;
-            -- K1 (state 34) or K2 (state 48) about the detent
+            -- K1 (used in state 34) or K2 (state 49) about the detent, registered
             if s_sq(4) = '0' then v_g := s_gl(0); else v_g := s_gl(1); end if;
             v_k := signed('0' & v_g) - to_signed(8192, 15);                     -- Q4 counts about 512
-            if abs(v_k) < C_DB * 16 then v_k := (others => '0'); end if;
+            -- the detent: 0 inside, its width subtracted outside, so the centre leaves the middle without a jump
+            if v_k >= C_DB * 16 then     s_kc <= v_k - C_DB * 16;
+            elsif v_k <= -C_DB * 16 then s_kc <= v_k + C_DB * 16;
+            else                         s_kc <= (others => '0'); end if;
             v_e := s_gl(5)(13 downto 4);                         -- Evolve e = P12 / 512, Q9
             v_g6 := s_gl(4)(13 downto 4);
+            -- the speed's mantissa (Q20 bands) times s_rate / 8 : 1/2, 1/2 + 1/8, 1, 1 + 1/4
+            v_m := resize(unsigned(s_rqf(14 downto 6)), 10);
+            if s_rate(3) = '0' then v_ma := shift_right(v_m, 1); else v_ma := v_m; end if;
+            if s_rate(0) = '1' then v_mb := shift_right(v_m, 3);
+            elsif s_rate(1) = '1' then v_mb := shift_right(v_m, 2);
+            else v_mb := (others => '0'); end if;
+            v_m := v_ma + v_mb;
 
             if data_in.vsync_n = '0' and s_prev_vsync = '1' and s_saw_avid = '1' then
                 s_vs_pulse <= '1';
@@ -775,9 +796,9 @@ begin
                             s_av <= unsigned(resize(abs(v_v), 10));
                         when 34 =>
                             -- centre x = W / 2 + (K1 - 512) * W / 256 (detent +-14 counts)
-                            sm_a <= resize(v_k, 26); sm_b <= s_W; sm_acc <= (others => '0'); sm_n <= to_unsigned(12, 4);
+                            sm_a <= resize(s_kc, 26); sm_b <= s_W; sm_acc <= (others => '0'); sm_n <= to_unsigned(12, 4);
                             s_ra <= s_lm8(7 downto 0);
-                        -- DRIFT decode (Hypnos): |v| < 24 still; else 2^-12 .. 2^-2 band per field, exponential
+                        -- DRIFT decode (Hypnos): |v| < 24 still; else 2^-12 .. 2^-2 band per 1/30 s, exponential
                         when 36 =>
                             if s_av < 24 then s_vzero <= '1'; s_u <= (others => '0');
                             else              s_vzero <= '0'; s_u <= s_av - 24; end if;
@@ -796,7 +817,7 @@ begin
                             s_ahi <= to_signed(4096, 15) + signed(resize(shift_left(resize(v_e, 11), 1), 15));
                         when 41 =>
                             if s_vzero = '1' then s_spd <= (others => '0');
-                            else                  s_spd <= resize(unsigned(s_rqf(14 downto 6)), 20); end if;   -- 2^-12 .. 2^-11 band
+                            else                  s_spd <= resize(v_m, 20); end if;   -- 2^-12 .. 2^-11 band
                             s_ssh <= s_ls(9 downto 6);
                         when 42 =>
                             s_alo <= signed(resize(shift_right(v_e, 1), 15)) - signed(resize(shift_left(resize(v_e, 12), 2), 15));
@@ -811,8 +832,9 @@ begin
                         -- travel is half a pixel, so a glide moves smoothly and lands where the glide lands)
                         when 48 =>
                             s_cxs <= shift_left(resize(signed('0' & v_wh(11 downto 1)), 22), 8) + resize(shift_right(sm_acc, 4), 22);
-                            sm_a <= resize(v_k, 26); sm_b <= s_H; sm_acc <= (others => '0'); sm_n <= to_unsigned(12, 4);
-                        when 61 =>
+                        when 49 =>
+                            sm_a <= resize(s_kc, 26); sm_b <= s_H; sm_acc <= (others => '0'); sm_n <= to_unsigned(12, 4);
+                        when 62 =>
                             s_cys <= shift_left(resize(signed('0' & v_wh(11 downto 1)), 22), 8) + resize(shift_right(sm_acc, 4), 22);
                         when others => null;
                     end case;
@@ -1329,7 +1351,11 @@ begin
             v_d := signed(resize(s_eb & '0', 15)) - signed(resize(s_eq, 15));
             v_st := shift_right(v_d, to_integer(s_ksh));
             v_d := signed(resize(s_eq, 15)) + v_st;
-            lb_wd <= "000" & unsigned(v_d(12 downto 0));
+            -- the first line of a field stores its own value: the last field's bottom never bends the top
+            if s_fl = '1' then lb_wd <= "000" & (s_eb & '0'); else lb_wd <= "000" & unsigned(v_d(12 downto 0)); end if;
+            s_bvd <= s_bv;
+            if s_vs_pulse = '1' then s_fl <= '1';
+            elsif s_bvd = '1' and s_bv = '0' then s_fl <= '0'; end if;
             lb_we <= s_ev; lb_wa <= s_ecol(10 downto 1);
 
             -- the stream: the newest column's value of the half-resolution store, held two pixels -> * gain
