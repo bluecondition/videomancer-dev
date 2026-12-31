@@ -1,4 +1,4 @@
-# Caustic - Patchbay (v0.1.1, 2026-12-06): the net of light on the floor of a swimming pool.
+# Caustic - Patchbay (v1.1.0, 2026-12-31): the net of light on the floor of a swimming pool.
 # Four drifting ramp VCOs make the water; their slopes refract the same VCOs twice to find where the light lands,
 # their curvatures and a log shaper paint the bright net, and a bent ramp pair draws the grout underneath.  The
 # camera, low-passed and cut into tone levels, lifts the colourizer.  See caustic.vhd and caustic.py.
@@ -7,7 +7,7 @@
 processing_delay_clks = 48
 program_id = "com.czartroniks.caustic"
 program_name = "Caustic"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

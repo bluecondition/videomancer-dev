@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Caustic v0.1.1 -- Patchbay: the net of light on the floor of a swimming pool, worked out from the water.
+-- Caustic v1.1.0 -- Patchbay: the net of light on the floor of a swimming pool, worked out from the water.
 --
 -- The patch:
 --   four ramp VCOs (phase accumulators) at different angles and wavelengths, each drifting at its own rate
@@ -16,14 +16,15 @@
 --     mantissa table) -> minus a per-line offset that follows Depth (and the Sloped bottom) -> seven
 --     colourizer steps (or the camera ladder)
 --   the floor: a tile ramp pair bent by 0.3 tile per turn of the pass-2 slope (rotated to the screen by the
---     wind) -> a comparator pair draws the grout (a 2-px core, soft to 3 px); Mosaic: tiles x 4, straight,
---     one camera tone per tile
+--     wind) -> a comparator pair draws the grout (a 2-px core, soft to 3 px), every second tile is a shade
+--     darker; Mosaic: tiles x 4, straight, one camera tone per tile
 --   camera luma -> 8-px cells x gain -> vertical slew -> two horizontal slews -> 5 tone levels (kikuchi's
 --     filter-then-quantise), read through a +-15 px tap that follows the slope (the subject wobbles)
 --   edge keyer (a dark line on every change of the colour index, drawn one row late through an index line RAM
---     so a single row of light is never left between two lines), colourizer RAM with the darkening built in
+--     so a single row of light is never left between two lines; never on the brightest light, and thinner on
+--     SD), colourizer RAM with the darkening built in
 --
---   K1  Wind     turns the whole wave set, all the way round
+--   K1  Wind     turns the whole wave set, all the way round (it glides the short way)
 --   K2  Chop     the shortest wave's weight: glassy swell .. small bright cells
 --   K3  Period   all four wavelengths together (exponential)
 --   K4  Tiles    floor tile size (exponential); Mosaic tiles are a quarter of it
@@ -36,7 +37,8 @@
 -- Engine: Hardline flute's microcoded engine (caustic.py assembles it), started at every vblank zone after the
 --   table builder (8 sine tables, 256 x 11 bits, cA_i sin from the field before's amplitudes: 4 for the passes,
 --   4 a quarter turn on for the curvature); per line it writes the next line's phases, tile row and g / offset.
---   Generated avid; one latency (48) in all modes; virtual 1080-line coordinates; output conditioning (chroma
+--   Generated avid; one latency (48) in all modes; virtual 1080-line coordinates; every motion runs at
+--   its 1080p30 speed in all formats; output conditioning (chroma
 --   [1 2 2 2 2 2 2 2 1]/16, luma [1 2 1]/4 and 13/16) and the blanking gate.  Colours in the hardware convention.
 
 library ieee;
@@ -77,6 +79,15 @@ architecture caustic of program_top is
             when 0 | 4 | 8 | 12 => return to_unsigned(4, 3);
             when 5 | 6 | 14     => return to_unsigned(3, 3);
             when others         => return to_unsigned(2, 3);
+        end case;
+    end function;
+    function f_speed(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
         end case;
     end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
@@ -135,6 +146,9 @@ architecture caustic of program_top is
 
     -- [B] switches (field latched)
     signal s_slo, s_riv, s_gold, s_mos, s_osc, s_sd : std_logic := '0';
+    -- motion a field in eighths of a 1080p30 step (4 at 60 fields a second, 5 at 50, 8 at 30, 10 at 24 / 25)
+    signal s_spd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_fast, s_odd : std_logic := '0';
 
     ---------------------------------------------------------------------------
     -- [C] the engine (Hardline flute's, one 1024 x 16 ROM: code 0 .. 767, table 768 .. 1023)
@@ -240,7 +254,8 @@ architecture caustic of program_top is
     signal f_ma, f_mb : signed(14 downto 0) := (others => '0');
     signal f_bx, f_by : signed(15 downto 0) := (others => '0');
     signal f_tx, f_fx : unsigned(23 downto 0) := (others => '0');
-    signal f_fy : unsigned(15 downto 0) := (others => '0');
+    signal f_fy : unsigned(16 downto 0) := (others => '0');
+    signal f_chq : std_logic := '0';
     signal f_dx, f_dx17, f_dy : unsigned(14 downto 0) := (others => '0');
     signal f_col16 : unsigned(7 downto 0) := (others => '0');
     type t_gl is array (18 to 29) of unsigned(1 downto 0);
@@ -268,7 +283,7 @@ architecture caustic of program_top is
     -- [S] source (kikuchi's camera filter and Osc)
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; x 16 and x 12 both close
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -282,6 +297,7 @@ architecture caustic of program_top is
     signal s_wcol  : unsigned(10 downto 0) := (others => '0');
     signal s_lin   : unsigned(7 downto 0) := (others => '0');
     signal s_lav, s_f1, s_f2, s_f3 : std_logic := '0';
+    signal s_fln, s_fl : std_logic := '0';                     -- the field's first active line: next, now
     signal s_lc    : unsigned(2 downto 0) := (others => '0');
     signal s_lcell, s_fcell, s_c2, s_wcell : unsigned(7 downto 0) := (others => '0');
     signal s_acc, s_sum8 : unsigned(10 downto 0) := (others => '0');
@@ -418,6 +434,8 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            s_spd <= f_speed(s_tid);
+            s_fast <= s_spd(2); s_odd <= s_spd(0) or s_spd(1);     -- the engine's SCL: x 1/2, then x 5/4
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -633,7 +651,9 @@ begin
                             when "001"  => v_cond := s_riv;
                             when "010"  => v_cond := s_mos;
                             when "011"  => v_cond := s_slo;
-                            when others => v_cond := s_sd;
+                            when "100"  => v_cond := s_sd;
+                            when "101"  => v_cond := s_fast;
+                            when others => v_cond := s_odd;
                         end case;
                         v_cond := v_cond xor v_arg(3);
                         if v_op = OP_SKIP and v_cond = '1' then e_pc <= e_pc + 2;
@@ -883,18 +903,21 @@ begin
             -- 14: tile x (8.16); 15: + the bend; 16: tile y + the bend; distances to the grout; the tile column
             if av(13) = '1' and av(14) = '0' then f_tx <= r_tx0; else f_tx <= f_tx + r_tkx; end if;
             f_fx <= f_tx + unsigned(shift_left(resize(f_bx, 24), 2));
-            f_fy <= r_tyl(15 downto 0) + unsigned(shift_left(f_by, 2));
+            f_fy <= r_tyl(16 downto 0) + unsigned(shift_left(resize(f_by, 17), 2));
             if f_fx(15) = '1' then f_dx <= not f_fx(14 downto 0); else f_dx <= f_fx(14 downto 0); end if;
             f_col16 <= f_fx(23 downto 16);
             if f_fy(15) = '1' then f_dy <= not f_fy(14 downto 0); else f_dy <= f_fy(14 downto 0); end if;
             f_dx17 <= f_dx;
+            f_chq <= f_col16(0) xor f_fy(16);
             -- 18: grout level (core 2 within 1 px of the joint, so a row line is never one row tall; edge 1 out
-            -- to 1.5 px)
+            -- to 1.5 px); 3 = inside every second tile of the Tiles floor (the chequer)
             r_hex <= r_hwx + shift_right(r_hwx, 1); r_hey <= r_hwy + shift_right(r_hwy, 1);
             if f_dx17(14 downto 3) < r_hwx or f_dy(14 downto 3) < r_hwy then
                 f_gl(18) <= "10";
             elsif f_dx17(14 downto 3) < r_hex or f_dy(14 downto 3) < r_hey then
                 f_gl(18) <= "01";
+            elsif f_chq = '1' and s_mos = '0' then
+                f_gl(18) <= "11";
             else
                 f_gl(18) <= "00";
             end if;
@@ -937,11 +960,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -953,6 +976,11 @@ begin
                 if v_l > 16 then s_lin <= v_l - 16; else s_lin <= (others => '0'); end if;
             end if;
             s_lav   <= data_in.avid;
+            if data_in.avid = '1' and s_lav = '0' then       -- (the zone's flag still stands at this clock)
+                s_fl <= s_fln; s_fln <= '0';
+            elsif s_zone = '1' and data_in.avid = '0' then
+                s_fln <= '1';
+            end if;
             s_lc    <= s_wcol(2 downto 0);
             s_lcell <= s_wcol(10 downto 3);
             if data_in.avid = '1' then
@@ -980,7 +1008,9 @@ begin
             s_gm <= s_sum8 * r_gc;
             s_old2 <= s_old; s_c2 <= s_fcell; s_f2 <= s_f1;
             v_d := signed(resize(s_gm(16 downto 6), 14)) - signed(resize(s_old2, 14));
-            v_d := signed(resize(s_old2, 14)) + shift_right(v_d, 2);
+            -- (the first line takes the cell as it is: the store still holds the last field's bottom line)
+            if s_fl = '0' then v_d := shift_right(v_d, 2); end if;
+            v_d := signed(resize(s_old2, 14)) + v_d;
             if v_d < 0 then s_new <= (others => '0');
             elsif v_d > 4095 then s_new <= (others => '1');
             else s_new <= unsigned(v_d(11 downto 0)); end if;
@@ -992,7 +1022,8 @@ begin
             s_lb_wd <= "0000" & std_logic_vector(s_new);
 
             -- pixel side: the cell stream (the line above's state), two slews across, five levels
-            s_lv <= unsigned(s_lb_q(11 downto 0));
+            -- (on the first line the cell just finished)
+            if s_fl = '1' then s_lv <= s_new; else s_lv <= unsigned(s_lb_q(11 downto 0)); end if;
             v_e  := signed(resize(s_lv & "0000", 17)) - signed(resize(s_h1, 17));
             v_e  := signed(resize(s_h1, 17)) + shift_right(v_e, 3);
             s_h1 <= unsigned(v_e(15 downto 0));
@@ -1030,7 +1061,13 @@ begin
                 v_i := to_unsigned(5, 5) + resize(q_b4, 5) + shift_left(resize(c_lv, 5), 1);
             end if;
             k_idx <= v_i;
-            if q_b7 >= 5 then k_gl <= "00";
+            -- k_gl 3 = the brightest light: no outline and no grout on it (35); the chequer's tiles are one level
+            -- dark, two on Blue's darkest navy (where one hardly shows), none where the camera reaches the sunlight colours
+            if q_b7 >= 5 then k_gl <= "11";
+            elsif f_gl(29) = "11" then
+                if c_lv(2) = '1' and q_b4(1) = '1' then k_gl <= "00";
+                elsif s_gold = '0' and c_lv = 0 and q_b7 = 1 then k_gl <= "10";
+                else k_gl <= "01"; end if;
             elsif q_b7 = 4 and f_gl(29) /= "00" then k_gl <= f_gl(29) - 1;
             elsif (q_b7 = 3 or c_lv >= 3) and f_gl(29) /= "00" then k_gl <= "01";   -- bright floor: one level
             else k_gl <= f_gl(29); end if;
@@ -1060,20 +1097,21 @@ begin
             -- the outline block around a band one row tall goes to the darkest level: no one-row line either way);
             -- the line RAM write (at 34): this row's word, {index, c(d+1), c(d), c(d-1), grout level}
             k_d33 <= k_d32; k_dg33 <= k_dg32; k_eh33 <= k_eh32;
-            k_v33 <= k_c32(2) or k_c32(1) or (k_c32(0) and k_cn32);
+            -- (SD, whose pixels and rows are large: one row under a step, one pixel along the line)
+            k_v33 <= k_c32(2) or ((k_c32(1) or (k_c32(0) and k_cn32)) and not s_sd);
             -- a band one row tall here, or one or two rows up (inside the same outline block): the block darkest
-            k_s33 <= (k_c32(2) and k_cn32) or (k_c32(1) and k_c32(2)) or (k_c32(0) and k_c32(1));
+            k_s33 <= (k_c32(2) and k_cn32) or (((k_c32(1) and k_c32(2)) or (k_c32(0) and k_c32(1))) and not s_sd);
             dl_we <= av(32);
             v_wa  := k_x - 2;
             dl_wa <= v_wa;
             dl_wd <= std_logic_vector(k_i32) & k_cn32 & k_c32(2) & k_c32(1) & std_logic_vector(k_g32);
             -- 34: key = min(3, eh(x+1) + 2 eh(x) + eh(x-1) + 2 v(x) + s(x))
             k_d34 <= k_d33; k_dg34 <= k_dg33; k_eh34 <= k_eh33;
-            v_k := resize(b2u(k_eh32), 3) + shift_left(resize(b2u(k_eh33), 3), 1) + resize(b2u(k_eh34), 3)
+            v_k := resize(b2u(k_eh32 and not s_sd), 3) + shift_left(resize(b2u(k_eh33), 3), 1) + resize(b2u(k_eh34 and not s_sd), 3)
                    + shift_left(resize(b2u(k_v33), 3), 1) + resize(b2u(k_s33), 3);
             if v_k > 3 then k_kl34 <= "11"; else k_kl34 <= v_k(1 downto 0); end if;
-            -- 35: colour address = water | darkening (max of key and grout) | index
-            if k_kl34 > k_dg34 then v_d := k_kl34; else v_d := k_dg34; end if;
+            -- 35: colour address = water | darkening (none on the brightest light, else max of key and grout) | index
+            if k_dg34 = 3 then v_d := "00"; elsif k_kl34 > k_dg34 then v_d := k_kl34; else v_d := k_dg34; end if;
             c_pa <= s_gold & v_d & k_d34;
             -- 36: colour ROM; 37: out (black outside the generated avid)
             if av(36) = '0' then
@@ -1097,7 +1135,10 @@ begin
     begin
         if rising_edge(clk) then
             yd(1) <= s_y37;
-            for k in 2 to 5 loop yd(k) <= yd(k - 1); end loop;
+            yd(2) <= yd(1); yd(4) <= yd(3);
+            -- the first and the last pixel of a line are their own neighbours (yd(k) is valid with av(37 + k))
+            if av(39) = '1' then yd(3) <= yd(2); end if;
+            if av(41) = '1' then yd(5) <= yd(4); else yd(5) <= yd(3); end if;
             -- 38: chroma sums ; luma [1 2 1]
             if s_bah = "00000000" then
                 s_bau <= to_unsigned(1024, 11); s_bav <= to_unsigned(1024, 11);

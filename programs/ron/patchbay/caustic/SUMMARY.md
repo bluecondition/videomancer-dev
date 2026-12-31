@@ -1,8 +1,30 @@
 # Caustic: the net of light on the floor of a swimming pool
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Light over ink** (p_pix, stages 30 and 35): the grout field's free code 3 marks the brightest light (band 5 and 6). No outline and no grout is
+  drawn on it, so thin strands stay an unbroken line of light. On SD the outlines are one pixel wide and one row high instead of three and two
+  (k_v33, k_s33 and the key sum drop their other terms while s_sd is on).
+- **Chequered floor** (p_pe, stages 16 to 18; p_pix, stage 30): bit 16 of the bent tile column and row, xor-ed, darkens every second tile of the
+  Tiles floor by one level (two on Blue's darkest navy, or it would not show; none where the camera reaches the sunlight colours). f_gl code 3
+  carries it, so no new delay line. Mosaic has no chequer.
+- **Sunlight** (caustic.py NET, ladder10): the two brightest steps of Blue are (1.00, 0.90, 0.55) and (1.00, 0.95, 0.75) in the net, the Mosaic
+  strands and the camera's ladder. Their drawn luma is a little under the old pale cyan and white. Gold is unchanged.
+- **Wind turns the short way round** (caustic.py main, HGX): a1 is now a Q32 angle and the gap is taken modulo one turn. 1000 to 20 goes through 0.
+- **Top edge** (p_src, s_fln / s_fl): the first active line takes each camera cell as it is; the store no longer carries the last field's bottom
+  line into the top rows. carry.py: 16 rows before, 0 now.
+- **Outer columns** (p_out): the first and last pixel are their own neighbours in the luma [1 2 1].
+- **Same speed in every format** (1080p30 is the reference): the engine scales its field steps (both LFOs, the wave drift) through SCL, by 4 / 5 /
+  8 / 10 eighths at 60 / 50 / 30 / 24-25 fields a second; the Osc drift counts the same eighths (s_ot, 14 bits). 1080p30 keeps its steps.
+- Microprogram 763 of 768 words. Size 6,371 cells, 25 RAM (HD Analog). Fmax HD Analog 85.5 MHz (seed 1), 84.0 (seed 2). Latency check PASS, 48.
+
+Everything further down is of the versions before.
+
 v0.1.1 built 2026-12-06, not flashed (v0.1.0 plus the left-edge fix, see Engine). Patchbay set, from concept
 round 4 (Ron approved it from the concept renders; .ideas_work/out/d_caustic_*.png are the target,
 d_caustic_net.png the default). Presets are hand-written.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 85.54, SD Analog 83.74, HD HDMI 91.06, SD HDMI 92.67, HD Dual 85.06, SD Dual 85.59, HD Standalone 85.75, SD Standalone 83.86; HD HDMI HSYNC -2.23 ns.
 
 ## The patch
 
@@ -35,15 +57,15 @@ long ones) and the wind sways and gusts, so the net slides, the knots travel and
 
 | Control | Module | What it does |
 |---|---|---|
-| K1 Wind | sequencer (wave increments, floor bend) | turns the whole wave set all the way round: the cells lean and stretch with it. Default 20 deg |
+| K1 Wind | sequencer (wave increments, floor bend) | turns the whole wave set all the way round, the short way: the cells lean and stretch with it. Default 20 deg |
 | K2 Chop | sequencer (wave weight w4) | the shortest wave's weight 0.15 .. 1.45: glassy swell to a choppy surface of small bright cells. Default 40 % |
 | K3 Period | sequencer (all four increments) | all wavelengths x 2.6 .. x 0.38 (exponential): big lazy cells to small busy ones. Default 50 % = the concept's |
-| K4 Tiles | floor ramp pair | tile size 340 .. 30 virtual px (exponential); Mosaic tiles a quarter of it. Default 29 % |
+| K4 Tiles | floor ramp pair | tile size 340 .. 30 virtual px (exponential), every second tile a shade darker; Mosaic tiles a quarter of it. Default 29 % |
 | K5 Speed | sequencer (VCO phases) | bipolar, +-24-count deadband (waves stopped; the LFOs keep the net moving), either way, up to ~4 wavelengths a second. Default +21 % (~25 s a wavelength) |
 | K6 Camera | camera gain | how far the picture lifts the colourizer (gain on the filtered tone before the cut). 0 % = exactly a black input. Default 100 % |
 | S7 Bottom | sequencer (per-line g and offset) | Flat / Sloped: shallow at the top (soft pools) to deep at the bottom (the net, then folds) |
 | S8 Waves | sequencer (wave space) | Pool / River (x 0.8 along the flow, x 2.0 across: long braided cells) |
-| S9 Water | colour RAM | Blue (navy, cyan, white) / Gold (maroon, red, amber, cream) |
+| S9 Water | colour RAM | Blue (navy, cyan, warm sunlight) / Gold (maroon, red, amber, cream) |
 | S10 Floor | floor + colourizer | Tiles / Mosaic (small straight tiles in three colours the camera picks, the two brightest steps as strands over them) |
 | S11 Source | camera input | Video / Osc (the shell's drifting triangle lattice through the same camera chain: big terraced diamonds under the net) |
 | P12 Depth | sequencer (D, the table amplitudes) | D = 0.9 (soft pools) .. 3.2 at 45 % (the default net) .. 8.0 at 100 % (rosettes and filigree); SD capped at 5.5 |

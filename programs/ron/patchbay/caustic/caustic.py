@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-CAUSTIC v0.1.1 (Patchbay) - build hook.  Writes caustic_pkg.vhd next to this file (pure python: the builder runs
+CAUSTIC v1.1.0 (Patchbay) - build hook.  Writes caustic_pkg.vhd next to this file (pure python: the builder runs
 it with the system python3).  The integer model imports this file and runs
 the same microprogram through Engine, so the per-field and per-line arithmetic has one source.
 
@@ -82,7 +82,7 @@ TAB = tab_rom()
 # ---------------------------------------------------------------------------------------------------------
 LIFT = 1.07        # a little brighter for the output conditioning's 13/16 luma
 NET = {0: [(0.01, 0.03, 0.10), (0.02, 0.10, 0.28), (0.02, 0.26, 0.52), (0.04, 0.50, 0.78), (0.30, 0.80, 0.94),
-           (0.75, 0.97, 1.00), (1.00, 1.00, 0.95)],
+           (1.00, 0.90, 0.55), (1.00, 0.95, 0.75)],          # the two brightest: sunlight
        1: [(0.13, 0.04, 0.15), (0.30, 0.06, 0.25), (0.55, 0.10, 0.30), (0.82, 0.25, 0.22), (0.95, 0.52, 0.20),
            (0.99, 0.80, 0.42), (1.00, 0.97, 0.80)]}
 LAD8 = {0: [(0.01, 0.03, 0.10), (0.02, 0.09, 0.26), (0.03, 0.20, 0.45), (0.04, 0.36, 0.66), (0.10, 0.56, 0.82),
@@ -104,6 +104,8 @@ def ladder10(pal):
         i = min(int(x), len(lad) - 2)
         f = x - i
         out.append(tuple(a + (b - a) * f for a, b in zip(lad[i], lad[i + 1])))
+    if pal == 0:
+        out[8:] = NET[0][5:]                   # Blue: the camera's two brightest steps are the net's sunlight too
     return out
 
 
@@ -157,7 +159,8 @@ PAL = pal_rom()
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
 INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, YS=8, XS=9, ROM=11, W=12, ZERO=15)
-CONDS = dict(LT=0, RIV=1, MOS=2, SLO=3, SD=4, GE=8, NRIV=9, NMOS=10, NSLO=11, NSD=12)
+CONDS = dict(LT=0, RIV=1, MOS=2, SLO=3, SD=4, FAST=5, ODD=6, GE=8, NRIV=9, NMOS=10, NSLO=11, NSD=12, NFAST=13,
+             NODD=14)
 OUTS = dict(ADR=0, KX0=1, KX1=2, KX2=3, KX3=4, PY0=5, PY1=6, PY2=7, PY3=8, TKX=9, TX0=10, TY=11, BEND1=12,
             BEND2=13, CC01=14, CC23=15, GO=16, GOFF=17, HW=18, CAM=19)
 
@@ -246,7 +249,8 @@ OFF0 = 267                                             # 288 - 32 log2(1 / 0.636
 def PROGRAM():
     a = Asm()
     D = DEFAULTS
-    for n, k in (('1', 'k1'), ('2', 'k2'), ('3', 'k3'), ('4', 'k4'), ('5', 'k5'), ('6', 'k6'), ('p', 'p12')):
+    a.reg('a1', (D['k1'] * 64) << 16)                  # the wind's glide: an angle, Q32 turns (it wraps by itself)
+    for n, k in (('2', 'k2'), ('3', 'k3'), ('4', 'k4'), ('5', 'k5'), ('6', 'k6'), ('p', 'p12')):
         a.reg('a' + n, D[k] * 64)
     a.reg('l1', 0); a.reg('l2', 0)
     for i in range(4):
@@ -286,7 +290,9 @@ def PROGRAM():
     #      field, resting within 1.5 counts; the whole gap on the first field after configuration
     a.reg('gk', 8)
     a.label('HG')
-    a.MULI(64); a.SUB('aa'); a.ST('gd'); a.SKIP('GE'); a.JMP('hgn')
+    a.MULI(64); a.SUB('aa')
+    a.label('HGX')                                      # (from here: ACC = the gap, Q6)
+    a.ST('gd'); a.SKIP('GE'); a.JMP('hgn')
     a.SUBI(HOLD); a.SKIP('GE'); a.JMP('hgz'); a.JMP('hgs')
     a.label('hgn')
     a.ADDI(HOLD); a.SKIP('LT'); a.JMP('hgz')
@@ -295,17 +301,26 @@ def PROGRAM():
     a.label('hgz')
     a.LD('aa'); a.RET()
 
+    # ---- SCL: ACC = ACC x 8/8 (30 fields a second), 4/8 (60), 5/8 (50) or 10/8 (24, 25): a step a field, so that
+    #      the water runs at the speed of 1080p30 in every format
+    a.label('SCL')
+    a.SKIP('NFAST'); a.SHR(1); a.SKIP('ODD'); a.RET()
+    a.ST('t0'); a.SHR(2); a.ADD('t0'); a.RET()
+
     # =========================================================================================== the field
     a.label('main')
-    for inp, n in (('K1', '1'), ('K2', '2'), ('K3', '3'), ('K4', '4'), ('K5', '5'), ('K6', '6'), ('P12', 'p')):
+    # Wind is an angle: its gap is taken modulo one turn, so it always turns the short way round
+    a.LDI(0); a.ST('aa'); a.IN('K1'); a.MULI(64); a.MUL(C(65536)); a.SUB('a1'); a.ST('gd'); a.LD('gd'); a.SHR(16)
+    a.CALL('HGX'); a.MUL(C(65536)); a.ADD('a1'); a.ST('a1')
+    for inp, n in (('K2', '2'), ('K3', '3'), ('K4', '4'), ('K5', '5'), ('K6', '6'), ('P12', 'p')):
         a.LD('a' + n); a.ST('aa'); a.IN(inp); a.CALL('HG'); a.ST('a' + n)
     a.LDI(1); a.ST('gk')
 
     # ---- LFOs; wind (Q32 turns) = K1 + 6 degrees of sway; its cos / sin (Q15)
-    a.LD('l1'); a.ADD(C(WR1)); a.ST('l1')
-    a.LD('l2'); a.ADD(C(WR2)); a.ST('l2')
+    a.LD(C(WR1)); a.CALL('SCL'); a.ADD('l1'); a.ST('l1')
+    a.LD(C(WR2)); a.CALL('SCL'); a.ADD('l2'); a.ST('l2')
     a.LD('l1'); a.CALL('SIN'); a.MUL(C(WOB)); a.ST('th')
-    a.LD('a1'); a.MUL(C(65536)); a.ADD('th'); a.ST('th')
+    a.LD('a1'); a.ADD('th'); a.ST('th')
     a.LD('th'); a.CALL('SIN'); a.ST('sn')
     a.LD('th'); a.ADD(C(QT)); a.CALL('SIN'); a.ST('cs')
     # ---- the stretch (River: wave space x 0.8 along the flow, y 2.0 across) and the floor bend's coefficients
@@ -345,7 +360,7 @@ def PROGRAM():
     a.LDI(0); a.SUB('v')
     a.label('vab')
     a.SUBI(24); a.SKIP('GE'); a.JMP('still')
-    a.MULI(1074); a.SHR(10); a.ADDI(512); a.CALL('EXPV'); a.ST('rt')
+    a.MULI(1074); a.SHR(10); a.ADDI(512); a.CALL('EXPV'); a.CALL('SCL'); a.ST('rt')
     a.LD('v'); a.SKIP('LT'); a.JMP('vpos')
     a.LDI(0); a.SUB('rt'); a.ST('rt')
     a.label('vpos')
@@ -473,7 +488,7 @@ def _sx(v, bits):
 
 
 class Engine:
-    """inp: dict over INS names (K1 .. P12 raw 10-bit registers, SW, YS, XS, W); flags: RIV, MOS, SLO, SD.
+    """inp: dict over INS names (K1 .. P12 raw 10-bit registers, SW, YS, XS, W); flags: RIV, MOS, SLO, SD, FAST, ODD.
     field(): restart at 0 (the zone) and run to the first WAIT; line(): resume to the next WAIT.  outs holds the
     last value written to each OUT target (32 bits)."""
 
@@ -527,7 +542,7 @@ class Engine:
                 self.clocks += (arg & 31) - 1
             elif op == 12:
                 c = arg & 7
-                t = (self.acc < 0) if c == 0 else bool(flags[('RIV', 'MOS', 'SLO', 'SD')[c - 1]])
+                t = (self.acc < 0) if c == 0 else bool(flags.get(('RIV', 'MOS', 'SLO', 'SD', 'FAST', 'ODD')[c - 1]))
                 if arg & 8:
                     t = not t
                 if t:
