@@ -33,8 +33,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 E0_12 = 105800        # log2(k0 * 2^38) at K3 = 0, Q12        (k0 = 1 / (2 rz^2) cycles per vpx^2)
 ESLOPE = 25083        # e12 = (E0 << 16 - g3 * ESLOPE) >> 16
 XP0_12 = 74457        # log2(P8) = XP0 - e12 / 2              (Raw lattice pitch P = rz / 10, P8 in 1/8 vpx)
-FM0 = 3441            # (1 - beta) / 2 at K4 = 0, Q15          (the round end is a 9:8 ellipse)
-FMK = 29356
+FM0 = 0               # (1 - beta) / 2 at K4 = 0, Q15          (exactly round; bars at 512, saddle at 1023)
+FMK = 32800
 SDEAD = 24 * 64       # Speed: |P12 - 512| < 24 counts is still (Q6)
 
 
@@ -51,7 +51,7 @@ NOP, LD, LDX, ST, ADD, MUL, CLR, SHR, J, SPC = range(10)
 # LD destinations
 D_A, D_B, D_BS, D_BDX, D_BGY, D_CDDX, D_CGXY, D_P8, D_BX0 = range(9)
 # LDX sources
-X_G1, X_G2, X_G3, X_G4, X_G5, X_G6, X_G7, X_EXP, X_LO, X_POW2, X_SIN, X_XMC, X_TXC, X_TYC, X_X8 = range(15)
+X_G1, X_G2, X_G3, X_G4, X_G5, X_G6, X_G7, X_EXP, X_LO, X_POW2, X_SIN, X_XMC, X_TXC, X_TYC, X_X8, X_RATE = range(16)
 # signs
 S_P, S_M, S_NC, S_PC, S_NS, S_PL, S_NPL = range(7)      # +, -, - if cos < 0, - if cos >= 0, - if sin < 0, - on plate 1, - on plate 0
 # jump conditions
@@ -120,9 +120,16 @@ def program():
 
     # ================= FIELD (vblank) =================
     label('FIELD')
-    # centre: cx = (g1 - 32768) * 2, cy = g2 - 32768           (1/16 vpx: 8 and 4 vpx per knob count)
-    clr(); getx(X_G1, 'TWO'); lda('C65536'); add(S_M); st('CX')
-    clr(); getx(X_G2); lda('C32768'); add(S_M); st('CY')
+    # centre: v = g - 32768; cx = v |v| >> 14, cy = v |v| >> 15  (1/16 vpx).  A square law: fine about the
+    # middle, where the big moire sits, and fast towards the ends, which stay at +-4096 / +-2048 vpx
+    for g, n, sh in ((X_G1, 'X', 14), (X_G2, 'Y', 15)):
+        clr(); getx(g); lda('C32768'); add(S_M); st('T0')
+        jmp(C_NEG, 'C' + n + 'N')
+        clr(); lda('T0'); ldb('T0'); mul(); jmp(C_AL, 'C' + n + 'S')
+        label('C' + n + 'N')
+        clr(); lda('T0'); ldb('T0'); mul(S_M)
+        label('C' + n + 'S')
+        shr(sh); st('C' + n)
     # SPEED (P12, bipolar, the Hypnos shape): U, the ring phase (Q32 cycles, kept in the register file from
     # field to field and used modulo one cycle), moves by 2^-12 .. 2^-2 cycle per field.  v = P12 - 512
     # (glided, Q6); |v| < 24 counts is still; past that the step doubles every 64 / 1.3125 counts.
@@ -137,7 +144,8 @@ def program():
     spc(P_EXA); shr(12); spc(P_SHA)
     clr(); getx(X_EXP); st('T0')                                  # 2^frac, Q15
     clr(); lda('T0'); ldx(X_POW2); mul(); st('T0')                # << octave
-    clr(); lda('T0'); ldb('C16'); mul(); lda('T0'); ldb('C16'); mul()   # x 32: Q32 cycles per field
+    clr(); lda('T0'); ldx(X_RATE); mul()                          # x 32 at 30 fields a second (Q32 cycles per
+                                                                  # field), 16 at 60, 20 at 50, 40 at 24 / 25
     jmp(C_PAIR, 'SHALF')
     jmp(C_AL, 'SSTEP')
     label('SHALF')

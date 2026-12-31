@@ -6,7 +6,7 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.fresnel"
 program_name = "Fresnel"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -22,7 +22,7 @@ name_label = "X"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
-initial_value = 526
+initial_value = 597
 display_float_digits = 0
 suffix_label = "%"
 
@@ -32,7 +32,7 @@ name_label = "Y"
 control_mode = "linear"
 display_min_value = -100
 display_max_value = 100
-initial_value = 505
+initial_value = 452
 display_float_digits = 0
 suffix_label = "%"
 
@@ -52,7 +52,7 @@ name_label = "Form"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 0
+initial_value = 107
 display_float_digits = 0
 suffix_label = "%"
 
@@ -118,10 +118,10 @@ suffix_label = "%"
 
 [[preset]]
 name = "Moire"
-rotary_potentiometer_1 = 526
-rotary_potentiometer_2 = 505
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 452
 rotary_potentiometer_3 = 600
-rotary_potentiometer_4 = 0
+rotary_potentiometer_4 = 107
 rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
@@ -148,10 +148,10 @@ linear_potentiometer_12 = 850
 
 [[preset]]
 name = "Warp"
-rotary_potentiometer_1 = 532
-rotary_potentiometer_2 = 500
+rotary_potentiometer_1 = 613
+rotary_potentiometer_2 = 434
 rotary_potentiometer_3 = 520
-rotary_potentiometer_4 = 0
+rotary_potentiometer_4 = 107
 rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
@@ -163,10 +163,10 @@ linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Still"
-rotary_potentiometer_1 = 526
-rotary_potentiometer_2 = 505
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 452
 rotary_potentiometer_3 = 600
-rotary_potentiometer_4 = 0
+rotary_potentiometer_4 = 107
 rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
@@ -178,8 +178,8 @@ linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Saddle"
-rotary_potentiometer_1 = 526
-rotary_potentiometer_2 = 505
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 452
 rotary_potentiometer_3 = 560
 rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 128
@@ -193,10 +193,10 @@ linear_potentiometer_12 = 850
 
 [[preset]]
 name = "Chirp Bars"
-rotary_potentiometer_1 = 526
-rotary_potentiometer_2 = 505
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 452
 rotary_potentiometer_3 = 680
-rotary_potentiometer_4 = 450
+rotary_potentiometer_4 = 510
 rotary_potentiometer_5 = 200
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
@@ -211,7 +211,7 @@ name = "Ghost Plates"
 rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 330
-rotary_potentiometer_4 = 0
+rotary_potentiometer_4 = 107
 rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
@@ -223,10 +223,10 @@ linear_potentiometer_12 = 850
 
 [[preset]]
 name = "Pencil Web"
-rotary_potentiometer_1 = 545
-rotary_potentiometer_2 = 490
+rotary_potentiometer_1 = 642
+rotary_potentiometer_2 = 406
 rotary_potentiometer_3 = 700
-rotary_potentiometer_4 = 0
+rotary_potentiometer_4 = 107
 rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1

@@ -9,10 +9,11 @@
 --   a, c = k0 ((1 - fm) +- fm cos 2t),  b = k0 2 fm sin 2t               k0 = 1 / (2 rz^2), t = Turn, fm = Form
 --   ink_p = |frac(PHI_p + off_p) - 1/2| < duty / 2                       Pair: ink_a xor ink_b
 --
---   K1  X        plate centre, +-4096 virtual px (the second plate sits at the mirror point)
---   K2  Y        plate centre, +-2048 virtual px
+--   K1  X        plate centre, +-4096 virtual px, square law: fine about the middle (the second plate sits at
+--                the mirror point)
+--   K2  Y        plate centre, +-2048 virtual px, the same law
 --   K3  Period   zone radius rz 48 .. 400 virtual px, exponential
---   K4  Form     round (a 9:8 ellipse) .. ellipse .. parallel chirp bars .. saddle (hyperbolas)
+--   K4  Form     round .. ellipse .. parallel chirp bars (50 %) .. saddle (hyperbolas)
 --   K5  Turn     rotates the form's axes, a full half-turn
 --   K6  Camera   the luma (64-px box, vertical 1/16 IIR) adds to PHI: 0 .. 3.4 cycles at full white
 --   S7  Glide    Off = zero easing / On = 1/16 of the gap per field
@@ -22,7 +23,7 @@
 --   S10 Weight   Bold (equal zones) / Fine (thin rings, 1/6 duty, at least 2 pixels wide)
 --   S11 Source   Video / Osc
 --   P12 SPEED    bipolar, centre = still (+-24 counts), the Hypnos shape: the ring phase runs on by
---                2^-12 .. 2^-2 cycle per field, wrapping modulo one ring.  Up: plate a's rings stream
+--                2^-12 .. 2^-2 cycle per 1/30 s in every format, wrapping modulo one ring.  Up: plate a's rings stream
 --                outward, plate b's inward (opposite phases, so the beat stripes march); Pair halves the
 --                step so the beat moves at the decoded speed.  Glide eases the speed (1/8), never the phase.
 --
@@ -67,10 +68,10 @@ architecture fresnel of program_top is
     constant C_LAT : integer := 32;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
 
     -- TOML defaults: the glides start there
-    constant C_DEF_K1  : integer := 526;
-    constant C_DEF_K2  : integer := 505;
+    constant C_DEF_K1  : integer := 597;
+    constant C_DEF_K2  : integer := 452;
     constant C_DEF_K3  : integer := 600;
-    constant C_DEF_K4  : integer := 0;
+    constant C_DEF_K4  : integer := 107;
     constant C_DEF_K5  : integer := 0;
     constant C_DEF_K6  : integer := 1023;
     constant C_DEF_P12 : integer := 850;
@@ -99,6 +100,16 @@ architecture fresnel of program_top is
             when others         => return to_unsigned(2, 3);
         end case;
     end function;
+    -- motion keeps its 1080p30 speed in every format: eighths of the 30 Hz step per field
+    function f_rate(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 7 | 13         => return to_unsigned(8, 4);     -- 30 fields a second
+            when 3 | 9 | 11     => return to_unsigned(10, 4);    -- 24, 25
+            when 1 | 5 | 8 | 12 => return to_unsigned(5, 4);     -- 50
+            when others         => return to_unsigned(4, 4);     -- 60
+        end case;
+    end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
     begin
         if v(7) = '1' then return not v(6 downto 0); else return v(6 downto 0); end if;
@@ -111,6 +122,7 @@ architecture fresnel of program_top is
     signal s_ysr, s_ys : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
+    signal s_rate : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal s_idle : unsigned(9 downto 0) := (others => '0');
     signal s_zone, s_zone_d, s_zgo : std_logic := '0';
     signal s_zc   : unsigned(10 downto 0) := (others => '0');
@@ -213,7 +225,8 @@ architecture fresnel of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a step: 16 and 12 each, both close after 16384
+    signal s_fl, s_seen : std_logic := '0';                    -- the first line of a field loads the store
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -345,12 +358,14 @@ begin
     p_ctrl : process(clk)
         variable v_d   : signed(10 downto 0);
         variable v_n   : signed(16 downto 0);
+        variable v_gd  : signed(16 downto 0);
     begin
         if rising_edge(clk) then
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_ysr <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            s_rate <= f_rate(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -421,7 +436,9 @@ begin
                         if v_d > 1 or v_d < -1 then s_gh(0) <= s_gr; end if;
                         z_gp <= "010";
                     when 2 =>
-                        s_gd <= signed(shift_left(resize(s_gh(0), 17), 6)) - signed(resize(s_ga(0), 17));
+                        v_gd := signed(shift_left(resize(s_gh(0), 17), 6)) - signed(resize(s_ga(0), 17));
+                        if z_gc = 4 then v_gd(16) := v_gd(15); end if;    -- Turn wraps: ease the short way round
+                        s_gd <= v_gd;
                         z_gp <= "011";
                     when 3 =>
                         if s_glide = '0' or (s_gd <= 16 and s_gd >= -16) then s_gdl <= s_gd;
@@ -544,6 +561,7 @@ begin
                 end case;
             when 12 => v_e := resize(s_xs & "000000", 18);            -- pixel step, 1/128 vpx
             when 13 => v_e := resize(s_ys(11 downto 1), 18);          -- line step, 1/128 vpx
+            when 15 => v_e := resize(s_rate & "00", 18);              -- 32 = one 30 Hz step per field
             when others =>                                -- half the picture width, 1/8 vpx
                 if s_xs = 4 then v_e := to_unsigned(5760, 18); else v_e := to_unsigned(7680, 18); end if;
         end case;
@@ -726,11 +744,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 a step
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- 96 a step
+            if s_zgo = '1' then s_ot <= s_ot + s_rate; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -757,6 +775,14 @@ begin
             end if;
             s_bv <= s_sv; s_bcol <= s_col;
 
+            -- the first line of a field loads the store: nothing of the last picture's bottom carries over
+            if s_zone = '1' and data_in.avid = '0' then
+                s_fl <= '1'; s_seen <= '0';
+            elsif data_in.avid = '1' and s_avq = '0' then
+                if s_seen = '1' then s_fl <= '0'; end if;
+                s_seen <= '1';
+            end if;
+
             -- vertical IIR on every fourth column: q += (box - q + 8) >> 4
             s_eb <= s_bsum(13 downto 3); s_eq <= lb_q1(10 downto 0);
             if s_bv = '1' and s_bcol(1 downto 0) = "11" then s_ev <= '1'; else s_ev <= '0'; end if;
@@ -764,9 +790,9 @@ begin
             v_d := signed(resize(s_eb, 13)) - signed(resize(s_eq, 13)) + 8;
             v_i := shift_right(v_d, 4);
             v_a := signed(resize(s_eq, 13)) + v_i;
-            if s_raw = '1' then
+            if s_raw = '1' or s_fl = '1' then
                 lb_wd <= resize(s_eb, 16); dl_wd <= (others => '0');
-                lb_we <= s_ev and s_rownow;
+                lb_we <= s_ev and (s_rownow or s_fl);
             else
                 lb_wd <= resize(unsigned(v_a(10 downto 0)), 16); dl_wd <= v_i(7 downto 0);
                 lb_we <= s_ev;
@@ -934,11 +960,12 @@ begin
             elsif v_o(13) = '1' then s23_o <= (others => '0');
             elsif v_o > 256 then s23_o <= to_unsigned(256, 9);
             else s23_o <= unsigned(v_o(8 downto 0)); end if;
-            -- 24, 25: y = 64 + coverage * 219 / 64; black outside pixels 0 .. W + 3
+            -- 24, 25: y = 64 + coverage * 219 / 64; black outside pixels 0 .. W + 4 (the last column's own
+            -- right neighbour is pixel W + 4)
             s24_t1 <= (s23_o & "00000000") - resize(s23_o & "00000", 17);
             s24_t2 <= resize(s23_o & "00", 11) + resize(s23_o, 11);
             v_y := s24_t1 - resize(s24_t2, 17);
-            v_win := s_gav_sr(22) or s_gav_sr(26);
+            v_win := s_gav_sr(22) or s_gav_sr(27);
             if v_win = '1' then s25_y <= to_unsigned(64, 10) + v_y(15 downto 6);
             else s25_y <= to_unsigned(64, 10); end if;
             -- 26, 27: [1 2 1] / 4

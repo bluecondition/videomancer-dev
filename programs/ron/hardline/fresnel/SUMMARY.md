@@ -1,5 +1,23 @@
 # Fresnel (Hardline)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **X and Y are fine in the middle and fast towards the ends** (`fresnel.py` FIELD): the plate centre is now v |v| / 2^14 (X) and v |v| / 2^15 (Y) of the knob's
+  distance v from 512, so the big moire patterns spread over the whole knob; the ends are where they were (+-4096 / +-2048 virtual px). New numbers for the same pictures:
+  default 526 / 505 -> 597 / 452, Warp 532 / 500 -> 613 / 434, Pencil Web 545 / 490 -> 642 / 406 (within 1 virtual px). Microcode only.
+- **Form 0 % is an exact circle, 50 % the parallel bars** (FM0 0, FMK 32800): Zone Plate (K4 0) is truly round. The power-up picture keeps its slight oval at K4 107;
+  Chirp Bars 450 -> 510. At exactly 0 % Turn shows nothing.
+- **Turn eases the short way round** (p_ctrl glide, phase 2, channel 4): 1015 -> 8 goes through the end, not back through every angle.
+- **Top edge** (`s_fl`, `s_seen` in p_src): the first line of a field loads the camera store, so the last picture's bottom no longer bends the rings at the top.
+- **Right edge**: the last column's own right neighbour (pixel W + 4) is now inside the drawing window (s_gav_sr(27)), so the outer column is no longer dark.
+- **Same speed in every format** (1080p30 is the reference): the ring step is multiplied by `s_rate` (4 / 5 / 8 / 10 eighths of the 1080p30 step at 60 / 50 / 30 / 24-25
+  fields, LDX source 15); the Osc drift `s_ot` counts eighths (14 bits). Times given for 60 Hz further down are now twice as long.
+- The published numbers are at the eight-preset limit, so there is no preset Init.
+- Old against new, 1080p30, black input, Glide Off: power-up, Moire, Still, Saddle, Warp d = 40 .. 49 and Chirp Bars 13 (the plates sit up to 1 virtual px off, no visible change), Ghost
+  Plates 8, Pencil Web 5, Zone Plate 342 (now round, asked for).
+- Microcode 490 of 512 words. Size 6,054 cells, 16 RAM (HD Analog). Fmax HD Analog 87.5 MHz (seed 1). Latency check PASS, 36.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.48, SD Analog 86.06, HD HDMI 86.06, SD HDMI 87.97, HD Dual 89.73, SD Dual 84.53, HD Standalone 85.19, SD Standalone 87.54; HD HDMI HSYNC -0.61 ns.
+
 **v0.2.0 built 2026-11-16 (P12 Speed: self-motion), not flashed.** Flash `out/rev_b/ron/hardline/fresnel.vmprog`.
 
 ## What it draws
@@ -24,10 +42,10 @@ edge, and coincident plates (X = Y = 0) give a double-frequency plate, not a bla
 
 | Control | Name | What it does |
 |---|---|---|
-| K1 | X | plate centre, 8 virtual px per count, +-4096 (about 2 screens off-frame). Default 526 (+112 px) |
-| K2 | Y | plate centre, 4 virtual px per count, +-2048. Default 505 (-28 px) |
+| K1 | X | plate centre, square law about 512, +-4096 virtual px (about 2 screens off-frame). Default 597 (+113 px) |
+| K2 | Y | plate centre, square law about 512, +-2048 virtual px. Default 452 (-28 px) |
 | K3 | Period | zone radius rz, 48 .. 400 virtual px, exponential. Default 600 (166 px) |
-| K4 | Form | round (a 9:8 ellipse, default) .. ellipse .. parallel chirp bars (about 44 %) .. saddle of hyperbolas (100 %) |
+| K4 | Form | round (0 %) .. ellipse (default 107, 9:8) .. parallel chirp bars (50 %) .. saddle of hyperbolas (100 %) |
 | K5 | Turn | rotates the form's axes, a full half-turn over the knob (0 and 100 % are the same picture) |
 | K6 | Camera | how far the video's luma pushes the ring phase, 0 .. 3.4 cycles at full white. Default 100 % |
 | S7 | Glide | Off: the value latched at the field start is used that field. On (default): X, Y, Period, Form, Turn and Camera ease 1/16 of the gap per field and Speed 1/8, never slower than 1/4 knob count per field, landing exactly. Glide eases the Speed, never the phase |
