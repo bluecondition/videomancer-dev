@@ -68,7 +68,7 @@ GND = (0, 292, 584, 584)                          # Fine ground lift per camera 
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, YS=8, XS=9, IL=10, ROM=11, W=12, NZ=13, HN=14, ZERO=15)
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, YS=8, XS=9, IL=10, ROM=11, W=12, NZ=13, HN=14, SPD=15)
 CONDS = dict(LT=0, GLIDE=1, CROSS=2, INK=3, FINE=4, GE=8, NGLIDE=9, NCROSS=10, NINK=11, NFINE=12)
 OUTS = dict(ADR=0, TA=1, TD=2)
 
@@ -160,7 +160,7 @@ def PROGRAM():
     for n, v in (('a1', D['k1']), ('a2', D['k2']), ('a3', D['k3']), ('a5', D['k5']), ('a6', D['k6']),
                  ('ap', D['p12'])):
         a.reg(n, v * 64)
-    a.reg('th', 0)                                 # the drift fraction of one angle step (2^16 = one step)
+    a.reg('th', 0)                                 # the drift fraction of one angle step (2^19 = one step)
     a.reg('wrapc', 0)                              # Cross: drift wraps mod 4 (the tone table follows the count)
     C = a.const
 
@@ -293,7 +293,7 @@ def PROGRAM():
     a.label('my')
 
     # ---- Drift: |v| < 24 still; else 2^(-12 + ls / 64) step per field, ls = (|v| - 24) * 1.047 (top 2^-4).
-    #      th (one step = 2^16) wraps exactly; wrapc counts the wraps mod 4.
+    #      th (one step = 2^19) wraps exactly; wrapc counts the wraps mod 4.
     a.LD('a5'); a.SHR(6); a.SUBI(512); a.ST('v'); a.abs_('x0'); a.SUBI(24); a.SKIP('GE'); a.JMP('still')
     a.ST('u'); a.SHR(5); a.ST('x0'); a.LD('u'); a.SHR(6); a.ADD('x0'); a.ADD('u'); a.ST('ls')
     a.SHR(6); a.ST('kk'); a.MULI(64); a.ST('x0'); a.LD('ls'); a.SUB('x0'); a.MULI(4); a.OUT('ADR'); a.IN('ROM')
@@ -301,12 +301,12 @@ def PROGRAM():
     a.label('dl')
     a.LD('kk'); a.SUBI(1); a.SKIP('GE'); a.JMP('dd'); a.ST('kk'); a.LD('w'); a.ADD('w'); a.ST('w'); a.JMP('dl')
     a.label('dd')
-    a.LD('w'); a.SHR(11); a.ST('w')
+    a.LD('w'); a.SHR(11); a.ST('w'); a.IN('SPD'); a.MUL('w'); a.ST('w')   # x eighths of a 1080p30 field
     a.LD('v'); a.SKIP('LT'); a.JMP('dpos')
     a.LD('th'); a.SUB('w'); a.ST('th'); a.SKIP('LT'); a.JMP('still')
-    a.ADD(C(65536)); a.ST('th'); a.LD('wrapc'); a.SUBI(1); a.SKIP('LT'); a.JMP('dwc'); a.ADDI(4); a.JMP('dwc')
+    a.ADD(C(1 << 19)); a.ST('th'); a.LD('wrapc'); a.SUBI(1); a.SKIP('LT'); a.JMP('dwc'); a.ADDI(4); a.JMP('dwc')
     a.label('dpos')
-    a.LD('th'); a.ADD('w'); a.ST('th'); a.SUB(C(65536)); a.SKIP('GE'); a.JMP('still')
+    a.LD('th'); a.ADD('w'); a.ST('th'); a.SUB(C(1 << 19)); a.SKIP('GE'); a.JMP('still')
     a.ST('th'); a.LD('wrapc'); a.SUBI(3); a.SKIP('LT'); a.JMP('dwc'); a.ADDI(4)
     a.label('dwc')
     a.ST('wrapc')
@@ -342,7 +342,7 @@ def PROGRAM():
         a.label(nx)
     a.label('pnd')
     a.LD('stq'); a.MULI(64); a.ST('step')
-    a.LD('th'); a.MUL('stq'); a.SHR(10); a.ST('ph')
+    a.LD('th'); a.SHR(3); a.MUL('stq'); a.SHR(10); a.ST('ph')
     a.SKIP('CROSS'); a.JMP('ph0c')
     a.LD('ph'); a.SUB(C(Q24)); a.ST('ph'); a.JMP('ph0d')
     a.label('ph0c')
@@ -415,14 +415,17 @@ def PROGRAM():
     a.LD('hx'); a.MULI(1024); a.MULI(4); a.ADD('n0x'); a.OUT('TD')
     a.LD('hy'); a.MULI(1024); a.MULI(4); a.ADD('n0y'); a.OUT('TD')
     a.LDI(12); a.CALL('SHRU'); a.ADDI(4); a.OUT('TD')
+    # Ink: the luma (0 .. 219) above which the picture flips the parity: 224 falling to 72 over K6, never at K6 = 0
+    a.LD('a6'); a.MULI(153); a.SHR(16); a.ST('x0'); a.LDI(224); a.SUB('x0'); a.ST('x0')
+    a.LD('a6'); a.SUBI(1); a.SKIP('GE'); a.JMP('thn'); a.LD('x0'); a.JMP('tho')
+    a.label('thn'); a.LDI(255)
+    a.label('tho'); a.OUT('TD')
 
     # ---- the tone table: per camera level q, five anchors at coverage sums 0, 8, 16, 24, 32 (1/8 of a line
     #      each), linear between.  Grey Bold: the count mod 4 as black / dark / light / white, lifted toward light
-    #      by q x K6 (Cross: rotated by the drift's wrap count).  Ink: the parity, flipped in the brightest qmax
-    #      levels (qmax = K6 in quarters).  Grey Fine: lines 0.62 white, crossings white, over a ground lifted by
+    #      by q x K6 (Cross: rotated by the drift's wrap count).  Ink: the parity, flipped at level 3 (the pixel path
+    #      gives 3 above the threshold word, else 0).  Grey Fine: lines 0.62 white, crossings white, over a ground lifted by
     #      q x K6.
-    a.LD('a6'); a.SHR(14); a.ST('qmx'); a.SUBI(3); a.SKIP('GE'); a.JMP('qmo'); a.LDI(3); a.ST('qmx')
-    a.label('qmo')
     a.LDI(0); a.SKIP('NCROSS'); a.LD('wrapc'); a.ST('wr')
     a.SKIP('NFINE'); a.LDI(0); a.SKIP('NFINE'); a.ST('wr')       # Fine: no rotation (threads ignore sides)
     a.LD('a6'); a.MUL(C(292)); a.SHR(16); a.ST('G1'); a.ADD('G1'); a.ST('G2'); a.ADD('G1'); a.ST('G3')
@@ -446,9 +449,9 @@ def PROGRAM():
                 a.ADD(gname[m])
             a.ST('r%d' % k)
         a.JMP('trot')
-    # Ink: parity; flipped when q >= 4 - qmax (qmax = 0: never)
+    # Ink: parity; flipped at level 3
     a.label('tink')
-    a.LD('qmx'); a.ADD('qi'); a.SUBI(4); a.SKIP('LT'); a.JMP('tif')
+    a.LD('qi'); a.SUBI(3); a.SKIP('LT'); a.JMP('tif')
     a.LD(C(64)); a.ST('r0'); a.ST('r2'); a.LD(C(940)); a.ST('r1'); a.ST('r3'); a.JMP('trot')
     a.label('tif')
     a.LD(C(940)); a.ST('r0'); a.ST('r2'); a.LD(C(64)); a.ST('r1'); a.ST('r3'); a.JMP('trot')

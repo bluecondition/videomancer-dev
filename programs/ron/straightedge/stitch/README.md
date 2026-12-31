@@ -13,7 +13,7 @@ Curve stitching: straight lines whose crowding draws four parabolas round a clea
 | K3 | Scale | 0–100% | Size of the stitched square, from a compact figure to one that spreads past the screen edges. |
 | K4 | Pins | 8 / 12 / 16 / 24 | How many threads are strung in each quarter: 8, 12, 16 or 24. Fewer threads give a bolder, coarser weave. |
 | K5 | Drift | -100–100% | Sweeps every thread around its curve so the lines run off one side and come back from the other while the curves stay put. The centre position holds it still; either side turns the threads in opposite directions, faster toward the ends. |
-| K6 | Camera | 0–100% | How much the input picture lightens the weave beneath its bright areas, block by block (in Ink it flips black and white there). At 0% you see the clean figure; at 100% the subject reads clearly. |
+| K6 | Camera | 0–100% | How much the input picture lightens the weave, in four tones at the picture's own detail. In Ink it flips black and white where the picture is bright, starting with the brightest spots and taking in more as the knob rises. At 0% you see the clean figure; at 100% the subject reads clearly. |
 | S7 | Glide | Off / On | On: knob moves ease smoothly into place. Off: the picture follows the knobs immediately. |
 | S8 | Form | Corners / Cross | Corners stitches four parabolas around a clear centre; Cross draws a four-armed star of hyperbolic fans. |
 | S9 | Tone | Grey / Ink | Grey fills the regions between the threads with four flat tones from black to white; Ink makes it pure black and white. |
@@ -23,12 +23,13 @@ Curve stitching: straight lines whose crowding draws four parabolas round a clea
 
 ## Presets
 
-Sewing Card, Thread, Checkerboard, Void, Hyperboloid, Star Field.
+Init, Sewing Card, Thread, Checkerboard, Void, Hyperboloid, Star Field.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 20 clocks (`processing_delay_clks`).
+- Input-to-output latency: 24 clocks (`processing_delay_clks`).
+- Moves at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

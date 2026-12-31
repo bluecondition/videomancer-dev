@@ -1,6 +1,21 @@
 STITCH (Straightedge)
 v0.1.0 built 2026-11-22, not flashed. Flash out/rev_b/ron/straightedge/stitch.vmprog.
 
+v1.1.0, 2026-12-31 (review of the published set)
+- The real picture in the weave: the block grid (two banks of 60 x 34 levels, the weighted block sums, one field of
+  delay) is gone.  [D] is now luma -> a box of 8 pixels (4 at 720p and SD) -> a vertical one-pole per pixel column
+  (lb_ram, 2048 x 12; 1/4 per line at 1080p, 1/2 elsewhere) -> the same three compares -> the tone table's address,
+  so real outlines run through the weave in four tones.  No extra latency: the level is ready 9 clocks after the
+  pixel, the table wants it after 16.
+- Ink: K6 is a threshold, not three steps: the parity flips where the luma is above 224 falling to 72 over the knob
+  (never at 0; 72 at 100 % as before).  The engine writes it as the fourth constants word (c_th).
+- K4 at the bottom of its travel gives 8 pins (s_live3).
+- Same speed on every source: the drift fraction counts 2^19 a step and moves by s_spd eighths of the 1080p30 step,
+  the Osc counter too; 1080p30 is unchanged.
+- Preset 0 is now Init.
+- Hardware numbers: 5,441 cells, 21 block RAMs on HD Analog, 92.4 MHz on seed 1 (no seed in the TOML), 96.7 on seed 2.  Latency 24, declared 24.
+  Black input at 1080p30: power-up and all presets identical to v1.0.0.
+
 WHAT IT DRAWS
 Curve stitching / string art (Mary Everest Boole's sewing cards, Naum Gabo's strung constructions): families of
 perfectly straight lines whose envelope the eye reads as a curve. Every edge on the screen is a straight line; the
@@ -174,3 +189,6 @@ NOT SURE OF ON HARDWARE
   two fields of a source carry different lines, so near-threshold blocks may alternate field to field (seen as a
   comb in the tester's woven NTSC view, ntsc_rtl.png).
 - The Pins hysteresis band (8 counts) and the 2-count knob hold are untested against real pot noise.
+
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 92.40, SD Analog 104.20, HD HDMI 94.73, SD HDMI 97.91, HD Dual 93.37, SD Dual 100.11, HD Standalone 98.25, SD Standalone 97.18; HD HDMI HSYNC -0.24 ns.

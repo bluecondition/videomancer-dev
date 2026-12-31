@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Stitch v0.1.0 -- Straightedge.  Curve stitching / string art (Mary Everest Boole's sewing cards, Naum Gabo's
+-- Stitch v1.1.0 -- Straightedge.  Curve stitching / string art (Mary Everest Boole's sewing cards, Naum Gabo's
 -- strung constructions): families of perfectly straight lines whose envelope the eye reads as a curve.  Every
 -- edge is straight; the curves exist only where the lines crowd.  Luma only (U = V = 512).
 --
@@ -14,14 +14,16 @@
 --     every d is one affine DDA (Q12 of the anti-aliasing unit), folded by reversing its step at X and at Y
 --   coverage: Bold clamp(d + 1/2), Fine clamp(T - |d| + 1/2) (1/8 steps); S = the sum over the lines
 --   tone:     a per-field table of (camera level, S): Grey = the count mod 4 as black / dark / light / white,
---             Ink = the parity, Fine Grey = films; the camera lifts the tones (Ink: flips the parity) block by block
+--             Ink = the parity, Fine Grey = films; the camera's own four tones, pixel by pixel, lift
+--             them (Ink: the parity flips where the picture is brighter than a threshold)
 --
 --   K1  X        the fold centre, +-640 virtual px                                       (glided)
 --   K2  Y        +-360 virtual px, up = up                                                (glided)
 --   K3  Scale    the implied square H = 117 .. 330 .. 536 virtual px, exponential        (glided)
 --   K4  Pins     8 / 12 / 16 / 24 lines per quadrant (stepped, hysteresis, both ends reachable)
---   K5  Drift    bipolar speed: still at the centre, 2^-12 .. 2^-4 line step per field; wraps at one step
---   K6  Camera   how far the held block level lifts the tones (Ink: how many levels flip) (glided)
+--   K5  Drift    bipolar speed: still at the centre, 2^-12 .. 2^-4 line step per field of 1080p30 (the same speed in
+--                every format); wraps at one step
+--   K6  Camera   how far the picture's level lifts the tones (Ink: the threshold, from white down to 72) (glided)
 --   S7  Glide    Off / On       S8  Form  Corners / Cross     S9  Tone  Grey / Ink
 --   S10 Weight   Bold / Fine    S11 Source  Video / Osc
 --   P12 SPAN     Corners: the pin span L = 5.5 H .. 2 H .. 0.73 H (a small star in big checks .. the classic ..
@@ -33,7 +35,7 @@
 --   [C] FIELD ENGINE      Hardline flute's microcoded engine (stitch.py): holds, glides, drift, sin / cos, every
 --                         line's step / wraps / seed, the tone table -> one bank; the picture uses the bank written
 --                         during the field before
---   [D] SOURCE FIELD      luma or the Osc lattice -> block sums -> vertical one-pole -> 4 levels -> grid (two banks)
+--   [D] SOURCE FIELD      luma or the Osc lattice -> 8-pixel box -> vertical one-pole per column -> 4 levels
 --   [E] DDAS              24 accumulators with their own increment registers, the table loader, the folds
 --   [P] LINES             per line coverage
 --   [G] SUM AND TONE      adder tree, tone table
@@ -109,21 +111,20 @@ architecture stitch of program_top is
             when others             => return '0';
         end case;
     end function;
+    -- the motion of one field in eighths of the 1080p30 step: every source runs at the same speed
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
+        end case;
+    end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
     begin
         if v(7) = '1' then return not v(6 downto 0); else return v(6 downto 0); end if;
     end function;
-    -- a sample times a weight 0 .. 4
-    function f_mulw(l : unsigned(7 downto 0); w : unsigned(2 downto 0)) return unsigned is
-        variable a, b : unsigned(10 downto 0);
-    begin
-        if w(2) = '1' then a := resize(l & "00", 11);
-        elsif w(1) = '1' then a := resize(l & '0', 11);
-        else a := (others => '0'); end if;
-        if w(0) = '1' then b := resize(l, 11); else b := (others => '0'); end if;
-        return a + b;
-    end function;
-
     attribute no_rw_check : boolean;
 
     -- [A] timing / zone / width / lines
@@ -165,6 +166,7 @@ architecture stitch of program_top is
     signal s_zn : unsigned(1 downto 0) := to_unsigned(3, 2);       -- Pins: 8 / 12 / 16 / 24
     signal z_up, z_dn : std_logic := '0';
     signal s_k4 : unsigned(9 downto 0) := (others => '0');
+    signal s_live3 : std_logic := '0';                             -- K4 has been above its label numbers once
 
     -- ROM: the engine's table (2^(i/256), quarter sine, reciprocals, sqrt of sine)
     signal r_ex_a : unsigned(9 downto 0) := (others => '0');
@@ -223,6 +225,7 @@ architecture stitch of program_top is
     signal c_n0x, c_n0y : unsigned(11 downto 0) := (others => '0');
     signal c_ox, c_oy : std_logic := '0';
     signal c_t84 : unsigned(5 downto 0) := to_unsigned(16, 6);
+    signal c_th  : unsigned(7 downto 0) := (others => '1');         -- Ink: the luma above which the parity flips
     signal f_run, f_v1, f_v2 : std_logic := '0';
     signal f_t, f_i1, f_i2 : unsigned(1 downto 0) := (others => '0');
 
@@ -242,7 +245,6 @@ architecture stitch of program_top is
     signal fx_cnt, fy_cnt : unsigned(11 downto 0) := (others => '1');
     signal fy_neg : std_logic := '0';
     signal b_hold, b_flip : std_logic;
-    signal r_run : std_logic_vector(0 to 3) := (others => '0');
 
     -- [P] lines
     type t_s7 is array (0 to C_NL - 1) of signed(6 downto 0);
@@ -259,42 +261,31 @@ architecture stitch of program_top is
     signal s5 : t_u7x3 := (others => (others => '0'));
     signal s6 : unsigned(7 downto 0) := (others => '0');
 
-    -- [D] camera grid: the read side
-    signal r_vy : unsigned(12 downto 0) := (others => '0');
-    signal r_rb : unsigned(10 downto 0) := (others => '0');        -- the line's block row x 60
-    signal r_first : std_logic := '1';
-    signal cm_ph : unsigned(5 downto 0) := (others => '0');
-    signal cm_col : unsigned(5 downto 0) := (others => '0');
-    signal cm_i : std_logic := '0';
-    type t_gr is array (0 to 4095) of unsigned(1 downto 0);
-    signal gr_ram : t_gr := (others => (others => '0'));
-    attribute no_rw_check of gr_ram : signal is true;
-    signal gr_ra, gr_wa : unsigned(11 downto 0) := (others => '0');
-    signal gr_q, gr_f, gr_wd : unsigned(1 downto 0) := (others => '0');
-    signal gr_we : std_logic := '0';
-
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths: 128 and 96 per 1080p30 field both close after 2048
+    signal s_spd : unsigned(3 downto 0) := to_unsigned(8, 4);  -- the motion of a field, eighths of the 1080p30 step
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     signal s_sl  : unsigned(7 downto 0) := (others => '0');
-    signal s_sv, s_fl, s_seen : std_logic := '0';
-    signal w_ph  : unsigned(5 downto 0) := (others => '0');
-    signal w_l   : unsigned(7 downto 0) := (others => '0');
-    signal w_wa, w_wb : unsigned(2 downto 0) := (others => '0');
-    signal w_cy, w_v1, w_cy2, w_v2, w_dv, w_v4, w_v5 : std_logic := '0';
-    signal w_pa, w_pb : unsigned(10 downto 0) := (others => '0');
-    signal w_acc, w_dump, w_dd, w_qd, w_qn : unsigned(13 downto 0) := (others => '0');
-    signal w_col, w_dcol, w_c4, w_c5 : unsigned(5 downto 0) := (others => '0');
-    signal w_diff : signed(14 downto 0) := (others => '0');
-    type t_iq is array (0 to 63) of unsigned(15 downto 0);
-    signal iq_ram : t_iq := (others => (others => '0'));
-    attribute no_rw_check of iq_ram : signal is true;
-    signal iq_q, iq_f : unsigned(15 downto 0) := (others => '0');
-    signal iq_we : std_logic := '0';
+    signal s_fl, s_seen : std_logic := '0';
+    signal s_svd : std_logic_vector(1 to 11) := (others => '0');   -- the source's avid, k clocks later
+    type t_dl is array (0 to 7) of unsigned(7 downto 0);
+    signal bx_dl : t_dl := (others => (others => '0'));            -- the last samples of the line
+    signal bx_s  : unsigned(10 downto 0) := (others => '0');       -- the box sum (8 samples, 4 at 720p and SD)
+    signal b_box : unsigned(11 downto 0);                          -- its mean, 8.4
+    type t_lb is array (0 to 2047) of unsigned(11 downto 0);
+    signal lb_ram : t_lb := (others => (others => '0'));           -- the vertical one-pole, one 8.4 word per column
+    attribute no_rw_check of lb_ram : signal is true;
+    signal lb_q, lb_f, v7_q, v7_b, v8_n, lb_wd : unsigned(11 downto 0) := (others => '0');
+    signal v7_d  : signed(12 downto 0) := (others => '0');
+    type t_col is array (0 to 5) of unsigned(10 downto 0);
+    signal s_cl  : t_col := (others => (others => '0'));           -- the column read, .. the column written
+    signal lb_we : std_logic := '0';
+    type t_lev is array (0 to 7) of unsigned(1 downto 0);
+    signal s_lev : t_lev := (others => (others => '0'));           -- the pixel's camera level
 
     -- [F] output conditioning
     signal s_y23, s_yd1, s_yd2, s_yb : unsigned(9 downto 0) := to_unsigned(64, 10);
@@ -333,30 +324,20 @@ begin
         end if;
     end process p_tnram;
 
-    -- camera grid: 2 banks x 34 rows x 60 blocks, the 2-bit level
-    p_grram : process(clk)
+    -- the camera's vertical one-pole: one word per pixel column
+    p_lbram : process(clk)
     begin
         if rising_edge(clk) then
-            gr_q <= gr_ram(to_integer(gr_ra));
-            if gr_we = '1' then gr_ram(to_integer(gr_wa)) <= gr_wd; end if;
+            lb_q <= lb_ram(to_integer(s_cl(0)));
+            if lb_we = '1' then lb_ram(to_integer(s_cl(5))) <= lb_wd; end if;
         end if;
-    end process p_grram;
-
-    -- the vertical one-pole's state, one word per block column
-    p_iqram : process(clk)
-    begin
-        if rising_edge(clk) then
-            iq_q <= iq_ram(to_integer(w_col));
-            if iq_we = '1' then iq_ram(to_integer(w_c5)) <= resize(w_qn, 16); end if;
-        end if;
-    end process p_iqram;
+    end process p_lbram;
 
     ---------------------------------------------------------------------------
     -- [A] TIMING + [B] CONTROLS
     ---------------------------------------------------------------------------
     p_ctrl : process(clk)
         variable v_lo, v_hi : unsigned(10 downto 0);
-        variable v_vy : unsigned(13 downto 0);
         variable v_hd : signed(12 downto 0);
     begin
         if rising_edge(clk) then
@@ -365,6 +346,7 @@ begin
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             s_ilr <= f_il(s_tid);
+            s_spd <= f_spd(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -393,7 +375,9 @@ begin
             -- [B] Pins: 4 steps of 256; a step is left only 8 counts past its edge (the outer steps are entered
             -- from inside, so a knob resting at either end reaches them).  The comparison runs free; the latch
             -- is per field.
-            s_k4 <= f_lbl4(unsigned(registers_in(3)));
+            -- (the label number counts only until the knob has moved: its bottom end is then 8 pins)
+            if unsigned(registers_in(3)) >= 4 then s_live3 <= '1'; end if;
+            if s_live3 = '1' then s_k4 <= unsigned(registers_in(3)); else s_k4 <= f_lbl4(unsigned(registers_in(3))); end if;
             v_lo := '0' & s_zn & "00000000";
             if s_zn = 3 then v_hi := to_unsigned(2047, 11); else v_hi := v_lo + 264; end if;
             if resize(s_k4, 11) >= v_hi then z_up <= '1'; else z_up <= '0'; end if;
@@ -428,19 +412,6 @@ begin
             b_mm1 <= s_w + (C_NEXT - 1);
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
 
-            -- [D] the line's block row (x 60): 32 virtual lines per row
-            if s_zone = '1' then
-                r_vy <= (others => '0'); r_rb <= (others => '0'); r_first <= '1';
-            elsif g_start = '1' then
-                if r_first = '1' then
-                    r_first <= '0';
-                else
-                    v_vy := ('0' & r_vy) + resize(s_ys, 14);
-                    r_vy <= v_vy(12 downto 0);
-                    if v_vy(13) = '1' then r_rb <= r_rb + 60; end if;
-                end if;
-            end if;
-
             -- [A] sync delay, generated-avid and start-pulse shift registers (field_n is tied high by the
             -- core on every input, so it only gets a register)
             s_hsync_sr(0) <= data_in.hsync_n; s_vsync_sr(0) <= data_in.vsync_n;
@@ -473,7 +444,7 @@ begin
         resize(s_w, 16)             when x"C",
         resize(s_zn, 16)            when x"D",
         resize(s_hn, 16)            when x"E",
-        (others => '0')             when x"F",
+        resize(s_spd, 16)           when x"F",
         resize(unsigned(registers_in(to_integer(unsigned(e_irf(2 downto 0))))), 16) when others;
 
     e_out <= '1' when e_run = '1' and e_ph = "10" and x_out = '1' else '0';
@@ -667,9 +638,8 @@ begin
             x_en <= b_run and not b_hold; x_fl <= b_flip; x_rn <= b_run;
             if x_rn = '0' then x_neg <= '0';
             elsif x_fl = '1' then x_neg <= not x_neg; end if;
-            r_run <= b_run & r_run(0 to 2);
 
-            -- the zone start: three constants words, then the seeds
+            -- the zone start: four constants words, then the seeds
             if s_zgo = '1' then
                 f_run <= '1'; f_t <= (others => '0');
             elsif f_run = '1' then
@@ -683,7 +653,7 @@ begin
                     when 0 => c_n0x <= unsigned(dt_q(11 downto 0)); c_ox <= dt_q(12);
                     when 1 => c_n0y <= unsigned(dt_q(11 downto 0)); c_oy <= dt_q(12);
                     when 2 => c_t84 <= unsigned(dt_q(5 downto 0));
-                    when others => l_kick <= '1';
+                    when others => c_th <= unsigned(dt_q(7 downto 0)); l_kick <= '1';
                 end case;
             end if;
 
@@ -790,132 +760,95 @@ begin
                 s5(p) <= resize(s4(2 * p), 7) + resize(s4(2 * p + 1), 7);
             end loop;
             s6 <= resize(s5(0), 8) + resize(s5(1), 8) + resize(s5(2), 8);
-            -- the tone table's address (camera level from the grid, registered twice)
+            -- the tone table's address (the camera level of this pixel)
             if p_fine = '1' and p_ink = '0' and s6(7 downto 5) /= "000" then
-                tn_ra <= (not s_bank) & gr_f & "11111";
+                tn_ra <= (not s_bank) & s_lev(7) & "11111";
             else
-                tn_ra <= (not s_bank) & gr_f & s6(4 downto 0);
+                tn_ra <= (not s_bank) & s_lev(7) & s6(4 downto 0);
             end if;
             s_y23 <= tn_q;
         end if;
     end process p_sum;
 
     ---------------------------------------------------------------------------
-    -- [D] SOURCE FIELD -> the camera grid.  luma (or the Osc lattice) -> exact
-    -- block sums over 64 h (32 virtual px; a pixel that straddles a border is
-    -- split by its h weights) -> a vertical one-pole per block column (1/16
-    -- per line at 1080p, 1/8 at 2-px units, 1/4 at 480i / 576i; loaded on the
-    -- field's first line) -> 4 levels (block mean > 72, > 103, > 136 of 219)
-    -- -> grid bank s_bank, rewritten on every line so the row keeps its last
-    -- line's value.  The read side follows the pixel: its own block (screen
-    -- column = DDA index - 1), registered twice.
+    -- [D] THE CAMERA.  luma (or the Osc lattice) -> a box of 8 pixels (4 at 720p and SD) centred on the pixel
+    -- -> a vertical one-pole per column (1/4 per line at 1080p, 1/2 elsewhere; loaded on the field's first
+    -- line) -> 4 levels (> 72, > 103, > 136 of 219), in Ink two: 3 above the threshold c_th, else 0.  The level
+    -- goes straight into the tone table's address: outlines at the picture's own detail, no field of delay.
+    -- Clocks after the source's column c: sample 1, box 6 (it ends at column c + 4), state read 4 .. 6,
+    -- difference 7, new value 8, level and write 9, level at the tone table's address 16.
     ---------------------------------------------------------------------------
+    b_box <= bx_s & '0' when s_ush = "00" else bx_s(9 downto 0) & "00";
     p_src : process(clk)
         variable v_l : unsigned(7 downto 0);
         variable v_s : unsigned(7 downto 0);
-        variable v_np : unsigned(6 downto 0);
-        variable v_r : unsigned(2 downto 0);
-        variable v_dq : signed(14 downto 0);
-        variable v_n : signed(15 downto 0);
+        variable v_new, v_old : unsigned(7 downto 0);
         variable v_m : unsigned(7 downto 0);
-        variable v_cp : unsigned(6 downto 0);
     begin
         if rising_edge(clk) then
             -- oscillator: 2-D triangle lattice, 640 x 540 virtual px, drifting
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);    -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);    -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
-            -- the source sample: (luma >> 2) - 16, or the lattice
+            -- 1: the source sample: (luma >> 2) - 16, or the lattice; the last one stays after the line's end
             v_l := unsigned(data_in.y(9 downto 2));
-            if s_src = '1' then s_sl <= s_osum;
-            elsif v_l > 16 then s_sl <= v_l - 16;
-            else s_sl <= (others => '0'); end if;
-            s_sv <= data_in.avid;
+            if data_in.avid = '1' then
+                if s_src = '1' then s_sl <= s_osum;
+                elsif v_l > 16 then s_sl <= v_l - 16;
+                else s_sl <= (others => '0'); end if;
+            end if;
+            s_svd <= data_in.avid & s_svd(1 to 10);
+
+            -- 2 .. 6: the box; the samples before the line start count as the first one
+            if s_ush = "00" then v_new := s_sl; v_old := bx_dl(7);
+            else v_new := bx_dl(1); v_old := bx_dl(5); end if;
+            if s_svd(1) = '1' and s_svd(2) = '0' then
+                bx_dl <= (others => s_sl);
+                if s_ush = "00" then bx_s <= s_sl & "000"; else bx_s <= '0' & s_sl & "00"; end if;
+            else
+                bx_dl <= s_sl & bx_dl(0 to 6);
+                bx_s <= bx_s + resize(v_new, 11) - resize(v_old, 11);
+            end if;
 
             -- the first line of a field loads the one-pole instead of stepping it
             if s_zone = '1' then
                 s_fl <= '1'; s_seen <= '0';
-            elsif w_v1 = '1' and w_v2 = '0' then           -- (a line's start, after the zone flag has dropped)
+            elsif s_svd(1) = '1' and s_svd(2) = '0' then   -- (a line's start, after the zone flag has dropped)
                 if s_seen = '1' then s_fl <= '0'; end if;
                 s_seen <= '1';
             end if;
 
-            -- W1: the sample's weights in this block and the next
-            if s_sv = '1' then
-                v_np := ('0' & w_ph) + resize(s_xs, 7);
-                w_ph <= v_np(5 downto 0);
-                if v_np(6) = '1' then
-                    v_r := v_np(2 downto 0);
-                    w_cy <= '1'; w_wa <= s_xs - v_r; w_wb <= v_r;
-                else
-                    w_cy <= '0'; w_wa <= s_xs; w_wb <= (others => '0');
-                end if;
-            else
-                w_ph <= (others => '0'); w_cy <= '0';
+            -- 4 .. 6: the column's state; 7: the difference; 8: the new value
+            if s_svd(4) = '1' then s_cl(0) <= s_cl(0) + 1; else s_cl(0) <= (others => '0'); end if;
+            s_cl(1 to 5) <= s_cl(0 to 4);
+            lb_f <= lb_q;
+            v7_d <= signed('0' & b_box) - signed('0' & lb_f); v7_q <= lb_f; v7_b <= b_box;
+            if s_fl = '1' then v8_n <= v7_b;
+            elsif s_ush = "00" then v8_n <= v7_q + unsigned(resize(shift_right(v7_d, 2), 12));
+            else v8_n <= v7_q + unsigned(resize(shift_right(v7_d, 1), 12)); end if;
+            -- 9: the write, the level (columns -1 .. width - 1; the last one stays)
+            lb_we <= s_svd(8); lb_wd <= v8_n;
+            v_m := v8_n(11 downto 4);
+            if s_svd(7) = '1' or s_svd(8) = '1' then
+                if p_ink = '1' then
+                    if v_m > c_th then s_lev(0) <= "11"; else s_lev(0) <= "00"; end if;
+                elsif v_m > 136 then s_lev(0) <= "11";
+                elsif v_m > 103 then s_lev(0) <= "10";
+                elsif v_m > 72 then s_lev(0) <= "01";
+                else s_lev(0) <= "00"; end if;
             end if;
-            w_l <= s_sl; w_v1 <= s_sv;
-            -- W2
-            w_pa <= f_mulw(w_l, w_wa); w_pb <= f_mulw(w_l, w_wb);
-            w_cy2 <= w_cy and w_v1; w_v2 <= w_v1;
-            -- W3: the block sum
-            w_dv <= '0';
-            if w_v2 = '1' then
-                if w_cy2 = '1' then
-                    w_dump <= w_acc + resize(w_pa, 14); w_acc <= resize(w_pb, 14);
-                    w_dv <= '1'; w_dcol <= w_col; w_col <= w_col + 1;
-                else
-                    w_acc <= w_acc + resize(w_pa, 14);
-                end if;
-            else
-                w_acc <= (others => '0'); w_col <= (others => '0');
-            end if;
-            -- W4: the one-pole's state of that column (read while the block was summed)
-            iq_f <= iq_q;
-            w_diff <= signed(resize(w_dump, 15)) - signed(resize(iq_f(13 downto 0), 15));
-            w_dd <= w_dump; w_qd <= iq_f(13 downto 0); w_v4 <= w_dv; w_c4 <= w_dcol;
-            -- W5
-            case s_ush is
-                when "00"   => v_dq := shift_right(w_diff, 4);
-                when "01"   => v_dq := shift_right(w_diff, 3);
-                when others => v_dq := shift_right(w_diff, 2);
-            end case;
-            v_n := signed(resize(w_qd, 16)) + resize(v_dq, 16);
-            if s_fl = '1' then w_qn <= w_dd; else w_qn <= unsigned(v_n(13 downto 0)); end if;
-            iq_we <= w_v4; w_v5 <= w_v4; w_c5 <= w_c4;
-            -- W6: the level
-            v_m := w_qn(13 downto 6);
-            if v_m > 136 then gr_wd <= "11";
-            elsif v_m > 103 then gr_wd <= "10";
-            elsif v_m > 72 then gr_wd <= "01";
-            else gr_wd <= "00"; end if;
-            gr_we <= w_v5;
-            gr_wa <= s_bank & (r_rb + resize(w_c5, 11));
-
-            -- the read side: DDA index i's block column during T + 9 + i (index 0 and 1: column 0)
-            if r_run(3) = '1' then
-                if cm_i = '0' then
-                    cm_i <= '1';
-                else
-                    v_cp := ('0' & cm_ph) + resize(s_xs, 7);
-                    cm_ph <= v_cp(5 downto 0);
-                    if v_cp(6) = '1' then cm_col <= cm_col + 1; end if;
-                end if;
-            else
-                cm_i <= '0'; cm_ph <= (others => '0'); cm_col <= (others => '0');
-            end if;
-            gr_ra <= (not s_bank) & (r_rb + resize(cm_col, 11));
-            gr_f <= gr_q;
+            s_lev(1 to 7) <= s_lev(0 to 6);
         end if;
     end process p_src;
 
