@@ -3,6 +3,12 @@
 Motion-keyed effects: effects land where the picture moves. Engine = `motion_key.vhd`
 (reusable), host = `wake.vhd`. Design notes and phase log: PROGRESS.md. Golden model: model/.
 
+## v1.1.1, 2026-12-31 (Ron: "fix it")
+- Crush: luma of 960 and more (over-white) wrapped to 0 and came out black. The top step is now 940 (`E_CRUSH` in p_vid); every other
+  step is as before. Checked with a clip brightened past white (14 % of it over 960): no black left. Power-up and all presets d = 0.
+- HD Analog 6,699 cells, 19 RAM, 86.1 MHz (seed 2). Latency check PASS, 12.
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 86.13, SD Analog 82.82, HD HDMI 91.46, SD HDMI 83.61, HD Dual 89.56, SD Dual 80.28, HD Standalone 87.91, SD Standalone 90.88; HD HDMI HSYNC -0.95 ns.
+
 ## v1.1.0, 2026-12-31 (changes Ron approved on the review page)
 - Stir: the bottom 6 % (P12 0..59) is now off. The threshold exponent wrapped in 14 bits and keyed everything; it has 15 bits
   and a flag (`v_t`, `p_off` in p_params). P12 60 and up are bit for bit as before.

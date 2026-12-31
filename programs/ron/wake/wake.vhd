@@ -294,8 +294,8 @@ begin
                     fx_sol <= '1';
                 when E_CRUSH =>   -- ~3 bits of luma, 2 bits of chroma (neutral kept)
                     if v_x.y < 64 then v_f := (others => '0'); else v_f := v_x.y - 64; end if;
-                    v_f := (v_f(9 downto 7) & "0000000") + 128;
-                    if v_f > 940 then fx.y <= to_unsigned(940, 10); else fx.y <= v_f; end if;
+                    if v_f(9 downto 7) = 7 then fx.y <= to_unsigned(940, 10);   -- over-white (Y >= 960) stays white
+                    else fx.y <= (v_f(9 downto 7) + 1) & "0000000"; end if;
                     v_c := resize(v_x.u, 11) + 128;
                     if v_c(10) = '1' then fx.u <= to_unsigned(1023, 10);
                     else fx.u <= v_c(9 downto 8) & "00000000"; end if;
