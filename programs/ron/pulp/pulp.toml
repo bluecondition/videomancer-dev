@@ -1,7 +1,7 @@
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.pulp"
-program_version = "1.0.5"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Pulp"
 author = "czartroniks"
@@ -62,7 +62,7 @@ parameter_id = "rotary_potentiometer_5"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 508
+initial_value = 317
 display_min_value = 0
 display_max_value = 100
 name_label = "Linework"
@@ -127,8 +127,23 @@ suffix_label = "%"
 # --- Presets ---
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 256
+rotary_potentiometer_3 = 797
+rotary_potentiometer_4 = 101
+rotary_potentiometer_5 = 317
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 412
+
+[[preset]]
 name = "Daily News"
-rotary_potentiometer_1 = 723
+rotary_potentiometer_1 = 160
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 480
 rotary_potentiometer_4 = 620
@@ -139,26 +154,26 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 560
+linear_potentiometer_12 = 528
 
 [[preset]]
 name = "Sunday Funnies"
-rotary_potentiometer_1 = 723
+rotary_potentiometer_1 = 160
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 500
 rotary_potentiometer_4 = 560
-rotary_potentiometer_5 = 520
+rotary_potentiometer_5 = 325
 rotary_potentiometer_6 = 180
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 560
+linear_potentiometer_12 = 528
 
 [[preset]]
 name = "Morgue Copy"
-rotary_potentiometer_1 = 603
+rotary_potentiometer_1 = 96
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 560
 rotary_potentiometer_4 = 880
@@ -169,11 +184,11 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 560
+linear_potentiometer_12 = 528
 
 [[preset]]
 name = "Etching Desk"
-rotary_potentiometer_1 = 650
+rotary_potentiometer_1 = 96
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 640
@@ -184,15 +199,15 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 560
+linear_potentiometer_12 = 528
 
 [[preset]]
 name = "Pop Art"
-rotary_potentiometer_1 = 330
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 560
 rotary_potentiometer_4 = 380
-rotary_potentiometer_5 = 300
+rotary_potentiometer_5 = 188
 rotary_potentiometer_6 = 280
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -207,17 +222,17 @@ rotary_potentiometer_1 = 368
 rotary_potentiometer_2 = 873
 rotary_potentiometer_3 = 260
 rotary_potentiometer_4 = 133
-rotary_potentiometer_5 = 193
+rotary_potentiometer_5 = 121
 rotary_potentiometer_6 = 858
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 252
+linear_potentiometer_12 = 290
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs).
-# v1.0.5: seed 4 closes every HD config at 74.25 MHz on the current core
-# (seed 7 left HD Standalone at 71.5 MHz).
-seed = 4
+# v1.1.0: seed 3 closes every HD config at 74.25 MHz on core 1.0.3
+# (seed 4 left HD Standalone at 72.5 MHz).
+seed = 3

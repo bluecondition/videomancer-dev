@@ -10,6 +10,49 @@ v0.1.0 (2026-07-16): HW-tested, look approved; the reported blue flicker (an
 interlace screen-phase bug) was fixed but never re-tested. v0.1 sources and
 vmprog are kept in `.pulp_work/v010/`.
 
+## v1.1.0, 2026-12-31 (changes Ron approved on the review page)
+
+* **Press (P12).** The fine sweep now ends at 412 (was 358: factor 2929 ->
+  2543) and the growth starts there (was 716: factor 427 -> 214), PH1 states
+  0-8 of `p_seq`. 40-100 % grows the dots from the K1 size to 4x without a
+  flat stretch; 1023 no longer falls back to small dots (the product needed 18
+  bits, 17 were read). Power-up (412) and 1022 -> 1023 are bit-identical to
+  before. Ink boost (from 614) and gain relax (from 716) are untouched.
+* **Register (K6)** also moves the picture: the cyan and magenta tones after
+  black removal pass two 64-word rings (`cring`, `mring`, process `p_plate`)
+  and are read 2 + d and 2 + 2d pixels later, d = K6 x 18 / 12 / 7 px at 1080p
+  / 720p / SD (1 % and 2 % of the width at the top). One-sided, so the latency
+  is still 16. Below K6 = 32 the direct path is used: bit-identical. No ink
+  where the shifted plate has no picture yet (left edge). B&W prints the black
+  plate only, so K6 still does nothing there. The dot-phase shift stays.
+  `no_rw_check` on both rings: the read address is the write pointer of the
+  clock before minus 0..34, never the word being written.
+* **Linework (K5)**, PH1 states 21-23: threshold 428 - K5 x 490/1024 up to 639,
+  then 162 - K5/16; stroke steps at 160 / 320 / 480, a third line from 768, six
+  pixels wide from 896 (`ebuf` now holds the last two lines, still one EBR).
+  The old 100 % sits at 62 %. SD asks for twice the contrast and draws 1-3 px
+  instead of 1-6, which matches 720p by eye (it was solid black in the faces).
+  A first try with threshold 60 at the top turned camera grain into ink at
+  720p; 98 stays clean.
+* **Values moved so that the pictures stay:** K5 508 -> 317 (power-up, same
+  threshold and stroke: d = 0 at 1080p30 and 720p60), 520 -> 325, 300 -> 188,
+  193 -> 121; Misprint Comic P12 252 -> 290.
+* **Presets.** Daily News and Sunday Funnies 49 px -> 13 px dots (K1 160),
+  Morgue Copy 35 -> 11, Etching Desk 42 -> 11 (K1 96), all four with P12 528
+  (was 560; keeps the half posterize, which starts at 524). Pop Art really has
+  big dots now: P12 1023 with K1 0 = 32 px (K1 330 would give 72 px, the faces
+  are gone). Misprint Comic shows its misprint. "Init" added first.
+* **Same speed.** The bubble timer counts eighths of a field (`s_btimer`,
+  `s_spd`): 1080p30 as before, the 60- and 50-field formats now change bubbles
+  at that pace instead of twice as fast. Nothing else moves by itself.
+* 7,010 cells, 26 EBR on HD Analog. Post-route on seed 4: HD Analog 79.8 MHz,
+  HD HDMI 79.9 MHz (seed 1: 71.6 / 76.7).
+* Left out on Ron's word: the question marks in mirrored bubbles.
+
+Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 78.00, SD Analog 76.89, HD HDMI 76.38, SD HDMI 80.01, HD Dual 77.57, SD Dual 79.35, HD Standalone 77.86, SD Standalone 74.52; HD HDMI HSYNC -1.04 ns.
+
+## What it is
+
 Reproduces incoming video as a 1965 four-colour newspaper page: clustered-dot
 halftone screens at the classic press angles (C 15°, M 75°, Y 0°, K 45° —
 rosettes emerge from the interference), a symmetric spot function (ink dots in
@@ -28,8 +71,8 @@ runs the image from nearly-clean video through newsprint to Ben-Day pop art.
 | K2 Shape | dot shape: line / diamond / round / elliptical / square (5 zones) |
 | K3 Ink | density: threshold bias + dot gain |
 | K4 Paper | 4 stocks: bright white → cream → aged → pulp (grain rises) |
-| K5 Linework | comic outline weight (off / hairline .. heavy, 0–3 px dilate) |
-| K6 Register | plate misregistration (linear) |
+| K5 Linework | comic outline weight: off / hairline .. brush stroke (1-6 px wide, SD 1-3) |
+| K6 Register | plate misregistration: dot grids slide, cyan / magenta pictures shift right by up to 1 % / 2 % of the width |
 | S7 Color | B&W single 45° screen ↔ CMYK process |
 | S8 Posterize | full comic flats at any Press; off, the Press ramp tops out at half |
 | S9 Panels | comic page layout — 8 templates, re-rolled every time the switch flips on |
@@ -453,3 +496,9 @@ designed around FIELDS (480i / 1080i) and predated most of them.
   swept on the four HD configs: 3, 4, 6, 8 and 9 close all four, and 4 has the most margin. Stock build 8/8: HD Analog 79.34,
   HD HDMI 78.40, HD Dual 80.19, HD Standalone 79.37 MHz. SD Analog and SD Standalone each took the stock seed
   fallback once (a 300 s kill), which is normal for SD Standalone on this core.
+
+## v1.1.0 build seed (2026-12-31)
+
+- `[firmware] seed = 3` (was 4). On core 1.0.3, seed 4 left HD Standalone at 72.52 MHz and hung SD Standalone; seed 1
+  missed HD Analog (71.6). Seed 3: HD Analog 78.00, HD HDMI 76.38, HD Dual 77.57, HD Standalone 77.86, SD Standalone
+  74.52 MHz. Seeds 2 and 5 miss (HD Standalone 70.1; HD HDMI 72.1).

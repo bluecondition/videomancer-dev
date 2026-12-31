@@ -23,14 +23,17 @@
 --   K2 Shape     dot shape: line / diamond / round / elliptical / square
 --   K3 Ink       density: threshold bias + dot gain
 --   K4 Paper     bright stock - cream - aged - pulp (grain rises)
---   K5 Linework  comic outline weight (off / hairline .. heavy, 0-3 px)
---   K6 Register  plate misregistration (linear)
+--   K5 Linework  comic outline weight (off / hairline .. heavy: 1-6 px wide,
+--                1-3 lines tall, SD half of that)
+--   K6 Register  plate misregistration: the dot grids slide, and the cyan
+--                and magenta pictures sit up to 1% / 2% of the width right
 --   S7 Color     B&W single 45-degree screen / CMYK four-colour process
 --   S8 Posterize full comic flats at any Press (off: Press ramps to half)
 --   S9 Panels    comic page layout, re-rolled each time the switch flips on
 --   S10 Bubbles  speech balloon generator, 2-3 on screen
 --   S11 Spot     two-colour press: black + spot red (B&W: red only)
 --   P12 Press    THE gesture: clean video -> newsprint -> Ben-Day pop art
+--                (dots reach the K1 size at 40% and grow to 4x at 100%)
 --
 -- Architecture -- fully streaming, racing the beam, NO frame buffer.
 -- The per-pixel path has zero multipliers except eight 8x8 squares;
@@ -56,11 +59,11 @@
 --     video range (paper ~740) and hardware U/V order; per-pixel
 --     compositing is a 4-bit lookup.
 --   * Misregistration: per-plate screen phase offsets folded into the
---     per-line accumulator reload (K is the reference plate).  True
---     per-channel sampling shifts would need line buffers per channel;
---     phase-only is the documented approximation.
---   * Roberts-cross linework: 1 luma line buffer, threshold, 0-3 px
---     dilate + 1-line vertical dilate.  Lands 1px left/1 line up.
+--     per-line accumulator reload (K is the reference plate), plus a
+--     sideways shift of the C and M pictures: their tones after black
+--     removal pass two short block-RAM rings (one-sided, so no latency).
+--   * Roberts-cross linework: 1 luma line buffer, threshold, 0-5 px
+--     dilate + 1-2 line vertical dilate.  Lands 1px left/1 line up.
 --   * Bubbles: 64x64 2-bit sprite ROMs (fill / outline / grawlix baked
 --     in), scaled per mode by slice selects, tail mirrored by address
 --     reflection, spawned by an LFSR FSM during vblank.  3 ROMs = 6 EBR.
@@ -74,11 +77,13 @@
 -- spans 1440 units of the 1080-line canvas), so a K1 setting is the same
 -- dot size relative to the screen height in every mode (1080p
 -- bit-identical).  Pixel-scale on purpose: the Press-low 2.5 px limit,
--- grain, ragged edges, linework.  Bubbles keep their shift scaler (720p
+-- grain, ragged edges.  Linework: SD asks for twice the contrast and draws
+-- half the stroke in pixels.  Bubbles keep their shift scaler (720p
 -- x2 = 0.75 of the 1080p size; x3 would need a per-pixel divide).
 --
 -- EBR: luma line buffer (4) + edge buffer (1) + ink LUT (2) + bubble
--- slots (2) + dry ring (2) + 3 sprite ROMs (6) = 17 of 32.
+-- slots (2) + dry ring (2) + 2 plate rings (2) + 3 sprite ROMs (6) + 7
+-- squares ROMs (7) = 26 of 32.
 --------------------------------------------------------------------------------
 
 library ieee;
@@ -1013,11 +1018,16 @@ architecture pulp of program_top is
     signal s_pa     : unsigned(2 downto 0) := (others => '0'); -- poster amt
     signal s_wet10  : unsigned(9 downto 0) := (others => '1');
     signal s_mis9   : unsigned(8 downto 0) := (others => '0');
+    -- K6 picture shift: cyan 2 + d, magenta 2 + 2d pixels to the right
+    signal s_rd     : unsigned(4 downto 0) := (others => '0');
+    signal s_regon  : std_logic := '0';
     signal s_pap_r, s_pap_g, s_pap_b : unsigned(9 downto 0)
         := to_unsigned(960, 10);
     signal s_gsh    : unsigned(2 downto 0) := "100";
     signal s_th     : unsigned(9 downto 0) := to_unsigned(428, 10);
     signal s_dil    : unsigned(1 downto 0) := (others => '0');
+    signal s_bold   : std_logic := '0';   -- K5 from 75%: 3 lines tall
+    signal s_bold2  : std_logic := '0';   -- K5 from 87%: 6 px wide
     signal s_lineon : std_logic := '0';
 
     -- DDA increments (Q12 acc units per px): C pair, K; Y uses f itself
@@ -1106,7 +1116,10 @@ architecture pulp of program_top is
     signal bwen  : std_logic := '0';
     signal s_rr     : unsigned(1 downto 0) := (others => '0');
     signal s_b3a, s_b3b : unsigned(10 downto 0) := to_unsigned(80, 11);
-    signal s_btimer : unsigned(8 downto 0) := to_unsigned(40, 9);
+    -- counts eighths of a field, so bubbles come and go at the 1080p30
+    -- pace in every format
+    signal s_btimer : unsigned(9 downto 0) := to_unsigned(41 * 8, 10);
+    signal s_spd    : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal s_bkind  : unsigned(1 downto 0) := (others => '0');
     -- The active bubble IS the RAM output (bq), so there are no register
     -- copies at all.  Only ONE x anchor is stored: the mirror direction is
@@ -1199,7 +1212,7 @@ architecture pulp of program_top is
     signal rg3 : std_logic_vector(0 to 3) := (others => '0');
     signal r3, g3, b3 : signed(11 downto 0) := (others => '0');
     signal edge3 : std_logic := '0';
-    signal e3d1, e3d2, e3d3 : std_logic := '0';
+    signal e3d1, e3d2, e3d3, e3d4, e3d5 : std_logic := '0';
     signal ed4, edv5 : std_logic := '0';
     signal bval3 : std_logic := '0';
     signal nz3 : unsigned(7 downto 0) := (others => '0');
@@ -1247,11 +1260,11 @@ architecture pulp of program_top is
     -- line buffers (BRAM) + sprite ROM outputs
     ----------------------------------------------------------------------
     type t_lb8 is array (0 to 2047) of std_logic_vector(7 downto 0);
-    type t_lb1 is array (0 to 2047) of std_logic_vector(0 downto 0);
+    type t_lb1 is array (0 to 2047) of std_logic_vector(1 downto 0);
     signal lb1      : t_lb8 := (others => (others => '0'));
     signal ebuf     : t_lb1 := (others => (others => '0'));
     signal q1       : std_logic_vector(7 downto 0) := (others => '0');
-    signal ebq      : std_logic_vector(0 downto 0) := (others => '0');
+    signal ebq      : std_logic_vector(1 downto 0) := (others => '0');
     signal spq_s, spq_t, spq_b : std_logic_vector(1 downto 0)
         := (others => '0');
 
@@ -1260,8 +1273,17 @@ architecture pulp of program_top is
     ----------------------------------------------------------------------
     type t_ring is array (0 to 31) of std_logic_vector(29 downto 0);
     signal dring : t_ring := (others => (others => '0'));
-    signal ring_wp : unsigned(4 downto 0) := (others => '0');
+    signal ring_wp : unsigned(5 downto 0) := (others => '0');
     signal ring_q : std_logic_vector(29 downto 0) := (others => '0');
+
+    -- K6 plate shift: the cyan and magenta tones (after black removal) wait
+    -- in two short rings; yellow and black go straight on.  A word is
+    -- avid & tone(9..2).
+    type t_tring is array (0 to 63) of std_logic_vector(8 downto 0);
+    signal cring, mring : t_tring := (others => (others => '0'));
+    signal cr_q, mr_q   : std_logic_vector(8 downto 0) := (others => '0');
+    signal cr_a, mr_a   : unsigned(5 downto 0) := (others => '0');
+    signal s_gcr, s_ct, s_mt : unsigned(9 downto 0);
 
     signal oy14, ou14, ov14 : unsigned(9 downto 0) := (others => '0');
     -- output conditioning (the HD HDMI bar fix, HW-confirmed on damier):
@@ -1277,7 +1299,7 @@ architecture pulp of program_top is
     -- read-before-write with a delayed write port + bypass mux on every
     -- RAM that is both written and read (~70 LC each).  Each one here
     -- either never reads the address being written (lb1, ebuf: read x,
-    -- write x-1; dring: read wp-11) or never USES a colliding read (the
+    -- write x-1; dring: read wp-11; cring, mring: read wp-1 or older) or never USES a colliding read (the
     -- LUT and slot RAMs collide only on sequencer cycles whose read data
     -- is overwritten before it is consumed).  Needs the read register's
     -- init value to take effect.
@@ -1287,6 +1309,8 @@ architecture pulp of program_top is
     attribute no_rw_check of lut_ram : signal is true;
     attribute no_rw_check of bslot   : signal is true;
     attribute no_rw_check of dring   : signal is true;
+    attribute no_rw_check of cring   : signal is true;
+    attribute no_rw_check of mring   : signal is true;
 
     signal s_avid_sr    : std_logic_vector(0 to C_LATENCY - 1) := (others => '0');
     signal s_hsync_n_sr : std_logic_vector(0 to C_LATENCY - 1) := (others => '1');
@@ -1325,6 +1349,8 @@ begin
         variable v_t7   : unsigned(6 downto 0);
         variable v_trr, v_trg, v_trb : unsigned(7 downto 0);
         variable v_f11  : unsigned(10 downto 0);
+        variable v_th, v_mb : unsigned(9 downto 0);
+        variable v_top  : boolean;
     begin
         if rising_edge(clk) then
             -- Resolution scaling (v1.0.3): the screen ladder is cells per
@@ -1336,6 +1362,13 @@ begin
                 when 5 | 6 | 14     => s_fsc <= "01";
                 when 0 | 4 | 8 | 12 => s_fsc <= "10";
                 when others         => s_fsc <= "00";
+            end case;
+            -- eighths of a 1080p30 field step per field of this format
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 1 | 5 | 8 | 12 => s_spd <= to_unsigned(5, 4);
+                when 7 | 13 | 15    => s_spd <= to_unsigned(8, 4);
+                when 3 | 9 | 11     => s_spd <= to_unsigned(10, 4);
+                when others         => s_spd <= to_unsigned(4, 4);
             end case;
 
             -- hysteresis helper, free-running on the knob the sequencer
@@ -1403,7 +1436,7 @@ begin
                                 end case;
                                 s_wet10 <= f_sat10(resize(s_p12 & "00", 13)
                                            + resize(s_p12 & '0', 13));
-                                s_ma <= to_unsigned(2929, 13);
+                                s_ma <= to_unsigned(2543, 13);
                                 s_mb <= resize(s_p12, 13);
                             when 2 =>
                                 -- press low zone: sweep toward 2.5px cells
@@ -1417,27 +1450,25 @@ begin
                                 s_mb <= resize(to_unsigned(1023, 12)
                                                - v_pr, 13);
                             when 4 =>
-                                if s_p12 < 358 then
+                                if s_p12 < 412 then
                                     s_f <= s_f + resize(s_mp(21 downto 10), 11);
                                 end if;
-                                if s_p12 >= 716 then
-                                    s_ma <= resize(s_p12 - 716, 13);
+                                if s_p12 >= 412 then
+                                    s_ma <= resize(s_p12 - 412, 13);
                                 else
                                     s_ma <= (others => '0');
                                 end if;
-                                s_mb <= to_unsigned(427, 13);
+                                s_mb <= to_unsigned(214, 13);
                             when 6 =>
-                                -- press high zone: coarsen toward 4x cells
-                                if s_mp(16 downto 7) > 1023 then
-                                    v_pr := to_unsigned(1023, 12);
-                                else
-                                    v_pr := resize(s_mp(16 downto 7), 12);
-                                end if;
+                                -- press high zone: coarsen from the 40%
+                                -- position toward 4x cells at the top
+                                -- (611 * 214 / 128 = 1021, no clamp needed)
+                                v_pr := resize(s_mp(16 downto 7), 12);
                                 s_ma <= resize(s_f - resize(
                                     s_f(10 downto 2), 11), 13);
                                 s_mb <= resize(v_pr, 13);
                             when 8 =>
-                                if s_p12 >= 716 then
+                                if s_p12 >= 412 then
                                     s_f <= s_f - resize(s_mp(21 downto 10), 11);
                                 end if;
                                 -- ink boost above 60% press
@@ -1455,8 +1486,23 @@ begin
                                 -- the knob, and the default, invisible)
                                 s_ma <= resize(s_k6, 13);
                                 s_mb <= to_unsigned(144, 13);
+                            when 11 =>
+                                -- (s_ma still holds K6) picture shift of
+                                -- the C and M plates, sized to the width
+                                case s_fsc is
+                                    when "01"   => s_mb <= to_unsigned(12, 13);
+                                    when "10"   => s_mb <= to_unsigned(7, 13);
+                                    when others => s_mb <= to_unsigned(18, 13);
+                                end case;
                             when 12 =>
                                 s_mis9 <= resize(s_mp(17 downto 10), 9);
+                            when 13 =>
+                                s_rd <= s_mp(14 downto 10);
+                                if s_k6(9 downto 5) /= 0 then
+                                    s_regon <= '1';
+                                else
+                                    s_regon <= '0';
+                                end if;
                             when 14 =>
                                 if s_ie >= 512 then
                                     s_ma <= resize(s_ie - 512, 13);
@@ -1513,12 +1559,52 @@ begin
                                     s_pa <= (others => '0');
                                 end if;
                                 s_ma <= resize(s_k5, 13);
-                                s_mb <= to_unsigned(306, 13);
+                                -- linework: over the whole knob the
+                                -- contrast a line needs falls and the
+                                -- stroke grows.  Steep up to 62%, gentle
+                                -- above it (or camera grain turns to ink);
+                                -- twice the contrast on SD, whose pixels
+                                -- are that much bigger.
+                                v_top := s_k5(9) = '1' and s_k5(8 downto 7) /= 0;
+                                v_mb := to_unsigned(490, 10);
+                                if v_top then
+                                    v_mb := to_unsigned(64, 10);
+                                end if;
+                                if s_fsc(1) = '1' then
+                                    v_mb := shift_left(v_mb, 1);
+                                end if;
+                                s_mb <= resize(v_mb, 13);
                             when 23 =>
-                                s_th <= to_unsigned(428, 10)
-                                        - resize(s_mp(18 downto 10), 10);
-                                s_dil <= s_k5(9 downto 8);
-                                if s_k5 > 40 then
+                                v_top := s_k5(9) = '1' and s_k5(8 downto 7) /= 0;
+                                v_th := to_unsigned(428, 10);
+                                if v_top then
+                                    v_th := to_unsigned(162, 10);
+                                end if;
+                                if s_fsc(1) = '1' then
+                                    v_th := shift_left(v_th, 1);
+                                end if;
+                                s_th <= v_th - s_mp(19 downto 10);
+                                -- stroke width - 1; an SD pixel is 2.7
+                                -- pixels of 1080p wide
+                                s_bold  <= '0';
+                                s_bold2 <= '0';
+                                if s_fsc(1) = '1' then
+                                    case to_integer(s_k5(9 downto 5)) is
+                                        when 0 to 9   => s_dil <= "00";
+                                        when 10 to 23 => s_dil <= "01";
+                                        when others   => s_dil <= "10";
+                                    end case;
+                                else
+                                    case to_integer(s_k5(9 downto 5)) is
+                                        when 0 to 4   => s_dil <= "00";
+                                        when 5 to 9   => s_dil <= "01";
+                                        when 10 to 14 => s_dil <= "10";
+                                        when others   => s_dil <= "11";
+                                    end case;
+                                    s_bold  <= s_k5(9) and s_k5(8);
+                                    s_bold2 <= s_k5(9) and s_k5(8) and s_k5(7);
+                                end if;
+                                if s_k5(9 downto 5) /= 0 then
                                     s_lineon <= '1';
                                 else
                                     s_lineon <= '0';
@@ -1959,12 +2045,13 @@ begin
                                 -- as one word.  (No need to clear slots
                                 -- when BUBBLES is off -- the switch gates
                                 -- the sprite at E2.)
-                                if s_btimer /= 0 then
-                                    s_btimer <= s_btimer - 1;
+                                if s_btimer(9 downto 4) /= 0 then
+                                    s_btimer <= s_btimer - s_spd;
                                     bwen <= '0';
                                 else
-                                    s_btimer <= to_unsigned(35, 9)
-                                        + resize(s_lfsr(5 downto 0), 9);
+                                    s_btimer <= (to_unsigned(36, 7)
+                                        + resize(s_lfsr(5 downto 0), 7))
+                                        & "000";
                                     if s_rr = 2 then
                                         s_rr <= (others => '0');
                                     else
@@ -2369,10 +2456,13 @@ begin
             e3d1 <= edge3;
             e3d2 <= e3d1;
             e3d3 <= e3d2;
+            e3d4 <= e3d3;
+            e3d5 <= e3d4;
             ed4 <= edge3
                    or (e3d1 and (s_dil(1) or s_dil(0)))
                    or (e3d2 and s_dil(1))
-                   or (e3d3 and s_dil(1) and s_dil(0));
+                   or (e3d3 and s_dil(1) and s_dil(0))
+                   or ((e3d4 or e3d5) and s_bold2);
 
             -- noise (per-frame amount) and bias folded once for all plates
             case s_nsel is
@@ -2459,17 +2549,26 @@ begin
             --------------------------------------------------------------
             -- E6: GCR + B&W tone, h-dilate
             --------------------------------------------------------------
-            v_t := kmin5 - resize(kmin5(9 downto 2), 10);
             if s_bw = '1' then
                 k6 <= 1023 - y5t;
             else
-                k6 <= v_t;
+                k6 <= s_gcr;
             end if;
-            c6  <= c5 - v_t;
-            m6  <= m5 - v_t;
-            y6k <= yy5 - v_t;
+            -- K6 up: cyan and magenta come from their rings, so their
+            -- picture sits to the right of the black and yellow one; no ink
+            -- where the shifted picture has not started yet
+            c6  <= s_ct;
+            m6  <= s_mt;
+            if s_regon = '1' then
+                for i in 2 to 9 loop
+                    c6(i) <= cr_q(i - 2) and cr_q(8);
+                    m6(i) <= mr_q(i - 2) and mr_q(8);
+                end loop;
+            end if;
+            y6k <= yy5 - s_gcr;
 
-            edv5 <= ed4 or (ebq(0) and (s_dil(1) or s_dil(0)));
+            edv5 <= ed4 or (ebq(0) and (s_dil(1) or s_dil(0)))
+                    or (ebq(1) and s_bold);
             T_p(6) <= T5;
 
             --------------------------------------------------------------
@@ -2880,14 +2979,15 @@ begin
     end process p_lb1;
 
     ------------------------------------------------------------------------
-    -- 1-bit edge line buffer for the vertical linework dilate
+    -- edge line buffer (last line, line before) for the vertical linework
+    -- dilate
     ------------------------------------------------------------------------
     p_eb : process(clk)
     begin
         if rising_edge(clk) then
             ebq <= ebuf(to_integer(px_pipe(3)));
             if av(4) = '1' then
-                ebuf(to_integer(px_pipe(4)))(0) <= ed4;
+                ebuf(to_integer(px_pipe(4))) <= ebq(0) & ed4;
             end if;
         end if;
     end process p_eb;
@@ -2943,14 +3043,36 @@ begin
     -- by 11 so the registered output aligns with the wet pixel at E13
     ------------------------------------------------------------------------
     p_ring : process(clk)
+        variable v_ra : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
             ring_wp <= ring_wp + 1;
-            dring(to_integer(ring_wp))
+            dring(to_integer(ring_wp(4 downto 0)))
                 <= data_in.y & data_in.u & data_in.v;
-            ring_q <= dring(to_integer(ring_wp - 11));
+            v_ra := ring_wp(4 downto 0) - 11;
+            ring_q <= dring(to_integer(v_ra));
         end if;
     end process p_ring;
+
+    ------------------------------------------------------------------------
+    -- plate shift rings (K6): cyan and magenta tone after black removal,
+    -- written as they are made, read 2 + d and 2 + 2d pixels later
+    ------------------------------------------------------------------------
+    s_gcr <= kmin5 - resize(kmin5(9 downto 2), 10);
+    s_ct  <= c5 - s_gcr;
+    s_mt  <= m5 - s_gcr;
+
+    p_plate : process(clk)
+    begin
+        if rising_edge(clk) then
+            cr_a <= ring_wp - resize(s_rd, 6);
+            mr_a <= ring_wp - (s_rd & '0');
+            cring(to_integer(ring_wp)) <= av(5) & std_logic_vector(s_ct(9 downto 2));
+            mring(to_integer(ring_wp)) <= av(5) & std_logic_vector(s_mt(9 downto 2));
+            cr_q <= cring(to_integer(cr_a));
+            mr_q <= mring(to_integer(mr_a));
+        end if;
+    end process p_plate;
 
 
     ------------------------------------------------------------------------
