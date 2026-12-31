@@ -6,7 +6,7 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.dipole"
 program_name = "Dipole"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -22,7 +22,7 @@ name_label = "X"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 560
+initial_value = 573
 display_min_value = -100
 display_max_value = 100
 suffix_label = "%"
@@ -33,7 +33,7 @@ name_label = "Y"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 490
+initial_value = 477
 display_min_value = -100
 display_max_value = 100
 suffix_label = "%"
@@ -113,15 +113,30 @@ name_label = "Gap"
 control_mode = "linear"
 min_value = 0
 max_value = 1023
-initial_value = 560
+initial_value = 655
 display_min_value = 0
 display_max_value = 100
 suffix_label = "%"
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 573
+rotary_potentiometer_2 = 477
+rotary_potentiometer_3 = 568
+rotary_potentiometer_4 = 569
+rotary_potentiometer_5 = 700
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 655
+
+[[preset]]
 name = "Two Eyes"
-rotary_potentiometer_1 = 560
-rotary_potentiometer_2 = 490
+rotary_potentiometer_1 = 573
+rotary_potentiometer_2 = 477
 rotary_potentiometer_3 = 563
 rotary_potentiometer_4 = 569
 rotary_potentiometer_5 = 700
@@ -131,7 +146,7 @@ toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 560
+linear_potentiometer_12 = 655
 
 [[preset]]
 name = "Faraday"
@@ -146,7 +161,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 600
+linear_potentiometer_12 = 702
 
 [[preset]]
 name = "Saddle Net"
@@ -161,7 +176,7 @@ toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 640
+linear_potentiometer_12 = 748
 
 [[preset]]
 name = "Flower"
@@ -176,7 +191,7 @@ toggle_switch_8 = 1
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 120
+linear_potentiometer_12 = 140
 
 [[preset]]
 name = "Uniform Field"
@@ -191,7 +206,7 @@ toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
-linear_potentiometer_12 = 1000
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Cassini Osc"
@@ -206,10 +221,9 @@ toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 1
-linear_potentiometer_12 = 700
+linear_potentiometer_12 = 818
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs),
-# chosen so every HD config closes timing at 74.25 MHz (seeds 1-20 swept;
-# 10 is the only one that closes all four).
-seed = 10
+# chosen so every HD config closes timing at 74.25 MHz with room (slowest: HD Analog, 78.7 MHz).
+seed = 2

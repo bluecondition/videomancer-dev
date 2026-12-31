@@ -1,5 +1,34 @@
 # DIPOLE (Hardline)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Soft edges in HD** (`dipole.vhd`, vertical filter, s_ksh): the camera is smoothed over about the same height in every format: 1/16 per
+  line at 480i / 576i, 1/32 at 480p, 576p, 720p and 1080i, 1/64 at 1080p, each with its rounding bit. It was 1/16 everywhere, which tore bites
+  out of upright edges in 1080p. The strength of the bend is the same.
+- **Top edge** (s_top): on the field's first line the store takes the picture's own value, so the last picture's bottom no longer bends the top
+  (two stills with different bottoms: the first 5 % of rows differed by d 403, now 0).
+- **Gap** (log2 a = 98304 + s_g + s_g / 16): 100 % is now what 85 % was (half gap 1,214 instead of 2,004 virtual px). Default and presets
+  moved along and keep their look: default and Two Eyes 655, Faraday 702, Saddle Net 748, Flower 140, Cassini Osc 818; Uniform Field is at
+  1023 and now bends toward the two eyes at the sides.
+- **X and Y leave the centre click without a jump** (knob ring, s_rp 4): outside the click its width (13) is taken off; default and Two Eyes X
+  573, Y 477 for the same place. K1 from 512: 525 no change, 526 d 16, 527 d 47, 498 d 32.
+- **Turn goes the short way round** (knob ring, s_rp 5): the 16-bit difference is read as signed, one turn = 2^16. K4 1000 to 20 is one swing of
+  15 degrees through level, no other angle on the way.
+- **Period: the bottom of the knob is 4 bands** (s_live2): values under 10 are label numbers only until the knob first reads 10 or more.
+- **Knob holds and glides in one block RAM** (kb_ram, 12 words; was 156 flip-flops). no_rw_check proof: kb_ram is written only in the clocks
+  after s_rp = 6 and 7, when the read address kb_ra stands at 15, and word 15 is never written.
+- **Speed margin**: the field sequencer starts on the registered field pulse s_vs_pulse, one clock later in blanking; the raw condition
+  (VSYNC edge and seen picture) sat in front of all its enables and was the slowest path of HD Standalone (68.9 -> 93.3 MHz on seed 2).
+  Seed 2 (was 10): HD Standalone 93.3, HD Dual 89.2, HD HDMI 84.5, HD Analog 78.7 MHz. Seed 1 misses on HD HDMI (70.5).
+- **Same speed in every format** (1080p30 is the reference and is unchanged): eighths of the 1080p30 step per field from the timing ID, 4 at 60
+  fields, 5 at 50, 8 at 30, 10 at 24 / 25 (s_sp8, s_k5, s_khi in the drift mantissa and shift); s_spd, s_anit, s_anis and s_ot carry three
+  fraction bits more. 720p60 after 100 fields shows what the old version showed after 50 (d = 0).
+- Preset Init first (the defaults).
+- Old against new: power-up at 1080p30, black input, d 4 (the Gap value rounds to a count); all presets the same figures except Uniform Field.
+  With a picture the bend itself changes in HD (street, 1080p30: power-up d 90, Faraday 58), at 480i it is the old one.
+- Size 7,057 cells, 17 RAM (HD Analog), was 20 RAM. Latency check PASS, 44.
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 78.67, SD Analog 87.09, HD HDMI 84.52, SD HDMI 85.33, HD Dual 89.17, SD Dual 80.72, HD Standalone 93.26, SD Standalone 79.34; HD HDMI HSYNC -0.64 ns.
+
 **v0.1.0 built 2026-11-22, not flashed.** All six configs build on router1, seed 1; HD timing closed (HD Analog with a thin margin); 7,394 .. 7,415 / 7,680 LC (96.5 %, over the ~7,100 LC budget), 16 EBR.
 
 ## What it draws
@@ -21,24 +50,24 @@ Art reference: Faraday's lines-of-force drawings and the bipolar coordinate char
 - Like: two sources; the lines repel across a saddle at the midpoint and the outer tau bands are
   Cassini ovals (the lemniscate through the saddle is a band edge).
 - P12 Gap is the headline: from a tight two-lobed flower of circles (poles 128 virtual px apart) through
-  two eyes to an almost uniform field crossing the screen (poles ~2 screens apart).
+  two eyes to a wide net between two eyes just outside the screen (poles 1.26 screens apart).
 
 ## Controls
 
 | Control | Name | What it does |
 |---|---|---|
-| K1 | X | the midpoint of the pair, +-0.75 screen widths (0.25 screen past the edge at the ends); detent at centre. Default 560 |
-| K2 | Y | the midpoint, +-0.75 screen heights; detent. Default 490 |
+| K1 | X | the midpoint of the pair, +-0.75 screen widths (0.25 screen past the edge at the ends); detent at centre, left without a jump. Default 573 |
+| K2 | Y | the midpoint, +-0.75 screen heights; detent. Default 477 |
 | K3 | Period | bands round each pole: 4 5 6 8 10 12 16 20 24 32 (ten steps, hysteresis 8 counts, both ends reachable); tau bands take the matching spacing so cells stay square. Default 12 |
-| K4 | Turn | the axis angle, a full turn over the knob (-180 .. 180 deg). Default 569 (+20 deg) |
-| K5 | Drift | bipolar (Hypnos v1.1.0 speed): centre +-24 counts = still; the tau bands stream out of one pole into the other and the sigma bands creep round at half the rate the other way; each wraps exactly one band. 2^-12 .. 0.248 cycle per field, exponential. Default 700 (+37 %: 0.0027 cycle per field, a band every ~3 s at 60 Hz) |
+| K4 | Turn | the axis angle, a full turn over the knob (-180 .. 180 deg), both ends the same angle; Glide takes the short way round. Default 569 (+20 deg) |
+| K5 | Drift | bipolar (Hypnos v1.1.0 speed): centre +-24 counts = still; the tau bands stream out of one pole into the other and the sigma bands creep round at half the rate the other way; each wraps exactly one band. 2^-12 .. 0.248 cycle per 1080p30 frame, exponential, the same speed in every format. Default 700 (+37 %: a band every ~7 s) |
 | K6 | Camera | how far the box-filtered luma displaces the net, 0 .. 100 %. Default 100 % |
 | S7 | Glide | On: X, Y, Turn, Drift speed, Camera and Gap ease 1/16 of the gap per field (never slower than half a count, landing exactly). Off: no easing, the value latched at the field start is used that field. Glide eases the drift SPEED, never the phase. Default On |
 | S8 | Weave | Lines (the lines of force) / Checker. Default Checker |
 | S9 | Charge | Opposite (a source and a sink) / Like (two sources: a saddle, Cassini ovals). Default Opposite |
 | S10 | Weight | Bold: equal bands. Fine: 1/6-duty lines on the integer levels (with Checker a net of both families); lines never thinner than ~2 px, they fade to grey first. Default Bold |
 | S11 | Source | Video / Osc (the shell's drifting triangle lattice at 2 x the camera level). Default Video |
-| P12 | Gap | the separation 2a, 128 .. 4008 virtual px, exponential. 0 % a tight flower, 50 % two eyes, 100 % an almost uniform field. Default 560 |
+| P12 | Gap | the separation 2a, 128 .. 2428 virtual px, exponential. 0 % a tight flower, 60 % two eyes, 100 % a wide net between two far eyes. Default 655 |
 
 Every knob has a +-1-count hold against pot jitter (latched unconditionally on the first field).
 
@@ -53,7 +82,7 @@ dead centre of K5.
 ## Camera
 
 The camera is never shown.  Its luma (minus black) is scaled by K6 through a per-field gain table,
-box-filtered over 64 px, low-passed vertically (1/16 per line on every 8th column) and interpolated back
+box-filtered over 64 px, low-passed vertically (1/16 to 1/64 per line by format, on every 8th column) and interpolated back
 to pixel rate.  The result DISPLACES the sample point of the whole net along the diagonal: about 30 / 60 /
 120 virtual px at full white for K6 = 25 / 50 / 100 % (the gain is scaled per mode so SD, 720p and 1080p
 move the same distance).  Bright areas push the lines of force and the circles round the poles aside; it

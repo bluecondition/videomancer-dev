@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- dipole.vhd  (Hardline, v0.1.0) -- lines of force between two charges / a bipolar checkerboard
+-- dipole.vhd  (Hardline, v1.1.0) -- lines of force between two charges / a bipolar checkerboard
 --
 -- Art reference: Faraday's lines of force between two charges, and the bipolar coordinate chart (one
 -- family of circles through both poles, a second family of circles round each pole, meeting everywhere
@@ -36,11 +36,11 @@
 --   S9  Charge   Opposite (source and sink) / Like (two sources: a saddle, Cassini ovals)
 --   S10 Weight   Bold (equal bands) / Fine (1/6 lines on the integer levels)
 --   S11 Source   Video / Osc (a slow triangle lattice in the camera's place, at 2 x its level)
---   P12 GAP      the separation 2a: 64 .. 2004 virtual px, exponential
+--   P12 GAP      the separation 2a: 128 .. 2428 virtual px, exponential
 --
 -- Chassis: hypnos.vhd v1.1.0 / hardline multipole v0.2.0 (timing, generated avid, knob rings, log-polar
 -- engine, box-filter AA, output conditioning) with the source field of kinetic riley.  Luma only:
--- U = V = 512 on every pixel.  One latency (40) in every mode.
+-- U = V = 512 on every pixel.  One latency (44) in every mode.
 --
 -- Stage numbering: stage N = N registers after s_dx.  o_y is stage 39.
 
@@ -60,7 +60,8 @@ architecture dipole of program_top is
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
     -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
     -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
-    -- program opens on the default the screen shows.
+    -- program opens on the default the screen shows.  Only until the knob first reads 10 or more (s_live2):
+    -- after that every value is a position, so the bottom of the travel is 4 bands.
     function f_lbl10(v : unsigned(9 downto 0)) return unsigned is
     begin
         if v < 10 then
@@ -80,27 +81,20 @@ architecture dipole of program_top is
         return v;
     end function;
     signal s_lbl2 : unsigned(9 downto 0) := (others => '0');   -- K3, label number -> zone middle
+    signal s_live2 : std_logic := '0';                         -- K3 has moved: a position, not a label number
     constant C_PROCESSING_DELAY_CLKS : integer := 40;      -- = processing_delay_clks in the TOML
 
     constant C_MID   : unsigned(9 downto 0) := to_unsigned(512, 10);
-    constant C_DB    : integer := 14;                 -- X / Y / Drift detent deadband
+    constant C_DB    : integer := 14;                 -- X / Y detent deadband
     constant C_GL    : integer := 4;                  -- glide one-pole shift (1/16 per field)
     constant C_GMIN  : integer := 32;                 -- ... never slower than half a knob count per field
-
-    -- TOML defaults (the holds and glides start there)
-    constant C_DEF_K1  : integer := 560;
-    constant C_DEF_K2  : integer := 490;
-    constant C_DEF_K4  : integer := 569;
-    constant C_DEF_K5  : integer := 700;
-    constant C_DEF_K6  : integer := 1023;
-    constant C_DEF_P12 : integer := 560;
 
     constant ST_OUT : integer := 39;                  -- output register stage
     constant C_XL   : integer := 5;                   -- log2 hi, flags, log2 rho: stage 9 -> EBR output = stage 15
     constant C_XS   : integer := 37;                  -- syncs: EBR output = stage 38
 
     -- MAC operand codes
-    constant A_ZERO : integer := 0;  constant A_KX  : integer := 1;  constant A_KY  : integer := 2;
+    constant A_ZERO : integer := 0;  constant A_KN  : integer := 1;
     constant A_E0   : integer := 3;  constant A_E1  : integer := 4;  constant A_RT  : integer := 5;
     constant A_AQ4  : integer := 6;  constant A_N   : integer := 7;
     constant B_ZERO : integer := 0;  constant B_3WV : integer := 1;  constant B_3H  : integer := 2;
@@ -113,15 +107,16 @@ architecture dipole of program_top is
     -- field-latched controls + per-field terms
     ----------------------------------------------------------------------
     signal s_init   : std_logic := '1';               -- first field: latch and snap unconditionally
-    -- the six knobs K1 K2 K4 K5 K6 P12 as two rings (hold, Q6 glide): one datapath serves all six
-    type t_h6 is array(0 to 5) of unsigned(9 downto 0);
-    type t_g6 is array(0 to 5) of unsigned(15 downto 0);
-    signal r_h : t_h6 := (to_unsigned(C_DEF_K1, 10), to_unsigned(C_DEF_K2, 10), to_unsigned(C_DEF_K4, 10),
-                          to_unsigned(C_DEF_K5, 10), to_unsigned(C_DEF_K6, 10), to_unsigned(C_DEF_P12, 10));
-    signal r_g : t_g6 := (to_unsigned(C_DEF_K1 * 64, 16), to_unsigned(C_DEF_K2 * 64, 16), to_unsigned(C_DEF_K4 * 64, 16),
-                          to_unsigned(C_DEF_K5 * 64, 16), to_unsigned(C_DEF_K6 * 64, 16), to_unsigned(C_DEF_P12 * 64, 16));
+    -- the six knobs K1 K2 K4 K5 K6 P12 in a block RAM: 0 .. 5 the holds, 8 .. 13 the glided values (Q6);
+    -- one datapath serves all six.  kb_f = the word at kb_ra, two clocks later.  A word is written only
+    -- while kb_ra stands at 15, which is never written: no read meets a write.
+    signal kb_ra, kw_a : unsigned(3 downto 0) := (others => '1');
+    signal kb_q, kb_f, kw_d : std_logic_vector(15 downto 0) := (others => '0');
+    signal kw_we    : std_logic := '0';
+    signal s_g      : unsigned(15 downto 0);
     signal s_ri     : unsigned(2 downto 0) := (others => '0');
-    signal s_rp     : unsigned(1 downto 0) := (others => '0');
+    signal s_rp     : unsigned(2 downto 0) := (others => '0');
+    signal s_rraw   : unsigned(9 downto 0) := (others => '0');
     signal s_rh     : unsigned(9 downto 0) := (others => '0');
     signal s_rt     : unsigned(15 downto 0) := (others => '0');
     signal s_kd     : signed(16 downto 0) := (others => '0');
@@ -154,9 +149,12 @@ architecture dipole of program_top is
     -- DRIFT: decode, serial shifter, the two phase accumulators (Q20 cycles)
     signal s_vneg, s_vzero : std_logic := '0';
     signal s_av, s_u, s_ls : unsigned(9 downto 0) := (others => '0');
-    signal s_spd    : unsigned(19 downto 0) := (others => '0');
+    signal s_sp8   : unsigned(3 downto 0) := to_unsigned(8, 4);       -- eighths of the 1080p30 step per field
+    signal s_k5    : std_logic := '0';
+    signal s_khi   : std_logic := '1';
+    signal s_spd    : unsigned(22 downto 0) := (others => '0');         -- (all three with 3 fraction bits)
     signal s_ssh    : unsigned(3 downto 0) := (others => '0');
-    signal s_anit, s_anis : unsigned(19 downto 0) := (others => '0');
+    signal s_anit, s_anis : unsigned(22 downto 0) := (others => '0');
 
     -- vblank sequencer, table sub-sequencer
     signal s_seq   : unsigned(6 downto 0) := (others => '0');
@@ -216,6 +214,8 @@ architecture dipole of program_top is
     type t_dl16 is array(0 to 255) of std_logic_vector(15 downto 0);
     signal dll  : t_dl32 := (others => (others => '0'));      -- log2 hi, flags, log2 rho (stage 9)
     signal dls  : t_dl16 := (others => (others => '0'));      -- generated avid + syncs
+    signal kb_ram : t_dl16 := (others => (others => '0'));    -- knob holds and glides
+    attribute no_rw_check of kb_ram : signal is true;
     attribute no_rw_check of dll : signal is true;
     attribute no_rw_check of dls : signal is true;
     signal s_wa : unsigned(7 downto 0) := (others => '0');
@@ -230,7 +230,7 @@ architecture dipole of program_top is
     -- [D] source field
     ----------------------------------------------------------------------
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot    : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot    : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; closes after 2048 of them
     signal s_oxs   : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys   : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum  : unsigned(7 downto 0) := (others => '0');
@@ -253,7 +253,9 @@ architecture dipole of program_top is
     signal s_bcnt  : unsigned(6 downto 0) := (others => '0');
     signal s_bsum  : unsigned(16 downto 0) := (others => '0');
     signal s_eb    : unsigned(15 downto 0) := (others => '0');
-    signal s_bv, s_ev : std_logic := '0';
+    signal s_bv, s_ev, s_bvd : std_logic := '0';
+    signal s_ksh   : unsigned(1 downto 0) := "10";                    -- vertical filter: 1/16, 1/32, 1/64 per line
+    signal s_top   : std_logic := '1';                               -- up to the end of the field's first line
     signal lb_ram  : t_dl16 := (others => (others => '0'));
     attribute no_rw_check of lb_ram : signal is true;
     signal lb_q    : std_logic_vector(15 downto 0) := (others => '0');
@@ -439,7 +441,9 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl2 <= f_lbl10(unsigned(registers_in(2)));
+            if unsigned(registers_in(2)) >= 10 then s_live2 <= '1'; end if;
+            if s_live2 = '1' then s_lbl2 <= unsigned(registers_in(2));
+            else                  s_lbl2 <= f_lbl10(unsigned(registers_in(2))); end if;
         end if;
     end process;
 
@@ -457,15 +461,24 @@ begin
             s_hs_r   <= s_hs_q and not data_in.hsync_n;
 
             -- per-mode steps from the timing ID (decoded free-running): s_ystp = the field-line
-            -- pitch in x-pixel units (Q8); the Osc lattice's steps per pixel / per field line
+            -- pitch in x-pixel units (Q8); the Osc lattice's steps per pixel / per field line; s_ksh = the
+            -- source field's vertical filter, 1/16 1/32 1/64 per field line: the same height in every format
             case to_integer(unsigned(registers_in(8)(3 downto 0))) is
-                when 0          => s_ystp <= to_unsigned(569, 10); s_mcls <= "10"; s_oys <= to_unsigned(537, 10);  -- 480i
-                when 4          => s_ystp <= to_unsigned(288, 10); s_mcls <= "10"; s_oys <= to_unsigned(272, 10);  -- 480p
-                when 8          => s_ystp <= to_unsigned(480, 10); s_mcls <= "10"; s_oys <= to_unsigned(453, 10);  -- 576i
-                when 12         => s_ystp <= to_unsigned(240, 10); s_mcls <= "10"; s_oys <= to_unsigned(226, 10);  -- 576p
-                when 5 | 6 | 14 => s_ystp <= to_unsigned(256, 10); s_mcls <= "01"; s_oys <= to_unsigned(181, 10);  -- 720p
-                when 1 | 2 | 10 => s_ystp <= to_unsigned(512, 10); s_mcls <= "00"; s_oys <= to_unsigned(242, 10);  -- 1080i
-                when others     => s_ystp <= to_unsigned(256, 10); s_mcls <= "00"; s_oys <= to_unsigned(121, 10);  -- 1080p
+                when 0          => s_ystp <= to_unsigned(569, 10); s_mcls <= "10"; s_oys <= to_unsigned(537, 10); s_ksh <= "00";  -- 480i
+                when 4          => s_ystp <= to_unsigned(288, 10); s_mcls <= "10"; s_oys <= to_unsigned(272, 10); s_ksh <= "01";  -- 480p
+                when 8          => s_ystp <= to_unsigned(480, 10); s_mcls <= "10"; s_oys <= to_unsigned(453, 10); s_ksh <= "00";  -- 576i
+                when 12         => s_ystp <= to_unsigned(240, 10); s_mcls <= "10"; s_oys <= to_unsigned(226, 10); s_ksh <= "01";  -- 576p
+                when 5 | 6 | 14 => s_ystp <= to_unsigned(256, 10); s_mcls <= "01"; s_oys <= to_unsigned(181, 10); s_ksh <= "01";  -- 720p
+                when 1 | 2 | 10 => s_ystp <= to_unsigned(512, 10); s_mcls <= "00"; s_oys <= to_unsigned(242, 10); s_ksh <= "01";  -- 1080i
+                when others     => s_ystp <= to_unsigned(256, 10); s_mcls <= "00"; s_oys <= to_unsigned(121, 10); s_ksh <= "10";  -- 1080p
+            end case;
+            -- speed: 1080p30's in every format.  Eighths of its step per field (s_sp8): 60 fields 4, 50 fields 5,
+            -- 30 frames 8, 24 / 25 frames 10 = (4 or, s_k5, 5) << s_khi
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_sp8 <= to_unsigned(4, 4);  s_k5 <= '0'; s_khi <= '0';
+                when 1 | 5 | 8 | 12          => s_sp8 <= to_unsigned(5, 4);  s_k5 <= '1'; s_khi <= '0';
+                when 3 | 9 | 11              => s_sp8 <= to_unsigned(10, 4); s_k5 <= '1'; s_khi <= '1';
+                when others                  => s_sp8 <= to_unsigned(8, 4);  s_k5 <= '0'; s_khi <= '1';
             end case;
             -- per-class: Osc x step, 3 x the X travel width, log2 of the camera displacement (Q6)
             case s_mcls is
@@ -526,15 +539,15 @@ begin
     -- The field tick is the first vsync EDGE after active video (analog vsync serrates).
     ------------------------------------------------------------------------
     p_frame : process(clk)
-        variable v_raw  : unsigned(9 downto 0);
         variable v_e    : signed(10 downto 0);
-        variable v_t    : unsigned(15 downto 0);
         variable v_st   : signed(15 downto 0);
         variable v_gn   : unsigned(15 downto 0);
         variable v_r    : unsigned(9 downto 0);
         variable v_z    : unsigned(13 downto 0);
         variable v_u11  : unsigned(10 downto 0);
         variable v_m7   : unsigned(6 downto 0);
+        variable v_m10  : unsigned(9 downto 0);
+        variable v_sp, v_sh : unsigned(22 downto 0);
         variable v_idle : boolean;
         variable v_rr   : unsigned(14 downto 0);
         variable v_ix   : unsigned(8 downto 0);
@@ -557,6 +570,7 @@ begin
             s_vs_pulse   <= '0';
             s_vs_d       <= s_vs_pulse;
             mc_go <= '0';
+            kw_we <= '0';
             if data_in.avid = '1' then s_saw_avid <= '1'; end if;
             v_idle := mc_go = '0' and mc_n = 0;
 
@@ -566,7 +580,7 @@ begin
 
             -- DRIFT mantissa << (octave + 2), one bit per clock (Hypnos); loaded by the sequencer
             if s_ssh /= 0 then
-                s_spd <= s_spd(18 downto 0) & s_vneg;
+                s_spd <= s_spd(21 downto 0) & s_vneg;
                 s_ssh <= s_ssh - 1;
             end if;
 
@@ -622,7 +636,10 @@ begin
             if data_in.vsync_n = '0' and s_prev_vsync = '1' and s_saw_avid = '1' then
                 s_vs_pulse <= '1';
                 s_saw_avid <= '0';
+            end if;
 
+            -- the field starts on the registered edge: the condition above would sit in front of every enable below
+            if s_vs_pulse = '1' then
                 -- K3 Period: ten steps (K3 * 10 >> 10); a new step is taken about 8 counts inside it, or at
                 -- either end of the knob
                 v_r := s_lbl2;
@@ -640,48 +657,61 @@ begin
                 s_seq   <= to_unsigned(127, 7);
                 s_ri    <= (others => '0');
                 s_rp    <= (others => '0');
+                kb_ra   <= (others => '1');
 
             elsif s_seq /= 0 and data_in.avid = '0' and v_idle and tr_st = 0 then
                 s_seq <= s_seq - 1;
 
-                -- KNOB RINGS (states 125 .. 108, three per knob): +-1-count hold against pot jitter, then
-                -- the glide: 1/16 of the gap per field, never slower than half a count, landing exactly.
+                -- KNOBS (state 125, eight clocks per knob): +-1-count hold against pot jitter, then the
+                -- glide: 1/16 of the gap per field, never slower than half a count, landing exactly.
                 -- Glide off (or the first field): the held value itself, the same field.
-                if s_seq <= 125 and s_seq >= 108 then
-                    case s_rp is
-                        when "00" =>
+                if s_seq = 125 then
+                    if s_ri /= 5 or s_rp /= 7 then s_seq <= s_seq; end if;
+                    s_rp <= s_rp + 1;
+                    case to_integer(s_rp) is
+                        when 0 =>
+                            kb_ra <= '0' & s_ri;                          -- the hold, read at 3
                             case to_integer(s_ri) is
-                                when 0      => v_raw := unsigned(registers_in(0));
-                                when 1      => v_raw := unsigned(registers_in(1));
-                                when 2      => v_raw := unsigned(registers_in(3));
-                                when 3      => v_raw := unsigned(registers_in(4));
-                                when 4      => v_raw := unsigned(registers_in(5));
-                                when others => v_raw := unsigned(registers_in(7));
+                                when 0      => s_rraw <= unsigned(registers_in(0));
+                                when 1      => s_rraw <= unsigned(registers_in(1));
+                                when 2      => s_rraw <= unsigned(registers_in(3));
+                                when 3      => s_rraw <= unsigned(registers_in(4));
+                                when 4      => s_rraw <= unsigned(registers_in(5));
+                                when others => s_rraw <= unsigned(registers_in(7));
                             end case;
-                            v_e := signed('0' & v_raw) - signed('0' & r_h(0));
-                            if s_init = '1' or (v_e /= 0 and v_e /= 1 and v_e /= -1) then s_rh <= v_raw; else s_rh <= r_h(0); end if;
-                            s_rp <= "01";
-                        when "01" =>
-                            -- X, Y and Drift: a detent at the centre
-                            if (s_ri(2 downto 1) = "00" or s_ri = 3) and s_rh > 512 - C_DB and s_rh < 512 + C_DB then v_t := to_unsigned(32768, 16);
-                            else v_t := s_rh & "000000"; end if;
-                            s_rt <= v_t;
-                            s_kd <= signed('0' & v_t) - signed('0' & r_g(0));
-                            s_rp <= "10";
-                        when others =>
+                        when 1 =>
+                            kb_ra <= '1' & s_ri;                          -- the glided value, read at 5 and 6
+                        when 3 =>
+                            v_e := signed('0' & s_rraw) - signed('0' & kb_f(9 downto 0));
+                            if s_init = '1' or (v_e /= 0 and v_e /= 1 and v_e /= -1) then s_rh <= s_rraw; else s_rh <= unsigned(kb_f(9 downto 0)); end if;
+                        when 4 =>
+                            -- X, Y: a detent at the centre; outside it the distance to its edge counts, so
+                            -- the figure leaves the centre without a jump
+                            v_r := s_rh;
+                            if s_ri(2 downto 1) = "00" then
+                                if s_rh(9) = '1' then v_r := s_rh - (C_DB - 1); else v_r := s_rh + (C_DB - 1); end if;
+                                if s_rh > 512 - C_DB and s_rh < 512 + C_DB then v_r := to_unsigned(512, 10); end if;
+                            end if;
+                            s_rt <= v_r & "000000";
+                        when 5 =>
+                            -- Turn: both ends of the knob are the same angle, so it goes the short way round
+                            -- (the 16-bit difference = one turn, read as signed)
+                            s_kd <= signed('0' & s_rt) - signed('0' & s_g);
+                            if s_ri = 2 then s_kd <= resize(signed(s_rt - s_g), 17); end if;
+                        when 6 =>
                             if s_kd < 16 * C_GMIN and s_kd > -16 * C_GMIN then
                                 if s_kd(16) = '0' then v_st := to_signed(C_GMIN, 16); else v_st := to_signed(-C_GMIN, 16); end if;
                             else
                                 v_st := resize(shift_right(s_kd, C_GL), 16);
                             end if;
                             if s_glide = '0' or s_init = '1' or (s_kd <= C_GMIN and s_kd >= -C_GMIN) then v_gn := s_rt;
-                            else v_gn := unsigned(signed(r_g(0)) + v_st); end if;
-                            for i in 0 to 4 loop
-                                r_g(i) <= r_g(i + 1); r_h(i) <= r_h(i + 1);
-                            end loop;
-                            r_g(5) <= v_gn; r_h(5) <= s_rh;
+                            else v_gn := unsigned(signed(s_g) + v_st); end if;
+                            kb_ra <= (others => '1');
+                            kw_a <= '1' & s_ri; kw_d <= std_logic_vector(v_gn); kw_we <= '1';
+                        when 7 =>
+                            kw_a <= '0' & s_ri; kw_d <= "000000" & std_logic_vector(s_rh); kw_we <= '1';
                             s_ri <= s_ri + 1;
-                            s_rp <= "00";
+                        when others => null;
                     end case;
                 end if;
                 case to_integer(s_seq) is
@@ -702,15 +732,17 @@ begin
                     when 126 => s_lgn <= to_signed(C_LGN6(to_integer(s_zone)), 9);
 
                     -- the midpoint: cx = W/2 + (K1 - 512) Wv 3/2048, cy = H/2 + (K2 - 512) H 3/2048
-                    when 107 => mac(A_KX, B_3WV, P_ZERO, '0');
+                    -- (s_g = the glided knob whose address an earlier state has set)
+                    when 110 => kb_ra <= x"8";                           -- K1
+                    when 107 => mac(A_KN, B_3WV, P_ZERO, '0'); kb_ra <= x"9";   -- (used in the next clock) ; K2
                     when 106 =>
                         s_cx <= signed(resize(s_W(11 downto 1), 14)) + resize(shift_right(mc_acc, 14), 14);
-                        mac(A_KY, B_3H, P_ZERO, '0');
+                        mac(A_KN, B_3H, P_ZERO, '0'); kb_ra <= x"D";     -- P12
                     when 105 =>
                         s_cy <= signed(resize(s_H(11 downto 1), 14)) + resize(shift_right(mc_acc, 14), 14);
-                        -- GAP: log2 a = 6 + P12 4.966 / 1023 - log2(x step)  (Q14; a = 64 .. 2004 virtual px)
-                        v_La := to_unsigned(98304, 18) + resize(r_g(5), 18) + resize(r_g(5)(15 downto 2), 18)
-                                - resize(r_g(5)(15 downto 7), 18);
+                        -- GAP: log2 a = 6 + P12 4.246 / 1023 - log2(x step)  (Q14; a = 64 .. 1214 virtual px)
+                        kb_ra <= x"A";                                   -- K4
+                        v_La := to_unsigned(98304, 18) + resize(s_g, 18) + resize(s_g(15 downto 4), 18);
                         case s_mcls is
                             when "10"   => s_La <= v_La - 16384;
                             when "01"   => s_La <= v_La - 9585;
@@ -723,17 +755,17 @@ begin
                         mac(A_RT, B_POW, P_ZERO, '0');                 -- a = (mantissa << (int - 5)) >> 5, Q4
                     when 102 =>
                         s_aq4 <= unsigned(mc_acc(19 downto 5));
-                        s_ang <= (r_g(2) xor x"8000") + 16384;          -- cos t
+                        s_ang <= (s_g xor x"8000") + 16384;          -- cos t
                         tr_mode <= '1'; tr_st <= "0001";
                     when 101 => mac(A_AQ4, B_RT, P_ZERO, '0');
                     when 100 =>
                         s_axq <= mc_acc(31 downto 11);                   -- a cos t, Q8
-                        s_ang <= r_g(2) xor x"8000";                    -- sin t
+                        s_ang <= s_g xor x"8000";                    -- sin t
                         tr_st <= "0001";
                     when 99 => mac(A_AQ4, B_RT, P_ZERO, '0');
                     when 98 =>
                         s_ayq <= mc_acc(31 downto 11);                   -- a sin t, Q8
-                        mac(A_N, B_T16, P_ZERO, '0');
+                        mac(A_N, B_T16, P_ZERO, '0'); kb_ra <= x"C";     -- (K4 used in the next clock) ; K6
                     when 97 =>
                         -- Like: the sigma frame turns with the axis, -2N t cycles
                         if s_like = '1' then s_comp <= to_unsigned(0, 16) - unsigned(mc_acc(14 downto 0) & '0');
@@ -746,10 +778,11 @@ begin
                         s_Cg <= v_cg;
                         s_cl <= (s_La & '0') + 131072;
                         -- K6 gain for the camera displacement in real px: 1080 x 1, 720p x 0.656, SD x 0.5
+                        kb_ra <= x"B";                                   -- K5
                         case s_mcls is
-                            when "10"   => s_gain <= "0" & r_g(4)(15 downto 9);
-                            when "01"   => s_gain <= ("0" & r_g(4)(15 downto 9)) + ("000" & r_g(4)(15 downto 11)) + ("00000" & r_g(4)(15 downto 13));
-                            when others => s_gain <= r_g(4)(15 downto 8);
+                            when "10"   => s_gain <= "0" & s_g(15 downto 9);
+                            when "01"   => s_gain <= ("0" & s_g(15 downto 9)) + ("000" & s_g(15 downto 11)) + ("00000" & s_g(15 downto 13));
+                            when others => s_gain <= s_g(15 downto 8);
                         end case;
                         if s_fine = '1' then s_D16 <= to_unsigned(10923, 16); else s_D16 <= to_unsigned(32768, 16); end if;
 
@@ -757,9 +790,9 @@ begin
                     -- 2^-12 .. 2^-2 cycle per field (piecewise-linear mantissa 1 + f/64, octave = ls / 64);
                     -- the glided K5 (the knob ring) is the speed, never the phase
                     when 86 =>
-                        s_vneg <= not r_g(3)(15);
-                        if r_g(3)(15) = '1' then s_av <= '0' & r_g(3)(14 downto 6);
-                        else                     s_av <= '0' & not r_g(3)(14 downto 6); end if;
+                        s_vneg <= not s_g(15);
+                        if s_g(15) = '1' then s_av <= '0' & s_g(14 downto 6);
+                        else                     s_av <= '0' & not s_g(14 downto 6); end if;
                     when 85 =>
                         v_u11 := resize(s_av, 11) - 24;
                         s_vzero <= v_u11(10);
@@ -770,22 +803,31 @@ begin
                         if s_vzero = '1' then s_spd <= (others => '0'); s_ssh <= (others => '0');
                         else
                             v_m7 := '1' & s_ls(5 downto 0);
-                            if s_vneg = '1' then v_m7 := not v_m7; end if;
-                            s_spd <= (19 downto 9 => s_vneg) & v_m7 & s_vneg & s_vneg;
-                            s_ssh <= s_ls(9 downto 6);
+                            v_m10 := resize(v_m7 & "00", 10);              -- x the format's eighths (4 or 5) << s_khi
+                            if s_k5 = '1' then v_m10 := v_m10 + v_m7; end if;
+                            if s_vneg = '1' then v_m10 := not v_m10; end if;
+                            s_spd <= (22 downto 12 => s_vneg) & v_m10 & s_vneg & s_vneg;
+                            if s_khi = '1' then s_ssh <= s_ls(9 downto 6) + 1; else s_ssh <= s_ls(9 downto 6); end if;
                         end if;
                     -- the two phase accumulators: tau travels at the step, sigma at half of it the other
                     -- way; one cycle = 2^20, they wrap forever without a seam
                     when 70 =>
-                        s_anit <= s_anit + s_spd;
-                        s_anis <= s_anis - unsigned(shift_right(signed(s_spd), 1));
+                        -- (a negative step is an inverted one: at 30 frames its fraction bits are dropped, so the
+                        -- steps there are the whole ones of v1.0.0)
+                        v_sp := s_spd;
+                        v_sh := unsigned(shift_right(signed(s_spd), 1));
+                        if s_vneg = '1' and s_khi = '1' then
+                            v_sp(2 downto 0) := "000"; v_sh(2 downto 0) := "000";
+                        end if;
+                        s_anit <= s_anit + v_sp;
+                        s_anis <= s_anis - v_sh;
                     when 69 =>
                         if s_fine = '1' then
-                            s_offs <= s_anis(19 downto 4) + s_comp + 5461;
-                            s_offt <= s_anit(19 downto 4) + 5461;
+                            s_offs <= s_anis(22 downto 7) + s_comp + 5461;
+                            s_offt <= s_anit(22 downto 7) + 5461;
                         else
-                            s_offs <= s_anis(19 downto 4) + s_comp;
-                            s_offt <= s_anit(19 downto 4);
+                            s_offs <= s_anis(22 downto 7) + s_comp;
+                            s_offt <= s_anit(22 downto 7);
                         end if;
                     when 68 => s_init <= '0';
                     when others => null;
@@ -807,8 +849,7 @@ begin
         if rising_edge(clk) then
             if mc_go = '1' then
                 case to_integer(mc_ac) is
-                    when A_KX   => va := resize(signed((not r_g(0)(15)) & r_g(0)(14 downto 3)), 18);
-                    when A_KY   => va := resize(signed((not r_g(1)(15)) & r_g(1)(14 downto 3)), 18);
+                    when A_KN   => va := resize(signed((not s_g(15)) & s_g(14 downto 3)), 18);
                     when A_E0   => va := signed(resize(s_e0, 18));
                     when A_E1   => va := signed(resize(s_e1, 18));
                     when A_RT   => va := s_rtv;
@@ -822,7 +863,7 @@ begin
                     when B_F6   => vb := signed(resize(s_f6, 17));
                     when B_POW  => vb := (others => '0'); vb(to_integer(mc_pw)) := '1';
                     when B_RT   => vb := resize(s_rtv, 17);
-                    when B_T16  => vb := signed(resize(r_g(2) xor x"8000", 17));
+                    when B_T16  => vb := signed(resize(s_g xor x"8000", 17));
                     when others => vb := (others => '0');
                 end case;
                 mc_as  <= resize(va, 32);
@@ -877,8 +918,9 @@ begin
 
     ------------------------------------------------------------------------
     -- EBR delay lines.  Write address = free-running counter; each read runs X behind it (never the
-    -- written address).
+    -- written address).  And the knob store.
     ------------------------------------------------------------------------
+    s_g <= unsigned(kb_f);
     dll_d <= lrr(9) & qsr(9)(1 downto 0) & qsr(9)(5 downto 3) & std_logic_vector(s9_lh);
     dls_d <= x"000" & g_avid & data_in.hsync_n & data_in.vsync_n & data_in.field_n;
     p_dl : process(clk)
@@ -891,6 +933,9 @@ begin
             dls_q <= dls(to_integer(s_wa - C_XS));
             sy(38) <= dls_q(3 downto 0);
             sy(39) <= sy(38);
+            kb_q <= kb_ram(to_integer(kb_ra));
+            kb_f <= kb_q;
+            if kw_we = '1' then kb_ram(to_integer(kw_a)) <= kw_d; end if;
         end if;
     end process p_dl;
 
@@ -912,7 +957,7 @@ begin
     ------------------------------------------------------------------------
     -- [D] SOURCE FIELD (kinetic riley): luma or the Osc lattice -> x K6 (a table refilled every field:
     -- (level - 16) * gain >> 6, Osc level * 2 gain >> 6) -> 64-px box (halved), edge-replicated and reloaded
-    -- at every line start -> vertical 1/16 IIR on every 8th column -> linear interpolation back to pixel
+    -- at every line start -> vertical IIR (1/16 .. 1/64 per line) on every 8th column -> linear interpolation back to pixel
     -- rate.  s_cv is tapped unaligned (the camera is never shown).
     ------------------------------------------------------------------------
     bx_d  <= "00000" & std_logic_vector(s_sl);
@@ -922,7 +967,9 @@ begin
         variable v_s   : unsigned(7 downto 0);
         variable v_tap : unsigned(10 downto 0);
         variable v_d   : signed(17 downto 0);
-        variable v_a   : signed(17 downto 0);
+        variable v_a, v_s18 : signed(17 downto 0);
+        variable v_a19 : signed(18 downto 0);
+        variable v_rc  : std_logic;
         variable v_x, v_y : unsigned(6 downto 0);
         variable v_g   : unsigned(8 downto 0);
     begin
@@ -950,13 +997,13 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avid_q = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_vs_pulse = '1' then s_ot <= s_ot + 1; end if;
+            if s_vs_pulse = '1' then s_ot <= s_ot + s_sp8; end if;
             if s_vs_d = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);
             end if;
             if s_ox(15) = '1' then v_x := not s_ox(14 downto 8); else v_x := s_ox(14 downto 8); end if;
             if s_oy(15) = '1' then v_y := not s_oy(14 downto 8); else v_y := s_oy(14 downto 8); end if;
@@ -982,12 +1029,23 @@ begin
             end if;
             s_bv <= s_sv; s_bcol <= s_col;
 
-            -- vertical IIR on every 8th column: q += (box / 2 - q + 8) >> 4
-            s_eb <= s_bsum(16 downto 1); s_eq <= unsigned(lb_q);
+            -- vertical IIR on every 8th column: q += (box / 2 - q + rounding) >> 4 (5, 6).  The field's first
+            -- line takes the box itself as q, so the last picture's bottom doesn't bend the top
+            s_bvd <= s_bv;
+            if s_vs_pulse = '1' then s_top <= '1';
+            elsif s_bvd = '1' and s_bv = '0' then s_top <= '0'; end if;
+            s_eb <= s_bsum(16 downto 1);
+            if s_top = '1' then s_eq <= s_bsum(16 downto 1); else s_eq <= unsigned(lb_q); end if;
             if s_bv = '1' and s_bcol(2 downto 0) = "111" then s_ev <= '1'; else s_ev <= '0'; end if;
             s_ecol <= s_bcol;
-            v_d := signed(resize(s_eb, 18)) - signed(resize(s_eq, 18)) + 8;
-            v_a := signed(resize(s_eq, 18)) + shift_right(v_d, 4);
+            v_d := signed(resize(s_eb, 18)) - signed(resize(s_eq, 18));
+            case s_ksh is                                       -- (the bit below the cut is the rounding)
+                when "00"   => v_s18 := shift_right(v_d, 4); v_rc := v_d(3);
+                when "01"   => v_s18 := shift_right(v_d, 5); v_rc := v_d(4);
+                when others => v_s18 := shift_right(v_d, 6); v_rc := v_d(5);
+            end case;
+            v_a19 := (signed(resize(s_eq, 18)) & '1') + (v_s18 & v_rc);
+            v_a := v_a19(18 downto 1);
             lb_wd <= unsigned(v_a(15 downto 0));
             lb_we <= s_ev; lb_wa <= s_ecol(10 downto 3);
             if s_ecol(10 downto 3) = 0 then s_efirst <= '1'; else s_efirst <= '0'; end if;
