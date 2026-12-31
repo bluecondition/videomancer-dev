@@ -4,7 +4,7 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- Videomancer SPECCY  v0.1.0
+-- Videomancer SPECCY
 -- ZX Spectrum screen re-render of incoming video
 --
 -- Redraws the picture the way a ZX Spectrum loading screen is drawn: chunky
@@ -108,6 +108,17 @@ architecture speccy of program_top is
       when others         => return to_unsigned(2, 3);
     end case;
   end function;
+  -- Motion steps in eighths per field: every format moves at the 1080p30
+  -- speed.
+  function f_eighths(t : std_logic_vector(3 downto 0)) return unsigned is
+  begin
+    case to_integer(unsigned(t)) is
+      when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);   -- 60 fields
+      when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);   -- 50
+      when 3 | 9 | 11              => return to_unsigned(10, 4);  -- 24, 25
+      when others                  => return to_unsigned(8, 4);   -- 30
+    end case;
+  end function;
   function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
   begin
     case to_integer(unsigned(t)) is
@@ -159,6 +170,7 @@ architecture speccy of program_top is
 
   -- controls (registered)
   signal s_scode    : unsigned(2 downto 0) := to_unsigned(1, 3);
+  signal s_k1_live  : std_logic := '0';                              -- K1 has left its default
   signal s_pat      : unsigned(1 downto 0) := (others => '0');
   signal s_hue      : unsigned(2 downto 0) := (others => '0');
   signal s_clash    : std_logic := '1';
@@ -184,6 +196,7 @@ architecture speccy of program_top is
   signal s_amps     : unsigned(8 downto 0) := to_unsigned(430, 9);    -- dither depth
   signal s_thr      : signed(11 downto 0) := to_signed(438, 12);      -- R / G threshold
   signal s_thrb     : signed(11 downto 0) := to_signed(438, 12);      -- B threshold
+  signal s_thrh     : signed(11 downto 0) := to_signed(580, 12);      -- BRIGHT threshold
   signal s_bl, s_br : unsigned(9 downto 0) := (others => '0');        -- border, pixel columns
   signal s_bt, s_bb : unsigned(8 downto 0) := (others => '0');        -- border, pixel rows
 
@@ -206,7 +219,10 @@ architecture speccy of program_top is
   signal s_row0     : std_logic := '1';
   signal s_saw_act  : std_logic := '0';
   signal s_fparity  : std_logic := '0';
-  signal s_fcount   : unsigned(9 downto 0) := (others => '0');
+  -- animation clock in eighths of 1/30 s: (13 downto 3) = 30ths of a second
+  signal s_ft       : unsigned(13 downto 0) := (others => '0');
+  signal s_spd      : unsigned(3 downto 0) := to_unsigned(8, 4);     -- eighths per field
+  signal s_roll     : unsigned(12 downto 0) := to_unsigned(2304, 13);  -- pilot-stripe roll per field
   signal s_acc_y, s_acc_cb, s_acc_cr : unsigned(13 downto 0) := (others => '0');
 
   -- tape-loading border stripes
@@ -344,8 +360,10 @@ begin
       v_r7 := unsigned(registers_in(7));
 
       -- K1 Size: 5 labels.  The firmware loads a labelled default as the raw
-      -- label INDEX, not a 0..1023 position: treat v < 5 as one (as c64).
-      if    v_r0 < 5   then s_scode <= v_r0(2 downto 0);
+      -- label INDEX, not a 0..1023 position: until the knob has moved, v < 5
+      -- is one.  Afterwards 0..4 is simply the bottom of the knob.
+      if v_r0 >= 5 then s_k1_live <= '1'; end if;
+      if    v_r0 < 5 and s_k1_live = '0' then s_scode <= v_r0(2 downto 0);
       elsif v_r0 < 205 then s_scode <= "000";
       elsif v_r0 < 410 then s_scode <= "001";
       elsif v_r0 < 615 then s_scode <= "010";
@@ -353,14 +371,11 @@ begin
       else                  s_scode <= "100";
       end if;
 
-      -- K2 Pattern: 4 labels
-      if v_r1 < 4 then s_pat <= v_r1(1 downto 0);
-      else             s_pat <= v_r1(9 downto 8);
-      end if;
+      -- K2 Pattern: 4 labels (the default is the first: index 0 = position 0)
+      s_pat <= v_r1(9 downto 8);
 
-      -- K5 Hue: 6 labels (channel orders)
-      if    v_r4 < 6   then s_hue <= v_r4(2 downto 0);
-      elsif v_r4 < 171 then s_hue <= "000";
+      -- K5 Hue: 6 labels (channel orders; the default is the first)
+      if    v_r4 < 171 then s_hue <= "000";
       elsif v_r4 < 342 then s_hue <= "001";
       elsif v_r4 < 512 then s_hue <= "010";
       elsif v_r4 < 683 then s_hue <= "011";
@@ -375,6 +390,8 @@ begin
       s_osc_on  <= registers_in(6)(4);
 
       -- Resolution scaling steps (constant within a mode)
+      s_spd  <= f_eighths(registers_in(8)(3 downto 0));
+      s_roll <= shift_left(resize(s_spd, 13), 8) + shift_left(resize(s_spd, 13), 5);  -- 9 lines at 30/s
       s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
       s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
       if s_xs = 4 then s_sd <= '1'; else s_sd <= '0'; end if;
@@ -451,15 +468,18 @@ begin
       if s_night = '1' then s_thrb <= s_thr - to_signed(220, 12);
       else                  s_thrb <= s_thr;
       end if;
+      -- Bright = Auto: a pixel is a bright one this far above the Level
+      -- threshold, so the bright / dim mix follows the Level knob.
+      s_thrh <= s_thr + to_signed(142, 12);
 
       -- Loading stripes: next stripe length less one line step (Q.8 virtual
       -- lines).  Pilot tone = even 36-line bars; data = 14 / 28 at random.
-      if s_fcount(7) = '0' then  v_len := to_unsigned(36 * 256, 15);
+      if s_ft(10) = '0' then  v_len := to_unsigned(36 * 256, 15);
       elsif s_ld_bit = '1' then  v_len := to_unsigned(28 * 256, 15);
       else                       v_len := to_unsigned(14 * 256, 15);
       end if;
       s_ld_lm <= v_len - resize(s_ys, 15);
-      if s_fcount(7) = '0' then
+      if s_ft(10) = '0' then
         if s_ld_tog = '1' then s_ld_col <= "101"; else s_ld_col <= "010"; end if;  -- cyan / red
       else
         if s_ld_tog = '1' then s_ld_col <= "110"; else s_ld_col <= "001"; end if;  -- yellow / blue
@@ -534,10 +554,10 @@ begin
     if rising_edge(clk) then
       v_x  := s_vxo(10 downto 1);
       v_yy := s_vy(18 downto 9);
-      o_pa <= v_x + shift_right(v_yy, 1) + shift_left(s_fcount, 1);
-      o_pb <= shift_left(v_yy, 1) - v_x - s_fcount;
-      o_pc <= shift_left(v_x, 1) + v_yy + shift_right(s_fcount, 1);
-      o_pd <= v_yy - shift_right(v_x, 1) + s_fcount;
+      o_pa <= v_x + shift_right(v_yy, 1) + s_ft(11 downto 2);
+      o_pb <= shift_left(v_yy, 1) - v_x - s_ft(12 downto 3);
+      o_pc <= shift_left(v_x, 1) + v_yy + s_ft(13 downto 4);
+      o_pd <= v_yy - shift_right(v_x, 1) + s_ft(12 downto 3);
       v_ta := f_tri(o_pa);
       v_tb := f_tri(o_pb);
       v_tc := f_tri(o_pc);
@@ -661,14 +681,14 @@ begin
           s_vyl <= (others => '0');
         end if;
         -- once per field, on the first vsync edge after active video
-        -- (analog vsync is serrated): swap attribute banks, roll the pilot
-        -- stripes by 9 virtual lines
+        -- (analog vsync is serrated): swap attribute banks, step the
+        -- animation clock, roll the pilot stripes (9 virtual lines at 30/s)
         if s_saw_act = '1' then
           s_saw_act <= '0';
           s_fparity <= not s_fparity;
-          s_fcount  <= s_fcount + 1;
-          if s_ld_cnt >= 2304 then
-            s_ld_cnt <= s_ld_cnt - 2304;
+          s_ft      <= s_ft + s_spd;
+          if s_ld_cnt >= s_roll then
+            s_ld_cnt <= s_ld_cnt - s_roll;
           end if;
         end if;
       end if;
@@ -795,7 +815,7 @@ begin
       if p7_b > p7_thb then v_b := '1'; else v_b := '0'; end if;
       if s_night = '1' and v_g = '1' and v_r = '1' then v_b := '0'; end if;
       q_idx <= v_g & v_r & v_b;
-      if p7_r > 580 or p7_g > 580 or p7_b > 580 then q_hb <= '1'; else q_hb <= '0'; end if;
+      if p7_r > s_thrh or p7_g > s_thrh or p7_b > s_thrh then q_hb <= '1'; else q_hb <= '0'; end if;
       q_v <= p7_v; q_col <= p7_col; q_first <= p7_first; q_ab <= p7_ab;
 
       -- line-buffer write
@@ -1034,14 +1054,19 @@ begin
       end case;
 
       -- stage 7: palette, chroma to the hardware's labels
+      -- (held for one clock after the line's last pixel, so that the
+      -- smoothing below finds that pixel itself as its right neighbour; in
+      -- the blanking the RAMs already show column 0, the left one)
       v_i := to_integer(d6_i);
-      pal_y <= C_PY(v_i);
-      if s_swap = '1' then
-        pal_u <= C_PCR(v_i);
-        pal_v <= C_PCB(v_i);
-      else
-        pal_u <= C_PCB(v_i);
-        pal_v <= C_PCR(v_i);
+      if s_avid_sr(5) = '1' or s_avid_sr(6) = '0' then
+        pal_y <= C_PY(v_i);
+        if s_swap = '1' then
+          pal_u <= C_PCR(v_i);
+          pal_v <= C_PCB(v_i);
+        else
+          pal_u <= C_PCB(v_i);
+          pal_v <= C_PCR(v_i);
+        end if;
       end if;
 
       -- stages 8..10: [1 2 1] / 4 horizontal smoothing on Y, U and V, built

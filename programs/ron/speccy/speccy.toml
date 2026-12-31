@@ -1,11 +1,11 @@
-# Speccy (v0.1.0, 2026-11-16): incoming video redrawn as a ZX Spectrum screen.
+# Speccy: incoming video redrawn as a ZX Spectrum screen.
 # Chunky square pixels, the eight Spectrum colours, ordered-dither textures and the attribute rule
 # (two colours per 8x8 cell).  See speccy.vhd.
 
 [program]
 processing_delay_clks = 12
 program_id = "com.czartroniks.speccy"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Speccy"
 author = "czartroniks"
@@ -114,16 +114,16 @@ display_max_value = 100
 name_label = "Dither"
 suffix_label = "%"
 
-# --- Presets (hand-written; recapture from the hardware with capture_preset.sh) ---
+# --- Presets ---
 
 [[preset]]
 name = "Castle Night"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 380
-rotary_potentiometer_3 = 380
-rotary_potentiometer_4 = 860
+rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 250
 rotary_potentiometer_5 = 80
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 822
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 1
@@ -135,10 +135,10 @@ linear_potentiometer_12 = 520
 name = "Loading Screen"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 100
-rotary_potentiometer_3 = 440
-rotary_potentiometer_4 = 760
+rotary_potentiometer_3 = 360
+rotary_potentiometer_4 = 520
 rotary_potentiometer_5 = 80
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 822
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 0
@@ -150,10 +150,10 @@ linear_potentiometer_12 = 900
 name = "Poster Flat"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 100
-rotary_potentiometer_3 = 420
-rotary_potentiometer_4 = 900
+rotary_potentiometer_3 = 350
+rotary_potentiometer_4 = 500
 rotary_potentiometer_5 = 80
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 822
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 1
@@ -165,10 +165,10 @@ linear_potentiometer_12 = 0
 name = "Mono Hatch"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 640
-rotary_potentiometer_3 = 500
+rotary_potentiometer_3 = 340
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 80
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 822
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -180,10 +180,10 @@ linear_potentiometer_12 = 1023
 name = "Big Blocks"
 rotary_potentiometer_1 = 720
 rotary_potentiometer_2 = 100
-rotary_potentiometer_3 = 440
-rotary_potentiometer_4 = 860
+rotary_potentiometer_3 = 345
+rotary_potentiometer_4 = 500
 rotary_potentiometer_5 = 80
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 822
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
@@ -195,10 +195,10 @@ linear_potentiometer_12 = 700
 name = "Free Colour"
 rotary_potentiometer_1 = 100
 rotary_potentiometer_2 = 900
-rotary_potentiometer_3 = 470
-rotary_potentiometer_4 = 700
+rotary_potentiometer_3 = 290
+rotary_potentiometer_4 = 420
 rotary_potentiometer_5 = 80
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 822
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -210,10 +210,10 @@ linear_potentiometer_12 = 1023
 name = "Acid Tape"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 380
-rotary_potentiometer_3 = 460
-rotary_potentiometer_4 = 1023
+rotary_potentiometer_3 = 320
+rotary_potentiometer_4 = 550
 rotary_potentiometer_5 = 420
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 822
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 1
@@ -225,10 +225,10 @@ linear_potentiometer_12 = 640
 name = "Osc Plasma"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 100
-rotary_potentiometer_3 = 470
-rotary_potentiometer_4 = 760
+rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 450
 rotary_potentiometer_5 = 80
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 822
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 1
