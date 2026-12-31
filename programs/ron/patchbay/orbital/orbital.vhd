@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Orbital v0.1.0 -- Patchbay: hydrogen orbitals.
+-- Orbital -- Patchbay: hydrogen orbitals.
 --
 -- The patch:
 --   H / V ramps (centred) -> polar coordinate generator (log2 r, angle; log-domain converters)
@@ -10,7 +10,7 @@
 --   angle + SPIN integrator -> ANGULAR waveshaper (associated-Legendre slice, five harmonics; table per field)
 --   RADIAL x ANGULAR -> log-domain multiplier -> |psi|, sign ; camera luma (slewed, AC-coupled) x K6 -> + psi
 --   log |psi| -> staircase quantiser (Bands) -> colouriser (Colours set, Colour) ; sign -> family (Phase)
---   |grad log psi| (finite differences, line store) -> edge softness (anti-aliasing class)
+--   |grad of the band phase| (finite differences, line store) -> edge softness, contour lines of even width
 --   below the 2^-8 floor (the nodal lines and ring, the far cloud) -> the ground (Ground: black / paper)
 --   beat LFO -> cos -> the next angular state (l + 1) folded into ANGULAR (EXCITE: the cloud sloshes and beats)
 --
@@ -48,10 +48,12 @@ architecture orbital of program_top is
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
     -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
     -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
-    -- program opens on the default the screen shows.
-    function f_lbl8(v : unsigned(9 downto 0)) return unsigned is
+    -- program opens on the default the screen shows.  Only until the knob has first moved ("live"): after
+    -- that the bottom of the knob is the first zone.
+    signal s_live0, s_live4 : std_logic := '0';
+    function f_lbl8(v : unsigned(9 downto 0); live : std_logic) return unsigned is
     begin
-        if v < 8 then
+        if v < 8 and live = '0' then
             case to_integer(v(2 downto 0)) is
                 when 0  => return to_unsigned(64, 10);
                 when 1  => return to_unsigned(192, 10);
@@ -65,9 +67,9 @@ architecture orbital of program_top is
         end if;
         return v;
     end function;
-    function f_lbl9(v : unsigned(9 downto 0)) return unsigned is
+    function f_lbl9(v : unsigned(9 downto 0); live : std_logic) return unsigned is
     begin
-        if v < 9 then
+        if v < 9 and live = '0' then
             case to_integer(v(3 downto 0)) is
                 when 0  => return to_unsigned(56, 10);
                 when 1  => return to_unsigned(170, 10);
@@ -209,7 +211,7 @@ architecture orbital of program_top is
     signal c_e1 : unsigned(7 downto 0) := (others => '0');
     signal c_acc : unsigned(13 downto 0) := (others => '0');
 
-    -- gradient line store (every 4th pixel): log2 |psi| (Q5)
+    -- gradient line store (every 4th pixel): the band phase averaged down the rows (Q9)
     type t_ls is array (0 to 511) of std_logic_vector(15 downto 0);
     signal lst : t_ls := (others => (others => '0'));
     attribute no_rw_check of lst : signal is true;
@@ -244,6 +246,7 @@ architecture orbital of program_top is
     signal s_wcol  : unsigned(10 downto 0) := (others => '0');
     signal s_lin   : unsigned(7 downto 0) := (others => '0');
     signal s_lav, s_lav2, s_f1, s_f2 : std_logic := '0';
+    signal s_fln   : std_logic := '1';                                   -- first active line of the field
     signal s_hc    : unsigned(4 downto 0) := (others => '0');
     signal s_lc    : unsigned(2 downto 0) := (others => '0');
     signal s_lcell, s_fcell, s_wcell : unsigned(7 downto 0) := (others => '0');
@@ -262,7 +265,7 @@ architecture orbital of program_top is
 
     -- oscillator source (Source = Osc): 2-D triangle lattice, drifting
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a field step: 16 and 12 each, both close after 2^14
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -271,6 +274,7 @@ architecture orbital of program_top is
     signal s_tid  : std_logic_vector(3 downto 0) := (others => '0');
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_xsr, s_xs : unsigned(2 downto 0) := to_unsigned(2, 3);
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);
     signal s_idle : unsigned(9 downto 0) := (others => '0');
     signal s_zone, s_zone_d, s_zgo : std_logic := '0';
     signal s_zc   : unsigned(11 downto 0) := (others => '0');
@@ -297,8 +301,8 @@ architecture orbital of program_top is
     signal z_neg  : std_logic := '0';
     signal z_k5z  : unsigned(2 downto 0) := "000";
     signal z_e    : unsigned(6 downto 0) := to_unsigned(14, 7);
-    signal z_binc : unsigned(9 downto 0) := (others => '0');
-    signal z_beat : unsigned(15 downto 0) := (others => '0');
+    signal z_binc : unsigned(11 downto 0) := (others => '0');            -- beat step x 2
+    signal z_beat : unsigned(16 downto 0) := (others => '0');
     signal z_spin : unsigned(19 downto 0) := (others => '0');
     signal z_l    : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal z_c0x  : unsigned(12 downto 0) := to_unsigned(3072, 13);
@@ -311,8 +315,6 @@ architecture orbital of program_top is
     signal z_g6z  : std_logic := '0';
     signal z_bm   : unsigned(6 downto 0) := to_unsigned(43, 7);
     signal z_iv   : unsigned(6 downto 0) := to_unsigned(47, 7);
-    type t_u6x5 is array (0 to 4) of unsigned(5 downto 0);
-    signal z_thr  : t_u6x5 := (to_unsigned(16, 6), to_unsigned(8, 6), to_unsigned(4, 6), to_unsigned(2, 6), to_unsigned(1, 6));
     signal z_mean : unsigned(11 downto 0) := (others => '0');
     signal c_x0   : signed(13 downto 0) := (others => '0');
     signal y_acc  : signed(19 downto 0) := (others => '0');
@@ -339,7 +341,7 @@ architecture orbital of program_top is
     signal ya     : signed(15 downto 0) := (others => '0');
     signal ycur, yprev, y0s : signed(11 downto 0) := (others => '0');
     signal y_hp   : std_logic := '0';
-    signal kt_a   : unsigned(8 downto 0) := (others => '0');
+    signal kt_a   : unsigned(7 downto 0) := (others => '0');
     signal kt_q   : unsigned(15 downto 0) := (others => '0');
 
     -- generated avid
@@ -365,13 +367,13 @@ architecture orbital of program_top is
     signal p6_lx, p6_ly : unsigned(12 downto 0) := (others => '0');
     signal p7_u : unsigned(12 downto 0) := (others => '0');
     signal p7_lh, p8_lh, p9_lh, p10_lh, p11_lh, p12_lh : unsigned(12 downto 0) := (others => '0');
-    signal p8_f, p9_f, p10_f : unsigned(2 downto 0) := (others => '0');
+    signal p8_f, p9_f, p10_f : unsigned(4 downto 0) := (others => '0');
     signal p10_g, p11_g : unsigned(8 downto 0) := (others => '0');
     signal p10_gs : unsigned(4 downto 0) := (others => '0');
     signal p10_a, p11_a : unsigned(11 downto 0) := (others => '0');
     signal p10_as : unsigned(5 downto 0) := (others => '0');
-    signal p11_pg : unsigned(7 downto 0) := (others => '0');
-    signal p11_pa : unsigned(8 downto 0) := (others => '0');
+    signal p11_pg : unsigned(9 downto 0) := (others => '0');
+    signal p11_pa : unsigned(10 downto 0) := (others => '0');
     signal p12_ug : unsigned(8 downto 0) := (others => '0');
     signal p12_ua : unsigned(11 downto 0) := (others => '0');
     signal p13_lr : unsigned(13 downto 0) := (others => '0');
@@ -380,13 +382,13 @@ architecture orbital of program_top is
     signal p14_rb : signed(14 downto 0) := (others => '0');
     signal p15_ip1, p15_ip2, p16_ip1, p16_ip2, p17_ip1, p17_ip2 : signed(6 downto 0) := (others => '0');
     signal p15_lm, p16_lm, p17_lm, p18_lm : signed(17 downto 0) := (others => '0');
-    signal p15_yf, p16_yf, p17_yf : unsigned(2 downto 0) := (others => '0');
+    signal p15_yf, p16_yf, p17_yf : unsigned(4 downto 0) := (others => '0');
     signal p17_m1, p17_m2 : unsigned(15 downto 0) := (others => '0');
     signal p17_y : signed(11 downto 0) := (others => '0');
     signal p17_ys : signed(9 downto 0) := (others => '0');
     signal p18_rb, p18_dec : unsigned(15 downto 0) := (others => '0');
     signal p18_y : signed(11 downto 0) := (others => '0');
-    signal p18_py : signed(13 downto 0) := (others => '0');
+    signal p18_py : signed(15 downto 0) := (others => '0');
     signal p19_v : signed(16 downto 0) := (others => '0');
     signal p19_s, p20_s, p21_s, p22_s, p23_s, p24_s, p25_s : signed(17 downto 0) := (others => '0');
     signal p19_yv : signed(12 downto 0) := (others => '0');
@@ -409,20 +411,22 @@ architecture orbital of program_top is
     signal sgb : t_sgb := (others => '0');
     signal p30_f : signed(15 downto 0) := (others => '0');
     signal p31_l : signed(17 downto 0) := (others => '0');
-    signal p32_lev : signed(17 downto 0) := (others => '0');
-    signal p32_lq, p33_lq, p34_lq, p35_lq : unsigned(9 downto 0) := (others => '0');
+    signal p32_lv : unsigned(9 downto 0) := (others => '0');
+    signal p32_ls : unsigned(2 downto 0) := (others => '0');
     signal p33_prod : unsigned(16 downto 0) := (others => '0');
     type t_bp is array (33 to 37) of std_logic;
     signal pos : t_bp := (others => '0');
     signal p34_phi : unsigned(13 downto 0) := (others => '0');
-    signal p34_dlx, p35_dlx, p35_dly : unsigned(9 downto 0) := (others => '0');
+    signal p35_dlx, p35_dly : unsigned(11 downto 0) := (others => '0');
     signal p35_k, p36_k, p37_k : unsigned(4 downto 0) := (others => '0');
     signal p35_f, p36_f, p37_f : unsigned(7 downto 0) := (others => '0');
     signal p31_g0, p32_g0, p33_g0, p34_g0, p35_g0 : std_logic := '0';
     signal p31_ix, p32_ix, p33_ix, p34_ix, p35_ix : unsigned(8 downto 0) := (others => '0');
     signal c30 : unsigned(10 downto 0) := (others => '0');
-    signal h_lqa, h_lqc : unsigned(9 downto 0) := (others => '0');
-    signal p36_gl : unsigned(10 downto 0) := (others => '0');
+    signal h_pa, h_pc : unsigned(13 downto 0) := (others => '0');        -- group: the rows above (averaged), this row
+    signal p36_gl : unsigned(12 downto 0) := (others => '0');
+    signal p37_fz : std_logic := '0';
+    signal p_top  : std_logic := '1';                                    -- first generated line of the field
     signal p37_cl : unsigned(2 downto 0) := (others => '0');
     type t_bk is array (38 to 40) of std_logic;
     signal bk : t_bk := (others => '0');
@@ -450,8 +454,10 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl0 <= f_lbl9(unsigned(registers_in(0)));
-            s_lbl4 <= f_lbl8(unsigned(registers_in(4)));
+            if unsigned(registers_in(0)) >= 9 then s_live0 <= '1'; end if;
+            if unsigned(registers_in(4)) >= 8 then s_live4 <= '1'; end if;
+            s_lbl0 <= f_lbl9(unsigned(registers_in(0)), s_live0);
+            s_lbl4 <= f_lbl8(unsigned(registers_in(4)), s_live4);
         end if;
     end process;
 
@@ -547,6 +553,12 @@ begin
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             s_oys <= f_oys(s_tid);
+            case to_integer(unsigned(s_tid)) is              -- motion: eighths of the 1080p30 step per field
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd <= to_unsigned(4, 4);
+                when 1 | 5 | 8 | 12          => s_spd <= to_unsigned(5, 4);
+                when 3 | 9 | 11              => s_spd <= to_unsigned(10, 4);
+                when others                  => s_spd <= to_unsigned(8, 4);
+            end case;
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -631,7 +643,7 @@ begin
                         z_zoom <= signed(shift_left(v_9, 2) + shift_left(v_9, 1)) - 3072;
                         z_m <= f_bm(unsigned(registers_in(2)));
                         z_neg <= not registers_in(2)(9);
-                        kt_a <= '0' & s_g(1)(12 downto 5);
+                        kt_a <= s_g(1)(12 downto 5);
                         -- Colour: 8 zones of 128 codes, latched 8 codes inside a zone, the ends always selected
                         v_k := s_lbl4;
                         if v_k < 8 then z_k5z <= "100";
@@ -639,17 +651,18 @@ begin
                         elsif v_k(6 downto 3) /= "0000" and v_k(6 downto 3) /= "1111" then
                             z_k5z <= v_k(9 downto 7) xor "100";
                         end if;
-                        -- Camera gain: log2 K6 (msb + linear mantissa), K6 = 0 -> off
+                        -- Camera gain: log2 K6 (msb + linear mantissa); at full K6 the camera's log level stands 1.5 octaves
+                        -- under the lobe peaks.  Under 4 (the glide rests within 2) -> off
                         v_g := s_g(2)(12 downto 3);
                         v_m := f_msb(v_g);
                         v_n := shift_left(v_g, 9 - to_integer(v_m(3 downto 0)));
-                        z_g6 <= signed(resize(v_m(3 downto 0) & v_n(8 downto 0), 16)) + 1536;
-                        if v_g = 0 then z_g6z <= '1'; else z_g6z <= '0'; end if;
+                        z_g6 <= signed(resize(v_m(3 downto 0) & v_n(8 downto 0), 16)) + 760;
+                        if v_g < 4 then z_g6z <= '1'; else z_g6z <= '0'; end if;
                         v_g := s_g(3)(12 downto 3);
                         z_e <= resize(v_g(9 downto 5), 7) + resize(v_g(9 downto 8), 7) + 3;
-                        z_binc <= resize(v_g(9 downto 1), 10) + 218;
+                        z_binc <= resize(v_g(9 downto 1), 12) + 218;
                     when 33 =>
-                        z_beat <= z_beat + z_binc;
+                        if s_spd(3) = '1' then z_binc <= shift_left(z_binc, 1); end if;     -- 8, 10 : 2 x, 4, 5 : 1 x
                         v_ri := to_integer(z_rk);
                         z_l   <= C_RN_L(v_ri)(2 downto 0);
                         z_c0x <= C_RN_C0(v_ri)(12 downto 0);
@@ -659,15 +672,10 @@ begin
                         z_lk9 <= C_RN_LK(v_ri);
                     when 34 =>
                         z_z9 <= resize(shift_right(signed(resize(z_ls, 16)) + resize(z_zoom, 16), 2), 15) + 1024;
-                        kt_a(8) <= '1';
+                        if s_spd(0) = '1' or s_spd(1) = '1' then z_binc <= z_binc + shift_right(z_binc, 2); end if;
                     when 35 =>
+                        z_beat <= z_beat + z_binc;
                         z_bm <= kt_q(13 downto 7); z_iv <= kt_q(6 downto 0);
-                    when 36 =>
-                        z_thr(0) <= kt_q(5 downto 0);
-                        z_thr(1) <= resize(shift_right(resize(kt_q(5 downto 0), 7) + 1, 1), 6);
-                        z_thr(2) <= resize(shift_right(resize(kt_q(5 downto 0), 7) + 3, 2), 6);
-                        z_thr(3) <= resize(shift_right(resize(kt_q(5 downto 0), 7) + 7, 3), 6);
-                        z_thr(4) <= resize(shift_right(resize(kt_q(5 downto 0), 7) + 15, 4), 6);
                     when 51 =>
                         -- x of the first pixel, xs (1 - W) in quarter virtual px (W = the standard width)
                         case to_integer(s_xs) is
@@ -697,6 +705,7 @@ begin
         variable v_y  : signed(15 downto 0);
         variable v_ys : signed(12 downto 0);
         variable v_i  : integer range 0 to 35;
+        variable v_li : unsigned(5 downto 0);
         variable v_ua : unsigned(11 downto 0);
         variable v_ub : unsigned(9 downto 0);
         variable v_ad, v_sm : signed(14 downto 0);
@@ -729,8 +738,13 @@ begin
                     c_run <= '1'; c_e <= (others => '0'); c_acc <= shift_left(resize(z_iv, 14), 1);
                 elsif c_run = '1' then
                     pl_a(7) <= s_pal; pl_a(6) <= c_e(7);
-                    if c_acc(13 downto 11) /= "000" then pl_a(5 downto 0) <= (others => '1');
-                    else pl_a(5 downto 0) <= c_acc(10 downto 5); end if;
+                    if c_acc(13 downto 11) /= "000" then v_li := (others => '1');
+                    else v_li := c_acc(10 downto 5); end if;
+                    -- on paper the ramp runs the other way: pale rims, dark cores (63 - 3/4 level); the lines keep to
+                    -- its dark half
+                    if s_paper = '0' then pl_a(5 downto 0) <= v_li;
+                    elsif s_look = '0' then pl_a(5 downto 0) <= (not v_li) + shift_right(v_li, 2);
+                    else pl_a(5 downto 0) <= '0' & not v_li(5 downto 1); end if;
                     if c_e(6 downto 0) = "1111111" then c_acc <= shift_left(resize(z_iv, 14), 1);
                     else c_acc <= c_acc + resize(z_iv, 14); end if;
                     c_e1 <= c_e; c_e <= c_e + 1;
@@ -751,15 +765,21 @@ begin
                     case to_integer(w_st) is
                         when 1 => va <= resize(z_e, 8); w_wt <= '1'; w_st <= w_st + 1;
                         when 2 => w_se <= w_sin; va <= to_unsigned(64, 8) - resize(z_e, 8); w_wt <= '1'; w_st <= w_st + 1;
-                        when 3 => w_ce <= w_sin; va <= z_beat(15 downto 8) + 64; w_wt <= '1'; w_st <= w_st + 1;
+                        when 3 => w_ce <= w_sin; va <= z_beat(16 downto 9) + 64; w_wt <= '1'; w_st <= w_st + 1;
                         when 4 =>                                    -- beta = sin e cos(beat)
                             v_a := resize(w_se, 13); v_b := w_sin; v_go := '1'; w_st <= w_st + 1;
                         when 5 =>                                    -- Spin m^2
                             w_beta <= resize(shift_right(mu_s(22 downto 0), 8), 10);
                             v_a := signed(resize(z_m, 13)); v_b := signed(resize(z_m, 10)); v_go := '1';
                             w_st <= w_st + 1;
-                        when 6 =>                                    -- x 170
-                            v_a := resize(mu_s(20 downto 8), 13); v_b := to_signed(170, 10); v_go := '1';
+                        when 6 =>                                    -- x 170, x eighths / 8
+                            v_a := resize(mu_s(20 downto 8), 13); v_go := '1';
+                            case to_integer(s_spd) is
+                                when 4      => v_b := to_signed(85, 10);
+                                when 5      => v_b := to_signed(106, 10);
+                                when 10     => v_b := to_signed(212, 10);
+                                when others => v_b := to_signed(170, 10);
+                            end case;
                             w_st <= w_st + 1;
                         when 7 =>                                    -- spin
                             if z_m /= 0 then
@@ -900,11 +920,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -946,7 +966,8 @@ begin
             end if;
             v_d := signed(resize(s_sum8 & '0', 13)) - signed(resize(s_old, 13));
             v_d := signed(resize(s_old, 13)) + shift_right(v_d, 3);
-            s_new   <= unsigned(v_d(11 downto 0));
+            -- the field's first line loads the average itself: nothing of the field before is left
+            if s_fln = '1' then s_new <= s_sum8 & '0'; else s_new <= unsigned(v_d(11 downto 0)); end if;
             s_wcell <= s_fcell;
             s_f2    <= s_f1;
             s_lb_we <= s_f2;
@@ -957,7 +978,15 @@ begin
             -- the line end (no edge stripe), then load cell 0 so the slew settles for the next line
             s_lav2 <= s_lav;
             if s_lav2 = '1' then s_hc <= (others => '0'); elsif s_hc /= 31 then s_hc <= s_hc + 1; end if;
-            if s_lav2 = '1' or s_hc = 31 then s_lv <= unsigned(s_lb_q(11 downto 0)); end if;
+            if s_lav2 = '1' or s_hc = 31 then
+                if s_fln = '1' then s_lv <= s_sum8 & '0'; else s_lv <= unsigned(s_lb_q(11 downto 0)); end if;
+            end if;
+            -- first line: set in the vblank zone, cleared as that line's last cell average is taken
+            if s_zone = '1' then
+                s_fln <= '1'; s_sum8 <= (others => '0');
+            elsif s_lav = '0' and s_lav2 = '1' then
+                s_fln <= '0';
+            end if;
             v_e  := signed(resize(s_lv & "0000", 17)) - signed(resize(s_h1, 17));
             v_e  := signed(resize(s_h1, 17)) + shift_right(v_e, 3);
             s_h1 <= unsigned(v_e(15 downto 0));
@@ -1016,9 +1045,8 @@ begin
         variable v_n16 : unsigned(15 downto 0);
         variable v_n11 : unsigned(10 downto 0);
         variable v_ad  : unsigned(18 downto 0);
-        variable v_lv  : unsigned(10 downto 0);
         variable v_dd  : signed(18 downto 0);
-        variable v_mx, v_mn : unsigned(9 downto 0);
+        variable v_mx, v_mn : unsigned(11 downto 0);
         variable v_thr : unsigned(8 downto 0);
         variable v_rp  : unsigned(15 downto 0);
         variable v_jj  : unsigned(1 downto 0);
@@ -1027,7 +1055,9 @@ begin
         variable v_u8, v_v8, v_sw : unsigned(7 downto 0);
         variable v_by, v_bu, v_bv, v_ty : unsigned(9 downto 0);
         variable v_s11 : unsigned(10 downto 0);
-        variable v_d11 : unsigned(10 downto 0);
+        variable v_d13 : unsigned(12 downto 0);
+        variable v_d14 : unsigned(13 downto 0);
+        variable v_s9  : unsigned(8 downto 0);
     begin
         if rising_edge(clk) then
             av(1) <= g_avid;
@@ -1060,8 +1090,8 @@ begin
             if fl(6)(2) = '1' then v_u := p6_ly - p6_lx; p7_lh <= p6_ly;
             else v_u := p6_lx - p6_ly; p7_lh <= p6_lx; end if;
             p7_u <= v_u;
-            -- 8: table address, 3-bit fraction
-            ug_a <= p7_u(12 downto 5); p8_f <= p7_u(4 downto 2); p8_lh <= p7_lh;
+            -- 8: table address, 5-bit fraction
+            ug_a <= p7_u(12 downto 5); p8_f <= p7_u(4 downto 0); p8_lh <= p7_lh;
             -- 9: ROM ; 10: fabric
             p9_f <= p8_f; p9_lh <= p8_lh;
             p10_g <= unsigned(ug_q(31 downto 23)); p10_gs <= unsigned(ug_q(22 downto 18));
@@ -1071,8 +1101,8 @@ begin
             p11_pg <= p10_gs * p10_f; p11_pa <= p10_as * p10_f;
             p11_g <= p10_g; p11_a <= p10_a; p11_lh <= p10_lh;
             -- 12
-            p12_ug <= p11_g - resize(p11_pg(7 downto 3), 9);
-            p12_ua <= p11_a - resize(p11_pa(8 downto 3), 12);
+            p12_ug <= p11_g - resize(p11_pg(9 downto 5), 9);
+            p12_ua <= p11_a - resize(p11_pa(10 downto 5), 12);
             p12_lh <= p11_lh;
             -- 13: log2 r (Q9) ; octant angle
             p13_lr <= resize(p12_lh, 14) + resize(p12_ug, 14);
@@ -1098,7 +1128,7 @@ begin
             v_lm := v_la + v_lb;
             p15_lm <= resize(v_lm + resize(z_ln9, 21), 18);
             v_t := p14_th + z_spin(19 downto 6);
-            yt_ra <= v_t(13 downto 7); p15_yf <= v_t(6 downto 4);
+            yt_ra <= v_t(13 downto 7); p15_yf <= v_t(6 downto 2);        -- 5 bits: steps of the angle under a pixel (even contours)
             -- 16: ROM / RAM ; 17: fabric
             p16_ip1 <= p15_ip1; p16_ip2 <= p15_ip2; p16_lm <= p15_lm; p16_yf <= p15_yf;
             p17_m1 <= ex1_q; p17_m2 <= ex2_q; p17_ip1 <= p16_ip1; p17_ip2 <= p16_ip2; p17_lm <= p16_lm;
@@ -1109,7 +1139,7 @@ begin
             -- 19: c0 - r ; l log r + LN - decay ; Y
             p19_v <= signed(resize(z_c0x, 17)) - signed(resize(p18_rb, 17));
             p19_s <= p18_lm - signed(resize(p18_dec, 18));
-            p19_yv <= resize(p18_y, 13) + resize(shift_right(p18_py, 3), 13);
+            p19_yv <= resize(p18_y, 13) + resize(shift_right(p18_py, 5), 13);
             -- 20: magnitudes (zero reads as 1) ; the sign of psi
             v_v := p19_v; if v_v(16) = '1' then v_v := -v_v; end if;
             p20_av <= unsigned(v_v(15 downto 0));
@@ -1160,47 +1190,59 @@ begin
             if av(30) = '1' then c30 <= c30 + 1; else c30 <= (others => '0'); end if;
             lst_ra <= c30(10 downto 2); p31_ix <= c30(10 downto 2);
             if c30(1 downto 0) = "00" then p31_g0 <= '1'; else p31_g0 <= '0'; end if;
-            -- 32: level above the floor ; log2 |psi| for the gradient (Q5)
-            p32_lev <= p31_l - 8192;
-            if p31_l(17) = '1' then p32_lq <= (others => '0');
-            elsif p31_l(16 downto 14) /= "000" then p32_lq <= (others => '1');
-            else p32_lq <= unsigned(p31_l(13 downto 4)); end if;
+            -- 32: level above the floor (L - 8192), clamped to 0 .. 8191 (its bits 12 .. 3 go into the product)
+            if p31_l(17) = '1' or p31_l(17 downto 13) = "00000" then
+                p32_lv <= (others => '0'); p32_ls <= (others => '0');
+            elsif p31_l(16 downto 14) /= "000" then
+                p32_lv <= (others => '1'); p32_ls <= (others => '1');
+            else
+                p32_lv <= unsigned(p31_l(12 downto 3)); p32_ls <= unsigned(p31_l(2 downto 0));
+            end if;
             p32_g0 <= p31_g0; p32_ix <= p31_ix;
             -- 33: band phase product ; the line store data (fabric)
-            if p32_lev(17) = '1' or p32_lev = 0 then v_lv := (others => '0'); pos(33) <= '0';
-            elsif p32_lev(16 downto 13) /= "0000" then v_lv := (others => '1'); pos(33) <= '1';
-            else v_lv := unsigned(p32_lev(12 downto 2)); pos(33) <= '1'; end if;
-            p33_prod <= v_lv(10 downto 1) * z_bm;
+            if p32_lv = 0 and p32_ls = 0 then pos(33) <= '0'; else pos(33) <= '1'; end if;
+            p33_prod <= p32_lv * z_bm;
             for k in 34 to 37 loop pos(k) <= pos(k - 1); end loop;
             lst_f <= lst_q;
-            p33_lq <= p32_lq; p33_g0 <= p32_g0; p33_ix <= p32_ix;
-            -- 34: phase (Q8 bands) ; |d log| across ; the group's values (this row, the row above)
+            p33_g0 <= p32_g0; p33_ix <= p32_ix;
+            -- 34: phase (Q8 bands)
             if pos(33) = '1' then p34_phi <= resize(p33_prod(16 downto 3), 14); else p34_phi <= (others => '0'); end if;
-            --     (|d| in one's complement: one carry chain)
-            v_d11 := resize(p33_lq, 11) - resize(p34_lq, 11);
-            if av(34) = '0' then p34_dlx <= (others => '0');
-            elsif v_d11(10) = '1' then p34_dlx <= not v_d11(9 downto 0);
-            else p34_dlx <= v_d11(9 downto 0); end if;
-            if p33_g0 = '1' then h_lqa <= unsigned(lst_f(9 downto 0)); h_lqc <= p33_lq; end if;
-            p34_lq <= p33_lq; p34_g0 <= p33_g0; p34_ix <= p33_ix;
-            -- 35: band, fraction ; |d log| down
+            p34_g0 <= p33_g0; p34_ix <= p33_ix;
+            -- 35: band, fraction ; |d phase| across two pixels ; the group's values (this row, the rows above averaged;
+            --     on the field's first line this row itself)
             if p34_phi(13 downto 8) > 31 then p35_k <= (others => '1'); else p35_k <= p34_phi(12 downto 8); end if;
             p35_f <= p34_phi(7 downto 0);
-            v_d11 := resize(h_lqc, 11) - resize(h_lqa, 11);
-            if v_d11(10) = '1' then p35_dly <= not v_d11(9 downto 0); else p35_dly <= v_d11(9 downto 0); end if;
-            p35_dlx <= p34_dlx; p35_lq <= p34_lq; p35_g0 <= p34_g0; p35_ix <= p34_ix;
-            -- 36: |grad log psi| ~ max + min / 2 ; line store write (the group's first pixel)
+            --     (|d| in one's complement: one carry chain)
+            v_d13 := p34_phi(12 downto 0) - (p36_k & p36_f);
+            if av(36) = '0' then p35_dlx <= (others => '0');
+            elsif v_d13(12) = '1' then p35_dlx <= not v_d13(11 downto 0);
+            else p35_dlx <= v_d13(11 downto 0); end if;
+            if s_zone = '1' then p_top <= '1';
+            elsif av(38) = '1' and av(37) = '0' then p_top <= '0'; end if;
+            if p34_g0 = '1' then
+                h_pc <= p34_phi(12 downto 0) & '0';
+                if p_top = '1' then h_pa <= p34_phi(12 downto 0) & '0'; else h_pa <= unsigned(lst_f(13 downto 0)); end if;
+            end if;
+            p35_g0 <= p34_g0; p35_ix <= p34_ix;
+            -- 36: |grad phase| ~ max + min / 2, per two pixels (the average of the rows above lags two rows) ;
+            --     line store write (the group's first pixel): halfway from the average to this row
+            v_d14 := h_pc - h_pa;
+            if v_d14(13) = '1' then p35_dly <= not v_d14(12 downto 1); else p35_dly <= v_d14(12 downto 1); end if;
             if p35_dlx >= p35_dly then v_mx := p35_dlx; v_mn := p35_dly; else v_mx := p35_dly; v_mn := p35_dlx; end if;
-            p36_gl <= resize(v_mx, 11) + resize(v_mn(9 downto 1), 11);
+            p36_gl <= resize(v_mx, 13) + resize(v_mn(11 downto 1), 13);
             p36_k <= p35_k; p36_f <= p35_f;
-            lst_we <= av(35) and p35_g0; lst_wa <= p35_ix; lst_wd <= "000000" & std_logic_vector(p35_lq);
-            -- 37: edge softness class (per-field thresholds)
-            if p36_gl >= z_thr(0) then p37_cl <= "000";
-            elsif p36_gl >= z_thr(1) then p37_cl <= "001";
-            elsif p36_gl >= z_thr(2) then p37_cl <= "010";
-            elsif p36_gl >= z_thr(3) then p37_cl <= "011";
-            elsif p36_gl >= z_thr(4) then p37_cl <= "100";
+            v_d14 := h_pc - h_pa;
+            lst_we <= av(35) and p35_g0; lst_wa <= p35_ix;
+            lst_wd <= "00" & std_logic_vector(h_pa + unsigned(shift_right(signed(v_d14), 1)));
+            -- 37: edge softness class (a ramp of 0.8 .. 1.6 pixels) ; the contour line, two pixels wide whatever the slope
+            if p36_gl(12 downto 9) /= "0000" or (p36_gl(8) = '1' and p36_gl(7 downto 6) /= "00") then p37_cl <= "000";
+            elsif p36_gl(8) = '1' or (p36_gl(7) = '1' and p36_gl(6 downto 5) /= "00") then p37_cl <= "001";
+            elsif p36_gl(7) = '1' or (p36_gl(6) = '1' and p36_gl(5 downto 4) /= "00") then p37_cl <= "010";
+            elsif p36_gl(6) = '1' or (p36_gl(5) = '1' and p36_gl(4 downto 3) /= "00") then p37_cl <= "011";
+            elsif p36_gl(5) = '1' or (p36_gl(4) = '1' and p36_gl(3 downto 2) /= "00") then p37_cl <= "100";
             else p37_cl <= "101"; end if;
+            v_s9 := resize(p36_f, 9) + resize(p36_gl(7 downto 0), 9);
+            if v_s9(8) = '1' or v_s9(7 downto 2) = "111111" then p37_fz <= '1'; else p37_fz <= '0'; end if;
             p37_k <= p36_k; p37_f <= p36_f;
             -- 38: soft staircase, fringe -> colouriser RAM address ; black (below the floor / off the lines)
             v_thr := to_unsigned(256, 9) - shift_right(to_unsigned(256, 9), to_integer(p37_cl));
@@ -1211,7 +1253,7 @@ begin
                 if v_rp > 255 then v_jj := "11"; else v_jj := v_rp(7 downto 6); end if;
             end if;
             v_kk := p37_k; v_fz := '0';
-            if p37_cl >= 2 and resize(p37_f, 10) >= to_unsigned(256, 10) - shift_right(to_unsigned(512, 10), to_integer(p37_cl)) then
+            if p37_cl >= 2 and p37_fz = '1' then
                 v_fz := '1';
                 if p37_k >= 29 then v_kk := (others => '1'); else v_kk := p37_k + 2; end if;
             end if;

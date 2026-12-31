@@ -71,11 +71,11 @@ def b10():
 
 
 def k4tab():
-    """per glided K4 / 4: (bm = 4 N, iv = 2048 / bm, t0 = ceil(2048 / 3 bm))"""
+    """per glided K4 / 4: (bm = 4 N, iv = 2048 / bm)"""
     out = []
     for q in range(256):
         bm = 20 + round(92 * (q / 255.0) ** 2)
-        out.append((bm, 2048 // bm, -(-2048 // (3 * bm))))
+        out.append((bm, 2048 // bm))
     return out
 
 
@@ -279,9 +279,8 @@ def main():
     items = ['x"%02X%02X%02X"' % c for c in palrom()]
     o.append("    constant C_OPAL : t_u24_256 := (\n" + ",\n".join("        " + ", ".join(items[i:i + 8]) for i in range(0, len(items), 8)) + ");\n")
     arr("C_SIN8", "t_u9_65", sin8(), 9)
-    o.append("    type t_u16_512b is array (0 to 511) of unsigned(15 downto 0);\n")
     kt = k4tab()
-    arr("C_K4T", "t_u16_512b", [(b << 7) | iv for (b, iv, t) in kt] + [t for (b, iv, t) in kt], 16)
+    arr("C_K4T", "t_u16_256", [(b << 7) | iv for (b, iv) in kt], 16)
     rc = rung_consts()
     o.append("    type t_rn_u is array (0 to 8) of unsigned(15 downto 0);\n")
     o.append("    type t_rn_s is array (0 to 8) of signed(15 downto 0);\n")

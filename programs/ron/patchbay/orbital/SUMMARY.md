@@ -1,5 +1,24 @@
 # Orbital: hydrogen orbitals as a patch
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- Camera: the octave offset of the camera's log level is +760 instead of +1536, so K6 = 100 % is what 35 % was
+  (Osc too). Below 4 counts K6 now switches the camera off (the glide stops 1-2 counts short of 0).
+- Paper (S9): the colouriser is written with its ramp the other way round, pale rims to dark cores (63 - 3/4
+  level); in Lines the ink keeps to the dark half. Black is untouched and the pixel path is the same.
+- Contour lines: the slope is now taken from the band phase itself (Q8), across over two pixels and down against a
+  running average of the rows above in the line store; a line is every pixel within one slope of the band edge, so
+  it is two pixels wide at any slope. The interpolation fractions of the angle and ratio tables went from 3 to 5
+  bits: the 3-bit angle fraction was the main cause of the comb. The width half of the K4 table is gone.
+- Presets: Neon Lines has K1 = 512 (middle of 3d) on Black; Big 1s has K2 = 760, K6 = 700. Init comes first.
+- K1 and K5: the label-index decode holds only until the knob has first been past the labels (s_live0, s_live4).
+- Top edge: on the field's first line the slews take the plain cell average (s_fln), nothing from the last picture.
+- Same speed in every format: 1080p30 is unchanged; spin and beat count eighths of its step per field (s_spd).
+- Timing: the level clamp moved one stage ahead, to 32 (same values), which cleared the slowest path.
+- Numbers: 6,815 cells, 23 block RAMs, HD Analog 91.2 / 91.0 MHz (seeds 4 / 1), HD Standalone 89.2 MHz (seed 4), SD Dual
+  7,059 cells and 27 block RAMs. Nothing left out.
+- Build (stock LZX flow on core 1.0.3, seed 4, 8 of 8): MHz HD Analog 91.17, SD Analog 88.18, HD HDMI 86.16, SD HDMI 86.06, HD Dual 84.63, SD Dual 79.99, HD Standalone 89.17, SD Standalone 88.06; HD HDMI HSYNC -1.15 ns.
+
 **v0.1.0 built 2026-11-29, not flashed.** Patchbay (wave 3). A polar coordinate generator drives a radial
 function generator (a damped wavefolder, r^l (c0 + c1 r) e^(-r/n)) and an angular waveshaper (associated Legendre
 lobes); their product psi is banded on log density by a staircase colouriser, the sign of psi picks a warm or a

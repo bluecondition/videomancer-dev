@@ -7,7 +7,7 @@
 processing_delay_clks = 48
 program_id = "com.czartroniks.orbital"
 program_name = "Orbital"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -110,6 +110,21 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 639
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 300
+
+[[preset]]
 name = "Orbital"
 rotary_potentiometer_1 = 639
 rotary_potentiometer_2 = 512
@@ -186,7 +201,7 @@ linear_potentiometer_12 = 450
 
 [[preset]]
 name = "Neon Lines"
-rotary_potentiometer_1 = 460
+rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 620
 rotary_potentiometer_4 = 512
@@ -194,7 +209,7 @@ rotary_potentiometer_5 = 585
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
 toggle_switch_8 = 0
-toggle_switch_9 = 1
+toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 0
 linear_potentiometer_12 = 300
@@ -202,11 +217,11 @@ linear_potentiometer_12 = 300
 [[preset]]
 name = "Big 1s"
 rotary_potentiometer_1 = 50
-rotary_potentiometer_2 = 300
+rotary_potentiometer_2 = 760
 rotary_potentiometer_3 = 620
 rotary_potentiometer_4 = 900
 rotary_potentiometer_5 = 585
-rotary_potentiometer_6 = 1023
+rotary_potentiometer_6 = 700
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
