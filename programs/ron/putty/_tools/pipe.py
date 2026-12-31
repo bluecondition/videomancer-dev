@@ -427,9 +427,10 @@ class Pipe:
         s.nodes.append(n)
         return s._leaf(n, x)
 
-    def rom2a(s, table, a, name=None, w=None):
+    def rom2a(s, table, a, name=None, w=None, even=False):
         """one table in block RAM read twice for each pair of pixels (odd pixel p and the even one after it) -> (result a, a function that takes the second address b and gives its result).
-        Both addresses are looked at on odd pixels, at times an odd number of clocks apart (the solver sees to that); both results stay for the pixels p and p + 1. b may depend on result a"""
+        Both addresses are looked at on odd pixels, at times an odd number of clocks apart (the solver sees to that); both results stay for the pixels p and p + 1. b may depend on result a.
+        even: the pairs begin with an even pixel (so the pixel left of the picture, which the output's colour filter looks at, has its own)"""
         nm = s.nm(name, "rom")
         t = [int(v) for v in table]
         x = X(s, "const", (0,), min(t), max(t), 0, w)
@@ -437,7 +438,7 @@ class Pipe:
         def node(q, y):
             n = Node(s.nm(nm + "_" + q), "rom2", 2)
             assert y.w <= int(math.ceil(math.log2(len(t)))) and not y.s, ("rom2 address", y.w)
-            n.table, n.addr, n.base, n.first = t, y, nm, q == "a"
+            n.table, n.addr, n.base, n.first, n.even = t, y, nm, q == "a", even
             s._refs(y, n, 2, set())
             s.nodes.append(n)
             return n
@@ -935,7 +936,7 @@ class Pipe:
                     D.append("signal g_%s, h_%s : std_logic := '0';" % (g, g))
                     aw = size.bit_length() - 1
                     pa = wire("%s when g_%s = '1' else %s" % (ex(n.addr, aw, n.t - 2), g, ex(o_.addr, aw, o_.t - 2)), aw)
-                    C.append("if p_ax(%d) = '1' then g_%s <= not g_%s; else g_%s <= '0'; end if;" % (n.t - 2, g, g, g))
+                    C.append("if p_ax(%d) = '1' then g_%s <= not g_%s; else g_%s <= '%d'; end if;" % (n.t - 2, g, g, g, n.even))
                     C.append("h_%s <= g_%s;" % (g, g))
                     C.append("q_%s <= unsigned(C_%s(to_integer(%s)));" % (g, g, pa))
                     C.append("if h_%s = '1' then %s <= q_%s; else %s <= q_%s; end if;" % (g, b, g, s.pre + o_.name, g))

@@ -197,7 +197,7 @@ class Env:
             t = np.array(n.table + [0] * (4096 - len(n.table)), np.int64)
             v = np.broadcast_to(t[E.raw(n.addr)], (len(E.lines), E.x.shape[1]))
             i = np.arange(v.shape[1])
-            return v[:, np.where(E.x[0] & 1, i, (i - 1).clip(0))]
+            return v[:, np.where((E.x[0] & 1) ^ int(n.even), i, (i - 1).clip(0))]
         if n.kind == "tabl":
             t = E.tabs[n.name]
             v = E.raw(n.addr)
@@ -221,6 +221,8 @@ class Env:
             g = "sc" if "q_c" in q else "st"
             s = E.store[g]
             i, j = int(q[q.index("q_") + 3]), int(q[q.index("q_") + 4])
+            if g == "st" and "ring" in E.store:
+                return s[E.store["ring"][E.lines[:, None], r * 2 + i], c * 2 + j]
             v = s[r * 2 + i, c * 2 + j] if g == "st" else np.where(E.raw(n.sel) & 1, s[1][r * 2 + i, c * 2 + j], s[0][r * 2 + i, c * 2 + j])
             return v
         raise SystemExit("no numbers for a node of kind " + n.kind)
@@ -277,6 +279,53 @@ def store(f, W, H, cls):
     return dict(st=st, sc=q)
 
 
+def ringstore(f, W, H, cls):
+    """the sharp store (base38.RING_B) from a frame, exactly like the writer: every row of the picture (rows x 512 places of 4 bits), which of them stands in a place of the ring on every line, colour"""
+    y = ((f[..., 0] >> 2) - 16).clip(0, 255).astype(np.int64)
+    cr, cb = ((f[..., 1] - 512) >> 2).astype(np.int64), ((f[..., 2] - 512) >> 2).astype(np.int64)
+    sd, md = cls >= 3, cls == 2
+    h = {0: 3, 4: 1, 6: 1}.get(cls, 2)
+    K = {0: 12, 2: 12, 3: 8, 4: 8}.get(cls, 9)
+    if md:
+        ph, k, L = 0, 0, [[]]
+        for x in range(W):
+            L[k].append(x)
+            ph += 3
+            if ph >= 8:
+                ph, k = ph - 8, k + 1
+                L.append([])
+        L = np.array([q[-2:] for q in L if len(q) > 1])
+        m, first = y[:, L].sum(2) >> 1, [-(-64 * i // 3) for i in range(len(L) // 8)]
+    else:
+        z = 2 if sd else 4
+        m, first = y.reshape(H, W // z, z).sum(2) // z, [8 * z * i for i in range(W // z // 8)]
+    N, n = m.shape[1], H // h
+    a = m[0:n * h:h]
+    for j in range(1, h):
+        a = (a + m[j:n * h:h]) >> 1
+    p = np.pad(a, ((0, 0), (1, 1)), mode="edge")
+    r, c = np.mgrid[0:n, 0:N]
+    st = np.zeros((n, 512), np.int64)
+    st[:, 1:N + 1] = ((2 * a - ((p[:, :-2] + p[:, 2:]) >> 1) + ((((c + 1) ^ r) & 1) << 3) + ((r & 1) << 2) + 2) >> 4).clip(0, 15)
+    sc = [np.zeros((32, 64), np.int64) for i in range(2)]
+    for k, x in enumerate(first):
+        x += x & 1
+        for q, i in enumerate(range(0, n - 7, K)):
+            for z, t in enumerate((cr, cb)):
+                v = t[np.arange(i, i + 8) * h][:, x + z:x + 16:2].sum() >> 6
+                j = k + 1 if k else 0
+                v = min(7, max(-8, (v + (((j ^ q) & 1) << 2) + ((q & 1) << 1) + 1) >> 3))
+                sc[z][q, j] = v
+                if k == 0: sc[z][q, 1] = v
+                if k == len(first) - 1: sc[z][q, j + 1] = v
+    T = np.zeros((H, 32), np.int64)
+    done = np.arange(H) // h                                                # whole rows above every line
+    for i in range(32):
+        q = done - 1 - (done - 1 - i) % 30                                  # the last row = i (mod 30) among them
+        T[:, i] = i if i < 2 else np.where((q >= 2) & (done > i), q, n - 1 - (n - 1 - i) % 30)
+    return dict(st=st, sc=sc, ring=T)
+
+
 class Run:
     def __init__(R, name, pre=0, tid=7, n=24, ov=None, clip="street", t=5.0, m=None, ext=None, built=None):
         R.m = m or make.load(name)
@@ -288,19 +337,24 @@ class Run:
         e = cpu38.Emu(R.c)
         g = emu.regs(R.m, pre, tid, ov)
         g["ext"] = getattr(R.m, "EXTV", 0)                                 # (what a source outside the pipeline would tell the processor)
+        keep, tabs = {}, [q for q in R.P.nodes + (R.P.Q.nodes if R.P.Q else []) if q.kind == "tabl" and not getattr(q, "given", False)]
         for f in range(n - 1):
             e.field(g, 1)
+            R.write(tabs, keep, e.order)                                    # (a table may be filled over several fields)
+        R.keep = keep
         R.o = e.field(g, R.lines)
         R.e = e
         R.ports = {p: np.array([q.get(p, 0) for q in R.o], np.int64) for p in R.P.ports}
         cam = r34t.moment(clip, t, tid) if clip != "osc" else r34t.moment("street", t, tid)
         R.f = cam.astype(np.int64)
-        R.store = store(R.f, R.W, R.f.shape[0], emu.LINES[tid][1]) if not R.b.lined else None
+        mk = ringstore if R.b.ringed else store
+        R.store = mk(R.f, R.W, R.f.shape[0], emu.LINES[tid][1]) if not R.b.lined else None
         R.tabs = R.tables()
         R.prev = {}
         sw = {"s_rb": "s8", "s_li": "s7", "s_sdv": None}
         R.ext = {"s_%s" % k: (1 if g[k] else 0) for k in ("s7", "s8", "s9", "s10", "s11")}
         R.ext.update({"s_sd": int(emu.LINES[tid][1] >= 3), "s_md": int(emu.LINES[tid][1] == 2), "s_sdv": int(emu.LINES[tid][1] >= 3), "s_mdv": int(emu.LINES[tid][1] == 2), "s_rb": int(g["s8"] != 0), "s_li": int(g["s7"] != 0)})
+        R.ext.update(s_rw=1436 if R.ext["s_sdv"] else 1916, s_rw4=1440 if R.ext["s_sdv"] else 1920, s_k12=int(emu.LINES[tid][1] in (0, 2)))
         R.ext.update(getattr(R.m, "EXT", {}))
         R.ext.update(ext or {})
         R.ly = R.lk = None
@@ -324,7 +378,18 @@ class Run:
             f[..., 0] = (q["y"] + 16) << 2
             f[:, 0::2, 1] = f[:, 1::2, 1] = (q["c"][:, 0::2] << 2) + 512
             f[:, 0::2, 2] = f[:, 1::2, 2] = (q["c"][:, 1::2] << 2) + 512
-            R.store = store(f, R.W, f.shape[0], emu.LINES[R.tid][1])
+            R.store = mk(f, R.W, f.shape[0], emu.LINES[R.tid][1])
+
+    def write(R, tabs, mem, order):
+        """what a field's program writes into the tables: mem = {table: words}"""
+        for n in tabs:
+            t = mem.setdefault(n.name, np.zeros(4096, np.int64))
+            step = [q.name + "_d" for q in tabs if q.auto and q.port == n.port]
+            a = 0
+            for p, v in order:
+                if p == n.port + "_a": a = v & (n.size - 1)
+                elif p == n.name + "_d": t[a] = v & 0xFFFF
+                if p in step: a = (a + 1) & (n.size - 1)
 
     def tables(R):
         """the tables the processor writes, as they are at every line (one copy when they are only written before the first)"""
@@ -334,7 +399,7 @@ class Run:
         for n in tabs:
             if n.auto: step.setdefault(n.port, []).append(n.name + "_d")
         for n in tabs:
-            t = np.zeros(4096, np.int64)
+            t = R.keep[n.name].copy() if n.name in R.keep else np.zeros(4096, np.int64)
             a, k, per = 0, 0, []
             chg = False
             for i, (p, v) in enumerate(R.e.order):

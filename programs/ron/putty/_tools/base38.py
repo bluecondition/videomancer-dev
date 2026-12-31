@@ -651,6 +651,255 @@ COPY_B = """
     end process;
 """
 
+RING_D = """
+    -- the stored picture, the sharp one: its last 30 rows and its first two, 480 columns (SD: 360) of 4 units, rows of 1 to 3 lines (3 to 4.5 units), 4 bits a point, in four
+    -- banks (even / odd row, even / odd column). Row r stands in place r (0 and 1) or 2 + (r - 2) mod 30; column c in place c + 1. Colour: the whole picture, columns of
+    -- 32 units, rows of 8 to 12 of the others (33.75 to 36 units), Cr and Cb 4 bits each, in four banks likewise; the first and the last column stand twice
+    type t_st is array (0 to 4095) of std_logic_vector(3 downto 0);
+    type t_sc is array (0 to 511) of std_logic_vector(7 downto 0);
+    signal r_s00, r_s01, r_s10, r_s11 : t_st := (others => (others => '0'));
+    signal r_c00, r_c01, r_c10, r_c11 : t_sc := (others => (others => '0'));
+    signal q_s00, q_s01, q_s10, q_s11 : std_logic_vector(3 downto 0) := (others => '0');
+    signal q_c00, q_c01, q_c10, q_c11 : std_logic_vector(7 downto 0) := (others => '0');
+    signal a_sr0, a_sr1 : unsigned(3 downto 0);                            -- read addresses: row / 2 and column / 2 in the even and in the odd banks
+    signal a_sc0, a_sc1 : unsigned(7 downto 0);
+    signal a_cr0, a_cr1 : unsigned(3 downto 0);
+    signal a_cc0, a_cc1 : unsigned(4 downto 0);
+    signal h_c    : std_logic_vector(3 downto 0) := (others => '0');       -- the bank was just written where it is read: its last number is kept
+    signal s_rw, s_rw4 : unsigned(10 downto 0) := (others => '0');         -- from the middle of the first column to the middle of the last, units (and 4 more)
+    signal s_k12, s_sdv, s_mdv : unsigned(0 downto 0) := "0";              -- twelve rows to a row of colour; SD; 720p
+
+    -- its writer: brightness
+    type t_wl is array (0 to 511) of std_logic_vector(7 downto 0);
+    signal r_wl   : t_wl := (others => (others => '0'));                   -- the row so far
+    signal w_lq   : std_logic_vector(7 downto 0) := (others => '0');
+    signal w_av, w_avq, w_l0, w_ll, w_end : std_logic := '0';
+    signal w_e    : std_logic_vector(0 to 5) := (others => '0');
+    signal w_ph   : unsigned(2 downto 0) := (others => '0');
+    signal w_in   : unsigned(2 downto 0);
+    signal w_pn   : unsigned(3 downto 0);
+    signal w_sy   : unsigned(9 downto 0) := (others => '0');
+    signal w_ys   : unsigned(9 downto 0);
+    signal k_y    : unsigned(7 downto 0) := (others => '0');
+    signal w_ca, w_cb, w_ck : unsigned(8 downto 0) := (others => '0');     -- columns: read, written back, stored
+    signal w_mn   : unsigned(8 downto 0);
+    signal w_c0, w_c1, w_c2 : unsigned(7 downto 0) := (others => '0');
+    signal w_lr   : unsigned(8 downto 0) := (others => '0');
+    signal w_so   : signed(9 downto 0) := (others => '0');
+    signal st_wd  : unsigned(3 downto 0) := (others => '0');
+    signal st_we  : std_logic_vector(3 downto 0) := (others => '0');
+    -- rows
+    signal w_f    : std_logic := '1';
+    signal w_ln, w_lh : unsigned(1 downto 0) := (others => '0');           -- line of the row, its last line
+    signal w_ro   : unsigned(4 downto 0) := (others => '0');
+    signal w_cn, w_ch : unsigned(3 downto 0) := (others => '0');           -- row of the colour row, its last row
+    signal w_cr   : unsigned(4 downto 0) := (others => '0');
+    -- its writer: colour
+    type t_wc is array (0 to 255) of std_logic_vector(15 downto 0);
+    signal r_wc   : t_wc := (others => (others => '0'));                   -- the sums so far
+    signal w_q    : std_logic_vector(15 downto 0) := (others => '0');
+    signal w_rq, w_wd : signed(13 downto 0) := (others => '0');
+    signal w_odd, w_px1, w_arm, w_go, w_on, w_s1, w_s2, w_s3, w_sw, w_wwe : std_logic := '0';
+    signal w_c8   : unsigned(2 downto 0) := (others => '0');
+    signal w_cp   : unsigned(4 downto 0) := "10000";
+    signal w_ix   : unsigned(4 downto 0);
+    signal w_sa, w_sb : signed(10 downto 0) := (others => '0');
+    signal w_ra, w_wa : unsigned(6 downto 0) := (others => '0');
+    signal w_vc   : signed(8 downto 0) := (others => '0');
+    signal w_n4, w_v4 : unsigned(3 downto 0) := (others => '0');
+    signal w_sk   : unsigned(5 downto 0) := (others => '0');
+    signal sc_we  : std_logic_vector(3 downto 0);
+    signal sc_wd  : unsigned(7 downto 0) := (others => '0');
+"""
+
+RING_B = """
+    ---------------------------------------------------------------------------
+    -- The stored picture. Brightness: the mean of 4 pixels (720p, SD: 2) and of the lines of a row (each line counts as much as all before it), sharpened along the row and
+    -- dithered to 4 bits. It is written on the row's last line, into the place of the row 30 before
+    ---------------------------------------------------------------------------
+    s_sdv(0) <= s_sd;
+    s_mdv(0) <= s_md;
+    s_k12(0) <= '1' when s_cls = 0 or s_cls = 2 else '0';
+    s_rw     <= to_unsigned(1436, 11) when s_sd = '1' else to_unsigned(1916, 11);
+    s_rw4    <= to_unsigned(1440, 11) when s_sd = '1' else to_unsigned(1920, 11);
+    with s_cls select w_lh <= "10" when "000", "00" when "100" | "110", "01" when others;
+    with s_cls select w_ch <= "1011" when "000" | "010", "0111" when "011" | "100", "1000" when others;
+    w_av  <= p_av(C_TW);
+    w_in  <= "100" when s_sd = '1' else "011" when s_md = '1' else "010";    -- a pixel in half units; a point has 8
+    w_pn  <= ('0' & w_ph) + w_in;
+    w_end <= w_av and w_pn(3);                                              -- the last pixel of a point
+    w_ys  <= w_sy + n_x_wy;
+    w_l0  <= '1' when w_ln = 0 else '0';
+    w_ll  <= '1' when w_ln = w_lh else '0';
+    w_mn  <= ('0' & k_y) + k_y when w_l0 = '1' else ('0' & unsigned(w_lq)) + k_y;
+
+    p_wr : process(clk)
+        variable v_s : signed(10 downto 0);
+    begin
+        if rising_edge(clk) then
+            w_avq <= w_av;
+            if w_av = '1' then w_ph <= w_pn(2 downto 0); else w_ph <= (others => '0'); end if;
+            if w_av = '0' or w_end = '1' then
+                w_sy <= (others => '0');
+            elsif s_md = '0' or w_ph(2 downto 1) /= 0 then                  -- (720p: the last two pixels of a point of three)
+                w_sy <= w_ys;
+            end if;
+            if w_end = '1' then
+                if s_sd = '1' or s_md = '1' then k_y <= w_ys(8 downto 1); else k_y <= w_ys(9 downto 2); end if;
+            end if;
+            -- a point is complete; one more after the line's last
+            w_e(0) <= w_end or (p_av(C_TW + 3) and not p_av(C_TW + 2));
+            w_e(1 to 5) <= w_e(0 to 4);
+            if w_e(1) = '1' then
+                w_c0 <= w_mn(8 downto 1);
+                if w_cb = 0 then w_c1 <= w_mn(8 downto 1); else w_c1 <= w_c0; end if;
+                w_c2 <= w_c1;
+            end if;
+            w_lr <= ('0' & w_c0) + w_c2;
+            w_so <= signed("0" & w_c1 & "0") - signed("00" & w_lr(8 downto 1));
+            v_s  := resize(w_so, 11) + signed'("0000000" & (w_ck(0) xor w_ro(0)) & w_ro(0) & "10");
+            if v_s(10) = '1' then st_wd <= "0000";
+            elsif v_s(9 downto 8) /= 0 then st_wd <= "1111";
+            else st_wd <= unsigned(v_s(7 downto 4)); end if;
+            st_we <= (others => '0');
+            st_we(to_integer(unsigned'(w_ro(0) & w_ck(0)))) <= w_e(4) and w_ll;
+            if w_av = '1' and w_avq = '0' then
+                w_ca <= (others => '0');
+                w_cb <= (others => '0');
+                w_ck <= (others => '0');
+            else
+                if w_e(0) = '1' then w_ca <= w_ca + 1; end if;
+                if w_e(2) = '1' then w_cb <= w_cb + 1; end if;
+                if w_e(5) = '1' then w_ck <= w_ck + 1; end if;
+            end if;
+
+            -- down
+            if s_fld = '1' then
+                w_f <= '1';
+            elsif w_av = '1' and w_avq = '0' then
+                w_f <= '0';
+                if w_f = '1' then
+                    w_ln <= (others => '0');
+                    w_ro <= (others => '0');
+                    w_cn <= (others => '0');
+                    w_cr <= (others => '0');
+                elsif w_ll = '0' then
+                    w_ln <= w_ln + 1;
+                else
+                    w_ln <= (others => '0');
+                    if w_ro = 31 then w_ro <= "00010"; else w_ro <= w_ro + 1; end if;
+                    if w_cn = w_ch then
+                        w_cn <= (others => '0');
+                        w_cr <= w_cr + 1;
+                    else
+                        w_cn <= w_cn + 1;
+                    end if;
+                end if;
+            end if;
+        end if;
+    end process;
+
+    ---------------------------------------------------------------------------
+    -- Colour: the first 16 pixels of a column, on the first lines of the first eight rows; 16 steps of 32 (of 1024), dithered
+    ---------------------------------------------------------------------------
+    w_go  <= w_av when (w_px1 = '1' and w_c8 = 0 and w_odd = '0') or w_arm = '1' else '0';
+    w_ix  <= "00000" when w_go = '1' else w_cp;                              -- the pixel's number in the column (16: outside)
+    w_on  <= w_av and not w_ix(4);
+    w_wwe <= (w_s1 or w_s2) and w_l0 and not w_cn(3);
+    w_n4  <= "0111" when w_vc > 63 else "1000" when w_vc < -64 else unsigned(w_vc(6 downto 3));
+
+    p_wc : process(clk)
+    begin
+        if rising_edge(clk) then
+            if w_av = '0' then
+                w_odd <= '0';
+                w_px1 <= '1';
+                w_c8  <= (others => '0');
+                w_arm <= '0';
+                w_cp  <= "10000";
+            else
+                w_odd <= not w_odd;
+                w_px1 <= w_end;
+                if w_end = '1' then w_c8 <= w_c8 + 1; end if;
+                if w_px1 = '1' and w_c8 = 0 then w_arm <= w_odd; else w_arm <= '0'; end if;      -- (Cr first: a column starts with an even pixel)
+                if w_ix(4) = '0' then w_cp <= w_ix + 1; end if;
+            end if;
+            -- the two sums take turns
+            if w_on = '1' then w_sb <= w_sa + signed(n_x_wc); end if;
+            if w_on = '0' or w_go = '1' or w_ix(3 downto 0) = 15 then w_sa <= (others => '0'); else w_sa <= w_sb; end if;
+            if w_cn = 0 then w_rq <= (others => '0'); else w_rq <= signed(w_q(13 downto 0)); end if;
+            w_wd <= w_rq + w_sb;
+            if w_on = '1' and w_ix(3 downto 0) = 15 then w_s1 <= '1'; else w_s1 <= '0'; end if;
+            w_s2 <= w_s1;
+            w_s3 <= w_s2;
+            if w_av = '1' and w_avq = '0' then
+                w_ra <= (others => '0');
+                w_wa <= (others => '0');
+                w_sk <= (others => '0');
+            else
+                if w_on = '1' and (w_ix(3 downto 0) = 13 or w_ix(3 downto 0) = 14) then w_ra <= w_ra + 1; end if;
+                if w_s1 = '1' or w_s2 = '1' then w_wa <= w_wa + 1; end if;
+                if w_sw = '1' then w_sk <= w_sk + 1; end if;
+            end if;
+            -- a colour row is complete
+            w_vc <= resize(w_wd(13 downto 6), 9) + signed'("000000" & (w_sk(0) xor w_cr(0)) & w_cr(0) & '1');
+            w_v4 <= w_n4;
+            if w_s3 = '1' then sc_wd <= w_v4 & w_n4; end if;
+            w_sw <= '0';
+            if w_s3 = '1' or (w_sw = '1' and w_sk = 0) or (p_av(C_TW + 8) = '1' and p_av(C_TW + 7) = '0') then w_sw <= '1'; end if;
+        end if;
+    end process;
+
+    p_we : process(w_sw, w_l0, w_cn, w_cr, w_sk)
+    begin
+        sc_we <= (others => '0');
+        if w_cn = 7 and w_l0 = '1' then sc_we(to_integer(unsigned'(w_cr(0) & w_sk(0)))) <= w_sw; end if;
+    end process;
+
+    p_st : process(clk)
+        variable v_s : unsigned(11 downto 0);
+        variable v_c : unsigned(8 downto 0);
+    begin
+        if rising_edge(clk) then
+            if w_e(2) = '1' then r_wl(to_integer(w_cb)) <= std_logic_vector(w_c0); end if;
+            w_lq <= r_wl(to_integer(w_ca));
+            if w_wwe = '1' then r_wc(to_integer('0' & w_wa)) <= "00" & std_logic_vector(w_wd); end if;
+            w_q <= r_wc(to_integer('0' & w_ra));
+            v_s := w_ro(4 downto 1) & w_ck(8 downto 1);
+            if st_we(0) = '1' then r_s00(to_integer(v_s)) <= std_logic_vector(st_wd); end if;
+            if st_we(1) = '1' then r_s01(to_integer(v_s)) <= std_logic_vector(st_wd); end if;
+            if st_we(2) = '1' then r_s10(to_integer(v_s)) <= std_logic_vector(st_wd); end if;
+            if st_we(3) = '1' then r_s11(to_integer(v_s)) <= std_logic_vector(st_wd); end if;
+            q_s00 <= r_s00(to_integer(a_sr0 & a_sc0));
+            q_s01 <= r_s01(to_integer(a_sr0 & a_sc1));
+            q_s10 <= r_s10(to_integer(a_sr1 & a_sc0));
+            q_s11 <= r_s11(to_integer(a_sr1 & a_sc1));
+            v_c := w_cr(4 downto 1) & w_sk(5 downto 1);
+            if sc_we(0) = '1' then r_c00(to_integer(v_c)) <= std_logic_vector(sc_wd); end if;
+            if sc_we(1) = '1' then r_c01(to_integer(v_c)) <= std_logic_vector(sc_wd); end if;
+            if sc_we(2) = '1' then r_c10(to_integer(v_c)) <= std_logic_vector(sc_wd); end if;
+            if sc_we(3) = '1' then r_c11(to_integer(v_c)) <= std_logic_vector(sc_wd); end if;
+            q_c00 <= r_c00(to_integer(a_cr0 & a_cc0));
+            q_c01 <= r_c01(to_integer(a_cr0 & a_cc1));
+            q_c10 <= r_c10(to_integer(a_cr1 & a_cc0));
+            q_c11 <= r_c11(to_integer(a_cr1 & a_cc1));
+        end if;
+    end process;
+
+    p_hit : process(clk)
+        variable v_r0, v_r1, v_c0, v_c1 : std_logic;
+    begin
+        if rising_edge(clk) then
+            v_r0 := '0'; v_r1 := '0'; v_c0 := '0'; v_c1 := '0';
+            if a_cr0 = w_cr(4 downto 1) then v_r0 := '1'; end if;
+            if a_cr1 = w_cr(4 downto 1) then v_r1 := '1'; end if;
+            if a_cc0 = w_sk(5 downto 1) then v_c0 := '1'; end if;
+            if a_cc1 = w_sk(5 downto 1) then v_c1 := '1'; end if;
+            h_c <= (sc_we(3) and v_r1 and v_c1) & (sc_we(2) and v_r1 and v_c0) & (sc_we(1) and v_r0 and v_c1) & (sc_we(0) and v_r0 and v_c0);
+        end if;
+    end process;
+"""
+
 LINE_D = """
     -- two lines of the picture: the one that arrives is written, the one before it is read. Brightness of every pixel (even and odd ones apart), and the
     -- means of four pixels (SD: two) of brightness, Cr and Cb (even and odd groups apart; the first group is number 1)
@@ -986,7 +1235,7 @@ class Base:
         b.lp = P.ext("s_lp", 0, 1)
         b.live_ram = False
         b.tw = None
-        b.lined, b.coarse_y, b.painted, b._late = False, False, False, None
+        b.lined, b.coarse_y, b.painted, b.ringed, b._late = False, False, False, False, None
 
     @property
     def odd(b):
@@ -1102,6 +1351,53 @@ class Base:
                       sel=o) for j in (0, 1)] for i in (0, 1)]
         c = b._mix4(q, gu, gv, "c")
         return y, c
+
+    # ---- the sharp store: the last 30 rows of the picture (480 x 360 points), read up to 13 rows above or below the line; colour from the whole picture (60 x 30 points)
+    def along(b, name="al"):
+        """units from the middle of the sharp store's first column, in halves (13 bits). Odd pixels stand one unit further right, even ones one further left: a quarter of a point, which hides the dither"""
+        def emit(t, q):
+            return ["signal %s_a, %s_b, %s_j : unsigned(4 downto 0) := (others => '0');" % (q, q, q), "signal %s_o : std_logic := '0';" % q, "signal %s_0 : unsigned(12 downto 0) := (others => '0');" % q], [
+                "if s_sd = '1' then %s_a <= \"01000\"; %s_b <= \"00000\"; elsif s_md = '1' then %s_a <= \"00111\"; %s_b <= \"11111\"; else %s_a <= \"00110\"; %s_b <= \"11110\"; end if;" % ((q,) * 6),
+                "if s_sd = '1' then %s_0 <= to_unsigned(8192 - 12, 13); elsif s_md = '1' then %s_0 <= to_unsigned(8192 - 10, 13); else %s_0 <= to_unsigned(8192 - 9, 13); end if;" % (q, q, q),
+                "if p_ax(%d) = '1' then" % t, "    %s <= %s + f_sx(%s_j, 13);" % (q, q, q), "    %s_o <= not %s_o;" % (q, q), "    if %s_o = '0' then %s_j <= %s_b; else %s_j <= %s_a; end if;" % (q, q, q, q, q),
+                "else", "    %s <= %s_0;" % (q, q), "    %s_o <= '0';" % q, "    %s_j <= %s_a;" % (q, q), "end if;"], []
+
+        def num(E):
+            n = E.x.clip(-2)
+            return n * (4 if E.sd else 3 if E.md else 2) - (2 if E.sd or E.md else 3) + np.where(n & 1, 2, -2)
+        return b.P.gen(name, -6, 1924, 1, emit, 13, num=num)
+
+    def ring(b, dx, dy, u=None):
+        """the picture dx units to the right of the pixel and dy rows below its line (signed) -> brightness 0 .. 255, colour -64 .. 63.5. Mirrored at the left and right ends.
+        Ports, all three for every line (make.RING_*): vb, the line's row in the store (kept between 16 and 46), vc, its row of colour, bl: 0 on the first lines"""
+        P = b.P
+        b.ringed = True
+        s, t = b.odd[0], b.odd[1]
+        wm, wm4, k12, sd, md = P.ext("s_rw", 0, 1916), P.ext("s_rw4", 0, 1920), P.ext("s_k12", 0, 1), P.ext("s_sdv", 0, 1), P.ext("s_mdv", 0, 1)
+        # across: folded at the middles of the outermost columns
+        u = P.reg((b.along() + dx.q(2)).lim(-1916, 3832), "c_u") if u is None else u
+        d = P.reg(wm.add(u.flip(~u.neg), ~u.neg), "c_d").lim(-1917, 1916)
+        r = P.reg(wm4.add(d.flip(~d.neg), ~d.neg).lim(0, 1920), "c_r").u().wide(13)
+        c0, c1, fu = b._pair(r[12, 4], r[3, 0], "c_x")
+        cu = P.reg(r[12, 3] + cat(t, ~sd, ~md, P.c(1)), "c_cu").wide(10)
+        l0, l1, gu = b._pair(cu[9, 4], cu[3, 0], "c_p")
+        # down
+        dy = dy.q(4)
+        v = b.rv = P.reg(P.par("vb", 0, 47.9375, 4) + dy, "c_v").lim(0, 60)
+        sv, bl = s ^ b.lp, P.par("bl", 0, 1, 0)
+        vv = P.reg(v.add(mux(bl, mux(sv, P.k(3, 4), P.k(-4, 4)), P.k(0, 4)), sv & bl), "c_vv").lim(0, 60.5).u().wide(10)
+        e, o, fv = b._pair(vv[9, 4], vv[3, 0], "c_y")
+        r0, r1 = [P.reg((z[3, 0] + z[4]).wrap(4).u(), "c_z" + n) for z, n in ((e, "e"), (o, "o"))]                        # (place 32 is place 2)
+        tv = t ^ b.lp
+        dc = P.reg(((dy >> 4).q(5) + mux(k12, (dy >> 6).q(5), (dy >> 4).q(5))).q(4), "c_dc")                               # (rows of 12: 5/64, of 8 and 9: 1/8)
+        cv = P.reg(P.par("vc", 0, 31.9375, 4) + dc, "c_cv").lim(0, 32)
+        cw = P.reg(cv.add(mux(tv, P.k(3, 4), P.k(-4, 4)), tv), "c_cw").lim(0, 31.9375).u().wide(9)
+        k0, k1, gv = b._pair(cw[8, 4], cw[3, 0], "c_q")
+        q = [[P.cells("st%d%d" % (i, j), "unsigned(q_s%d%d)" % (i, j), {"a_sr%d" % i: (r0, r1)[i], "a_sc%d" % j: (c0, c1)[j]}, 4) for j in (0, 1)] for i in (0, 1)]
+        y = b._mix4(q, fu, fv, "y")
+        q = [[P.cells("sc%d%d" % (i, j), ("unsigned(q_c%d%d(3 downto 0))" % (i, j), "unsigned(q_c%d%d(7 downto 4))" % (i, j)), {"a_cr%d" % i: (k0, k1)[i], "a_cc%d" % j: (l0, l1)[j]}, 4, signed=True, hold="h_c(%d)" % (2 * i + j),
+                      sel=s) for j in (0, 1)] for i in (0, 1)]
+        return y, b._mix4(q, gu, gv, "c")
 
     def _mix4(b, q, fu, fv, nm):
         """between four points on straight lines -> brightness 0 .. 255 or colour -64 .. 63.5"""

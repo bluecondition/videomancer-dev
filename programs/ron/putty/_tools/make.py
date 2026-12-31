@@ -34,6 +34,37 @@ srt = srt - (fs >> 9)
 CPU_PRE = "sqv = y * y + x0 + srt"                      # before wait()
 CPU_OUT = "sy = y\nsh = y + sht\nsq = sqv"              # after it
 
+# the sharp store (base38 ring). q: the line's row, p: the row of the store that is shown there, both x 48: 15 rows later, less at the top, where the picture is spread over twice its height.
+# o: what is taken off so that the place stays within the store. d: how many rows (x 48) up and down may be read. rs, cf, nc: 48 / lines a row, colour rows to a row, the last row with colour
+RING_HEAD = '''
+rst = [16, 24, 24, 24, 48, 24, 48]
+cft = [910, 1214, 910, 1365, 1365, 1214, 1214]
+nct = [16704, 12384, 16704, 10944, 10944, 13248, 13248]
+rs = rst[i]
+cf = cft[i]
+nc = nct[i]
+q = (rs >> 1) - 24
+o = 0
+'''
+RING_PRE = '''
+p = max((q - 48) >> 1, q - 720)
+b = 1
+if q < 72:
+    b = 0
+    p = 0
+    if q < 24:
+        p = 48
+if p - o >= 2208:
+    o = o + 1440
+d = max(min(min(p - 298, nc - p), 643), 0)
+q = q + rs
+'''
+RING_OUT = '''
+bl = b
+vb = (p - o) * 0.33334
+vc = max(p * cf - 5, 4)
+'''
+
 
 def ind(t, n=1):
     return "\n".join("    " * n + l for l in t.strip("\n").split("\n"))
@@ -94,9 +125,9 @@ def build(m, name, quiet=False):
     cin = "\n".join("                when %d => c_in <= %s;  -- %s" % (i, CIN[cpu38.INPUTS[i]], cpu38.INPUTS[i]) for i in used)
     ca = (c.words - 1).bit_length() - 1
     tw = b.wy.a[0].t if hasattr(b, "wy") else 0
-    copy = getattr(m, "COPY", not b.lined)
+    copy = getattr(m, "COPY", not b.lined and not b.ringed)
     kw = "23" if b.coarse_y else "15"
-    rams = ([] if getattr(m, "SYNC_FF", False) else ["r_sy"]) + ["r_cm"] + (["r_s00", "r_s01", "r_s10", "r_s11", "r_c00", "r_c01", "r_c10", "r_c11", "r_wb"] if copy else []) + (["r_l0", "r_l1", "r_k0", "r_k1"] if b.lined else []) + (["r_p%d" % i for i in range(8)] if Q else []) + list(getattr(m, "RAMS", []))
+    rams = ([] if getattr(m, "SYNC_FF", False) else ["r_sy"]) + ["r_cm"] + (["r_s00", "r_s01", "r_s10", "r_s11", "r_c00", "r_c01", "r_c10", "r_c11", "r_wb"] if copy else []) + (["r_s00", "r_s01", "r_s10", "r_s11", "r_c00", "r_c01", "r_c10", "r_c11", "r_wl", "r_wc"] if b.ringed else []) + (["r_l0", "r_l1", "r_k0", "r_k1"] if b.lined else []) + (["r_p%d" % i for i in range(8)] if Q else []) + list(getattr(m, "RAMS", []))
     h = ["Copyright (C) 2026 czartroniks", "SPDX-License-Identifier: GPL-3.0-only", "", "Program Name:        " + m.TITLE, "Author:              czartroniks", ""]
     h += m.ABOUT.strip("\n").split("\n")
     h += ["", "Latency: %d clocks in every mode. processing_delay_clks = %d." % (lat, lat), "", "Controls:"]
@@ -120,6 +151,8 @@ def build(m, name, quiet=False):
     v += base38.CPU_D.replace("@CM@", c.vhdl()).replace("@CA@", str(ca)).replace("@XB@", str(c.xbits - 1))
     if copy:
         v += base38.COPY_D
+    if b.ringed:
+        v += base38.RING_D
     if b.lined:
         v += base38.LINE_D.replace("@KW@", kw)
     if Q:
@@ -143,6 +176,8 @@ def build(m, name, quiet=False):
     v += "\n" + "".join("    o_%s <= c_ow and c_ir(%d) and c_ir(%d);\n" % (h, *c.ports[next(n for n in ["x"] + P.all if c.alias.get(n, n) == h)]) for h in ["x"] + c.hw)
     if copy:
         v += base38.COPY_B
+    if b.ringed:
+        v += base38.RING_B
     if b.lined:
         v += base38.LINE_B.replace("@KW@", kw)
     if Q:

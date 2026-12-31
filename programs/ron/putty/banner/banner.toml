@@ -1,0 +1,186 @@
+# Banner - putty set, concept round 38, 2026-12-30 (v0.1.0).  The picture printed on a big flag. Folds run through the cloth from the pole to its free end.  See banner.vhd.
+
+[program]
+processing_delay_clks = 48
+program_id = "com.czartroniks.banner"
+program_name = "Banner"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Warp", "Material"]
+program_type = "processing"
+description = "The picture printed on a big flag. Folds run through the cloth from the pole to its free end."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+# how many folds from the pole to the free end
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Folds"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how fast they run
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Wind Speed"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 358
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how the folds lean: to one side, upright (50 %), to the other
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Slant"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 696
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# from linen to satin: a sharper and stronger shine
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Satin"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 716
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# how deep light and shadow are
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Depth Of Light"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 696
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# strength of the camera over the printed test sheet
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+# which end of the cloth is held
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Pole"
+value_labels = ["Left", "Right"]
+initial_value_label = "Left"
+
+# light falls on the cloth, or shines through it
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Sun"
+value_labels = ["In Front", "Behind"]
+initial_value_label = "In Front"
+
+# the weave of the cloth
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Threads"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+# a flag in the wind, or a stage curtain with deep upright folds
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Hangs As"
+value_labels = ["Flag", "Curtain"]
+initial_value_label = "Flag"
+
+# the camera, or the test sheet alone
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+# how strong: from hardly any to a storm
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Wind"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 675
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+
+[[preset]]
+name = "Satin"
+rotary_potentiometer_1 = 563
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 870
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 921
+linear_potentiometer_12 = 737
+
+[[preset]]
+name = "Sun Behind"
+rotary_potentiometer_1 = 286
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 358
+rotary_potentiometer_4 = 256
+rotary_potentiometer_5 = 563
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+linear_potentiometer_12 = 593
+
+[[preset]]
+name = "Curtain"
+rotary_potentiometer_1 = 870
+rotary_potentiometer_2 = 256
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 460
+rotary_potentiometer_5 = 767
+toggle_switch_10 = 1
+linear_potentiometer_12 = 614
+
+[[preset]]
+name = "Storm"
+rotary_potentiometer_1 = 491
+rotary_potentiometer_2 = 767
+rotary_potentiometer_3 = 798
+rotary_potentiometer_4 = 716
+rotary_potentiometer_5 = 870
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Hardly Any Wind"
+rotary_potentiometer_1 = 225
+rotary_potentiometer_2 = 225
+rotary_potentiometer_3 = 614
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 512
+toggle_switch_9 = 1
+linear_potentiometer_12 = 143
