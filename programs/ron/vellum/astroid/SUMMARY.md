@@ -1,5 +1,22 @@
 # Astroid (Vellum)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Presets show their own figure on a camera** (`astroid.toml`): K6 is 300 in Pure Star, 360 in Rosette, Hyperbolae and Textbook, 460 in Ink Lace (it was 1023 everywhere, where a
+  bright picture turns every figure into the same round lump). Ink Lace was not named in the change, but it had the same fault. Trammel and Init keep 1023, the default.
+- **Area no longer blinks** (`astroid.py`, the Area branch before `lsem`): in the family's first and last step the half-width is multiplied by s N (or (1 - s) N): log2 of it is added when
+  lX or lY is below 65536. The stripe opens from nothing and closes to nothing, so the slide's wrap is not seen. Frame-to-frame change at full Drift, 480p: before 62 .. 70 with 78 .. 96 at every wrap;
+  now 31 .. 38 with no peak, in both directions.
+- **K4 Count is labelled 6 / 8 / 12 / 16** (default 16). A program load writes the label's number (0 .. 3): the microprogram takes it as the choice until K4 has first been 4 or more
+  (register `k4x`); after that 0 .. 3 is the first step.
+- **Same speed in every format** (1080p30 is the reference): `m_spd` (table C_AS_MSPD) gives 4 / 5 / 8 / 10 eighths at 60 / 50 / 30 / 24-25 fields; the microprogram reads it above XS on the XS port
+  and scales the slide and the turn; the Osc drift `s_ot` counts eighths (14 bits). Times given for 60 Hz further down are now twice as long. At 720p60 the picture after 59 fields equals the
+  published one after 30, bit for bit.
+- Preset Init first (the defaults).
+- Old against new at 1080p30: power-up, Trammel and, with their old K6, Pure Star, Rosette, Textbook, Ink Lace d = 0; Hyperbolae 2.2 (its outermost arm, asked for).
+- Microcode 794 of 1024 words. Size 6,583 cells, 25 RAM (HD Analog). Fmax HD Analog 91.5 MHz (seed 25), 87.4 (seed 1). Latency check PASS, 44.
+- Build (stock LZX flow on core 1.0.3, seed 25, 8 of 8): MHz HD Analog 91.46, SD Analog 87.97, HD HDMI 92.46, SD HDMI 94.67, HD Dual 87.86, SD Dual 90.76, HD Standalone 81.96, SD Standalone 80.71; HD HDMI HSYNC +0.99 ns.
+
 **v0.1.0 built 2026-11-29, not flashed.** Flash `out/rev_b/ron/vellum/astroid.vmprog`.
 
 ## What it draws

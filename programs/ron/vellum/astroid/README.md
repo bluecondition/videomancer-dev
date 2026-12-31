@@ -11,11 +11,11 @@ Sixteen ellipses with a + b constant weave a four-pointed astroid star in greys;
 | K1 | X | -100–100% | Moves the star's centre left and right. |
 | K2 | Y | -100–100% | Moves the star's centre up and down. |
 | K3 | Scale | 0–100% | Size of the figure: a small star at 0%, its side points touching the screen edges at 50%, and the inner weave filling the screen at 100%. |
-| K4 | Count | 0–100% | How many ellipses make up the weave: 6, 8, 12 or 16. Fewer ellipses give a bolder, more open star. |
+| K4 | Count | 6 / 8 / 12 / 16 | How many ellipses make up the weave. Fewer ellipses give a bolder, more open star. |
 | K5 | Drift | -100–100% | Slides the family of ellipses so each one morphs into the next while the star slowly turns. The centre holds it still; either side runs it in opposite directions, faster toward the ends. |
 | K6 | Camera | 0–100% | How far the input picture bends every ellipse, pulling the edges in where the picture is bright. At 0% you see the clean star; at 100% the subject's silhouette is woven into the bands. |
 | S7 | Glide | Off / On | On: knob moves ease smoothly into place. Off: the picture follows the knobs immediately. |
-| S8 | Law | Ladder / Area | Ladder weaves the four-pointed astroid star; Area changes the family so the outline becomes four curved arms, a cross of lenses. |
+| S8 | Law | Ladder / Area | Ladder weaves the four-pointed astroid star; Area changes the family so the outline becomes four curved arms, a cross of lenses; the outermost arm opens and closes softly as the family slides. |
 | S9 | Tone | Grey / Ink | Grey shades the overlapping ellipses in four stepped greys; Ink makes a black and white curved checkerboard. |
 | S10 | Weight | Bold / Fine | Bold draws filled, see-through ellipses; Fine draws only their outlines, like a textbook drawing with the star as a bright envelope. |
 | S11 | Source | Video / Osc | Video bends the ellipses from the live input; Osc uses a built-in drifting pattern instead, so the star bulges and pinches in moving lobes. |
@@ -23,12 +23,15 @@ Sixteen ellipses with a + b constant weave a four-pointed astroid star in greys;
 
 ## Presets
 
-Trammel, Pure Star, Rosette, Hyperbolae, Textbook, Ink Lace.
+Init, Trammel, Pure Star, Rosette, Hyperbolae, Textbook, Ink Lace.
+
+Init and Trammel open with the full camera bend. The others keep Camera at 30 to 45%, so each shows its own figure, gently bent by the picture; turn K6 up for more.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 40 clocks (`processing_delay_clks`).
+- Input-to-output latency: 44 clocks (`processing_delay_clks`).
+- Everything moves at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

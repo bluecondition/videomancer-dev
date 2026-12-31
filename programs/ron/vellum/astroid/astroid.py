@@ -20,7 +20,7 @@ It runs ONCE PER FIELD IN THE BACKGROUND and writes the NEXT field's per-ellipse
 not using; at the next zone start, if it halted, the banks swap.
 
 Per ellipse k (s = (k + phi) / N): semi-axes a = L s, b = L (1 - s) (Ladder) or a = c sqrt(s/(1-s)), b = c^2 / a
-(Area, c = L / 2), turned by theta = theta0 + FAN pi |2 s - 1|.  The form is normalised so that one unit of F is
+(Area, c = L / 2; its first and last step narrow to nothing), turned by theta = theta0 + FAN pi |2 s - 1|.  The form is normalised so that one unit of F is
 1/16 output pixel at the flats of every ellipse:  F = K (u^2/a^2 + v^2/b^2 - 1),  K = 8 m / hm  (m = the minor
 semi-axis, at least MC output px; thinner ellipses keep MC and fade out by the bias (K + 8)(1 - r), r = m / MC).
 F = alpha x^2 + beta x y + gamma y^2 + ... in pixel / line steps; per pixel F += D, D += DD + V (DD = 2 alpha,
@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 N_ELL = 16
 RFW = 48
-DEFAULTS = dict(k1=512, k2=512, k3=512, k4=896, k5=680, k6=1023, p12=100)
+DEFAULTS = dict(k1=512, k2=512, k3=512, k4=3, k5=680, k6=1023, p12=100)
 COUNTS = (6, 8, 12, 16)
 MC = 4.5                                      # minor semi-axis floor, output px
 
@@ -84,10 +84,22 @@ SL = dict(F0=0, E=1, D0=2, EE=3, G=4, DDW=5)   # DDW = DD | skip << 19
 SKIPBIT = 1 << 19
 
 
+def speed_eighths(tid):
+    """the motion's step per field in eighths of the 30-field step, so every format moves as fast as 1080p30"""
+    if tid in (0, 2, 4, 6, 10, 14):
+        return 4                                # 60 (59.94) fields a second
+    if tid in (1, 5, 8, 12):
+        return 5                                # 50
+    if tid in (3, 9, 11):
+        return 10                               # 24, 25
+    return 8                                    # 30
+
+
 def mode_consts(tid):
     """per timing ID: the IN ports the VHDL drives.  XS = x step in half virtual px, YS = y step in 1/256 virtual
     px, IHY = 65536 / hy, IHX = 32768 / hx, X0 = 16 * (distance from the screen centre to pixel 0's centre),
-    LHM = 4096 log2(max(hx, hy)), CW = the camera gain scale (64 x the gain step for 150 virtual px at white)."""
+    LHM = 4096 log2(max(hx, hy)), CW = the camera gain scale (64 x the gain step for 150 virtual px at white),
+    SPD = the motion's eighths (the engine reads SPD << 3 | XS on the XS port)."""
     if tid in (0, 4, 8, 12):
         xs = 4
     elif tid in (5, 6, 14):
@@ -100,7 +112,8 @@ def mode_consts(tid):
     hm = max(hx, hy)
     x0 = (720 - 1) * 16 if xs == 4 else int(round((960 - hx / 2) * 16))
     return dict(XS=xs, YS=ys, IHY=int(round(65536 / hy)), IHX=int(round(32768 / hx)), X0=x0,
-                LHM=int(round(4096 * math.log2(hm))), CW=int(round(4 * 150 * 128 / (219 * hm))) * 64)
+                LHM=int(round(4096 * math.log2(hm))), CW=int(round(4 * 150 * 128 / (219 * hm))) * 64,
+                SPD=speed_eighths(tid))
 
 
 class Asm:
@@ -201,6 +214,7 @@ def PROGRAM():
     a.reg('tl', 0)
     a.reg('first', -1)
     a.reg('zn', 3)
+    a.reg('k4x', -1)                            # -1 until K4 has first moved (it still holds the label's number)
     C = {}
     for n, v in dict(c4096=4096, cm4096=-4096, c65536=65536, c131072=131072, c24=1 << 24, c1023=1023,
                      cskip=SKIPBIT, c32768=32768, c16384=16384, cl960=40579, cl45=8888, c2048=2048,
@@ -269,6 +283,7 @@ def PROGRAM():
     a.label('main')
     for n in ('XS', 'YS', 'IHY', 'X0', 'LHM', 'CW', 'IHX'):
         a.IN(n); a.ST(n.lower())
+    a.LD('xs'); a.SHR(3); a.ST('spe'); a.LD('xs'); a.ANDI(7); a.ST('xs')           # XS port = SPD << 3 | XS
 
     # ---- knob holds + glides (K5's glide is unused: Drift has its own speed glide; K4 is the stepped Count)
     for inp, h, g in (('K1', 'h1', 'g1'), ('K2', 'h2', 'g2'), ('K3', 'h3', 'g3'), ('K5', 'h5', 'g5'),
@@ -278,7 +293,13 @@ def PROGRAM():
 
     # ---- COUNT: zone zc = K4 >> 8; the latched zone zn follows only from 8 counts inside the new zone (the knob's
     # two ends are inside their zones, so a knob resting at either end reaches them); the first field latches.
-    a.IN('K4'); a.ST('k4r'); a.SHR(8); a.ST('zc')
+    # A program load writes the default label's number (0 .. 3): until K4 has first been 4 or more, it is the zone.
+    a.IN('K4'); a.ST('k4r'); a.SUBI(4); a.SKIP('LT'); a.JMP('k4mv')
+    a.LD('k4x'); a.SKIP('LT'); a.JMP('k4zn')
+    a.LD('k4r'); a.ST('zc'); a.JMP('zset')
+    a.label('k4mv'); a.LDI(0); a.ST('k4x')
+    a.label('k4zn')
+    a.LD('k4r'); a.SHR(8); a.ST('zc')
     a.LD('first'); a.SKIP('GE'); a.JMP('zset')
     a.LD('zc'); a.SUB('zn'); a.SKIP('LT'); a.JMP('zge')
     # zc < zn: take it when k4 <= 256 zc + 247
@@ -311,7 +332,7 @@ def PROGRAM():
     a.LDI(111); a.MUL('t0'); a.SHR(7); a.OUT('OFF')
 
     # ---- DRIFT (Hypnos): speed glide 1/8 per field (Q6); |v| < 24 counts still, else 2^(ls/64 - 11) step per
-    # field, ls = min(512, u + u/16), u = |v| - 24.  One step = 2^24 of dl (the slide phase); tl (2 theta0, one
+    # field, ls = min(512, u + u/16), u = |v| - 24 (at 30 fields a second; times SPD / 8 at the other rates).  One step = 2^24 of dl (the slide phase); tl (2 theta0, one
     # turn of 2 theta = 2^24) turns back at 1/32 of the rate.
     a.LD('h5'); a.SUBI(512); a.MULI(64); a.ST('t1')
     a.SKIP('GLIDE'); a.JMP('vsn')
@@ -324,6 +345,7 @@ def PROGRAM():
     a.ST('ls'); a.SHR(6); a.ST('k'); a.MULI(64); a.ST('t0'); a.LD('ls'); a.SUB('t0'); a.MULI(4)
     a.OUT('ADR'); a.IN('EXP'); a.SHR(1); a.ST('m')
     a.LD('k'); a.ADDI(P2B); a.OUT('ADR'); a.IN('EXP'); a.MUL('m'); a.ST('spd')
+    a.LD('spe'); a.MUL('spd'); a.SHR(3); a.ST('spd')                               # the same speed in every format
     a.SHR(5); a.ST('spt')
     a.LD('v'); a.SKIP('LT'); a.JMP('fwd')
     a.LD('dl'); a.SUB('spd'); a.SKIP('GE'); a.ADD(C['c24']); a.ST('dl')
@@ -374,7 +396,12 @@ def PROGRAM():
     # semi-axes (log2, Q12)
     a.SKIP('AREA'); a.JMP('lad')
     a.LD('lX'); a.SUB('lY'); a.SHR(1); a.ST('t0'); a.LD('lc'); a.ADD('t0'); a.ST('la')
-    a.LD('lc'); a.SUB('t0'); a.ST('lb'); a.JMP('lsem')
+    a.LD('lc'); a.SUB('t0'); a.ST('lb')
+    # the first and the last step: the half-width times s N (or (1 - s) N), so the stripe opens from and closes to
+    # nothing (it grows as X^1.5) and the slide's wrap is not seen
+    a.LD('lX'); a.ADD(C['cm65536']); a.SKIP('LT'); a.JMP('arcl'); a.ADD('la'); a.ST('la')
+    a.label('arcl')
+    a.LD('lY'); a.ADD(C['cm65536']); a.SKIP('LT'); a.JMP('lsem'); a.ADD('lb'); a.ST('lb'); a.JMP('lsem')
     a.label('lad')
     a.LD('lA0'); a.ADD('lX'); a.ST('la')
     a.LD('lA0'); a.ADD('lY'); a.ST('lb')
@@ -496,6 +523,8 @@ def emulate(inp, flags, rf, pc=0, max_instr=400000):
                 acc = EXP[adr & 511]
             else:
                 acc = inp[inv[n]]
+                if n == INS['XS']:
+                    acc += inp['SPD'] << 3
         elif op == 10:
             n = arg & 15
             if n == OUTS['ADR']:
@@ -582,7 +611,7 @@ def main():
              vhd_utable("C_AS_Y", 1024, 10, Y_ROM),
              "    -- per timing ID (registers_in(8)(3 downto 0)): the engine's mode inputs and the camera's IIR shift"]
     mcs = [mode_consts(t) for t in range(16)]
-    for key, w in (('XS', 3), ('YS', 11), ('IHY', 17), ('IHX', 16), ('X0', 14), ('LHM', 14), ('CW', 15)):
+    for key, w in (('XS', 3), ('YS', 11), ('IHY', 17), ('IHX', 16), ('X0', 14), ('LHM', 14), ('CW', 15), ('SPD', 4)):
         parts.append(vhd_int_table("C_AS_M" + key, w, [m[key] for m in mcs]))
     parts.append(vhd_int_table("C_AS_MSH", 3, [iir_shift(t) for t in range(16)]))
     parts.append(vhd_int_table("C_AS_MOYS", 10, [(m['YS'] * 121) >> 8 for m in mcs]))     # the Osc's line step

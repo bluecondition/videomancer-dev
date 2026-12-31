@@ -8,14 +8,16 @@
 -- The family slides (each ellipse morphs into the next) and turns; P12 fans the ellipses into a round rosette.
 -- Luma only (U = V = 512 on every pixel).
 --
---   ellipse k: s = (k + phi) / N;  Ladder a = L s, b = L (1 - s);  Area a b = (L/2)^2
+--   ellipse k: s = (k + phi) / N;  Ladder a = L s, b = L (1 - s);  Area a b = (L/2)^2,
+--              the half-width of its first and last step narrowed to nothing (the slide's wrap is not seen)
 --   turned by theta0 + FAN pi |2 s - 1|;  F = K (u^2/a^2 + v^2/b^2 - 1) + camera,  K = 8 m / hm
 --   (one F unit = 1/16 output px at the flats of every ellipse; m = the minor semi-axis, floored at 4.5 px)
 --
 --   K1  X        the centre, +-960 virtual px             K2  Y   the centre, +-540 virtual px
 --   K3  Scale    L = 320 .. 2880 virtual px, exponential (960 at 50 %)
---   K4  Count    6 / 8 / 12 / 16 ellipses (stepped, hysteresis; either end reaches its step)
---   K5  Drift    bipolar (Hypnos decode): +-24 counts still, 2^-11 .. 2^-3 step per field; the family slides
+--   K4  Count    6 / 8 / 12 / 16 ellipses (labelled, hysteresis; either end reaches its step; a program load
+--                writes the label's number 0 .. 3, which holds until the knob first moves)
+--   K5  Drift    bipolar (Hypnos decode): +-24 counts still, 2^-11 .. 2^-3 step per 1/30 s; the family slides
 --                (wraps exactly one step) and turns back at 1/32 of the rate
 --   K6  Camera   luma added to every F: every edge pulled in by up to 150 virtual px where bright, (K6/1023)^2
 --   S7  Glide    S8 Law (Ladder / Area)   S9 Tone (Grey / Ink)   S10 Weight (Bold / Fine)   S11 Source
@@ -82,6 +84,7 @@ architecture astroid of program_top is
     signal m_lhm  : unsigned(13 downto 0) := (others => '0');
     signal m_cw   : unsigned(14 downto 0) := to_unsigned(22464, 15);
     signal m_sh   : unsigned(2 downto 0) := to_unsigned(6, 3);
+    signal m_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);      -- the motion's step per field in eighths (30 fields: 8)
     signal m_lg6  : std_logic := '1';                               -- camera box: 64 px (1080) / 32 px
 
     -- [A] generated avid
@@ -212,7 +215,7 @@ architecture astroid of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- the drift's clock in eighths: 16 and 12 per eighth both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -359,6 +362,7 @@ begin
                 m_xs  <= C_AS_MXS(v_t);  m_ys  <= C_AS_MYS(v_t);  m_ihy <= C_AS_MIHY(v_t);
                 m_ihx <= C_AS_MIHX(v_t); m_x0  <= C_AS_MX0(v_t);  m_lhm <= C_AS_MLHM(v_t);
                 m_cw  <= C_AS_MCW(v_t);  m_sh  <= C_AS_MSH(v_t);
+                m_spd <= C_AS_MSPD(v_t);
                 if C_AS_MXS(v_t) = 2 then m_lg6 <= '1'; else m_lg6 <= '0'; end if;
                 case to_integer(C_AS_MXS(v_t)) is
                     when 4      => s_oxs <= to_unsigned(204, 9);
@@ -452,7 +456,7 @@ begin
         signed(resize(unsigned(registers_in(5)), 18)) when x"5",
         resize(signed(ft_sin), 18)                     when x"6",
         signed(resize(unsigned(registers_in(7)), 18)) when x"7",
-        signed(resize(m_xs, 18))                       when x"8",
+        signed(resize(m_spd & m_xs, 18))               when x"8",
         signed(resize(m_ys, 18))                       when x"9",
         signed(resize(m_ihy, 18))                      when x"A",
         signed(resize(m_x0, 18))                       when x"B",
@@ -844,14 +848,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + m_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
