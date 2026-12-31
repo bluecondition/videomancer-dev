@@ -16,6 +16,7 @@ a bright input lands on the brightest shade (the Virtual Boy's brightest red
 is darker than mid grey and would otherwise lose to black).
 
 C_POST: luma band posterize, 8 settings x 64 input steps -> Y8.
+C_NEAR: the band edge (input step) nearest to each input step, for the Clean lines.
     setting 0 = Off (identity; the VHDL bypasses it), 1..7 = 10/8/6/5/4/3/2 bands
     spread evenly over black (16) .. white (235).
 
@@ -133,6 +134,16 @@ def emit(match, draw, dark, post):
     for s in range(8):
         for h in range(4):
             rows.append('        ' + ', '.join('x"%02X"' % post[s * 64 + h * 16 + i] for i in range(16)))
+    L.append(',\n'.join(rows) + '\n    );\n')
+    # the band edge nearest to each input step (Clean lines); Off uses six bands
+    L.append('    constant C_NEAR : t_post := (\n')
+    rows = []
+    for s in range(8):
+        b = post[(s or 3) * 64:(s or 3) * 64 + 64]
+        edges = [i for i in range(1, 64) if b[i] != b[i - 1]]
+        near = [min(edges, key=lambda e: abs(e - k - 0.5)) for k in range(64)]
+        for h in range(4):
+            rows.append('        ' + ', '.join('x"%02X"' % v for v in near[h * 16:h * 16 + 16]))
     L.append(',\n'.join(rows) + '\n    );\n')
     L.append(END)
     return ''.join(L)

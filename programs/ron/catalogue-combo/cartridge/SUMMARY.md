@@ -5,6 +5,28 @@ luma bands) + retro palette quantization. v0.1.0 (2026-09-10) was flashed and
 liked ("cartridge is good", 2026-09-11). v0.2.0 is the first finalizing pass,
 built from a review of v0.1.0 on 2026-10-12.
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **inking-floods**: P12 is the pen alone now, eight sizes (`C_TAP_*`, `C_EXT_*`: lines 2, 4 .. 16 px at 1080p), and the threshold never falls
+  under P12 / 32 (at most 20): a bold pen asks for a real edge. On the noisy clip at K1 25 the mean brightness now rises with the slider
+  (285, 394, 561, 552, 550 at P12 0, 300, 600, 800, 1023); before it fell to a flat dark field from 60 % up.
+- **presets-lost-look**: Handheld, Fantasy, Red Goggles and Colour Ink hold the values they were made for (K3 Width's 2-px pen is P12 130
+  with K1 a little higher for the same threshold; Handheld K5 600 -> 350, because K5 now breaks the four shades into dots; Red Goggles K6
+  350, it was very dark). Comic Strip keeps its look: K1 70 / P12 200 give the same ink as 90 / 500 did, and K2 Off with K5 774 is the
+  closest to its old colours (S8 used to be Palette First there).
+- **clean-lines**: S8 = Lines, Raw (default) or Clean. Clean (p_tone, after Prism): 8-px cell sums, a one-pole down the picture in two
+  256 x 16 stores, two across that read ahead by their own delay; ink where the tone crosses a K2 band edge (Off: six bands), a pen wide,
+  blended by quarter-pixel distance, K1 = the slope a line needs. The bands always come before the palette now.
+- **dither-invisible**: K5 also dithers the brightness before the band ROM, one K2 band wide (K2 Off: a fifth of the range). K5 0 is
+  unchanged.
+- **console-pixels**: K3 = Pixels, Fine or 480 / 240 / 160 across (4 / 8 / 12 px at 1080p, 3 / 5 / 8 at 720p, 2 / 4 / 6 at SD). Averages and held
+  cells live in the existing line RAM; ink runs along cells, Clean draws where a band edge lies between a cell and its left or upper
+  neighbour (four bands with K2 Off), dither steps per cell.
+- HD Analog 6778 cells (was 4052), 24 RAM, 91.3 MHz (seed 1), 94.9 (seed 2); HD Dual 86.0 / 90.7, HD HDMI 94.5, HD Standalone 96.0 / 92.6. SD Dual
+  packed with 28 of 32 RAM. Latency unchanged (40). With K5 0, K3 Fine, S8 Raw and P12 0 the 1080p30 picture is identical to v1.0.1 (four
+  scenes); at power-up only the dither dots are new. 480i, 1080i, 720p and 1080p show the same pixels and lines.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 91.34, SD Analog 95.56, HD HDMI 94.54, SD HDMI 90.76, HD Dual 85.95, SD Dual 95.94, HD Standalone 96.01, SD Standalone 94.42; HD HDMI HSYNC -0.40 ns.
+
 ## Controls (v0.2.0)
 
 | Control | Does |
