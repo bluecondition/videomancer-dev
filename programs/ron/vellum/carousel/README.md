@@ -17,18 +17,19 @@ Rings of translucent discs growing outward, alternate rings turning against each
 | S7 | Glide | Off / On | On eases the knobs and slider smoothly to their new settings; Off makes them act instantly. |
 | S8 | Turn | Counter / Locked | Counter: alternate rings turn and lean against each other, in dark and light rings. Locked: all rings turn together, making dark and light spokes. |
 | S9 | Tone | Grey / Ink | Grey: overlapping discs build up in four grey steps. Ink: pure black and white. |
-| S10 | Weight | Bold / Fine | Bold: large overlapping discs. Fine: small beads, like strings of pearls on black. |
+| S10 | Weight | Bold / Fine | Bold: large overlapping discs. Fine: small beads, like strings of pearls on black; the camera makes them up to half as big again where it is bright and thins them to dots where it is dark. |
 | S11 | Source | Video / Osc | Video: the input picture sizes the discs. Osc: a built-in drifting diamond pattern does instead. |
 | P12 | Twist | 0–100% | Leans the discs, from round discs in rings at 0% through spiral arms at 50% to a tight vortex at 100%. |
 
 ## Presets
 
-Carousel, Vortex, Spokes, Pearls, Ink Lace, Big Six.
+Init, Carousel, Vortex, Spokes, Pearls, Ink Lace, Big Six.
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 40 clocks (`processing_delay_clks`).
+- Input-to-output latency: 44 clocks (`processing_delay_clks`).
+- Everything moves at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License

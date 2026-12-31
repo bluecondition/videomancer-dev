@@ -54,8 +54,10 @@ C_YMI, C_YMF, C_YMIF = 502, 218, 371     # fade targets: Ink, Grey Fine, Ink Fin
 C_RM2MAX = 16384         # 0.5^2, Q16: two candidates stay exact
 KAPPA = 40704            # rho0 = 0.62109 alpha (Q16 factor) ...
 KAPPA_F = 19661          # ... Fine: 0.3 alpha (small beads)
+GFINE = 6                # Fine: the camera's gain, rho0^2 per full luma swing at K6 100 %
 LOGKF = -17201           # log2(0.3 / 0.62109), Q14
 RHOMAX = 7537            # ... at most 0.46 bead (Q14)
+C_RM2FINE = 13271        # Fine: the camera's largest bead, 0.45^2, Q16 (neighbours never touch)
 LACAP = -7097            # log2(0.46 / 0.62109), Q14
 STAGGER = 4096           # Counter: the rings' static turn, +-1/4 bead (Q15)
 
@@ -64,7 +66,8 @@ STAGGER = 4096           # Counter: the rings' static turn, +-1/4 bead (Q15)
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, WC=8, W=9, H=10, ROM=11, CNT=12, LM=13)
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, WC=8, W=9, H=10, ROM=11, CNT=12, LM=13,
+           SPD=14)
 CONDS = dict(LT=0, GLIDE=1, LOCK=2, FINE=3, INK=4, OSC=5, GE=8, NGLIDE=9, NLOCK=10, NFINE=11, NINK=12, NOSC=13)
 FLAGS = ('LT', 'GLIDE', 'LOCK', 'FINE', 'INK', 'OSC')
 OUTS = dict(ADR=0, CX=1, CY=2, NC=3, Z10=4, ZA=5, AL=6, IA=7, R02=8, RM2=9, SG=10, UBO=11, KS=12, LF=13,
@@ -266,7 +269,12 @@ def PROGRAM():
     a.label(r0); a.LD('rho')
     a.MUL('rho'); a.SHR(12); a.ST('r02'); a.OUT('R02')                    # rho0^2, Q16
     # the camera's cap: min((0.953 alpha)^2, 1/4)   (Q16; two candidates stay exact)
-    c2 = a.new()
+    # Fine: 2.25 rho0^2 (half as big again as at rest), at most 0.45 bead
+    c2, cb = a.new(), a.new()
+    a.SKIP('FINE'); a.JMP(cb)
+    a.LD('r02'); a.MULI(9); a.SHR(2); a.ST('t0'); a.ADDC(-C_RM2FINE); a.SKIP('GE'); a.JMP(c2)
+    a.LDC(C_RM2FINE); a.ST('t0'); a.JMP(c2)
+    a.label(cb)
     a.LD('al'); a.MULC(62454); a.SHR(16); a.ST('t0'); a.MUL('t0'); a.SHR(12); a.ST('t0')
     a.ADDC(-C_RM2MAX); a.SKIP('GE'); a.JMP(c2); a.LDC(C_RM2MAX); a.ST('t0')
     a.label(c2); a.LD('t0'); a.OUT('RM2')
@@ -288,12 +296,16 @@ def PROGRAM():
     a.label(f0); a.LD('r02'); a.MUL('ia'); a.SHR(14); a.MULC(1376); a.SHR(16); a.ADDI(64)
     a.label(f1); a.OUT('YM')
     # ---- the camera gain: 1.0 bead^2 per full swing at K6 100 %, Osc at twice that
-    g0 = a.new()
-    a.LD('a6'); a.MULC(296); a.SHR(16); a.SKIP('OSC'); a.JMP(g0); a.MULI(2)
+    #      Fine: GFINE rho0^2 per full swing, so that the pearls keep their size at every Scale
+    g0, gb, gx = a.new(), a.new(), a.new()
+    a.LD('a6'); a.SKIP('FINE'); a.JMP(gb); a.MUL('r02'); a.SHR(16); a.MULI(GFINE); a.SHR(8); a.JMP(gx)
+    a.label(gb); a.MULC(296); a.SHR(16)
+    a.label(gx); a.SKIP('OSC'); a.JMP(g0); a.MULI(2)
     a.label(g0); a.OUT('GC')
 
     # ---- DRIFT (Hypnos v1.1.0 SPEED): glide 1/8 (Off: this field's knob), |v| < 24 still, else
-    #      (64 + f) << (oct + 2) Q20 rings per field (2^-12 .. 2^-3), exponential; Z (rings, mod 2) and the
+    #      (64 + f) << (oct + 2) Q20 rings per field (2^-12 .. 2^-3), exponential, times SPD / 8 (the same
+    #      speed in every video format; 8 at 30 fields a second); Z (rings, mod 2) and the
     #      turn phi (beads, mod 2) at half that, once per field; both wrap exactly
     vs, vz, vn, sdone = a.new(), a.new(), a.new(), a.new()
     a.IN('K5'); a.SUBI(512); a.MULI(64); a.ST('t0'); a.SKIP('GLIDE'); a.JMP(vs)
@@ -302,7 +314,8 @@ def PROGRAM():
     a.SHR(6); a.ST('sv'); a.abs_('t0'); a.SUBI(24); a.SKIP('GE'); a.JMP(vz)
     a.ST('su'); a.SHR(3); a.ST('t0'); a.LD('su'); a.SHR(4); a.ADD('t0'); a.ADD('su'); a.ST('sls')
     a.SHR(6); a.ST('soc'); a.MULI(64); a.ST('t0'); a.LD('sls'); a.SUB('t0'); a.ADDI(64); a.ST('t0')
-    a.LD('soc'); a.ADDI(2); a.rom(P2B); a.MUL('t0'); a.ST('spd'); a.JMP(sdone)
+    a.IN('SPD'); a.MUL('t0'); a.ST('t0')
+    a.LD('soc'); a.ADDI(2); a.rom(P2B); a.MUL('t0'); a.SHR(3); a.ST('spd'); a.JMP(sdone)
     a.label(vz); a.LDI(0); a.ST('spd')
     a.label(sdone)
     a.LD('sv'); a.SKIP('LT'); a.JMP(vn); a.LDI(0); a.SUB('spd'); a.ST('spd')
@@ -340,7 +353,7 @@ def _sx(v, bits):
 
 
 def emulate(inp, flags, rf=None, max_instr=200000):
-    """inp: dict over INS names (K1.. raw knobs, WC, W, H, LM); flags: dict over GLIDE LOCK FINE INK OSC.
+    """inp: dict over INS names (K1.. raw knobs, WC, W, H, LM, SPD = the timing's eighths); flags: dict over GLIDE LOCK FINE INK OSC.
     rf: the register file (list of 256 ints, updated in place; None = the power-up file).
     Returns (outs dict by OUTS name, rf, clocks)."""
     if rf is None:
@@ -429,7 +442,7 @@ def main():
     o.append(rom("C_CR_FT", "t_cr_rom", FT))
     # the ring table at power-up: the first run's alpha, Z = 0
     out0, _, _ = emulate(dict(K1=512, K2=512, K3=DEFAULTS['k3'], K4=DEFAULTS['k4'], K5=DEFAULTS['k5'],
-                              K6=DEFAULTS['k6'], P12=DEFAULTS['p12'], WC=1, W=1280, H=720, LM=0),
+                              K6=DEFAULTS['k6'], P12=DEFAULTS['p12'], WC=1, W=1280, H=720, LM=0, SPD=8),
                          dict(GLIDE=1, LOCK=0, FINE=0, INK=0, OSC=0))
     al = out0['AL']; P = -al; k = -1; pt = []
     for b in range(256):

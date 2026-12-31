@@ -66,7 +66,9 @@ architecture carousel of program_top is
         end if;
         return v;
     end function;
+    -- That holds only until the knob has first moved (s_k4mv): from then on 0 .. 5 is the first step.
     signal s_lbl3 : unsigned(9 downto 0) := (others => '0');   -- K4, label number -> zone middle
+    signal s_k4mv : std_logic := '0';
     constant C_PROCESSING_DELAY_CLKS : integer := 40;      -- = processing_delay_clks in the TOML
 
     constant C_MID   : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -153,6 +155,8 @@ architecture carousel of program_top is
     signal s_fine   : std_logic := '0';               -- S10 0 Bold / 1 Fine
     signal s_src    : std_logic := '0';               -- S11 0 Video / 1 Osc
     signal s_mc     : unsigned(11 downto 0) := (others => '0');          -- the camera's running mean
+    signal s_rmn    : unsigned(15 downto 0) := (others => '0');          -- the smallest bead, Q16 (Fine: rho0^2 / 16)
+    signal s_spd    : unsigned(3 downto 0) := to_unsigned(8, 4);         -- the motion's step per field in eighths
     signal s_wc     : unsigned(1 downto 0) := "00";                      -- mode class for the engine
 
     ----------------------------------------------------------------------
@@ -209,20 +213,20 @@ architecture carousel of program_top is
     signal sy : t_sy := (others => "0110");
 
     ----------------------------------------------------------------------
-    -- [D] source field: luma (or the Osc lattice) -> 8-px cells -> vertical one-pole per cell (12-bit
-    -- state in block RAM) -> two horizontal one-poles -> the camera (12 bits)
+    -- [D] source field: luma (or the Osc lattice) -> 8-px cells -> two vertical one-poles per cell (two
+    -- 12-bit states in block RAM) -> two horizontal one-poles -> the camera (12 bits)
     ----------------------------------------------------------------------
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot    : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot    : unsigned(13 downto 0) := (others => '0');   -- the drift's clock in eighths: 16 and 12 per eighth both close after 16384
     signal s_oxs   : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys   : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum  : unsigned(7 downto 0) := (others => '0');
-    signal lb      : t_dl16 := (others => x"0000");
+    signal lb      : t_dl32 := (others => (others => '0'));          -- 27..16 = the first pole, 11..0 = the second
     attribute no_rw_check of lb : signal is true;
     signal s_lb_wa, s_lb_ra : unsigned(7 downto 0) := (others => '0');
-    signal s_lb_wd : std_logic_vector(15 downto 0) := x"0000";
+    signal s_lb_wd : std_logic_vector(31 downto 0) := (others => '0');
     signal s_lb_we : std_logic := '0';
-    signal s_lb_q  : std_logic_vector(15 downto 0) := x"0000";
+    signal s_lb_q  : std_logic_vector(31 downto 0) := (others => '0');
     signal s_lastc : unsigned(7 downto 0) := to_unsigned(89, 8);
     signal s_wcol  : unsigned(10 downto 0) := (others => '0');
     signal s_lin   : unsigned(7 downto 0) := (others => '0');
@@ -230,7 +234,8 @@ architecture carousel of program_top is
     signal s_lc    : unsigned(2 downto 0) := (others => '0');
     signal s_lcell, s_fcell, s_wcell : unsigned(7 downto 0) := (others => '0');
     signal s_acc, s_sum8 : unsigned(10 downto 0) := (others => '0');
-    signal s_cur, s_old, s_new : unsigned(11 downto 0) := (others => '0');
+    signal s_cur, s_old, s_new : unsigned(11 downto 0) := (others => '0');     -- the first pole
+    signal s_cur2, s_old2, s_new2 : unsigned(11 downto 0) := (others => '0');  -- the second
     signal s_lv    : unsigned(11 downto 0) := (others => '0');
     signal s_h1, s_h2 : unsigned(15 downto 0) := (others => '0');
     signal s_vsh   : unsigned(1 downto 0) := "00";
@@ -420,7 +425,9 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl3 <= f_lbl6(unsigned(registers_in(3)));
+            if unsigned(registers_in(3)) >= 6 then s_k4mv <= '1'; end if;
+            if s_k4mv = '1' then s_lbl3 <= unsigned(registers_in(3));
+            else s_lbl3 <= f_lbl6(unsigned(registers_in(3))); end if;
         end if;
     end process;
 
@@ -447,6 +454,13 @@ begin
                 when 5 | 6 | 14 => s_ystp <= to_unsigned(256, 10); s_mcls <= "01"; s_oys <= to_unsigned(181, 10);  -- 720p
                 when 1 | 2 | 10 => s_ystp <= to_unsigned(512, 10); s_mcls <= "00"; s_oys <= to_unsigned(242, 10);  -- 1080i
                 when others     => s_ystp <= to_unsigned(256, 10); s_mcls <= "00"; s_oys <= to_unsigned(121, 10);  -- 1080p
+            end case;
+            -- the motion's step per field in eighths: every format moves as fast as 30 fields a second
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd <= to_unsigned(4, 4);     -- 60 fields
+                when 1 | 5 | 8 | 12          => s_spd <= to_unsigned(5, 4);     -- 50
+                when 3 | 9 | 11              => s_spd <= to_unsigned(10, 4);    -- 24, 25
+                when others                  => s_spd <= to_unsigned(8, 4);     -- 30
             end case;
             -- per class: Osc x step, the camera's vertical slew, the engine's mode class
             case s_mcls is
@@ -547,7 +561,8 @@ begin
         unsigned(ft_q)              when x"B",
         resize(e_cnt, 16)           when x"C",
         resize(s_mc, 16)            when x"D",
-        (others => '0')             when x"E" | x"F",
+        resize(s_spd, 16)           when x"E",
+        (others => '0')             when x"F",
         resize(s_lbl3, 16)          when x"3",
         resize(unsigned(registers_in(to_integer(unsigned(e_irf(2 downto 0))))), 16) when others;
 
@@ -760,8 +775,8 @@ begin
 
     ------------------------------------------------------------------------
     -- [D] SOURCE FIELD (patchbay separatrix): luma (Y >> 2) - 16, or the Osc lattice, summed over 8-px
-    -- cells; each cell slewed down the screen (one pole, 1/8 .. 1/32 per line by mode; the 12-bit state
-    -- lives in the cell store, read one cell ahead, the last cell held); then slewed across by two
+    -- cells; each cell slewed down the screen (two poles, 1/4 .. 1/16 per line by mode; their 12-bit states
+    -- live in the cell store, read one cell ahead, the last cell held); then slewed across by two
     -- one-pole filters (1/16 per pixel), loaded with the line's first cell at its first pixel and held
     -- after its last.  A running mean of the cells (about a frame) is latched at each vblank zone.  The
     -- camera is tapped unaligned (it is never shown): the pixel path reads it about 33 px ahead.
@@ -780,13 +795,13 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avid_q = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_vs_pulse = '1' then s_ot <= s_ot + 1; end if;
+            if s_vs_pulse = '1' then s_ot <= s_ot + s_spd; end if;
             if s_vs_d = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);
             end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
@@ -817,28 +832,33 @@ begin
             -- 2: sum eight; at the eighth, take the cell's state (read a cell ahead) for the update
             s_f1 <= '0';
             if s_lav = '0' then
-                s_cur <= unsigned(s_lb_q(11 downto 0));
+                s_cur <= unsigned(s_lb_q(27 downto 16)); s_cur2 <= unsigned(s_lb_q(11 downto 0));
             else
                 if s_lc = 0 then s_acc <= resize(s_lin, 11); else s_acc <= s_acc + s_lin; end if;
                 if s_lc = 7 then
                     s_sum8  <= s_acc + s_lin;
-                    s_old   <= s_cur;
-                    s_cur   <= unsigned(s_lb_q(11 downto 0));
+                    s_old   <= s_cur; s_old2 <= s_cur2;
+                    s_cur   <= unsigned(s_lb_q(27 downto 16)); s_cur2 <= unsigned(s_lb_q(11 downto 0));
                     s_fcell <= s_lcell;
                     s_f1    <= '1';
                 end if;
             end if;
-            -- 3: state += (cell sum * 2 - state) >> (3 + mode)
+            -- 3: two poles in a row, each with half the lag of one: a += (cell sum * 2 - a) >> (2 + mode) ;
+            --    b += (the line above's a - b) >> (2 + mode).  A level edge starts gently instead of at full speed.
             v_d := signed(resize(s_sum8 & '0', 13)) - signed(resize(s_old, 13));
-            v_d := shift_right(v_d, 3 + to_integer(s_vsh));
+            v_d := shift_right(v_d, 2 + to_integer(s_vsh));
             v_d := signed(resize(s_old, 13)) + v_d;
             s_new   <= unsigned(v_d(11 downto 0));
+            v_d := signed(resize(s_old, 13)) - signed(resize(s_old2, 13));
+            v_d := shift_right(v_d, 2 + to_integer(s_vsh));
+            v_d := signed(resize(s_old2, 13)) + v_d;
+            s_new2  <= unsigned(v_d(11 downto 0));
             s_wcell <= s_fcell;
             s_f2    <= s_f1;
             -- 4: write ; the running mean M += new - M >> (14 / 17 / 18 by mode)
             s_lb_we <= s_f2;
             s_lb_wa <= s_wcell;
-            s_lb_wd <= "0000" & std_logic_vector(s_new);
+            s_lb_wd <= "0000" & std_logic_vector(s_new) & "0000" & std_logic_vector(s_new2);
             if s_lb_we = '1' then
                 case s_mcls is
                     when "10"   => v_m := shift_right(s_em, 14);
@@ -1118,7 +1138,8 @@ begin
     end process p_sq;
 
     ------------------------------------------------------------------------
-    -- the camera -> R^2 = clamp(rho0^2 + ((camera - mean) >> 2) G >> 2, 0, cap)  (stages 23..28)
+    -- the camera -> R^2 = clamp(rho0^2 + ((camera - mean) >> 2) G >> 2, smallest, cap)  (stages 23..28);
+    -- Fine keeps a dot of a quarter of the resting radius where the camera is dark
     ------------------------------------------------------------------------
     p_r2 : process(clk)
         variable v21 : signed(20 downto 0);
@@ -1135,7 +1156,8 @@ begin
             s26_pr  <= v21;
             s27_r2  <= signed(resize(s_r02, 20)) + resize(shift_right(s26_pr, 2), 20);
             v20 := s27_r2;
-            if v20 < 0 then s28_r2 <= (others => '0');
+            if s_fine = '1' then s_rmn <= "0000" & s_r02(15 downto 4); else s_rmn <= (others => '0'); end if;
+            if v20 < signed(resize(s_rmn, 20)) then s28_r2 <= s_rmn;
             elsif v20 > signed(resize(s_rm2, 20)) then s28_r2 <= s_rm2;
             else s28_r2 <= unsigned(v20(15 downto 0)); end if;
         end if;

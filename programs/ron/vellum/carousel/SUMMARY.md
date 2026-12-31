@@ -1,5 +1,21 @@
 # Carousel (Vellum)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Fine stays a string of pearls on a camera** (`carousel.py`, the cap and the gain; `s_rmn` in `p_r2`): in Fine the gain is 6 rho0^2 per full luma swing (GFINE; it was 1 bead^2, about 24 rho0^2 at the
+  defaults), so it follows the pearl's own size at every Scale; the largest bead is 1.5 x the resting radius, at most 0.45 bead (it was 0.5 bead for every Fine setting), the smallest 1/4 of
+  the resting radius, so dark places keep a dot instead of nothing. Osc still has twice the gain. Bold is unchanged.
+- **Softer camera splinters** (`p_src`, step 3): two one-poles per 8-px cell down the screen, each with half the lag of the old single one (shift 2 + mode instead of 3 + mode), so a level edge starts
+  moving the bead size gently. The cell store is 32 bits wide now (first pole 27..16, second 11..0; +1 block RAM); the running mean is taken from the second pole. It softens the flat slivers, it does not remove
+  them all: that would need the camera read at each bead's centre, which does not fit.
+- **K4 Beads: the bottom of the knob is 6** (`s_k4mv` in `p_lbl`): a value under 6 is the label's number only until the knob has first moved.
+- **Same speed in every format** (1080p30 is the reference): `s_spd` = 4 / 5 / 8 / 10 eighths at 60 / 50 / 30 / 24-25 fields; the microprogram (IN SPD, port 14) scales the zoom and the turn, the Osc drift
+  `s_ot` counts eighths (14 bits). Times given for 60 Hz further down are now twice as long.
+- Preset Init first (the defaults).
+- Checks: 1080p30 on black, power-up and all six presets equal to the published program.
+- Microcode 480 of 512 words. Size 6,819 cells, 25 RAM (HD Analog). `[firmware] seed = 9`: HD Analog 80.8 MHz (seed 1: 80.8, seed 2: 81.6), HD Standalone 82.6 (6,802 cells; seed 1: 86.3). Latency check PASS, 44.
+- Build (stock LZX flow on core 1.0.3, seed 9, 8 of 8): MHz HD Analog 80.82, SD Analog 79.16, HD HDMI 80.59, SD HDMI 85.98, HD Dual 86.92, SD Dual 78.30, HD Standalone 82.55, SD Standalone 74.23; HD HDMI HSYNC -2.47 ns.
+
 **v0.1.0 built 2026-11-29, not flashed.** Flash `out/rev_b/ron/vellum/carousel.vmprog`.
 
 ## What it draws
