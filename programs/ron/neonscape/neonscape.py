@@ -2,7 +2,7 @@
 # Copyright (C) 2026 czartroniks
 # SPDX-License-Identifier: GPL-3.0-only
 """
-NEONSCAPE v0.3.0 - build hook.  Writes neonscape_pkg.vhd next to this file (pure python: the builder runs
+NEONSCAPE - build hook.  Writes neonscape_pkg.vhd next to this file (pure python: the builder runs
 it with the system python3).  `python3 neonscape.py --preview DIR` also dumps the sprite art and the
 palettes as PNGs (needs PIL; the build never uses it).
 
@@ -13,6 +13,7 @@ Package contents
                           entry 2 r + s   fill ramp r (0 .. 7), segment s (key s -> key s + 1)
                           entry 16 + w    wire colour of object w, lerped toward the palette's hot colour
                           entry 26        the grid's wire colour, lerped toward the floor's glow (ramp 5, key 2)
+                          entry 29        black, lerped toward the grid's wire colour
   C_NS_LROM  2048 x 16  per-line tables: the circle's half-chord, then the span-coded sprite rows
                         (4 words a row: b1 b0 / b3 b2 / b5 b4 / zones z0 .. z6, 2 bits each, z0 in the LSBs,
                         bit 14 = the row's crease parity; zone = z[number of boundaries <= x])
@@ -38,8 +39,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # Wires (by object): 1 sun, 2 cloud / bird, 3 far range, 4 city, 5 near range, 6 palm, 7 grid, 8 road,
 #   9 car, 11 star, 12 rain;  hot = what a wire flashes toward when the sheen passes.
 # ---------------------------------------------------------------------------------------------------------
-def P(name, ramps, wires, hot):
-    return dict(name=name, ramps=ramps, wires=wires, hot=hot)
+# glow: the floor's glow at the horizon (else floor key 2), for the schemes whose floor key 2 is the grid's own colour
+def P(name, ramps, wires, hot, glow=None):
+    return dict(name=name, ramps=ramps, wires=wires, hot=hot, glow=glow or ramps[5][2])
 
 PALETTES = [
     P("Sunset",
@@ -59,25 +61,25 @@ PALETTES = [
        ("#000000", "#101040", "#FF2A6D"), ("#0A0014", "#3A0CA3", "#F72585"), ("#000000", "#14006B", "#FF0055"),
        ("#000814", "#00509D", "#C8E7FF"), ("#000000", "#2B2BFF", "#FFFFFF")],
       {1: "#FF3C00", 2: "#4CC9F0", 3: "#4361EE", 4: "#FF2A6D", 5: "#F72585", 6: "#05D9E8", 7: "#FF0055",
-       8: "#FFFFFF", 9: "#05D9E8", 11: "#D1F7FF", 12: "#4361EE"}, "#FFFFFF"),
+       8: "#FFFFFF", 9: "#05D9E8", 11: "#D1F7FF", 12: "#4361EE"}, "#FFFFFF", "#FF7FAE"),
     P("Arcade",
       [("#000000", "#10002B", "#3C096C"), ("#FF0054", "#FF5400", "#FFBD00"), ("#001219", "#005F73", "#94D2BD"),
        ("#03071E", "#370617", "#FFBA08"), ("#10002B", "#9D0208", "#FAA307"), ("#000000", "#0B3D2E", "#39FF14"),
        ("#081C15", "#1B4332", "#F1FAEE"), ("#0D1B2A", "#FFD60A", "#FF006E")],
       {1: "#FFBD00", 2: "#F1FAEE", 3: "#0AFF99", 4: "#FF6D00", 5: "#FF0054", 6: "#39FF14", 7: "#39FF14",
-       8: "#FFD60A", 9: "#00BBF9", 11: "#FFFFFF", 12: "#9B5DE5"}, "#FFFFFF"),
+       8: "#FFD60A", 9: "#00BBF9", 11: "#FFFFFF", 12: "#9B5DE5"}, "#FFFFFF", "#A8FF7A"),
     P("Chrome",
       [("#0A1128", "#3D5A80", "#FFE8D6"), ("#FF8C42", "#FFD08A", "#FFFFFF"), ("#1C2541", "#5C7AA8", "#E0FBFC"),
        ("#0B132B", "#2F4A73", "#FFF3B0"), ("#101826", "#6E85A8", "#FFFFFF"), ("#05070F", "#273C5E", "#FFC27A"),
        ("#0D1B2A", "#415A77", "#FFFFFF"), ("#0A0A0A", "#B8C4D6", "#FF4D4D")],
       {1: "#FFD08A", 2: "#FFFFFF", 3: "#98C1D9", 4: "#EE6C4D", 5: "#E0FBFC", 6: "#98C1D9", 7: "#FFC27A",
-       8: "#FFFFFF", 9: "#EE6C4D", 11: "#FFFFFF", 12: "#C0D8F0"}, "#FFFFFF"),
+       8: "#FFFFFF", 9: "#EE6C4D", 11: "#FFFFFF", 12: "#C0D8F0"}, "#FFFFFF", "#FFE9C8"),
     P("Toxic",
       [("#0B001A", "#3D0066", "#9BFF00"), ("#00C853", "#B2FF59", "#FFFF8D"), ("#14002E", "#5E17A8", "#D17BFF"),
        ("#060012", "#2A0A4A", "#C6FF00"), ("#100020", "#6A00F4", "#F0A6FF"), ("#040010", "#1E5C00", "#AEFF00"),
        ("#001A0A", "#007F5F", "#E9FFDB"), ("#080808", "#8900F2", "#C6FF00")],
       {1: "#C6FF00", 2: "#E9FFDB", 3: "#BC00DD", 4: "#AEFF00", 5: "#E500A4", 6: "#00F5A0", 7: "#9BFF00",
-       8: "#FFFF8D", 9: "#F20089", 11: "#FFFFFF", 12: "#B5FFE1"}, "#FFFFFF"),
+       8: "#FFFF8D", 9: "#F20089", 11: "#FFFFFF", 12: "#B5FFE1"}, "#FFFFFF", "#E6FF66"),
     P("Ice",
       [("#020B1F", "#12508C", "#C8F4FF"), ("#7FD8FF", "#D4F4FF", "#FFFFFF"), ("#06263F", "#2A6F97", "#A9E5F7"),
        ("#03101F", "#0E3A5C", "#FFFFFF"), ("#041525", "#3A86B8", "#F2FCFF"), ("#010814", "#0B4F8A", "#7DF9FF"),
@@ -89,7 +91,7 @@ PALETTES = [
        ("#050000", "#370617", "#FFD166"), ("#120202", "#9D0208", "#FFB347"), ("#030000", "#5C0A0A", "#FF5400"),
        ("#0A0503", "#6F1D1B", "#FFE5B4"), ("#070707", "#E85D04", "#FFFFFF")],
       {1: "#FFBA08", 2: "#FFE5B4", 3: "#DC2F02", 4: "#FFBA08", 5: "#FF5400", 6: "#BB3E03", 7: "#FF2200",
-       8: "#FFD166", 9: "#FFFFFF", 11: "#FFE8A3", 12: "#FF8C61"}, "#FFF4D6"),
+       8: "#FFD166", 9: "#FFFFFF", 11: "#FFE8A3", 12: "#FF8C61"}, "#FFF4D6", "#FFC45A"),
 ]
 
 
@@ -123,7 +125,8 @@ def pal_rom():
         for w in range(16):
             c = p["wires"].get(w, "#FFFFFF")
             ent[16 + w] = pal_entry(c, p["hot"])
-        ent[26] = pal_entry(p["wires"][7], p["ramps"][5][2])       # the grid's wires running into the floor's glow
+        ent[26] = pal_entry(p["wires"][7], p["glow"])              # the grid's wires running into the floor's glow
+        ent[29] = pal_entry("#000000", p["wires"][7])              # the last gaps before they merge
         out += ent
     return out
 
@@ -274,19 +277,17 @@ def art_birds(frame):
 
 
 def _birds(frame):
-    """256 x 32 virtual px: three gulls on a diagonal, wings up (0) or down (1)."""
+    """256 x 32 units (2 virtual px a unit both ways): three gulls on a diagonal, wings up (0) or down (1).  Each has
+    rows of its own, so no row needs more than the six boundaries of a span-coded row."""
     cv = canvas(256, 32)
-    for (cx, cy) in [(60, 6), (132, 16), (204, 26)]:
-        for i in range(-24, 25):
-            a = abs(i)
-            if frame == 0:
-                yy = cy + 3 - a * 0.36 + (a * a) * 0.004
-            else:
-                yy = cy - 3 + a * 0.2
-            for t in range(-2, 3):
-                y = int(round(yy + t * 0.8))
-                if 0 <= y < 32:
-                    cv[y][cx + i] = 1
+    for (cx, cy, hs) in [(58, 5.5, 27.0), (136, 16.0, 23.0), (208, 26.5, 25.0)]:
+        for x in range(int(cx - hs), int(cx + hs) + 1):
+            s = abs(x - cx) / hs
+            yy = cy + 3.6 - 7.2 * s ** 0.62 if frame == 0 else cy - 3.0 + 6.6 * s ** 1.6
+            t = 1.5 - 0.9 * s                                    # half the wing's thickness
+            for y in range(32):
+                if abs(y + 0.5 - yy) <= t + 0.25:
+                    cv[y][x] = 1
     return cv
 
 

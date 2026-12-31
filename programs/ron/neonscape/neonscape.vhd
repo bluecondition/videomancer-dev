@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- NEONSCAPE v0.3.1 -- wireframe neon landscapes (proof of concept).
+-- NEONSCAPE v1.1.0 -- wireframe neon landscapes (proof of concept).
 --
 -- A scene of layered objects, each drawn the same way: every pixel gets a REGION ID (object + facet), a wire is
 -- drawn wherever the ID differs from a neighbour (left, or the line above: one line store), and a region is
@@ -23,10 +23,9 @@
 --     grid           a clean plane to the horizon: uniform cells, no level of detail.  Two divides per line:
 --                    du = G / d cells per pixel (z = 1024 du), and du / d, the rate at which a row or a lane
 --                    moves from one line to the next.  Lanes and rows are parity bits of u and z in the region
---                    ID, so the wire detector draws them.  Where the lines crowd together (4 lines apart)
---                    their colour starts to run into the floor's glow, and at 2 lines apart they are replaced
---                    by the glow itself: the grid converges into a band of light
---                    under the horizon instead of aliasing.
+--                    ID, so the wire detector draws them.  Where the rows crowd together (4 lines apart) the
+--                    gaps between them lighten, and at 2 lines apart they merge into a glow that starts in the
+--                    wires' own colour and brightens up to the horizon, instead of aliasing.
 --     road, car      the centre lanes with a dashed line; a span-coded car (rear view, or side view in Pan)
 --     lake           (S10) the sky half mirrored: every sky object is a function of d, so it is free;
 --                    ripple gaps and a per-line wobble
@@ -34,12 +33,13 @@
 --
 --   K1  Land     Open / Hills / Ranges / Metro / Valley / Palms / Strip / Tunnel
 --   K2  Sky      Sun / Sun Clouds / Sun Birds / Dusk / Moon / Moon Clouds / Storm / Stars
---   K3  Fill     the rolling gradient scale: object by object (sun, sky, far range, city, near range, floor,
---                sprites) the fill wipes out from the horizon; 0 % = wires only, 100 % = everything filled
+--   K3  Fill     the rolling gradient scale: object by object (sun, sky, far range or city, near range, floor
+--                with the car, palms or clouds) the fill wipes out from the horizon.  The objects the
+--                scene has share the travel in equal slots; 0 % = wires only, 100 % = everything filled
 --   K4  Speed    bipolar, centre = still: flight (Drive) or lateral travel with parallax (Pan)
 --   K5  Colour   8 palettes (8 fill ramps of 3 keys + a wire colour per object each)
 --   K6  Camera   camera (or Osc) strength, three effects: lights the sky ramp, bends the grid's rows,
---                lifts the ridges and roofs
+--                lifts the ridges and towers in one piece (an average down each column of 8 px)
 --   S7  Sheen    On / Off: the light that runs along the wires.  Far objects (sun .. near range) share one
 --                diagonal sweep; palms, grid, road and car each have their own direction and scale, and their
 --                pulses come and go (the 75 % setting of v0.2.0's Sheen knob)
@@ -47,10 +47,10 @@
 --   S9  View     Drive / Pan
 --   S10 Ground   Grid / Lake
 --   S11 Source   Video / Osc
---   P12 HORIZON  25 % .. 75 % of the screen
+--   P12 HORIZON  the share of the screen above the horizon, 25 % .. 75 %
 --
 -- Stage numbering: a register "at stage S" holds pixel n at T + S + n (T = the g_start clock).  One latency
--- (33) in every mode.  Colours in the hardware convention (u = Cr, v = Cb).  Chassis ([A] timing, virtual
+-- (33 to the last picture stage, 40 in all) in every mode.  Colours in the hardware convention (u = Cr, v = Cb).  Chassis ([A] timing, virtual
 -- 1080-line coordinates, generated avid, output conditioning) from riley / outrun.
 library ieee;
 use ieee.std_logic_1164.all;
@@ -75,7 +75,7 @@ architecture neonscape of program_top is
     signal s_io_align_pad : t_io_align_pad;
     constant C_LAT : integer := 33;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
 
-    constant C_DEF_K3  : integer := 512;      -- fill
+    constant C_DEF_K3  : integer := 400;      -- fill
     constant C_DEF_P12 : integer := 600;      -- horizon
     constant C_G       : integer := 2883584;      -- grid: du = C_G / d (cells per virtual px, Q20): 2.75 cells of camera height
 
@@ -84,7 +84,7 @@ architecture neonscape of program_top is
     constant C_PFLIP : std_logic_vector(15 downto 0) := x"1C4A";
     constant C_CM1   : std_logic_vector(15 downto 0) := x"5A93";   -- clouds, band 1
     constant C_CM2   : std_logic_vector(15 downto 0) := x"A64D";   -- clouds, band 2
-    constant C_BM    : std_logic_vector(15 downto 0) := x"1242";   -- birds
+    constant C_BM    : std_logic_vector(15 downto 0) := x"5A96";   -- birds
     -- sheen: which pulses show, by (pulse number, object): about three in five
     constant C_SHG   : std_logic_vector(0 to 63) := x"B6D5_E39A_6F4B_D2ED";
 
@@ -120,11 +120,11 @@ architecture neonscape of program_top is
         if a > b then return a; else return b; end if;
     end function;
     -- 8-zone stepped knob with hysteresis: a new zone is taken only 16 counts inside it (the two ends of the
-    -- travel excepted, so a knob resting at either stop still selects its zone); a value under 8 is the
-    -- firmware's label index at program load
-    function f_zone8(k : unsigned(9 downto 0); cur : unsigned(2 downto 0)) return unsigned is
+    -- travel excepted, so a knob resting at either stop still selects its zone).  Until the knob has first read
+    -- a real position (live), a value under 8 is the firmware's label index at program load
+    function f_zone8(k : unsigned(9 downto 0); cur : unsigned(2 downto 0); live : std_logic) return unsigned is
     begin
-        if k(9 downto 3) = "0000000" then return k(2 downto 0); end if;
+        if live = '0' and k(9 downto 3) = "0000000" then return k(2 downto 0); end if;
         if k(9 downto 7) /= cur then
             if (k(6 downto 4) /= "000" and k(6 downto 4) /= "111")
                or (k(9 downto 7) = "000" and k(6 downto 4) = "000")
@@ -186,6 +186,7 @@ architecture neonscape of program_top is
 
     -- [B] controls
     signal s_land, s_sky, s_pal : unsigned(2 downto 0) := (others => '0');
+    signal s_live1, s_live2 : std_logic := '0';                               -- K1 / K2 have read a real position
     signal s_g3 : unsigned(12 downto 0) := to_unsigned(C_DEF_P12 * 8, 13);    -- horizon glide (Q3)
     signal s_ws : unsigned(1 downto 0) := to_unsigned(1, 2);                  -- log2 of the wire thickness in virtual rows x px
     signal s_g6 : unsigned(12 downto 0) := to_unsigned(1023 * 8, 13);         -- camera glide
@@ -205,15 +206,21 @@ architecture neonscape of program_top is
     signal c_esun, c_emoon, c_estar, c_ecl1, c_ecl2, c_ebird, c_erain : std_logic := '0';
 
     -- [C] per-field values
-    signal c_t    : unsigned(15 downto 0) := (others => '0');     -- field counter
+    -- Everything that moves by itself steps in eighths, s_nst of them a field (4 at 60 fields a second, 5 at 50,
+    -- 8 at 30, 10 at 24 and 25), so the scene moves at the speed of 1080p30 in every format
+    signal s_nst  : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal c_te   : unsigned(18 downto 0) := (others => '0');     -- the clock of all motion, in eighths
+    signal c_t    : unsigned(15 downto 0);                        -- and in whole steps
     signal c_hz   : unsigned(10 downto 0) := to_unsigned(588, 11);
     signal c_bot  : unsigned(10 downto 0) := to_unsigned(480, 11);
     signal c_cart : signed(11 downto 0) := to_signed(248, 12);    -- the rear-view car's top row below the horizon
-    signal c_fp   : unsigned(13 downto 0) := (others => '0');     -- fill position (Q3)
+    signal c_fp   : unsigned(13 downto 0) := (others => '0');     -- fill position: K3 x the number of objects (a slot = 2048)
+    signal c_pres : std_logic_vector(0 to 5) := (others => '0');  -- which slots of the fill order this scene has
     signal c_cgn  : unsigned(3 downto 0) := (others => '0');      -- camera gain
-    signal c_zph  : unsigned(16 downto 0) := (others => '0');     -- flight phase (cells, Q10)
-    signal c_uph  : unsigned(28 downto 0) := (others => '0');     -- lateral floor phase (cells, Q20)
-    signal c_pan  : unsigned(21 downto 0) := (others => '0');     -- lateral position (virtual px, Q6)
+    signal c_zph  : unsigned(14 downto 0) := (others => '0');     -- flight phase (cells, Q13)
+    signal c_pane : unsigned(24 downto 0) := (others => '0');     -- lateral position (virtual px, Q9)
+    signal c_pan  : unsigned(21 downto 0);                        -- (the same, Q6)
+    signal c_uph  : unsigned(28 downto 0);                        -- lateral floor phase (cells, Q20)
     signal c_sunc : unsigned(8 downto 0) := to_unsigned(144, 9);  -- sun / moon centre, rows above the horizon
     signal c_sx   : signed(11 downto 0) := (others => '0');       -- and its x
     signal c_sn, c_sf, c_sc, c_sb, c_sa1, c_sa2, c_sab : unsigned(13 downto 0) := (others => '0');   -- layer scrolls
@@ -247,7 +254,7 @@ architecture neonscape of program_top is
     signal e_asel : unsigned(1 downto 0) := "00";
     signal e_bfold, e_bunit : std_logic := '0';
     signal e_dyu  : signed(10 downto 0) := (others => '0');
-    signal e_c1, e_c2, e_bd : signed(10 downto 0) := (others => '0');
+    signal e_c1, e_c2 : signed(10 downto 0) := (others => '0');
     signal e_cr, e_cs : signed(11 downto 0) := (others => '0');
     signal e_aa, e_ba : unsigned(10 downto 0) := (others => '0');
     signal e_aen, e_ben, e_son, e_bon : std_logic := '0';
@@ -260,7 +267,9 @@ architecture neonscape of program_top is
     signal e_du   : unsigned(21 downto 0) := (others => '0');
     signal e_m    : unsigned(28 downto 0) := (others => '0');
     signal e_x0   : signed(13 downto 0) := (others => '0');
-    signal e_fc   : unsigned(13 downto 0) := (others => '0');
+    signal e_fc   : unsigned(2 downto 0) := (others => '0');
+    signal e_dq   : unsigned(8 downto 0) := (others => '0');
+    signal e_dm   : std_logic_vector(1 downto 0) := "00";          -- how e_dq runs: plain, sun, moon, clouds
 
     -- this line's constants (written by the line engine in blanking) and the next line's start values
     signal l_d : unsigned(9 downto 0) := (others => '0');
@@ -277,11 +286,12 @@ architecture neonscape of program_top is
     signal l_dup : unsigned(23 downto 0) := (others => '0');
     signal n_u0 : unsigned(28 downto 0) := (others => '0');
     signal l_zf : unsigned(11 downto 0) := (others => '0');
-    signal l_zt  : unsigned(5 downto 0) := (others => '0');        -- how far the rows' colour has run into the glow
-    signal l_zm  : std_logic := '0';                               -- the rows have merged
+    signal l_zm  : std_logic := '0';                               -- the rows have merged into the glow
+    signal l_zg  : std_logic := '0';                               -- they are close: the gaps between them lighten
+    signal l_zt  : unsigned(5 downto 0) := (others => '0');        -- this line's position in either ramp
     signal e_mo  : unsigned(21 downto 0) := (others => '0');
     signal l_gfar, l_proad, l_pdash : std_logic := '0';
-    signal l_fill : std_logic_vector(7 downto 0) := (others => '0');
+    signal l_fill : std_logic_vector(7 downto 0) := (others => '0');   -- (bit 7 is never read)
     signal l_rip, l_v1, l_v2 : std_logic := '0';
     signal l_wf : unsigned(2 downto 0) := (others => '0');
     signal l_rf : unsigned(4 downto 0) := (others => '0');
@@ -296,6 +306,15 @@ architecture neonscape of program_top is
     signal s_cin : unsigned(5 downto 0) := (others => '0');
     signal s_cf  : unsigned(9 downto 0) := (others => '0');
     signal s_cg  : unsigned(5 downto 0) := (others => '0');      -- the gained source, 0 .. 59
+    -- the same, averaged down the picture in columns of 8 px (Q6): what lifts the ranges and the towers
+    type t_cv is array (0 to 255) of std_logic_vector(15 downto 0);
+    signal cv_ram : t_cv := (others => (others => '0'));
+    attribute no_rw_check of cv_ram : signal is true;
+    signal cv_q   : std_logic_vector(15 downto 0) := (others => '0');
+    signal cv_qf, cv_wd : unsigned(11 downto 0) := (others => '0');
+    signal cv_d   : signed(8 downto 0) := (others => '0');
+    signal cv_we  : std_logic := '0';
+    signal e_vq, l_vu : std_logic := '0';                          -- this line updates the averages (one in 4 rows)
 
     -- [C] beam counters
     signal b_xn, b_xf, b_xc, b_xa, b_xb, b_xr : unsigned(13 downto 0) := (others => '0');
@@ -315,6 +334,8 @@ architecture neonscape of program_top is
     signal n2_f  : unsigned(6 downto 0) := (others => '0');
     signal n2_cp : std_logic := '0';
     signal n3_p  : unsigned(9 downto 0) := (others => '0');
+    signal n3_al : unsigned(9 downto 0) := (others => '0');
+    signal n3_aq : unsigned(8 downto 0) := (others => '0');
     signal n3_a0 : unsigned(2 downto 0) := (others => '0');
     signal n3_neg, n3_ris, n3_cp : std_logic := '0';
     type t_dvh is array (4 to 13) of unsigned(8 downto 0);
@@ -339,6 +360,7 @@ architecture neonscape of program_top is
 
     -- city
     signal c12_e : unsigned(15 downto 0) := (others => '0');
+    signal c12_lift : unsigned(7 downto 0) := (others => '0');
     signal c12_an, c12_aw, c13_ant : std_logic := '0';
     signal c13_st : std_logic_vector(1 downto 0) := "00";
     signal c12_half, c12_cp, c12_wi, c12_c0 : std_logic := '0';
@@ -370,7 +392,7 @@ architecture neonscape of program_top is
     -- floor
     signal g14_up, g14_zp, g14_rd, g14_dc, g14_zh, g14_lm : std_logic := '0';
     signal g14_lt : unsigned(5 downto 0) := (others => '0');
-    signal s15_gw, s16_gw, s15_gm, s16_gm, s16_eh : std_logic := '0';
+    signal s15_gw, s16_gw, s15_gm, s16_gm, s15_gg, s16_gg, s16_eh : std_logic := '0';
     signal s15_gt, s16_gt : unsigned(5 downto 0) := (others => '0');
 
     -- merge, edges, colour
@@ -444,6 +466,9 @@ begin
         variable v_w   : signed(4 downto 0);
         variable v_by  : unsigned(7 downto 0);
         variable v_wz  : unsigned(21 downto 0);
+        variable v_dl  : unsigned(8 downto 0);
+        variable v_da  : unsigned(8 downto 0);
+        variable v_rn  : unsigned(5 downto 0);
     begin
         if rising_edge(clk) then
             e_zk <= '0';
@@ -477,20 +502,37 @@ begin
                 end if;
             end if;
 
-            -- fill flags (states 40 .. 47, ramp = the state's low bits): ramp i is filled out to
-            -- (fill - order x 1120) rows from the horizon (8 rows a knob count)
+            -- fill flags (states 40 .. 46, ramp = the state's low bits).  The objects this scene has share K3's
+            -- travel in equal slots, in the order sun, sky, far range or city, near range, floor (with the car),
+            -- palms or clouds (birds fill with the clouds, or with the floor where there are none).  A slot is 512
+            -- steps of e_dq.  Mostly that is the distance from the horizon, with everything past 384 rows run
+            -- through 8 times as fast, so every object is done inside its own slot wherever the horizon is.  The
+            -- sun (0 .. 400 rows), the moon (202 .. 458) and the clouds (330 .. 566) are stretched over their slots.
+            if e_dm(1) = '1' then v_dl := e_d(7 downto 0) & '0';                     -- moon, clouds: 2 d - 408, - 622
+            elsif e_d(9) = '1' or e_d(8 downto 7) = "11" then v_dl := to_unsigned(384, 9);
+            else v_dl := e_d(8 downto 0); end if;
+            case e_dm is
+                when "00"   => v_da := resize(e_d(9 downto 3), 9);
+                when "01"   => v_da := resize(e_d(9 downto 2), 9);
+                when "10"   => v_da := to_unsigned(104, 9);
+                when others => v_da := to_unsigned(402, 9);
+            end case;
+            e_dq <= v_dl + v_da;
+            e_dm <= "00";                                          -- (the state after next's)
+            if e_lc(2 downto 0) = 7 then e_dm <= c_emoon & not c_emoon; end if;
+            if e_lc(2 downto 0) = 4 and c_epalm = '0' then e_dm <= "11"; end if;
             if e_lc(6 downto 3) = "0101" then
-                if resize(e_d, 14) + e_fc < c_fp then l_fill(to_integer(e_lc(2 downto 0))) <= '1';
+                if (e_fc & e_dq) < c_fp(13 downto 2) then l_fill(to_integer(e_lc(2 downto 0))) <= '1';
                 else l_fill(to_integer(e_lc(2 downto 0))) <= '0'; end if;
             end if;
-            case to_integer(e_lc(2 downto 0) + 1) is
-                when 1      => e_fc <= to_unsigned(0, 14);        -- sun
-                when 0      => e_fc <= to_unsigned(1120, 14);     -- sky
-                when 2      => e_fc <= to_unsigned(2240, 14);     -- far range
-                when 3      => e_fc <= to_unsigned(3360, 14);     -- city
-                when 4      => e_fc <= to_unsigned(4480, 14);     -- near range
-                when 5      => e_fc <= to_unsigned(5600, 14);     -- floor
-                when others => e_fc <= to_unsigned(6720, 14);     -- flora, car
+            case to_integer(e_lc(2 downto 0) + 1) is              -- the slot of the next state's ramp
+                when 0      => e_fc <= "00" & c_pres(0);                                    -- sky, after the sun
+                when 1      => e_fc <= "000";                                               -- sun
+                when 2      => e_fc <= '0' & (c_pres(0) and c_pres(1)) & (c_pres(0) xor c_pres(1));   -- far range
+                when 3      => null;                                                        -- city (no Land has both)
+                when 4      => if c_pres(2) = '1' then e_fc <= e_fc + 1; end if;            -- near range
+                when 5      => if c_pres(3) = '1' then e_fc <= e_fc + 1; end if;            -- floor
+                when others => if c_pres(5) = '1' then e_fc <= e_fc + 1; end if;            -- palms, clouds, birds
             end case;
 
             v_y := e_vy(18 downto 8);
@@ -510,7 +552,6 @@ begin
                     e_dyu <= signed(resize(e_d, 11)) - signed(resize(c_sunc, 11));
                     e_c1  <= signed(resize(e_d, 11)) - 330;
                     e_c2  <= signed(resize(e_d, 11)) - 470;
-                    e_bd  <= signed(resize(e_d, 11)) - 250;
                     e_cr  <= e_s - c_cart;
                     e_cs  <= signed(resize(v_y, 12)) - 879;
                     dv_n <= to_unsigned(C_G, 22); dv_r <= (others => '0'); dv_q <= (others => '0');
@@ -548,8 +589,8 @@ begin
                             e_aa <= to_unsigned(1600, 11) + (v_row & "00");
                             e_asel <= "01"; e_asc <= c_sa2;
                             e_aen <= '1';
-                        elsif c_ebird = '1' and e_bd >= 0 and e_bd < 32 then
-                            v_row := to_unsigned(31, 8) - unsigned(e_bd(7 downto 0));
+                        elsif c_ebird = '1' and e_c2 >= 0 and e_c2 < 64 then      -- (no Sky has birds and band 2)
+                            v_row := to_unsigned(31, 8) - unsigned(e_c2(8 downto 1));
                             if c_t(4) = '1' then e_aa <= to_unsigned(1920, 11) + (v_row & "00");
                             else e_aa <= to_unsigned(1792, 11) + (v_row & "00"); end if;
                             e_asel <= "10"; e_asc <= c_sab;
@@ -603,9 +644,9 @@ begin
                     end if;
                 when 11 =>
                     n_x0 <= e_x0(12 downto 0);
-                    n_xr0 <= unsigned(e_x0) + resize(v_y(10 downto 1), 14) + (c_t(9 downto 0) & "00");
+                    n_xr0 <= unsigned(e_x0) + resize(v_y(10 downto 1), 14) + c_te(12 downto 1);
                 when 12 =>                                   -- the sheen's diagonal phase: x + y + 4 t
-                    n_pa0 <= unsigned(e_x0) + resize(v_y & '0', 14) + (c_t(10 downto 0) & "000");
+                    n_pa0 <= unsigned(e_x0) + resize(v_y & '0', 14) + c_te(13 downto 0);
                 when 25 =>                                   -- du; start the second divide
                     e_du <= dv_q; e_mo <= dv_q;
                     dv_n <= dv_q; dv_r <= (others => '0'); dv_q <= (others => '0');
@@ -630,12 +671,17 @@ begin
                         when others => e_mo <= dv_q(20 downto 0) & '0';
                     end case;
                 when 51 =>
-                    -- rows: their colour runs into the glow from half a cell (4 lines apart), and they merge at a
-                    -- whole one (2 lines apart)
+                    -- rows: from half a cell (4 lines apart) the gaps between them lighten from black toward the
+                    -- wires' colour; at a whole one (2 lines apart) they merge into one glow, which starts in that
+                    -- colour and brightens as the share grows, to its full strength at the horizon
                     if s_xs = 4 then v_wz := resize(e_mo(21 downto 1), 22); else v_wz := e_mo; end if;
-                    if v_wz(21 downto 10) /= 0 then l_zt <= (others => '1'); l_zm <= '1';
-                    elsif v_wz(9) = '1' then l_zt <= v_wz(8 downto 3); l_zm <= '0';
-                    else l_zt <= (others => '0'); l_zm <= '0'; end if;
+                    l_zm <= '0'; l_zg <= '0'; l_zt <= v_wz(8 downto 3);
+                    if v_wz(21 downto 10) /= 0 then
+                        l_zm <= '1';
+                        if v_wz(21 downto 13) /= 0 then l_zt <= (others => '1'); else l_zt <= v_wz(12 downto 7); end if;
+                    elsif v_wz(9) = '1' then
+                        l_zg <= '1';
+                    end if;
                 when 32 =>
                     -- the line's constants (the previous line has left the pixel path by now)
                     l_d <= e_d; l_ab <= e_ab; l_obj <= e_obj; l_mir <= e_mir;
@@ -649,7 +695,8 @@ begin
                         when 3      => l_dup <= resize(e_du, 24) + resize(e_du(21 downto 1), 24);
                         when others => l_dup <= resize(e_du, 24);
                     end case;
-                    l_zf <= e_du(11 downto 0) + c_zph(11 downto 0);
+                    l_zf <= e_du(11 downto 0) + c_zph(14 downto 3);
+                    l_vu <= e_ab and (e_vy(10) xor e_vq); e_vq <= e_vy(10);
                     if e_d < 16 then l_gfar <= '1'; else l_gfar <= '0'; end if;     -- the last rows are all glow
                     -- ramp positions
                     v_t := shift_right(e_d, 2);
@@ -670,7 +717,8 @@ begin
                     if e_ln /= 0 then l_v1 <= '1'; else l_v1 <= '0'; end if;
                     if e_ln(1) = '1' and s_tv2 = '1' then l_v2 <= '1'; else l_v2 <= '0'; end if;
                     l_wf <= e_d(7 downto 5) + c_t(8 downto 6);
-                    l_rf <= v_y(7 downto 3) - c_t(4 downto 0) - (c_t(3 downto 0) & '0');      -- falls 24 rows a field
+                    v_rn := c_te(7 downto 2) + (c_te(6 downto 2) & '0');                      -- falls 24 rows a step
+                    l_rf <= v_y(7 downto 3) - v_rn(5 downto 1);
                     if e_d >= 56 then l_dm <= e_d - 56; else l_dm <= (others => '0'); end if;
                     l_oy <= f_tri7(v_y(9 downto 2) + c_t(8 downto 1));
                     lr_a <= "0000" & e_sa(7 downto 1);
@@ -698,7 +746,7 @@ begin
                     if e_ben = '1' then l_brow(3) <= lr_qf; else l_brow(3) <= (others => '0'); end if;
                 -- sheen: the other directions.  x + 4 t (the diagonal phase less y) and y - 2 t
                 when 45 => l_od <= to_unsigned(0, 14) - resize(v_y & '0', 14);
-                when 46 => l_pc <= resize(v_y & '0', 14) - (c_t(11 downto 0) & "00");
+                when 46 => l_pc <= resize(v_y & '0', 14) - c_te(14 downto 1);
                 when others => null;
             end case;
         end if;
@@ -759,11 +807,12 @@ begin
         variable v_iu, v_iv, v_iy : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
-            -- the avid of the stage-24 pixel; neutral outside it
+            -- the avid of the stage-24 pixel; the chroma is neutral outside it, the luma holds the last pixel
+            v_iy := s24_y;
             if s_gav_sr(22) = '1' then
-                v_iy := s24_y; v_iu := s24_u; v_iv := s24_v;
+                v_iu := s24_u; v_iv := s24_v;
             else
-                v_iy := to_unsigned(64, 10); v_iu := to_unsigned(512, 10); v_iv := to_unsigned(512, 10);
+                v_iu := to_unsigned(512, 10); v_iv := to_unsigned(512, 10);
             end if;
             s_hist <= s_hist(6 downto 0) & s_gav_sr(22);
             -- cr_qf = the input 8 pixels back (written at t, read at t + 6 into cr_q, fabric register at t + 7)
@@ -784,7 +833,9 @@ begin
             yr_q  <= yr_ram(to_integer(yr_rp));
             yr_rp <= yr_rp + 1;
             s_yd(5) <= unsigned(yr_q(9 downto 0));
-            for i in 6 to 7 loop s_yd(i) <= s_yd(i - 1); end loop;
+            s_yd(6) <= s_yd(5);
+            -- (the first pixel is its own neighbour on the left, as the last is on the right)
+            if s_gav_sr(28) = '1' then s_yd(7) <= s_yd(6); else s_yd(7) <= s_yd(5); end if;
             o1_ya <= resize(s_yd(5), 12) + resize(s_yd(7), 12) + 2;
             o1_yb <= s_yd(6);
             v_sc := resize(s_bu, 14) + s_bud;  o2_u <= v_sc(13 downto 4);
@@ -842,6 +893,8 @@ begin
         variable v_dn  : signed(3 downto 0);
         variable v_xn  : signed(12 downto 0);
         variable v_g0, v_g1, v_g2 : unsigned(9 downto 0);
+        variable v_pb  : unsigned(9 downto 0);
+        variable v_s1, v_s2, v_s3 : unsigned(10 downto 0);
         variable v_h   : signed(11 downto 0);
         variable v_r2  : unsigned(10 downto 0);
         variable v_q   : unsigned(8 downto 0);
@@ -880,17 +933,22 @@ begin
             if v_dm(1) = '1' then v_g1 := resize(n2_f & '0', 10); end if;
             if v_dm(2) = '1' then v_g2 := resize(n2_f & "00", 10); end if;
             n3_p <= v_g0 + v_g1 + v_g2;
+            -- (beside it: the left knot's height plus the camera's lift, 0 .. 236 rows, and plus a quarter of it)
+            n3_al <= resize(n2_a0 & "000000", 10) + resize(cv_qf(11 downto 4), 10);
+            n3_aq <= n2_a0 & cv_qf(11 downto 6);
+            n3_a0 <= n2_a0;
             n3_neg <= v_df(3);
             if v_df > 0 then n3_ris <= '1'; else n3_ris <= '0'; end if;
-            n3_a0 <= n2_a0; n3_cp <= n2_cp;
-            -- 4: the height (rows), lifted by the camera
-            if n3_neg = '1' then
-                v_h := signed(resize(n3_a0 & "000000", 12)) - signed(resize(n3_p(9 downto 1), 12));
-            else
-                v_h := signed(resize(n3_a0 & "000000", 12)) + signed(resize(n3_p(9 downto 1), 12));
-            end if;
-            v_h := v_h + signed(resize(s_cg & "00", 12));
-            if v_h(11 downto 9) /= "000" then nd_h(4) <= to_unsigned(511, 9); else nd_h(4) <= unsigned(v_h(8 downto 0)); end if;
+            n3_cp <= n2_cp;
+            -- 4: the height (rows).  The camera's lift counts in full up to 384 rows and a quarter above, so the
+            -- ridge keeps its peaks and ends at 507 at most
+            if n3_neg = '1' then v_pb := not resize(n3_p(9 downto 1), 10); else v_pb := resize(n3_p(9 downto 1), 10); end if;
+            v_s1 := (n3_al & '1') + (v_pb & n3_neg);                                      -- lifted in full
+            v_s2 := (resize(n3_aq, 10) & '1') + (v_pb & n3_neg);                          -- lifted by a quarter
+            v_s3 := (resize(n3_a0 & "000000", 10) & '1') + (v_pb & n3_neg);               -- the bare hill
+            if v_s3(9 downto 8) = "11" then nd_h(4) <= v_s2(9 downto 1);
+            elsif v_s1(10) = '1' or v_s1(9 downto 8) = "11" then nd_h(4) <= to_unsigned(288, 9) + v_s1(10 downto 3);
+            else nd_h(4) <= v_s1(9 downto 1); end if;
             nd_ris(4) <= n3_ris; nd_cp(4) <= n3_cp;
             -- 5: inside test and the divide's start
             if l_d(9) = '0' and l_d(8 downto 0) < nd_h(4) then nd_in(5) <= '1'; else nd_in(5) <= '0'; end if;
@@ -942,7 +1000,7 @@ begin
             else
                 v_h := signed(resize(f12_a0 & "00000", 12)) + signed(resize(f12_p(8 downto 1), 12));
             end if;
-            v_h := v_h + signed(resize(s_cg & '0', 12)) + 24;
+            v_h := v_h + signed(resize(cv_qf(11 downto 5), 12)) + 24;
             f13_h <= unsigned(v_h(9 downto 0));
             f13_cp <= f12_cp;
             -- 14
@@ -968,7 +1026,11 @@ begin
                 v_h4 := c12_e(3 downto 0); v_st := std_logic_vector(c12_e(10 downto 9));
                 if c12_e(8) = '1' then v_an := c12_e(13) and c12_aw; else v_an := c12_e(13) and c12_an; end if;
             end if;
-            c13_h  <= resize(v_h4 & "00000", 10) + resize(s_cg & "00", 10);
+            c13_h  <= resize(v_h4 & "00000", 10) + resize(c12_lift, 10);
+            -- a tower rises as one block: its lift is taken at its left edge and held (as the next pixel enters)
+            if s_st(11) = '1' or (b_xc(6) = '0' and c12_cp = '1' and (b_xc(7) = '0' or c12_e(8) = '0')) then
+                c12_lift <= cv_qf(11 downto 4);
+            end if;
             c13_ant <= v_an; c13_st <= v_st;
             c13_bp <= c12_c0 & (c12_half and not c12_e(8));
             c13_cp <= c12_cp;
@@ -999,7 +1061,7 @@ begin
             s14_in <= s13_in;
 
             ----------------------------------------------------------------
-            -- stars: 32 x 32 cells, one in sixteen holds a 4 x 4 star; one phase in four it is dimmed
+            -- stars: 32 x 32 cells, one in sixteen holds an 8 x 8 star; one phase in four it is dimmed
             ----------------------------------------------------------------
             -- 12
             v_a12 := unsigned(b_x(12 downto 6)) & l_d(9 downto 5);
@@ -1011,7 +1073,7 @@ begin
             t13_x <= t12_x;
             -- 14
             v_hh := t13_h xor ("000000" & t13_h(11 downto 6));
-            if v_hh(11 downto 8) = "0000" and v_hh(2 downto 0) = t13_x and v_hh(5 downto 3) = l_d(4 downto 2) then
+            if v_hh(11 downto 8) = "0000" and v_hh(2 downto 1) = t13_x(2 downto 1) and v_hh(5 downto 4) = l_d(4 downto 3) then
                 t14_on <= c_estar;
             else
                 t14_on <= '0';
@@ -1032,9 +1094,8 @@ begin
             -- sprite slots: span-coded rows.  A = clouds / birds, B = palms / car
             ----------------------------------------------------------------
             -- 12: lattice cell, presence, x inside the sprite
-            if l_asel(1) = '0' then v_cell := b_xa(13 downto 10); a12_xs <= b_xa(9 downto 2);
-            else v_cell := b_xa(12 downto 9); a12_xs <= b_xa(8 downto 1); end if;
-            a12_pr <= f_amask(l_asel, v_cell);
+            a12_xs <= b_xa(9 downto 2);
+            a12_pr <= f_amask(l_asel, b_xa(13 downto 10));
 
             if b_x(12) = '1' then v_ax := unsigned(-b_x(12 downto 1)); else v_ax := unsigned(b_x(12 downto 1)); end if;
             if l_bunit = '1' then                           -- the side-view car: the one cell about the centre
@@ -1103,7 +1164,7 @@ begin
         variable v_t    : unsigned(7 downto 0);
         variable v_fon  : std_logic;
         variable v_road, v_dash : std_logic;
-        variable v_gw, v_gm, v_eh : std_logic;
+        variable v_gw, v_gm, v_gg, v_eh : std_logic;
         variable v_gt   : unsigned(5 downto 0);
         variable v_e    : std_logic;
         variable v_w    : unsigned(3 downto 0);
@@ -1125,7 +1186,7 @@ begin
             -- 15: who owns the pixel
             ----------------------------------------------------------------
             v_obj := "0000"; v_sub := "0000"; v_ramp := "000";
-            v_gw := '0'; v_gm := '0';
+            v_gw := '0'; v_gm := '0'; v_gg := '0';
             v_t := resize(s_cg & '0', 8);
             if l_fill(0) = '1' then v_t := v_t + resize(l_tsky, 8); end if;
             if l_fill(0) = '1' or s_cg /= 0 then v_fon := '1'; else v_fon := '0'; end if;
@@ -1141,7 +1202,7 @@ begin
                         when "10"   => v_t := to_unsigned(6, 8);
                         when others => if c_t(5) = '1' then v_t := to_unsigned(127, 8); else v_t := to_unsigned(92, 8); end if;
                     end case;
-                    v_fon := l_fill(7);
+                    v_fon := l_fill(5);
                 elsif l_ab = '1' and s14_in = '1' then
                     v_obj := "0001"; v_ramp := "001"; v_t := resize(l_tsun, 8); v_fon := l_fill(1);
                 elsif v_road = '1' then
@@ -1151,9 +1212,10 @@ begin
                     v_obj := "0111"; v_ramp := "101";
                     v_sub := "0000"; v_sub(1) := g14_up; v_sub(0) := g14_zp and not l_zm;
                     -- where the lines have merged the floor is the glow itself: over the wires where the lanes
-                    -- have (v_gm), under them where only the rows have (v_gw)
-                    v_gm := l_gfar or g14_lm;
+                    -- have (v_gm), under them where only the rows have (v_gw).  Above that the gaps lighten (v_gg)
+                    v_gm := l_zm and (l_gfar or g14_lm);
                     v_gw := l_zm;
+                    v_gg := l_zg;
                     v_t := resize(l_tflr, 8); v_fon := l_fill(5);
                 end if;
             else
@@ -1192,7 +1254,7 @@ begin
             elsif t14_on = '1' and v_obj = 0 and l_flr = '0' then s15_ovl <= "01";
             else s15_ovl <= "00"; end if;
             s15_tw <= t14_tw;
-            s15_gw <= v_gw; s15_gm <= v_gm; s15_gt <= g14_lt;
+            s15_gw <= v_gw; s15_gm <= v_gm; s15_gg <= v_gg; s15_gt <= g14_lt;
 
             -- the ID history along the line, and the line store (this line's ID above last line's)
             i_d1 <= s15_id; i_d2 <= i_d1; i_d3 <= i_d2;
@@ -1217,7 +1279,7 @@ begin
             s16_m2 <= f_max4(unsigned(i_d2(7 downto 4)), unsigned(i_d3(7 downto 4)));
             s16_m3 <= f_max4(unsigned(lb_qf(7 downto 4)), unsigned(lb_qf(15 downto 12)));
             s16_ramp <= s15_ramp; s16_t <= s15_t; s16_fon <= s15_fon; s16_ovl <= s15_ovl; s16_tw <= s15_tw;
-            s16_gw <= s15_gw; s16_gm <= s15_gm; s16_gt <= s15_gt;
+            s16_gw <= s15_gw; s16_gm <= s15_gm; s16_gg <= s15_gg; s16_gt <= s15_gt;
 
             ----------------------------------------------------------------
             -- 17: colour table entry and lerp position
@@ -1227,22 +1289,25 @@ begin
             if s16_ovl = "10" then
                 s17_ent <= to_unsigned(28, 5); s17_t6 <= (others => '0');
             elsif s16_gm = '1' and (s16_e = '0' or v_w = 7) then
-                s17_ent <= to_unsigned(26, 5); s17_t6 <= (others => '1');          -- merged lanes: the glow
+                s17_ent <= to_unsigned(26, 5); s17_t6 <= l_zt;                     -- merged lanes: the glow
             elsif s16_e = '1' then
                 s17_ent <= '1' & v_w; s17_w <= '1';
                 s17_t6 <= (others => '0');
-                -- a grid wire runs from its own colour (with the sheen) toward the floor's glow as the lines
-                -- crowd together: a lane by the lanes' share of a cell here, a row by the rows' on this line
-                if s16_eh = '1' then v_gt := s16_gt; else v_gt := l_zt; end if;
-                if v_w = 7 and v_gt /= 0 then
+                -- over the glow a lane runs from its own colour (with the sheen) into the glow's on this line
+                -- as the lanes crowd together, by their share of a cell here
+                -- (rows and the lines just above the glow keep the bare colour: no sheen where they crowd together)
+                if s16_gw = '1' and s16_eh = '1' then v_gt := s16_gt and l_zt; else v_gt := (others => '0'); end if;
+                if v_w = 7 and (s16_gw = '1' or s16_gg = '1') then
                     s17_ent <= to_unsigned(26, 5); s17_w <= '0'; s17_t6 <= v_gt;
                 end if;
             elsif s16_gw = '1' then
-                s17_ent <= to_unsigned(26, 5); s17_t6 <= (others => '1');          -- merged rows: the glow
+                s17_ent <= to_unsigned(26, 5); s17_t6 <= l_zt;                     -- merged rows: the glow
             elsif s16_ovl = "01" then
                 s17_ent <= to_unsigned(27, 5); s17_t6 <= s16_tw & "0000";
             elsif s16_fon = '1' then
                 s17_ent <= '0' & s16_ramp & s16_t(6); s17_t6 <= s16_t(5 downto 0);
+            elsif s16_gg = '1' then
+                s17_ent <= to_unsigned(29, 5); s17_t6 <= l_zt;                     -- the last gaps before they merge
             else
                 s17_ent <= (others => '0'); s17_t6 <= (others => '0');
                 s17_blk <= '1';
@@ -1336,7 +1401,8 @@ begin
             -- 24: neon glow.  A wire's chroma is held over the black pixels that follow it (4 px), so the
             -- wide chroma filter below returns a wire at close to full saturation instead of a pastel, with
             -- a faint coloured halo on black; the luma is delayed 2 px to sit in the middle of it.
-            s24_y <= s23_y; s24_u <= s23_u; s24_v <= s23_v;
+            if s_gav_sr(21) = '1' then s24_y <= s23_y; end if;           -- (outside the line the last pixel stays)
+            s24_u <= s23_u; s24_v <= s23_v;
             if s23_w = '1' then
                 h_u <= s23_u; h_v <= s23_v; h_c <= to_unsigned(4, 3);
             elsif s23_blk = '1' and h_c /= 0 then
@@ -1360,6 +1426,12 @@ begin
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
+            case to_integer(unsigned(s_tid)) is                        -- motion: eighths of a step for each field
+                when 7 | 13 | 15 => s_nst <= to_unsigned(8, 4);        -- 30 fields a second
+                when 3 | 9 | 11  => s_nst <= to_unsigned(10, 4);       -- 24, 25
+                when 1 | 5 | 8 | 12 => s_nst <= to_unsigned(5, 4);     -- 50
+                when others      => s_nst <= to_unsigned(4, 4);        -- 60
+            end case;
             s_xsr <= f_vstep_x(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
@@ -1413,9 +1485,11 @@ begin
                 s_lake  <= registers_in(6)(3);
                 s_src   <= registers_in(6)(4);
                 s_xs    <= s_xsr;
-                s_land  <= f_zone8(unsigned(registers_in(0)), s_land);
-                s_sky   <= f_zone8(unsigned(registers_in(1)), s_sky);
-                s_pal   <= f_zone8(unsigned(registers_in(4)), s_pal);
+                s_land  <= f_zone8(unsigned(registers_in(0)), s_land, s_live1);
+                s_sky   <= f_zone8(unsigned(registers_in(1)), s_sky, s_live2);
+                s_pal   <= f_zone8(unsigned(registers_in(4)), s_pal, '1');      -- (its default is the first zone)
+                if registers_in(0)(9 downto 3) /= "0000000" then s_live1 <= '1'; end if;
+                if registers_in(1)(9 downto 3) /= "0000000" then s_live2 <= '1'; end if;
                 -- wire thickness: 3 x 2 at 1080p, 2 x 2 at 720p, 3 x 1 at 1080i, 1 x 1 at SD
                 if s_xsr = 2 then s_th2 <= '1'; s_th3 <= '1';
                 elsif s_xsr = 3 then s_th2 <= '1'; s_th3 <= '0';
@@ -1447,6 +1521,12 @@ begin
                 when 6      => c_emoon <= '1'; c_ecl1 <= '1'; c_ecl2 <= '1'; c_erain <= '1';    -- Storm
                 when others => c_estar <= '1'; c_ebird <= '1';                                  -- Stars
             end case;
+            c_pres(0) <= c_esun or c_emoon;                                             -- what the fill has to share out
+            c_pres(1) <= not c_tun;
+            c_pres(2) <= c_efar or c_ecity;
+            c_pres(3) <= c_enear;
+            c_pres(4) <= '1';
+            c_pres(5) <= c_epalm or (c_ecl1 and not c_tun);
             if c_emoon = '1' then
                 c_sunc <= to_unsigned(330, 9); c_sx <= to_signed(380, 12);
             else
@@ -1490,22 +1570,20 @@ begin
             -- [C] per-field constants, one small step per state
             if s_zone = '1' then
                 case to_integer(s_zc) is
-                    when 40 =>
-                        c_t <= c_t + 1;
-                        if s_pan = '0' then                 -- Drive: flight
-                            if s_vneg = '1' then c_zph <= c_zph - resize(s_vm(8 downto 1), 17);
-                            else c_zph <= c_zph + resize(s_vm(8 downto 1), 17); end if;
+                    -- motion: s_nst single steps of an eighth
+                    when 16 to 31 =>
+                        if s_zc(3 downto 0) < s_nst then
+                            c_te <= c_te + 1;
+                            if s_pan = '0' then             -- Drive: flight
+                                if s_vneg = '1' then c_zph <= c_zph - resize(s_vm(8 downto 1), 15);
+                                else c_zph <= c_zph + resize(s_vm(8 downto 1), 15); end if;
+                            end if;
+                            -- Pan: lateral travel.  Drive holds it at zero, so the road, the gap in the palms and
+                            -- the valley in the range sit on the centre line whatever Pan did before
+                            if s_pan = '0' then c_pane <= (others => '0');
+                            elsif s_vneg = '1' then c_pane <= c_pane - resize(s_vm, 25);
+                            else c_pane <= c_pane + resize(s_vm, 25); end if;
                         end if;
-                    -- Pan: lateral travel.  Drive holds both at zero, so the road, the gap in the palms and the
-                    -- valley in the range sit on the centre line whatever Pan did before
-                    when 41 =>
-                        if s_pan = '0' then c_pan <= (others => '0');
-                        elsif s_vneg = '1' then c_pan <= c_pan - resize(s_vm, 22);
-                        else c_pan <= c_pan + resize(s_vm, 22); end if;
-                    when 42 =>
-                        if s_pan = '0' then c_uph <= (others => '0');
-                        elsif s_vneg = '1' then c_uph <= c_uph - shift_left(resize(s_vm, 29), 9);
-                        else c_uph <= c_uph + shift_left(resize(s_vm, 29), 9); end if;
                     when 43 =>                              -- horizon: 270 + k / 2 + k / 32 rows
                         c_hz <= to_unsigned(270, 11) + resize(s_g3(12 downto 4), 11) + resize(s_g3(12 downto 8), 11);
                     when 44 =>
@@ -1514,7 +1592,7 @@ begin
                         if c_t(3) = '1' then c_cart <= signed(resize(c_bot, 12)) - 232;
                         else c_cart <= signed(resize(c_bot, 12)) - 233; end if;
                     when 46 =>
-                        c_fp <= resize(s_gp, 14);
+                        c_fp <= (others => '0');
                         c_cgn <= s_g6(12 downto 9);
                     when 47 =>                              -- layer scrolls (half units): far .. near, palms fastest
                         c_sf <= c_pan(21 downto 8);
@@ -1523,13 +1601,15 @@ begin
                         c_sb <= c_pan(18 downto 5);
                     when 48 =>                              -- clouds and birds drift on their own
                         c_sa1 <= resize(c_pan(21 downto 9), 14) + c_t(13 downto 0);
-                        c_sab <= resize(c_pan(21 downto 9), 14) + (c_t(11 downto 0) & "00");
+                        c_sab <= resize(c_pan(21 downto 9), 14) + c_te(14 downto 1);
                     when 49 =>
                         c_sa2 <= c_sa1 + ('0' & c_t(13 downto 1)) + 3000;
                         v_p4 := c_t(6 downto 3);            -- palm sway: a triangle, +-7
                         if c_t(7) = '1' then v_p4 := not v_p4; end if;
                         c_swm <= v_p4(3 downto 1);
                         c_swn <= c_t(8);
+                    when 56 to 61 =>                        -- fill: one share of the knob for each object there is
+                        if c_pres(to_integer(s_zc(2 downto 0))) = '1' then c_fp <= c_fp + s_gp(12 downto 2); end if;
                     when others => null;
                 end case;
             end if;
@@ -1576,6 +1656,13 @@ begin
             if c_cgn(2) = '1' then v_p := v_p + resize(s_cf(9 downto 4) & "00", 10); end if;
             if c_cgn(3) = '1' then v_p := v_p + resize(s_cf(9 downto 4) & "000", 10); end if;
             s_cg <= v_p(9 downto 4);
+
+            -- the average down the picture: a one-pole filter per column of 8 px, stepped once in 4 virtual rows
+            -- above the horizon.  A column's word is taken at its phases 0 and 1 and written back at phase 4
+            if b_px(2 downto 1) = "00" then cv_qf <= unsigned(cv_q(11 downto 0)); end if;
+            cv_d  <= signed(resize(s_cg & '0', 9)) - signed(resize(cv_qf(11 downto 5), 9));
+            cv_wd <= unsigned(signed(cv_qf) + resize(cv_d, 12));
+            if b_px(2 downto 0) = "011" then cv_we <= l_vu; else cv_we <= '0'; end if;
         end if;
     end process p_src;
 
@@ -1598,9 +1685,14 @@ begin
             lb_q  <= lb_ram(to_integer(b_px));
             lb_qf <= lb_q;
             if lb_we = '1' then lb_ram(to_integer(lb_wa)) <= lb_wd; end if;
+            cv_q  <= cv_ram(to_integer(b_px(10 downto 3)));
+            if cv_we = '1' then cv_ram(to_integer(b_px(10 downto 3))) <= "0000" & std_logic_vector(cv_wd); end if;
         end if;
     end process p_lb;
 
+    c_t   <= c_te(18 downto 3);
+    c_pan <= c_pane(24 downto 3);
+    c_uph <= c_pane(22 downto 0) & "000000";                          -- 512 of its steps for each of the position's
     w_x0 <= to_signed(-1440, 14) when s_xs = 4 else to_signed(-1920, 14);
 
     ---------------------------------------------------------------------------
@@ -1618,11 +1710,9 @@ begin
                 b_x <= b_x + signed(resize(s_xs, 13));
             end if;
             if s_st(11) = '1' then b_xr <= n_xr0; else b_xr <= b_xr + s_xs; end if;      -- stage 12
-            if s_st(12) = '1' then                                                       -- stage 13
-                b_u <= n_u0; b_px <= (others => '0');
-            else
-                b_u <= b_u + resize(l_dup, 29); b_px <= b_px + 1;
-            end if;
+            if s_st(12) = '1' then b_u <= n_u0; else b_u <= b_u + resize(l_dup, 29); end if;   -- stage 13
+            -- (the pixel index at stage 13, 0 outside the line)
+            if s_gav_sr(11) = '1' then b_px <= b_px + 1; else b_px <= (others => '0'); end if;
             -- a lane's share of its cell (Q16): down to the centre column, up again after it
             s_xn12 <= b_x(12);
             if s_st(12) = '1' then
