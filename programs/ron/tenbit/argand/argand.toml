@@ -1,4 +1,4 @@
-# Argand - Tenbit, concept round 4, 2026-12-06 (v0.1.0).  Domain colouring of a moving rational function: log f(z)
+# Argand - Tenbit, concept round 4, 2026-12-06.  Domain colouring of a moving rational function: log f(z)
 # worked out every 8th pixel of every 8th line (one time-shared log-polar converter, up to ten zero / pole terms),
 # filled in per pixel, and drawn as a twelve-colour conformal checker with keylines that spirals into every zero.
 # See argand.vhd and argand.py.
@@ -7,18 +7,18 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.argand"
 program_name = "Argand"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Pattern", "Op-Art"]
 program_type = "processing"
-description = "A moving rational function in domain colouring: a twelve-colour conformal checker spiralling into every zero."
+description = "Drifting pinwheels of coloured tiles that spiral into dark eyes; the slider spreads one whirl over the whole screen."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
-# Enum knob: the firmware loads the label INDEX at program load (Roots = 0); the RTL reads an index for the first
-# fields after load, then eight zones.
+# Enum knob: the firmware loads the label INDEX at program load (Roots = 0); index 0 and position 0 are
+# both Roots, so the RTL reads eight zones only.
 [[parameter]]
 parameter_id = "rotary_potentiometer_1"
 name_label = "Mode"

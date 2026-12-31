@@ -1,5 +1,29 @@
 # Argand: a moving rational function in domain colouring, a twelve-colour checker spiralling into every zero
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **K6 Camera prints from the bottom** (argand.vhd p_ctrl, s_g19 / s_gq): the gain is 0 while K6 is under 8 (the clean pattern), then
+  20 + 19 K6 / 256 = 20 .. 95. At 20 plain white reaches the first tone step, so the brightest parts print as soon as K6 leaves 0. The top (95) is
+  the old one: default and presets are unchanged. It was 3 K6 / 32, which reached the first step only at K6 200.
+- **K3 Grid works in Phase** (p_col, C7: v_ad): with S10 Flat the sectors carry the rings as a soft shade, a triangle of four tones over two
+  rings (81 .. 100 % of the colour), wide at 0 % and fine at 100 %. The bit it comes from also carries the camera's level, so in Enamel a level more
+  shows even where the hue repeats. lv_f0 (p_fe, slot 15 c3) follows the sector spacing alone in Phase: the dots stay small at every K3.
+- **K5 Zoom dives into one vortex** (p_fe): above 50 % the view glides onto the zero in term slot 4 (valid in all eight Modes). Its place before
+  the zoom (fe_v4x / fe_v4y) x w (slot 15, products c4 and c5) comes off every term's X and Y before the zoom (fe_c = 1 of p4 / p7) in the next field;
+  w = 1 - ((1023 - K5) / 512)^2 (c3), so that vortex moves straight to the middle and never outward first. K5 up to 50 % is unchanged.
+  With P12 at 0 the zeros sit together and the whole cluster fills the screen (the README says so).
+- **Knob bottom**: K1 reads its eight zones only. The default is the first choice, so the label index 0 and the position 0 are the same Mode; raw 1..7 is
+  Roots now (3 gave Lattice in the first fields after load).
+- **Top edge** (p_src, s_top): on the field's first line the camera cells take the line's own value.
+- **Outer columns** (p_col C12, p_out): the first and the last pixel are their own neighbours in the [1 2 1]; they were a quarter too dark.
+- **Same speed in every format** (f_espd, s_espd): the motion clock fe_T counts eighths of the 1080p30 step (4 at 60 fields, 5 at 50, 8 at 30, 10 at
+  24 / 25), 19 bits; the angle is w x T modulo 2^19, its top three bits through the multiplier's start value. The hue and the Osc's rings the same way.
+  1080p30 is bit for bit the old one.
+- Old against new at 1080p30 on black: power-up and every preset d 0.07 .. 0.11 (the outer columns), Phase Eyes d 41 (its soft rings). 720p60 after 60
+  fields is the old picture after 30 (d 0.08). Two stills with different bottoms: no row of the top differs.
+- Size 6,752 cells, 25 RAM. HD Analog 90.6 MHz on seed 41, 89.9 on seed 1. Latency check PASS, 40.
+- Build (stock LZX flow on core 1.0.3, seed 41, 8 of 8): MHz HD Analog 90.62, SD Analog 81.43, HD HDMI 88.10, SD HDMI 87.05, HD Dual 87.68, SD Dual 82.68, HD Standalone 83.23, SD Standalone 85.65; HD HDMI HSYNC -0.88 ns.
+
 **v0.1.0 built 2026-12-06, not flashed.** Tenbit, concept round 4 (Ron approved it from the concept renders).
 Mathematicians draw a complex function f by colouring each point by the angle and size of f there. Argand does that
 live for a rational function whose zeros and poles wander. The result is a checker of curved squares in twelve
@@ -28,7 +52,7 @@ knob glides and the camera cells carry over.
   poles) scattered round the centre, in indigo, rose, amber, cream and teal tiles with dark keylines. Each pinwheel
   is a staircase of shrinking squares that closes in a small dark pupil.
 - **Motion:** every zero and pole runs its own small orbit at unrelated rates and the colours turn slowly (one turn
-  of the twelve sectors in about 90 s), so the pinwheels drift and the grid streams between them. No control stops
+  of the twelve sectors in about 3 minutes), so the pinwheels drift and the grid streams between them. No control stops
   it.
 - **P12 Spread** is the climax control: 0 % merges every zero at the centre (one clean vortex with four colour arms),
   100 % flings them across the whole screen.
@@ -41,10 +65,10 @@ knob glides and the camera cells carry over.
 | K2 Poles | pole weight s = 0 .. 3 on the poles' log magnitude only (1.0 at 50 %, the default): shallow dimples with no rings .. deep wells of tight rings. The colours never tear |
 | K3 Grid | ring spacing x0.25 .. x4 (exponential): a few broad bands .. a fine lattice of small squares |
 | K4 Twist | bipolar (+-8 deadband): straight rays and round rings at the centre, spirals winding either way; default +0.35 |
-| K5 Zoom | x0.25 .. x8 (exponential): the arrangement small in the middle .. one vortex filling the screen |
-| K6 Camera | camera levels added (0 % = the clean formula; 100 %, the default, prints the subject into the checker) |
+| K5 Zoom | x0.25 .. x8 (exponential): the arrangement small in the middle .. one vortex filling the screen; above 50 % the view glides onto one zero |
+| K6 Camera | camera levels added (0 % = the clean formula; just above it the brightest parts print; 100 %, the default, prints the subject into the checker) |
 | S7 Draw | Colour / Ink: the grid alone, dark lines on paper (with Shade: the ink tone follows the camera level) |
-| S8 Grid | Checker / Phase: no rings and no ring lines, twelve broad sectors |
+| S8 Grid | Checker / Phase: no ring lines, twelve broad sectors with the rings as a soft shade |
 | S9 Palette | Dusk / Enamel (navy, teal, cream, coral, plum and gold, twice round) |
 | S10 Depth | Flat / Shade: every ring ramps darker toward its zero, so each vortex is a staircase going down |
 | S11 Source | Video / Osc: slow drifting rings into the camera input, so waves of flipped tiles roll across |
@@ -60,7 +84,7 @@ The camera is a watermark in the checker, not a bend (Kikuchi's filter-then-quan
   steps by 2 of 12). Every tile edge stays where it was, so the subject shows as tiles flipped and recoloured.
 - A black input is level 0 everywhere, so Video mode with no signal is the clean formula.
 - Osc feeds rings round a point 0.3 screen heights right of the centre and 0.1 above, 256 virtual px apart,
-  rolling outward (a new ring about every 2 s), into the same path.
+  rolling outward (a new ring about every 4 s), into the same path.
 
 ## Engine
 
