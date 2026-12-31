@@ -4,7 +4,7 @@
 [program]
 processing_delay_clks = 12
 program_id = "com.czartroniks.wake"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "WAKE"
 author = "czartroniks"
@@ -127,17 +127,16 @@ suffix_label = "%"
 # --- Presets ---
 # Effect values are zone centres ((index + 0.5) * 1024 / 9): Matte 57, Heat 171,
 # Mono 284, Quarter Turn 398, Negative 512, Solarize 626, Crush 739, Smear 853, Cloak 967.
-# Clean Plate (Presence + Hold + Cloak) arrives with Phase 4.
 
 [[preset]]
-# Heat view at the initial values, for orientation: fire colours = motion strength
-name = "First Look"
+# The power-up picture: Heat, fire colours = motion strength
+name = "Init"
 rotary_potentiometer_1 = 614
 rotary_potentiometer_2 = 256
 rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 0
-rotary_potentiometer_6 = 171
+rotary_potentiometer_6 = 128
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
@@ -211,8 +210,8 @@ toggle_switch_11 = 0
 linear_potentiometer_12 = 760
 
 [[preset]]
-# Mono with KEY Invert and TRACK on: a colour follow-spot in a mono world
-# (TRACK lands in Phase 4; until then this plays like a soft Color Pop)
+# Mono with KEY Invert in Presence: whoever walks in keeps their colour, also when
+# they stand still, while the room stays grey
 name = "Spotlight"
 rotary_potentiometer_1 = 614
 rotary_potentiometer_2 = 256
@@ -220,7 +219,7 @@ rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 760
 rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 284
-toggle_switch_7 = 0
+toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0

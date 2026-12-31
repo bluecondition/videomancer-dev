@@ -15,8 +15,9 @@
 -- Pipeline (cycle = clocks after data_in):
 --   1   s1: register input; U/V swapped to BT.601 order (the hardware swaps U/V)
 --   1   motion_key analysis tap + render sync/luma (L = 7) -> key/matte at 8
---   2-8 video delay (vp); 7 -> 8 wet signal of the selected effect + Heat dim
---   8   per-effect a/b/t select -> mixer stage A
+--   2-7 video delay (vp)
+--   6-7 effect, first half (fx); Heat palette read from block RAM by the matte
+--   7-8 mixer inputs: ia = dry side, ib = effect side (Smear and Cloak hold it)
 --   8-11 3-stage mixer a + ((b-a)*t7 + 32) >> 6 (t7 = (t+8) >> 4) -> 11
 --        (replaces the 3 SDK interpolators: ~700 LUT, needed to fit v3 + Phase 3)
 --   11  blanking gate on the generated avid, U/V swapped back -> output 12
@@ -31,22 +32,23 @@
 --   K4  registers_in(3)    SOFTNESS  <12% blocky nearest cell, then softer
 --   K5  registers_in(4)    DETAIL    edge gate: effect clings to moving contours
 --   K6  registers_in(5)    EFFECT    Matte, Heat, Mono, Quarter Turn, Negative,
---                                     Solarize, Crush, Smear, Cloak (-> Matte, Phase 4)
+--                                     Solarize, Crush, Smear, Cloak
 --   S7  registers_in(6)(0) MODE      Motion / Presence (reference ~1 min, stochastic rounding)
 --   S8  registers_in(6)(1) PLATE     Live / Hold (reference frozen)
 --   S9  registers_in(6)(2) STEADY    pan/fade compensation + scene-cut guard
 --   S10 registers_in(6)(3) HOLD KEY  the motion grid stops updating (matte frozen)
 --   S11 registers_in(6)(4) KEY       Normal / Invert
---   P12 registers_in(7)    STIR      sensitivity; bottom ~8% = nothing keyed
+--   P12 registers_in(7)    STIR      sensitivity; bottom ~6% = nothing keyed
 --   registers_in(8)(3:0)   timing ID (grid columns, update rate, interlace)
 --
 -- Views:
 --   Matte  key as grey: interp(black, white, key)
---   Heat   interp(dimmed mono, HEAT[matte>>4], min(1023, raw_key<<2));
---          palette by motion strength, ignores KEY Invert
+--   Heat   interp(dimmed mono, HEAT[matte>>4], min(1023, raw_key<<2) under the
+--          DETAIL gate); palette by motion strength, KEY Invert reads it backwards
+--   Cloak  interp(dry, last pixel to the left that was not keyed, key)
 --   others interp(dry, wet, key)
 --
--- Resources: engine 9 EBR.
+-- Resources: engine 18 EBR, Heat palette 2.
 --------------------------------------------------------------------------------
 library ieee;
 use ieee.std_logic_1164.all;
@@ -67,8 +69,10 @@ architecture wake of program_top is
 
     constant C_MID : unsigned(9 downto 0) := to_unsigned(512, 10);
 
-    -- Heat palette: black, blue, magenta, red, yellow, white (BT.601 10-bit)
+    -- Heat palette: black, blue, magenta, red, yellow, white (BT.601 10-bit).
+    -- In block RAM: 256 deep (matte >> 4 in the low 6 address bits), 32 wide
     type t_pal is array (0 to 63) of std_logic_vector(29 downto 0);
+    type t_rom is array (0 to 255) of std_logic_vector(31 downto 0);
     function f_yuv(y, u, v : integer) return std_logic_vector is
     begin
         return std_logic_vector(to_unsigned(y, 10) & to_unsigned(u, 10) & to_unsigned(v, 10));
@@ -90,6 +94,17 @@ architecture wake of program_top is
         f_yuv(840,64,585),  f_yuv(849,105,578), f_yuv(858,145,572), f_yuv(867,186,565),
         f_yuv(876,227,558), f_yuv(886,268,552), f_yuv(895,308,545), f_yuv(904,349,538),
         f_yuv(913,390,532), f_yuv(922,431,525), f_yuv(931,471,519), f_yuv(940,512,512));
+    function f_rom return t_rom is
+        variable r : t_rom;
+    begin
+        for i in 0 to 255 loop
+            r(i) := "00" & C_HEAT(i mod 64);
+        end loop;
+        return r;
+    end function;
+    signal rom_heat : t_rom := f_rom;
+    attribute ram_style : string;
+    attribute ram_style of rom_heat : signal is "block";
 
     -- effect labels (K6)
     constant E_MATTE : integer := 0;
@@ -100,31 +115,33 @@ architecture wake of program_top is
     constant E_SOL   : integer := 5;
     constant E_CRUSH : integer := 6;
     constant E_SMEAR : integer := 7;
+    constant E_CLOAK : integer := 8;
 
     signal s1         : t_video_stream_yuv444_30b;
     signal ana_params : t_mk_analysis_params;
     signal rnd_params : t_mk_render_params;
     signal mk_key     : unsigned(9 downto 0);
-    signal mk_matte   : unsigned(9 downto 0);
+    signal mk_matte_e : unsigned(9 downto 0);          -- 2 clocks ahead of the key
     signal mk_stats   : t_mk_stats;
 
     signal eff        : integer range 0 to 8 := E_HEAT;
-    signal key_inv    : std_logic := '0';
+    signal pal_inv    : std_logic := '0';
+    signal k6_live    : std_logic := '0';               -- K6 has been turned: no label index any more
 
     type t_vid is record
         y, u, v : unsigned(9 downto 0);
     end record;
     constant C_BLACK : t_vid := (to_unsigned(64, 10), C_MID, C_MID);
-    type t_vpipe is array (2 to 8) of t_vid;
+    type t_vpipe is array (2 to 7) of t_vid;
     signal vp     : t_vpipe := (others => C_BLACK);
-    signal av     : std_logic_vector(2 to 7) := (others => '0');   -- avid along vp
-    signal wet8   : t_vid := C_BLACK;
-    signal dim8   : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal av     : std_logic_vector(2 to 8) := (others => '0');   -- avid along vp
+    signal fx     : t_vid := C_BLACK;                              -- effect, first half
+    signal fx_sol, fx_end : std_logic := '0';                      -- Solarize; its black ends
+    signal pal    : std_logic_vector(31 downto 0) := (others => '0');
     signal sm_cnt : unsigned(4 downto 0) := (others => '0');       -- Smear block counter
-    signal sm_hold : t_vid := C_BLACK;
+    signal b_load : std_logic;                                     -- '0' = ib holds its pixel
 
     signal ia, ib : t_vid := C_BLACK;
-    signal it     : unsigned(9 downto 0) := (others => '0');
     signal ry, ru, rv : unsigned(9 downto 0) := (others => '0');
     -- 3-stage mixer: a + ((b - a) * t7 + 32) >> 6, t7 = (t + 8) >> 4 (0..64)
     type t_dv is array (0 to 2) of signed(10 downto 0);
@@ -162,6 +179,7 @@ begin
         variable v_z  : unsigned(13 downto 0);
     begin
         if rising_edge(clk) then
+            v_k6 := unsigned(registers_in(5));
             ana_params.wake        <= unsigned(registers_in(0));
             ana_params.floor       <= unsigned(registers_in(1));
             ana_params.chroma      <= unsigned(registers_in(2));
@@ -172,12 +190,20 @@ begin
             rnd_params.sens        <= unsigned(registers_in(7));
             rnd_params.softness    <= unsigned(registers_in(3));
             rnd_params.detail      <= unsigned(registers_in(4));
-            rnd_params.invert      <= '0';            -- applied here (Heat needs the raw key)
+            if eff = E_HEAT then                      -- Heat: Invert turns the palette, not the key
+                rnd_params.heat    <= '1';
+                rnd_params.invert  <= '0';
+            else
+                rnd_params.heat    <= '0';
+                rnd_params.invert  <= registers_in(6)(4);
+            end if;
+            pal_inv                <= registers_in(6)(4);
             rnd_params.freeze      <= registers_in(6)(3);
-            key_inv                <= registers_in(6)(4);
             -- labelled K6: firmware loads the label INDEX, a turned knob gives 0..1023
-            v_k6 := unsigned(registers_in(5));
-            if v_k6 < 9 then
+            if v_k6 >= 9 then
+                k6_live <= '1';
+            end if;
+            if v_k6 < 9 and k6_live = '0' then
                 eff <= to_integer(v_k6);
             else
                 v_z := shift_left(resize(v_k6, 14), 3) + resize(v_k6, 14);
@@ -214,7 +240,8 @@ begin
             rnd_y       => s1.y,
             rnd_params  => rnd_params,
             key         => mk_key,
-            matte       => mk_matte,
+            matte       => open,
+            matte_e     => mk_matte_e,
             stats       => mk_stats,
             dbg_m_we    => open,
             dbg_m_addr  => open,
@@ -225,116 +252,118 @@ begin
             dbg_upd     => open);
 
     --------------------------------------------------------------------------
-    -- 2..8: video delay; wet signal and Heat dim from 7 -> 8 (key arrives at 8)
+    -- 2..7: video delay; 6 -> 7 effect, first half (one adder or table per effect)
     --------------------------------------------------------------------------
     p_vid : process(clk)
-        variable v_d  : signed(10 downto 0);
-        variable v_f  : unsigned(9 downto 0);
         variable v_x  : t_vid;
+        variable v_n  : t_vid;
         variable v_c  : unsigned(10 downto 0);
+        variable v_f  : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             vp(2) <= (unsigned(s1.y), unsigned(s1.u), unsigned(s1.v));
             av(2) <= s1.avid;
-            for i in 3 to 8 loop
+            for i in 3 to 7 loop
                 vp(i) <= vp(i - 1);
             end loop;
-            for i in 3 to 7 loop
+            for i in 3 to 8 loop
                 av(i) <= av(i - 1);
             end loop;
 
-            -- Smear: horizontal sample-and-hold in blocks of W >> 7 pixels
+            v_x := vp(6);
+            -- mirrored values: 1004 - Y (0 above 1004), 1024 - U, 1024 - V
+            if v_x.y > 1004 then v_n.y := (others => '0');
+            else v_n.y := to_unsigned(1004, 10) - v_x.y; end if;
+            if v_x.u = 0 then v_n.u := to_unsigned(1023, 10);
+            else v_n.u := 0 - v_x.u; end if;
+            if v_x.v = 0 then v_n.v := to_unsigned(1023, 10);
+            else v_n.v := 0 - v_x.v; end if;
+
+            fx     <= v_x;                      -- Smear, Cloak
+            fx_sol <= '0';
+            fx_end <= '0';
+            case eff is
+                when E_QT =>      -- 90 degree hue turn: U' = 1024 - V, V' = U
+                    fx.u <= v_n.v;
+                    fx.v <= v_x.u;
+                when E_NEG =>
+                    fx <= v_n;
+                when E_SOL =>     -- luma folded at mid-grey: black->black, mid->white, white->black
+                    if v_x.y >= 502 then fx.y <= v_n.y; end if;
+                    if v_x.y < 64 or v_x.y > 940 then fx_end <= '1'; end if;
+                    fx_sol <= '1';
+                when E_CRUSH =>   -- ~3 bits of luma, 2 bits of chroma (neutral kept)
+                    if v_x.y < 64 then v_f := (others => '0'); else v_f := v_x.y - 64; end if;
+                    v_f := (v_f(9 downto 7) & "0000000") + 128;
+                    if v_f > 940 then fx.y <= to_unsigned(940, 10); else fx.y <= v_f; end if;
+                    v_c := resize(v_x.u, 11) + 128;
+                    if v_c(10) = '1' then fx.u <= to_unsigned(1023, 10);
+                    else fx.u <= v_c(9 downto 8) & "00000000"; end if;
+                    v_c := resize(v_x.v, 11) + 128;
+                    if v_c(10) = '1' then fx.v <= to_unsigned(1023, 10);
+                    else fx.v <= v_c(9 downto 8) & "00000000"; end if;
+                when E_MONO =>
+                    fx.u <= C_MID;
+                    fx.v <= C_MID;
+                when E_SMEAR | E_CLOAK =>
+                    null;
+                when others =>    -- Matte: white
+                    fx <= (to_unsigned(940, 10), C_MID, C_MID);
+            end case;
+        end if;
+    end process p_vid;
+
+    p_pal : process(clk)
+        variable v_a : unsigned(5 downto 0);
+    begin
+        if rising_edge(clk) then
+            v_a := mk_matte_e(9 downto 4);
+            if pal_inv = '1' then
+                v_a := not v_a;
+            end if;
+            pal <= rom_heat(to_integer(v_a));
+        end if;
+    end process p_pal;
+
+    --------------------------------------------------------------------------
+    -- 7 -> 8: mixer inputs (ia dry, ib effect; the key arrives at 8)
+    --------------------------------------------------------------------------
+    -- Smear: horizontal sample-and-hold in blocks of W >> 7 pixels.
+    -- Cloak: while the key is up, ib keeps the last pixel that was not keyed.
+    b_load <= '0' when (eff = E_SMEAR and sm_cnt /= 0) or
+                       (eff = E_CLOAK and av(8) = '1' and mk_key(9 downto 6) /= 0) else '1';
+
+    p_sel : process(clk)
+    begin
+        if rising_edge(clk) then
             if av(7) = '0' then
                 sm_cnt <= (others => '0');
             elsif sm_cnt = 0 then
-                sm_hold <= vp(7);
                 sm_cnt  <= resize(shift_right(mk_stats.width, 7), 5) - 1;
             else
                 sm_cnt <= sm_cnt - 1;
             end if;
 
-            -- wet signal of the selected effect
-            v_x := vp(7);
-            case eff is
-                when E_QT =>      -- 90 degree hue turn: U' = 1024 - V, V' = U
-                    wet8.y <= v_x.y;
-                    if v_x.v = 0 then wet8.u <= to_unsigned(1023, 10);
-                    else wet8.u <= 0 - v_x.v; end if;
-                    wet8.v <= v_x.u;
-                when E_NEG =>
-                    if v_x.y > 1004 then wet8.y <= (others => '0');
-                    else wet8.y <= to_unsigned(1004, 10) - v_x.y; end if;
-                    if v_x.u = 0 then wet8.u <= to_unsigned(1023, 10);
-                    else wet8.u <= 0 - v_x.u; end if;
-                    if v_x.v = 0 then wet8.v <= to_unsigned(1023, 10);
-                    else wet8.v <= 0 - v_x.v; end if;
-                when E_SOL =>     -- luma folded at mid-grey: black->black, mid->white, white->black
-                    if v_x.y < 64 then v_f := to_unsigned(64, 10); else v_f := v_x.y; end if;
-                    if v_x.y > 1004 then
-                        v_f := (others => '0');
-                    elsif to_unsigned(1004, 10) - v_x.y < v_f then
-                        v_f := to_unsigned(1004, 10) - v_x.y;
-                    end if;
-                    if v_f < 64 then
-                        wet8.y <= to_unsigned(64, 10);
-                    else
-                        wet8.y <= shift_left(v_f - 64, 1) + 64;
-                    end if;
-                    wet8.u <= v_x.u;
-                    wet8.v <= v_x.v;
-                when E_CRUSH =>   -- ~3 bits of luma, 2 bits of chroma (neutral kept)
-                    if v_x.y < 64 then v_f := (others => '0'); else v_f := v_x.y - 64; end if;
-                    v_f := (v_f(9 downto 7) & "0000000") + 128;
-                    if v_f > 940 then wet8.y <= to_unsigned(940, 10); else wet8.y <= v_f; end if;
-                    v_c := resize(v_x.u, 11) + 128;
-                    if v_c(10) = '1' then wet8.u <= to_unsigned(1023, 10);
-                    else wet8.u <= v_c(9 downto 8) & "00000000"; end if;
-                    v_c := resize(v_x.v, 11) + 128;
-                    if v_c(10) = '1' then wet8.v <= to_unsigned(1023, 10);
-                    else wet8.v <= v_c(9 downto 8) & "00000000"; end if;
-                when E_SMEAR =>
-                    if sm_cnt = 0 then wet8 <= v_x; else wet8 <= sm_hold; end if;
-                when others =>    -- Mono
-                    wet8 <= (v_x.y, C_MID, C_MID);
-            end case;
-            -- Heat background: mono dimmed 50% toward black
-            v_d  := signed(resize(vp(7).y, 11)) - 64;
-            v_d  := shift_right(v_d, 1) + 64;
-            dim8 <= unsigned(v_d(9 downto 0));
-        end if;
-    end process p_vid;
-
-    --------------------------------------------------------------------------
-    -- 8: per-effect mixer inputs (registered by mixer stage A)
-    --------------------------------------------------------------------------
-    p_sel : process(all)
-        variable v_pal : std_logic_vector(29 downto 0);
-        variable v_key : unsigned(9 downto 0);
-    begin
-        v_key := mk_key;
-        if key_inv = '1' then
-            v_key := not mk_key;
-        end if;
-        v_pal := C_HEAT(to_integer(mk_matte(9 downto 4)));
-        case eff is
-            when E_HEAT =>
-                ia <= (dim8, C_MID, C_MID);
-                ib <= (unsigned(v_pal(29 downto 20)), unsigned(v_pal(19 downto 10)),
-                       unsigned(v_pal(9 downto 0)));
-                if mk_key(9 downto 8) /= "00" then
-                    it <= (others => '1');
-                else
-                    it <= shift_left(resize(mk_key(7 downto 0), 10), 2);
-                end if;
-            when E_MONO | E_QT | E_NEG | E_SOL | E_CRUSH | E_SMEAR =>
-                ia <= vp(8);
-                ib <= wet8;
-                it <= v_key;
-            when others =>    -- Matte (and Cloak until Phase 4)
+            if eff = E_HEAT then            -- mono dimmed 50% toward black
+                ia <= (resize(vp(7).y(9 downto 1), 10) + 32, C_MID, C_MID);
+            elsif eff = E_MATTE then
                 ia <= C_BLACK;
-                ib <= (to_unsigned(940, 10), C_MID, C_MID);
-                it <= v_key;
-        end case;
+            else
+                ia <= vp(7);
+            end if;
+
+            if eff = E_HEAT then
+                ib <= (unsigned(pal(29 downto 20)), unsigned(pal(19 downto 10)),
+                       unsigned(pal(9 downto 0)));
+            elsif b_load = '1' then
+                ib <= fx;
+                if fx_end = '1' then
+                    ib.y <= to_unsigned(64, 10);
+                elsif fx_sol = '1' then     -- 2 * fx - 64
+                    ib.y <= ((fx.y(8 downto 5) - 1) & fx.y(4 downto 0) & '0');
+                end if;
+            end if;
+        end if;
     end process p_sel;
 
     --------------------------------------------------------------------------
@@ -350,7 +379,7 @@ begin
         if rising_edge(clk) then
             v_a := (ia.y, ia.u, ia.v);
             v_b := (ib.y, ib.u, ib.v);
-            v_t := resize(it, 11) + 8;
+            v_t := resize(mk_key, 11) + 8;
             mx_t7 <= v_t(10 downto 4);
             for c in 0 to 2 loop
                 -- A: difference

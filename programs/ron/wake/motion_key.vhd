@@ -32,6 +32,7 @@ package motion_key_pkg is
         sens     : unsigned(9 downto 0);     -- STIR: 0 = nothing keyed .. 1023 = faintest motion
         softness : unsigned(9 downto 0);     -- <128 = nearest cell + hard key, then softer
         detail   : unsigned(9 downto 0);     -- edge gate: 0 = off .. 1023 = edges/texture only
+        heat     : std_logic;                -- key x 4 (saturated) ahead of the DETAIL gate
         invert   : std_logic;                -- key = 1023 - key
         freeze   : std_logic;                -- S10 Hold Key: the motion grid stops updating
     end record;
@@ -113,6 +114,7 @@ end package body motion_key_pkg;
 --   rnd_avid/rnd_vsync_n/rnd_y       render sync + luma from the host's stage D - L
 --   key, matte                       valid at render input + L (L = 7, see pkg)
 --                                    matte = unshaped 10-bit interpolated grid
+--   matte_e                          matte at L - 2, for a host that looks a colour up in block RAM
 --   stats                            per-update energy, width/height, valid, cut
 --   dbg                              finalizer write ports (testbench only;
 --                                    leave open in a host and it is pruned)
@@ -170,10 +172,9 @@ end package body motion_key_pkg;
 --   R1  half-column Bresenham hc = floor(x*2C/W); segment s runs from the
 --       centre of col s to col s+1 (hc 2s+1..2s+2); at a segment start load
 --       DDA acc = (V_s << 8) + 128, else acc += S_s.  DETAIL: |Y[x] - Y[x-2]|
---   R2  m = clamp(acc >> 8)   (nearest: hc odd ? V_s : V_s+1); edge energy
---       e = max(min(1023, g << 3), e - 64)
---   R3  m - thr, floored at 0;  gate = min(1023, e + (1023 - DETAIL))
---   R4  << k (gain from SOFTNESS), saturation detect
+--   R2  m = clamp(acc >> 8)   (nearest: hc odd ? V_s : V_s+1); min(1023, g << 3)
+--   R3  m - thr, floored at 0;  edge energy e = max(min(1023, g << 3), e - 64)
+--   R4  gate = min(1023, e + (1023 - DETAIL));  << k (gain from SOFTNESS, + 2 for heat), saturation detect
 --   R5  + half step (x1.5), clamp 1023                    -> raw key at R6
 --   R6  min(raw key, gate); cut mute; invert              -> key at R7
 --   Column processor (one column ahead, 14 clk from trigger, 2 M reads):
@@ -223,6 +224,7 @@ entity motion_key is
         rnd_params  : in  t_mk_render_params;
         key         : out unsigned(9 downto 0);
         matte       : out unsigned(9 downto 0);
+        matte_e     : out unsigned(9 downto 0);          -- the same matte 2 clocks early (table address)
         stats       : out t_mk_stats;
         dbg_m_we    : out std_logic;                     -- testbench taps
         dbg_m_addr  : out unsigned(9 downto 0);
@@ -321,6 +323,7 @@ architecture rtl of motion_key is
     signal p_eint     : unsigned(3 downto 0) := (others => '0');
     signal p_mant     : unsigned(5 downto 0) := (others => '0');   -- MANT_DN(0) = 32
     signal p_te       : unsigned(6 downto 0) := (others => '0');
+    signal p_off      : std_logic := '0';   -- STIR in its bottom 6 %: nothing keyed
     signal p_thr      : unsigned(10 downto 0) := (others => '0');
     signal p_near     : std_logic := '0';
     signal p_k        : unsigned(3 downto 0) := (others => '0');
@@ -346,6 +349,8 @@ architecture rtl of motion_key is
     signal hm       : unsigned(10 downto 0) := (others => '0');
     signal wm       : unsigned(11 downto 0) := (others => '0');
     signal upd_end  : std_logic := '0';
+    signal upd_q    : std_logic := '0';      -- upd_end one clock later: geo_diff is valid
+    signal geo_diff : unsigned(3 downto 0) := (others => '0');   -- W or H moved by more than 2
     -- seeding: set on load / timing-ID change / geometry change (new generation);
     -- cleared only when an update seeded ALL its rows under the current generation
     signal seed_pend : std_logic := '1';
@@ -408,7 +413,7 @@ architecture rtl of motion_key is
     --------------------------------------------------------------------------
     type t_fs is (FS_IDLE, FS_VRD, FS_VW1, FS_VW2, FS_VW3, FS_VCAP, FS_VCUR, FS_VDIF,
                   FS_VWR, FS_MW, FS_D0, FS_D1, FS_D2, FS_R0, FS_R1, FS_R2, FS_R3,
-                  FS_R4, FS_W0, FS_NEXT, FS_ROW, FS_G1, FS_MUL);
+                  FS_R4, FS_W0, FS_NEXT, FS_ROW, FS_ROW2, FS_G1, FS_MUL);
     signal fs, fs_ret : t_fs := FS_IDLE;
     attribute fsm_encoding : string;
     attribute fsm_encoding of fs : signal is "none";
@@ -507,8 +512,8 @@ architecture rtl of motion_key is
     signal ry1, ry1q, ry1qq : unsigned(9 downto 0) := (others => '0');
     signal r1_avqq  : std_logic := '0';
     signal r2_g     : unsigned(9 downto 0) := (others => '0');
-    signal r3_e     : unsigned(9 downto 0) := (others => '0');
-    signal r4_gate, r5_gate, r6_gate : unsigned(9 downto 0) := (others => '1');
+    signal r3_g, r4_e : unsigned(9 downto 0) := (others => '0');
+    signal r5_gate, r6_gate : unsigned(9 downto 0) := (others => '1');
 
     -- column processor
     type t_cs is (CS_IDLE, CS_RA, CS_RB, CS_W2, CS_W3, CS_CA, CS_CB, CS_L0, CS_L1,
@@ -541,7 +546,7 @@ begin
         variable v_e  : integer range 0 to 255;
         variable v_ew : unsigned(8 downto 0);
         variable v_s  : unsigned(9 downto 0);
-        variable v_t  : unsigned(13 downto 0);
+        variable v_t  : unsigned(14 downto 0);
         variable v_th : unsigned(13 downto 0);
         variable v_kq : integer range 0 to 31;
     begin
@@ -582,27 +587,31 @@ begin
             p_eint <= to_unsigned(v_e / 16, 4);
             p_mant <= to_unsigned(C_MANT_DN(v_e mod 16), 6);
             -- STIR threshold (v3): e = ((1023 - sens) * 17) >> 7, 8 octaves:
-            -- thr = min(1024, (MANT_UP[e & 15] << (e >> 4)) >> 3)
-            v_s  := not rnd_params.sens;
-            v_t  := shift_left(resize(v_s, 14), 4) + resize(v_s, 14);
-            p_te <= v_t(13 downto 7);
+            -- thr = min(1024, (MANT_UP[e & 15] << (e >> 4)) >> 3); e >= 128 = off
+            v_s   := not rnd_params.sens;
+            v_t   := shift_left(resize(v_s, 15), 4) + resize(v_s, 15);
+            p_te  <= v_t(13 downto 7);
+            p_off <= v_t(14);
             v_th := shift_left(to_unsigned(C_MANT_UP(to_integer(p_te(3 downto 0))), 14),
                                to_integer(p_te(6 downto 4)));
-            if v_th(13 downto 3) > 1024 then
+            if p_off = '1' or v_th(13 downto 3) > 1024 then
                 p_thr <= to_unsigned(1024, 11);
             else
                 p_thr <= v_th(13 downto 3);
             end if;
-            -- SOFTNESS -> gain 2^(kq/2)
+            -- SOFTNESS -> gain 2^(kq/2); heat: x 4
             if rnd_params.softness < 128 then
                 p_near <= '1';
-                p_k    <= to_unsigned(8, 4);
-                p_half <= '0';
+                v_kq   := 16;
             else
-                v_kq   := 16 - to_integer(shift_right(rnd_params.softness - 128, 6));
                 p_near <= '0';
-                p_k    <= to_unsigned(v_kq / 2, 4);
-                if v_kq mod 2 = 1 then p_half <= '1'; else p_half <= '0'; end if;
+                v_kq   := 16 - to_integer(shift_right(rnd_params.softness - 128, 6));
+            end if;
+            if v_kq mod 2 = 1 then p_half <= '1'; else p_half <= '0'; end if;
+            if rnd_params.heat = '1' then
+                p_k <= to_unsigned(v_kq / 2 + 2, 4);
+            else
+                p_k <= to_unsigned(v_kq / 2, 4);
             end if;
             p_inv <= rnd_params.invert;
         end if;
@@ -935,7 +944,6 @@ begin
         variable v_np   : signed(14 downto 0);
         variable v_dd   : signed(13 downto 0);
         variable v_dec  : unsigned(11 downto 0);
-        variable v_thr  : unsigned(21 downto 0);
         variable v_cell : unsigned(C_CELLB - 1 downto 0);
     begin
         if rising_edge(clk) then
@@ -1152,13 +1160,14 @@ begin
                 -- row end: STEADY cut guard (running mean d over rows so far, rows >= 2)
                 when FS_ROW =>
                     if f_g_c_hd = '1' then
-                        v_thr := f_thr + to_unsigned(C_TC_HD, 22);
+                        f_thr <= f_thr + to_unsigned(C_TC_HD, 22);
                     else
-                        v_thr := f_thr + to_unsigned(C_TC_SD, 22);
+                        f_thr <= f_thr + to_unsigned(C_TC_SD, 22);
                     end if;
-                    f_thr <= v_thr;
+                    fs <= FS_ROW2;
+                when FS_ROW2 =>
                     if f_seed = '0' and p_steady = '1' and f_row >= 2 and f_cut = '0'
-                       and f_esum > v_thr then
+                       and f_esum > f_thr then
                         f_cut   <= '1';
                         cut_evt <= '1';
                     end if;
@@ -1280,12 +1289,17 @@ begin
     begin
         if rising_edge(clk) then
             geo_chg <= '0';
+            upd_q   <= upd_end;
+            geo_diff <= "0000";
+            if wm > g_w + 2 then geo_diff(0) <= '1'; end if;
+            if wm + 2 < g_w then geo_diff(1) <= '1'; end if;
+            if hm > g_h + 2 then geo_diff(2) <= '1'; end if;
+            if hm + 2 < g_h then geo_diff(3) <= '1'; end if;
             case gs is
                 when GS_IDLE =>
                     geo_busy <= '0';
                     -- recompute only during warm-up or when W/H move by more than 2
-                    if upd_end = '1' and (g_ok = '0' or seed_pend = '1' or
-                       wm > g_w + 2 or wm + 2 < g_w or hm > g_h + 2 or hm + 2 < g_h) then
+                    if upd_q = '1' and (g_ok = '0' or seed_pend = '1' or geo_diff /= 0) then
                         geo_busy <= '1';
                         q_w <= wm;
                         q_h <= hm;
@@ -1558,7 +1572,7 @@ begin
     --------------------------------------------------------------------------
     p_rk : process(clk)
         variable v_d  : signed(11 downto 0);
-        variable v_sh : unsigned(18 downto 0);
+        variable v_sh : unsigned(19 downto 0);
         variable v_y  : unsigned(10 downto 0);
         variable v_g  : signed(10 downto 0);
         variable v_eg : unsigned(12 downto 0);
@@ -1576,16 +1590,16 @@ begin
             end if;
             -- R2 -> R3: edge energy, peak-held rightward: e = max(min(1023, g<<3), e - 64)
             v_eg := shift_left(resize(r2_g, 13), C_DETAIL_GAIN);
-            if v_eg > 1023 then v_e := (others => '1'); else v_e := v_eg(9 downto 0); end if;
-            if r3_e > C_DETAIL_DECAY and r3_e - C_DETAIL_DECAY > v_e then
-                r3_e <= r3_e - C_DETAIL_DECAY;
-            else
-                r3_e <= v_e;
+            if v_eg > 1023 then r3_g <= (others => '1'); else r3_g <= v_eg(9 downto 0); end if;
+            -- R3 -> R4 (64 = bit 6: only the top four bits count down)
+            v_e := (others => '0');
+            if r4_e(9 downto 6) /= 0 then
+                v_e := (r4_e(9 downto 6) - 1) & r4_e(5 downto 0);
             end if;
-            -- R3 -> R4: gate = min(1023, e + (1023 - DETAIL))
-            v_gt := resize(r3_e, 11) + p_dinv;
-            if v_gt(10) = '1' then r4_gate <= (others => '1'); else r4_gate <= v_gt(9 downto 0); end if;
-            r5_gate <= r4_gate;
+            if v_e > r3_g then r4_e <= v_e; else r4_e <= r3_g; end if;
+            -- R4 -> R5: gate = min(1023, e + (1023 - DETAIL))
+            v_gt := resize(r4_e, 11) + p_dinv;
+            if v_gt(10) = '1' then r5_gate <= (others => '1'); else r5_gate <= v_gt(9 downto 0); end if;
             r6_gate <= r5_gate;
 
             -- R2 -> R3
@@ -1603,9 +1617,9 @@ begin
             if v_d < 0 then r4_pos <= (others => '0'); else r4_pos <= unsigned(v_d(10 downto 0)); end if;
             r4_m <= r3_m;
             -- R4 -> R5
-            v_sh := shift_left(resize(r4_pos, 19), to_integer(p_k));
+            v_sh := shift_left(resize(r4_pos(9 downto 0), 20), to_integer(p_k));
             r5_x <= v_sh(9 downto 0);
-            if v_sh(18 downto 10) /= 0 then r5_sat <= '1'; else r5_sat <= '0'; end if;
+            if v_sh(19 downto 10) /= 0 then r5_sat <= '1'; else r5_sat <= '0'; end if;
             r5_m <= r4_m;
             -- R5 -> R6: raw key
             v_y := resize(r5_x, 11);
@@ -1631,6 +1645,7 @@ begin
 
     key   <= r_key;
     matte <= r_matte;
+    matte_e <= r5_m;
 
     --------------------------------------------------------------------------
     -- column processor: P_k = (V_k, S_(k-1)), one column ahead of the DDA
