@@ -5,12 +5,13 @@
 # tail, and glyphs that mutate at random.  Half-width katakana + digits + a few
 # Latin/symbols, rasterized from GNU Unifont at build time (matrix_rain.py).
 # Image (P12): the input picture's hold on the rain -- glyphs grow and tails
-# linger under bright areas, shrink under dark. Background (S10): black or video.
+# linger under bright areas, shrink under dark; above 50 % the picture also
+# lights the rain. Background (S10): black or video.
 
 [program]
 processing_delay_clks = 24
 program_id = "com.czartroniks.matrix_rain"
-program_version = "1.0.4"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 program_name = "Matrix Rain"
 author = "czartroniks"
@@ -81,14 +82,9 @@ suffix_label = "%"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 450          # zoom 1 -> 32px cells (readable default)
-display_min_value = 16
-display_max_value = 128
 name_label = "Glyph Size"
-suffix_label = "px"
+value_labels = ["16 px", "32 px", "64 px", "128 px"]
+initial_value_label = "32 px"        # readable default
 
 # --- Toggle Switches (7-11, binary) ---
 
@@ -158,7 +154,7 @@ rotary_potentiometer_1 = 700
 rotary_potentiometer_2 = 1000
 rotary_potentiometer_3 = 820
 rotary_potentiometer_4 = 540
-rotary_potentiometer_5 = 0
+rotary_potentiometer_5 = 296
 rotary_potentiometer_6 = 200
 toggle_switch_7 = 1
 toggle_switch_8 = 1
@@ -173,8 +169,8 @@ rotary_potentiometer_1 = 120
 rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 360
 rotary_potentiometer_4 = 120
-rotary_potentiometer_5 = 0
-rotary_potentiometer_6 = 650
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 900
 toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 0
@@ -188,7 +184,7 @@ rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 800
 rotary_potentiometer_3 = 560
 rotary_potentiometer_4 = 400
-rotary_potentiometer_5 = 904
+rotary_potentiometer_5 = 840
 rotary_potentiometer_6 = 450
 toggle_switch_7 = 1
 toggle_switch_8 = 0
@@ -233,8 +229,8 @@ rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 800
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 300
-rotary_potentiometer_5 = 0
-rotary_potentiometer_6 = 450
+rotary_potentiometer_5 = 696
+rotary_potentiometer_6 = 640
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
@@ -248,7 +244,7 @@ rotary_potentiometer_1 = 350
 rotary_potentiometer_2 = 820
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 500
-rotary_potentiometer_5 = 0
+rotary_potentiometer_5 = 376
 rotary_potentiometer_6 = 450
 toggle_switch_7 = 1
 toggle_switch_8 = 1

@@ -20,6 +20,14 @@
 -- fills and lingers there); under dark parts glyphs shrink to 0.4x with normal
 -- tails.  0% = plain rain.  Background (S10) is black or the input video.
 --
+-- Above the middle of the slider the picture also lights the rain: the glyphs
+-- dim under dark areas (down to 1/8, heads to 1/2) and tails fade less under
+-- bright ones, so full travel reads as a picture made of glowing code.
+--
+-- v1.1.0 (2026-12-31): Image lights the rain above 50 %; K6 has four named
+-- sizes; the rain, the mutation and the glitches run at the same speed in
+-- every video format (s_eighths).
+--
 -- v1.0.2 (2026-10-18): resolution scaling.  The glyph grid, luma map and
 -- glitch bands run in virtual 1080-line units (x step 1/1.5/2 per pixel,
 -- y step per field line from the timing ID), so 720p and SD show the 1080p
@@ -42,7 +50,7 @@
 --   0x02  K3  rotary_potentiometer_3   Tail Length       (visible trail rows)
 --   0x03  K4  rotary_potentiometer_4   Mutation Rate     (glyph re-roll speed)
 --   0x04  K5  rotary_potentiometer_5   Colour            (0 = green, hue wheel; top step = white)
---   0x05  K6  rotary_potentiometer_6   Glyph Size        (cell = 16<<zoom: 16/32/64/128 px)
+--   0x05  K6  rotary_potentiometer_6   Glyph Size        (cell = 16<<zoom: 16/32/64/128 px, by name)
 --   0x06b0 S7 toggle_switch_7          Head Glow / bloom on/off
 --   0x06b1 S8 toggle_switch_8          Mirror glyphs horizontally on/off
 --   0x06b2 S9 toggle_switch_9          Rise (drops travel upward)
@@ -89,7 +97,8 @@
 --   S12b p_chr2    chroma products = hi<<5 + lo
 --   S12c p_chr3    chroma offset * mode (full / 3/4 hot rows / half head+glow)
 --   S13 p_color    U/V = 512 +- offset (clamped); background; blanking gate
---   --  p_io       output registers           (M -> output = 17 clocks)
+--   S14 p_io       pixel x image light (0..16)
+--   S15 p_io       + (16 - light) x black: output registers (M + 18 clocks)
 -- =====================================================================
 
 library ieee;
@@ -106,12 +115,12 @@ use work.matrix_rain_glyphs_pkg.all;
 architecture matrix_rain of program_top is
     -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
-    -- IO-align pad: 3 register stages after the program's own output so the
-    -- data_in -> data_out latency (17 + 3 = 20 clocks) is a multiple of 4,
-    -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 20;
+    -- IO-align pad: 2 register stages after the program's own output so the
+    -- data_in -> data_out latency (18 + 2 = 20 clocks, + 4 for the late
+    -- HSYNC / VSYNC = processing_delay_clks) is a multiple of 4, as the SDK
+    -- requires.
     signal s_io_align_in : t_video_stream_yuv444_30b;
-    type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
+    type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
 
     constant C_MID  : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -328,9 +337,21 @@ architecture matrix_rain of program_top is
     signal s_athr     : unsigned(8 downto 0)  := to_unsigned(255, 9);  -- alive threshold
     signal s_gapmax   : unsigned(9 downto 0)  := to_unsigned(74, 10);  -- longest gap (rows)
     signal s_basespd  : unsigned(7 downto 0)  := to_unsigned(48, 8);   -- 1/32 row per frame
-    signal s_T        : unsigned(23 downto 0) := (others => '0');      -- global mutation tick
-    signal s_fc       : unsigned(8 downto 0)  := (others => '0');      -- frame counter
+    -- Same speed in every format: the counters below run in 1/8 of a 1080p30
+    -- frame and take s_eighths per field (8 at 30 fields, 4 at 60, 5 at 50, 10
+    -- at 24 and 25).  Drops move in whole 1080p30 steps: a column takes 0, 1
+    -- or 2 of them in a field, the columns staggered (s_utick).
+    signal s_eighths  : unsigned(3 downto 0)  := to_unsigned(8, 4);
+    signal s_tick     : unsigned(1 downto 0)  := "01";                 -- whole frames this field
+    signal s_Tinc     : unsigned(6 downto 0)  := (others => '0');      -- mutation per frame
+    signal s_Tstep    : unsigned(10 downto 0) := (others => '0');      -- ... per field, 1/8
+    signal s_T8       : unsigned(17 downto 0) := (others => '0');      -- global mutation tick, 1/8
+    signal s_T        : unsigned(14 downto 0);
+    signal s_fc8      : unsigned(10 downto 0) := (others => '0');      -- frame counter, 1/8
+    signal s_fc       : unsigned(7 downto 0);
     signal s_r8       : unsigned(7 downto 0)  := (others => '0');      -- luma->size amount
+    signal s_dep      : unsigned(3 downto 0)  := (others => '0');      -- image light depth
+    signal s_size_live : std_logic := '0';                             -- K6 has been moved
     signal s_cbase    : unsigned(5 downto 0)  := to_unsigned(32, 6);   -- hue wheel index
     signal s_white    : std_logic := '0';
     signal s_fpar     : std_logic := '0';                              -- frame parity (luma map bank)
@@ -483,8 +504,10 @@ architecture matrix_rain of program_top is
     end function;
     constant C_KF12 : t_kf12 := build_kf12;
 
+    --   image light  g = 16 - dep*(15-l)/16 (2..16 of 16), and under bright
+    --   levels the fade scale loses up to half (dep*l), so tails stay lit.
     -- Param RAM (EBR): word [6:0] = 16/s, [14:7] = stretched tail,
-    -- [26:15] = fade scale x4096 / stretched tail.  Written in vblank by the
+    -- [26:15] = fade scale x4096 / stretched tail, [31:27] = image light.  Written in vblank by the
     -- sequencer, read per pixel by luma level.  Depth declared 256 for EBR.
     type t_prm is array (0 to 255) of std_logic_vector(31 downto 0);
     signal s_prm     : t_prm := (others => x"00000000");
@@ -494,6 +517,9 @@ architecture matrix_rain of program_top is
     signal s_pst     : t_pst := P_IDLE;
     signal s_pi      : unsigned(3 downto 0) := (others => '0');
     signal p_bprod, p_dprod  : unsigned(11 downto 0) := (others => '0');
+    signal p_gprod, p_lprod  : unsigned(7 downto 0) := (others => '0');
+    signal p_g       : unsigned(4 downto 0) := to_unsigned(16, 5);
+    signal p_ls      : unsigned(1 downto 0) := (others => '0');
     signal p_s16     : unsigned(4 downto 0) := to_unsigned(16, 5);
     signal p_j       : unsigned(3 downto 0) := (others => '0');
     signal p_invx    : unsigned(6 downto 0) := to_unsigned(16, 7);
@@ -562,6 +588,7 @@ architecture matrix_rain of program_top is
     signal s_ucnt   : unsigned(7 downto 0) := (others => '0');
     signal s_busy   : std_logic := '0';
     signal s_upd_raddr : unsigned(6 downto 0) := (others => '0');
+    signal s_utick  : unsigned(1 downto 0) := "01";              -- steps this column takes
     signal s_lfsr   : std_logic_vector(15 downto 0) := x"ACE1";
 
     type t_s16 is array (0 to C_ND - 1) of signed(15 downto 0);
@@ -621,6 +648,7 @@ architecture matrix_rain of program_top is
     signal s4_ke     : unsigned(11 downto 0) := (others => '0');
     signal s4_invx, s4_invy : unsigned(6 downto 0) := to_unsigned(16, 7);
     signal s4_render, s4_band : std_logic := '0';
+    signal s4_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     -- S5 (lit tests)
     signal s5_lit    : std_logic_vector(C_ND - 1 downto 0) := (others => '0');
     signal s5_head   : std_logic_vector(C_ND - 1 downto 0) := (others => '0');
@@ -630,10 +658,12 @@ architecture matrix_rain of program_top is
     signal s5_ke     : unsigned(11 downto 0) := (others => '0');
     signal s5_invx, s5_invy : unsigned(6 downto 0) := to_unsigned(16, 7);
     signal s5_render, s5_band : std_logic := '0';
+    signal s5_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     -- S6 (glyph index, nearest drop)
     signal s6_idx  : integer range 0 to C_NGLYPH - 1 := 0;
     signal s6_dmin : unsigned(7 downto 0) := (others => '1');
     signal s6_lit, s6_head, s6_render, s6_band : std_logic := '0';
+    signal s6_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     signal s6_rx, s6_ry : signed(6 downto 0) := (others => '0');
     signal s6_ke     : unsigned(11 downto 0) := (others => '0');
     signal s6_invx, s6_invy : unsigned(6 downto 0) := to_unsigned(16, 7);
@@ -642,19 +672,23 @@ architecture matrix_rain of program_top is
     signal s7_px, s7_py : signed(13 downto 0) := (others => '0');
     signal s7_fprod : unsigned(19 downto 0) := (others => '0');
     signal s7_lit, s7_head, s7_render, s7_band : std_logic := '0';
+    signal s7_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     -- S8 (glyph coords, fade level)
     signal s8_idx  : integer range 0 to C_NGLYPH - 1 := 0;
     signal s8_gx, s8_gy : unsigned(3 downto 0) := (others => '0');
     signal s8_in   : std_logic := '0';
     signal s8_lvl  : unsigned(9 downto 0) := (others => '0');
     signal s8_lit, s8_head, s8_render, s8_hot : std_logic := '0';
+    signal s8_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     -- S9 (glyph ROM)
     signal s9_rb_c : std_logic_vector(15 downto 0) := (others => '0');
     signal s9_gx   : unsigned(3 downto 0) := (others => '0');
     signal s9_in, s9_lit, s9_head, s9_render, s9_hot : std_logic := '0';
+    signal s9_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     signal s9_lvl  : unsigned(9 downto 0) := (others => '0');
     -- S10 (bit / glow)
     signal s10_on, s10_glow, s10_head, s10_render, s10_hot : std_logic := '0';
+    signal s10_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     signal s10_lvl : unsigned(9 downto 0) := (others => '0');
     -- S11: one copy of the level per consumer (Y adder, U and V multipliers)
     signal s11_l_y   : unsigned(9 downto 0) := (others => '0');
@@ -667,26 +701,36 @@ architecture matrix_rain of program_top is
     -- chroma mode: "00" full, "01" 3/4 (hot rows), "10" half (head / glow)
     signal s11_cm    : std_logic_vector(1 downto 0) := "00";
     signal s11_drawn, s11_render : std_logic := '0';
+    signal s11_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     -- S12
     signal s12_y      : unsigned(9 downto 0) := C_BLK;
     signal s12_puh, s12_pvh : unsigned(14 downto 0) := (others => '0');  -- L * |c|(9:5)
     signal s12_pul, s12_pvl : unsigned(14 downto 0) := (others => '0');  -- L * |c|(4:0)
     signal s12_cm    : std_logic_vector(1 downto 0) := "00";
     signal s12_drawn, s12_render : std_logic := '0';
+    signal s12_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     -- S12b
     signal s12b_y      : unsigned(9 downto 0) := C_BLK;
     signal s12b_pu     : unsigned(19 downto 0) := (others => '0');
     signal s12b_pv     : unsigned(19 downto 0) := (others => '0');
     signal s12b_cm   : std_logic_vector(1 downto 0) := "00";
     signal s12b_drawn, s12b_render : std_logic := '0';
+    signal s12b_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     -- S12c: chroma offsets after the mode scale
     signal s12c_y      : unsigned(9 downto 0) := C_BLK;
     signal s12c_du, s12c_dv : unsigned(10 downto 0) := (others => '0');
     signal s12c_drawn, s12c_render : std_logic := '0';
+    signal s12c_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     -- S13
     signal s13_y, s13_u, s13_v : unsigned(9 downto 0) := (others => '0');
     signal s13_avid : std_logic := '0';
+    signal s13_g  : unsigned(4 downto 0) := to_unsigned(16, 5);   -- image light
     signal s13_sync : std_logic_vector(2 downto 0) := (others => '1');
+    -- S14: pixel x light, and the black it leaves (16 - light)
+    signal s14_y, s14_u, s14_v : unsigned(14 downto 0) := (others => '0');
+    signal s14_o    : unsigned(4 downto 0) := (others => '0');
+    signal s14_avid : std_logic := '0';
+    signal s14_sync : std_logic_vector(2 downto 0) := (others => '1');
 
     -- sync passthrough pipeline: [field vsync hsync]
     type t_syncp is array (0 to C_SYNCD) of std_logic_vector(2 downto 0);
@@ -699,6 +743,8 @@ begin
     m_xv <= m_xa(12 downto 1);
     m_xs <= m_xsa(12 downto 1);
     m_y  <= m_ya(19 downto 8);
+    s_T  <= s_T8(17 downto 3);
+    s_fc <= s_fc8(10 downto 3);
 
     --------------------------------------------------------------------------
     -- Control reads
@@ -849,8 +895,30 @@ begin
         variable v_gpm  : unsigned(19 downto 0);
         variable v_gpx  : unsigned(19 downto 0);
         variable v_gx0  : unsigned(11 downto 0);
+        variable v_fce  : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
+            -- per-field step in 1/8 frames, and what follows from it
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13         => s_eighths <= to_unsigned(8, 4);     -- 30
+                when 1 | 5 | 8 | 12 => s_eighths <= to_unsigned(5, 4);     -- 50
+                when 3 | 9 | 11     => s_eighths <= to_unsigned(10, 4);    -- 24, 25
+                when others         => s_eighths <= to_unsigned(4, 4);     -- 60
+            end case;
+            v_fce  := resize(s_fc8(2 downto 0), 5) + resize(s_eighths, 5);
+            s_tick <= v_fce(4 downto 3);
+            -- mutation: 1..16 per frame, +64 during a glitch burst.
+            s_Tinc <= (unsigned'(s_gl_on & "00") & s_mutknob(9 downto 6)) + 1;
+            case to_integer(s_eighths) is
+                when 8      => s_Tstep <= shift_left(resize(s_Tinc, 11), 3);
+                when 5      => s_Tstep <= shift_left(resize(s_Tinc, 11), 2) + s_Tinc;
+                when 10     => s_Tstep <= shift_left(resize(s_Tinc, 11), 3) + shift_left(resize(s_Tinc, 11), 1);
+                when others => s_Tstep <= shift_left(resize(s_Tinc, 11), 2);
+            end case;
+            -- K6: the default loads as the label's index (0..3); from the first
+            -- real position on, the two top bits pick the size.
+            if s_sizeknob > 3 then s_size_live <= '1'; end if;
+
             -- respawn bounds from the latched params (stable long before the
             -- update walk reaches its write state)
             -- (a drop respawns only once its longest stretched tail is gone)
@@ -865,7 +933,8 @@ begin
 
             if s_fstart = '1' then
                 -- Glyph size (K6): cell = 16 << zoom px (16/32/64/128).
-                v_z := to_integer(s_sizeknob(9 downto 8));
+                if s_size_live = '0' then v_z := to_integer(s_sizeknob(1 downto 0));
+                else                      v_z := to_integer(s_sizeknob(9 downto 8)); end if;
                 s_zoom <= to_unsigned(v_z, 2);
                 -- luma map cell: the glyph cell, 2x2 cells at 16 px
                 if v_z = 0 then s_lz <= "01"; else s_lz <= to_unsigned(v_z, 2); end if;
@@ -904,16 +973,13 @@ begin
                     when others => s_gapmax <= resize(v_pm(15 downto 9), 10);
                 end case;
 
-                -- mutation tick: 1..16 per frame, +64 during a glitch burst.
-                if s_gl_on = '1' then
-                    s_T <= s_T + (resize(s_mutknob(9 downto 6), 24) + 65);
-                else
-                    s_T <= s_T + (resize(s_mutknob(9 downto 6), 24) + 1);
-                end if;
-                s_fc <= s_fc + 1;
+                s_T8  <= s_T8 + s_Tstep;
+                s_fc8 <= s_fc8 + s_eighths;
 
                 -- Image strength and colour (wheel index; top step = white).
                 s_r8    <= s_lumknob(9 downto 2);
+                if s_lumknob(9) = '1' then s_dep <= s_lumknob(8 downto 5);
+                else                       s_dep <= (others => '0'); end if;
                 -- knob 0 = phosphor green (wheel 32), then cyan, blue, violet,
                 -- red, orange, amber, lime; the top step is white
                 s_cbase <= s_colknob(9 downto 4) + 32;
@@ -927,9 +993,12 @@ begin
 
                 -- Glitch: wait 30..157 frames, then tear a band of 1..4 glyph
                 -- rows for 2..17 frames (new tear offset every frame).
+                -- (frames of 1/30 s: a field without a whole tick holds it)
                 if s_glitch_sw = '0' then
                     s_gl_on   <= '0';
                     s_gl_wait <= to_unsigned(20, 8);
+                elsif s_tick = 0 then
+                    null;
                 elsif s_gl_on = '1' then
                     s_gl_dx <= resize(s_rnd(9 downto 0), 12);
                     s_gl_dy <= resize(s_rnd(10 downto 1), 12);
@@ -1005,6 +1074,8 @@ begin
         variable v_new   : signed(15 downto 0);
         variable v_int   : signed(10 downto 0);
         variable v_info  : std_logic_vector(15 downto 0);
+        variable v_tk    : unsigned(4 downto 0);
+        variable v_st    : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             -- shared respawn multiplier: drop 0 / 1 / 2 operand registered in
@@ -1033,6 +1104,10 @@ begin
                     end if;
                 when U_REQ =>
                     s_upd_raddr <= s_ucnt(6 downto 0);
+                    -- steps this column takes in this field (s_fc8 has just
+                    -- advanced; the column number staggers the columns)
+                    v_tk    := resize(s_fc8(2 downto 0) + s_ucnt(2 downto 0), 5) + resize(s_eighths, 5);
+                    s_utick <= v_tk(4 downto 3);
                     s_ustate    <= U_W1;
                 when U_W1 =>
                     -- (s_rnd takes this clock's lfsr: the respawn draw)
@@ -1084,7 +1159,12 @@ begin
                 when U_ADD =>
                     u_gap(2) <= v_gap;
                     for d in 0 to C_ND - 1 loop
-                        u_pos(d) <= u_pos(d) + signed(resize(u_spd(d), 16));
+                        case s_utick is
+                            when "00"   => v_st := (others => '0');
+                            when "01"   => v_st := '0' & u_spd(d);
+                            when others => v_st := u_spd(d) & '0';
+                        end case;
+                        u_pos(d) <= u_pos(d) + signed(resize(v_st, 16));
                     end loop;
                     s_ustate <= U_WR;
                 when U_WR =>
@@ -1330,6 +1410,7 @@ begin
         variable v_s        : signed(6 downto 0);
         variable v_tp       : unsigned(12 downto 0);
         variable v_kp       : unsigned(20 downto 0);
+        variable v_kd       : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
             p_we <= '0';
@@ -1342,6 +1423,8 @@ begin
                 when P_A =>
                     p_bprod <= s_r8 * s_pi;
                     p_dprod <= s_r8 * (not s_pi);
+                    p_gprod <= s_dep * (not s_pi);
+                    p_lprod <= s_dep * s_pi;
                     s_pst <= P_B;
                 when P_B =>
                     v_bi := p_bprod(11 downto 4);
@@ -1352,6 +1435,8 @@ begin
                     if v_s < 6 then v_s := to_signed(6, 7); end if;
                     p_s16 <= unsigned(v_s(4 downto 0));
                     p_j   <= p_bprod(11 downto 8);
+                    p_g   <= 16 - resize(p_gprod(7 downto 4), 5);
+                    p_ls  <= p_lprod(7 downto 6);
                     s_pst <= P_C;
                 when P_C =>
                     p_invx <= C_INV16(to_integer(p_s16));
@@ -1367,7 +1452,13 @@ begin
                 when P_E =>
                     p_we <= '1';
                     p_wa <= s_pi;
-                    p_wd <= "00000" & std_logic_vector(p_ke) & std_logic_vector(p_te)
+                    case p_ls is
+                        when "00"   => v_kd := (others => '0');
+                        when "01"   => v_kd := shift_right(p_ke, 3);
+                        when "10"   => v_kd := shift_right(p_ke, 2);
+                        when others => v_kd := shift_right(p_ke, 1);
+                    end case;
+                    p_wd <= std_logic_vector(p_g) & std_logic_vector(p_ke - v_kd) & std_logic_vector(p_te)
                                     & std_logic_vector(p_invx);
                     if s_pi = 15 then
                         s_temax <= p_te;
@@ -1427,6 +1518,7 @@ begin
             else               s4_invy <= to_unsigned(16, 7); end if;  -- grow: wider only
             s4_te <= unsigned(s_prm_q(14 downto 7));
             s4_ke <= unsigned(s_prm_q(26 downto 15));
+            s4_g  <= unsigned(s_prm_q(31 downto 27));
             s4_dist <= s3_dist; s4_alive <= s3_alive; s4_base <= s3_base;
             s4_rx <= s3_rx; s4_ry <= s3_ry;
             s4_render <= s3_render; s4_band <= s3_band;
@@ -1459,6 +1551,7 @@ begin
             s5_invx <= s4_invx; s5_invy <= s4_invy;
             s5_rx <= s4_rx; s5_ry <= s4_ry;
             s5_render <= s4_render; s5_band <= s4_band;
+            s5_g <= s4_g;
         end if;
     end process;
 
@@ -1504,6 +1597,7 @@ begin
             s6_ke <= s5_ke; s6_invx <= s5_invx; s6_invy <= s5_invy;
             s6_rx <= s5_rx; s6_ry <= s5_ry;
             s6_render <= s5_render;
+            s6_g <= s5_g;
         end if;
     end process;
 
@@ -1519,6 +1613,7 @@ begin
             s7_idx <= s6_idx;
             s7_lit <= s6_lit; s7_head <= s6_head; s7_render <= s6_render;
             s7_band <= s6_band;
+            s7_g <= s6_g;
         end if;
     end process;
 
@@ -1563,6 +1658,7 @@ begin
             if s7_band = '0' and v_bi < 2 then s8_hot <= '1'; else s8_hot <= '0'; end if;
             s8_idx <= s7_idx;
             s8_lit <= s7_lit; s8_head <= s7_head; s8_render <= s7_render;
+            s8_g <= s7_g;
         end if;
     end process;
 
@@ -1577,6 +1673,7 @@ begin
             s9_rb_c <= s_grom(v_addr);
             s9_gx <= s8_gx; s9_in <= s8_in; s9_lvl <= s8_lvl; s9_hot <= s8_hot;
             s9_lit <= s8_lit; s9_head <= s8_head; s9_render <= s8_render;
+            s9_g <= s8_g;
         end if;
     end process;
 
@@ -1600,6 +1697,7 @@ begin
             s10_lvl  <= s9_lvl;
             s10_hot  <= s9_hot;
             s10_render <= s9_render;
+            s10_g <= s9_g;
         end if;
     end process;
 
@@ -1622,6 +1720,14 @@ begin
                 v_l := (others => '0'); s11_cm <= "00"; s11_drawn <= '0';
             end if;
             s11_l_y <= v_l; s11_l_u <= v_l; s11_l_v <= v_l;
+            -- image light: rain pixels only; heads keep at least half
+            if s10_on = '0' and s10_glow = '0' then
+                s11_g <= to_unsigned(16, 5);
+            elsif s10_head = '1' and s10_g(4 downto 3) = "00" then
+                s11_g <= to_unsigned(8, 5);
+            else
+                s11_g <= s10_g;
+            end if;
             s11_render <= s10_render;
         end if;
     end process;
@@ -1639,6 +1745,7 @@ begin
             s12_pvh <= s11_l_v * unsigned(s_palw(19 downto 15));
             s12_pvl <= s11_l_v * unsigned(s_palw(14 downto 10));
             s12_cm <= s11_cm; s12_drawn <= s11_drawn;
+            s12_g  <= s11_g;
             s12_render <= s11_render;
         end if;
     end process;
@@ -1653,6 +1760,7 @@ begin
             s12b_pv <= shift_left(resize(s12_pvh, 20), 5) + resize(s12_pvl, 20);
             s12b_y      <= s12_y;
             s12b_cm     <= s12_cm;
+            s12b_g      <= s12_g;
             s12b_drawn  <= s12_drawn;
             s12b_render <= s12_render;
         end if;
@@ -1676,6 +1784,7 @@ begin
                     s12c_dv <= s12b_pv(19 downto 9);
             end case;
             s12c_y      <= s12b_y;
+            s12c_g      <= s12b_g;
             s12c_drawn  <= s12b_drawn;
             s12c_render <= s12b_render;
         end if;
@@ -1714,24 +1823,34 @@ begin
             else
                 s13_y <= C_BLK; s13_u <= C_MID; s13_v <= C_MID;
             end if;
+            s13_g    <= s12c_g;
             s13_avid <= s12c_render;
             s13_sync <= s_syncp(C_SYNCD);
         end if;
     end process;
 
     --------------------------------------------------------------------------
-    -- Output registers.
+    -- S14 / S15: the image light g (16 = as drawn) blends the finished pixel
+    -- toward black: out = (pixel * g + black * (16 - g)) / 16.  Everything but
+    -- rain pixels carries g = 16.
     --------------------------------------------------------------------------
     p_io : process(clk)
     begin
         if rising_edge(clk) then
-            s_io.y       <= std_logic_vector(s13_y);
-            s_io.u       <= std_logic_vector(s13_u);
-            s_io.v       <= std_logic_vector(s13_v);
-            s_io.hsync_n <= s13_sync(0);
-            s_io.vsync_n <= s13_sync(1);
-            s_io.field_n <= s13_sync(2);
-            s_io.avid    <= s13_avid;
+            s14_y    <= s13_y * s13_g;
+            s14_u    <= s13_u * s13_g;
+            s14_v    <= s13_v * s13_g;
+            s14_o    <= 16 - s13_g;
+            s14_avid <= s13_avid;
+            s14_sync <= s13_sync;
+
+            s_io.y       <= std_logic_vector(s14_y(13 downto 4) + (s14_o & "00"));       -- 64 / 16
+            s_io.u       <= std_logic_vector(s14_u(13 downto 4) + (s14_o & "00000"));    -- 512 / 16
+            s_io.v       <= std_logic_vector(s14_v(13 downto 4) + (s14_o & "00000"));
+            s_io.hsync_n <= s14_sync(0);
+            s_io.vsync_n <= s14_sync(1);
+            s_io.field_n <= s14_sync(2);
+            s_io.avid    <= s14_avid;
         end if;
     end process;
 
@@ -1744,30 +1863,30 @@ begin
     s_io_align_in.field_n <= s_io.field_n;
 
     -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (17 -> 20).
+    -- latency changes (18 -> 20).
     p_io_align_pad : process(clk)
     begin
         if rising_edge(clk) then
             s_io_align_pad(0) <= s_io_align_in;
-            for i in 1 to 2 loop
+            for i in 1 to 1 loop
                 s_io_align_pad(i) <= s_io_align_pad(i - 1);
             end loop;
         end if;
     end process p_io_align_pad;
 
-    data_out.y       <= s_io_align_pad(2).y;
-    data_out.u       <= s_io_align_pad(2).u;
-    data_out.v       <= s_io_align_pad(2).v;
-    data_out.avid    <= s_io_align_pad(2).avid;
-    data_out.field_n <= s_io_align_pad(2).field_n;
+    data_out.y       <= s_io_align_pad(1).y;
+    data_out.u       <= s_io_align_pad(1).u;
+    data_out.v       <= s_io_align_pad(1).v;
+    data_out.avid    <= s_io_align_pad(1).avid;
+    data_out.field_n <= s_io_align_pad(1).field_n;
     data_out.hsync_n <= s_hs_late(3);
     data_out.vsync_n <= s_vs_late(3);
 
     p_sync_late : process (clk)
     begin
         if rising_edge(clk) then
-            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(2).hsync_n;
-            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(2).vsync_n;
+            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(1).hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(1).vsync_n;
         end if;
     end process;
 

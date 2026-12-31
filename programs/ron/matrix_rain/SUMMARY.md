@@ -2,6 +2,35 @@
 
 **Status: v1.0.0 FINAL except presets** (Ron signed off 2026-10-05; HW-validated). The 8 presets are hand-written placeholders — recapture on the device with `./capture_preset.sh`. HW history: v0.3 Reveal masked the rain into a block and static vertical colour blocks covered the screen (most likely Reveal's video-lit glyph field) → v0.4 Luma Size + Black/Video background, Rainbow dropped → v0.4 too subtle (shrink-only, lit rain only, invisible at low density) → v0.5 Image (size both ways + tail persistence) → v0.5.1 slower K1 range, K5 0% = green → v0.6 brighter fade (hot rows, glow 520) + vertical glitches.
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **Image lights the rain** above 50 % of P12: per luma level l the param RAM's
+  top 5 bits hold a light g = 16 - dep*(15-l)/16 (dep = 0 at half travel, 15 at
+  full; so 2..16 of 16), heads never below 8/16; the fade scale loses 1/8, 1/4
+  or 1/2 under bright levels, so tails stay lit there. g is applied to the
+  finished pixel (S14 multiply, S15 + black x (16 - g)), after the colour
+  stage, so the published hues are untouched. The two stages replace the
+  output register and one IO pad: latency unchanged. At P12 <= 50 % g = 16
+  everywhere and the picture is the same bit for bit.
+- **K6 shows its four real sizes** (16 / 32 / 64 / 128 px). The default loads
+  as the label index 1; positions above 3 use the top two bits as before.
+- **Presets**: Heavy Downpour blue, Sparse Drift white with 128 px glyphs, Rising
+  Code amber with 64 px glyphs, Glitch Signal violet, Toxic Lime moved to the
+  spot of the wheel that draws lime (K5 840; at 904 it is the default green).
+  The hues were chosen by eye on the colours the program draws today: the green
+  chroma terms are pinned by a reversed subtraction (left as it is), and if
+  that is ever corrected Toxic Lime has to be set again.
+- **Same speed in every format**: mutation, frame count and glitch timing count in
+  eighths of a 1080p30 frame; drops take 0, 1 or 2 whole 1080p30 steps per field,
+  the columns staggered. 1080p30 is unchanged bit for bit.
+
+Checks: 1080p30 with the published settings unchanged bit for bit in every scene
+with P12 at 50 % or below (power-up and six presets); at 60 fields the new
+program after 60 fields shows the drops where the old one had them after 30.
+Latency 24, HSYNC in step. HD Analog 6,740 cells, 21 block RAMs, 88.1 MHz on
+seed 1 (86.2 on seed 2); HD Standalone 6,631 cells, 84.9 MHz on seed 1 (78.4 on
+seed 2).
+
 Classic "Matrix" digital rain for Videomancer. A black field is divided into
 square glyph cells (16<<zoom px). Every column carries **three independent
 falling drops**: each advances once per frame at its own speed (re-rolled at
@@ -16,6 +45,8 @@ sparse rain fills bright areas and lingers there); under dark parts glyphs
 shrink to 0.4× with normal tails. 0% = plain rain. **Background** (S10)
 is black or the input video; nothing else ever colours the background.
 
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.13, SD Analog 87.86, HD HDMI 93.25, SD HDMI 87.91, HD Dual 88.68, SD Dual 88.62, HD Standalone 84.88, SD Standalone 84.68; HD HDMI HSYNC -1.52 ns.
+
 ## Controls
 
 | Ctl | Reg | Name | Effect |
@@ -25,13 +56,13 @@ is black or the input video; nothing else ever colours the background.
 | K3 | 0x02 | Tail Length | 2–33 trail rows; the fade curve always spans the whole tail |
 | K4 | 0x03 | Mutation | glyph re-roll speed |
 | K5 | 0x04 | Colour | 0% = phosphor green, then cyan→blue→violet→red→orange→amber→lime (64-step wheel); top step = white |
-| K6 | 0x05 | Glyph Size | cell size = 16<<zoom px (16 / 32 / 64 / 128) |
+| K6 | 0x05 | Glyph Size | cell size = 16<<zoom px, four named steps (16 / 32 / 64 / 128 px) |
 | S7 | 0x06 b0 | Head Glow | 1-glyph-px horizontal bloom on the head glyph |
 | S8 | 0x06 b1 | Mirror | mirror glyphs horizontally (authentic look) |
 | S9 | 0x06 b2 | Rise | drops travel upward (glyph field unchanged) |
 | S10 | 0x06 b3 | Background | Black / Video (rain drawn over the input) |
 | S11 | 0x06 b4 | Glitch | every 0.5–2.5 s a band of 1–4 rows (torn sideways) **or** 1–4 columns (torn vertically), 50/50, lights and scrambles for 2–17 frames; whole field mutation-bursts |
-| P12 | 0x07 | Image | input luma → glyph size (0.4×…2× wide) + tail persistence (1×…3.8×); 0% = plain rain |
+| P12 | 0x07 | Image | input luma → glyph size (0.4×…2× wide) + tail persistence (1×…3.8×); above 50% also rain brightness (1/8 under black … full under white); 0% = plain rain |
 
 ## Implementation notes
 
@@ -84,7 +115,8 @@ is black or the input video; nothing else ever colours the background.
   head vs stretched tail → S6 glyph index, nearest drop → S7 offset × 16/s, fade
   product → S8 glyph pixel + inside, fade level → S9 glyph ROM → S10 bit/glow →
   S11 select × colour gain → S12 Y + chroma partials → S12b recombine → S13
-  chroma, background, gate → output regs (16 clocks). `C_SYNCD` = 13.
+  chroma, background, gate → S14 pixel × image light → S15 + black, output regs
+  (17 clocks from M). `C_SYNCD` = 13.
 - **Resolution scaling (v1.0.2, 2026-10-18):** the glyph grid, luma map and
   glitch bands run in virtual 1080-line units: Q.1 x accumulators (`m_xa` /
   `m_xsa`, step 1 / 1.5 / 2 per pixel) beside the real `m_x` (which still ends

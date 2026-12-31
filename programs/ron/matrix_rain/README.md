@@ -1,34 +1,34 @@
 # Matrix Rain
 
-Classic green digital rain: three falling drops per column of half-width katakana and digits, with fading tails, a bright head glyph and random mutation. The input picture can size the glyphs and hold the tails, over black or live video.
+Classic green digital rain: three falling drops per column of half-width katakana and digits, with fading tails, a bright head glyph and random mutation. The input picture can size the glyphs, hold the tails and light the rain, over black or live video.
 
-**P12 (Image):** How strongly the input picture shapes the rain: glyphs grow up to 2x and tails linger up to 3.8x under bright areas, and shrink under dark ones. 0% = plain rain.
+**P12 (Image):** How strongly the input picture shapes the rain: glyphs grow up to 2x and tails linger up to 3.8x under bright areas, and shrink under dark ones. Above 50% the picture also lights the rain: it dims under dark areas and glows on under bright ones, so 100% reads as a picture made of glowing code. 0% = plain rain.
 
 ## Controls
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | Fall Speed | 0–100% | How fast the drops fall |
+| K1 | Fall Speed | 0–100% | How fast the drops fall; the same in every video format |
 | K2 | Density | 0–100% | How many drops are falling (shorter gaps between them) |
 | K3 | Tail Length | 0–100% | Length of each drop's fading tail |
 | K4 | Mutation | 0–100% | How often glyphs change at random |
 | K5 | Colour | 0–100% | Rain colour: green at 0%, round the hue wheel, white at the top |
-| K6 | Glyph Size | 16–128px | Size of the glyph cells |
+| K6 | Glyph Size | 16 px / 32 px / 64 px / 128 px | Size of the glyph cells |
 | S7 | Head Glow | Off / On | Bright leading glyph on each drop |
 | S8 | Mirror | Off / On | Mirrors the glyphs |
 | S9 | Rise | Off / On | Rain falls down or rises up |
 | S10 | Background | Black / Video | Rain over black or over the live video |
 | S11 | Glitch | Off / On | Occasional torn bands of rows or columns |
-| P12 | Image | 0–100% | Picture's hold on the rain: bigger glyphs, longer tails where bright |
+| P12 | Image | 0–100% | Picture's hold on the rain: bigger glyphs, longer tails where bright; above 50% also brighter rain where bright, dimmer where dark |
 
 ## Presets
 
-Classic Green, Heavy Downpour, Sparse Drift, Toxic Lime, Matrix Vision, Rain Over Video, Rising Code, Glitch Signal.
+Classic Green, Heavy Downpour (blue, small and dense), Sparse Drift (white, giant glyphs), Toxic Lime (lime), Matrix Vision (a picture made of green code), Rain Over Video, Rising Code (amber, large glyphs falling upward), Glitch Signal (violet, torn bands).
 
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 20 clocks (`processing_delay_clks`).
+- Input-to-output latency: 24 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License
