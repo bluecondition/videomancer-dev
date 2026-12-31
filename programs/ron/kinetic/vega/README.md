@@ -13,7 +13,7 @@ A grid of shapes swelling over a globe, after Vasarely's Vega; the cells pulse i
 | K3 | Depth | 0–100% | How much the travelling wave swells and shrinks the shapes. At 0 they stay one size. |
 | K4 | Rate | -100–100 | Speed and direction of the wave. Still at the centre; faster towards either end, from one cycle in two minutes up to one cycle a second, the same in every video format. |
 | K5 | Colour | 1–16 | Chooses one of 16 colour palettes. |
-| K6 | Camera | 0–100% | How strongly the picture sizes the shapes: bright areas swell them, dark areas shrink them, mid grey leaves them to the wave, so the subject appears as a halftone under the lens. With Grade on, bright areas also move their shapes further along the colour scale. At 0 only the wave changes their size. |
+| K6 | Camera | 0–100% | How strongly the picture sizes the shapes: bright areas swell them, dark areas shrink them, mid grey leaves them to the wave, so the subject appears as a halftone under the lens. On the four palettes with a light ground (Paper, Bauhaus, Candy, Mint) it is the other way round, so that light parts of the picture come out light on every palette. With Grade on, bright areas also move their shapes further along the colour scale. At 0 only the wave changes their size. |
 | S7 | Wave | Smooth / Snap | Smooth swells and shrinks the shapes continuously. Snap makes them hold at big and small, then flip quickly. |
 | S8 | Field | Linear / Radial | Linear runs the wave and colour scale diagonally. Radial sends them out in rings from the centre. |
 | S9 | Lens | Bulge / Pinch | Bulge pushes the grid out as a globe. Pinch pulls it in as a funnel. |

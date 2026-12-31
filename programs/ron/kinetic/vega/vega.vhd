@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Vega v1.1.0 -- Kinetic set.
+-- Vega v1.2.0 -- Kinetic set.
 --
 -- A regular grid of inset shapes swelling over a sphere that pushes out of the canvas (Victor Vasarely's Vega
 -- series: "Vega-Nor" 1969, "Vega 200"): cells grow at the pole and crowd at the rim.
@@ -14,7 +14,8 @@
 --            sub-cell coordinate are the high and low bits of u', v'
 --   theta    = Spread * index - phase;  index: Linear = i + j, Radial = max(|i|, |j|) + min / 2
 --   size     = base + Depth * wave(theta) + source   (of 512 = the half cell), clamped 56 .. 472; base = 280 less
---            the source term of mid grey (the camera pushes both ways; 280 while the input is all black); the first two
+--            the source term of mid grey (the camera pushes both ways; 280 while the input is all black; on a light
+--            ground the camera, not the Osc, counts the other way round, so light parts come out light); the first two
 --            terms come from a per-field table by index (the multiply runs serially in the vblank zone)
 --   shape    one metric: max(hi, c45 (hi + lo), k * 16-gon): square -> octagon (chamfer) -> disc
 --   edges    coverage in sixteenths from (metric - size) over a ramp that follows the lens's local stretch
@@ -274,7 +275,9 @@ architecture vega of program_top is
     signal c_iyy  : unsigned(17 downto 0) := (others => '0');
     signal c_b8   : unsigned(7 downto 0) := (others => '0');            -- bulge amount
     signal c_d    : unsigned(7 downto 0) := (others => '0');            -- depth
-    signal c_base : signed(9 downto 0) := to_signed(280, 10);           -- size with a black cell and no wave
+    signal c_base : signed(10 downto 0) := to_signed(280, 11);          -- size with a black cell and no wave
+    signal c_bs  : signed(8 downto 0) := (others => '0');
+    signal s_inv  : std_logic := '0';                                   -- light ground: the camera term is taken off
     signal c_bk  : unsigned(6 downto 0) := (others => '0');             -- how far black shrinks the shapes
     signal s_any : std_logic := '0';                                    -- something in this field was lighter than black
     signal c_s    : unsigned(22 downto 0) := (others => '0');           -- spread per cell, Q24 cycles
@@ -360,8 +363,9 @@ architecture vega of program_top is
     signal q14_id, q15_id, q16_id : std_logic_vector(12 downto 0) := (others => '0');   -- row(5..0) & column(6..0)
     signal q15_new, q16_new : std_logic := '0';
     signal q16_hq : std_logic_vector(15 downto 0) := (others => '0');
-    signal q16_fb, q17_fb : signed(9 downto 0) := (others => '0');
-    signal q17_st : unsigned(9 downto 0) := (others => '0');
+    signal q16_fb, q17_fb : signed(10 downto 0) := (others => '0');
+    signal q17_st : unsigned(9 downto 0) := (others => '0');            -- complemented while s_inv
+    signal q17_sc : unsigned(3 downto 0) := (others => '0');            -- its top bits, never complemented
     signal q16_gi, q17_gi, q18_gi : unsigned(3 downto 0) := (others => '0');
     signal q18_s, q19_s : unsigned(9 downto 0) := (others => '0');
     -- shape metric
@@ -685,7 +689,15 @@ begin
                             if resize(c_bk, 8) + 4 < resize(c_cam, 8) then c_bk <= c_bk + 4; else c_bk <= c_cam; end if;
                         elsif c_bk >= 4 then c_bk <= c_bk - 4;
                         else c_bk <= (others => '0'); end if;
-                    when 43 => c_base <= to_signed(280, 10) - signed(resize(c_bk & '0', 10)) - signed(resize(c_bk, 10));
+                    -- light grounds (Paper, Bauhaus, Candy, Mint), Video: the shapes are the dark ink there, so the camera
+                    -- pushes the other way: 280 + 3 c_bk, less the source term.  Subtracting = adding the complement, one
+                    -- too little each time: twice here on a dark ground (282), once in the source term on a light one (281)
+                    when 43 => s_inv <= c_gy(9) and not s_src;
+                    when 44 => c_base <= to_signed(280, 11); c_base(0) <= s_inv; c_base(1) <= not s_inv;
+                        c_bs <= signed(('0' & c_bk & '0') xor unsigned'(8 downto 0 => not s_inv));
+                    when 45 => c_base <= c_base + resize(c_bs, 11);
+                        c_bs <= signed(("00" & c_bk) xor unsigned'(8 downto 0 => not s_inv));
+                    when 46 => c_base <= c_base + resize(c_bs, 11);
                     when 22 => r_pl_a <= "00" & s_pal & "00";
                     when 25 =>
                         c_gy <= unsigned(r_pl_q(31 downto 22)); c_gc(1) <= unsigned(r_pl_q(21 downto 14)); c_gc(2) <= unsigned(r_pl_q(11 downto 4));
@@ -818,7 +830,7 @@ begin
         variable v_pos : unsigned(11 downto 0);
         variable v_q   : unsigned(8 downto 0);
         variable v_gi  : unsigned(3 downto 0);
-        variable v_fb  : signed(9 downto 0);
+        variable v_fb  : signed(10 downto 0);
         variable v_sm  : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
@@ -858,11 +870,11 @@ begin
                         w_mc <= v_sm(10 downto 1);
                         w_mb <= '0' & w_mb(7 downto 1);
                     when others =>
-                        if w_neg = '1' then v_fb := c_base - signed(resize(w_mc(9 downto 2), 10));
-                        else v_fb := c_base + signed(resize(w_mc(9 downto 2), 10)); end if;
+                        if w_neg = '1' then v_fb := c_base - signed(resize(w_mc(9 downto 2), 11));
+                        else v_fb := c_base + signed(resize(w_mc(9 downto 2), 11)); end if;
                         if w_j(5) = '1' then v_gi := not w_j(4 downto 1); else v_gi := w_j(4 downto 1); end if;
                         wt_we <= '1'; wt_wa <= w_j;
-                        wt_wd <= std_logic_vector(v_gi) & "00" & std_logic_vector(v_fb);
+                        wt_wd <= std_logic_vector(v_gi) & "0" & std_logic_vector(v_fb);
                         w_acc <= w_acc + resize(c_s(22 downto 1), 24);
                         w_j <= w_j + 1;
                         w_ph <= (others => '0');
@@ -1146,7 +1158,7 @@ begin
             q15_id <= q14_id;
             if s_gav_sr(12) = '1' and (s_gav_sr(13) = '0' or q14_id /= q15_id) then q15_new <= '1'; else q15_new <= '0'; end if;
             -- 16: fabric copies
-            q16_fb <= signed(wt_q(9 downto 0)); q16_gi <= unsigned(wt_q(15 downto 12));
+            q16_fb <= signed(wt_q(10 downto 0)); q16_gi <= unsigned(wt_q(15 downto 12));
             q16_hq <= sh_q; q16_id <= q15_id; q16_new <= q15_new;
             -- 17: the cell's source term: the held one if this cell row wrote it, else the smeared source now
             -- (and store it)
@@ -1154,9 +1166,9 @@ begin
             sh_we <= '0';
             if q16_new = '1' then
                 if v_tm = '1' then
-                    q17_st <= unsigned(q16_hq(9 downto 0));
+                    q17_st <= unsigned(q16_hq(9 downto 0)) xor unsigned'(9 downto 0 => s_inv); q17_sc <= unsigned(q16_hq(9 downto 6));
                 else
-                    q17_st <= s_st;
+                    q17_st <= s_st xor unsigned'(9 downto 0 => s_inv); q17_sc <= s_st(9 downto 6);
                     sh_we <= '1';
                 end if;
             end if;
@@ -1164,10 +1176,10 @@ begin
             sh_wd <= s_fpar & q16_id(12 downto 8) & std_logic_vector(s_st);
             q17_fb <= q16_fb; q17_gi <= q16_gi;
             -- 18: the colour step moves up with the cell's brightness (0 .. 9 steps for white at full Camera), at most 15
-            v_g5 := resize(q17_gi, 5) + resize(q17_st(9 downto 6), 5);
+            v_g5 := resize(q17_gi, 5) + resize(q17_sc, 5);
             if v_g5(4) = '1' then q18_gi <= (others => '1'); else q18_gi <= v_g5(3 downto 0); end if;
             -- 18: size (of 512 = the half cell), clamped, in 1/8 norm px
-            v_f := resize(q17_fb, 12) + signed(resize(q17_st, 12));
+            v_f := resize(q17_fb, 12) + signed(unsigned'(s_inv & s_inv & q17_st));
             if v_f < 56 then v_fu := to_unsigned(56, 9);
             elsif v_f > 472 then v_fu := to_unsigned(472, 9);
             else v_fu := unsigned(v_f(8 downto 0)); end if;

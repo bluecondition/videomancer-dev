@@ -1,5 +1,18 @@
 # Vega (Kinetic)
 
+## v1.2.0, 2026-12-31 (Ron: turn the camera round on the light palettes)
+
+- **Light grounds** (Paper, Bauhaus, Candy, Mint: ground luma of 512 or more, s_inv at zc 43): the shapes are the dark ink there, so the camera
+  counts the other way round: size = 280 + 3 c_bk - source term, instead of 280 - 3 c_bk + source term. Bright parts shrink to dots on the light ground,
+  dark parts fill up. c_base is built in three steps (zc 44 .. 46) and is one bit wider, as is the wave table's size; the source term is complemented at
+  stage 17. The colour steps of Grade still go up with brightness (q17_sc).
+- Video only: the Osc keeps its picture on every palette. Black input: the same picture as before on all 16.
+- Bit for bit as 1.1.0 (d 0.00) except those four palettes, so of the presets only Vega-Nor (Bauhaus) changes (street, 720p: d 160). Halftone Lens has
+  the Ice palette, a dark ground, and needed no new values.
+- 7,293 cells, 22 RAM (HD Analog, 87.3 MHz, seed 1); HD Dual 7,419 cells, 80.8 MHz on seed 1 and 79.1 on seed 2 (was 75.2); SD Dual 7,497 cells.
+  Latency check PASS, 40.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.29, SD Analog 82.84, HD HDMI 80.37, SD HDMI 80.19, HD Dual 80.82, SD Dual 76.03, HD Standalone 83.15, SD Standalone 77.10; HD HDMI HSYNC -1.01 ns.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **The camera pushes both ways** (`vega.vhd`, wave table entries, c_base at zc 43): size base = 280 - 3 x c_bk, so mid grey (96 of 239)
