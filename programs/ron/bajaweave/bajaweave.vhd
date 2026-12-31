@@ -24,8 +24,12 @@
 -- crossing) or Stacked (S7), both keeping BOTH lines intact, in fully
 -- saturated complementary colours.  S8 draws dark full-colour outlines
 -- with a highlight on the outside of each bend.  Both waves are drawn as
--- solid crisp-edged bands; S9 Depth adds a drop shadow from the upper
--- ribbon onto the one passing under it, so over/under reads as depth.
+-- solid crisp-edged bands; a drop shadow from the upper ribbon falls onto
+-- the one passing under it, so over/under reads as depth.
+--
+-- S9 Source: Osc is the pattern alone.  In Camera the brightness of the
+-- live picture is patched into both oscillators: bright parts push the
+-- ribbons sideways, on top of the sway, and make them swell (p_cam).
 --
 -- The per-line LFO accumulators are FRAME-LOCKED (reset at field start), so
 -- K2/K5 purely set the sway's vertical wavelength.  The swing is a fixed
@@ -40,7 +44,7 @@
 -- and SD the carrier increment is scaled so K1/K4 keep their bar COUNT
 -- across the screen (x1.5 / x8/3), the per-line LFO step is scaled to
 -- 1080-line units (x f_vstep_y, incl. interlace), so the sway wavelength
--- is the same fraction of the height, and the S9 shadow offset follows
+-- is the same fraction of the height, and the shadow offset follows
 -- the height (12 / 8 / 6 px).  One shared serial multiplier (p_vscale).
 --
 -- v1.0.4 (fit for the stock SDK SD Standalone, bit-exact): the keyer carries
@@ -62,6 +66,7 @@
 --   2x 20-bit drift accumulators + per-field rate multiply       : sway travel
 --   2x sin_cos_full_lut_10x10 (sin+cos)                          : per-osc LFO
 --   2x sin_cos_full_lut_10x10                                    : per-osc carrier sine
+--   1x 256 x 16 RAM + two 10 x 7 multiplies                      : S9 Camera
 --   1x sin_cos_full_lut_10x10                                    : K3 hue -> (U,V)
 --
 -- Hardware contracts (v0.6):
@@ -92,7 +97,10 @@
 --   5 clk : layering keyer (select, shadow, B*m partials, scale, max)
 --   2 clk : luma-scaled chroma (partial products, then sum)
 --   1 clk : luma remap to 64..765 + blanking gate -> output register
---   Total: 19 clk  (all modes; HSYNC / VSYNC wait four more)
+--   1 clk : pad register (picture and syncs alike)
+--   Total: 20 clk from the program's own picture window, which opens 4 clocks
+--          after the source's; HSYNC / VSYNC leave 24 clocks after they came
+--          (all modes, = processing_delay_clks in the TOML)
 --   (The LFO side chain runs in horizontal blanking: the LFO steps at the
 --   end of each active line, and the next line's PM offset lfo*G/512 is
 --   ready ~20 clocks later.  G = inc*D/step is computed once per field.)
@@ -111,9 +119,9 @@
 --                        bit 0 = S7  layering: 0 = Woven, 1 = Stacked
 --                        bit 1 = S8  edges: dark full-colour outlines +
 --                                    outer-bend highlight
---                        bit 2 = S9  depth: 0 = Flat, 1 = Shadow (the upper
---                                    ribbon casts a dark shadow onto the one
---                                    under it, lit from the left)
+--                        bit 2 = S9  source: 0 = Osc (the pattern alone),
+--                                    1 = Camera (the picture's brightness bends
+--                                    and swells the ribbons)
 --                        bit 3 = S10 flow: 0 = osc2 opposite osc1 (equal
 --                                    counter-speed), 1 = same way, osc2 drifting
 --                                    slowly ahead of / behind osc1
@@ -140,10 +148,8 @@ use work.video_stream_pkg.all;
 architecture bajaweave of program_top is
     -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
-    -- Synthesis program: processing_delay_clks is declared 0 in the TOML (the SDK
-    -- allows 0 for synthesis programs, and it saves the IO-align pad registers).
-    -- The pipe is 19 clocks; HSYNC / VSYNC leave after 23 (see above).
-    constant C_PROCESSING_DELAY_CLKS : natural := 0;
+    -- The pipe is 19 clocks + 1 pad; HSYNC / VSYNC leave after 24 (see above).
+    constant C_PROCESSING_DELAY_CLKS : natural := 24;
 
     constant C_DELAY_CLKS    : integer := 19;
 
@@ -167,7 +173,7 @@ architecture bajaweave of program_top is
     constant C_FREQ_KNOB_SH_C : integer := 6;
     constant C_FREQ_MIN_C     : integer := 2912;
 
-    -- S9 Depth = Shadow: the upper ribbon casts a dark shadow onto the one
+    -- SHADOW (always on): the upper ribbon casts a dark shadow onto the one
     -- passing under it, offset C_SHADOW_PX to the right (lit from the left).
     -- The lower wave's layering gain m/32 is cut by 1.5x the upper body's
     -- brightness C_SHADOW_PX pixels back (4-bit, so the shadow edge follows
@@ -252,7 +258,7 @@ architecture bajaweave of program_top is
     signal r_osc2_hue  : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal r_stacked   : std_logic := '0';   -- S7 Layering: 0 Woven, 1 Stacked
     signal r_edges     : std_logic := '0';   -- S8 Edges
-    signal r_shadow    : std_logic := '0';   -- S9 Depth: 0 = Flat, 1 = Shadow
+    signal r_cam       : std_logic := '0';   -- S9 Source: 0 = Osc, 1 = Camera
     signal r_flow_same : std_logic := '0';
     signal r_speed     : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal r_tri_en    : std_logic := '0';
@@ -488,7 +494,7 @@ architecture bajaweave of program_top is
     -- up with r_luma1/2
     signal r_par1_sr, r_par2_sr   : std_logic_vector(6 downto 0) := (others => '0');
     signal r_side1_sr, r_side2_sr : std_logic_vector(5 downto 0) := (others => '0');
-    -- S9 Clean: sharpened luma (and the soft luma's rim-band flag)
+    -- sharpened luma (and the soft luma's rim-band flag)
     signal r_sL1, r_sL2 : unsigned(9 downto 0) := (others => '0');   -- sharpened
     signal r_fR1, r_fR2 : std_logic := '0';   -- raw sine in the rim band (576..831)
     -- shadow: the sharpened body's top 4 bits, C_SHADOW_PX pixels back
@@ -568,6 +574,35 @@ architecture bajaweave of program_top is
     signal r_u_out : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal r_v_out : unsigned(9 downto 0) := to_unsigned(512, 10);
 
+    -- S9 Camera (p_cam)
+    type t_cam is array (0 to 255) of std_logic_vector(15 downto 0);
+    signal cam_ram : t_cam := (others => (others => '0'));
+    attribute no_rw_check : boolean;
+    attribute no_rw_check of cam_ram : signal is true;
+    signal cam_q   : std_logic_vector(15 downto 0) := (others => '0');
+    signal cam_kv  : unsigned(1 downto 0) := "11";
+    signal cam_av, cam_top, cam_blk, cam_go, cam_go2, cam_we : std_logic := '0';
+    signal cam_y   : unsigned(9 downto 0) := (others => '0');
+    signal cam_x   : unsigned(10 downto 0) := (others => '0');
+    signal cam_acc : unsigned(12 downto 0) := (others => '0');
+    signal cam_wa, cam_ra, cam_lst : unsigned(7 downto 0) := (others => '0');
+    signal cam_nx  : unsigned(8 downto 0) := (others => '0');
+    signal cam_q2, cam_old, cam_tgt, cam_new, cam_h1, cam_h2 : unsigned(12 downto 0) := (others => '0');
+    signal cam_d, cam_e1, cam_e2 : signed(13 downto 0) := (others => '0');
+    signal cam_g1w, cam_g2w : unsigned(9 downto 0) := (others => '0');
+    signal cam_g1, cam_g2   : unsigned(6 downto 0) := (others => '0');
+    signal cam_p1l, cam_p2l : unsigned(13 downto 0) := (others => '0');
+    signal cam_p1h, cam_p2h, cam_p1, cam_p2 : unsigned(12 downto 0) := (others => '0');
+    signal r_push1, r_push2 : unsigned(10 downto 0) := (others => '0');   -- phase offset: sway + camera
+    signal cam_lv  : signed(11 downto 0) := (others => '0');
+    signal r_lvl   : signed(10 downto 0) := to_signed(-448, 11);          -- band level
+
+    -- output pad register (makes the latency a multiple of 4)
+    signal r_y_pad : unsigned(9 downto 0) := to_unsigned(64, 10);
+    signal r_u_pad, r_v_pad : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal r_av_pad : std_logic := '0';
+    signal r_hs_pad, r_vs_pad, r_fld_pad : std_logic := '1';
+
     -- Sync delay (align the generated avid and data_in syncs with Y/U/V)
     signal s_avid_sr    : std_logic_vector(0 to C_DELAY_CLKS-1) := (others => '0');
     signal s_hsync_n_sr : std_logic_vector(0 to C_DELAY_CLKS-1) := (others => '1');
@@ -586,7 +621,7 @@ architecture bajaweave of program_top is
     --     at 480i).
     -- The sway gain G and the drift rates keep the 1080p (virtual) values,
     -- so the PM swing stays the same fraction of the bar spacing and the
-    -- flow speed is in 1080-line units.  The S9 shadow offset is a size:
+    -- flow speed is in 1080-line units.  The shadow offset is a size:
     -- 12 / 8 / 6 px at 1080 / 720p / SD (same fraction of screen height).
     -- ========================================================================
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
@@ -982,7 +1017,7 @@ begin
                 r_osc2_hue  <= s_k6;          -- K6 = Sway amount
                 r_stacked   <= s_s7;
                 r_edges     <= s_s8;
-                r_shadow    <= s_s9;
+                r_cam       <= s_s9;
                 r_flow_same <= s_s10;
                 r_tri_en    <= s_s11;
                 r_speed     <= s_k12;
@@ -1755,16 +1790,150 @@ begin
         );
 
     -- ========================================================================
+    -- S9 CAMERA.  The picture's brightness, smoothed, moves the phase of both
+    -- carriers (the ribbons slide sideways) and the level at which a line
+    -- becomes band (they swell).
+    --   smoothing  sums of 8 pixels ("cells"), eased down the screen per cell
+    --              (cam_ram, 10.3 bits, one word per cell: 1/16 a line at 1080p,
+    --              1/4 on 480i / 576i, 1/8 on the others, a plain load on the
+    --              first line), then two one-poles along the line (1/16 a pixel
+    --              at 1920, else 1/8).  That is about 15 lines and 30
+    --              pixels of 1080p in every format: grain and thin lines never
+    --              reach the ribbons, their edges stay smooth.
+    --   timing     the ribbon at pixel x takes the store of the line above, read
+    --              four cells ahead (two at 720p and SD): that makes up for the
+    --              poles, so the bend sits on the picture.  They settle on the
+    --              first cell in blanking.  The top line has no line above: it
+    --              is black in Camera (cam_blk).
+    --   push       (Y * g) / 64 phase units, g = 3/256 of the carrier increment,
+    --              at most 127: the same distance on the screen for both ribbon
+    --              sets, about 80 px (of 1920) from black to white, and never
+    --              more than 1.7 ribbon spacings for very fine lines.
+    --   swell      band level = 1.5 Y - 1120, held in -896 .. -1: a line is thin (1/4
+    --              of its spacing) on black and nearly closes on white.  The push
+    --              alone does not show a person: at 20 ribbons across the screen
+    --              only their width tells light from dark.
+    -- One RAM port, two reads per cell: address = the cell being summed in clocks
+    -- 0-3, the cell ahead in 4-7.  A cell is written while the next one (or, in
+    -- blanking, cell 0) is addressed: never a read of the address being written.
+    -- ========================================================================
+    p_cam_ram : process(clk)
+    begin
+        if rising_edge(clk) then
+            cam_q <= cam_ram(to_integer(cam_ra));
+            if cam_we = '1' then cam_ram(to_integer(cam_wa)) <= "000" & std_logic_vector(cam_new); end if;
+        end if;
+    end process;
+
+    p_cam : process(clk)
+        variable v_d  : signed(13 downto 0);
+        variable v_n  : signed(14 downto 0);
+        variable v_g1, v_g2 : unsigned(17 downto 0);
+    begin
+        if rising_edge(clk) then
+            -- format: how fast the smoothing eases
+            case to_integer(unsigned(r_tid)) is
+                when 0 | 8                             => cam_kv <= "01";
+                when 1 | 2 | 10 | 4 | 12 | 5 | 6 | 14  => cam_kv <= "10";
+                when others                            => cam_kv <= "11";
+            end case;
+
+            -- input register, pixel counter; first line of the field
+            cam_y  <= unsigned(data_in.y);
+            cam_av <= data_in.avid;
+            if cam_av = '1' then cam_x <= cam_x + 1; else cam_x <= (others => '0'); end if;
+            if s_fstart = '1' then
+                cam_top <= '1';
+            elsif cam_av = '0' and cam_we = '1' then           -- the first line's last cell is through
+                cam_top <= '0';
+            end if;
+            if cam_av = '1' then cam_blk <= cam_top and r_cam; end if;
+
+            -- cell sum (13 bits = the mean with 3 fraction bits)
+            if cam_x(2 downto 0) = 0 then cam_acc <= resize(cam_y, 13); else cam_acc <= cam_acc + resize(cam_y, 13); end if;
+            cam_go <= '0';
+            if cam_av = '1' and cam_x(2 downto 0) = 7 then
+                cam_go <= '1';
+                cam_wa <= cam_x(10 downto 3);
+            end if;
+
+            -- RAM address: this cell, then the one that will be shown next
+            cam_lst <= s_Wl(10 downto 3) - 1;
+            if r_xs_on = '1' then cam_nx <= resize(cam_x(10 downto 3), 9) + 2; else cam_nx <= resize(cam_x(10 downto 3), 9) + 4; end if;
+            if cam_av = '0' then
+                cam_ra <= (others => '0');
+            elsif cam_x(2) = '0' then
+                cam_ra <= cam_x(10 downto 3);
+            elsif cam_nx > resize(cam_lst, 9) then
+                cam_ra <= cam_lst;
+            else
+                cam_ra <= cam_nx(7 downto 0);
+            end if;
+            cam_q2 <= unsigned(cam_q(12 downto 0));
+            if cam_av = '1' and cam_x(2 downto 0) = 3 then cam_old <= cam_q2; end if;
+            if cam_av = '0' or cam_x(2 downto 0) = 7 then cam_tgt <= cam_q2; end if;
+
+            -- new state of the cell just summed
+            cam_go2 <= cam_go;  cam_we <= cam_go2;
+            if cam_go = '1' then cam_d <= signed('0' & cam_acc) - signed('0' & cam_old); end if;
+            case cam_kv is
+                when "01"   => v_d := shift_right(cam_d, 2);
+                when "10"   => v_d := shift_right(cam_d, 3);
+                when others => v_d := shift_right(cam_d, 4);
+            end case;
+            if cam_top = '1' then v_d := cam_d; end if;
+            v_n := signed("00" & cam_old) + resize(v_d, 15);
+            if cam_go2 = '1' then cam_new <= unsigned(v_n(12 downto 0)); end if;
+
+            -- the two poles along the line, a step every clock (they settle on
+            -- the first cell in blanking)
+            cam_e1 <= signed('0' & cam_tgt) - signed('0' & cam_h1);
+            cam_e2 <= signed('0' & cam_h1) - signed('0' & cam_h2);
+            if r_xs_on = '1' then v_d := shift_right(cam_e1, 3); else v_d := shift_right(cam_e1, 4); end if;
+            v_n := signed("00" & cam_h1) + resize(v_d, 15); cam_h1 <= unsigned(v_n(12 downto 0));
+            if r_xs_on = '1' then v_d := shift_right(cam_e2, 3); else v_d := shift_right(cam_e2, 4); end if;
+            v_n := signed("00" & cam_h2) + resize(v_d, 15); cam_h2 <= unsigned(v_n(12 downto 0));
+
+            -- push gain per oscillator: 3/256 of the increment, at most 127
+            v_g1 := resize(r_osc1_inc, 18) + shift_left(resize(r_osc1_inc, 18), 1);
+            v_g2 := resize(r_osc2_inc, 18) + shift_left(resize(r_osc2_inc, 18), 1);
+            cam_g1w <= v_g1(17 downto 8);
+            cam_g2w <= v_g2(17 downto 8);
+            if cam_g1w(9 downto 7) /= "000" then cam_g1 <= (others => '1'); else cam_g1 <= cam_g1w(6 downto 0); end if;
+            if cam_g2w(9 downto 7) /= "000" then cam_g2 <= (others => '1'); else cam_g2 <= cam_g2w(6 downto 0); end if;
+            if r_cam = '0' then cam_g1 <= (others => '0'); cam_g2 <= (others => '0'); end if;
+
+            -- push = Y * g / 64, then the line's sway offset
+            cam_p1l <= cam_h2(12 downto 3) * cam_g1(3 downto 0);
+            cam_p1h <= cam_h2(12 downto 3) * cam_g1(6 downto 4);
+            cam_p2l <= cam_h2(12 downto 3) * cam_g2(3 downto 0);
+            cam_p2h <= cam_h2(12 downto 3) * cam_g2(6 downto 4);
+            cam_p1  <= resize(cam_p1l(13 downto 4), 13) + cam_p1h;
+            cam_p2  <= resize(cam_p2l(13 downto 4), 13) + cam_p2h;
+            r_push1 <= r_lfo1_off + cam_p1(12 downto 2);
+            r_push2 <= r_lfo2_off + cam_p2(12 downto 2);
+
+            -- band level (Osc: the fixed -448)
+            cam_lv <= signed(resize(cam_h2(12 downto 3), 12)) + signed(resize(cam_h2(12 downto 4), 12)) - to_signed(1120, 12);
+            if r_cam = '0' then             r_lvl <= to_signed(-448, 11);
+            elsif cam_lv < -896 then        r_lvl <= to_signed(-896, 11);
+            elsif cam_lv(11) = '0' then     r_lvl <= to_signed(-1, 11);
+            else                            r_lvl <= cam_lv(10 downto 0); end if;
+        end if;
+    end process;
+
+    -- ========================================================================
     -- PM Phase Computation
     --
     -- PM_phase[11b] = carrier_acc[top 11b] + PM offset (both modulo 2048).
     -- The low 10 bits address the sine LUT; bit 10 counts stripes, so its
     -- parity (taken at the trough, phase + 256) tells odd lines from even.
     -- ========================================================================
+    -- (r_push1/2 = that offset plus the camera's push, 0 in Osc)
     s_osc1_pm_phase <= unsigned(s_osc1_acc_slv(C_CARRIER_W-1 downto C_CARRIER_W-11))
-                     + r_lfo1_off;
+                     + r_push1;
     s_osc2_pm_phase <= unsigned(s_osc2_acc_slv(C_CARRIER_W-1 downto C_CARRIER_W-11))
-                     + r_lfo2_off;
+                     + r_push2;
 
     p_pm_reg : process(clk)
     begin
@@ -1848,35 +2017,37 @@ begin
     -- so each line is a solid flat band with a crisp edge (the 448..575
     -- ramp is ~4% of a carrier period, ~3 px at the default Freq).  The
     -- raw sine's rim-band flag rides along so S8 rims stay where they
-    -- were.  Also taps the body brightness into the S9 shadow delay line.
+    -- were.  Also taps the body brightness into the shadow delay line.
+    -- S9 Camera moves the level at which a line becomes band (r_lvl, -448 in
+    -- Osc): thin lines where the picture is dark, wide bands where it is
+    -- bright, and the rim band moves with the edge.
     -- ========================================================================
     p_blend : process(clk)
-        function sharpen(l : unsigned(9 downto 0)) return unsigned is
-            variable v : signed(13 downto 0);
+        -- x = raw sine luma + band level; the edge ramp is x = 0..127
+        function sharpen(x : signed(11 downto 0)) return unsigned is
         begin
-            v := signed(shift_left(resize(l, 14), 3)) - to_signed(3584, 14);
-            if v < 0 then
+            if x(11) = '1' then
                 return to_unsigned(0, 10);
-            elsif v > 1023 then
+            elsif x(10 downto 7) /= "0000" then
                 return to_unsigned(1023, 10);
             else
-                return unsigned(v(9 downto 0));
+                return unsigned(x(6 downto 0)) & "000";
             end if;
         end function;
+        -- the rim band: x = 128..383
+        function rim(x : signed(11 downto 0)) return std_logic is
+        begin
+            if x(11 downto 9) = "000" and (x(8) xor x(7)) = '1' then return '1'; else return '0'; end if;
+        end function;
+        variable v_x1, v_x2 : signed(11 downto 0);
     begin
         if rising_edge(clk) then
-            r_sL1 <= sharpen(r_luma1);
-            r_sL2 <= sharpen(r_luma2);
-            if r_luma1 >= to_unsigned(576, 10) and r_luma1 < to_unsigned(832, 10) then
-                r_fR1 <= '1';
-            else
-                r_fR1 <= '0';
-            end if;
-            if r_luma2 >= to_unsigned(576, 10) and r_luma2 < to_unsigned(832, 10) then
-                r_fR2 <= '1';
-            else
-                r_fR2 <= '0';
-            end if;
+            v_x1  := signed(resize(r_luma1, 12)) + resize(r_lvl, 12);
+            v_x2  := signed(resize(r_luma2, 12)) + resize(r_lvl, 12);
+            r_sL1 <= sharpen(v_x1);
+            r_sL2 <= sharpen(v_x2);
+            r_fR1 <= rim(v_x1);
+            r_fR2 <= rim(v_x2);
             -- shadow source: each body's brightness, delayed C_SHADOW_PX
             r_dl1 <= r_dl1(4*C_SHADOW_PX-5 downto 0) & r_sL1(9 downto 6);
             r_dl2 <= r_dl2(4*C_SHADOW_PX-5 downto 0) & r_sL2(9 downto 6);
@@ -1947,7 +2118,7 @@ begin
     -- Layering is CONTINUOUS: out = max(T, B*m/32), where the lower wave's
     -- gain m/32 fades 1 -> 0 (32 steps) as the upper wave T rises from 256
     -- to 768 -- the lower line dims as it passes under, with no hard edge to
-    -- crawl as the pattern moves.  S9 Shadow cuts that gain further where
+    -- crawl as the pattern moves.  The shadow cuts that gain further where
     -- the upper body sat C_SHADOW_PX pixels to the left (see the constant).
     -- 5 stages: select, shadow, partial sums, scale, max.
     -- ========================================================================
@@ -1986,12 +2157,10 @@ begin
                 r_km0 <= to_unsigned(32, 6) - resize(v_lt(9) & v_lt(7 downto 4), 6);
             end if;
 
-            -- K1b: S9 Shadow -- cut the lower gain by 1.5x the upper body's
+            -- K1b: SHADOW -- cut the lower gain by 1.5x the upper body's
             -- brightness C_SHADOW_PX back (saturating at 0)
             v_sh := resize(r_kTd, 6) + resize(r_kTd(3 downto 1), 6);
-            if r_shadow = '0' then
-                r_km <= r_km0;
-            elsif r_km0 > v_sh then
+            if r_km0 > v_sh then
                 r_km <= r_km0 - v_sh;
             else
                 r_km <= (others => '0');
@@ -2114,7 +2283,7 @@ begin
     p_out : process(clk)
     begin
         if rising_edge(clk) then
-            if s_avid_sr(C_DELAY_CLKS-2) = '1' then
+            if s_avid_sr(C_DELAY_CLKS-2) = '1' and cam_blk = '0' then   -- (cam_blk: top line in Camera)
                 r_y_out <= to_unsigned(64, 10) + shift_right(r_y_c, 1)
                          + shift_right(r_y_c, 3) + shift_right(r_y_c, 4);
                 r_u_out <= r_u_c;
@@ -2143,13 +2312,22 @@ begin
     -- ========================================================================
     -- Output assignment
     -- ========================================================================
-    data_out.y       <= std_logic_vector(r_y_out);
-    data_out.u       <= std_logic_vector(r_u_out);
-    data_out.v       <= std_logic_vector(r_v_out);
-    data_out.avid    <= s_avid_sr   (C_DELAY_CLKS-1);
-    data_out.hsync_n <= s_hs_late(3);
-    data_out.vsync_n <= s_vs_late(3);
-    data_out.field_n <= s_field_n_sr(C_DELAY_CLKS-1);
+    p_pad : process(clk)
+    begin
+        if rising_edge(clk) then
+            r_y_pad <= r_y_out; r_u_pad <= r_u_out; r_v_pad <= r_v_out;
+            r_av_pad <= s_avid_sr(C_DELAY_CLKS-1);
+            r_hs_pad <= s_hs_late(3); r_vs_pad <= s_vs_late(3);
+            r_fld_pad <= s_field_n_sr(C_DELAY_CLKS-1);
+        end if;
+    end process;
+    data_out.y       <= std_logic_vector(r_y_pad);
+    data_out.u       <= std_logic_vector(r_u_pad);
+    data_out.v       <= std_logic_vector(r_v_pad);
+    data_out.avid    <= r_av_pad;
+    data_out.hsync_n <= r_hs_pad;
+    data_out.vsync_n <= r_vs_pad;
+    data_out.field_n <= r_fld_pad;
 
     p_sync_late : process (clk)
     begin

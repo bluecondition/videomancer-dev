@@ -4,6 +4,34 @@
 Defaults and the "Default Weave" preset (now "Init") are HW-captured (Opposite flow, Shadow depth,
 +17% speed); "Slow Drift" and "Frantic Stripes" are hand-written.
 
+## v1.2.0, 2026-12-31 (Ron: "the Source switch goes on S9 in place of Depth")
+
+* **S9 Source = Osc / Camera**, Osc at power-up. Depth is gone and the shadow is
+  always on; Slow Drift, Basket Weave and Op Lines had Depth Flat and now show it.
+  In Osc the picture is bit for bit v1.1.0 with Shadow: power-up and all eight
+  presets, 0 differing pixels at 720p60, 1080p30 and 480i.
+* **Camera** (`p_cam`): the picture's brightness, smoothed over about 30 pixels x
+  15 lines of 1080p in every format, does two things to both oscillators:
+  * it pushes the ribbons sideways, about 80 of 1920 pixels from black to white,
+    added to the line's sway offset (`r_push1/2`);
+  * it moves the level at which a line becomes band (`r_lvl`): thin lines on
+    black, nearly closed ribbons on white.
+  The push alone was tried first and did not show a person: with 20 ribbons
+  across the screen the coarse brightness of the picture had nothing to do with
+  the camera's (correlation about 0.0 on four clips); with the swelling it is
+  0.6 to 0.8. A person shows as big shapes, not as a portrait; thin bars show more.
+* **Smooth edges.** 1/8 a line of smoothing left spikes at thin level things (a
+  fence rail), 1/16 does not. The poles along the line step on every clock: a step
+  every second clock drew a comb where push and carrier cancel.
+* The top line has no line above it to read, so in Camera it is black.
+* **Program type is processing now** (it reads the picture), so the latency has to
+  be declared: one pad register on picture and syncs makes it 24 clocks, the same
+  in both modes. `lat.sh`: 24 / 24.
+* **Size and timing** (LZX's current core): 7,175 cells, 25 block RAM on HD
+  Analog; seed 6: 97.1 MHz, seed 1: 98.4. New placement: look for thin
+  colour-swapped lines on HD HDMI (layout lottery below).
+- Build (stock LZX flow on core 1.0.3, seed 6, 8 of 8): MHz HD Analog 97.10, SD Analog 92.14, HD HDMI 89.68, SD HDMI 103.86, HD Dual 98.37, SD Dual 89.94, HD Standalone 83.44, SD Standalone 80.57; HD HDMI HSYNC -1.30 ns.
+
 ## v1.1.0, 2026-12-31 (changes Ron approved on the review page)
 
 * **Presets.** Five added: Ribbons, Basket Weave, Op Lines, Stacked Snakes,
@@ -23,7 +51,7 @@ Defaults and the "Default Weave" preset (now "Init") are HW-captured (Opposite f
   Analog, seed 6: 94.8 MHz (seed 1: 97.7); HD HDMI seed 6: 101.8 MHz. Every
   rebuild re-places HD HDMI: look for thin colour-swapped lines there (see the
   layout lottery below).
-* Not done: the camera bending the ribbons (waits for Ron).
+* The camera bending the ribbons came with v1.2.0.
 
 Build (stock LZX flow on core 1.0.3, seed 6, 8 of 8): MHz HD Analog 94.80, SD Analog 97.31, HD HDMI 101.78, SD HDMI 96.78, HD Dual 103.93, SD Dual 97.89, HD Standalone 85.95, SD Standalone 83.49; HD HDMI HSYNC +0.11 ns.
 
@@ -41,7 +69,7 @@ complementary colour pair that K3 turns around the wheel.
 | K6 | Sway amount (0 = straight lines … ~4× default) |
 | S7 | Layering: Woven / Stacked |
 | S8 | Edges: dark full-colour outlines + outer-bend highlight |
-| S9 | Depth: Flat / Shadow (the upper ribbon drops a shadow onto the one under it) |
+| S9 | Source: Osc / Camera (the picture's brightness pushes the ribbons sideways and makes them swell); the drop shadow is always on since v1.2.0 |
 | S10 | Flow: Opposite (equal counter-speed) / Same (osc2 drifts slowly ahead of and behind osc1, up to 3 lines/field) |
 | S11 | Shape: Sine / Triangle (glides over ~0.5 s) |
 | P12 | Speed, bipolar: centre = frozen, ends = ~23 lines/field each way, the same vertical speed for both waves (eased) |
