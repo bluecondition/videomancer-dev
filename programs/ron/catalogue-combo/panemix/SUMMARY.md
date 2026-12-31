@@ -1,11 +1,38 @@
 # Panemix — summary
 
+## v1.1.0, 2026-12-31 (approved changes of the published-set review)
+
+- **Mix starts from the panes, not from the plain picture** (`p_pix` stages 17 to 20: `s_ad` = pane operand A is the base).
+  So K1, K2 and S7 show at every Mix. S9 Diff takes |mix - picture| (stages 21, 22; one stage more), the same as before at Mix 0 and now
+  alive to K3 and K4. K3 stays without effect at Mix 0. New default: 1 pane, Wipe 0, Repeat, which is the old default
+  picture (one line lower). With one unmoved pane in Repeat the 12 px edge clamp is off (`s_lo`, `s_hi`, vblank step 4), so the picture reaches its edges.
+- **Isotherms from a smoothed copy** (`p_iso`). The palette index before Heat goes through a column average (one 11.5 value per
+  4 pixels in `r_col`, 1/8 a line at 1080p, 1/4 at 720p and 480p, 1/2 in SD fields) and an average along the line (1/8 at 1080, 1/4 at 720p, 1/2 at SD). A line
+  is drawn where the eighth changes from the pixel to the left or, once per 4 pixels, from the line above (`r_ev`). At 1080p lines are two pixels wide and two
+  rows high, elsewhere one, which is about the same share of the picture; in 480i one row of a field is thicker. The old rule (index within a narrow
+  band, width by Range) is gone. The first line of a field starts without memory (`s_first`). 3 EBR.
+  `no_rw_check` is safe: `r_col` is written two cells behind its read, `r_ev` one cell behind.
+- **Range 22 to 200 %**: `s_geff` = 30 + g - g/16 (30 to 270; was 0 to 270). Display and presets converted.
+- **Presets** have the values they were made with. Mirror Heat and Rainbow Film: Mix 0, which is their old look now. Against the
+  old program with the original values at 1080p30: X-ray Strip d 1.8, Rainbow Film 0.9, Mirror Heat 23 and Night Flip 18 (the new contour
+  lines), Quad Plasma 41 (Mix 78 % now leans on the panes).
+- **Heat at one speed in every format**: the phase has three more fraction bits and steps in eighths of the 1080p30 step (`s_rate`,
+  `s_step`). 1080p30 is as before (1.08 s a round at the top); 60-field formats ran twice as fast and now match it.
+- **Outer columns**: outside the line the output's [1 2 1] holds the last pixel, and the first pixel is its own left neighbour (stages
+  33 to 35). The right edge had four black columns, because the program's window opens four clocks after the source's; the
+  last pixel now fills them.
+- Latency 36 to 40 clocks (the colours wait for the isotherms; the pad stage is gone).
+- HD Analog: 4,945 cells, 25 EBR, 101.5 MHz (seed 1), 101.8 MHz (seed 2).
+
+
 Catalogue combo #105 (seed 20260925): split-screen / quad-mirror panes +
 multi-source mixing (blend modes) + thermal-camera false colour. v0.1.0
 (2026-09-12) was flashed and liked ("panemix is good"), with no later
 hardware notes. v0.2.0 (2026-10-13) is the first finalizing pass, built from
 a review of v0.1.0. The v0.1.0 sources and vmprog are in git 3fa438d and
 `.panemix_work/v010/`.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 101.46, SD Analog 99.21, HD HDMI 102.85, SD HDMI 102.19, HD Dual 94.05, SD Dual 96.01, HD Standalone 84.68, SD Standalone 85.39; HD HDMI HSYNC -0.27 ns.
 
 ## What v0.1 actually did on hardware
 

@@ -5,16 +5,16 @@
 # set the interaction.  See panemix.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.panemix"
 program_name = "Panemix"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Mix", "Mirror", "Color"]
 program_type = "processing"
-description = "Wiping split-screen panes (repeat or mirror) blended with the picture, false-coloured through 8 cycling palettes."
+description = "Splits the picture into sliding or mirrored panes and paints them in heat-camera colours; the slider makes the colours cycle."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -22,7 +22,7 @@ core = "yuv444_30b"
 parameter_id = "rotary_potentiometer_1"
 name_label = "Panes"
 value_labels = ["1", "2", "3", "4"]
-initial_value_label = "2"
+initial_value_label = "1"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
@@ -30,7 +30,7 @@ name_label = "Wipe"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 485
+initial_value = 0
 display_float_digits = 1
 suffix_label = "%"
 
@@ -60,7 +60,7 @@ initial_value_label = "Rainbow"
 parameter_id = "rotary_potentiometer_6"
 name_label = "Range"
 control_mode = "linear"
-display_min_value = 0
+display_min_value = 22
 display_max_value = 200
 initial_value = 1023
 display_float_digits = 0
@@ -70,7 +70,7 @@ suffix_label = "%"
 parameter_id = "toggle_switch_7"
 name_label = "Style"
 value_labels = ["Repeat", "Mirror"]
-initial_value_label = "Mirror"
+initial_value_label = "Repeat"
 
 [[parameter]]
 parameter_id = "toggle_switch_8"
@@ -112,13 +112,13 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
-rotary_potentiometer_1 = 341
-rotary_potentiometer_2 = 485
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 256
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 438
 rotary_potentiometer_6 = 1023
-toggle_switch_7 = 1
+toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 1
@@ -128,15 +128,15 @@ linear_potentiometer_12 = 504
 [[preset]]
 name = "Mirror Heat"
 rotary_potentiometer_1 = 300
-rotary_potentiometer_2 = 485
+rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 100
-rotary_potentiometer_4 = 600
-rotary_potentiometer_5 = 438
-rotary_potentiometer_6 = 700
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 64
+rotary_potentiometer_6 = 662
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 1
-toggle_switch_10 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 300
 
@@ -147,12 +147,12 @@ rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 800
 rotary_potentiometer_5 = 320
-rotary_potentiometer_6 = 400
+rotary_potentiometer_6 = 326
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 0
-toggle_switch_10 = 1
-toggle_switch_11 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 800
 
 [[preset]]
@@ -162,12 +162,12 @@ rotary_potentiometer_2 = 700
 rotary_potentiometer_3 = 307
 rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 1000
-rotary_potentiometer_6 = 512
+rotary_potentiometer_6 = 454
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 1
-toggle_switch_11 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
@@ -175,27 +175,27 @@ name = "Rainbow Film"
 rotary_potentiometer_1 = 1023
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 717
-rotary_potentiometer_4 = 1023
+rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 448
-rotary_potentiometer_6 = 640
+rotary_potentiometer_6 = 598
 toggle_switch_7 = 0
 toggle_switch_8 = 0
 toggle_switch_9 = 1
-toggle_switch_10 = 1
-toggle_switch_11 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Night Flip"
 rotary_potentiometer_1 = 100
-rotary_potentiometer_2 = 485
+rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 704
-rotary_potentiometer_6 = 600
+rotary_potentiometer_6 = 550
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 0
-toggle_switch_10 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 150
