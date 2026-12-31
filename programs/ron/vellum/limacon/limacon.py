@@ -325,7 +325,13 @@ def PROGRAM():
     a.label('dvn')
     a.LD('x0'); a.SHR(1); a.ST('x0'); a.LD('x1'); a.SHR(1); a.ST('x1'); a.SUBI(1); a.SKIP('LT'); a.JMP('dvl')
     a.IN('W'); a.ST('W'); a.SHR(1); a.SUBI(MC_OFF); a.ST('mc')
-    a.IN('NZ'); a.ST('nz')
+    # NZ port = Source & SPD (the motion's eighths, 4 bits) & the count's step (2 bits)
+    a.IN('NZ'); a.ST('x0'); a.SHR(2); a.ST('x1'); a.MULI(4); a.ST('x2'); a.LD('x0'); a.SUB('x2'); a.ST('nz')
+    # full Camera: Video 220 (white moves an edge 1.3 R0), Osc 766 (4.4 R0)
+    cgo, cgd = a.new(), a.new()
+    a.LDI(220); a.ST('cg'); a.LD('x1'); a.ST('spe'); a.SUBI(16); a.SKIP('LT'); a.JMP(cgo); a.JMP(cgd)
+    a.label(cgo); a.ST('spe'); a.LDI(766); a.ST('cg')
+    a.label(cgd)
     z1, z2, z3, zd = a.new(), a.new(), a.new(), a.new()
     a.LD('nz'); a.SUBI(1); a.SKIP('GE'); a.JMP(z1)
     a.SUBI(1); a.SKIP('GE'); a.JMP(z2)
@@ -335,12 +341,13 @@ def PROGRAM():
     a.label(z2); setr((('N', 12),)); a.LD('SN1'); a.ST('stp'); a.LD('IN1'); a.ST('inv'); a.JMP(zd)
     a.label(z3); setr((('N', 16),)); a.LD('SN2'); a.ST('stp'); a.LD('IN2'); a.ST('inv')
     a.label(zd)
+    a.LD('inv'); a.MUL('spe'); a.ST('inv')          # 1 / N times the eighths: the drift's speed is per 1/30 s
 
     # ---- scale: Lq0 = 256 log2(R0 in Q4) = 3048 + (K3 - 512) * 0.64  (R0 = 99 .. 581 virtual px, 240 at 50 %)
     a.LD('a3'); a.SHR(3); a.addk(-4096); a.MULI(41); a.SHR(9); a.ADD('C3048'); a.ST('Lq0')
     a.CALL('EXP1'); a.ST('R0')
-    # ---- the camera's table gain: Gt = K6 * R0 * 0.748 / 1024 (white at 100 %: 4480 R0 in F units)
-    a.LD('a6'); a.SHR(6); a.MUL('R0'); a.SHR(10); a.MULI(766); a.SHR(10); a.OUT('GT')
+    # ---- the camera's table gain: Gt = K6 * R0 * cg / 2^20 (white at 100 %: 1290 R0 in F units; Osc 4480 R0)
+    a.LD('a6'); a.SHR(6); a.MUL('R0'); a.SHR(10); a.MUL('cg'); a.SHR(10); a.OUT('GT')
 
     # ---- P12 (the glided value, with an 8-count detent on the cardioid at 614)
     a.LD('ap'); a.SHR(6); a.ST('pc'); a.SUBI(614); a.ST('x0'); a.abs_('x1'); a.SUBI(9); a.SKIP('LT'); a.JMP('pnd')
@@ -380,13 +387,13 @@ def PROGRAM():
     a.label('pdone')
     a.LD('Lq0'); a.ADD('siz'); a.CALL('EXP1'); a.ST('R')
 
-    # ---- Drift: |v| < 24 still; else 2^(-9 + ls / 64) disc steps per field, ls = (|v| - 24) * 0.906 (top 1/4);
+    # ---- Drift: |v| < 24 still; else 2^(-9 + ls / 64) disc steps per field (at 30 fields a second; times SPD / 8), ls = (|v| - 24) * 0.906 (top 1/4);
     #      the discs roll (al) and the pole orbits the other way at a quarter of the rate (ps); one turn = 2^24
     a.LD('a5'); a.SHR(6); a.SUBI(512); a.ST('v'); a.abs_('x0'); a.SUBI(24); a.SKIP('GE'); a.JMP('still')
     a.ST('u'); a.SHR(4); a.ST('x0'); a.LD('u'); a.SUB('x0'); a.ST('ls'); a.LD('u'); a.SHR(5); a.ST('x0')
     a.LD('ls'); a.SUB('x0'); a.ST('ls')
     a.SHR(6); a.ST('kk'); a.MULI(64); a.ST('x0'); a.LD('ls'); a.SUB('x0'); a.MULI(4); a.OUT('ADR'); a.IN('ROM')
-    a.MUL('inv'); a.SHR(15); a.ST('w')
+    a.MUL('inv'); a.SHR(18); a.ST('w')
     a.label('dl')
     a.LD('kk'); a.SUBI(1); a.SKIP('GE'); a.JMP('dd'); a.ST('kk'); a.LD('w'); a.ADD('w'); a.ST('w'); a.JMP('dl')
     a.label('dd')
@@ -540,7 +547,7 @@ def _sx(v, bits):
 
 
 def emulate(inp, flags, rf=None, max_instr=400000, check=False):
-    """inp: dict over INS names (K1.. raw knobs, YS, XS, W, NZ); flags: GLIDE, NEPH.
+    """inp: dict over INS names (K1.. raw knobs, YS, XS, W, NZ = Source << 6 | eighths << 2 | count step); flags: GLIDE, NEPH.
     rf: the register file (list of 256 ints, updated in place; None = the power-up file).
     Returns (bank: dict (ci, sel) -> 32-bit word, outs: dict, rf, clocks)."""
     if rf is None:

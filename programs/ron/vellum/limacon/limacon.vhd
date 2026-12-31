@@ -12,8 +12,9 @@
 --   K1  X        the figure, +-960 virtual px          K2  Y      the figure, +-540 virtual px
 --   K3  Scale    base radius 99 .. 581 virtual px, exponential (240 at 50 %)
 --   K4  Count    8 / 12 / 16 / 24 discs (stepped, hysteresis)
---   K5  Drift    bipolar: +-24 still, 2^-9 .. 2^-2 disc steps per field; the pole orbits back at 1/4 the rate
---   K6  Camera   box-filtered luma^2 added to every disc's F (the discs shrink away from the light)
+--   K5  Drift    bipolar: +-24 still, 2^-9 .. 2^-2 disc steps per 1/30 s; the pole orbits back at 1/4 the rate
+--   K6  Camera   box-filtered luma^2 added to every disc's F (the discs shrink away from the light);
+--                100 % is a clear bend, the figure still reads (Osc 3.5 times stronger)
 --   S7  Glide    On: the knobs ease 1/16 of the gap per field (Drift's speed 1/8); Off: no easing
 --   S8  Form     Cardioid (discs through the pole) / Nephroid (discs tangent to a diameter)
 --   S9  Tone     Grey / Ink             S10 Weight  Bold (discs) / Fine (each circle a 2-pixel ring)
@@ -55,10 +56,11 @@ architecture limacon of program_top is
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
     -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
     -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
-    -- program opens on the default the screen shows.
-    function f_lbl4(v : unsigned(9 downto 0)) return unsigned is
+    -- program opens on the default the screen shows; only until the knob has first shown a position
+    -- (s_k4_live), then 0 .. N-1 is the bottom step.
+    function f_lbl4(v : unsigned(9 downto 0); live : std_logic) return unsigned is
     begin
-        if v < 4 then
+        if live = '0' and v < 4 then
             case to_integer(v(1 downto 0)) is
                 when 0  => return to_unsigned(128, 10);
                 when 1  => return to_unsigned(384, 10);
@@ -93,6 +95,16 @@ architecture limacon of program_top is
             when 0 | 4 | 8 | 12 => return to_unsigned(4, 3);
             when 5 | 6 | 14     => return to_unsigned(3, 3);
             when others         => return to_unsigned(2, 3);
+        end case;
+    end function;
+    -- the same speed in every format: eighths of the 30-field step per field
+    function f_speed(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);
+            when 3 | 9 | 11              => return to_unsigned(10, 4);
+            when others                  => return to_unsigned(8, 4);
         end case;
     end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
@@ -136,6 +148,8 @@ architecture limacon of program_top is
     signal z_up, z_dn : std_logic := '0';
     signal z_kz : unsigned(1 downto 0) := to_unsigned(3, 2);
     signal s_k4 : unsigned(9 downto 0) := (others => '0');
+    signal s_k4_live : std_logic := '0';                            -- K4 has shown a position
+    signal s_spd : unsigned(3 downto 0) := to_unsigned(8, 4);       -- the motion's step per field in eighths
     signal s_xc : unsigned(5 downto 0) := to_unsigned(8, 6);        -- 2 xs^2: the pixel DDA's second step
 
     -- ROMs: the engine's table (2^(i/256) + quarter sine), tone -> luma
@@ -244,7 +258,7 @@ architecture limacon of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a step: 16 and 12 each, both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_l8  : unsigned(7 downto 0) := (others => '0');
@@ -345,6 +359,7 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ysr <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            s_spd <= f_speed(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -368,7 +383,8 @@ begin
             -- [B] Count: 4 steps (0 .. 255, 256 .. 511, 512 .. 767, 768 ..); a step is left only 8 counts past its
             -- edge (the outer steps are entered from inside, so a knob resting at either end reaches them).  The
             -- comparison runs free; the latch is per field.
-            s_k4 <= f_lbl4(unsigned(registers_in(3)));
+            s_k4 <= f_lbl4(unsigned(registers_in(3)), s_k4_live);
+            if unsigned(registers_in(3)) >= 4 then s_k4_live <= '1'; end if;
             case to_integer(s_zn) is
                 when 0      => v_lo := to_unsigned(0, 11);   v_hi := to_unsigned(256 + 8, 11);
                 when 1      => v_lo := to_unsigned(256, 11); v_hi := to_unsigned(512 + 8, 11);
@@ -434,7 +450,7 @@ begin
         resize(s_xs, 16)            when x"9",
         resize(s_w, 16)             when x"A",
         r_ex_q                      when x"B",
-        resize(s_zn, 16)            when x"D",
+        resize(s_src & s_spd & s_zn, 16) when x"D",
         (others => '0')             when x"C" | x"E" | x"F",
         resize(unsigned(registers_in(to_integer(unsigned(e_irf(2 downto 0))))), 16) when others;
 
@@ -868,14 +884,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 per step
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- 96 per step
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
 
             -- the source sample: (luma >> 2) - 16, or 3/4 of the lattice -> the table (p_tbram) -> s_p

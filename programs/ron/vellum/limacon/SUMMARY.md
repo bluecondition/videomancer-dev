@@ -1,5 +1,19 @@
 # Limacon (Vellum)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Full Camera keeps the figure readable** (`limacon.py`, register `cg`): the gain of the Video source is 220 (it was 766), so 100 % is as strong as 28 % was: white adds 1290 R0
+  to every disc's F. The Osc source keeps 766 (4480 R0). The source switch reaches the microprogram on the zone port (bit 6). The Camera section further down gives the old numbers for Video.
+  Heart, rosette, inner loop and nephroid all read on the street and faces pictures at full Camera (720p, 1080p30, 480i).
+- **K4 Count at the bottom gives 8 discs** (`limacon.vhd`, `f_lbl4`, `s_k4_live`): a program load writes the label's number (0 .. 3), read as the choice only until K4 has first shown a
+  position (4 or more).
+- **Same speed in every format** (1080p30 is the reference): `f_speed` turns the timing ID into 4 / 5 / 8 / 10 eighths at 60 / 50 / 30 / 24-25 fields; the microprogram scales roll and orbit (register
+  `spe`), the Osc drift `s_ot` counts eighths (14 bits). Times given for 60 Hz further down are now twice as long. At 480p the picture after 47 fields equals the published one after 24, bit for bit.
+- Preset Init first (the defaults).
+- Old against new at 1080p30, black input: power-up and all six presets d = 0; Osc (Cardioid Grey, Nephroid Ink) d = 0.
+- Microcode 1,064 of 2,048 words. Size 6,598 cells, 23 RAM (HD Analog). Fmax HD Analog 99.6 MHz (seed 1), 92.3 (seed 2). Latency check PASS, 28.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 99.55, SD Analog 91.28, HD HDMI 100.11, SD HDMI 87.97, HD Dual 85.80, SD Dual 93.10, HD Standalone 96.27, SD Standalone 85.32; HD HDMI HSYNC -0.29 ns.
+
 **v0.1.0 built 2026-11-22, not flashed.** Flash `out/rev_b/ron/vellum/limacon.vmprog`.
 
 ## What it draws
