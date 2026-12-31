@@ -6,7 +6,7 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.vega"
 program_name = "Vega"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -117,6 +117,21 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 450
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 224
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 640
+
+[[preset]]
 name = "Vega"
 rotary_potentiometer_1 = 450
 rotary_potentiometer_2 = 1023
@@ -193,11 +208,11 @@ linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Halftone Lens"
-rotary_potentiometer_1 = 120
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 640
-rotary_potentiometer_5 = 96
+rotary_potentiometer_5 = 480
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0
 toggle_switch_8 = 0

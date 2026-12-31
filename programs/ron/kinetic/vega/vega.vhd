@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Vega v0.1.0 -- Kinetic set.
+-- Vega v1.1.0 -- Kinetic set.
 --
 -- A regular grid of inset shapes swelling over a sphere that pushes out of the canvas (Victor Vasarely's Vega
 -- series: "Vega-Nor" 1969, "Vega 200"): cells grow at the pole and crowd at the rim.
@@ -13,22 +13,23 @@
 --   cell     coordinates run in "norm px" (virtual px / pitch mantissa) so a cell is 2^n: the cell id and the
 --            sub-cell coordinate are the high and low bits of u', v'
 --   theta    = Spread * index - phase;  index: Linear = i + j, Radial = max(|i|, |j|) + min / 2
---   size     = 280 + Depth * wave(theta) + source   (of 512 = the half cell), clamped 56 .. 472; the first two
+--   size     = base + Depth * wave(theta) + source   (of 512 = the half cell), clamped 56 .. 472; base = 280 less
+--            the source term of mid grey (the camera pushes both ways; 280 while the input is all black); the first two
 --            terms come from a per-field table by index (the multiply runs serially in the vblank zone)
 --   shape    one metric: max(hi, c45 (hi + lo), k * 16-gon): square -> octagon (chamfer) -> disc
 --   edges    coverage in sixteenths from (metric - size) over a ramp that follows the lens's local stretch
 --            (a table of r^2 and Bulge, quarter-octave steps)
 --   colour   a per-field table: ground + (C - ground) * coverage / 16, C = the cell's colour: A, or with Grade
---            the scale A -> B -> accent stepping with the index
+--            the scale A -> B -> accent stepping with the index and moved on by the cell's brightness
 --
 --   K1  Scale    grid pitch 24 .. 255 virtual lines (exponential, glided)
 --   K2  Shape    square .. octagon .. disc (24 steps)
 --   K3  Depth    size swing (square law)
---   K4  Rate     bipolar, centre = still; 60 s per cycle .. 2 cycles per second
+--   K4  Rate     bipolar, centre = still; 2 min per cycle .. 1 cycle per second, the same in every video format
 --   K5  Colour   the 16 shared palettes   [K6 camera pass: was K6; Spread fixed at 274]
 --   K6  Camera   camera (and Osc) strength: size term = smeared luma * 1.5 g (Osc * 2 g), g = K6 / 512 up
---                to 50 %, then 3/8 of that slope (glided), x 1.25 at every position (2026-11-15): 0 = none
---                (= a black input), 0.62 at 25 %, 1.25 at 50 % (1 = the v0.1.0 gain), 1.71 at 100 %
+--                to 50 %, then 3/8 of that slope (glided), x 1.25 at every position: 0 = none, 0.62 at 25 %,
+--                1.25 at 50 %, 1.71 at 100 %
 --   S7  Wave     Smooth / Snap
 --   S8  Field    Linear / Radial
 --   S9  Lens     Bulge / Pinch
@@ -45,8 +46,7 @@
 --   [F] output conditioning: luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1] with resync, luma 13/16, blanking gate
 -- One latency (C_LAT = 33) in every mode.  Colours in the hardware convention (u = Cr, v = Cb).
 
--- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K5 = Colour (was K6); K5 Spread fixed at 274 (C_KFIX_5).
--- 2026-11-15: K6 camera top +25 %
+-- Spread (phase step per cell) is fixed at 274 (C_KFIX_5).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -251,8 +251,9 @@ architecture vega of program_top is
     signal z_shn : unsigned(2 downto 0) := (others => '0');
     signal z_mt  : unsigned(15 downto 0) := to_unsigned(32768, 16);
     signal z_sp  : unsigned(4 downto 0) := (others => '0');
-    signal s_wx  : unsigned(15 downto 0) := (others => '0');            -- lens wander phases
-    signal s_wy  : unsigned(15 downto 0) := to_unsigned(16384, 16);
+    signal s_wx  : unsigned(18 downto 0) := (others => '0');            -- lens wander phases (3 fraction bits)
+    signal s_wy  : unsigned(18 downto 0) := to_unsigned(131072, 19);
+    signal c_wdx, c_wdy : unsigned(8 downto 0) := (others => '0');      -- their steps: 38 and 27 per 1080p30 field
 
     -- per-field constants
     signal c_sh   : unsigned(1 downto 0) := "10";                       -- cell = 16 * 2^sh norm px
@@ -273,6 +274,9 @@ architecture vega of program_top is
     signal c_iyy  : unsigned(17 downto 0) := (others => '0');
     signal c_b8   : unsigned(7 downto 0) := (others => '0');            -- bulge amount
     signal c_d    : unsigned(7 downto 0) := (others => '0');            -- depth
+    signal c_base : signed(9 downto 0) := to_signed(280, 10);           -- size with a black cell and no wave
+    signal c_bk  : unsigned(6 downto 0) := (others => '0');             -- how far black shrinks the shapes
+    signal s_any : std_logic := '0';                                    -- something in this field was lighter than black
     signal c_s    : unsigned(22 downto 0) := (others => '0');           -- spread per cell, Q24 cycles
     signal c_j4   : unsigned(3 downto 0) := (others => '0');            -- chamfer coefficient - 1/2, Q6
     signal c_t4   : unsigned(3 downto 0) := (others => '0');            -- 16-gon shrink, Q7
@@ -299,7 +303,10 @@ architecture vega of program_top is
 
     -- [C] source
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field; closes after 2048 of them
+    signal s_fpar : std_logic := '0';                                  -- field parity, the hold's tag
+    signal s_sp8 : unsigned(3 downto 0) := to_unsigned(8, 4);           -- eighths of the 1080p30 step per field
+    signal c_rk  : unsigned(20 downto 0) := to_unsigned(1193046, 21);   -- the rate product's constant, scaled alike
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_sv  : unsigned(7 downto 0) := (others => '0');
@@ -353,8 +360,9 @@ architecture vega of program_top is
     signal q14_id, q15_id, q16_id : std_logic_vector(12 downto 0) := (others => '0');   -- row(5..0) & column(6..0)
     signal q15_new, q16_new : std_logic := '0';
     signal q16_hq : std_logic_vector(15 downto 0) := (others => '0');
-    signal q16_fb, q17_fb, q17_st : unsigned(9 downto 0) := (others => '0');
-    signal q16_gi : unsigned(3 downto 0) := (others => '0');
+    signal q16_fb, q17_fb : signed(9 downto 0) := (others => '0');
+    signal q17_st : unsigned(9 downto 0) := (others => '0');
+    signal q16_gi, q17_gi, q18_gi : unsigned(3 downto 0) := (others => '0');
     signal q18_s, q19_s : unsigned(9 downto 0) := (others => '0');
     -- shape metric
     signal q15_sm, q16_sm : unsigned(10 downto 0) := (others => '0');
@@ -439,7 +447,7 @@ begin
             lr(to_integer(rc + 13)) <= "00000000000" & std_logic_vector(q5_l4);
             lr_q <= lr(to_integer(rc));
             lr_f <= lr_q;
-            gr(to_integer(rc + 5)) <= "000000000000" & std_logic_vector(q16_gi);
+            gr(to_integer(rc + 3)) <= "000000000000" & std_logic_vector(q18_gi);
             gr_q <= gr(to_integer(rc));
             gr_f <= gr_q;
             cr(to_integer(rc + 6)) <= std_logic_vector(q29_c(1)) & std_logic_vector(q29_c(2));
@@ -471,9 +479,17 @@ begin
         variable v_un : signed(27 downto 0);
     begin
         if rising_edge(clk) then
+            if s_sv(7 downto 4) /= 0 then s_any <= '1'; end if;
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            -- speed: 1080p30's in every format.  Eighths of its step per field: 60 fields 4, 50 fields 5, 30 frames 8, 24 / 25 10
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_sp8 <= to_unsigned(4, 4); c_wdx <= to_unsigned(152, 9); c_wdy <= to_unsigned(108, 9);  c_rk <= to_unsigned(596523, 21);
+                when 1 | 5 | 8 | 12          => s_sp8 <= to_unsigned(5, 4); c_wdx <= to_unsigned(190, 9); c_wdy <= to_unsigned(135, 9);  c_rk <= to_unsigned(745654, 21);
+                when 3 | 9 | 11              => s_sp8 <= to_unsigned(10, 4); c_wdx <= to_unsigned(380, 9); c_wdy <= to_unsigned(270, 9); c_rk <= to_unsigned(1491308, 21);
+                when others                  => s_sp8 <= to_unsigned(8, 4); c_wdx <= to_unsigned(304, 9); c_wdy <= to_unsigned(216, 9);  c_rk <= to_unsigned(1193046, 21);
+            end case;
             v_wh := s_w(11 downto 1);
             v_st := s_ys(11 downto 3);
 
@@ -531,8 +547,8 @@ begin
                 v_d := signed(resize(unsigned(registers_in(4)), 11)) - signed(resize(s_pal & "100000", 11));
                 if v_d > 40 or v_d < -40 then s_pal <= unsigned(registers_in(4)(9 downto 6)); end if;
                 -- lens wander
-                s_wx <= s_wx + 38;
-                s_wy <= s_wy + 27;
+                s_wx <= s_wx + c_wdx;
+                s_wy <= s_wy + c_wdy;
             end if;
             g_wm1 <= s_w - 1;
             s_oys <= f_oys(s_tid);
@@ -596,7 +612,7 @@ begin
                     when 12 => z_fa(8 downto 0)  <= s_vm;                 z_fb <= to_unsigned(900, 21);       -- rate exponent
                     when 13 =>                                                                                -- spread^2
                         z_fa(12 downto 3) <= unsigned(C_KFIX_5); z_fb(12 downto 3) <= unsigned(C_KFIX_5);
-                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= to_unsigned(1193046, 21);   -- rate (14)
+                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= c_rk;   -- rate (14)
                 end case;
             end if;
             if z_ld = '1' then
@@ -617,8 +633,8 @@ begin
             if s_zone = '1' then
                 case to_integer(s_zc) is
                     -- lens centre from the wave ROM (addresses issued by p_wfill at 4 and 7)
-                    when 7  => c_cxm <= r_w_q(9 downto 1); c_cxn <= s_wx(15);
-                    when 10 => c_cym <= r_w_q(9 downto 4); c_cyn <= s_wy(15);
+                    when 7  => c_cxm <= r_w_q(9 downto 1); c_cxn <= s_wx(18);
+                    when 10 => c_cym <= r_w_q(9 downto 4); c_cyn <= s_wy(18);
                     -- lens centre - pixel 0 in half virtual px; the r^2 increments
                     when 12 =>
                         case to_integer(s_xs) is
@@ -660,6 +676,16 @@ begin
                         if s_src = '1' then v_t := resize(s_ke & "00", 29) + resize(s_ke, 29);
                         else v_t := resize(s_ke & "00", 29) - resize(s_ke(9 downto 2), 29); end if;
                         c_cam <= v_t(11 downto 5);
+                    -- the camera pushes both ways round mid grey (96 of 239, 40 %): the size without wave and camera
+                    -- is 280 less 3 c_cam (Video 280 .. 34, Osc 280 .. -47), and the source term adds to it
+                    -- (c_bk = c_cam; it eases to 0 while the whole input is black: no picture, the wave alone at full size)
+                    when 42 =>
+                        s_any <= '0';
+                        if s_any = '1' then
+                            if resize(c_bk, 8) + 4 < resize(c_cam, 8) then c_bk <= c_bk + 4; else c_bk <= c_cam; end if;
+                        elsif c_bk >= 4 then c_bk <= c_bk - 4;
+                        else c_bk <= (others => '0'); end if;
+                    when 43 => c_base <= to_signed(280, 10) - signed(resize(c_bk & '0', 10)) - signed(resize(c_bk, 10));
                     when 22 => r_pl_a <= "00" & s_pal & "00";
                     when 25 =>
                         c_gy <= unsigned(r_pl_q(31 downto 22)); c_gc(1) <= unsigned(r_pl_q(21 downto 14)); c_gc(2) <= unsigned(r_pl_q(11 downto 4));
@@ -706,7 +732,7 @@ begin
                         if c_cyn = '1' then c_my <= f_acc(15 downto 0) - resize(c_cym & "0000", 16);
                         else c_my <= f_acc(15 downto 0) + resize(c_cym & "0000", 16); end if;
                     when 412 => c_iyy <= f_acc(16 downto 0) & '0';
-                    -- rate: 2^(m * 6.9 / 503) / 3600 cycles per field
+                    -- rate: 2^(m * 6.9 / 503) / 3600 cycles per 1080p30 frame
                     when 444 => z_e <= f_acc(18 downto 8);
                     when 445 => r_ex_a <= z_e(7 downto 0); z_sh <= z_e(10 downto 8);
                     when 447 => z_mt <= r_ex_q;
@@ -784,7 +810,7 @@ begin
     ---------------------------------------------------------------------------
     -- [D] Wave engine: the wave table, refilled every field (from zc 560, 12
     -- clocks per entry).  Entry j (signed half-cell index -128 .. 127) =
-    -- 280 +- Depth * wave(j * Spread / 2 - phase), with the cell's colour step.
+    -- c_base +- Depth * wave(j * Spread / 2 - phase), with the cell's colour step.
     -- The same ROM gives the lens centre's two sines at the top of the zone.
     ---------------------------------------------------------------------------
     p_wfill : process(clk)
@@ -792,18 +818,18 @@ begin
         variable v_pos : unsigned(11 downto 0);
         variable v_q   : unsigned(8 downto 0);
         variable v_gi  : unsigned(3 downto 0);
-        variable v_fb  : unsigned(9 downto 0);
+        variable v_fb  : signed(9 downto 0);
         variable v_sm  : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
             wt_we <= '0';
             if s_zone = '1' and s_zc = 4 then
-                v_q := s_wx(13 downto 5);
-                if s_wx(14) = '1' then v_q := not v_q; end if;
+                v_q := s_wx(16 downto 8);
+                if s_wx(17) = '1' then v_q := not v_q; end if;
                 r_w_a <= v_q;
             elsif s_zone = '1' and s_zc = 7 then
-                v_q := s_wy(13 downto 5);
-                if s_wy(14) = '1' then v_q := not v_q; end if;
+                v_q := s_wy(16 downto 8);
+                if s_wy(17) = '1' then v_q := not v_q; end if;
                 r_w_a <= v_q;
             elsif s_zone = '1' and s_zc = 556 then
                 w_acc <= 0 - shift_left(resize(c_s, 24), 6);
@@ -832,8 +858,8 @@ begin
                         w_mc <= v_sm(10 downto 1);
                         w_mb <= '0' & w_mb(7 downto 1);
                     when others =>
-                        if w_neg = '1' then v_fb := to_unsigned(280, 10) - resize(w_mc(9 downto 2), 10);
-                        else v_fb := to_unsigned(280, 10) + resize(w_mc(9 downto 2), 10); end if;
+                        if w_neg = '1' then v_fb := c_base - signed(resize(w_mc(9 downto 2), 10));
+                        else v_fb := c_base + signed(resize(w_mc(9 downto 2), 10)); end if;
                         if w_j(5) = '1' then v_gi := not w_j(4 downto 1); else v_gi := w_j(4 downto 1); end if;
                         wt_we <= '1'; wt_wa <= w_j;
                         wt_wd <= std_logic_vector(v_gi) & "00" & std_logic_vector(v_fb);
@@ -911,11 +937,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 per 1080p30 field
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- 96
+            if s_zgo = '1' then s_ot <= s_ot + s_sp8; s_fpar <= not s_fpar; end if;
             v_tx := f_tri7(s_ox(15 downto 8)); v_ty := f_tri7(s_oy(15 downto 8));
             v_s := resize(v_tx, 8) + resize(v_ty, 8);
             v_o := v_s - shift_right(v_s, 3);
@@ -1092,7 +1118,8 @@ begin
     -- 17, 18 size = table + source; 14 .. 19 the shape metric.
     ---------------------------------------------------------------------------
     p_cell : process(clk)
-        variable v_f  : unsigned(10 downto 0);
+        variable v_f  : signed(11 downto 0);
+        variable v_g5 : unsigned(4 downto 0);
         variable v_fu : unsigned(8 downto 0);
         variable v_tm : std_logic;
         variable v_ai, v_aj : unsigned(7 downto 0);
@@ -1119,11 +1146,11 @@ begin
             q15_id <= q14_id;
             if s_gav_sr(12) = '1' and (s_gav_sr(13) = '0' or q14_id /= q15_id) then q15_new <= '1'; else q15_new <= '0'; end if;
             -- 16: fabric copies
-            q16_fb <= unsigned(wt_q(9 downto 0)); q16_gi <= unsigned(wt_q(15 downto 12));
+            q16_fb <= signed(wt_q(9 downto 0)); q16_gi <= unsigned(wt_q(15 downto 12));
             q16_hq <= sh_q; q16_id <= q15_id; q16_new <= q15_new;
             -- 17: the cell's source term: the held one if this cell row wrote it, else the smeared source now
             -- (and store it)
-            if q16_hq(15 downto 10) = (s_ot(0) & q16_id(12 downto 8)) then v_tm := '1'; else v_tm := '0'; end if;
+            if q16_hq(15 downto 10) = (s_fpar & q16_id(12 downto 8)) then v_tm := '1'; else v_tm := '0'; end if;
             sh_we <= '0';
             if q16_new = '1' then
                 if v_tm = '1' then
@@ -1134,13 +1161,16 @@ begin
                 end if;
             end if;
             sh_wa <= unsigned(q16_id(7 downto 0));
-            sh_wd <= s_ot(0) & q16_id(12 downto 8) & std_logic_vector(s_st);
-            q17_fb <= q16_fb;
+            sh_wd <= s_fpar & q16_id(12 downto 8) & std_logic_vector(s_st);
+            q17_fb <= q16_fb; q17_gi <= q16_gi;
+            -- 18: the colour step moves up with the cell's brightness (0 .. 9 steps for white at full Camera), at most 15
+            v_g5 := resize(q17_gi, 5) + resize(q17_st(9 downto 6), 5);
+            if v_g5(4) = '1' then q18_gi <= (others => '1'); else q18_gi <= v_g5(3 downto 0); end if;
             -- 18: size (of 512 = the half cell), clamped, in 1/8 norm px
-            v_f := resize(q17_fb, 11) + resize(q17_st, 11);
+            v_f := resize(q17_fb, 12) + signed(resize(q17_st, 12));
             if v_f < 56 then v_fu := to_unsigned(56, 9);
             elsif v_f > 472 then v_fu := to_unsigned(472, 9);
-            else v_fu := v_f(8 downto 0); end if;
+            else v_fu := unsigned(v_f(8 downto 0)); end if;
             case c_sh is
                 when "00"   => q18_s <= resize(v_fu(8 downto 3), 10);
                 when "01"   => q18_s <= resize(v_fu(8 downto 2), 10);
@@ -1260,8 +1290,11 @@ begin
                 s_bv <= s_bv + q29_c(2) - unsigned(cr_f(7 downto 0));
             end if;
             s_bud <= s_bu; s_bvd <= s_bv;
-            s_ysr(0) <= q29_y;
+            -- luma: the line's edge pixels are their own neighbours in the [1 2 1] (outside the line the last pixel
+            -- stays; at the first one the left neighbour is loaded from the pixel itself)
+            if s_gav_sr(24) = '1' then s_ysr(0) <= q29_y; end if;
             for i in 1 to 5 loop s_ysr(i) <= s_ysr(i - 1); end loop;
+            if s_gav_sr(28) = '1' and s_gav_sr(29) = '0' then s_ysr(5) <= s_ysr(3); end if;
             -- 28: filtered
             v_sc := resize(s_bu, 12) + s_bud; s_u31 <= v_sc(11 downto 2);
             v_sc := resize(s_bv, 12) + s_bvd; s_v31 <= v_sc(11 downto 2);

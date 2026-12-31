@@ -1,5 +1,29 @@
 # Vega (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **The camera pushes both ways** (`vega.vhd`, wave table entries, c_base at zc 43): size base = 280 - 3 x c_bk, so mid grey (96 of 239)
+  leaves a shape to the wave, dark areas shrink it, bright areas swell it. Table entries and q16_fb / q17_fb / v_f are signed now; the
+  56 .. 472 limits stay. The note's 3.5 left the globe too empty on faces and street, 3.0 keeps it filled.
+- **All-black input**: c_bk follows the camera strength by 4 codes per field and eases back to 0 while the whole field is black
+  (s_any, zc 42), so without a picture the program is the published one. My addition: otherwise every shape would open at its smallest.
+- **Bright areas shift the colour** (Grade on, stage 18 q18_gi): colour step + the held brightness term / 64, stopped at 15; ring gr is
+  written one stage later (rc + 3). Rigid per shape. Grade off is unchanged.
+- **Halftone Lens**: Colour 480 (pale blue on black), Scale 0. Camera stays at 100 %: with the camera pushing both ways the heads
+  are clearest there. Light areas now look light.
+- **Outer pixel columns** (p_out): the first and last pixel take themselves as the missing neighbour of the smoothing; column 0 and 1919
+  were half dark. No latency added.
+- **Same speed in every format** (1080p30 is the reference and is unchanged): s_sp8 = eighths of the 1080p30 step per field from the
+  timing ID, 4 at 60 fields, 5 at 50, 8 at 30, 10 at 24 / 25; wave through c_rk, the lens's wander through c_wdx / c_wdy (three
+  fraction bits more), the Osc lattice through s_ot (14 bits, eighths). The hold tag has its own field flag s_fpar (was s_ot(0)).
+  720p60 after 60 fields shows what the old version showed after 30 (d = 0.07, the outer columns).
+- Preset Init first (the defaults).
+- Old against new at the published registers, street, 720p: power-up d 171, Vega-Nor 217, Ink Globe 254, Funnel 219, Flip Dots 161,
+  Halftone Lens 247 (all from the camera items). Black input or Camera 0: d 0.02 .. 0.05, the outer columns only.
+- Size 7,278 cells, 22 RAM (HD Analog). Fmax HD Analog 90.4 MHz (seed 1), 82.6 (seed 2). Latency check PASS, 40.
+- Left as a question: on Paper, Bauhaus, Candy and Mint the shapes are darker than the ground, so light areas still come out dark.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 90.44, SD Analog 71.97, HD HDMI 90.86, SD HDMI 85.46, HD Dual 75.15, SD Dual 80.46, HD Standalone 79.10, SD Standalone 79.67; HD HDMI HSYNC +0.22 ns.
+
 **v0.1.1 (K6 camera pass) 2026-11-15, not flashed** (v0.1.0 built 2026-11-14). Flash `out/rev_b/ron/kinetic/vega.vmprog`.
 
 ## What it draws
@@ -24,7 +48,7 @@ and the globe drifts slowly from side to side on its own.
   height of a hemisphere, so the magnification is 1 / (1 - 0.70 Bulge) at the pole (3.3x at 100 %) and the
   compression grows without bound at the rim; the map is continuous with the flat grid outside. Pinch:
   m = -1.36 Bulge (1 - s)^3: the cells crowd at the centre (2.4x smaller at 100 %) inside a ring of stretched ones.
-- The lens centre wanders on its own: +-256 virtual px in x (29 s), +-32 in y (40 s).
+- The lens centre wanders on its own: +-256 virtual px in x (57 s), +-32 in y (81 s), the same in every format.
 
 ## Controls
 
@@ -33,9 +57,9 @@ and the globe drifts slowly from side to side on its own.
 | K1 | Scale | grid pitch 24 .. 255 virtual lines, exponential, glided (default 68: 28 x 16 cells) |
 | K2 | Shape | the inset shape in 24 steps: square .. chamfered square .. regular octagon .. disc (default disc) |
 | K3 | Depth | wave swing of the size, square law, 0 .. +-43 % of the half cell (default +-16 %) |
-| K4 | Rate | bipolar, centre = still (+-8 deadband); 60 s per cycle .. 2 cycles per second, exponential |
+| K4 | Rate | bipolar, centre = still (+-8 deadband); 2 min per cycle .. 1 cycle per second in every format, exponential |
 | K5 | Colour | the 16 shared palettes with hysteresis: ground, A = the cells, B and accent = the Grade scale (K6 until v0.1.0; Spread is now fixed at its old default 274, a phase step of 0.036 cycle per cell) |
-| K6 | Camera | camera (and Osc) strength, 0 .. 100 %, default 50 %: 0 % = no camera (the black-input picture), 25 % = half the v0.1.0 gain, 50 % = the v0.1.0 gain (luma x 1.5), 100 % = 1.37x it (see "K6 camera pass") |
+| K6 | Camera | camera (and Osc) strength, 0 .. 100 %, default 100 %; pushes both ways round mid grey and shifts the Grade colours (see v1.1.0): 0 % = no camera (the black-input picture), 25 % = half the v0.1.0 gain, 50 % = the v0.1.0 gain (luma x 1.5), 100 % = 1.37x it (see "K6 camera pass") |
 | S7 | Wave | Smooth / Snap (cells dwell at big and small and flip quickly) |
 | S8 | Field | Linear (diagonal wave and colour scale) / Radial (rings from the centre) |
 | S9 | Lens | Bulge (a globe) / Pinch (a funnel) |
