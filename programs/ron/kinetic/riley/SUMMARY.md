@@ -1,5 +1,10 @@
 # Riley (Kinetic pilot)
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **Preset Cataract on Vega** (deep blue ground; was Bauhaus) with K3 250 (was 950): bold cyan, magenta and yellow bands that thin where the camera is dark.
+  At K3 620 and up the bands fill and the camera no longer shows. TOML only.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **Light palettes read the right way round** (`riley.vhd`, p_src weight-table fill, zone clock 219): on Paper, Bauhaus, Candy and Mint

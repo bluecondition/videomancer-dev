@@ -6,7 +6,7 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.riley"
 program_name = "Riley"
-program_version = "1.1.0"
+program_version = "1.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -160,8 +160,8 @@ linear_potentiometer_12 = 520
 [[preset]]
 name = "Cataract"
 rotary_potentiometer_1 = 520
-rotary_potentiometer_2 = 160
-rotary_potentiometer_3 = 950
+rotary_potentiometer_2 = 224
+rotary_potentiometer_3 = 250
 rotary_potentiometer_4 = 800
 rotary_potentiometer_5 = 420
 rotary_potentiometer_6 = 1023
