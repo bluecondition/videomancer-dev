@@ -11,7 +11,7 @@
 -- grown into a full instrument.  No video in -- a pure generator.
 --
 --   P12 WARP     bend depth, squared, up to a fold-over climax  CONTINUOUS
---   K1  ANGLE    stripe rotation, 0..180 deg   (128 steps, glided)
+--   K1  ANGLE    stripe rotation about the screen centre, one whole turn, glided the short way round
 --   K2  FLOW     bipolar: stripes march + ripples travel; centre = still
 --   K3  SCALE    ribbon size, 7 octaves, EXPONENTIAL           CONTINUOUS
 --   K4  PALETTE  crossfade through 7 ramps     CONTINUOUS (wraps)
@@ -30,7 +30,9 @@
 -- ripple phases are three more accumulators.  A is in 1/256 px, which is what
 -- makes the warp and the zoom smooth rather than stepped.  FLOW is two more
 -- per-frame offsets added to the accumulators' frame seeds -- motion with no
--- pixel-path cost at all.
+-- pixel-path cost at all.  The seeds are the values at the screen CENTRE,
+-- walked back to the top-left corner in blanking by the accumulators' own
+-- adders, so Angle, Scale and Ripple all work about the middle.
 --
 -- SCALE is exponential: the octave is the barrel-shift pitch, the mantissa a
 -- 256-entry 2^-x zoom table, so every 1/7 of the knob is exactly one octave.
@@ -78,8 +80,8 @@ use work.video_stream_pkg.all;
 architecture ribbon of program_top is
     -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
-    -- data_in -> data_out latency is 16 clocks, already a multiple of 4 as the
-    -- SDK requires; must match processing_delay_clks in the TOML.
+    -- data_in -> data_out latency is 16 clocks; HSYNC and the picture window
+    -- come four clocks later, so processing_delay_clks in the TOML is 20.
     constant C_PROCESSING_DELAY_CLKS : natural := 16;
 
     -- pixel-data depth: A(1) W1..W3(4) Q(5) ST(6) R1/R2(8) cy_sr 0..4(13) O(14)
@@ -239,15 +241,20 @@ architecture ribbon of program_top is
 
     -- signed step x xstep: + v (SD), + v/2 (720p), + 0 (1080)
     function f_xss(v : signed; sd, h7 : std_logic) return signed is
-        variable r : signed(v'length downto 0);
+        constant n : natural := v'length;
+        variable a : signed(n - 1 downto 0);
+        variable x : unsigned(n - 1 downto 0);
     begin
-        r := resize(v, v'length + 1);
+        a := v;
         if sd = '1' then
-            return r + r;
+            return a & '0';
         elsif h7 = '1' then
-            return r + shift_right(r, 1);
+            -- the sign stays out of the sum: one net on both inputs of an
+            -- adder cell hangs the router
+            x := unsigned(signed'("0" & a(n - 2 downto 0))) + unsigned(signed'("0" & a(n - 1 downto 1)));
+            return a(n - 1) & signed(x);
         else
-            return r;
+            return resize(a, n + 1);
         end if;
     end function;
 
@@ -269,19 +276,6 @@ architecture ribbon of program_top is
         to_signed(0, 11)   -- 64
     );
 
-    -- Full-circle cosine from the quarter table.  i is a 256-step angle
-    -- (1.40625 deg/step).  Folded to ONE table read (four separate reads
-    -- would instance the ROM four times).
-    function f_cos(i : unsigned(7 downto 0)) return signed is
-        variable k : integer range 0 to 64;
-        variable v : signed(10 downto 0);
-    begin
-        if i(6) = '0' then k := to_integer(i(5 downto 0));
-        else               k := 64 - to_integer(i(5 downto 0)); end if;
-        v := C_COS(k);
-        if (i(7) xor i(6)) = '1' then return -v; else return v; end if;
-    end function;
-
     ----------------------------------------------------------------------
     -- frame-latched controls
     ----------------------------------------------------------------------
@@ -302,7 +296,7 @@ architecture ribbon of program_top is
     -- deliberate turn glides with sub-LSB smoothness.  P12 is deadbanded only
     -- (the performance slider stays immediate).
     signal s_t1, s_t3, s_t5 : unsigned(13 downto 0) := (others => '0');
-    signal s_z1 : unsigned(13 downto 0) := to_unsigned(256 * 16, 14);
+    signal s_z1 : unsigned(13 downto 0) := to_unsigned(128 * 16, 14);  -- one turn = 2^14
     signal s_z3 : unsigned(13 downto 0) := to_unsigned(293 * 16, 14);
     signal s_z5 : unsigned(13 downto 0) := to_unsigned(250 * 16, 14);
     signal s_d1, s_d3, s_d5 : signed(14 downto 0) := (others => '0');
@@ -312,7 +306,12 @@ architecture ribbon of program_top is
     signal s_dp : signed(10 downto 0) := (others => '0');
 
     -- raw quarter-table reads, then zoom-scaled step sizes
-    signal s_c0, s_s0 : signed(10 downto 0) := (others => '0');
+    signal s_c0, s_c1 : signed(10 downto 0) := (others => '0');
+    signal s_ix  : unsigned(7 downto 0) := (others => '0');            -- 256-step angle (1.40625 deg/step)
+    signal s_ck  : integer range 0 to 64 := 0;                         -- folded to the quarter table: ONE read
+    signal s_cng : std_logic := '0';                                   -- ... and its sign
+    signal s_dk1 : signed(9 downto 0) := (others => '0');              -- K1 against its hold
+    signal s_sn, s_ps : std_logic := '0';                              -- cosine / sine, pass (0 = lines, 1 = pixels)
     signal s_L    : unsigned(16 downto 0) := (others => '0');          -- K3 * 7
     signal s_zq   : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_oct  : unsigned(2 downto 0) := to_unsigned(2, 3);
@@ -340,10 +339,14 @@ architecture ribbon of program_top is
     signal s_fneg  : std_logic := '0';
     signal s_fabs  : unsigned(8 downto 0) := (others => '0');
     signal s_fmag  : unsigned(11 downto 0) := (others => '0');
-    signal s_astep : unsigned(16 downto 0) := (others => '0');
-    signal s_wvs   : unsigned(13 downto 0) := (others => '0');
-    signal s_aoff  : signed(22 downto 0) := (others => '0');    -- stripe march
-    signal s_woff  : unsigned(19 downto 0) := (others => '0');  -- ripple travel
+    signal s_spd   : unsigned(3 downto 0) := to_unsigned(8, 4); -- the field's share of a 1080p30 step, eighths
+    signal s_rep   : unsigned(3 downto 0) := (others => '0');
+    signal s_march : unsigned(18 downto 0) := (others => '0');  -- stripe march, 1/32768 stop (16 stops wrap)
+    signal s_seed  : unsigned(22 downto 0) := (others => '0');  -- the same in accumulator units
+    signal s_woff  : unsigned(22 downto 0) := (others => '0');  -- ripple travel, 2^23 a cycle
+    -- the walk from the screen centre to the top-left corner (in blanking)
+    signal s_wk    : unsigned(9 downto 0) := (others => '0');
+    signal s_ldw, s_wm, s_walk, s_wend : std_logic := '0';
     -- Resolution scaling: timing class, y step, the per-line virtual-line
     -- repeat counter, and the x-scaled per-pixel steps.  (Replaces v1.0.1's
     -- field_n-toggle interlace detect: core_top ties field_n high, so it
@@ -392,16 +395,17 @@ architecture ribbon of program_top is
     signal s_Wl         : unsigned(11 downto 0) := to_unsigned(720, 12);
     signal s_Wlm1       : unsigned(11 downto 0) := to_unsigned(719, 12);
     signal s_cxu        : unsigned(11 downto 0) := to_unsigned(360, 12);
+    signal s_cxm2       : unsigned(11 downto 0) := to_unsigned(359, 12);
     signal s_idle       : unsigned(12 downto 0) := (others => '0');
     signal s_earm       : std_logic := '0';
     signal s_fstart     : std_logic := '0';
     -- generated avid: parity-locked start, ends after the field-latched width
-    signal g_ph, g_arm, g_par, g_sel, g_avid, g_avid_q : std_logic := '0';
+    signal g_ph, g_arm, g_par, g_sel, g_avid, g_go : std_logic := '0';
     signal g_rsr : std_logic_vector(2 downto 0) := (others => '0');
     signal g_pc  : unsigned(3 downto 0) := "1000";
     signal g_x   : unsigned(11 downto 0) := (others => '0');
 
-    signal s_seq : unsigned(4 downto 0) := (others => '0');
+    signal s_seq : unsigned(5 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------
     -- projection + ripple accumulators (no multiplies anywhere here)
@@ -410,7 +414,8 @@ architecture ribbon of program_top is
     signal s_row0     : std_logic := '0';   -- first active row of the frame
     signal s_arow, s_apx : signed(22 downto 0) := (others => '0');  -- ribbons
     signal s_brow, s_bpx : signed(22 downto 0) := (others => '0');  -- cross weave
-    signal s_wphx, s_wphy : unsigned(19 downto 0) := (others => '0');
+    signal s_wphx, s_wphy, s_wy0 : unsigned(19 downto 0) := (others => '0');
+    signal s_mir : std_logic := '0';   -- the pixel accumulators run backwards (Chevron's right half, the walk)
 
     ----------------------------------------------------------------------
     -- pattern pipeline
@@ -534,8 +539,7 @@ begin
             end if;
             if g_pc = 15 then g_par <= '1';
             elsif g_pc = 0 then g_par <= '0'; end if;
-            g_avid_q <= g_avid;
-            if (g_sel = '0' and g_rsr(1) = '1') or (g_sel = '1' and g_rsr(2) = '1') then
+            if g_go = '1' then
                 g_avid <= '1';
             elsif g_avid = '1' and g_x = s_Wlm1 then
                 g_avid <= '0';
@@ -570,7 +574,7 @@ begin
     -- pixel path reads.  Both run only while avid = '0'.
     ------------------------------------------------------------------------
     p_frame : process(clk)
-        variable v_idx : unsigned(7 downto 0);
+        variable v_q2  : unsigned(1 downto 0);
         variable v_p7  : unsigned(12 downto 0);
         variable v_q   : unsigned(8 downto 0);
         variable v_pa  : integer range 0 to 6;
@@ -582,8 +586,12 @@ begin
     begin
         if rising_edge(clk) then
             m_p <= m_a * m_b;
+            -- full-circle cosine from the quarter table: s_ix -> fold -> s_c1
+            if s_ix(6) = '0' then s_ck <= to_integer(s_ix(5 downto 0));
+            else                  s_ck <= 64 - to_integer(s_ix(5 downto 0)); end if;
+            s_cng <= s_ix(7) xor s_ix(6);
+            if s_cng = '1' then s_c1 <= -C_COS(s_ck); else s_c1 <= C_COS(s_ck); end if;
             if s_fstart = '1' then
-                s_t1  <= unsigned(registers_in(0)) & "0000";
                 s_k2  <= unsigned(registers_in(1));
                 s_t3  <= unsigned(registers_in(2)) & "0000";
                 s_k4  <= unsigned(registers_in(3));
@@ -600,29 +608,40 @@ begin
                 s_bph   <= (others => '0');
                 s_bdone <= '0';
                 b_we    <= (others => '0');
-                s_seq   <= to_unsigned(24, 5);
+                s_seq   <= to_unsigned(39, 6);
             elsif data_in.avid = '0' then
                 if s_seq /= 0 then
                     -- ONE derived term per cycle: per-frame logic is timed at
                     -- the pixel clock, so a fat cone here caps Fmax exactly
                     -- like a pixel-path one.
+                    s_seq <= s_seq - 1;
+                    s_ldw <= '0'; s_wend <= '0';
                     case to_integer(s_seq) is
-                        when 24 =>
-                            -- GLIDE 1/3: distance to the knob
-                            s_d1 <= signed('0' & s_t1) - signed('0' & s_z1);
+                        when 39 =>
+                            -- ANGLE holds still for a knob that wavers by one
+                            -- count; the ease below then lands on it exactly
+                            s_dk1 <= signed(unsigned(registers_in(0)) - s_t1(13 downto 4));
+                        when 38 =>
+                            if s_dk1 > 1 or s_dk1 < -1 then
+                                s_t1 <= unsigned(registers_in(0)) & "0000";
+                            end if;
+                        when 37 =>
+                            -- GLIDE 1/3: distance to the knob.  K1 is a whole
+                            -- turn, so its distance wraps: the short way round
+                            s_d1 <= resize(signed(s_t1 - s_z1), 15);
                             s_d3 <= signed('0' & s_t3) - signed('0' & s_z3);
                             s_d5 <= signed('0' & s_t5) - signed('0' & s_z5);
                             s_dp <= signed('0' & s_tp) - signed('0' & s_zp);
-                        when 23 =>
+                        when 36 =>
                             -- GLIDE 2/3: ease step, zero inside the deadband
-                            if s_d1 > 40 or s_d1 < -40 then s_g1 <= shift_right(s_d1, 3);
-                            else                            s_g1 <= (others => '0'); end if;
+                            if s_d1 > 0 then s_g1 <= shift_right(s_d1, 3) + 1;
+                            else             s_g1 <= shift_right(s_d1, 3); end if;
                             if s_d3 > 40 or s_d3 < -40 then s_g3 <= shift_right(s_d3, 3);
                             else                            s_g3 <= (others => '0'); end if;
                             if s_d5 > 40 or s_d5 < -40 then s_g5 <= shift_right(s_d5, 3);
                             else                            s_g5 <= (others => '0'); end if;
                             if s_dp > 1 or s_dp < -1 then s_zp <= s_tp; end if;
-                        when 22 =>
+                        when 35 =>
                             -- GLIDE 3/3
                             v_zs := signed('0' & s_z1) + s_g1;
                             s_z1 <= unsigned(v_zs(13 downto 0));
@@ -630,54 +649,38 @@ begin
                             s_z3 <= unsigned(v_zs(13 downto 0));
                             v_zs := signed('0' & s_z5) + s_g5;
                             s_z5 <= unsigned(v_zs(13 downto 0));
-                        when 21 =>
-                            -- ANGLE (K1): 128 steps over 0..180 deg.  Both
-                            -- quarter-table reads happen here; the zoom
-                            -- multiply is a SEPARATE cycle.
-                            v_idx := '0' & s_z1(13 downto 7);
-                            s_c0 <= f_cos(v_idx);
-                            s_s0 <= f_cos(v_idx + 192);      -- sin = cos(-90)
+                        when 34 =>
                             s_Wlm1 <= s_Wl - 1;
                             s_cxu  <= '0' & s_Wl(11 downto 1);
-                        when 20 =>
+                        when 33 =>
                             -- SCALE (K3): 7 octaves over the knob.  L = K3*7
                             -- in 10.4 -> octave = L(16:14), mantissa L(13:6).
                             s_L <= shift_left(resize(s_z3, 17), 3) - resize(s_z3, 17);
-                        when 19 =>
+                            s_cxm2 <= s_cxu - 2;
+                        when 32 =>
                             s_zq  <= C_ZOOM(to_integer(s_L(13 downto 6)));
                             s_oct <= s_L(16 downto 14);
-                        when 18 =>
+                        when 31 =>
                             -- second register on the table read (a ROM may map
                             -- to EBR and absorb the first one)
                             s_zoom <= s_zq;
                             s_qsh  <= 7 + to_integer(s_oct);
-                        when 17 =>
-                            m_a <= resize(s_c0, 12);
-                            m_b <= signed(resize(s_zoom, 11));
-                        when 16 =>
-                            m_a <= resize(s_s0, 12);
-                        when 15 =>
-                            s_ca <= resize(shift_right(m_p, 8), 11);
+                        when 30 =>
                             -- WARP (P12): SQUARED, so the low end stays fine
                             -- and the top folds the ribbons over themselves.
                             m_a <= signed(resize(s_zp, 12));
                             m_b <= signed(resize(s_zp, 11));
-                        when 14 =>
-                            s_sa <= resize(shift_right(m_p, 8), 11);
-                        when 13 =>
+                        when 28 =>
                             s_wsq <= unsigned(m_p(19 downto 0));
-                        when 12 =>
+                        when 27 =>
                             -- ...held in PIXELS: the accumulator moves zoom
                             -- units per pixel, so scale the depth by the zoom
                             -- (Scale then never changes the bend, and the
                             -- octave seam can't jump it).
                             m_a <= signed(resize(s_wsq(19 downto 9), 12));
                             m_b <= signed(resize(s_zoom, 11));
-                        when 11 =>
-                            null;
-                        when 10 =>
+                        when 25 =>
                             s_wamp <= unsigned(m_p(19 downto 8));     -- slice: <= 4094 overflows a signed resize
-                        when 9 =>
                             -- RIPPLE (K5): warp wavelength.  step 128..16511
                             -- of a 2^20 phase = ~8000 px down to ~64 px.
                             s_wstep <= resize(s_z5, 15) + 128;
@@ -685,17 +688,16 @@ begin
                             if v_c > 5 then v_c := 5; end if;
                             s_gsh   <= v_c;
                             s_gspec <= to_unsigned(300, 9) - resize(s_k6(9 downto 3), 9);
-                        when 8 =>
+                        when 24 =>
                             -- GLOSS body: how hard each ribbon is rounded and
                             -- how hot the specular line running along it is.
                             s_gdif <= s_k6(9 downto 2);
                             s_gspc <= '0' & s_k6(9 downto 1);
-                        when 7 =>
                             -- FLOW (K2): bipolar about 512, no adder needed
                             s_fneg <= not s_k2(9);
                             if s_k2(9) = '1' then s_fabs <= s_k2(8 downto 0);
                             else                  s_fabs <= not s_k2(8 downto 0); end if;
-                        when 6 =>
+                        when 23 =>
                             -- piecewise-exponential speed, deadband at centre
                             if s_fabs < 16 then
                                 s_fmag <= (others => '0');
@@ -704,26 +706,92 @@ begin
                                 s_fmag <= shift_left(resize(s_fabs(5 downto 2), 12) + 16,
                                                      to_integer(s_fabs(8 downto 6)));
                             end if;
-                        when 5 =>
-                            -- stripes march in STOPS per frame at any Scale:
-                            -- a stop is 2^(12+oct) accumulator units
-                            s_astep <= shift_left(resize(s_fmag(11 downto 2), 17),
-                                                  to_integer(s_oct));
-                            s_wvs   <= s_fmag & "00";
-                        when 4 =>
+                            s_rep <= s_spd;
+                        when 22 =>
+                            -- the stripes march in STOPS at any Scale (Scale
+                            -- then never moves the march) and the ripples
+                            -- travel; both step once per eighth of a 1080p30
+                            -- frame that this field lasts, so every format
+                            -- moves at the same speed
                             if s_fneg = '1' then
-                                s_aoff <= s_aoff - signed(resize(s_astep, 23));
-                                s_woff <= s_woff - resize(s_wvs, 20);
+                                s_march <= s_march - resize(s_fmag(11 downto 2), 19);
+                                s_woff  <= s_woff - resize(s_fmag & "00", 23);
                             else
-                                s_aoff <= s_aoff + signed(resize(s_astep, 23));
-                                s_woff <= s_woff + resize(s_wvs, 20);
+                                s_march <= s_march + resize(s_fmag(11 downto 2), 19);
+                                s_woff  <= s_woff + resize(s_fmag & "00", 23);
                             end if;
-                        when 3 =>
-                            -- resolution scaling: per-pixel steps x xstep
-                            s_cax <= f_xss(s_ca, s_sd, s_h7);
-                            s_sax <= f_xss(s_sa, s_sd, s_h7);
-                            v_wx  := f_xss(signed('0' & s_wstep), s_sd, s_h7);
+                            s_rep <= s_rep - 1;
+                            if s_rep /= 1 then s_seq <= s_seq; end if;
+                        when 21 =>
+                            -- the march in accumulator units: a stop is
+                            -- 2^(12+oct) of them
+                            s_seed <= resize(s_march(18 downto 3), 23);
+                            s_rep  <= resize(s_oct, 4);
+                        when 20 =>
+                            if s_rep /= 0 then
+                                s_seed <= s_seed(21 downto 0) & '0';
+                                s_rep  <= s_rep - 1;
+                                s_seq  <= s_seq;
+                            end if;
+                            s_ps <= '0';
+                        -- THE PIVOT.  Everything turns, zooms and spreads about
+                        -- the middle of the screen: the accumulators are set to
+                        -- the march there and then walked back to the top-left
+                        -- corner by their own adders, first 540 virtual lines
+                        -- (pass 0: a line step is a pixel step at Angle - 90
+                        -- degrees), then half the width (pass 1).
+                        when 19 =>
+                            s_ldw <= '1';
+                            s_sn  <= '0';
+                        when 18 =>
+                            -- ANGLE (K1): cosine, then sine = cosine 90 degrees
+                            -- back; table entries 1.4 degrees apart, the low
+                            -- six bits interpolate
+                            v_q2 := unsigned'('0' & s_sn) + unsigned'('0' & (not s_ps));
+                            s_ix <= (s_z1(13 downto 12) - v_q2) & s_z1(11 downto 6);
+                        when 17 =>
+                            s_ix <= s_ix + 1;       -- s_ck, then s_c1 follow it
+                        when 15 =>
+                            s_c0 <= s_c1;
+                        when 14 =>
+                            m_a <= resize(s_c1, 12) - resize(s_c0, 12);
+                            m_b <= signed(resize(s_z1(5 downto 0), 11));
+                        when 12 =>
+                            s_c0 <= s_c0 + resize(shift_right(m_p, 6), 11);
+                        when 11 =>
+                            m_a <= resize(s_c0, 12);
+                            m_b <= signed(resize(s_zoom, 11));
+                        when 9 =>
+                            s_sn <= '1';
+                            if s_sn = '0' then
+                                s_ca <= resize(shift_right(m_p, 8), 11);
+                                s_seq <= to_unsigned(18, 6);
+                            else
+                                s_sa <= resize(shift_right(m_p, 8), 11);
+                            end if;
+                        when 8 =>
+                            -- resolution scaling: per-pixel steps x xstep (a
+                            -- line step has none)
+                            s_cax <= f_xss(s_ca, s_sd and s_ps, s_h7 and s_ps);
+                            s_sax <= f_xss(s_sa, s_sd and s_ps, s_h7 and s_ps);
+                            v_wx  := f_xss(signed('0' & s_wstep), s_sd and s_ps, s_h7 and s_ps);
                             s_wsx <= unsigned(v_wx(15 downto 0));   -- <= 33022: slice
+                            s_wm  <= '1';
+                            if s_ps = '1' then s_wk <= s_cxu(9 downto 0);
+                            else               s_wk <= to_unsigned(540, 10); end if;
+                        when 7 =>
+                            if s_wk = 0 then
+                                s_walk <= '0';
+                            else
+                                s_walk <= '1';
+                                s_wk   <= s_wk - 1;
+                                s_seq  <= s_seq;
+                            end if;
+                        when 6 =>
+                            s_wend <= '1';
+                            s_wm   <= '0';
+                            s_ps   <= '1';
+                            if s_ps = '0' then s_seq <= to_unsigned(19, 6); end if;
                         when 2 =>
                             -- PALETTE (K4): position through the 7 ramps, and
                             -- the crossfade weight to the NEXT one (wraps 6->0
@@ -740,7 +808,6 @@ begin
                         when others =>
                             null;
                     end case;
-                    s_seq <= s_seq - 1;
                 elsif s_bdone = '0' then
                     -- PALETTE CROSSFADE, 5 cycles per stop.  Every step is
                     -- deliberately thin: fetch, SUBTRACT (its own cycle -- with
@@ -804,9 +871,12 @@ begin
     -- (interlace-safe -- see the DDA/field phase trap), driven by the
     -- generated avid, and mirrored past screen centre when CHEVRON is on.
     ------------------------------------------------------------------------
+    -- the picture line starts at the next clock edge: the accumulators load
+    -- the first pixel together with the avid
+    g_go <= g_rsr(1) when g_sel = '0' else g_rsr(2);
+
     p_acc : process(clk)
         variable v_ar, v_br : signed(22 downto 0);
-        variable v_wr : unsigned(19 downto 0);
         variable v_yt : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
@@ -816,24 +886,54 @@ begin
                 when 5 | 6 | 14     => s_sd <= '0'; s_h7 <= '1';
                 when others         => s_sd <= '0'; s_h7 <= '0';
             end case;
+            -- eighths of a 1080p30 step per field: 60, 50, 24 / 25, 30 fields
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_spd <= to_unsigned(4, 4);
+                when 1 | 5 | 8 | 12          => s_spd <= to_unsigned(5, 4);
+                when 3 | 9 | 11              => s_spd <= to_unsigned(10, 4);
+                when others                  => s_spd <= to_unsigned(8, 4);
+            end case;
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
+
+            -- backwards: right of the centre with Chevron, and for the walk
+            if s_wm = '1' then
+                s_mir <= '1';
+            elsif g_avid = '0' then
+                s_mir <= '0';
+            elsif g_x = s_cxm2 then
+                s_mir <= s_chev;
+            end if;
+
+            -- the walk's ends: the ripple phase of the first line, then the
+            -- one of the first column
+            if s_wend = '1' then
+                s_wy0  <= s_wphy;
+                s_wphx <= s_wy0;
+            end if;
 
             if s_fstart = '1' then
                 s_newframe <= '1';
                 s_yrep     <= (others => '0');
-            elsif g_avid = '1' and g_avid_q = '0' then
+            elsif s_ldw = '1' then
+                -- the values at the screen centre
+                if s_ps = '0' then
+                    s_apx <= signed(s_seed);
+                    s_bpx <= signed(s_seed);
+                end if;
+                s_wphy <= s_woff(22 downto 3);
+            elsif g_go = '1' and g_avid = '0' then
                 -- (core_top ties field_n high, so there is no bottom-field
                 -- phase to apply: both 480i fields draw the same rows)
+                -- (the first line's values wait in the pixel accumulators)
                 if s_newframe = '1' then
-                    v_ar := s_aoff;
-                    v_br := s_aoff;
-                    v_wr := s_woff;
+                    v_ar := s_apx;
+                    v_br := s_bpx;
                     v_yt := s_ys;
                     s_newframe <= '0';
                 else
                     v_ar := s_arow + s_sa;
                     v_br := s_brow + s_ca;
-                    v_wr := s_wphx + s_wstep;
+                    s_wphx <= s_wphx + s_wstep;
                     v_yt := resize(s_yf, 12) + s_ys;
                 end if;
                 -- virtual lines the NEXT row advances: this row start does
@@ -844,10 +944,9 @@ begin
                 s_row0 <= s_newframe;
                 s_arow <= v_ar;  s_apx <= v_ar;
                 s_brow <= v_br;  s_bpx <= v_br;
-                s_wphx <= v_wr;
-                s_wphy <= s_woff;
-            elsif g_avid = '1' then
-                if s_chev = '1' and g_x >= s_cxu then
+                s_wphy <= s_wy0;
+            elsif g_avid = '1' or s_walk = '1' then
+                if s_mir = '1' then
                     s_apx  <= s_apx - s_cax;     -- mirror about screen centre
                     s_bpx  <= s_bpx + s_sax;
                     s_wphy <= s_wphy - s_wsx;
@@ -1033,7 +1132,8 @@ begin
             lw_x  <= r_x;
             lw_y  <= r_y;
             gpl   <= r_y;
-            gpl_d <= gpl;
+            -- the first pixel has no left neighbour: it takes itself
+            if lw_en = '0' then gpl_d <= r_y; else gpl_d <= gpl; end if;
 
             -- L1: gradients (gpl=P, gpl_d=P-1 horizontal, lb_rd=P one line up)
             ggx <= signed('0' & gpl) - signed('0' & gpl_d);
@@ -1106,7 +1206,10 @@ begin
                 cy_sr(4) <= cy_sr(3); cu_sr(4) <= cu_sr(3); cv_sr(4) <= cv_sr(3);
             end if;
 
-            o_y <= f_cleg(signed(resize(cy_sr(4), 12)) + resize(g_add, 12));
+            -- held after the last pixel: the filter's right neighbour there
+            if s_avid_sr(C_GATE_IDX + 1) = '1' then
+                o_y <= f_cleg(signed(resize(cy_sr(4), 12)) + resize(g_add, 12));
+            end if;
             o_u <= cv_sr(4);
             o_v <= cu_sr(4);
 
@@ -1116,9 +1219,10 @@ begin
             -- folds it into 1-px full-swing spikes.  Rope (no wrap edge) or
             -- this low-pass on the DIAG build cleared them on hardware.  A
             -- full black<->white step becomes a 2-px ramp -- reads as AA at
-            -- HD.  Chroma untouched.  Blanking is re-gated here: the taps
-            -- mix the neutral blanking value into the edge pixels.
-            f_y1 <= o_y;  f_y2 <= f_y1;
+            -- HD.  Chroma untouched.  Blanking is re-gated here, and the
+            -- line's first and last pixel are their own outer neighbours.
+            f_y1 <= o_y;
+            if s_avid_sr(C_LATENCY - 2) = '0' then f_y2 <= o_y; else f_y2 <= f_y1; end if;
             f_u1 <= o_u;  f_v1 <= o_v;
             if s_avid_sr(C_LATENCY - 2) = '0' then
                 f_out_y <= to_unsigned(64, 10);

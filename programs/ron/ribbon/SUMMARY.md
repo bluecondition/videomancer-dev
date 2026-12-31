@@ -17,9 +17,9 @@ symmetric ropes (S10) or wrapped in dark outlines (S11).
 | ctl | name | what it does | |
 |---|---|---|---|
 | **P12** | **Warp** | bend depth, squared, 0 → ~180 px per axis (fold-over climax) | **continuous** |
-| K1 | **Angle** | stripe rotation, 0 → 180° | 128 steps, glided |
+| K1 | **Angle** | rotation about the middle, one whole turn, ends alike | **continuous**, glided the short way |
 | K2 | **Flow** | bipolar: stripes march + ripples travel; centre = still | **continuous** |
-| K3 | **Scale** | ribbon size, 7 octaves, exponential | **continuous**, glided |
+| K3 | **Scale** | ribbon size, 7 octaves, exponential, about the middle | **continuous**, glided |
 | K4 | **Palette** | crossfade through 7 ramps, wrapping | **continuous** |
 | K5 | **Ripple** | warp wavelength, ~8000 → ~64 px | **continuous**, glided |
 | K6 | **Gloss** | rounding + specular line + seam emboss | |
@@ -33,6 +33,32 @@ Presets: Rainbow, Bakeshop, Bunting, Tartan, Licorice Rope, Flat Bands,
 Sugar Storm (translated from v0.2 to keep each one's size and bend; still to
 be re-captured from hardware).  Defaults reproduce SUGARCOAT's taffy pitch:
 45°, 32-unit stops.
+
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **Scale zooms smoothly (scale-jump).** The march is counted in ribbon stops (`s_march`, 1/32768 stop) and
+  shifted to the octave in use (`s_seed`, one bit per sequencer step), so nothing jumps where K3 passes from one octave
+  to the next. Change per frame across the old jump at 43 %: 235 before, 85 and falling now.
+- **Angle and Scale work from the middle (turn-about-centre).** K1 is one whole turn with both ends alike, moves
+  smoothly (6-bit interpolation in the angle table) and glides the short way round (14-bit wrap). The blanking
+  sequencer starts the pixel accumulators at the screen centre and runs them backwards to the top-left corner
+  (`s_walk`: 540 lines, then half the width), so no multiplier was added. K5 Ripple opens from the middle too. All K1
+  values in the TOML are halved: same angles as before; the stripes stand in another phase.
+- **Sugar Storm** is a screen of ringed sweets in the first palette (K1 200, K2 880, K3 330, K4 20, K5 420, K6 820,
+  P12 820, Chevron, Plaid, Rope) and no longer fine beige noise.
+- **Outer pixel columns.** The output smoothing takes the edge pixel as its own neighbour (`o_y`, `f_y2`), so the
+  edges are not dark. The first column showed the last pixel of the line before in all versions: the accumulators
+  loaded one clock after the picture window opened. They now load with it (`g_go`), and the emboss takes the first
+  pixel as its own left neighbour (`gpl_d`).
+- **Same speed on every format.** March and ripple step in eighths of the 1080p30 step (`s_spd`, 4 / 5 / 8 / 10).
+- **Preset Init** (the power-up picture) comes first; eight presets.
+- Router: the gloss sum `f_xss` (r + r/2) put one net on two pins of a cell and hung the router on some seeds; its
+  sign now stays out of the adder.
+- Left out: the thick-bars cure (Ron: skip).
+- Timing: the new angle table is read in two steps (fold, then table and sign). Build, `[firmware] seed = 3` as
+  before: HD Standalone 81.3 MHz, 6,907 cells (the published version had 75.5 MHz); HD Analog 83.2 MHz, 6,772 cells,
+  8 block RAM; HD HDMI 86.0 MHz; HD Dual 82.9 MHz, 6,893 cells. Seed 1 also passes all four. Latency 20.
+- Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 83.20, SD Analog 84.58, HD HDMI 86.01, SD HDMI 78.89, HD Dual 82.91, SD Dual 82.82, HD Standalone 81.31, SD Standalone 81.63; HD HDMI HSYNC +0.95 ns.
 
 ## v0.3.0 (2026-10-05) — finalization pass
 

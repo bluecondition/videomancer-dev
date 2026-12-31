@@ -8,9 +8,9 @@ Full-screen glossy candy ribbons: diagonal palette stripes that rotate, flow and
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | Angle | 0–180deg | Stripe rotation |
+| K1 | Angle | 0–360deg | Turns the ribbons about the middle of the screen, one whole turn; both ends are the same angle |
 | K2 | Flow | -100–100% | Stripes march and ripples travel; centre = still |
-| K3 | Scale | 0–100% | Ribbon size, over 7 octaves |
+| K3 | Scale | 0–100% | Ribbon size, over 7 octaves; it zooms about the middle of the screen |
 | K4 | Palette | 0–100% | Crossfades through 7 candy colour ramps |
 | K5 | Ripple | 0–100% | Bend wavelength, from very long to tight |
 | K6 | Gloss | 0–100% | Rounding, specular highlight and seam emboss |
@@ -23,12 +23,12 @@ Full-screen glossy candy ribbons: diagonal palette stripes that rotate, flow and
 
 ## Presets
 
-Rainbow, Bakeshop, Bunting, Tartan, Licorice Rope, Flat Bands, Sugar Storm.
+Init, Rainbow, Bakeshop, Bunting, Tartan, Licorice Rope, Flat Bands, Sugar Storm.
 
 ## Technical notes
 
 - Program type: synthesis; core `yuv444_30b`.
-- Input-to-output latency: 16 clocks (`processing_delay_clks`).
+- Input-to-output latency: 20 clocks (`processing_delay_clks`).
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License
