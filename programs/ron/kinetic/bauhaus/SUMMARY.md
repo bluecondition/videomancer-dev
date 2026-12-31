@@ -1,5 +1,27 @@
 # Bauhaus (Kinetic)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **K6 Camera, bottom half** (`bauhaus.vhd`, p_ctrl, zc 52 .. 54): below K6 512 the cell threshold is c_t = 125 + (512 - k) x 3/32
+  (171 at k = 8) instead of 13 + (1023 - k) x 7/32 (237 at 0), so the brightest cells turn into the picture from the
+  first few percent. From 512 up nothing changed (125 there on both lines); k < 8 sets 255 = the poster alone. Street clip,
+  old against new (10-bit codes): K6 32 d 10.6, 128 d 10.7, 256 d 11.9, 384 d 13.7, 512 / 756 / 1023 d 0. On the faces clip
+  each of 32, 128, 256, 384, 512 shows more cells than the one before. Sequencer only, the pixel path is untouched.
+- **Preset Shape Halftone**: K1 0 (was 250), K4 1023 (was 512): small tiles at full contrast, bright places go solid and the
+  subject can be followed (street d 242, faces d 168). The other presets keep K4 512.
+- **Same speed in every format** (s_rk, s_ospd): the wave's rate constant and the Osc drift are stepped in eighths of the 1080p30 step
+  (60 fields/s 4, 50 5, 30 8, 24 / 25 10). 1080p30 is unchanged; 720p60 and SD ran twice as fast before.
+- Done before this pass: HSYNC / VSYNC wait four clocks (latency 48), the Osc counter has 11 bits (14 now), all presets store twelve controls.
+- Regression: power-up and all presets at their published register values d = 0.00 (720p); power-up d = 0 at 1080p30 and 480i too.
+- **Two changes for the build only** (pictures d 0.00): c_off (zc 45 .. 48) is summed from unsigned terms, because the old signed
+  c6_e put one net on two pins of a LUT and HD Dual hung in the router on seed 2 (the 1.0.0 code had it too); the start of
+  the blend table fill is decoded one clock ahead (t_go), it was the slowest path everywhere (HD Analog seed 2: 73.5 -> 85.8 MHz).
+- Size: 7,175 cells, 27 RAM (HD Analog); 7,289 cells, 28 RAM (HD Dual). Fmax on seeds 2 (the TOML's) / 3 / 4: HD Analog
+  85.8 / 81.6 / 81.9 MHz, HD HDMI 87.7 / 90.7 / 92.6, HD Dual 81.2 / 81.5 / 86.7, HD Standalone 78.0 / 80.1 / 80.1.
+  Latency check PASS, 48.
+- Motion stepped once per field: c_ph (wave phase, zc 20) and s_ot (Osc lattice drift), both by the eighths above.
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 85.83, SD Analog 85.71, HD HDMI 87.67, SD HDMI 91.67, HD Dual 81.17, SD Dual 76.73, HD Standalone 77.96, SD Standalone 77.94; HD HDMI HSYNC -0.52 ns.
+
 **v0.2.0 (2026-11-23): K4 Rate -> Contrast** (see the last section). Flash `out/rev_b/ron/kinetic/bauhaus.vmprog`.
 v0.1.3 sources + vmprog kept in `.heirloom_work/rb_bauhaus/*.v0.1.3`. (Older build notes are kept below.)
 
@@ -45,7 +67,7 @@ a different colour.
 | K3 | Mix | share of straight motifs, 0 (all curved) .. 16 sixteenths (all straight); default 5/16 |
 | K4 | Contrast | v0.2.0 (was Rate, now fixed at 640 = about 19 s per wave cycle): the camera halftone's contrast about the middle level, x 0.25 (0 %) .. x 1 (50 %, default: the v0.1.0 linear mapping) .. x 5 (100 % = the v0.1.3 default look), one octave per knob quarter, glided |
 | K5 | Colour | the 16 shared palettes with hysteresis (ground, A, B, accent: all four are used as cell and figure colours). Was K6 until v0.1.1 |
-| K6 | Camera | camera / Osc strength, default 100 % (v0.2.0): the luma threshold that hands cells from the poster to the halftone, brightest first. 0 % = the poster alone, 100 % = every cell above black |
+| K6 | Camera | camera / Osc strength, default 100 % (v0.2.0): the luma threshold that hands cells from the poster to the halftone, brightest first. 0 % = the poster alone, 100 % = every cell above black; v1.1.0: flatter line below 50 %, so the brightest cells come in from the first few percent |
 | S7 | Wave | Smooth / Snap (the grid dwells, then re-rolls in bursts) |
 | S8 | Field | Linear (diagonal sweep) / Radial (octagonal ripple from the centre) |
 | S9 | Gutters | Off / On: ground-colour lines between the cells, 4 px + 1/8 of the cell wide |

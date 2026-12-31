@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Bauhaus v0.2.0 -- Kinetic.
+-- Bauhaus v1.1.0 -- Kinetic.
 --
 -- A grid of shape tiles (Bauhaus geometric posters, generative "shape tile" grids): every cell holds one
 -- primitive in two flat palette colours.
@@ -27,7 +27,8 @@
 --                (v0.2.0; was Rate, now fixed at the old default 640: about 19 s per wave cycle)
 --   K5  Colour   the 16 shared palettes (was K6; Spread is fixed at 354 = phase step per cell, square law)
 --   K6  Camera   camera / Osc strength (v0.2.0): the threshold that hands cells from the poster to the
---                halftone, brightest first: 0 % = the poster alone, 100 % = every cell above black
+--                halftone, brightest first, from the first few percent on: 0 % = the poster alone,
+--                100 % = every cell above black
 --   S7  Wave     Smooth / Snap
 --   S8  Field    Linear / Radial
 --   S9  Gutters  Off / On (ground lines between the cells)
@@ -167,6 +168,7 @@ architecture bauhaus of program_top is
     signal tt_q, tt_wd  : std_logic_vector(31 downto 0) := (others => '0');
     signal tt_we : std_logic := '0';
     signal t_run : std_logic := '0';
+    signal t_go  : std_logic := '0';   -- start of the fill, decoded one clock ahead (it was the slowest path)
     signal t_ph, t_co : unsigned(3 downto 0) := (others => '0');
     signal t_a, t_b : unsigned(1 downto 0) := (others => '0');
     signal t_ay : unsigned(9 downto 0) := (others => '0');
@@ -259,7 +261,10 @@ architecture bauhaus of program_top is
 
     -- [C] source
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(23 downto 0) := to_unsigned(1193046, 24);    -- the wave's rate constant x that / 8
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_sv  : unsigned(7 downto 0) := (others => '0');
@@ -283,7 +288,6 @@ architecture bauhaus of program_top is
     signal c6_d  : signed(13 downto 0) := (others => '0');
     signal c6_t  : unsigned(13 downto 0) := (others => '0');
     signal c_cg  : unsigned(6 downto 0) := to_unsigned(20, 7);
-    signal c6_e  : signed(7 downto 0) := (others => '0');
     signal c_off : signed(13 downto 0) := (others => '0');
     -- K6 Camera (v0.2.0): strength = the cell threshold c_t (held below it keeps the poster), +-4 deadband
     signal c6k   : unsigned(9 downto 0) := to_unsigned(1023, 10);
@@ -469,6 +473,12 @@ begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13     => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(1193046, 24);
+                when 3 | 9 | 11 => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(1491308, 24);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4); s_rk <= to_unsigned(745654, 24);
+                when others     => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(596523, 24);
+            end case;
             s_xsr <= f_vstep_x(s_tid);
 
             -- vblank zone: no avid for 1024 clocks
@@ -582,7 +592,7 @@ begin
                         z_fa(14 downto 0) <= c_s;                         z_fb <= resize(unsigned(v_i), 24);
                     when 7  => z_fa(12 downto 0) <= s_gp;                 z_fb <= resize(s_gp, 24);           -- shuffle^2
                     when 8  => z_fa(8 downto 0)  <= s_vm;                 z_fb <= to_unsigned(900, 24);       -- rate exponent
-                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= to_unsigned(1193046, 24);   -- rate (10)
+                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= s_rk;   -- rate (10)
                 end case;
             end if;
             if z_ld = '1' then
@@ -651,13 +661,17 @@ begin
                             when others => v_cg := to_unsigned(40, 7);
                         end case;
                         c_cg <= v_cg + resize(c6_t(13 downto 8), 7);
-                    when 45 => c6_e <= signed(resize(c_cg, 8)) - to_signed(20, 8);
-                    when 46 => c_off <= shift_left(resize(c6_e, 14), 6) + shift_left(resize(c6_e, 14), 4);
-                    when 47 => c_off <= c_off + shift_left(resize(c6_e, 14), 3);
-                    when 48 => c_off <= c_off + shift_left(resize(c6_e, 14), 1);
+                    -- c_off = 90 c_cg - 1800, one add a state (unsigned terms: no sign bit on both inputs of a LUT,
+                    -- which can hang nextpnr's router1)
+                    when 45 => c_off <= signed(resize(c_cg & "000000", 14)) - to_signed(1800, 14);
+                    when 46 => c_off <= c_off + signed(resize(c_cg & "0000", 14));
+                    when 47 => c_off <= c_off + signed(resize(c_cg & "000", 14));
+                    when 48 => c_off <= c_off + signed(resize(c_cg & "0", 14));
                     -- K6 Camera (v0.2.0): strength as the cell threshold.  Cells whose held luma is below c_t keep
                     -- the poster; the rest are halftoned at K4's contrast (level >= 1).  c_t = 13 + (1023 - k) x 7/32
-                    -- (237 .. 13): 0 % = the poster alone, 100 % = every cell above black (= v0.1.3's rule).
+                    -- from the middle up (125 .. 13: 100 % = every cell above black, v0.1.3's rule); below it the
+                    -- flatter 125 + (512 - k) x 3/32 (171 at k = 8), so the brightest cells come in from the first
+                    -- few percent; k < 8 = 255 = the poster alone.
                     -- +-4 deadband, latched unconditionally on the first field.
                     when 49 => c6k_r <= unsigned(registers_in(5));
                     when 50 => c6k_d <= signed(resize(c6k_r, 11)) - signed(resize(c6k, 11));
@@ -666,8 +680,12 @@ begin
                         c6k_v <= '1';
                     when 52 =>
                         v_cn := not c6k;
-                        c_t <= v_cn(9 downto 2) - resize(v_cn(9 downto 5), 8);
-                    when 53 => c_t <= c_t + 13;
+                        if c6k(9) = '1' then c_t <= v_cn(9 downto 2) - resize(v_cn(9 downto 5), 8);
+                        else c_t <= resize(v_cn(8 downto 4), 8) + resize(v_cn(8 downto 5), 8); end if;
+                    when 53 =>
+                        if c6k(9) = '1' then c_t <= c_t + 13; else c_t <= c_t + 125; end if;
+                    when 54 =>
+                        if c6k(9 downto 3) = 0 then c_t <= (others => '1'); end if;
 
                     -- pitch: e = 0.25 + k1 * 3.13 octaves (Q8), P = 32 * 2^e, 2^-e
                     when 60 => z_e <= to_unsigned(64, 11) + resize(f_acc(23 downto 13), 11);
@@ -746,7 +764,9 @@ begin
     begin
         if rising_edge(clk) then
             tt_we <= '0';
-            if s_zone = '1' and s_zc = 28 then
+            t_go <= '0';
+            if s_zone = '1' and s_zc = 27 then t_go <= '1'; end if;
+            if t_go = '1' then
                 t_run <= '1'; t_ph <= (others => '0'); t_a <= "00"; t_b <= "00";
             elsif t_run = '1' then
                 t_ph <= t_ph + 1;
@@ -858,11 +878,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_tx := f_tri7(s_ox(15 downto 8)); v_ty := f_tri7(s_oy(15 downto 8));
             v_s := resize(v_tx, 8) + resize(v_ty, 8);
             v_o := v_s - shift_right(v_s, 3);

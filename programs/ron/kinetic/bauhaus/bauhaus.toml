@@ -6,7 +6,7 @@
 processing_delay_clks = 48
 program_id = "com.czartroniks.bauhaus"
 program_name = "Bauhaus"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -178,10 +178,10 @@ linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Shape Halftone"
-rotary_potentiometer_1 = 250
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 0
-rotary_potentiometer_4 = 512
+rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 32
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 0

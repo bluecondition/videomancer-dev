@@ -13,7 +13,7 @@ Bauhaus shape tiles: discs, arcs, bars and triangles in a grid, re-rolled by tra
 | K3 | Mix | 0–100% | Balance of curved and straight figures: all discs and arcs at 0%, all bars, triangles and squares at 100%. |
 | K4 | Contrast | 0–100% | Contrast of the picture's halftone: low settings flatten it toward middle-sized figures, high settings give bold dark-to-bright shapes. |
 | K5 | Colour | 1–16 | Picks one of 16 colour schemes; all four of its colours are used for cells and figures. |
-| K6 | Camera | 0–100% | How many cells show the picture as a halftone of shapes, brightest areas first. 0% shows the shape poster alone. |
+| K6 | Camera | 0–100% | How many cells show the picture as a halftone of shapes. 0% shows the shape poster alone; the brightest areas come in from the first few percent, and at 100% everything above black shows. |
 | S7 | Wave | Smooth / Snap | Smooth: the grid re-rolls steadily as the wave passes. Snap: it rests, then re-rolls in quick bursts. |
 | S8 | Field | Linear / Radial | Linear: the wave sweeps diagonally across the grid. Radial: it ripples out from the centre. |
 | S9 | Gutters | Off / On | On draws lines of the ground colour between the cells. |
@@ -28,7 +28,8 @@ Poster, Mirror Quilt, Flip Board, Slot Machine, Shape Halftone, Diamond Drift, I
 ## Technical notes
 
 - Program type: processing; core `yuv444_30b`.
-- Input-to-output latency: 44 clocks (`processing_delay_clks`).
+- Input-to-output latency: 48 clocks (`processing_delay_clks`).
+- Moves at the same speed in every video format.
 - Built and timed at the full 74.25 MHz HD pixel clock.
 
 ## License
