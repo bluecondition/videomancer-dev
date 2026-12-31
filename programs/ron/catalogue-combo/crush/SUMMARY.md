@@ -6,7 +6,41 @@ Ron said "crush is good" (2026-09-12). v0.2.0 (2026-10-12) is the first
 finalizing batch. It comes from a code review of v0.1.0 plus the shelf
 audit's notes. v0.1.0 is at git 3fa438d.
 
-## Controls (v0.2.0)
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **Small cells answer K5, K6, S7 and S11.** (a) Aspect: a cell is at least 2 lines high, `n = max(n, a + 1)`
+  (sequencer state 4), so 2 px cells become 2x2, 4x2, 8x2, 16x2; from 16 px up nothing changes. (b) The grid has its
+  own pitch, the cell's but never under 8 virtual units (16 at SD = 8 px): `s_lg` / `s_rg` (state 6). Columns: a line
+  where the read address changes AND the grid column changes, `s_gi10` = 3 bits of the picture address (Squeeze) or of
+  the screen x (Square, its own small counter `s_gxa`). Rows: `s_ya` now runs over a grid row, a new cell row is a
+  change above its mask. That also replaces the "every R-th line" rule for rows under 2 screen lines (`s_lcnt`,
+  `s_r2ok` gone). K6 is 0 at power-up and in Default, so that picture stays.
+- **Roll swings** instead of jumping back: `s_cdrift` runs over two widths, K1 is added, the sum is folded at the
+  width (states 2-6).
+- **S10 Black is now Repeat**: x mod the picture width in five clocks (k9..k13, `f_fold`: 128 W on when negative, then
+  64 W, 32 W .. W off where it fits; W = 1920, SD 1440, `s_w5` = W / 32). Stretch is clamped before the fold and
+  passes through it, so its addresses are the same as before. Sync jumps wrap round inside Repeat, like lost sync.
+  Grid lines fall on the seams with Squeeze tiles; with Square tiles the grid stays that of the screen.
+- **Presets**: seven, all twelve controls each. Tile Crush and Drain Left redone, Slow Wipe (the old Drain Left),
+  Torn Tiles and Lost Signal (K6 0: its 2 px cells had no grid when the values were chosen) new; Wide Mosaic as it was.
+- **Outer pixel columns**: the edge pixel is its own neighbour in the [1 2 1].
+- **Same speed in every format**: Roll counts eighths of the 1080p30 step (`s_rate` 4 / 5 / 8 / 10 at 60 / 50 / 30 /
+  24-25 fields), three more fraction bits in `s_cdrift`. 1080p30 as it was. The Sync jumps are new noise in every
+  picture and are left alone.
+- **Latency 24 -> 28** in all modes: five more stages, the pad stage at the output is gone.
+- SD differs a little by choice: its finest grid is every 8 real pixels (16 units), else the lines would cover a third
+  of the picture.
+
+Checked: 1080p30 against v1.0.1, power-up d = 0.09 and Wide Mosaic 0.10, 8 px and larger cells with grid, Square and
+Right Side 0.08-0.09 (the two outer columns only). With Roll at 0 the same at 720p60 (0.12-0.14) and 480i (0.23), but
+for cells under 16 units on screen at SD, whose grid is coarser now. Both turns of the swing were run at
+480i (the left one in a scratch copy whose roll started just short of it), no jump. A change from 1080p to 480i was
+run only early in the roll; for a roll past two SD widths, one subtraction of 2 W brings it back in range (reasoned). hd_analog 5,704 cells, 20 RAM, 89.6 MHz (seed 1), 84.0 (seed 2);
+hd_standalone 85.5 MHz (seed 1).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 89.62, SD Analog 85.28, HD HDMI 84.38, SD HDMI 83.32, HD Dual 85.98, SD Dual 85.98, HD Standalone 85.49, SD Standalone 81.45; HD HDMI HSYNC -0.74 ns.
+
+## Controls (v0.2.0; S10, K3, K5 and K6 have changed since, see above)
 
 | Control | Does |
 |---|---|

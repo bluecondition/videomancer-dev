@@ -5,16 +5,16 @@
 # and slider set the interaction.  See crush.vhd.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.crush"
 program_name = "Crush"
-program_version = "1.0.1"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Mosaic", "Analog"]
 program_type = "processing"
-description = "Averaged mosaic squeezed toward a drifting line with sync-loss tearing; tiles stay square or squeeze with the picture."
+description = "The picture as a mosaic, squeezed toward a line that swings from side to side; the slider sets how hard it is crushed."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -66,7 +66,7 @@ name_label = "Grout"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 626
+initial_value = 0
 display_float_digits = 1
 suffix_label = "%"
 
@@ -91,7 +91,7 @@ initial_value_label = "Rows"
 [[parameter]]
 parameter_id = "toggle_switch_10"
 name_label = "Beyond"
-value_labels = ["Black", "Stretch"]
+value_labels = ["Repeat", "Stretch"]
 initial_value_label = "Stretch"
 
 [[parameter]]
@@ -117,7 +117,7 @@ rotary_potentiometer_2 = 63
 rotary_potentiometer_3 = 474
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 0
-rotary_potentiometer_6 = 626
+rotary_potentiometer_6 = 0
 toggle_switch_7 = 1
 toggle_switch_8 = 0
 toggle_switch_9 = 1
@@ -127,10 +127,10 @@ linear_potentiometer_12 = 63
 
 [[preset]]
 name = "Tile Crush"
-rotary_potentiometer_1 = 34
+rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 300
-rotary_potentiometer_4 = 600
+rotary_potentiometer_4 = 704
 rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 700
 toggle_switch_7 = 1
@@ -138,10 +138,25 @@ toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 0
-linear_potentiometer_12 = 562
+linear_potentiometer_12 = 190
 
 [[preset]]
 name = "Drain Left"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 32
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 200
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 300
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 450
+
+[[preset]]
+name = "Slow Wipe"
 rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 32
 rotary_potentiometer_3 = 474
@@ -169,3 +184,33 @@ toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Torn Tiles"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 420
+rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 560
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 100
+
+[[preset]]
+name = "Lost Signal"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 760
+rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 63

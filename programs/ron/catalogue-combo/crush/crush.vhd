@@ -4,39 +4,29 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- Crush v0.2.0: catalogue combo #42 (seed 20260919) -- sync loss / horizontal
+-- Crush v1.1.0: catalogue combo #42 (seed 20260919) -- sync loss / horizontal
 -- collapse + mosaic with per-cell colour averaging.  Three knobs each; the
 -- switches and the slider decide how the two combine.
---
--- v0.2.2 (2026-10-17): resolution scaling.  The read-address chain (screen x,
--- sync jumps, Square hold, collapse, Squeeze hold, the line, the edges) runs
--- in virtual 1080-line units: x steps 1.0 / 1.5 / 2.0 per pixel at 1080 /
--- 720p / SD (SD = a 1440-wide 4:3 window), from the video timing ID.  The
--- virtual address is turned back into a line-buffer pixel at the end (720p:
--- floor((2V+1)/3), SD: V/2), 4 clocks, so cells keep their 1080 size
--- relative to the screen height.  The box average spans 2^(n-1) pixels at
--- 720p / SD (the whole cell at SD, 3/4 of it at 720p).  Rows count virtual
--- lines (Q8 accumulator, 2 x 1080/486 per 480i field line), so SD cells
--- are no longer twice as tall.  Grout follows: vertical bands are at least
--- one line; rows under 2 lines on screen get every R-th line instead (the
--- 1080 coverage); horizontal grout is 1/8 of the cell, at least 1 px.  Sync jumps are sized from a 1920-unit width at SD
--- (sizes follow the screen height).  1080p is bit-identical; latency 20 -> 24.
 --
 --   K1 Line     where the picture collapses to (0 .. 100 % of the width)
 --   K2 Sync     sync loss: random per-line jumps, up to +-1/4 of the width,
 --               the same size on screen at any Collapse
---   K3 Roll     the collapse line drifts sideways on its own; speed
+--   K3 Roll     the collapse line swings from side to side on its own; speed
+--               (the same in every video format)
 --   K4 Cells    cell width 2 .. 256 px, eight octave steps (deadbanded)
---   K5 Aspect   cell height = width / 1, 2, 4, 8
---   K6 Grout    grid lines along the cells' real edges, 1/8 of a cell thick
---               (1 .. 8 px / lines); none on cells under 4 px
+--   K5 Aspect   cell height = width / 1, 2, 4, 8; a cell stays at least 2
+--               lines high, so small cells widen instead (2x2 .. 16x2)
+--   K6 Grout    grid lines along the cells' real edges, 1/8 of the pitch thick
+--               (1 .. 8 px / lines); never finer than every 8 px, so on
+--               smaller cells a grid square holds several of them
 --
 --   S7  Tiles   Square: screen-fixed cells over the squeezed picture /
 --               Squeeze: the cells squeeze with the picture
 --   S8  Collapse Both Sides squeeze toward the line / Right Side: the left of
 --               the line stays put, the right side squeezes into it
 --   S9  Loss    every line jumps / whole cell rows jump (bands >= 8 lines)
---   S10 Beyond  black outside the picture / the edge cells stretched
+--   S10 Beyond  Repeat: copies of the squeezed picture side by side, up to 64
+--               / Stretch: the edge cells stretched
 --   S11 Grout   black / white
 --   P12 Collapse the picture squeezes toward the line, x1 .. x64,
 --               exponential: every sixth of the travel doubles it
@@ -49,11 +39,26 @@
 -- is displayed; the frame's first line is black.  Replayed rows swap U/V
 -- where their hsync->avid parity differs from the capture row's (drape v1.3).
 -- Read address: screen x - sync offset, cell-held (Square), collapsed about
--- the line (dm x mantissa, << octave), cell-held again (Squeeze); outside
--- the line = black or the first / last cell.  Grout = the read address
--- changed within the last t pixels, or the row's first t lines.  Output:
--- [1 2 1] on Y/U/V + luma scaled to white ~775 (the HD HDMI bar fix),
--- blanking-gated.  Latency 23 clocks in all modes.
+-- the line (dm x mantissa, << octave), then x mod the picture width (Repeat)
+-- or held at the first / last cell (Stretch), cell-held again (Squeeze).
+-- Grout = the read address changed within the last t pixels (and entered
+-- another grid column, where those are wider than a cell), or the grid row's
+-- first t lines.  Output: [1 2 1] on Y/U/V, the line's outer pixels their own
+-- neighbours, + luma scaled to white ~775 (the HD HDMI bar fix),
+-- blanking-gated.  Latency 28 clocks in all modes.
+--
+-- Resolution scaling: the read-address chain (screen x, sync jumps, Square
+-- hold, collapse, Squeeze hold, the line, the edges) runs in virtual
+-- 1080-line units: x steps 1.0 / 1.5 / 2.0 per pixel at 1080 / 720p / SD
+-- (SD = a 1440-wide 4:3 window), from the video timing ID.  The virtual
+-- address is turned back into a line-buffer pixel at the end (720p:
+-- floor((2V+1)/3), SD: V/2), so cells keep their 1080 size relative to the
+-- screen height.  The box average spans 2^(n-1) pixels at 720p / SD (the
+-- whole cell at SD, 3/4 of it at 720p).  Rows count virtual lines (Q8
+-- accumulator, 2 x 1080/486 per 480i field line).  Horizontal grout is at
+-- least 1 px, row bands at least one line; the finest grid is 8 units, at SD
+-- 16 (= 8 px).  Sync jumps are sized from a 1920-unit width at SD (sizes
+-- follow the screen height).
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -66,15 +71,9 @@ use work.core_pkg.all;
 use work.all;
 
 architecture crush of program_top is
-    -- IO-align pad: 1 register stage after the program's own output so the
-    -- data_in -> data_out latency (23 + 1 = 24 clocks) is a multiple of 4,
+    -- data_in -> data_out latency, the same in every mode; a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 24;
-    signal s_io_align_in : t_video_stream_yuv444_30b;
-    type t_io_align_pad is array (0 to 0) of t_video_stream_yuv444_30b;
-    signal s_io_align_pad : t_io_align_pad;
-
-    constant C_LAT   : integer := 23;
+    constant C_LAT   : integer := 28;
     constant C_BLANK : std_logic_vector(31 downto 0) := "00" & "0001000000" & "1000000000" & "1000000000";
 
     function f_clamp10(v : signed) return unsigned is
@@ -138,6 +137,15 @@ architecture crush of program_top is
         return r;
     end function;
 
+    -- one step of x mod W: take the wall width w (times a power of 2) off
+    -- when it fits; v < 2w, so the result is < w
+    function f_fold(v : unsigned(6 downto 0); w : unsigned(5 downto 0)) return unsigned is
+        variable t : unsigned(7 downto 0);
+    begin
+        t := resize(v, 8) - resize(w, 8);
+        if t(7) = '1' then return v(5 downto 0); else return t(5 downto 0); end if;
+    end function;
+
     -- Resolution scaling (mondrian v1.0.2): per-mode steps from the timing ID.
     -- x step in half virtual units per pixel: 1080 2 (1.0), 720p 3 (1.5),
     -- SD 4 (2.0: 720 px span 1440 units, a 4:3 window of the 1080 canvas).
@@ -198,13 +206,20 @@ architecture crush of program_top is
     signal s_oct    : unsigned(2 downto 0) := (others => '0');
     signal s_frac   : unsigned(7 downto 0) := (others => '0');
     signal s_clp    : unsigned(20 downto 0) := (others => '0');
-    signal s_cdrift : unsigned(14 downto 0) := (others => '0');
-    signal s_clpre  : unsigned(11 downto 0) := (others => '0');
+    signal s_rate   : unsigned(3 downto 0) := to_unsigned(8, 4);       -- roll speed, eighths of the 1080p30 step
+    signal s_rstep  : unsigned(9 downto 0) := (others => '0');         -- roll per field, Q3.7
+    signal s_cdrift : unsigned(18 downto 0) := (others => '0');        -- roll so far, Q12.7, 0 .. two widths
+    signal s_clpre  : unsigned(12 downto 0) := (others => '0');
     signal s_cline  : unsigned(10 downto 0) := to_unsigned(960, 11);
     signal s_rr, s_ll : signed(5 downto 0) := to_signed(4, 6);   -- log2 rows, log2 screen cell width
     signal s_rm1    : unsigned(7 downto 0) := x"0F";
     signal s_tmask  : unsigned(7 downto 0) := x"03";
-    signal s_gh_en  : std_logic := '1';
+    -- the grid: log2 of its row / column pitch (the cells', never under 8
+    -- units, 16 at SD); s_small = its columns span several cells
+    signal s_rg, s_lg : unsigned(3 downto 0) := to_unsigned(4, 4);
+    signal s_gm1    : unsigned(7 downto 0) := x"0F";
+    signal s_small  : std_logic := '0';
+    signal s_gsh    : unsigned(3 downto 0) := to_unsigned(3, 4);      -- ... a column in picture units, log2
     signal s_sgp    : unsigned(18 downto 0) := (others => '0');
     signal s_sg     : unsigned(10 downto 0) := (others => '0');
     signal s_grout  : unsigned(7 downto 0) := (others => '0');
@@ -223,8 +238,6 @@ architecture crush of program_top is
     signal s_wsz    : unsigned(10 downto 0) := to_unsigned(1920, 11); -- width that sizes the jumps
     signal s_gth    : unsigned(11 downto 0) := to_unsigned(256, 12);  -- row grout band, Q4.8
     signal s_tv     : unsigned(3 downto 0) := to_unsigned(1, 4);
-    signal s_r2ok   : std_logic := '1';                               -- rows are 2+ lines on screen
-    signal s_lcnt   : unsigned(2 downto 0) := (others => '0');        -- screen lines since vsync, mod 8
 
     -- per-line sync offset
     signal s_lstep  : unsigned(2 downto 0) := "111";
@@ -240,7 +253,7 @@ architecture crush of program_top is
     signal s_rx, s_line_width : unsigned(10 downto 0) := (others => '0');
     signal s_prev_hsync_n, s_prev_vsync_n : std_logic := '1';
     signal s_prev_avid, s_saw_active : std_logic := '0';
-    signal s_ya     : unsigned(16 downto 0) := (others => '1');       -- line position in its row, Q9.8 virtual
+    signal s_ya     : unsigned(16 downto 0) := (others => '1');       -- line position in its grid row, Q9.8 virtual
     signal s_rowst  : std_logic := '0';                               -- the line starts a cell row
     signal s_capchk : std_logic := '0';
     signal s_capture, s_wpar, s_rb_nx, s_rbank : std_logic := '0';
@@ -277,12 +290,22 @@ architecture crush of program_top is
     signal s_pr6    : signed(22 downto 0) := (others => '0');
     signal s_of7    : signed(19 downto 0) := (others => '0');
     signal s_am8    : signed(19 downto 0) := (others => '0');
+    -- x mod the picture width (Repeat), 5 clocks; Stretch passes through
+    signal s_w5     : unsigned(5 downto 0) := (others => '1');        -- width / 32; 63 = no fold
+    signal s_mg9    : unsigned(17 downto 0) := (others => '0');
     signal s_lt9, s_ge9, s_pc9 : std_logic := '0';
+    signal s_mg10   : unsigned(16 downto 0) := (others => '0');
+    signal s_mg11   : unsigned(14 downto 0) := (others => '0');
+    signal s_mg12   : unsigned(12 downto 0) := (others => '0');
+    signal s_mg13   : unsigned(10 downto 0) := (others => '0');
+    signal s_pcth   : unsigned(10 downto 0) := to_unsigned(1904, 11); -- from here on: the line's last pixel
+    signal s_gx0, s_gxa : unsigned(7 downto 0) := (others => '0');    -- screen x less the jump, Q7.1
+    signal s_gi9, s_gi10, s_gip : unsigned(2 downto 0) := (others => '0');   -- grid column, mod 8
     signal s_amh9   : unsigned(10 downto 0) := (others => '0');
     signal s_addr10, s_addrp : unsigned(10 downto 0) := (others => '0');
-    signal s_bg10, s_bg11, s_bg12 : std_logic := '0';
+    signal s_bg12 : std_logic := '0';
     signal s_chg11  : std_logic := '0';
-    -- virtual address -> line-buffer pixel (k11..k14): 720p floor((2V+1)/3)
+    -- virtual address -> line-buffer pixel (k16..k19): 720p floor((2V+1)/3)
     -- = ((V+1) x 5 x 17 x 257) >> 15, SD V/2, 1080 V
     signal s_cv11, s_cv12, s_cv13 : unsigned(10 downto 0) := (others => '0');
     signal s_cp11   : unsigned(11 downto 0) := (others => '0');
@@ -290,7 +313,6 @@ architecture crush of program_top is
     signal s_ct13   : unsigned(17 downto 0) := (others => '0');
     signal s_ra14   : unsigned(10 downto 0) := (others => '0');
     signal s_chg12, s_chg13, s_chg14, s_chg15 : std_logic := '0';
-    signal s_bgd12, s_bgd13, s_bgd14, s_bg15 : std_logic := '0';
     signal s_gh     : unsigned(6 downto 0) := (others => '0');
     signal s_gvt12  : std_logic := '0';
 
@@ -333,6 +355,7 @@ begin
     p_ctrl : process(clk)
         variable v_ys : unsigned(16 downto 0);
         variable v_n  : unsigned(3 downto 0);
+        variable v_lm : unsigned(3 downto 0);
     begin
         if rising_edge(clk) then
             s_prev_hsync_n <= data_in.hsync_n;
@@ -346,6 +369,17 @@ begin
                 when 5 | 6 | 14     => s_msd <= '0'; s_m720 <= '1';
                 when others         => s_msd <= '0'; s_m720 <= '0';
             end case;
+            -- Roll: the same speed in every format (1080p30's), in eighths
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13         => s_rate <= to_unsigned(8, 4);    -- 30 fields a second
+                when 3 | 9 | 11     => s_rate <= to_unsigned(10, 4);   -- 24 and 25
+                when 1 | 5 | 8 | 12 => s_rate <= to_unsigned(5, 4);    -- 50
+                when others         => s_rate <= to_unsigned(4, 4);    -- 60
+            end case;
+            s_rstep <= s_k3(9 downto 4) * s_rate;
+            if s_stretch = '1' then s_w5 <= (others => '1');
+            elsif s_msd = '1' then s_w5 <= to_unsigned(45, 6);
+            else s_w5 <= to_unsigned(60, 6); end if;
             if data_in.avid = '1' then
                 s_rx  <= s_rx + 1;
                 s_vxa <= s_vxa + s_stx;
@@ -396,12 +430,13 @@ begin
             end if;
 
             -- end of a line: the next line's position in its row (virtual
-            -- lines, Q8; rows are 2^rr units, so the wrap is a mask) and,
-            -- one clock later, whether it ends its row (then it captures)
+            -- lines, Q8; rows and grid rows are powers of 2, so the wrap is a
+            -- mask and a new row a change above it) and, one clock later,
+            -- whether it ends its row (then it captures)
             s_capchk <= '0';
             if s_capchk = '1' then
                 v_ys := s_ya + s_sty;
-                if (v_ys(16 downto 8) and not resize(s_rm1, 9)) /= 0 then
+                if ((v_ys(16 downto 8) xor s_ya(16 downto 8)) and not resize(s_rm1, 9)) /= 0 then
                     s_capture <= '1';
                     s_wpar    <= not s_wpar;
                 else
@@ -415,8 +450,8 @@ begin
                     s_ya <= (others => '0');
                     s_rowst <= '1';
                 else
-                    s_ya <= (v_ys(16 downto 8) and resize(s_rm1, 9)) & v_ys(7 downto 0);
-                    if (v_ys(16 downto 8) and not resize(s_rm1, 9)) /= 0 then
+                    s_ya <= (v_ys(16 downto 8) and resize(s_gm1, 9)) & v_ys(7 downto 0);
+                    if ((v_ys(16 downto 8) xor s_ya(16 downto 8)) and not resize(s_rm1, 9)) /= 0 then
                         s_rowst <= '1';
                     else
                         s_rowst <= '0';
@@ -425,7 +460,6 @@ begin
                 s_rb_nx  <= s_wpar;           -- the last completed capture
                 s_capchk <= '1';
                 s_l0_nx  <= '0';
-                s_lcnt   <= s_lcnt + 1;
             end if;
             -- start of a line: the read side switches here (in-flight pixels
             -- of the previous line are long gone)
@@ -440,10 +474,8 @@ begin
                     if s_wpar = '1' then s_cpar(1) <= s_hpar; else s_cpar(0) <= s_hpar; end if;
                 end if;
                 s_line0 <= s_l0_nx;
-                -- rows under 2 screen lines can't show a band: their grout
-                -- becomes every R-th screen line (the same coverage)
-                if s_gh_en = '1' and ((s_r2ok = '1' and s_ya < s_gth) or
-                                      (s_r2ok = '0' and (s_lcnt and s_rm1(2 downto 0)) = 0)) then
+                -- grid: the first lines of a grid row
+                if s_ya < s_gth then
                     s_growl <= '1';
                 else
                     s_growl <= '0';
@@ -470,7 +502,6 @@ begin
                 when 1 =>
                     s_d4 <= signed('0' & s_k4) - signed('0' & s_k4h);
                     s_d5 <= signed('0' & s_k5) - signed('0' & s_k5h);
-                    s_cdrift <= s_cdrift + resize(s_k3(9 downto 4), 15);
                     s_clp <= s_k1 * s_wf;
                     s_wm1 <= s_wf - 1;
                     -- jumps are a size: sized from 1920 units on the 4:3 SD window
@@ -483,9 +514,8 @@ begin
                     if s_k4 >= 8 then s_k4_live <= '1'; end if;
                     -- P12 x 6 = octave . fraction of the squeeze
                     s_e6 <= shift_left(resize(s_p12, 13), 2) + shift_left(resize(s_p12, 13), 1);
-                    if s_cdrift(14 downto 4) >= s_wf then
-                        s_cdrift <= s_cdrift - shift_left(resize(s_wf, 15), 4);
-                    end if;
+                    -- the roll runs over two widths: there and back
+                    s_cdrift <= s_cdrift + resize(s_rstep, 19);
                     s_vstep <= s_vstep + 1;
                 when 3 =>
                     -- the firmware loads a labelled default as the label INDEX;
@@ -499,9 +529,17 @@ begin
                     s_a <= s_k5h(9 downto 8);
                     s_oct  <= s_e6(12 downto 10);
                     s_frac <= s_e6(9 downto 2);
-                    s_clpre <= resize(s_clp(20 downto 10), 12) + resize(s_cdrift(14 downto 4), 12);
+                    if s_cdrift(18 downto 7) >= (s_wf & '0') then
+                        s_cdrift(18 downto 7) <= s_cdrift(18 downto 7) - (s_wf & '0');
+                    end if;
                     s_vstep <= s_vstep + 1;
                 when 4 =>
+                    -- a cell is at least 2 lines high: small cells widen with
+                    -- the aspect instead (2x2, 4x2, 8x2, 16x2)
+                    if s_n <= resize(s_a, 4) then s_n <= resize(s_a, 4) + 1; end if;
+                    s_clpre <= resize(s_clp(20 downto 10), 13) + resize(s_cdrift(18 downto 7), 13);
+                    s_vstep <= s_vstep + 1;
+                when 5 =>
                     s_mask <= f_therm(to_integer(s_n), 8);
                     s_rr   <= signed(resize(s_n, 6)) - signed(resize(s_a, 6));
                     -- box average: the cell's pixels at SD (N/2), 3/4 of them at
@@ -517,53 +555,58 @@ begin
                     else
                         s_ll <= signed(resize(s_n, 6));
                     end if;
-                    if s_clpre >= resize(s_wf, 12) then
-                        s_cline <= resize(s_clpre - resize(s_wf, 12), 11);
+                    if s_clpre >= resize(s_wf & '0', 13) then
+                        s_clpre <= s_clpre - resize(s_wf & '0', 13);
+                    end if;
+                    s_vstep <= s_vstep + 1;
+                when 6 =>
+                    s_nmask  <= not resize(s_mask, 11);
+                    s_lastcs <= s_wm1 and not resize(s_mask, 11);
+                    s_rm1    <= f_therm(to_integer(s_rr), 8);
+                    s_maskb  <= f_therm(to_integer(s_nb), 8);
+                    -- grid pitch: the cell's, but never finer than 8 units on
+                    -- screen (16 at SD = 8 px), so it never closes up
+                    if s_msd = '1' then v_lm := to_unsigned(4, 4); else v_lm := to_unsigned(3, 4); end if;
+                    if s_ll < signed(resize(v_lm, 6)) then
+                        s_lg <= v_lm; s_small <= '1';
+                    else
+                        s_lg <= unsigned(s_ll(3 downto 0)); s_small <= '0';
+                    end if;
+                    if s_rr < signed(resize(v_lm, 6)) then s_rg <= v_lm; else s_rg <= unsigned(s_rr(3 downto 0)); end if;
+                    s_gsh <= v_lm + resize(s_oct, 4) + resize(s_frac(7 downto 7), 4);
+                    -- the line swings: out over the first width, back over the second
+                    if s_clpre >= resize(s_wf, 13) then
+                        s_cline <= resize(resize(s_wf & '0', 13) - s_clpre, 11);
                     else
                         s_cline <= resize(s_clpre, 11);
                     end if;
                     s_vstep <= s_vstep + 1;
-                when 5 =>
-                    s_nmask  <= not resize(s_mask, 11);
-                    s_lastcs <= s_wm1 and not resize(s_mask, 11);
-                    if s_rr <= 0 then
-                        s_rm1 <= (others => '0');
-                    else
-                        s_rm1 <= f_therm(to_integer(s_rr), 8);
-                    end if;
-                    s_maskb  <= f_therm(to_integer(s_nb), 8);
-                    -- grout 1/8 of a cell (1..8 virtual units, at least 1 px on
-                    -- screen: 720p 1/1/1/3/5 px, SD 1/1/1/2/4 px), none on cells
-                    -- under 4 units
-                    if s_ll < 2 then s_tmask <= x"00";
-                    elsif s_ll < 4 then s_tmask <= x"01";
-                    elsif s_ll = 4 then
+                when 7 =>
+                    if s_sq = '1' then s_pcth <= s_lastcs; else s_pcth <= s_wm1; end if;
+                    -- grout 1/8 of the pitch (1..8 virtual units, at least 1 px on
+                    -- screen: 720p 1/1/1/3/5 px, SD 1/1/1/2/4 px)
+                    if s_lg < 4 then s_tmask <= x"01";
+                    elsif s_lg = 4 then
                         if s_msd = '1' or s_m720 = '1' then s_tmask <= x"01"; else s_tmask <= x"03"; end if;
-                    elsif s_ll = 5 then
+                    elsif s_lg = 5 then
                         if s_msd = '1' then s_tmask <= x"03"; elsif s_m720 = '1' then s_tmask <= x"07"; else s_tmask <= x"0F"; end if;
                     else
                         if s_msd = '1' then s_tmask <= x"0F"; elsif s_m720 = '1' then s_tmask <= x"1F"; else s_tmask <= x"FF"; end if;
                     end if;
-                    -- row grout: the row's first 1/1/2/4/8 virtual lines
-                    if s_rr < 2 then s_gh_en <= '0'; s_tv <= to_unsigned(1, 4);
-                    elsif s_rr < 4 then s_gh_en <= '1'; s_tv <= to_unsigned(1, 4);
-                    elsif s_rr = 4 then s_gh_en <= '1'; s_tv <= to_unsigned(2, 4);
-                    elsif s_rr = 5 then s_gh_en <= '1'; s_tv <= to_unsigned(4, 4);
-                    else s_gh_en <= '1'; s_tv <= to_unsigned(8, 4); end if;
+                    -- row grout: the grid row's first 1/2/4/8 virtual lines
+                    s_gm1 <= f_therm(to_integer(s_rg), 8);
+                    if s_rg < 4 then s_tv <= to_unsigned(1, 4);
+                    elsif s_rg = 4 then s_tv <= to_unsigned(2, 4);
+                    elsif s_rg = 5 then s_tv <= to_unsigned(4, 4);
+                    else s_tv <= to_unsigned(8, 4); end if;
                     s_vstep <= s_vstep + 1;
-                when 6 =>
+                when 8 =>
                     -- sync gain: K2 x width (full knob ~ +-1/4 of the width)
                     s_sgp <= s_k2(9 downto 2) * s_wsz;
                     s_grout <= s_k6(9 downto 2);
                     s_nmaskb <= not resize(s_maskb, 11);
-                    -- rows of under 2 screen lines get line grout instead of a band
-                    if shift_left(resize(s_rm1, 17) + 1, 8) >= shift_left(resize(s_sty, 17), 1) then
-                        s_r2ok <= '1';
-                    else
-                        s_r2ok <= '0';
-                    end if;
                     s_vstep <= s_vstep + 1;
-                when 7 =>
+                when 9 =>
                     s_sg <= s_sgp(18 downto 8);
                     -- the band is at least one line (half a field step each side)
                     if shift_left(resize(s_tv, 12), 8) >= s_sty then
@@ -579,7 +622,6 @@ begin
             -- captures into bank 0 and is shown black
             if data_in.vsync_n = '0' and s_prev_vsync_n = '1' then
                 s_ya      <= (others => '1');
-                s_lcnt    <= (others => '0');
                 s_rowst   <= '0';
                 s_capchk  <= '0';
                 s_capture <= '1';
@@ -638,10 +680,12 @@ begin
     end process p_ctrl;
 
     --------------------------------------------------------------------------
-    -- Read address (k0..k10): sync shift, Square hold, collapse, Squeeze hold
+    -- Read address (k0..k15): sync shift, Square hold, collapse, Repeat /
+    -- Stretch, Squeeze hold
     --------------------------------------------------------------------------
     p_addr : process(clk)
         variable v_c : unsigned(18 downto 0);
+        variable v_m : unsigned(15 downto 0);
     begin
         if rising_edge(clk) then
             -- k0: screen x (virtual units)
@@ -689,36 +733,57 @@ begin
             else
                 s_am8 <= s_of7 + signed(resize(s_cline, 20));
             end if;
-            -- k9: range; Squeeze tiles hold after the collapse
+            -- k9..k13: beyond the picture.  Stretch: the first / last cell.
+            -- Repeat: x mod the picture width W, so copies stand side by side
+            -- (x + 128 W when negative, then 64 W, 32 W .. W off where it fits)
             s_lt9 <= s_am8(19);
             if s_am8 >= signed(resize(s_wf, 20)) then s_ge9 <= '1'; else s_ge9 <= '0'; end if;
-            if s_sq = '1' then
-                s_amh9 <= unsigned(s_am8(10 downto 0)) or resize(s_mask, 11);
-                if (unsigned(s_am8(10 downto 0)) and s_nmask) = s_lastcs then s_pc9 <= '1'; else s_pc9 <= '0'; end if;
+            if s_am8(19) = '1' then
+                s_mg9 <= (unsigned(s_am8(17 downto 12)) + s_w5) & unsigned(s_am8(11 downto 0));
             else
-                s_amh9 <= unsigned(s_am8(10 downto 0));
-                s_pc9 <= '0';
+                s_mg9 <= unsigned(s_am8(17 downto 0));
             end if;
-            -- k10: line-buffer address; outside the picture: black, or the
-            -- first / last cell stretched
-            if s_lt9 = '1' then
-                if s_stretch = '1' then s_addr10 <= resize(s_mask, 11); else s_addr10 <= (others => '1'); end if;
-                s_bg10 <= not s_stretch;
-            elsif s_ge9 = '1' then
-                if s_stretch = '1' then s_addr10 <= s_wm1; else s_addr10 <= (others => '1'); end if;
-                s_bg10 <= not s_stretch;
-            elsif s_pc9 = '1' then
-                s_addr10 <= s_wm1;
-                s_bg10 <= '0';
+            if s_stretch = '1' and s_lt9 = '1' then
+                s_mg10 <= resize(s_mask, 17);
+            elsif s_stretch = '1' and s_ge9 = '1' then
+                s_mg10 <= resize(s_wm1, 17);
             else
-                s_addr10 <= s_amh9;
-                s_bg10 <= '0';
+                s_mg10 <= f_fold(s_mg9(17 downto 11), s_w5) & s_mg9(10 downto 0);
             end if;
-            -- k11: grout edge = the read address changed
-            s_addrp <= s_addr10;
-            if s_addr10 /= s_addrp then s_chg11 <= '1'; else s_chg11 <= '0'; end if;
-            s_bg11 <= s_bg10;
-            -- k11..k14: virtual address -> line-buffer pixel (the last pixel
+            v_m := f_fold(s_mg10(16 downto 10), s_w5) & s_mg10(9 downto 0);
+            s_mg11 <= f_fold(v_m(15 downto 9), s_w5) & v_m(8 downto 0);
+            v_m := '0' & f_fold(s_mg11(14 downto 8), s_w5) & s_mg11(7 downto 0) & '0';
+            s_mg12 <= f_fold(v_m(14 downto 8), s_w5) & v_m(7 downto 1);
+            v_m := "000" & f_fold(s_mg12(12 downto 6), s_w5) & s_mg12(5 downto 0) & '0';
+            s_mg13 <= f_fold(v_m(12 downto 6), s_w5) & v_m(5 downto 1);
+            -- k14: Squeeze tiles hold after the collapse; a part cell at the
+            -- right edge reads the line's last pixel.  Grid column: of the
+            -- screen (Square) or of the picture (Squeeze)
+            if s_sq = '1' then s_amh9 <= s_mg13 or resize(s_mask, 11); else s_amh9 <= s_mg13; end if;
+            if s_mg13 >= s_pcth then s_pc9 <= '1'; else s_pc9 <= '0'; end if;
+            s_gx0 <= 0 - (unsigned(s_off_row(6 downto 0)) & '0');
+            if s_avid_sr(14) = '0' then s_gxa <= s_gx0; else s_gxa <= s_gxa + resize(s_stx, 8); end if;
+            case to_integer(s_gsh) is
+                when 3 => s_gi9 <= s_mg13(5 downto 3);
+                when 4 => s_gi9 <= s_mg13(6 downto 4);
+                when 5 => s_gi9 <= s_mg13(7 downto 5);
+                when 6 => s_gi9 <= s_mg13(8 downto 6);
+                when 7 => s_gi9 <= s_mg13(9 downto 7);
+                when 8 => s_gi9 <= s_mg13(10 downto 8);
+                when 9 => s_gi9 <= '0' & s_mg13(10 downto 9);
+                when others => s_gi9 <= "00" & s_mg13(10);
+            end case;
+            -- k15: read address
+            if s_pc9 = '1' then s_addr10 <= s_wm1; else s_addr10 <= s_amh9; end if;
+            if s_sq = '1' then s_gi10 <= s_gi9;
+            elsif s_msd = '1' then s_gi10 <= s_gxa(7 downto 5);
+            else s_gi10 <= s_gxa(6 downto 4); end if;
+            -- k16: grout edge = the read address changed (and, where the grid
+            -- is wider than a cell, entered another grid column).  From here
+            -- on the names keep their v1.0 stage numbers, 5 lower
+            s_addrp <= s_addr10; s_gip <= s_gi10;
+            if s_addr10 /= s_addrp and (s_small = '0' or s_gi10 /= s_gip) then s_chg11 <= '1'; else s_chg11 <= '0'; end if;
+            -- k16..k19: virtual address -> line-buffer pixel (the last pixel
             -- whose span starts inside virtual unit V): 1080 V, SD V/2, 720p
             -- floor((2V+1)/3) = ((V+1) x 21845) >> 15, as x5, x17, x257
             s_cv11 <= s_addr10;
@@ -736,12 +801,11 @@ begin
                 s_ra14 <= s_cv13;
             end if;
             s_chg12 <= s_chg11; s_chg13 <= s_chg12; s_chg14 <= s_chg13; s_chg15 <= s_chg14;
-            s_bgd12 <= s_bg11;  s_bgd13 <= s_bgd12; s_bgd14 <= s_bgd13; s_bg15  <= s_bgd14;
         end if;
     end process p_addr;
 
     --------------------------------------------------------------------------
-    -- Line buffers (averages written k4, read at k14 -> data k15)
+    -- Line buffers (averages written k4, read at k19 -> data k20)
     --------------------------------------------------------------------------
     p_lbY0 : process(clk)
     begin
@@ -787,8 +851,8 @@ begin
     end process;
 
     --------------------------------------------------------------------------
-    -- Pixel path (k16..k22; the names keep their pre-v0.2.2 stage numbers,
-    -- 4 lower): bank, grout, output conditioning, gate
+    -- Pixel path (k21..k27; the names keep their first stage numbers, 9
+    -- lower): bank, grout, output conditioning, gate
     --------------------------------------------------------------------------
     p_pix : process(clk)
         variable v_h  : unsigned(7 downto 0);
@@ -798,13 +862,13 @@ begin
     begin
         if rising_edge(clk) then
             -- k12: bank; U/V swapped on rows whose hsync->avid parity differs
-            -- from the capture row's; black outside / on the frame's line 0
+            -- from the capture row's; black on the frame's line 0
             if s_rbank = '1' then
                 v_c1 := s_rdU1; v_c2 := s_rdV1;
             else
                 v_c1 := s_rdU0; v_c2 := s_rdV0;
             end if;
-            if s_bg15 = '1' or s_line0 = '1' then
+            if s_line0 = '1' then
                 s_y12 <= to_unsigned(64, 10); s_u12 <= to_unsigned(512, 10); s_v12 <= to_unsigned(512, 10);
             else
                 if s_rbank = '1' then s_y12 <= unsigned(s_rdY1); else s_y12 <= unsigned(s_rdY0); end if;
@@ -817,7 +881,7 @@ begin
             v_h := s_gh & s_chg15;
             s_gh <= v_h(6 downto 0);
             if (v_h and s_tmask) /= 0 then s_gvt12 <= '1'; else s_gvt12 <= '0'; end if;
-            s_bg12 <= s_bg15 or s_line0;
+            s_bg12 <= s_line0;
             -- k13: grout differences
             if s_white = '1' then
                 s_ey13 <= to_signed(940, 11) - signed('0' & s_y12);
@@ -837,18 +901,20 @@ begin
             s_pu14 <= s_eu13 * signed('0' & s_gc13);
             s_pv14 <= s_ev13 * signed('0' & s_gc13);
             s_y14 <= s_y13; s_u14 <= s_u13; s_v14 <= s_v13;
-            -- k15: apply; neutral outside the avid (the smoothing's edges)
-            if s_avid_sr(18) = '0' then
-                s_y15 <= to_unsigned(64, 10); s_u15 <= to_unsigned(512, 10); s_v15 <= to_unsigned(512, 10);
-            else
+            -- k15: apply; outside the line the last pixel stays, so it is its
+            -- own neighbour in the smoothing
+            if s_avid_sr(23) = '1' then
                 s_y15 <= f_clampy(signed(resize(s_y14, 13)) + resize(shift_right(s_py14, 8), 13));
                 s_u15 <= f_clamp10(signed(resize(s_u14, 13)) + resize(shift_right(s_pu14, 8), 13));
                 s_v15 <= f_clamp10(signed(resize(s_v14, 13)) + resize(shift_right(s_pv14, 8), 13));
             end if;
             -- k16..17: horizontal [1 2 1]/4 (g1 the centre)
-            s_g1y <= s_y15; s_g2y <= s_g1y;
-            s_g1u <= s_u15; s_g2u <= s_g1u;
-            s_g1v <= s_v15; s_g2v <= s_g1v;
+            s_g1y <= s_y15; s_g1u <= s_u15; s_g1v <= s_v15;
+            if s_avid_sr(25) = '0' then                    -- the first pixel is its own left neighbour
+                s_g2y <= s_y15; s_g2u <= s_u15; s_g2v <= s_v15;
+            else
+                s_g2y <= s_g1y; s_g2u <= s_g1u; s_g2v <= s_g1v;
+            end if;
             v_sy := resize(s_g2y, 12) + shift_left(resize(s_g1y, 12), 1) + resize(s_y15, 12);
             v_su := resize(s_g2u, 12) + shift_left(resize(s_g1u, 12), 1) + resize(s_u15, 12);
             v_sv := resize(s_g2v, 12) + shift_left(resize(s_g1v, 12), 1) + resize(s_v15, 12);
@@ -858,7 +924,7 @@ begin
             -- k18: luma toward black, 64 + 13/16 (y - 64) (white ~775); gate
             v_d  := s_ys - 64;
             v_yo := s_ys - shift_right(v_d, 3) - shift_right(v_d, 4);
-            if s_avid_sr(21) = '1' then
+            if s_avid_sr(26) = '1' then
                 s_yo <= v_yo; s_uo <= s_us; s_vo <= s_vs;
             else
                 s_yo <= to_unsigned(64, 10); s_uo <= to_unsigned(512, 10); s_vo <= to_unsigned(512, 10);
@@ -866,23 +932,12 @@ begin
         end if;
     end process p_pix;
 
-    s_io_align_in.y       <= std_logic_vector(s_yo);
-    s_io_align_in.u       <= std_logic_vector(s_uo);
-    s_io_align_in.v       <= std_logic_vector(s_vo);
-    s_io_align_in.hsync_n <= s_hsync_sr(C_LAT - 1);
-    s_io_align_in.vsync_n <= s_vsync_sr(C_LAT - 1);
-    s_io_align_in.field_n <= s_field_sr(C_LAT - 1);
-    s_io_align_in.avid    <= s_avid_sr(C_LAT - 1);
-
-    -- IO-align pad: video and syncs delayed together, so only the total
-    -- latency changes (23 -> 24).
-    p_io_align_pad : process(clk)
-    begin
-        if rising_edge(clk) then
-            s_io_align_pad(0) <= s_io_align_in;
-        end if;
-    end process p_io_align_pad;
-
-    data_out <= s_io_align_pad(0);
+    data_out.y       <= std_logic_vector(s_yo);
+    data_out.u       <= std_logic_vector(s_uo);
+    data_out.v       <= std_logic_vector(s_vo);
+    data_out.hsync_n <= s_hsync_sr(C_LAT - 1);
+    data_out.vsync_n <= s_vsync_sr(C_LAT - 1);
+    data_out.field_n <= s_field_sr(C_LAT - 1);
+    data_out.avid    <= s_avid_sr(C_LAT - 1);
 
 end architecture crush;
