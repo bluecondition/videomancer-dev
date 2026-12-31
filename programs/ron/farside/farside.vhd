@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- FARSIDE v0.1.0 - the whole Moon as a turning globe, lit as a sphere.
+-- FARSIDE v1.1.0 - the whole Moon as a turning globe, lit as a sphere.
 --
 -- WHAT IT DRAWS
 --   LUNA's sibling.  A globe of the Moon (NASA LRO albedo map of the whole
@@ -49,13 +49,16 @@
 --   K2  X Position  centre, left edge .. right edge
 --   K3  Y Position  centre, above the top .. below the bottom
 --   K4  Relief      crater shadow depth along the terminator, and emboss
---   K5  Turn        which face is toward you (one full turn across the knob)
---   K6  Spin        centre = still; left / right = turning either way,
---                   4.5 minutes .. 1 second per turn
+--   K5  Turn        which face is toward you (one full turn across the knob,
+--                   eased the short way round)
+--   K6  Spin        centre = still, and the globe comes home to the face Turn
+--                   sets; left / right = turning either way, 9 minutes .. 2
+--                   seconds per turn
 --   S7  Sky         Black / Video (the live picture behind the globe)
 --   S8  Surface     Moon / Video (the live picture lit as the globe's face)
 --   S9  Lit Side    Right / Left
---   S10 Earthshine  Faint / Bright (the dark side)
+--   S10 Earthshine  Faint / Bright (the dark side; Bright is deep blue, with
+--                   the sunlit side slightly warm)
 --   S11 Halo        Off / On (glow round the disc, brighter toward full)
 --   P12 PHASE       new moon -> full moon
 --
@@ -121,6 +124,16 @@ architecture farside of program_top is
         v_d := signed(resize(v_t, 15)) - signed(resize(a, 15));
         v_n := signed(resize(a, 15)) + shift_right(v_d, 4);
         return unsigned(v_n(13 downto 0));
+    end function;
+
+    -- the same for an angle knob whose travel is one turn: the difference is
+    -- taken modulo a turn, so it goes the short way round
+    function f_glide_turn(a : unsigned(13 downto 0); k : std_logic_vector(9 downto 0))
+        return unsigned is
+        variable v_d : signed(13 downto 0);
+    begin
+        v_d := signed((unsigned(k) & "0000") - a);
+        return a + unsigned(shift_right(v_d, 4));
     end function;
 
     -- bilinear lerps, weight f = 0 .. 16:  16 a + f (b - a)
@@ -216,7 +229,15 @@ architecture farside of program_top is
     signal a_k3   : unsigned(13 downto 0) := to_unsigned(512 * 16, 14);
     signal a_k5   : unsigned(13 downto 0) := (others => '0');
     signal a_p12  : unsigned(13 downto 0) := to_unsigned(720 * 16, 14);
-    signal q_th   : unsigned(15 downto 0) := (others => '0');     -- spin, 2^16 = one turn
+    signal q_th   : unsigned(18 downto 0) := (others => '0');     -- spin, 2^19 = one turn
+    -- Spin, decoded free-running: still zone, direction, and the step per
+    -- field in eighths of the 1080p30 one (60 fields 4, 50 fields 5, 30
+    -- frames 8, 24 and 25 frames 10), so the globe turns at one speed in
+    -- every format
+    signal s_spin, s_spneg, s_f5, s_f2 : std_logic := '0';
+    signal s_rate  : unsigned(9 downto 0)  := (others => '0');
+    signal s_rate5 : unsigned(12 downto 0) := (others => '0');
+    signal s_rstep : unsigned(13 downto 0) := (others => '0');
     signal q_dvs  : unsigned(12 downto 0) := to_unsigned(1620, 13);   -- divisor
     signal q_rem  : unsigned(12 downto 0) := (others => '0');
     signal q_dbit : std_logic := '0';
@@ -358,6 +379,9 @@ architecture farside of program_top is
     signal j10_prod : unsigned(17 downto 0) := (others => '0');
     signal j10_bgw  : unsigned(9 downto 0) := (others => '0');
     signal j10_moon : std_logic := '0';
+    -- Bright earthshine's colour: Cb and half its opposite in Cr, from deep
+    -- blue in the dark (light 80) through neutral to slightly warm (255)
+    signal j10_ec   : signed(8 downto 0) := (others => '0');
     signal j10_sh   : unsigned(1 downto 0) := (others => '0');
 
     signal k11_y    : unsigned(9 downto 0) := (others => '0');
@@ -371,12 +395,38 @@ begin
     -- ====================================================================
     p_class : process(clk)
         variable v_t : std_logic_vector(3 downto 0);
+        variable v_k6   : unsigned(9 downto 0);
+        variable v_mg   : unsigned(8 downto 0);
+        variable v_mant : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
             v_t := registers_in(8)(3 downto 0);
             s_xs <= f_vstep_x(v_t);
             s_ys <= f_vstep_y(v_t);
             if v_t(1 downto 0) = "00" then s_sd <= '1'; else s_sd <= '0'; end if;
+
+            -- Spin: centre = still, either way 9 min .. 2 s per turn
+            v_k6 := unsigned(registers_in(5));
+            s_spneg <= not v_k6(9);                      -- 1 = below centre
+            for i in 0 to 8 loop
+                v_mg(i) := v_k6(i) xor not v_k6(9);      -- |k6 - 512|, one's complement
+            end loop;
+            if v_mg(8 downto 4) /= 0 then s_spin <= '1'; else s_spin <= '0'; end if;
+            v_mant := (others => '0');
+            v_mant(4) := '1';
+            v_mant(3 downto 0) := v_mg(5 downto 2);
+            v_mant := shift_left(v_mant, to_integer(v_mg(8 downto 6)));
+            s_rate <= v_mant(11 downto 2);
+            case to_integer(unsigned(v_t)) is
+                when 1 | 5 | 8 | 12 => s_f5 <= '1'; s_f2 <= '0';
+                when 7 | 13         => s_f5 <= '0'; s_f2 <= '1';
+                when 3 | 9 | 11     => s_f5 <= '1'; s_f2 <= '1';
+                when others         => s_f5 <= '0'; s_f2 <= '0';
+            end case;
+            if s_f5 = '1' then s_rate5 <= ('0' & s_rate & "00") + resize(s_rate, 13);
+            else               s_rate5 <= '0' & s_rate & "00"; end if;
+            if s_f2 = '1' then s_rstep <= s_rate5 & '0';
+            else               s_rstep <= '0' & s_rate5; end if;
         end if;
     end process p_class;
 
@@ -478,11 +528,6 @@ begin
         variable v_sx   : std_logic_vector(23 downto 0);
         variable v_sum  : signed(30 downto 0);
         variable v_r    : unsigned(13 downto 0);
-        variable v_k6   : unsigned(9 downto 0);
-        variable v_sd   : std_logic;
-        variable v_mg   : unsigned(8 downto 0);
-        variable v_mant : unsigned(11 downto 0);
-        variable v_rate : unsigned(15 downto 0);
         variable v_sp   : unsigned(15 downto 0);
         variable v_p10  : unsigned(9 downto 0);
         variable v_ci   : signed(9 downto 0);
@@ -525,7 +570,7 @@ begin
                     a_k1  <= f_glide(a_k1,  registers_in(0));
                     a_k2  <= f_glide(a_k2,  registers_in(1));
                     a_k3  <= f_glide(a_k3,  registers_in(2));
-                    a_k5  <= f_glide(a_k5,  registers_in(4));
+                    a_k5  <= f_glide_turn(a_k5, registers_in(4));
                     a_p12 <= f_glide(a_p12, registers_in(7));
                     f_gk  <= unsigned(registers_in(3)(9 downto 4));
                     f_sky   <= registers_in(6)(0);
@@ -533,20 +578,14 @@ begin
                     f_earth <= registers_in(6)(3);
                     f_halo  <= registers_in(6)(4);
                     g_wm1   <= s_meas_h - 1;
-                    -- Spin: centre = still, either way 4.5 min .. 1 s per turn
-                    v_k6 := unsigned(registers_in(5));
-                    v_sd := not v_k6(9);                 -- 1 = below centre
-                    for i in 0 to 8 loop
-                        v_mg(i) := v_k6(i) xor v_sd;     -- |k6 - 512|, one's complement
-                    end loop;
-                    if v_mg(8 downto 4) /= 0 then
-                        v_mant := (others => '0');
-                        v_mant(4) := '1';
-                        v_mant(3 downto 0) := v_mg(5 downto 2);
-                        v_mant := shift_left(v_mant, to_integer(v_mg(8 downto 6)));
-                        v_rate := resize(v_mant(11 downto 2), 16);
-                        if v_sd = '1' then q_th <= q_th - v_rate;
-                        else               q_th <= q_th + v_rate; end if;
+                    -- Spin; at the centre the globe comes home to the face
+                    -- Turn sets, 1/16 of the way per field, the short way round
+                    if s_spin = '0' then
+                        q_th <= q_th - unsigned(shift_right(signed(q_th), 4));
+                    elsif s_spneg = '1' then
+                        q_th <= q_th - resize(s_rstep, 19);
+                    else
+                        q_th <= q_th + resize(s_rstep, 19);
                     end if;
                     q_st <= ST_PREP;
 
@@ -568,7 +607,7 @@ begin
                     end if;
                     f_p6  <= v_p10(9 downto 4);
                     -- centre column of the map: spin + Turn, plus half a column
-                    v_sp := q_th + shift_left(resize(a_k5, 16), 2);
+                    v_sp := q_th(18 downto 3) + shift_left(resize(a_k5, 16), 2);
                     f_ub   <= v_sp(15 downto 3) + to_unsigned(4080, 13);
                     f_ub32 <= v_sp(15 downto 3) + to_unsigned(4112, 13);
                     f_ub64 <= v_sp(15 downto 3) + to_unsigned(4144, 13);
@@ -1110,11 +1149,12 @@ begin
 
             ---------------------------------------------------------------- S12
             -- earthshine floor, then the edge cover
-            if f_earth = '1' then
+            if f_earth = '1' then                        -- Bright: 80 .. 255
+                v_l := resize(h8_shade, 10) - resize(shift_right(h8_shade, 2), 10)
+                       - resize(shift_right(h8_shade, 4), 10) + 80;
+            else                                         -- Faint: 40 .. 255
                 v_l := resize(h8_shade, 10) - resize(shift_right(h8_shade, 3), 10)
                        - resize(shift_right(h8_shade, 5), 10) + 40;
-            else
-                v_l := resize(h8_shade, 10) - resize(shift_right(h8_shade, 5), 10) + 8;
             end if;
             if v_l > 255 then v_l := to_unsigned(255, 10); end if;
             case h8_cv is
@@ -1135,6 +1175,8 @@ begin
 
             ---------------------------------------------------------------- S13
             j10_prod <= i9_albv * i9_lit;
+            j10_ec   <= to_signed(142, 9) - signed(resize(i9_lit(7 downto 1), 9))
+                        - signed(resize(i9_lit(7 downto 3), 9));
             v_b3 := shift_left(resize(i9_bgs, 12), 1) + resize(i9_bgs, 12);
             case i9_cv is
                 when "000"  => j10_bgw <= i9_bgs;
@@ -1165,6 +1207,9 @@ begin
                     when "10"   => k11_vu <= shift_right(v_du, 2);  k11_vv <= shift_right(v_dv, 2);
                     when others => k11_vu <= shift_right(v_du, 3);  k11_vv <= shift_right(v_dv, 3);
                 end case;
+            elsif f_earth = '1' and f_surf = '0' then
+                k11_vu <= -resize(shift_right(j10_ec, 1), 11);
+                k11_vv <= resize(j10_ec, 11);
             else
                 k11_vu <= (others => '0');
                 k11_vv <= (others => '0');
