@@ -10,15 +10,15 @@ churns: stars fade in over seconds, live, and fade out (about a quarter
 stay permanent). Star colours come from eight palettes whose hues shimmer
 slowly around their base tones. An optional Deep Space background adds
 a nebula that changes shape as it drifts, under a subtle vertical gradient.
-Luma Mode draws the incoming picture in stars: its brightness sets how dense
-the star dust is and how bright the big stars shine; Video shines the stars
-over the input picture. In the top third of Speed the near stars stretch into
+Luma Mode draws the incoming picture in thousands of small stars, fine enough
+for a face: its brightness sets how many there are and how bright every star
+shines; Video shines the stars over the input picture. In the top third of Speed the near stars stretch into
 streaks.
 
 ## How it works
 Per-cell hashes generate deterministic star positions/properties. Cells
 double from layer to layer: 16 px (layers 0, 1), 32 (2, 3), 64 (4, 5), 128
-(6) and 256 px (7). XOR + multiply (canonical signed-digit shift-adds) +
+(6) and 256 px (7); in Luma Mode layers 0-3 run in 4, 4, 8 and 8 px cells. XOR + multiply (canonical signed-digit shift-adds) +
 xor-shift with per-layer seeds decorrelate the 8 layers. Star rendering is a
 per-layer **kernel ROM in EBR** (|dy|, |dx| -> 8-bit weight, two to four
 different stars per layer; see `gen_kernels.py` for the shapes and address
@@ -44,7 +44,8 @@ stages (s3p → s4a1) — both were needed to close HD timing at 74.25 MHz;
 the register-file→property-cone route was the original critical path.
 
 ## Controls
-- **K1 Layers** — 1..8 active parallax layers
+- **K1 Layers** — 1..8 active parallax layers, from the near ones back (in Luma
+  Mode from the smallest up, so the picture is there at every setting)
 - **K2 Density** — star density (in Luma Mode: the luma → density gain, 0..15×;
   the big stars of layers 5-8 follow K2 alone)
 - **K3 Brightness** — works like an exposure: less light = smaller cores and shorter halos (star cores cap at Y 768)
@@ -58,9 +59,10 @@ the register-file→property-cone route was the original critical path.
   luma is added, the video's colour under them is hidden by the star's weight
   (a quarter from weight 24, all from 64), so a star keeps its own colour.
   Deep Space = faint blue-violet cast on the video.
-- **T9 Luma Mode** — softened video luma → star density and light: black is
-  empty, bright parts are packed with dust, and every star's light is at most
-  twice the tone under it, so big stars fade at an edge instead of being cut
+- **T9 Luma Mode** — video luma → star density and light, pixel by pixel, in
+  small stars (4 and 8 px cells): black is empty, bright parts are packed, and
+  every star's light is at most 1.5 times the tone under it (Gate: twice the
+  tone above 256)
 - **T10 Background** — Off / Deep Space (nebula + gradient)
 - **T11 Gate** — Luma Mode: steeper luma-to-density map ((luma−256)×2), dark
   greys stay empty;
@@ -76,6 +78,43 @@ the register-file→property-cone route was the original critical path.
 Init (power-up), Night Sky, Hyperspace, Star Portrait (Luma Mode + Gate), Over
 You (Video on), Nebula, Dust Storm. Set from pictures, not yet captured on
 hardware.
+
+## v3.4.0, 2026-12-31: much smaller stars in Luma Mode
+Ron's answer to v3.3.0's question: faces must read. Nothing changes without
+Luma Mode (d 0.00 against 3.3.0 at 1080p30: power-up, all presets but Star
+Portrait).
+- **Small stars** (`fine_r`, `build_fine` in `gen_kernels.py`): in Luma Mode
+  layers 1-4 run in cells a quarter as wide, 4, 4, 8 and 8 px of the 1080-line
+  picture instead of 16, 16, 32, 32. Same hash, same stages: only the cell
+  shift, two offset bits per axis and the ROM page switch. The star shapes are
+  the free half of the four kernel block RAMs. A star lies anywhere in its cell
+  and is cut at the cell's edge. A pixel's chance to be lit does not depend on
+  the format, so SD and 720p show the same picture.
+- **Layers 2 and 4 sit 6 px lower** (`s_lyf`), so that no two layers share the
+  dark lines between cells.
+- **Tone per pixel** (`v_lum`, `threshold_r`): both small sizes fill 94 % of
+  their cells on white at Density 100 %. The softened tone (`sm_ram`) of 3.3.0
+  is gone, and with it a block RAM. The big stars (layers 5-8, placed by
+  Density alone) now shine through the picture's detail.
+- **Light by tone, on its own pixel** (`lbright_r`, `ldly_ram`, `lbright_d`): at
+  most 1.5 x (tone - 64), with Gate 2 x (tone - 256). It used to meet the stars
+  11 pixels early, a second outline beside the first: it goes through a block
+  RAM ring now. Eyes and lips came out with this step.
+- **Layers in Luma Mode counts from the smallest stars up** (`act_r`), otherwise
+  K1 at 1 to 4 would have no picture.
+- The luma-to-Glow offset (`lt_r`, Ron's of 2026-10-11) stays, on the pixel's
+  own tone: without it the faces at the power-up Glow were flatter. (3.3.0's
+  notes say it was removed; it was not.)
+- Tried: light = the plain tone without Gate (too dark), 2 x (flat faces).
+- Watch on HD HDMI: this is dense pixel-size detail in motion (stars peak at
+  luma 768, no smoothing at the output). If thick bars show in Luma Mode only,
+  the [1 2 1] output smoothing is the known cure (about 150 cells, 4 clocks).
+- Seen at 1080p30, 720p60 and 480i on the faces clip: all three faces are
+  recognisable; K1, K2, K3, K5, Palette, Deep Space, Video and full Speed
+  checked in Luma Mode.
+- Size and speed: HD Analog 7289 cells, 27 RAM, 96.92 MHz (seed 1), 102.00
+  (seed 2); SD Dual 7523 cells, 31 RAM. Latency 20, LZX check PASS.
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 96.92, SD Analog 93.62, HD HDMI 96.46, SD HDMI 99.48, HD Dual 92.64, SD Dual 93.13, HD Standalone 97.31, SD Standalone 91.17; HD HDMI HSYNC -2.22 ns.
 
 ## v3.3.0, 2026-12-31: approved changes of the published-set review
 - **Nebula without rows** (background section, `neb_yb`, `sum9`, `neb_a`,
@@ -97,7 +136,7 @@ hardware.
   - Tried and dropped: 4x density by tone in all layers (cut stars), a doubled
     tone curve in the density (the star grid shows), full light from dark grey
     (flat masses). A face reads as light and dark masses, not as a likeness.
-  - The old luma-to-Glow offset is gone; Glow works alike in both modes.
+  - (The luma-to-Glow offset was to go, but stayed in the code; see v3.4.0.)
 - **Streaks** (`st_r`, stage 3a): layers 5-8 read their x shifted right by 1 or
   2 bits when their own speed passes 18 (2x) and 28 (4x) px per frame, with one
   pixel of hold. With Depth 5 the front layer starts at P12 about 67 % and is

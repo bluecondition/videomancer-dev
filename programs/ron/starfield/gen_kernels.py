@@ -20,6 +20,9 @@ Kernel ROM layout, one ROM per layer, cells double from layer to layer:
     4, 5  64 px cells, reach 16: 1024 = {shape(2b), |dy|(4b), |dx|(4b)}
     6    128 px cells, reach 32: 1024 = {shape(1b), major(5b), minor code(4b)}
     7    256 px cells, reach 64: 1024 = {shape(1b), major code(5b), minor code(4b)}
+Layers 0..3 have 512 entries: a second page (top address bit) holds the small
+stars of Luma Mode, in cells a quarter as wide (4, 4, 8, 8 px; see FINE), with
+the same fields: |dx|, |dy| reach over the whole small cell.
 major / minor = max / min of |dx|, |dy| (the star is symmetric about its
 diagonals). The codes are exact near the core and coarser further out:
     major code: 0..15 exact, 16..31 in twos, 32..63 in fours
@@ -30,6 +33,8 @@ Layers 2..7 take the glow level as a gain on the twinkle/fade envelope
 Cell-safe (warpfield's HW-confirmed fix): a star's kernel is zero before it
 reaches its cell edge, because the neighbouring cell draws only its own
 star. Offsets lie in the middle half of a cell, the reach is a quarter.
+(Not so the small stars: they are cut at their cell's edge, which does not
+show at 4 and 8 px.)
 
 SPEED table: 256 x 16-bit, the P12 slider's speed curve in 1/64 px/frame
 (front layer): a slow-drift floor at 0, quadratic up to ~40 px/frame.
@@ -142,6 +147,30 @@ def light(x, y, reach, p):
 def encode(v):
     q = int(round(255.0 * math.sqrt(min(v, HDR) / HDR)))
     return 0 if q < 3 else q
+
+
+# Luma Mode's small stars: layers 0..3 in cells a quarter as wide (4 and 8
+# units), a second page of their ROMs. A star lies anywhere in its cell and
+# is cut at the cell's edge (at this size nobody sees it).
+FINE = [
+    dict(size=4, fade=1.6, pages=[P(1.0), P(0.7), P(1.4), P(0.9)]),
+    dict(size=4, fade=1.6, pages=[P(1.0), P(0.7), P(1.4), P(0.9)]),
+    dict(size=8, fade=1.5, pages=[P(2.0, 0.5, 0, 1.5), P(1.4), P(2.4, 0.8, 0, 2.0), P(1.8)]),
+    dict(size=8, fade=1.5, pages=[P(2.0, 0.5, 0, 1.5), P(1.4), P(2.4, 0.8, 0, 2.0), P(1.8)]),
+]
+
+
+def build_fine(layer):
+    spec = FINE[layer]
+    size, g = spec["size"], spec["fade"] ** 2
+    rom = []
+    for lg in (LEVEL_GAIN if size == 4 else [16]):
+        for p in spec["pages"]:
+            for ady in range(size):
+                for adx in range(size):
+                    rom.append(encode(light(adx, ady, size, p) * g * (lg / 16.0) ** 2))
+    assert len(rom) == 256
+    return rom
 
 
 def build_kernel(layer):
@@ -282,7 +311,7 @@ def emit_vhdl(path):
     lines.append("")
     lines.append("package starfield_rom_pkg is")
     lines.append("")
-    lines.append("    type t_kern_rom is array (0 to 255) of std_logic_vector(7 downto 0);")
+    lines.append("    type t_kern_rom is array (0 to 511) of std_logic_vector(7 downto 0);")
     lines.append("    type t_kern_big_rom is array (0 to 1023) of std_logic_vector(7 downto 0);")
     lines.append("")
     # One separately-named constant per layer: GHDL synthesis crashes
@@ -293,6 +322,8 @@ def emit_vhdl(path):
     for layer in range(NUM_LAYERS):
         rom = build_kernel(layer)
         big = len(rom) == 1024
+        if not big:
+            rom = rom + build_fine(layer)
         lines.append(f"    -- layer {layer}: {LAYERS[layer]['reach'] * 4} px cells, "
                      f"reach {LAYERS[layer]['reach']} px")
         lines.append(f"    constant C_KERNEL_L{layer} : "

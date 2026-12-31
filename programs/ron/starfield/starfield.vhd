@@ -12,15 +12,19 @@
 -- gen_kernels.py for the shapes and the address layouts). Kernels are
 -- cell-safe: a star sits in the middle half of its cell and reaches a
 -- quarter of it, because the neighbouring cell draws only its own star.
--- Per-star colours from eight palettes. Luma Mode maps incoming video
--- brightness to star density, light and size; T8 Video puts the stars over
--- the input picture.
+-- Per-star colours from eight palettes. Luma Mode draws the incoming
+-- picture in stars: the four far layers get cells a quarter as wide (4 and
+-- 8 px), and the picture's brightness sets how many of them hold a star and
+-- how bright every star is. T8 Video puts the stars over the input picture.
+--
+-- v3.4.0 (2026-12-31): much smaller stars in Luma Mode, so that faces read
+-- (fine_r and what it switches). The tone is taken per pixel, for density and
+-- for light; the softened tone of v3.3.0 and its block RAM are gone. Layers
+-- counts from the smallest stars up there. Without Luma Mode nothing changed.
 --
 -- v3.3.0 (2026-12-31): the nebula no longer repeats (two readings of its
--- tile), Luma Mode draws the picture (a softened tone, dust up to four times
--- denser, big stars dimmed by the tone instead of cut), the nearest layers
--- stretch into streaks in the top third of Speed, and everything moves at
--- the 1080p30 speed in every format.
+-- tile), the nearest layers stretch into streaks in the top third of Speed,
+-- and everything moves at the 1080p30 speed in every format.
 --
 -- v3.2.0 (2026-12-29): shiny stars, after the reference shader Ron sent.
 --   * a star is a 1/d glow with thin hyperbola rays (|x*y| < c) and, on
@@ -50,7 +54,8 @@
 -- the composite trees.
 --
 -- Register map (t_spi_ram, each std_logic_vector(9 downto 0)):
---   registers_in(0) = Layers     (top 3 bits: 000=1 .. 111=8)
+--   registers_in(0) = Layers     (top 3 bits: 000=1 .. 111=8, from the big
+--                     stars down; in Luma Mode from the smallest up)
 --   registers_in(1) = Density    (0-1023, manual density / luma gain)
 --   registers_in(2) = Brightness (0-1023, linear multiply)
 --   registers_in(3) = Palette    (bits 9:7 = Silver/Candle/Twilight/Neon/
@@ -238,24 +243,9 @@ architecture starfield of program_top is
     signal thr_base_r  : unsigned(9 downto 0)  := (others => '0');
     signal thr_gain_r  : unsigned(3 downto 0)  := (others => '0');
 
-    -- Luma Mode's softened camera tone (v3.3.0), Q10.2. sm_ram = one word
-    -- per 8-unit column, averaged down the lines; sm_h2 = running average
-    -- along the columns, read one column ahead to cancel its own lag. One
-    -- read port, shared by clock phase: this column (to update it) and the
-    -- next one (to show it).
-    -- A column is written after the picture has moved on to the next one, so
-    -- the RAM never reads the address being written.
-    type t_smram is array (0 to 255) of std_logic_vector(15 downto 0);
-    signal sm_ram : t_smram := (others => (others => '0'));
-    attribute no_rw_check of sm_ram : signal is true;
-    signal sm_y, sm_h2, sm_q, sm_wd : unsigned(11 downto 0) := (others => '0');
-    signal sm_rd    : std_logic_vector(15 downto 0) := (others => '0');
-    signal sm_ra, sm_wa, sm_colp : unsigned(7 downto 0) := (others => '0');
-    signal sm_we    : std_logic := '0';
-    signal sm_first : std_logic := '1';     -- first active line: load, not average
     -- free-running clock phase, set at every line start, and its delays
     signal ph       : std_logic := '0';
-    signal ph_d     : std_logic_vector(1 to 3) := (others => '0');
+    signal ph_d     : std_logic_vector(1 to 2) := (others => '0');
     signal gate_r      : std_logic := '0';
 
     -- Registered knob-derived helpers (the SPI register file sits in one
@@ -273,13 +263,28 @@ architecture starfield of program_top is
     signal lw_r        : signed(2 downto 0)  := (others => '0');
     signal lbase_r     : signed(3 downto 0)  := (others => '0');
     signal luma_mode_r : std_logic := '0';
-    signal first_act_r : unsigned(2 downto 0) := (others => '0');
+    -- layers shown: the nearest 1..8, in Luma Mode the smallest 1..8
+    signal act_r       : std_logic_vector(0 to NUM_LYRS-1) := (others => '0');
+    -- Luma Mode's small stars (v3.4.0): layers 0..3 run in cells a quarter as
+    -- wide, with a second page of their kernel ROMs. A star lies anywhere in
+    -- its small cell and is cut at the cell's edge, which nobody sees at this
+    -- size. Layers 1 and 3 sit 6 px lower, so that no two layers share rows.
+    signal fine_r      : std_logic_vector(0 to NUM_LYRS-1) := (others => '0');
+    signal s_lyf       : unsigned(11 downto 0) := (others => '0');
     signal pal_sel_r   : unsigned(2 downto 0) := (others => '0');
     signal bw_r        : std_logic := '0';
     signal bg_on_r     : std_logic := '0';
     signal video_on_r  : std_logic := '0';
     signal bright_s_r  : unsigned(9 downto 0) := (others => '0');  -- Brightness, registered
-    signal lbright_r   : unsigned(9 downto 0) := (others => '0');  -- the same, held to the tone
+    -- the same, held to the tone in Luma Mode, and delayed to the stage
+    -- where it meets the star of its own pixel. The read pointer is half the
+    -- ring away from the write pointer: they never meet.
+    signal lbright_r   : unsigned(9 downto 0) := (others => '0');
+    type t_ldly is array (0 to 15) of std_logic_vector(15 downto 0);
+    signal ldly_ram : t_ldly := (others => (others => '0'));
+    attribute no_rw_check of ldly_ram : signal is true;
+    signal ldly_q      : std_logic_vector(15 downto 0) := (others => '0');
+    signal lbright_d   : unsigned(9 downto 0) := (others => '0');
     signal bgain_r     : unsigned(4 downto 0) := (others => '0');  -- Brightness 0..16 (nebula)
 
     -- Twinkle / fade animation state. Phases advance once per field;
@@ -449,15 +454,6 @@ architecture starfield of program_top is
         return r;
     end function;
 
-    -- a + (b - a) / 2^n
-    function f_ease(a, b : unsigned(11 downto 0); n : natural) return unsigned is
-        variable d : signed(12 downto 0);
-    begin
-        d := signed('0' & b) - signed('0' & a);
-        d := signed('0' & a) + shift_right(d, n);
-        return unsigned(d(11 downto 0));
-    end function;
-
     -- two chroma offsets added, back to offset binary, held to 64..960
     -- where the sum leaves the 10-bit range
     function f_chroma(a, b : signed(9 downto 0)) return unsigned is
@@ -508,7 +504,8 @@ begin
     g_ly : for i in 0 to NUM_LYRS-1 generate
         g4 : if i = 4 generate s_ly(i) <= s_ly4; end generate;
         g6 : if i = 6 generate s_ly(i) <= s_ly6; end generate;
-        gn : if i /= 4 and i /= 6 generate s_ly(i) <= pixel_y; end generate;
+        gf : if i = 1 or i = 3 generate s_ly(i) <= s_lyf; end generate;
+        gn : if i /= 1 and i /= 3 and i /= 4 and i /= 6 generate s_ly(i) <= pixel_y; end generate;
     end generate;
 
     process(clk)
@@ -526,7 +523,7 @@ begin
         variable v_diff_y      : unsigned(9 downto 0);
         variable v_thr_prod    : unsigned(13 downto 0);
         variable v_lum         : unsigned(9 downto 0);
-        variable v_col         : unsigned(7 downto 0);
+        variable v_lt          : unsigned(10 downto 0);
 
         -- Stage 3
         variable sx_v          : unsigned(17 downto 0);
@@ -541,6 +538,8 @@ begin
         variable lvl_i         : integer range -5 to 8;
         variable d9            : signed(8 downto 0);
         variable a9            : unsigned(8 downto 0);
+        variable suby          : unsigned(7 downto 0);
+        variable addr_f        : unsigned(8 downto 0);
         variable inr_x         : boolean;
         variable inr_y         : boolean;
         variable addr_v        : unsigned(7 downto 0);
@@ -613,7 +612,7 @@ begin
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
 
             -- (x runs on for 8 pixels past the picture's end, so that the
-            -- softened tone has a next column at the right edge)
+            -- nebula, which is read ahead, reaches the right edge)
             if data_in.avid = '1' or pipe(6).avid = '1' then
                 pix_xa   <= pix_xa + s_xs;
             end if;
@@ -622,14 +621,11 @@ begin
             end if;
 
             ph <= not ph;
-            ph_d <= ph & ph_d(1 to 2);
+            ph_d <= ph & ph_d(1);
             if data_in.hsync_n = '0' and prev_hsync_n = '1' then
                 pix_xa <= (others => '0');
                 pix_ya <= pix_ya + s_ys;
                 ph     <= '0';
-                if s_sawact = '1' then
-                    sm_first <= '0';
-                end if;
             end if;
 
             if data_in.vsync_n = '0' and prev_vsync_n = '1' then
@@ -640,7 +636,6 @@ begin
                 -- every increment below must happen exactly once per field
                 if s_sawact = '1' then
                     s_sawact <= '0';
-                    sm_first <= '1';
                     fld_cnt  <= fld_cnt + 1;
 
                     -- Twinkle / fade / shimmer phase advance (rates pre-registered)
@@ -801,6 +796,11 @@ begin
             end loop;
             s_ly4 <= pixel_y + to_unsigned(32, 12);
             s_ly6 <= pixel_y + to_unsigned(64, 12);
+            if luma_mode_r = '1' then
+                s_lyf <= pixel_y + to_unsigned(6, 12);
+            else
+                s_lyf <= pixel_y;
+            end if;
 
             ----------------------------------------------------------------
             -- STAGE 3a : hash pre-multiply (XOR of cell_x, rotated cell_y, seed)
@@ -818,9 +818,15 @@ begin
                         sx_v := '0' & s2_sx(i)(17 downto 1);
                     end if;
                 end if;
-                cx16         := resize(sx_v(17 downto C_SH(i)), 16);
-                cell_y_16    := resize(s_ly(i)(11 downto C_SH(i)), 16);
-                s3a_sub_x(i) <= resize(sx_v(C_SH(i)-1 downto 0), 8);
+                if i <= 3 and fine_r(i) = '1' then         -- small stars: cells a quarter as wide
+                    cx16         := resize(sx_v(17 downto C_SH(i)-2), 16);
+                    cell_y_16    := resize(s_ly(i)(11 downto C_SH(i)-2), 16);
+                    s3a_sub_x(i) <= resize(sx_v(C_SH(i)-3 downto 0), 8);
+                else
+                    cx16         := resize(sx_v(17 downto C_SH(i)), 16);
+                    cell_y_16    := resize(s_ly(i)(11 downto C_SH(i)), 16);
+                    s3a_sub_x(i) <= resize(sx_v(C_SH(i)-1 downto 0), 8);
+                end if;
                 cy_rot := cell_y_16(8 downto 0) & cell_y_16(15 downto 9);
                 s3a_h(i)     <= cx16 xor cy_rot xor SEEDS(i);
             end loop;
@@ -853,7 +859,16 @@ begin
             else
                 num_layers_3 := v_knob(9 downto 7);
             end if;
-            first_act_r <= to_unsigned(7, 3) - num_layers_3;
+            for i in 0 to NUM_LYRS-1 loop
+                if luma_mode_r = '1' then
+                    if i <= to_integer(num_layers_3) then act_r(i) <= '1'; else act_r(i) <= '0'; end if;
+                else
+                    if 7 - i <= to_integer(num_layers_3) then act_r(i) <= '1'; else act_r(i) <= '0'; end if;
+                end if;
+                if i <= 3 then
+                    fine_r(i) <= luma_mode_r;
+                end if;
+            end loop;
 
             glow_base_r <= unsigned(registers_in(4)(9 downto 8));
             luma_mode_r <= registers_in(6)(2);
@@ -893,40 +908,7 @@ begin
                 end case;                               -- hue orbit ~60 s
             end if;
 
-            -- Luma Mode's softened camera tone: the last active pixel, and the
-            -- column words: read this column (phase 0) or the next (phase 1)
-            if pipe(0).avid = '1' then
-                sm_y <= unsigned(pipe(0).y) & "00";
-            end if;
-            v_col := pixel_x(10 downto 3);
-            if ph = '1' then
-                sm_ra <= v_col + 1;
-            else
-                sm_ra <= v_col;
-            end if;
-            sm_rd <= sm_ram(to_integer(sm_ra));
-            sm_q  <= unsigned(sm_rd(11 downto 0));
-            if ph_d(3) = '0' then
-                -- this column: 1/8 of the way to the line's tone
-                if sm_first = '1' then
-                    sm_wd <= sm_y;
-                else
-                    sm_wd <= f_ease(sm_q, sm_y, 3);
-                end if;
-            else
-                -- the next column: 1/4 of the way, every second pixel
-                sm_h2 <= f_ease(sm_h2, sm_q, 2);
-            end if;
-            sm_colp <= v_col;
-            sm_we   <= '0';
-            if v_col /= sm_colp then
-                sm_we <= '1';
-                sm_wa <= sm_colp;
-            end if;
-            if sm_we = '1' then
-                sm_ram(to_integer(sm_wa)) <= "0000" & std_logic_vector(sm_wd);
-            end if;
-            v_lum := sm_h2(11 downto 2);
+            v_lum := unsigned(pipe(0).y);               -- Luma Mode's tone
 
             -- Glow level offset, three stages from the tone: frac_r lines
             -- up with 3p's pixel, lbase_r with 4a1's. In Luma Mode the
@@ -944,12 +926,11 @@ begin
 
             -- Density threshold = base * gain * 2 of 65536, two stages:
             --   manual : base = Density knob, gain 4  (= density * 8)
-            --   luma   : base = the softened tone above black (Gate: 2 x
+            --   luma   : base = the pixel's tone above black (Gate: 2 x
             --            the tone above 256, a steeper map), gain =
             --            Density(9:6) 0..15, so K2 stays live as the luma
-            --            gain. White fills four times as many cells as the
-            --            densest manual setting, black none. (For the two
-            --            dust sizes, layers 0..3.)
+            --            gain. With the small cells' x2 at 3p white fills
+            --            nearly every one of them, black none.
             if registers_in(6)(2) = '1' then
                 thr_gain_r <= density(9 downto 6);
                 if registers_in(6)(4) = '1' then
@@ -977,14 +958,26 @@ begin
             dens_r      <= density;
             thr3_r      <= (resize(dens_r, 12) + (resize(dens_r, 11) & '0')) & "000";
 
-            -- Luma Mode's light: Brightness, but never more than the tone
-            -- under the star allows: none on black, full from mid grey up
-            if luma_mode_r = '1' and thr_base_r(9) = '0'
-               and (thr_base_r(8 downto 0) & '0') < bright_s_r then
-                lbright_r <= thr_base_r(8 downto 0) & '0';
+            -- Luma Mode's light: Brightness, but never more than 1.5 times
+            -- the tone above black under the star (with Gate twice the tone
+            -- above 256, which the base is already): the picture is modelled by the light
+            -- as well as by the density
+            v_lt := resize(thr_base_r, 11) + resize(thr_base_r(9 downto 1), 11);
+            if gate_r = '1' then
+                v_diff_y := thr_base_r;
+            elsif v_lt(10) = '1' then
+                v_diff_y := (others => '1');
+            else
+                v_diff_y := v_lt(9 downto 0);
+            end if;
+            if luma_mode_r = '1' and v_diff_y < bright_s_r then
+                lbright_r <= v_diff_y;
             else
                 lbright_r <= bright_s_r;
             end if;
+            ldly_ram(to_integer(vdly_wa)) <= "000000" & std_logic_vector(lbright_r);
+            ldly_q    <= ldly_ram(to_integer((not vdly_wa(3)) & vdly_wa(2 downto 0)));
+            lbright_d <= unsigned(ldly_q(9 downto 0));
 
             ----------------------------------------------------------------
             -- STAGE 3p : per-layer star properties straight off the hash.
@@ -996,7 +989,7 @@ begin
             -- xor-mixed where more fields are needed.
             ----------------------------------------------------------------
             for i in 0 to NUM_LYRS-1 loop
-                layer_active := i >= to_integer(first_act_r);
+                layer_active := act_r(i) = '1';
 
                 hash_v := s3_hash(i);
                 -- Offsets: xor sets picked by search over the cell grid of
@@ -1021,6 +1014,10 @@ begin
                                    & hash_v(6)
                                    & (hash_v(9) xor hash_v(10))
                                    & hash_v(8), C_SH(i));
+                if i <= 3 and fine_r(i) = '1' then         -- anywhere in the small cell
+                    s3p_offset_x(i)(C_SH(i)-1 downto C_SH(i)-2) <= "00";
+                    s3p_offset_y(i)(C_SH(i)-1 downto C_SH(i)-2) <= "00";
+                end if;
                 s3p_shape(i)    <= hash_v(9 downto 8);
                 -- Colour from bits 5:4 (uniform even at low densities,
                 -- where the threshold test biases bits 11:10 toward zero),
@@ -1039,13 +1036,17 @@ begin
                 -- Bigger cells are fewer, so more of them hold a star: x1,
                 -- x2, x3, x4, x6 of the threshold for 16..256 px cells (still
                 -- far fewer stars per area: near = sparser). In Luma Mode the
-                -- tone decides only where the dust is: a big star would be
-                -- cut in two at every edge of the picture, so from 64 px
-                -- cells up K2 alone decides in both modes, and the tone sets
-                -- their light (lbright_r). Manual-mode Gate thins the field to
-                -- the two bold magnitude classes (mag(1) = hash(7) xor hash(1)).
+                -- tone decides only where the small stars are (x2 for both
+                -- sizes): from 64 px cells up K2 alone decides in both modes,
+                -- and the tone sets their light (lbright_r). Manual-mode Gate
+                -- thins the field to the two bold magnitude classes
+                -- (mag(1) = hash(7) xor hash(1)).
                 case C_SH(i) is
-                    when 4      => hit_thr := '0' & threshold_r;
+                    when 4      => if fine_r(i) = '1' then
+                                       hit_thr := threshold_r & '0';
+                                   else
+                                       hit_thr := '0' & threshold_r;
+                                   end if;
                     when 5      => hit_thr := threshold_r & '0';
                     when 6      => hit_thr := '0' & thr3_r;
                     when 7      => hit_thr := '0' & dens_r & "00000";
@@ -1206,8 +1207,11 @@ begin
                 inr_x := a9(8 downto C_SH(i)-2) = 0;
                 s4ax_adx(i) <= resize(a9(C_SH(i)-3 downto 0), 8);
 
-                d9 := signed('0' & resize(s_ly(i)(C_SH(i)-1 downto 0), 8))
-                    - signed('0' & s4a1_offset_y(i));
+                suby := resize(s_ly(i)(C_SH(i)-1 downto 0), 8);
+                if i <= 3 and fine_r(i) = '1' then
+                    suby(C_SH(i)-1 downto C_SH(i)-2) := "00";
+                end if;
+                d9 := signed('0' & suby) - signed('0' & s4a1_offset_y(i));
                 if d9(8) = '1' then
                     a9 := unsigned(-d9);
                 else
@@ -1289,14 +1293,14 @@ begin
             -- synthesis merge them into one deep ROM and crash (internal
             -- error in netlists-memories.adb).
             ----------------------------------------------------------------
-            addr_v := s4ax_lvl(0) & s4ax_shape(0) & s4ax_ady(0)(1 downto 0) & s4ax_adx(0)(1 downto 0);
-            s4k0_w(0) <= unsigned(C_KERNEL_L0(to_integer(addr_v)));
-            addr_v := s4ax_lvl(1) & s4ax_shape(1) & s4ax_ady(1)(1 downto 0) & s4ax_adx(1)(1 downto 0);
-            s4k0_w(1) <= unsigned(C_KERNEL_L1(to_integer(addr_v)));
-            addr_v := s4ax_shape(2) & s4ax_ady(2)(2 downto 0) & s4ax_adx(2)(2 downto 0);
-            s4k0_w(2) <= unsigned(C_KERNEL_L2(to_integer(addr_v)));
-            addr_v := s4ax_shape(3) & s4ax_ady(3)(2 downto 0) & s4ax_adx(3)(2 downto 0);
-            s4k0_w(3) <= unsigned(C_KERNEL_L3(to_integer(addr_v)));
+            addr_f := fine_r(0) & s4ax_lvl(0) & s4ax_shape(0) & s4ax_ady(0)(1 downto 0) & s4ax_adx(0)(1 downto 0);
+            s4k0_w(0) <= unsigned(C_KERNEL_L0(to_integer(addr_f)));
+            addr_f := fine_r(1) & s4ax_lvl(1) & s4ax_shape(1) & s4ax_ady(1)(1 downto 0) & s4ax_adx(1)(1 downto 0);
+            s4k0_w(1) <= unsigned(C_KERNEL_L1(to_integer(addr_f)));
+            addr_f := fine_r(2) & s4ax_shape(2) & s4ax_ady(2)(2 downto 0) & s4ax_adx(2)(2 downto 0);
+            s4k0_w(2) <= unsigned(C_KERNEL_L2(to_integer(addr_f)));
+            addr_f := fine_r(3) & s4ax_shape(3) & s4ax_ady(3)(2 downto 0) & s4ax_adx(3)(2 downto 0);
+            s4k0_w(3) <= unsigned(C_KERNEL_L3(to_integer(addr_f)));
             addr_b := s4ax_shape(4) & s4ax_ady(4)(3 downto 0) & s4ax_adx(4)(3 downto 0);
             s4k0_w(4) <= unsigned(C_KERNEL_L4(to_integer(addr_b)));
             addr_b := s4ax_shape(5) & s4ax_ady(5)(3 downto 0) & s4ax_adx(5)(3 downto 0);
@@ -1464,10 +1468,10 @@ begin
             end if;
             dim_v := C_PALDIM(to_integer(pal_sel_r & s4c3_ci));
             case dim_v is
-                when "01"   => s4m1_bright <= lbright_r - shift_right(lbright_r, 4);
-                when "10"   => s4m1_bright <= lbright_r - shift_right(lbright_r, 3);
-                when "11"   => s4m1_bright <= lbright_r - shift_right(lbright_r, 2);
-                when others => s4m1_bright <= lbright_r;
+                when "01"   => s4m1_bright <= lbright_d - shift_right(lbright_d, 4);
+                when "10"   => s4m1_bright <= lbright_d - shift_right(lbright_d, 3);
+                when "11"   => s4m1_bright <= lbright_d - shift_right(lbright_d, 2);
+                when others => s4m1_bright <= lbright_d;
             end case;
             s4m1_ci <= s4c3_ci;
 
