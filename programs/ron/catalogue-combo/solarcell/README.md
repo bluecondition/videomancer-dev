@@ -13,7 +13,7 @@ The camera as a mosaic of solarized colour cells, with fold bands that roll upwa
 | K3 | Rows | 1–64ln | cell height 1–64 lines |
 | K4 | Cell | 4–131px | cell width 4–131 px; each cell takes its exact mean colour |
 | K5 | Mix | 25–100% | mosaic over the picture, 25–100% |
-| K6 | Offset | 0–100% | each row of cells folds at its own brightness, a step further than the row above. The whole staircase rolls up the picture, faster the higher the knob (one cycle in about 8 seconds at the default). 0%: no steps, no motion |
+| K6 | Offset | 0–100% | each row of cells folds at its own brightness, a step further than the row above. The whole staircase rolls up the picture, faster the higher the knob (one cycle in about 8 seconds at 70%). 0%, the power-up setting: no steps, no motion |
 | S7 | Chroma | Keep / Fold | Keep: the fold keeps the colour / Fold: it inverts the colour too |
 | S8 | Order | Solar-Mos / Mos-Solar | Solar-Mos: solarize, then mosaic / Mos-Solar: mosaic, then solarize |
 | S9 | Colour | Average / Vivid | Average / Vivid (cell colours at double saturation) |

@@ -7,7 +7,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.solarcell"
 program_name = "Solarcell"
-program_version = "1.1.0"
+program_version = "1.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -73,7 +73,7 @@ name_label = "Offset"
 control_mode = "linear"
 display_min_value = 0
 display_max_value = 100
-initial_value = 723
+initial_value = 0
 display_float_digits = 1
 suffix_label = "%"
 
@@ -126,7 +126,7 @@ rotary_potentiometer_2 = 202
 rotary_potentiometer_3 = 905
 rotary_potentiometer_4 = 519
 rotary_potentiometer_5 = 535
-rotary_potentiometer_6 = 723
+rotary_potentiometer_6 = 0
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1

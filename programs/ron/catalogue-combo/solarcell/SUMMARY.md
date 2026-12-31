@@ -16,6 +16,10 @@ directly. To restore the sources, copy `solarcell.vhd`, `solarcell.toml`,
 into this folder. Then put `README_section.md` back into the combo README,
 `rm -rf build/programs/ron/solarcell/` and run `./build_combo.sh solarcell`.
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **K6 Offset starts at 0** (power-up and preset Default; was 723): the picture holds still until K6 is turned up. The other presets keep their K6. TOML only.
+
 ## v1.1.0, 2026-12-31 (review of the published set)
 
 - **The staircase rolls** (`s_roll`, p_ctrl frame step 3; added to the phase in
