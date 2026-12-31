@@ -19,6 +19,33 @@ and the field becomes pure topography. Pair with **S10 Width = Fixed** and
 Relief is the *only* thing shaping the picture — constant-weight rules, all
 form carried by displacement.
 
+## v1.2.0, 2026-12-31 (Ron's answer: a seventh Scheme, Inks)
+
+* **Inks** (K6, last position): the picture is parted into cyan, magenta and yellow (1 - R, 1 - G, 1 - B) and printed with three sets
+  of rules, each as heavy as the picture needs that ink. Cyan runs on P, magenta on Q (90 degrees), yellow on R (45 degrees between
+  them). The three pitches are equal, so no two screens beat: P + Q is 1.41 times R.
+  Colour differences (`p_r1`, `p_r2`): R - Y, B - Y, Y - G x2.5 as shift-adds, u read as Cr and v as Cb (the hardware's order); they
+  join the contrast-stretched luma in R3. The eight overprints are a small table in `p_r9` (paper 826, black 90), authored
+  standard and swapped at the compose like the other schemes. Flat test colours come out right from afar: (200,60,40) reads
+  (222,8,8), (40,160,220) reads (21,141,210).
+* **The second pair of screens** (R, S = P, Q turned by 45 degrees): the vblank sequencer runs twice (`s_diag`), first with
+  Angle + 128 for R and S, then as before for P and Q. Four more accumulators.
+* **The other controls in Inks**: Contrast spans 1.0x to 2.9x (three inks on top of each other close the shadows). Relief is half
+  as deep: where the bend cancels a screen's own pitch one ink floods a patch, and three screens have three such places.
+  Cross prints black on the fourth angle (S) and takes half of its weight off the three inks. Fixed prints an ink at
+  one weight (twice the usual, at most 208 of 256) where its tone is 96 or more. Invert is the negative (the overprint index complemented).
+  Tint keeps the overprints' brightness and takes the source's chroma. Drift moves all four screens.
+* **Chroma of Inks passes [1 2 1]/4** (R11, R12): thin saturated lines are sharper than 4:2:2 carries, and full chroma swings
+  from pixel to pixel are what brought bars on HD HDMI elsewhere. The other schemes pass unfiltered. Latency 8 -> 12.
+* K6 has seven even steps (below 147, 293, 439, 586, 732, 878); presets moved to the new positions of their schemes: Bank Note 853,
+  Cyanotype 682, Woodcut 171, Topography 512.
+* The six old schemes are bit for bit v1.1.0 (cmpb.py d = 0.00: power-up, every preset and mixed switches at 1080p30; power-up,
+  Woodcut and Topography at 720p60; those and Copper Plate at 480i).
+* The sign of 4.5 Cb and of the x1.5 step is no longer added to itself (`p_r1`, `f_sx`): seed 1 hung in the router on it.
+* 5822 cells, 3 RAM, HD Analog 79.9 MHz (seed 1), 82.1 (seed 2). LZX's latency check passes at 12.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 79.85, SD Analog 80.57, HD HDMI 83.84, SD HDMI 87.86, HD Dual 87.64, SD Dual 83.51, HD Standalone 79.85, SD Standalone 85.85; HD HDMI HSYNC -1.22 ns.
+
 ## v1.1.0, 2026-12-31 (approved changes of the published-set review)
 
 * **stray-hairlines** (`f_lim`, stage R6): a rule thinner than half a sample is dropped, thicker ones are at least one sample wide, the
@@ -81,7 +108,7 @@ K1 Ink (bias on the whole tone ramp, ±256) · K2 Contrast (1.0×–4.9× about
 mid-grey) · K3 Pitch (continuous, linear in *frequency*: period ~128 px →
 ~4 px at 1080p; scales with screen height) · K4 Angle (continuous 0–360°) · K5 Waver (the burin wandering in the
 hand: sine-of-Q wobble along the rule, ~4 line-spacings per period) ·
-K6 Scheme (Parchment / Gallery / Night / Blueprint / Cyanotype / Copper) ·
+K6 Scheme (Parchment / Gallery / Night / Blueprint / Cyanotype / Copper / Inks) ·
 S7 Cross (second field down the Q axis in the darker tones, both fields held at
 60 % in black — how a real engraver builds shadow) · S8 Invert ·
 S9 Tint (ink AND paper take the source's own chroma — the print takes the
@@ -91,7 +118,7 @@ never blank the plate) · S11 Drift (rules crawl, one period per 32 frames at 30
 
 ## Architecture
 
-8-stage streaming pipeline, `C_LATENCY = 8`. One line of block averages and the angle
+12-stage streaming pipeline, `C_LATENCY = 12`. One line of block averages and the angle
 table in block RAM (3 EBR), three small pixel-rate multiplies.
 
 - **Continuous pitch and angle from an accumulator pair.** Penrose tested
@@ -130,7 +157,7 @@ The July v0.1 predated four CLAUDE.md contracts; v1.0 applies them all:
 - **Saw-active vsync guard** — Drift's increment and the interlace detect act
   on the first vsync edge after active video only (analog vsync serrates).
 - **Interlace half-step on the bottom field** (`field_n='0'`), not the top.
-- **Scheme decode treats values below 6 as a label index** (the firmware
+- **Scheme decode treats values below 7 as a label index until the knob has moved** (the firmware
   loads a labelled default as its raw index).
 
 ## Status

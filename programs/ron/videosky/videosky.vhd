@@ -18,6 +18,13 @@
 -- than one sample of paper (p_lim); pitch and angle turn around the middle of
 -- the screen (the origin in p_frame); Cross opens the blacks into a weave.
 --
+-- v1.2.0 (2026-12-31): a seventh scheme, Inks: the picture is parted into cyan,
+-- magenta and yellow and printed with three sets of rules, each as heavy as the
+-- picture needs that ink (p_inks, p_lim, p_r9).  Cyan runs on P, magenta on Q,
+-- yellow at 45 degrees between them; Cross adds black on the fourth angle.
+-- Latency 8 -> 12: the ink weights take a stage, and the chroma of Inks passes a
+-- [1 2 1] filter (its thin saturated lines are sharper than 4:2:2 carries).
+--
 -- Lifted out of PENROSE, whose "Video Sky" switch engraved the incoming video
 -- into the sky behind the impossible staircase.  That was eight lines of code:
 -- horizontal rules at a fixed 8-pixel pitch, each rule's thickness set by the
@@ -48,7 +55,7 @@
 --    into a woven hatch, which is how a real engraver builds shadow.  Width (S10) freezes the rules at a constant
 --    weight so Relief is the ONLY thing shaping the picture.
 --
--- Renderer: streaming, 8 stages, one line of block averages for the soft relief
+-- Renderer: streaming, 12 stages, one line of block averages for the soft relief
 -- copy.  Three small pixel-rate multiplies (contrast, relief, waver); everything
 -- per frame (angle, resolution steps, relief depth, origin) runs through one
 -- serial shift-add in vblank.
@@ -73,8 +80,8 @@ use work.video_stream_pkg.all;
 architecture videosky of program_top is
     -- data_in -> data_out latency, a multiple of 4 as the SDK requires; must
     -- match processing_delay_clks in the TOML.
-    constant C_PROCESSING_DELAY_CLKS : natural := 8;
-    constant C_LATENCY : integer := 8;
+    constant C_PROCESSING_DELAY_CLKS : natural := 12;
+    constant C_LATENCY : integer := 12;
     constant C_CHROMA_MID : unsigned(9 downto 0) := to_unsigned(512, 10);
 
     ----------------------------------------------------------------------
@@ -192,11 +199,15 @@ architecture videosky of program_top is
         end case;
     end function;
 
-    -- x-step scaling of a per-pixel term: x1 / x1.5 / x2
+    -- x-step scaling of a per-pixel term: x1 / x1.5 / x2 (|v| <= 16880).  In v + v/2
+    -- the sign would be added to itself, a cell the router can hang on: the sum of the
+    -- low 15 bits carries out the result's sign instead.
     function f_sx(v : signed(17 downto 0); xs : unsigned(2 downto 0)) return signed is
+        variable s : unsigned(15 downto 0);
     begin
         case to_integer(xs) is
-            when 3      => return v + shift_right(v, 1);
+            when 3      => s := resize(unsigned(v(14 downto 0)), 16) + resize(unsigned(v(15 downto 1)), 16);
+                           return resize(signed(s), 18);
             when 4      => return shift_left(v, 1);
             when others => return v;
         end case;
@@ -292,10 +303,14 @@ architecture videosky of program_top is
     signal s_white  : signed(10 downto 0) := to_signed(255, 11); -- 255 + Ink bias
     signal s_bias   : signed(9 downto 0)  := (others => '0');   -- Ink, +/-256
     signal s_gain   : unsigned(6 downto 0) := to_unsigned(16, 7);
+    signal s_gpix   : unsigned(6 downto 0) := to_unsigned(16, 7);   -- the picture's gain (Inks: half the span)
     signal s_depth6 : unsigned(5 downto 0) := (others => '0');
     signal s_wav4   : unsigned(3 downto 0) := (others => '0');
     signal s_fixedw : unsigned(7 downto 0) := to_unsigned(64, 8);
     signal s_fixedl : unsigned(8 downto 0) := to_unsigned(64, 9);    -- the same, at least one sample
+
+    signal s_fixi   : unsigned(7 downto 0) := to_unsigned(128, 8);   -- Inks, Width = Fixed
+    signal s_inks   : std_logic := '0';                              -- K6 = Inks
 
     signal s_ink_y, s_ink_u, s_ink_v : unsigned(9 downto 0) := to_unsigned(512, 10);
     signal s_pap_y, s_pap_u, s_pap_v : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -304,6 +319,7 @@ architecture videosky of program_top is
     -- vblank sequencer
     ----------------------------------------------------------------------
     signal s_seq   : unsigned(6 downto 0) := (others => '0');
+    signal s_diag  : std_logic := '0';     -- first run: the pair of screens 45 degrees on (R, S)
     signal s_ang   : unsigned(9 downto 0) := (others => '0');
     signal s_rom_a : unsigned(7 downto 0) := (others => '0');
     signal s_rom_q, s_rom_r : unsigned(15 downto 0) := (others => '0');
@@ -326,6 +342,13 @@ architecture videosky of program_top is
     ----------------------------------------------------------------------
     signal s_accp, s_accq : signed(23 downto 0) := (others => '0');
     signal s_linp, s_linq : signed(23 downto 0) := (others => '0');
+    -- the second pair, P and Q turned by 45 degrees: yellow and black of Inks
+    signal s_accr, s_accs : signed(23 downto 0) := (others => '0');
+    signal s_linr, s_lins : signed(23 downto 0) := (others => '0');
+    signal s_orgr, s_orgs : signed(23 downto 0) := (others => '0');
+    signal s_drxv, s_dsxv : signed(17 downto 0) := (others => '0');
+    signal s_dryv, s_dsyv : signed(19 downto 0) := (others => '0');
+    signal s_advr, s_advs : unsigned(7 downto 0) := to_unsigned(2, 8);
     signal s_avid_p : std_logic := '0';
 
     ----------------------------------------------------------------------
@@ -334,27 +357,40 @@ architecture videosky of program_top is
     signal r1_ydiff : signed(10 downto 0) := (others => '0');
     signal r1_gain  : signed(7 downto 0)  := (others => '0');
     signal r1_qsa   : unsigned(9 downto 0) := (others => '0');
-    signal r1_p, r1_q : unsigned(7 downto 0) := (others => '0');
+    signal r1_p, r1_q, r1_r, r1_s : unsigned(7 downto 0) := (others => '0');
+    -- Inks: R, G and B minus luma, x2.5
+    signal r1_dr, r1_db, r1_g1, r1_g2 : signed(13 downto 0) := (others => '0');
+    signal r2_dr, r2_db, r2_dg        : signed(13 downto 0) := (others => '0');
+    signal r3_c8, r3_m8, r3_e8        : unsigned(7 downto 0) := (others => '0');
+    signal r4_tc, r4_tm, r4_te        : unsigned(7 downto 0) := (others => '0');
+    signal r5_tc, r5_tm, r5_te        : unsigned(7 downto 0) := (others => '0');
 
     signal r2_yp    : signed(18 downto 0) := (others => '0');
     signal r2_qs    : signed(9 downto 0)  := (others => '0');
-    signal r2_p, r2_q : unsigned(7 downto 0) := (others => '0');
+    signal r2_p, r2_q, r2_r, r2_s : unsigned(7 downto 0) := (others => '0');
 
     signal r3_y8    : unsigned(7 downto 0) := (others => '0');
     signal r3_qs    : signed(9 downto 0)  := (others => '0');
-    signal r3_p, r3_q : unsigned(7 downto 0) := (others => '0');
+    signal r3_p, r3_q, r3_r, r3_s : unsigned(7 downto 0) := (others => '0');
 
     signal r4_wob   : signed(11 downto 0) := (others => '0');
     signal r4_t     : unsigned(7 downto 0) := (others => '0');
-    signal r4_p, r4_q : unsigned(7 downto 0) := (others => '0');
+    signal r4_p, r4_q, r4_r, r4_s : unsigned(7 downto 0) := (others => '0');
 
-    signal r5_ph1, r5_ph2 : unsigned(7 downto 0) := (others => '0');
+    signal r5_ph1, r5_ph2, r5_ph3, r5_ph4 : unsigned(7 downto 0) := (others => '0');
     signal r5_w1, r5_w2   : unsigned(7 downto 0) := (others => '0');
 
-    signal r6_ph1, r6_ph2 : unsigned(7 downto 0) := (others => '0');
-    signal r6_w1, r6_w2   : unsigned(8 downto 0) := (others => '0');
+    signal r6_ph1, r6_ph2, r6_ph3, r6_ph4 : unsigned(7 downto 0) := (others => '0');
+    signal r6_w1, r6_w2, r6_w3, r6_w4     : unsigned(7 downto 0) := (others => '0');
 
-    signal r7_ink   : std_logic := '0';
+    signal r7_ph1, r7_ph2, r7_ph3, r7_ph4 : unsigned(7 downto 0) := (others => '0');
+    signal r7_w1, r7_w2, r7_w3, r7_w4     : unsigned(8 downto 0) := (others => '0');
+
+    signal r8_1, r8_2, r8_3, r8_4 : std_logic := '0';
+    signal r9_y, r9_u, r9_v       : unsigned(9 downto 0) := (others => '0');
+    signal r10_y, r10_u, r10_v    : unsigned(9 downto 0) := (others => '0');
+    signal r11_y, r11_u, r11_v    : unsigned(9 downto 0) := (others => '0');
+    signal r11_su, r11_sv         : unsigned(10 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------
     -- softened luma for Relief: blocks of 4 (SD 2) pixels, averaged down the
@@ -388,8 +424,12 @@ architecture videosky of program_top is
 
     signal s_out_y, s_out_u, s_out_v : unsigned(9 downto 0) := (others => '0');
 
+    -- a line's active part has left the soft-copy stages (a clock count of its own,
+    -- not the output latency)
+    constant C_SOFT_LAG : integer := 8;
+
     -- chroma delay to the colour resolve
-    type t_c is array(0 to 6) of unsigned(9 downto 0);
+    type t_c is array(0 to 7) of unsigned(9 downto 0);
     signal s_ud, s_vd : t_c := (others => (others => '0'));
 
     ----------------------------------------------------------------------
@@ -433,7 +473,7 @@ begin
             s_rom_q <= C_ANGROM(to_integer(s_rom_a));
             s_rom_r <= s_rom_q;
 
-            if unsigned(registers_in(5)) >= 6 then
+            if unsigned(registers_in(5)) >= 7 then
                 s_k6_live <= '1';
             end if;
 
@@ -486,7 +526,9 @@ begin
                     s_dracc <= s_dracc + s_rk;  -- S11: one period per 32 frames at 30 Hz
                 end if;
 
-                s_seq <= to_unsigned(95, 7);
+                -- two runs: first the pair 45 degrees on (R, S), then P and Q
+                s_seq  <= to_unsigned(95, 7);
+                s_diag <= '1';
 
             elsif s_seq /= 0 and data_in.avid = '0' then
                 s_seq <= s_seq - 1;
@@ -495,9 +537,13 @@ begin
 
                     -- cos and sin of Angle: cos a = sin(a + 90 degrees)
                     when 95 =>
-                        s_ang  <= s_k4_ang + to_unsigned(256, 10);
-                        -- Contrast: 1.0x .. 4.9x about mid-grey
+                        if s_diag = '1' then s_ang <= s_k4_ang + to_unsigned(384, 10);
+                        else                 s_ang <= s_k4_ang + to_unsigned(256, 10); end if;
+                        -- Contrast: 1.0x .. 4.9x about mid-grey; Inks 1.0x .. 2.9x, or
+                        -- three inks on top of each other close the shadows
                         s_gain <= to_unsigned(16, 7) + resize(s_k2_con(9 downto 4), 7);
+                        if s_inks = '1' then s_gpix <= to_unsigned(16, 7) + resize(s_k2_con(9 downto 5), 7);
+                        else                 s_gpix <= to_unsigned(16, 7) + resize(s_k2_con(9 downto 4), 7); end if;
                     when 94 | 89 =>
                         if s_ang(8) = '0' then s_rom_a <= s_ang(7 downto 0);
                         else                   s_rom_a <= not s_ang(7 downto 0) + 1; end if;
@@ -510,7 +556,8 @@ begin
                         else                s_mag <= signed(resize(s_rom_r, 18)); end if;
                     when 90 =>
                         if s_neg = '1' then s_cos <= -s_mag; else s_cos <= s_mag; end if;
-                        s_ang <= s_k4_ang;
+                        if s_diag = '1' then s_ang <= s_k4_ang + to_unsigned(128, 10);
+                        else                 s_ang <= s_k4_ang; end if;
                     when 85 =>
                         if s_neg = '1' then s_sin <= -s_mag; else s_sin <= s_mag; end if;
                         -- Pitch is linear in FREQUENCY: 512 (period 128 px) up to
@@ -557,7 +604,10 @@ begin
                     -- follows Contrast as the sharp luma did
                     when 50 =>
                         s_mcp <= signed(resize(s_gain, 18));
-                        s_ysh <= s_depth6 & "000000000";
+                        -- Inks: half.  Where the bend cancels a screen's own pitch one ink
+                        -- floods a patch, and three screens have three such places.
+                        if s_inks = '1' then s_ysh <= '0' & s_depth6 & "00000000";
+                        else                 s_ysh <= s_depth6 & "000000000"; end if;
                     when 43 => s_reld <= unsigned(s_mlp(12 downto 4));
 
                     -- origin = -(half width * per-pixel step + half height * per-line
@@ -578,6 +628,10 @@ begin
                         s_orgq <= s_orgq - s_mlq(23 downto 0);
                     when 19 =>
                         s_orgp <= s_orgp + shift_left(resize(signed('0' & s_dracc), 24), 8);
+                        -- Inks: every screen crawls
+                        if s_inks = '1' then
+                            s_orgq <= s_orgq + shift_left(resize(signed('0' & s_dracc), 24), 8);
+                        end if;
                     when 18 =>
                         -- interlaced source, BOTTOM field (field_n = '0', odd frame
                         -- rows): half a field step further down
@@ -585,7 +639,13 @@ begin
                             s_orgp <= s_orgp + shift_right(resize(s_dpyv, 24), 1);
                             s_orgq <= s_orgq + shift_right(resize(s_dqyv, 24), 1);
                         end if;
-                    when 17 => s_org_ld <= '1';
+                    when 17 =>
+                        if s_diag = '1' then
+                            s_drxv <= s_dpxv; s_dryv <= s_dpyv; s_orgr <= s_orgp; s_advr <= s_advp;
+                            s_dsxv <= s_dqxv; s_dsyv <= s_dqyv; s_orgs <= s_orgq; s_advs <= s_advq;
+                        else
+                            s_org_ld <= '1';
+                        end if;
 
                     when 16 =>      -- Ink: a bias on the whole tone ramp
                         s_bias <= signed(resize(shift_right(s_k1_ink, 1), 10))
@@ -594,15 +654,16 @@ begin
                         s_white <= to_signed(255, 11) + resize(s_bias, 11);
                         s_wav4 <= s_k5_wav(9 downto 6);
                         -- K6 Scheme: the firmware loads a labelled default as its raw
-                        -- label INDEX (0..5) until the knob or a preset has sent a
+                        -- label INDEX (0..6) until the knob or a preset has sent a
                         -- position (0..1023).
-                        if    s_scheme < 6 and s_k6_live = '0' then s_sch3 <= s_scheme(2 downto 0);
-                        elsif s_scheme < 102 then s_sch3 <= "000";   -- Parchment
-                        elsif s_scheme < 307 then s_sch3 <= "001";   -- Gallery
-                        elsif s_scheme < 511 then s_sch3 <= "010";   -- Night
-                        elsif s_scheme < 716 then s_sch3 <= "011";   -- Blueprint
-                        elsif s_scheme < 920 then s_sch3 <= "100";   -- Cyanotype
-                        else                      s_sch3 <= "101";   -- Copper
+                        if    s_scheme < 7 and s_k6_live = '0' then s_sch3 <= s_scheme(2 downto 0);
+                        elsif s_scheme < 147 then s_sch3 <= "000";   -- Parchment
+                        elsif s_scheme < 293 then s_sch3 <= "001";   -- Gallery
+                        elsif s_scheme < 439 then s_sch3 <= "010";   -- Night
+                        elsif s_scheme < 586 then s_sch3 <= "011";   -- Blueprint
+                        elsif s_scheme < 732 then s_sch3 <= "100";   -- Cyanotype
+                        elsif s_scheme < 878 then s_sch3 <= "101";   -- Copper
+                        else                      s_sch3 <= "110";   -- Inks
                         end if;
 
                     when 14 =>      -- constant rule weight when Width is Fixed
@@ -613,9 +674,19 @@ begin
                     when 13 =>      -- ... and at least one sample wide
                         if s_fixedw < s_advp then s_fixedl <= resize(s_advp, 9);
                         else                      s_fixedl <= f_lim(s_fixedw, s_advp); end if;
+                        -- Inks: twice that (white paper has to show between three
+                        -- inks), at least one sample wide on both pairs of screens
+                        if s_diag = '1' then
+                            if    s_fixedw >= 104        then s_fixi <= to_unsigned(208, 8);
+                            elsif s_fixedw(6 downto 0) & '0' < s_advp then s_fixi <= s_advp;
+                            else                              s_fixi <= s_fixedw(6 downto 0) & '0'; end if;
+                        elsif s_fixi < s_advp then
+                            s_fixi <= s_advp;
+                        end if;
 
                     when 12 =>      -- print scheme (K6), authored standard
                                     -- BT.601 and U/V-swapped at the compose
+                        if s_sch3 = 6 then s_inks <= '1'; else s_inks <= '0'; end if;
                         if s_sch3 = 0 then                      -- Parchment
                             s_pap_y <= to_unsigned(740, 10);
                             s_pap_u <= to_unsigned(470, 10); s_pap_v <= to_unsigned(540, 10);
@@ -646,6 +717,12 @@ begin
                             s_pap_u <= to_unsigned(480, 10); s_pap_v <= to_unsigned(530, 10);
                             s_ink_y <= to_unsigned(300, 10);
                             s_ink_u <= to_unsigned(430, 10); s_ink_v <= to_unsigned(600, 10);
+                        end if;
+
+                    when 1 =>
+                        if s_diag = '1' then
+                            s_diag <= '0';
+                            s_seq  <= to_unsigned(95, 7);
                         end if;
 
                     when others => null;
@@ -684,14 +761,22 @@ begin
             if s_org_ld = '1' then
                 s_linp <= s_orgp;
                 s_linq <= s_orgq;
+                s_linr <= s_orgr;
+                s_lins <= s_orgs;
             elsif data_in.avid = '1' and s_avid_p = '0' then
                 s_accp <= s_linp;
                 s_accq <= s_linq;
                 s_linp <= s_linp + resize(s_dpyv, 24);
                 s_linq <= s_linq + resize(s_dqyv, 24);
+                s_accr <= s_linr;
+                s_accs <= s_lins;
+                s_linr <= s_linr + resize(s_dryv, 24);
+                s_lins <= s_lins + resize(s_dsyv, 24);
             elsif data_in.avid = '1' then
                 s_accp <= s_accp + resize(s_dpxv, 24);
                 s_accq <= s_accq + resize(s_dqxv, 24);
+                s_accr <= s_accr + resize(s_drxv, 24);
+                s_accs <= s_accs + resize(s_dsxv, 24);
             end if;
         end if;
     end process p_acc;
@@ -700,18 +785,33 @@ begin
     -- R1: capture.  The contrast multiply's operands are registered here.
     -- The waver argument is Q's HIGH byte pair, so one sine period spans four
     -- line spacings along the rule -- a slow wander, not a buzz.
+    -- For Inks the colour differences are taken here too: R - Y = 1.402 Cr,
+    -- B - Y = 1.772 Cb, Y - G = 0.344 Cb + 0.714 Cr, all x2.5 as shift-adds.  The
+    -- hardware's u carries Cr and its v carries Cb.
     ------------------------------------------------------------------------
     p_r1 : process(clk)
+        variable v_cr, v_cb : signed(13 downto 0);
+        variable v_s : unsigned(11 downto 0);
     begin
         if rising_edge(clk) then
             r1_ydiff <= signed('0' & unsigned(data_in.y)) - to_signed(512, 11);
-            r1_gain  <= signed('0' & s_gain);
+            r1_gain  <= signed('0' & s_gpix);
+            v_cr := resize(signed(std_logic_vector'((not data_in.u(9)) & data_in.u(8 downto 0))), 14);
+            v_cb := resize(signed(std_logic_vector'((not data_in.v(9)) & data_in.v(8 downto 0))), 14);
+            r1_dr <= shift_left(v_cr, 2) - shift_right(v_cr, 1);    -- 3.5   Cr
+            -- 4.5 Cb = 4 Cb + Cb / 2 (as in f_sx: the sign is not added to itself)
+            v_s := ('0' & unsigned(v_cb(8 downto 0)) & "00") + ('0' & unsigned(v_cb(11 downto 1)));
+            r1_db <= resize(signed(std_logic_vector'(v_cb(9) & std_logic_vector(v_s))), 14);
+            r1_g1 <= v_cb - shift_right(v_cb, 3);                   -- 0.875 Cb
+            r1_g2 <= shift_left(v_cr, 1) - shift_right(v_cr, 2);    -- 1.75  Cr
             r1_p     <= unsigned(s_accp(15 downto 8));
             r1_q     <= unsigned(s_accq(15 downto 8));
+            r1_r     <= unsigned(s_accr(15 downto 8));
+            r1_s     <= unsigned(s_accs(15 downto 8));
             r1_qsa   <= unsigned(s_accq(17 downto 8));
             s_ud(0)  <= unsigned(data_in.u);
             s_vd(0)  <= unsigned(data_in.v);
-            for i in 1 to 6 loop
+            for i in 1 to 7 loop
                 s_ud(i) <= s_ud(i - 1);
                 s_vd(i) <= s_vd(i - 1);
             end loop;
@@ -728,12 +828,18 @@ begin
             r2_qs <= f_qsin(r1_qsa);
             r2_p  <= r1_p;
             r2_q  <= r1_q;
+            r2_r  <= r1_r;
+            r2_s  <= r1_s;
+            r2_dr <= r1_dr;
+            r2_db <= r1_db;
+            r2_dg <= r1_g1 + r1_g2;
         end if;
     end process p_r2;
 
     ------------------------------------------------------------------------
     -- R3: clamp the stretched luma back into the legal swing and take the
-    -- top 8 bits as the working tone.
+    -- top 8 bits as the working tone.  Inks: the same for R, G and B, which are
+    -- what cyan, magenta and yellow leave out.
     ------------------------------------------------------------------------
     p_r3 : process(clk)
         variable v_y : signed(13 downto 0);
@@ -743,9 +849,17 @@ begin
             v_y := to_signed(512, 14) + resize(shift_right(r2_yp, 4), 14);
             v_c := f_cy(v_y);
             r3_y8 <= v_c(9 downto 2);
+            v_c := f_cy(resize(v_y, 15) + r2_dr);
+            r3_c8 <= v_c(9 downto 2);
+            v_c := f_cy(resize(v_y, 15) - r2_dg);
+            r3_m8 <= v_c(9 downto 2);
+            v_c := f_cy(resize(v_y, 15) + r2_db);
+            r3_e8 <= v_c(9 downto 2);
             r3_qs <= r2_qs;
             r3_p  <= r2_p;
             r3_q  <= r2_q;
+            r3_r  <= r2_r;
+            r3_s  <= r2_s;
         end if;
     end process p_r3;
 
@@ -771,7 +885,7 @@ begin
                 s_fseen <= '0';
             elsif s_b3 = '1' then
                 s_fseen <= '1';
-            elsif s_fseen = '1' and s_avid_sr(C_LATENCY - 1) = '0' and data_in.avid = '0' then
+            elsif s_fseen = '1' and s_avid_sr(C_SOFT_LAG - 1) = '0' and data_in.avid = '0' then
                 s_first <= '0';
             end if;
 
@@ -794,7 +908,7 @@ begin
                 end if;
             else
                 s_bpx <= (others => '0');
-                if s_avid_sr(C_LATENCY - 1) = '0' then s_col <= (others => '0'); end if;
+                if s_avid_sr(C_SOFT_LAG - 1) = '0' then s_col <= (others => '0'); end if;
             end if;
 
             -- block RAM: read, fabric register
@@ -830,7 +944,7 @@ begin
 
             -- mean of 4 blocks: a block's step is spread over its pixels
             v_n := s_snew(15 downto 4);
-            if data_in.avid = '0' and s_avid_sr(C_LATENCY - 1) = '0' then
+            if data_in.avid = '0' and s_avid_sr(C_SOFT_LAG - 1) = '0' then
                 for i in 0 to 3 loop s_n(i) <= unsigned(s_sf_r(15 downto 4)); end loop;
                 s_soft  <= unsigned(s_sf_r(15 downto 4)) & "0000";
                 s_dleft <= (others => '0');
@@ -871,26 +985,38 @@ begin
             r4_wob <= resize(shift_right(r3_qs * signed('0' & s_wav4), 7), 12);
             v_t    := s_white - signed(resize(r3_y8, 11));
             r4_t   <= f_ct(v_t);
+            v_t    := s_white - signed(resize(r3_c8, 11));
+            r4_tc  <= f_ct(v_t);
+            v_t    := s_white - signed(resize(r3_m8, 11));
+            r4_tm  <= f_ct(v_t);
+            v_t    := s_white - signed(resize(r3_e8, 11));
+            r4_te  <= f_ct(v_t);
             r4_p   <= r3_p;
             r4_q   <= r3_q;
+            r4_r   <= r3_r;
+            r4_s   <= r3_s;
         end if;
     end process p_r4;
 
     ------------------------------------------------------------------------
-    -- R5: displace both fields; only the low 8 bits of the sum matter.
+    -- R5: displace the fields; only the low 8 bits of the sum matter.
     -- Rule weights: the first field's is the tone itself.  With Cross on it grows
     -- at 3/8 of the pace above 96, and the second field starts at tone 64 and
     -- catches up with it: black is two open sets of rules at 60 % each.
     ------------------------------------------------------------------------
     p_r5 : process(clk)
-        variable v_1, v_2 : unsigned(7 downto 0);
-        variable v_c      : unsigned(7 downto 0);
+        variable v_b : unsigned(7 downto 0);
+        variable v_c : unsigned(7 downto 0);
     begin
         if rising_edge(clk) then
-            v_1 := r4_p + unsigned(r4_wob(7 downto 0));
-            v_2 := r4_q + unsigned(r4_wob(7 downto 0));
-            r5_ph1 <= v_1 + s_rel;
-            r5_ph2 <= v_2 + s_rel;
+            v_b := s_rel + unsigned(r4_wob(7 downto 0));
+            r5_ph1 <= r4_p + v_b;
+            r5_ph2 <= r4_q + v_b;
+            r5_ph3 <= r4_r + v_b;
+            r5_ph4 <= r4_s + v_b;
+            r5_tc  <= r4_tc;
+            r5_tm  <= r4_tm;
+            r5_te  <= r4_te;
             v_c := shift_right(r4_t, 2) + shift_right(r4_t, 3);
             if s_cross = '1' and r4_t > 96 then
                 r5_w1 <= v_c + 60;
@@ -908,77 +1034,176 @@ begin
     end process p_r5;
 
     ------------------------------------------------------------------------
-    -- R6: no rule and no paper gap thinner than one sample of this mode.
+    -- R6: the weights of Inks.  Cyan, magenta and yellow are as heavy as the picture
+    -- needs them.  Cross prints black over the darker tones (r5_w2) and takes half
+    -- of it off the three, so their hues stay and the shadows open into a weave of
+    -- four inks.  Width = Fixed: an ink is there, at one weight, or it is not.
+    ------------------------------------------------------------------------
+    p_inks : process(clk)
+        function f_ink(t, k : unsigned(7 downto 0); cross, wmod : std_logic;
+                       f : unsigned(7 downto 0)) return unsigned is
+            variable d : signed(9 downto 0);
+        begin
+            if cross = '1' then
+                d := signed(resize(t, 10)) - signed(resize(k(7 downto 1), 10));
+            else
+                d := signed(resize(t, 10));
+            end if;
+            if wmod = '0' then
+                if t >= 96 then return f; else return to_unsigned(0, 8); end if;
+            elsif d < 0 then
+                return to_unsigned(0, 8);
+            else
+                return unsigned(d(7 downto 0));
+            end if;
+        end function;
+    begin
+        if rising_edge(clk) then
+            if s_inks = '1' then
+                r6_w1 <= f_ink(r5_tc, r5_w2, s_cross, s_wmod, s_fixi);
+                r6_w2 <= f_ink(r5_tm, r5_w2, s_cross, s_wmod, s_fixi);
+            else
+                r6_w1 <= r5_w1;
+                r6_w2 <= r5_w2;
+            end if;
+            r6_w3  <= f_ink(r5_te, r5_w2, s_cross, s_wmod, s_fixi);
+            r6_w4  <= r5_w2;
+            r6_ph1 <= r5_ph1;
+            r6_ph2 <= r5_ph2;
+            r6_ph3 <= r5_ph3;
+            r6_ph4 <= r5_ph4;
+        end if;
+    end process p_inks;
+
+    ------------------------------------------------------------------------
+    -- R7: no rule and no paper gap thinner than one sample of this mode.
     ------------------------------------------------------------------------
     p_lim : process(clk)
     begin
         if rising_edge(clk) then
-            if s_wmod = '1' then
-                r6_w1 <= f_lim(r5_w1, s_advp);
+            if s_wmod = '1' or s_inks = '1' then
+                r7_w1 <= f_lim(r6_w1, s_advp);
             else
-                r6_w1 <= s_fixedl;
+                r7_w1 <= s_fixedl;
             end if;
+            if s_cross = '1' or s_inks = '1' then
+                r7_w2 <= f_lim(r6_w2, s_advq);
+            else
+                r7_w2 <= (others => '0');
+            end if;
+            r7_w3 <= f_lim(r6_w3, s_advr);
             if s_cross = '1' then
-                r6_w2 <= f_lim(r5_w2, s_advq);
+                r7_w4 <= f_lim(r6_w4, s_advs);
             else
-                r6_w2 <= (others => '0');
+                r7_w4 <= (others => '0');
             end if;
-            r6_ph1 <= r5_ph1;
-            r6_ph2 <= r5_ph2;
+            r7_ph1 <= r6_ph1;
+            r7_ph2 <= r6_ph2;
+            r7_ph3 <= r6_ph3;
+            r7_ph4 <= r6_ph4;
         end if;
     end process p_lim;
 
     ------------------------------------------------------------------------
-    -- R7: the compare that has been the whole point since Penrose --
+    -- R8: the compare that has been the whole point since Penrose --
     -- phase-within-period < thickness.
     ------------------------------------------------------------------------
-    p_r7 : process(clk)
+    p_r8 : process(clk)
+        function f_on(p : unsigned(7 downto 0); w : unsigned(8 downto 0)) return std_logic is
+        begin
+            if resize(p, 9) < w then return '1'; else return '0'; end if;
+        end function;
     begin
         if rising_edge(clk) then
-            if resize(r6_ph1, 9) < r6_w1 or resize(r6_ph2, 9) < r6_w2 then
-                r7_ink <= '1';
-            else
-                r7_ink <= '0';
-            end if;
+            r8_1 <= f_on(r7_ph1, r7_w1);
+            r8_2 <= f_on(r7_ph2, r7_w2);
+            r8_3 <= f_on(r7_ph3, r7_w3);
+            r8_4 <= f_on(r7_ph4, r7_w4);
         end if;
-    end process p_r7;
+    end process p_r8;
 
     ------------------------------------------------------------------------
-    -- R8: ink or paper.  Tint hands BOTH ink and paper the source's own
+    -- R9: ink or paper.  Tint hands BOTH ink and paper the source's own
     -- chroma, so the print takes the colour of whatever it is cutting (the
     -- paper carries it visibly; dark ink alone clips to black on hardware).
+    -- Inks: the eight colours three transparent inks make on white paper; black
+    -- covers them all, and Invert is the negative.  Tint keeps their brightness
+    -- and takes the source's chroma, as in every scheme.
     -- Generated colours are U/V-SWAPPED here (the hardware swaps U/V); the
-    -- Tint chroma is a dry path and is not.  Blanking gate: neutral outside
-    -- active video, one stage before the output register.
+    -- Tint chroma is a dry path and is not.
     ------------------------------------------------------------------------
-    p_r8 : process(clk)
+    p_r9 : process(clk)
+        variable v_i : std_logic_vector(2 downto 0);
+        variable v_y, v_cb, v_cr : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
+            v_i := (r8_3 or r8_4) & (r8_2 or r8_4) & (r8_1 or r8_4);
+            if s_invert = '1' then v_i := not v_i; end if;
+            if s_inks = '1' then
+                case v_i is
+                    when "000"  => v_y := to_unsigned(826, 10); v_cb := to_unsigned(512, 10); v_cr := to_unsigned(512, 10);  -- paper
+                    when "001"  => v_y := to_unsigned(539, 10); v_cb := to_unsigned(678, 10); v_cr := to_unsigned(185, 10);  -- cyan
+                    when "010"  => v_y := to_unsigned(377, 10); v_cb := to_unsigned(683, 10); v_cr := to_unsigned(840, 10);  -- magenta
+                    when "011"  => v_y := to_unsigned(157, 10); v_cb := to_unsigned(810, 10); v_cr := to_unsigned(463, 10);  -- blue
+                    when "100"  => v_y := to_unsigned(720, 10); v_cb := to_unsigned(149, 10); v_cr := to_unsigned(590, 10);  -- yellow
+                    when "101"  => v_y := to_unsigned(436, 10); v_cb := to_unsigned(312, 10); v_cr := to_unsigned(260, 10);  -- green
+                    when "110"  => v_y := to_unsigned(310, 10); v_cb := to_unsigned(385, 10); v_cr := to_unsigned(888, 10);  -- red
+                    when others => v_y := to_unsigned( 90, 10); v_cb := to_unsigned(512, 10); v_cr := to_unsigned(512, 10);  -- black
+                end case;
+            elsif ((r8_1 or r8_2) xor s_invert) = '1' then
+                v_y := s_ink_y; v_cb := s_ink_u; v_cr := s_ink_v;
+            else
+                v_y := s_pap_y; v_cb := s_pap_u; v_cr := s_pap_v;
+            end if;
+            r9_y <= v_y;
+            if s_tint = '1' then
+                r9_u <= s_ud(7);
+                r9_v <= s_vd(7);
+            else
+                r9_u <= v_cr;
+                r9_v <= v_cb;
+            end if;
+        end if;
+    end process p_r9;
+
+    ------------------------------------------------------------------------
+    -- R10..R12: chroma of Inks through [1 2 1]/4 (the picture's outer pixels are
+    -- their own neighbours), everything else straight through.  Blanking gate at
+    -- the output register: neutral outside active video.
+    ------------------------------------------------------------------------
+    p_out : process(clk)
+        variable v_l, v_r : unsigned(9 downto 0);
+        variable v_s : unsigned(11 downto 0);
+    begin
+        if rising_edge(clk) then
+            r10_y <= r9_y;   r10_u <= r9_u;   r10_v <= r9_v;
+            r11_y <= r10_y;  r11_u <= r10_u;  r11_v <= r10_v;
+            -- avid of r9 / r10 / r11 = s_avid_sr(8 / 9 / 10)
+            if s_avid_sr(10) = '1' then v_l := r11_u; else v_l := r10_u; end if;
+            if s_avid_sr(8)  = '1' then v_r := r9_u;  else v_r := r10_u; end if;
+            r11_su <= resize(v_l, 11) + resize(v_r, 11);
+            if s_avid_sr(10) = '1' then v_l := r11_v; else v_l := r10_v; end if;
+            if s_avid_sr(8)  = '1' then v_r := r9_v;  else v_r := r10_v; end if;
+            r11_sv <= resize(v_l, 11) + resize(v_r, 11);
+
             if s_avid_sr(C_LATENCY - 2) = '0' then
                 s_out_y <= to_unsigned(64, 10);
                 s_out_u <= C_CHROMA_MID;
                 s_out_v <= C_CHROMA_MID;
-            elsif (r7_ink xor s_invert) = '1' then
-                s_out_y <= s_ink_y;
-                if s_tint = '1' then
-                    s_out_u <= s_ud(6);
-                    s_out_v <= s_vd(6);
-                else
-                    s_out_u <= s_ink_v;
-                    s_out_v <= s_ink_u;
-                end if;
             else
-                s_out_y <= s_pap_y;
-                if s_tint = '1' then
-                    s_out_u <= s_ud(6);
-                    s_out_v <= s_vd(6);
+                s_out_y <= r11_y;
+                if s_inks = '1' then
+                    v_s := resize(r11_su, 12) + (r11_u & '0');
+                    s_out_u <= v_s(11 downto 2);
+                    v_s := resize(r11_sv, 12) + (r11_v & '0');
+                    s_out_v <= v_s(11 downto 2);
                 else
-                    s_out_u <= s_pap_v;
-                    s_out_v <= s_pap_u;
+                    s_out_u <= r11_u;
+                    s_out_v <= r11_v;
                 end if;
             end if;
         end if;
-    end process p_r8;
+    end process p_out;
 
     ------------------------------------------------------------------------
     -- sync delay + output
