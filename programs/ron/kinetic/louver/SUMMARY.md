@@ -1,6 +1,23 @@
 # Louver (Kinetic #6, pilot)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **Negative on the backs** (S10 Video; `louver.vhd`, p_look stage 25, q25_vy / q25_vc): a back carries 876 - luma (floored at black) and
+  the inverted chroma, a front the picture as before. The video ring hands the picture over one clock earlier (rc + 25) so the
+  subtraction has a stage of its own. S10 Palette is bit for bit the same. With K3 and K6 at 100 % the picture still reads on every slat.
+- **Preset Picture Blinds**: K6 Camera 256 (25 %, was 100 %). White now turns a slat a third of a turn, so the picture stays on the
+  fronts and the wave flips strips of it to the negative.
+- **Same speed in every format** (1080p30 is the reference, unchanged): s_ospd / s_rk (p_ctrl) = eighths of the 1080p30 step per
+  field from the timing ID, 4 at 60 fields, 5 at 50, 8 at 30, 10 at 24 / 25. The wave takes it through the rate constant of product 14, the
+  Osc lattice through s_ot (14 bits, counts eighths). 720p60 after 78 fields = the old picture after 39 (black source: d = 0.00).
+- Preset Init first (the defaults). Latency 40 (moved centrally), Osc counter wrap (centrally).
+- Checks: 1080p30, published registers, street: power-up and all presets d = 0.00, Picture Blinds d = 51 (the negative). Latency check
+  PASS, 40.
+- Size 6,960 cells, 24 RAM (HD Analog). Fmax HD Analog 92.4 MHz (seed 1), 91.8 (seed 2).
+
 v0.1.1 (K6 camera pass) 2026-11-15, not flashed (v0.1.0 built 2026-11-14).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 92.40, SD Analog 92.79, HD HDMI 95.76, SD HDMI 80.55, HD Dual 89.99, SD Dual 88.14, HD Standalone 88.16, SD Standalone 85.52; HD HDMI HSYNC -0.50 ns.
 
 ## What it draws
 
@@ -36,17 +53,17 @@ where the gold edge swaps sides.
 | K1 | Scale | slat pitch 16 .. 270 virtual lines, exponential, glided (default 87: twelve slats) |
 | K2 | Blade | blade width 20 % .. 100 % of the pitch (thin blades and wide gaps .. closed shutters) |
 | K3 | Depth | swing 0 .. 1.25 turns, square law (near the top the slats spin right round) |
-| K4 | Rate | bipolar, centre = still (+-8 deadband); 60 s per cycle .. 2 cycles per second, exponential |
+| K4 | Rate | bipolar, centre = still (+-8 deadband); 2 min per cycle .. 1 cycle per second in every format, exponential |
 | K5 | Colour | the 16 shared palettes with hysteresis: ground = gap, A = front, B = back, accent = glint and thin face (K6 until v0.1.0; Spread is now fixed at its old default 354, a phase step of 0.06 cycle per slat) |
-| K6 | Camera | camera (and Osc) strength, 0 .. 100 %, default 50 %: 0 % = no camera (the black-input picture), 25 % = the v0.1.0 gain (white opens a slat 0.27 turn), 50 % = twice it, 100 % = four times (see "K6 camera pass") |
+| K6 | Camera | camera (and Osc) strength, 0 .. 100 %, default 100 %: 0 % = no camera (the black-input picture), 25 % = white opens a slat a third of a turn, 100 % = 1.35 turns |
 | S7 | Wave | Smooth / Snap (slats dwell and flip quickly) |
 | S8 | Field | Linear (the wave rolls through the rows) / Radial (an octagonal ripple from the centre) |
 | S9 | Axis | Across (horizontal slats) / Down (vertical slats) |
-| S10 | Face | Palette / Video (the front face carries the picture, shaded; with Osc, the lattice's colours) |
+| S10 | Face | Palette / Video (the front carries the picture, the back its negative, both shaded; with Osc, the lattice's colours) |
 | S11 | Source | Video / Osc |
 | P12 | Twist | 0 % rigid slats .. 100 % half a wave cycle per pitch length along the slat (square law, glided): chains of beads |
 
-Presets: Ribbons (defaults), Tri-Vision, Ripple Blinds, Helix Field, Bead Curtain, Picture Blinds.
+Presets: Init, Ribbons (both the defaults), Tri-Vision, Ripple Blinds, Helix Field, Bead Curtain, Picture Blinds.
 
 ## Video
 

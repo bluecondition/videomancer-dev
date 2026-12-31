@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Louver v0.1.0 -- Kinetic #6 (pilot).
+-- Louver v1.1.0 -- Kinetic #6.
 --
 -- Rows of flat two-sided slats, each turning about its long axis, lit from one side (kinetic louvre walls,
 -- tri-vision billboards, venetian blinds turning in a wave, twisted-ribbon sculpture).
@@ -13,7 +13,7 @@
 --   slab     a slat is a slab of width Blade * P and thickness P/16 + 1.5: projected half-height
 --              H = (Blade P / 2) |cos alpha| + (thickness / 2) |sin alpha|,  inside when |t| < H
 --              the thin face (accent colour) is the outer thickness * |sin alpha| on the side sign(sin * cos)
---   face     front (cos alpha > 0): colour A, or the picture (Face = Video); back: colour B
+--   face     front (cos alpha > 0): colour A; back: colour B.  Face = Video: the picture on the front, its negative on the back
 --   shade    0.42 + 0.58 |cos(alpha - light)|, glint toward the accent where the face catches the light
 --   edges    coverage from H - |t| over a ramp of (pixel size + |dH| per pixel along the slat), 8 steps;
 --            a face narrower than 2 .. 4 px fades into its neighbour (no 1-px hard lines)
@@ -23,7 +23,7 @@
 --   K1  Scale    slat pitch 16 .. 270 virtual lines (exponential, glided)
 --   K2  Blade    blade width 20 % .. 100 % of the pitch
 --   K3  Depth    swing 0 .. 1.25 turns (square law)
---   K4  Rate     bipolar, centre = still; 60 s per cycle .. 2 cycles per second
+--   K4  Rate     bipolar, centre = still; 2 min per cycle .. 1 cycle per second, the same in every video format
 --   K5  Colour   the 16 shared palettes (ground = gap, A = front, B = back, accent = glint and thin face)
 --                [K6 camera pass: was K6; Spread fixed at 354 = phase step 0.06 cycle per slat]
 --   K6  Camera   camera (and Osc) strength: source term = src * 20 g turns/2^14 (Osc x2), g = 1.25 K6 / 256 (glided):
@@ -42,7 +42,7 @@
 --   [D] wave engine: line / pixel accumulators -> theta -> wave ROM -> state
 --   [E] the look: slat silhouette, coverage, palette + AA blend
 --   [F] output conditioning: luma [1 2 1], chroma [1 2 2 2 2 2 2 2 1] with resync, luma 13/16, blanking gate
--- One latency (C_LAT = 36) in every mode.  Colours in the hardware convention (u = Cr, v = Cb).
+-- One latency (C_LAT + 4 = 40) in every mode.  Colours in the hardware convention (u = Cr, v = Cb).
 
 -- K6 camera pass 2026-11-15: K6 = Camera (camera strength, new); K5 = Colour (was K6); K5 Spread fixed at 354 (C_KFIX_5).
 -- 2026-11-15: K6 camera top +25 %
@@ -153,7 +153,7 @@ architecture louver of program_top is
     signal hp_we : std_logic := '0';
     -- delay rings (write at rc + d, read at rc, RAM register, fabric register: d + 2 stages)
     type t_r32 is array (0 to 255) of std_logic_vector(31 downto 0);
-    signal vr : t_r32 := (others => (others => '0'));          -- video: input register -> the stage-26 mux
+    signal vr : t_r32 := (others => (others => '0'));          -- video: input register -> stage 25
     attribute no_rw_check of vr : signal is true;
     signal vr_d, vr_q : std_logic_vector(31 downto 0) := (others => '0');
     signal tr : t_r16 := (others => (others => '0'));          -- slat offset t: stage 2 -> 18
@@ -274,7 +274,10 @@ architecture louver of program_top is
 
     -- [C] source
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- Osc drift in eighths of a 1080p30 field: x 16 and x 12 both close
+    -- motion runs at the 1080p30 speed in every format: a field's step in eighths (60 fields/s 4, 50 5, 30 8, 24/25 10)
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_rk   : unsigned(23 downto 0) := to_unsigned(1193046, 24);   -- the wave's rate constant, scaled the same way
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_sv  : unsigned(7 downto 0) := (others => '0');
@@ -344,6 +347,8 @@ architecture louver of program_top is
     signal q22_aq, q23_aq, q24_aq, q25_aq : std_logic_vector(1 downto 0) := "00";
     signal q24_shade, q25_shade : unsigned(6 downto 0) := (others => '0');
     signal q24_g4 : unsigned(3 downto 0) := (others => '0');
+    signal q25_vy : unsigned(9 downto 0) := (others => '0');           -- the picture on this side of the slat: positive on fronts,
+    signal q25_vc : std_logic_vector(15 downto 0) := x"8080";          -- negative on backs
     signal q26_s2 : unsigned(6 downto 0) := (others => '0');
     signal q26_y  : unsigned(9 downto 0) := (others => '0');           -- the face's colour: luma less black, chroma centred
     signal q26_c  : t_s8 := (others => (others => '0'));
@@ -423,7 +428,7 @@ begin
     p_ring : process(clk)
     begin
         if rising_edge(clk) then
-            vr(to_integer(rc + 26)) <= vr_d;
+            vr(to_integer(rc + 25)) <= vr_d;
             vr_q <= vr(to_integer(rc));
             tr(to_integer(rc + 14)) <= "000" & std_logic_vector(q2_t);
             tr_q <= tr(to_integer(rc));
@@ -458,6 +463,12 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            case to_integer(unsigned(s_tid)) is
+                when 7 | 13     => s_ospd <= to_unsigned(8, 4);  s_rk <= to_unsigned(1193046, 24);
+                when 3 | 9 | 11 => s_ospd <= to_unsigned(10, 4); s_rk <= to_unsigned(1491308, 24);
+                when 1 | 5 | 8 | 12 => s_ospd <= to_unsigned(5, 4); s_rk <= to_unsigned(745654, 24);
+                when others     => s_ospd <= to_unsigned(4, 4);  s_rk <= to_unsigned(596523, 24);
+            end case;
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -573,7 +584,7 @@ begin
                         z_fa(19 downto 0) <= z_x;
                         if s_down = '1' then z_fb <= resize(s_ys, 24); else z_fb <= resize(s_xs & "0000000", 24); end if;
                     when 12 => z_fa(8 downto 0)  <= s_vm;                 z_fb <= to_unsigned(900, 24);       -- rate exponent
-                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= to_unsigned(1193046, 24);   -- rate (14)
+                    when others => z_fa(15 downto 0) <= z_mt;             z_fb <= s_rk;                       -- rate (14)
                 end case;
             end if;
             if z_ld = '1' then
@@ -687,7 +698,7 @@ begin
                         z_lrun <= '1';
                         if s_down = '0' then z_n <= s_w(11 downto 1);
                         else z_n <= f_half(s_tid); end if;
-                    -- rate: 2^(m * 6.9 / 503) / 3600 cycles per field
+                    -- rate: 2^(m * 6.9 / 503) / 3600 cycles per 1080p30 field
                     when 444 => z_e <= f_acc(18 downto 8);
                     when 445 => r_ex_a <= z_e(7 downto 0); z_sh <= z_e(10 downto 8);
                     when 447 => z_mt <= r_ex_q;
@@ -818,11 +829,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;  -- ot * 96
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;  -- ot * 12
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_tx := f_tri7(s_ox(15 downto 8)); v_ty := f_tri7(s_oy(15 downto 8));
             v_s := resize(v_tx, 8) + resize(v_ty, 8);
             v_o := v_s - shift_right(v_s, 3);
@@ -1061,6 +1072,8 @@ begin
         variable v_oy  : signed(11 downto 0);
         variable v_oc  : signed(10 downto 0);
         variable v_al  : signed(15 downto 0);
+        variable v_bk  : std_logic;
+        variable v_vy  : unsigned(10 downto 0);
     begin
         if rising_edge(clk) then
             -- 13: the state: alpha = +-Depth * wave + source (14 bits per turn; K6 camera pass: was stage 12);
@@ -1175,8 +1188,16 @@ begin
             q22_aq <= ar_q(9 downto 8); q23_aq <= q22_aq; q24_aq <= q23_aq; q25_aq <= q24_aq;
             q24_shade <= r_sh_q(15 downto 9); q24_g4 <= r_sh_q(8 downto 5);
             q25_shade <= q24_shade;
-            -- 26: face weight * shade (/ 128); the blend table's address; the big face's colour: front
-            -- (cos alpha > 0) = A or the picture, back = B
+            -- 25: the picture for Face = Video: positive on the front, its negative on the back (luma 876 - y, floored
+            -- at black: carry = 0; chroma inverted)
+            v_bk := q24_aq(1) xor q24_aq(0);
+            v_vy := '0' & unsigned(vr_q(25 downto 16));
+            if v_bk = '1' then v_vy := ('0' & not unsigned(vr_q(25 downto 16))) + 877; end if;
+            q25_vy <= v_vy(9 downto 0);
+            if v_bk = '1' and v_vy(10) = '0' then q25_vy <= (others => '0'); end if;
+            for i in 0 to 15 loop q25_vc(i) <= vr_q(i) xor v_bk; end loop;
+            -- 26: face weight * shade (/ 128); the blend table's address; the big face's colour: the
+            -- picture (Face = Video), or front (cos alpha > 0) = A, back = B
             if q25_ws(4) = '1' then
                 v_s11 := q25_shade & "0000";
             else
@@ -1185,12 +1206,12 @@ begin
             end if;
             q26_s2 <= v_s11(10 downto 4);
             tt_ra <= q25_co & q25_ws;
-            if (q25_aq(1) xor q25_aq(0)) = '1' then
+            if s_face = '1' then
+                q26_y <= q25_vy;
+                q26_c(1) <= signed(unsigned(q25_vc(15 downto 8)) - 128);
+                q26_c(2) <= signed(unsigned(q25_vc(7 downto 0)) - 128);
+            elsif (q25_aq(1) xor q25_aq(0)) = '1' then
                 q26_y <= c_by; q26_c <= c_bc;
-            elsif s_face = '1' then
-                q26_y <= unsigned(vr_q(25 downto 16));
-                q26_c(1) <= signed(unsigned(vr_q(15 downto 8)) - 128);
-                q26_c(2) <= signed(unsigned(vr_q(7 downto 0)) - 128);
             else
                 q26_y <= c_ay; q26_c <= c_ac;
             end if;
