@@ -6,6 +6,10 @@ pixelation. v0.1.0 (2026-09-11) was flashed and liked ("cellcam is good",
 finalizing pass, built from a review of v0.1.0. v0.3.0 (2026-10-13) adds
 Ron's three Tier 2 picks on top. Neither is **flashed yet**.
 
+## v1.1.1, 2026-12-31: Ron's answers on the question page
+
+- **New preset Live Outlines** after White Wire: the published White Wire's picture (fine live outlines). White Wire keeps its cell wires. TOML only.
+
 ## v1.1.0, 2026-12-31: approved changes of the published-set review
 
 - **No grey strip at the left any more.** Two causes, both cured in `p_pix`. The bleed started every line from

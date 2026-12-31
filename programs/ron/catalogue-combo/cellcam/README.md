@@ -26,6 +26,7 @@ The camera picture cut into coloured cells with inked outlines; the slider grows
 - **Default**: the power-up setting: live edges in black over small, smeared cells.
 - **Comic Cells**: a clean mosaic of flat cells with black outlines.
 - **White Wire**: white cell outlines alone on black.
+- **Live Outlines**: the camera's own edges as fine white lines on black.
 - **Raw Crawl**: the camera picture with ink edges and dot crawl.
 - **Live Blocks**: big square blocks, their colour flowing down inside them and bleeding sideways.
 - **Thick Sketch**: a thick chalk drawing of the edges.
