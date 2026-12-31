@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Cairo v0.1.0 -- Straightedge.  The Cairo pentagonal tiling (the paving of Cairo's streets, the dual of the
+-- Cairo v1.1.0 -- Straightedge.  The Cairo pentagonal tiling (the paving of Cairo's streets, the dual of the
 -- snub square tiling) and its continuous family of type-4 pentagons (two right angles), as in Escher's pentagon
 -- studies.  Every edge on the screen is a straight line.
 --
@@ -17,15 +17,18 @@
 --   s = 0: squares turned 45 degrees;  s = (sqrt 7 - 1) / 3: the equilateral Cairo tiling;  s = 1: the
 --   rectangle basketweave.  Every s in between tiles the plane exactly.
 --
---   K1  X       pan along the lattice's u axis, +-1.5 cells        K2  Y   the same along v
+--   K1  X       pan along the lattice's u axis, two cells = one repeat over the knob        K2  Y   the same along v
 --   K3  Scale   grid pitch 64 .. 724 virtual px (exponential)
---   K4  Rotate  the paving's angle, a full turn (centre = upright)
+--   K4  Rotate  the paving's angle, a full turn (centre = upright); X, Y and Rotate glide the short way round
 --   K5  Drift   the paving slides along its diagonal (wraps at exactly one period) and the shape breathes
---               +-0.07 about the Form setting; centre +-24 = still; 2^-11 .. 2^-3 period per field
+--               +-0.07 about the Form setting; centre +-24 = still; 2^-11 .. 2^-3 period per 1080p30 frame,
+--               the same speed in every video format
 --   K6  Camera  each pentagon reads the luma at its own anchor (the midpoint of its trapezoid's grid edge) from
---               a 32-virtual-px grid of the last field and steps its flat tone toward it.  Default 100 %
+--               a 32-virtual-px grid of the last field and steps its flat tone toward it.  A block keeps its level
+--               until its average has left it by a fifth of a step.  Default 100 %
 --   S7  Glide   Off = the knobs act this field;  On = 1/16 of the gap per field (Drift speed 1/8)
---   S8  Colour  Four (a grey per orientation) / Two (the hexagon families: the basket weave)
+--   S8  Colour  Four (a grey per orientation) / Two (the hexagon families, the basket weave: the dark one
+--               reads the camera in negative, turned about the picture's mean)
 --   S9  Tone    Grey (flat grey steps) / Ink (black and white; the seams invert over black pentagons)
 --   S10 Weight  Bold (filled pentagons, thin black seams) / Fine (each pentagon's outline, P / 16 wide)
 --   S11 Source  Video / Osc (the shell's drifting triangle lattice at twice the camera level)
@@ -45,7 +48,8 @@
 --   [P] PIXEL PATH                       accumulators -> (u, v) -> D, E, B -> inset distance, owner, anchor ->
 --                                        grid -> tone -> coverage
 --   [D] SOURCE FIELD                     luma (or Osc) -> 16-px box -> vertical one-pole per block column ->
---                                        4-bit grid (32 virtual px blocks), two banks ping-ponged per field;
+--                                        4-bit grid (32 virtual px blocks), two banks ping-ponged per field, each level
+--                                        held against the last field's;
 --                                        the mean of its centre 32 x 32 blocks
 --   [F] OUTPUT CONDITIONING              luma [1 2 1] / 4, 13/16 toward black, blanking gate; U = V = 512
 --
@@ -307,7 +311,10 @@ architecture cairo of program_top is
     signal z_ls  : unsigned(9 downto 0) := (others => '0');
     signal z_spd : unsigned(13 downto 0) := (others => '0');
     signal z_ssh : unsigned(2 downto 0) := (others => '0');
+    signal z_spe : unsigned(17 downto 0) := (others => '0');       -- z_spd x 4 or 5 (s_k5)
+    signal s_k5, s_khi : std_logic := '0';                         -- the format's eighths = (4 or 5) << s_khi
     signal z_D   : unsigned(19 downto 0) := (others => '0');       -- Drift: 2^20 = one period
+    signal s_ospd : unsigned(3 downto 0) := to_unsigned(8, 4);     -- the same eighths, for the Osc wave
     signal z_oct : unsigned(9 downto 0) := (others => '0');
     signal z_A   : unsigned(12 downto 0) := (others => '0');       -- the angle: quadrant (12, 11), fold (10 .. 0)
     signal z_br  : signed(10 downto 0) := (others => '0');
@@ -352,12 +359,13 @@ architecture cairo of program_top is
     type t_bc is array (0 to 3) of unsigned(7 downto 0);
     signal c_bc  : t_bc := (to_unsigned(240, 8), to_unsigned(160, 8), to_unsigned(112, 8), to_unsigned(64, 8));
 
-    -- [C] the camera tone table (16 levels, Q4.4), filled in the zone
+    -- [C] the camera tone table (16 levels, Q4.4; entries 16 .. 31: its negative, the highest tone less that),
+    -- filled in the zone
     type t_tb is array (0 to 255) of unsigned(7 downto 0);
     signal tb_ram : t_tb := (others => (others => '0'));
     attribute no_rw_check of tb_ram : signal is true;
     signal tb_q, tb_wd : unsigned(7 downto 0) := (others => '0');
-    signal tb_wa : unsigned(3 downto 0) := (others => '0');
+    signal tb_wa : unsigned(4 downto 0) := (others => '0');
     signal tb_we : std_logic := '0';
     signal t_i   : unsigned(4 downto 0) := (others => '0');
 
@@ -403,6 +411,7 @@ architecture cairo of program_top is
     signal s9_t2 : signed(14 downto 0) := (others => '0');
     signal s10_t2s : signed(6 downto 0) := (others => '0');
     signal s10_L : unsigned(3 downto 0) := (others => '0');
+    signal s10_neg : std_logic := '0';
     type t_cov is array (natural range <>) of unsigned(4 downto 0);
     signal s_c1 : t_cov(10 to 14) := (others => (others => '0'));
     signal s_c2 : t_cov(11 to 14) := (others => (others => '0'));
@@ -418,7 +427,7 @@ architecture cairo of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 step (128 and 96): both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -451,6 +460,14 @@ architecture cairo of program_top is
     signal gr_q, gr_wd : unsigned(3 downto 0) := (others => '0');
     signal gr_wa : unsigned(11 downto 0) := (others => '0');
     signal gr_we, gr_mi : std_logic := '0';
+    -- the writer's own copy of the last field's levels (one bank): a block keeps its level until its average
+    -- lies more than 48 / 256 of a step outside it, so grain does not make tiles flicker
+    type t_hl is array (0 to 2047) of unsigned(3 downto 0);
+    signal hl_ram : t_hl := (others => (others => '0'));
+    attribute no_rw_check of hl_ram : signal is true;
+    signal hl_q, s_hl, s_hq : unsigned(3 downto 0) := (others => '0');
+    signal g_wa : unsigned(10 downto 0) := (others => '0');       -- the block being written (row, column)
+    signal g_we, g_mi : std_logic := '0';
     -- the grid's sum over its centre 32 x 32 blocks (this field, and the last field's)
     signal m_acc, m_lat : unsigned(13 downto 0) := (others => '0');
 
@@ -499,6 +516,15 @@ begin
         end if;
     end process p_grram;
 
+    -- the writer's copy: read at the column about to end, written four clocks after it ended (as st_ram)
+    p_hlram : process(clk)
+    begin
+        if rising_edge(clk) then
+            hl_q <= hl_ram(to_integer(l_row(4 downto 0) & k_col));
+            if gr_we = '1' then hl_ram(to_integer(gr_wa(10 downto 0))) <= gr_wd; end if;
+        end if;
+    end process p_hlram;
+
     -- the centre ring: written every clock at stage 2, read three slots behind (never the slot being written)
     p_dlram : process(clk)
     begin
@@ -512,7 +538,7 @@ begin
     p_tbram : process(clk)
     begin
         if rising_edge(clk) then
-            tb_q <= tb_ram(to_integer(resize(s10_L, 8)));
+            tb_q <= tb_ram(to_integer("000" & s10_neg & s10_L));
             if tb_we = '1' then tb_ram(to_integer(resize(tb_wa, 8))) <= tb_wd; end if;
         end if;
     end process p_tbram;
@@ -532,12 +558,21 @@ begin
         variable v_r  : signed(27 downto 0);
         variable v_fa : unsigned(23 downto 0);
         variable v_sx : std_logic;
+        variable v_gd : signed(13 downto 0);
     begin
         if rising_edge(clk) then
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            -- speed: 1080p30's in every format, in eighths of its step per field: 60 fields 4, 50 fields 5,
+            -- 30 frames 8, 24 / 25 frames 10
+            case to_integer(unsigned(s_tid)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_ospd <= to_unsigned(4, 4);  s_k5 <= '0'; s_khi <= '0';
+                when 1 | 5 | 8 | 12          => s_ospd <= to_unsigned(5, 4);  s_k5 <= '1'; s_khi <= '0';
+                when 3 | 9 | 11              => s_ospd <= to_unsigned(10, 4); s_k5 <= '1'; s_khi <= '1';
+                when others                  => s_ospd <= to_unsigned(8, 4);  s_k5 <= '0'; s_khi <= '1';
+            end case;
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -613,7 +648,10 @@ begin
                         if s_gr = 0 or s_gr = 1023 or v_d > 1 or v_d < -1 then s_gh <= s_gr; end if;
                         z_gp <= "010";
                     when 2 =>
-                        s_gd <= signed(resize(s_gh & "000", 14)) - signed(resize(s_gm, 14));
+                        -- X, Y and Rotate are rings (both ends show the same picture): the short way round
+                        v_gd := signed(resize(s_gh & "000", 14)) - signed(resize(s_gm, 14));
+                        if z_gc(2 downto 1) = "00" or z_gc = 3 then v_gd(13) := v_gd(12); end if;
+                        s_gd <= v_gd;
                         z_gp <= "011";
                     when 3 =>
                         if s_glide = '1' then
@@ -773,7 +811,6 @@ begin
                     when 12 => v_fa := resize(c_hc, 24); v_sx := '0';
                     when 13 => v_fa := resize(c_hs, 24); v_sx := '0';
                     when 14 => v_fa := resize(z_gq & "0000", 24); v_sx := '0';
-                    when 15 => v_fa := resize(z_gq & "000", 24); v_sx := '0';
                     when 16 => v_fa := resize(z_D(19 downto 4), 24); v_sx := '0';
                     when 17 => v_fa := unsigned(resize(f_x0(s_xs), 24)); v_sx := '1';
                     when 18 => v_fa := unsigned(resize(z_y0, 24)); v_sx := '1';
@@ -785,7 +822,8 @@ begin
                     when 24 => v_fa := resize(m_lat(13 downto 4), 24); v_sx := '0';
                     when 25 => v_fa := resize(z_oma, 24); v_sx := '0';
                     when 26 => v_fa := unsigned(resize(z_x0c, 24)); v_sx := '1';
-                    when others => v_fa := resize(z_a12, 24); v_sx := '0';
+                    when 27 => v_fa := resize(z_a12, 24); v_sx := '0';
+                    when others => null;                                 -- an idle slot adds nothing
                 end case;
                 case to_integer(z_fbi) is
                     when 0 => f_b <= resize(z_fr8, 22);
@@ -800,7 +838,7 @@ begin
                     when 9 => f_b <= to_unsigned(4, 22);
                     when 10 => f_b <= to_unsigned(2, 22);
                     when 11 => f_b <= resize(c_P9, 22);
-                    when 12 => f_b <= to_unsigned(98304, 22);
+                    when 12 => f_b <= to_unsigned(65536, 22);
                     when 13 => f_b <= resize(c_Cp & "00", 22);
                     when 14 => f_b <= resize(c_Sp & "00", 22);
                     when 15 => f_b <= to_unsigned(32768, 22);
@@ -832,8 +870,12 @@ begin
             if v_t(25) = '1' then tb_wd <= (others => '0');
             elsif v_t > signed(resize(z_ymax, 26)) then tb_wd <= z_ymax;
             else tb_wd <= unsigned(v_t(7 downto 0)); end if;
-            tb_wa <= t_i(3 downto 0);
-            if tb_we = '1' then t_i <= t_i + 1; end if;
+            tb_wa <= '0' & t_i(3 downto 0);
+            if tb_we = '1' and tb_wa(4) = '0' then                       -- the clock after: the negative entry
+                t_i <= t_i + 1;
+                tb_we <= '1'; tb_wa(4) <= '1'; tb_wa(3 downto 0) <= tb_wa(3 downto 0);
+                tb_wd <= z_ymax - tb_wd;
+            end if;
 
             if s_zone = '1' then
                 case to_integer(s_zc) is
@@ -891,8 +933,12 @@ begin
                             when 6      => z_spd <= shift_left(z_spd, 6);
                             when others => z_spd <= shift_left(z_spd, 7);
                         end case;
-                    when 45 => z_D <= f_addsub(z_D, resize(z_spd & "000", 20), z_vn);
+                    when 45 =>
+                        if s_k5 = '1' then z_spe <= resize(z_spd & "00", 18) + z_spd; else z_spe <= resize(z_spd & "00", 18); end if;
                     when 46 =>
+                        if s_khi = '1' then z_D <= f_addsub(z_D, resize(z_spe & '0', 20), z_vn);
+                        else                z_D <= f_addsub(z_D, resize(z_spe, 20), z_vn); end if;
+                    when 47 =>
                         -- the breathing: a triangle of the drift phase, +-1/16 of the shape about the Form setting
                         if z_D(19) = '1' then z_br <= signed(resize(not z_D(18 downto 10), 11)) - 256;
                         else z_br <= signed(resize(z_D(18 downto 10), 11)) - 256; end if;
@@ -1249,7 +1295,8 @@ begin
             s_c1(10) <= f_cv(s9_ts, s_xs);
             for i in 11 to 14 loop s_c1(i) <= s_c1(i - 1); end loop;
             s10_t2s <= f_sat(s9_t2);
-            s10_L <= gr_q;
+            -- Two: the dark family (f_btone's 5) takes the table's negative half, so the weave shows at any Camera
+            s10_L <= gr_q; s10_neg <= s_two and (s_lab(9)(0) xor z_A(11));
             s_c2(11) <= f_cv(s10_t2s, s_xs);
             for i in 12 to 14 loop s_c2(i) <= s_c2(i - 1); end loop;
             -- 12, 13, 14: the camera step (the table's own register is stage 11) + the base tone -> T (0 .. 15)
@@ -1289,8 +1336,8 @@ begin
     -- [D] SOURCE FIELD: luma (or the Osc lattice, doubled) -> box of 16 samples,
     -- edge-replicated and reloaded at every line start -> at each 32-virtual-px
     -- block's last pixel a vertical one-pole per block column (reloaded on the
-    -- field's first line) -> on each block row's last line its top four bits go
-    -- into the grid bank being written (and into the field's sum over the centre
+    -- field's first line) -> on each block row's last line its level (its top four
+    -- bits, held against the last field's level) goes into the grid bank being written (and into the field's sum over the centre
     -- 32 x 32 blocks).  The pixel path reads the other bank.
     ---------------------------------------------------------------------------
     p_src : process(clk)
@@ -1300,6 +1347,7 @@ begin
         variable v_d : signed(12 downto 0);
         variable v_u : signed(12 downto 0);
         variable v_q : unsigned(11 downto 0);
+        variable v_h : unsigned(12 downto 0);
     begin
         if rising_edge(clk) then
             -- oscillator: 2-D triangle lattice, 640 x 540 virtual px, drifting; both phases restart from this
@@ -1307,14 +1355,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- 128 per 8
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- 96 per 8
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1359,10 +1407,15 @@ begin
             if l_first = '1' then v_q := s_eb & "0000";
             else v_q := unsigned(signed(s_eq) + v_u(11 downto 0)); end if;
             st_wd <= resize(v_q, 16); st_wa <= e_col; st_we <= e_v;
-            gr_wd <= v_q(11 downto 8);
-            gr_wa <= s_bank & l_row(4 downto 0) & e_col;
-            if e_v = '1' and l_rev = '1' and l_row(6 downto 5) = "00" then gr_we <= '1'; else gr_we <= '0'; end if;
-            if e_col >= 14 and e_col <= 45 then gr_mi <= '1'; else gr_mi <= '0'; end if;
+            s_hl <= hl_q; s_hq <= s_hl;
+            g_wa <= l_row(4 downto 0) & e_col;
+            if e_v = '1' and l_rev = '1' and l_row(6 downto 5) = "00" then g_we <= '1'; else g_we <= '0'; end if;
+            if e_col >= 14 and e_col <= 45 then g_mi <= '1'; else g_mi <= '0'; end if;
+            -- the level: the last field's while the average (st_wd, Q4.8) stays within its step and 48 / 256 past it
+            v_h := resize(st_wd(11 downto 0), 13) + 48;
+            if v_h(12 downto 8) = resize(s_hq, 5) or (v_h(12 downto 8) = resize(s_hq, 5) + 1 and v_h(7 downto 0) < 96) then gr_wd <= s_hq;
+            else gr_wd <= st_wd(11 downto 8); end if;
+            gr_wa <= s_bank & g_wa; gr_we <= g_we; gr_mi <= g_mi;
             -- the field's sum over the centre 32 x 32 blocks; the zone start keeps it for the next field
             if s_zgo = '1' then
                 m_lat <= m_acc; m_acc <= (others => '0');

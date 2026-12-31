@@ -1,4 +1,30 @@
 CAIRO (Straightedge)
+
+v1.1.0, 2026-12-31 (approved changes of the program review)
+- TILES KEEP THEIR GREY (cairo.vhd: hl_ram, p_hlram, g_we / g_wa / g_mi, v_h in p_src). The writer keeps its own copy of the last field's
+  levels (one bank, 2048 x 4 bits) and leaves a block's level alone until its average lies more than 48 / 256 of a step outside it.
+  Still scene with grain (cmp source "noisy"): 0 tiles change in six frames in Grey and in Ink (before: 10 to 25 a frame in Grey). The field
+  mean adds up the held levels, so it stands still too. After a cut the level is the plain one or, close to a border, the neighbour.
+  no_rw_check on hl_ram is safe: the read address is the column about to end, the write goes to the column that ended four clocks before
+  (as st_ram).
+- S8 TWO SHOWS AT ANY CAMERA (s10_neg, tone table entries 16 .. 31). The dark family reads the table's negative half: the highest tone less the
+  normal one. So the picture is turned about its own mean: where one family goes light the other goes dark and they swap at every
+  outline; in Ink every place has one black and one white family. Turning the level itself (15 - level, tried first) turned about the
+  middle grey: a picture darker than that made the dark family white nearly everywhere and the weave was lost. Two at Camera 0 is
+  unchanged (d 0.00), Four is unchanged. Of the presets only Basketweave uses Two.
+- PAN: two cells = one repeat over the knob (MAC slots 34 and 42 idle, the offset 65536 in place of 98304; before: three cells). Both ends of
+  X and Y are the same picture. The centre and all presets stay.
+- SHORT WAY: X, Y and Rotate glide on the difference modulo one turn (shared glide, step 2).
+- SAME SPEED IN EVERY FORMAT (1080p30 is the reference, bit for bit): the drift step is z_spd x 4 or 5 (z_spe, zone clock 45), doubled for 30 and
+  24 / 25 frames (clock 46); the breathing follows the same phase. The Osc counter s_ot counts eighths (14 bits).
+- Preset MOSAIC: K3 at 0 (the smallest tiles), K4 at 0 degrees. Preset INIT first (the defaults).
+- CHECKS (GHDL, new against the published source): black input, 1080p30, by preset name: power-up, Basketweave, Argyle, Woodcut and Lattice
+  differ by 0. X and Y at 0 and at 1023 give the same picture but for one knob count. Rotate and X from 1015 to 8 go the short way.
+  60 fields at 720p60 = 30 frames at the published rate: the same picture (0.00). Pictures seen at 1080p, 720p and 480i.
+- LEFT AT 480i: on a still picture a few tiles on strong edges still change between the two fields (their block averages differ by more
+  than the hold; "street", Ink + Two: about 5 tiles, published about 8). A wider hold would calm them and make fades coarser.
+- SIZE AND SPEED (HD Analog): 6,936 cells, 15 RAM, 85.93 MHz on seed 8 (the TOML's), 78.43 on seed 1. Latency 28 = processing_delay_clks.
+
 v0.1.0 built 2026-11-29, not flashed.
 
 WHAT IT DRAWS
@@ -16,7 +42,7 @@ crisp black seams with mitred, exact joints; every edge a straight line, anti-al
 - Fine: each pentagon's outline (P / 16 wide, at least 3 virtual px) in its grey, a line drawing.
 
 CONTROLS
-K1  X        Pan along the paving's own u axis, +-1.5 cells. Glided. Default centre.
+K1  X        Pan along the paving's own u axis, +-1 cell (both ends the same picture). Glided. Default centre.
 K2  Y        The same along v.
 K3  Scale    Grid pitch 64 .. 724 virtual px, exponential (default 250 = 24 %: P = 116 px, about 300 pentagons).
 K4  Rotate   The paving's angle, a full turn, -180 .. 180 deg (default 546: +12 deg). Glided.
@@ -36,14 +62,14 @@ P12 Form     Headline: the shape s. 0 % squares turned 45 degrees (an argyle of 
 
 MOTION
 One Drift accumulator (20 bits = exactly one period of the paving), stepped once per field in the vblank zone by a
-signed speed from K5: zero within 24 counts of the centre, then exponential 2^-11 .. 2^-3 period per field (capped
+signed speed from K5: zero within 24 counts of the centre, then exponential 2^-11 .. 2^-3 period per 1080p30 frame (capped
 one octave below Hypnos's 2^-2, a choice: a quarter period per field would read as strobing on a periodic
 paving; at the top the paving moves 1/8 period, about
 20 virtual px, per field). The paving slides along its (1, 1) lattice diagonal (up and to the left on screen for Drift right of
 centre, at the default Rotate) and wraps at exactly one period (a translation that maps the colouring onto
 itself), so it never jumps. From the same phase the shape breathes as a
-triangle wave, +-1/16 of s about the Form setting, one breath per period. Default 680: one period every 6.9 s,
-about 24 virtual px a second. Nothing stops it but Drift at the centre.
+triangle wave, +-1/16 of s about the Form setting, one breath per period. Default 680: one period every 13.8 s in every format since v1.1.0,
+about 12 virtual px a second. Nothing stops it but Drift at the centre.
 
 CAMERA
 Luma (or Osc) -> 16-sample box -> a vertical one-pole per 32-vpx block column (1/4 per line; 1/2 at SD) -> a
@@ -77,7 +103,7 @@ ENGINE
   distance -> owner label and anchor side; the centre waits in a block-RAM ring -> inset distance (min over the
   owner's edges) and the anchor's grid block -> two coverages (17 levels) -> grid level -> tone table -> T ->
   grey x coverage -> luma -> [1 2 1] / 4 -> 13/16 toward black (white 777) -> blanking gate. No pixel multiplier.
-  Generated avid (parity vote). One latency, 24 clocks, in every mode.
+  Generated avid (parity vote). One latency, 28 clocks, in every mode.
 - Virtual-1080 coordinates from the timing ID: the same picture at SD, 720p and 1080p.
 
 STATUS
@@ -128,6 +154,7 @@ CUT / DEVIATIONS
   sharper on slant edges near Form 0 %).
 - Pan K1 / K2 moves along the paving's own axes (they turn with Rotate).
 - Breathing kept (first in the cut order), as a single shift (+-1/16 of s).
+- Build (stock LZX flow on core 1.0.3, seed 8, 8 of 8): MHz HD Analog 85.93, SD Analog 79.90, HD HDMI 78.21, SD HDMI 85.46, HD Dual 78.77, SD Dual 84.21, HD Standalone 76.53, SD Standalone 82.88; HD HDMI HSYNC +0.30 ns.
 
 ## Status
 

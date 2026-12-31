@@ -1,4 +1,4 @@
-# Cairo - Straightedge (v0.1.0, 2026-11-29).  The Cairo pentagonal tiling and its continuous family of type-4
+# Cairo - Straightedge (v1.1.0).  The Cairo pentagonal tiling and its continuous family of type-4
 # pentagons in flat greys with black seams.  The slider reshapes every pentagon (squares - Cairo - basketweave);
 # Drift slides the paving.  See cairo.vhd and cairo.py.
 
@@ -6,7 +6,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.cairo"
 program_name = "Cairo"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -117,6 +117,21 @@ display_float_digits = 0
 suffix_label = "%"
 
 [[preset]]
+name = "Init"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 250
+rotary_potentiometer_4 = 546
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
+
+[[preset]]
 name = "Cairo"
 rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
@@ -195,8 +210,8 @@ linear_potentiometer_12 = 380
 name = "Mosaic"
 rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
-rotary_potentiometer_3 = 150
-rotary_potentiometer_4 = 546
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 560
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
