@@ -21,7 +21,7 @@
 --   K3  Scale    pitch 48 .. 384 virtual px (exponential)
 --   K4  Oval     horizontal stretch 1 .. 2 (exponential): discs to ovals, petals lean as the lattice turns
 --   K5  Drift    bipolar speed (Hypnos): glide along the lattice's own row (wraps exactly one period of the
---                tile and its colouring) and a slow turn (wraps exactly 60 / 90 degrees)
+--                tile and its colouring) and a slow turn (wraps after the full circle)
 --   K6  Camera   the box-filtered luma moves R about the field's mean level (0.45 pitch per full swing at
 --                100 %): brighter than the mean = bigger discs, darker = smaller; a black input moves nothing
 --   S7  Glide    Off / On      S8 Lattice  Hex / Square      S9 Tone  Grey / Ink      S10 Weight  Bold / Fine
@@ -84,6 +84,16 @@ architecture corolla of program_top is
             when others         => return to_unsigned(2, 3);
         end case;
     end function;
+    -- every motion runs at the 1080p30 speed: eighths of its step per field, by the field rate
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);      -- 60 fields a second
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);      -- 50
+            when 3 | 9 | 11              => return to_unsigned(10, 4);     -- 24, 25
+            when others                  => return to_unsigned(8, 4);      -- 30
+        end case;
+    end function;
     function f_tri7(v : unsigned(7 downto 0)) return unsigned is
     begin
         if v(7) = '1' then return not v(6 downto 0); else return v(6 downto 0); end if;
@@ -142,6 +152,7 @@ architecture corolla of program_top is
     -- [A] timing / zone / width
     signal s_tid  : std_logic_vector(3 downto 0) := (others => '0');
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);       -- motion a field, eighths of the 1080p30 step
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_xs   : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_wc   : unsigned(1 downto 0) := (others => '0');     -- AA unit: 1 / 1.5 / 2 / 3 virtual px
@@ -239,7 +250,7 @@ architecture corolla of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a field: 16 and 12 each both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -374,6 +385,7 @@ begin
             s_tid <= registers_in(8)(3 downto 0);
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
+            s_spd <= f_spd(s_tid);
 
             -- [A] vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -458,7 +470,7 @@ begin
         resize(e_cnt, 16)           when x"C",
         resize(c_Lm, 16)            when x"D",
         resize(w_dxm, 16)           when x"E",
-        (others => '0')             when x"F",
+        resize(s_spd, 16)           when x"F",
         resize(unsigned(registers_in(to_integer(unsigned(e_irf(2 downto 0))))), 16) when others;
 
     e_out <= '1' when e_run = '1' and e_ph = "10" and x_out = '1' else '0';
@@ -733,14 +745,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);   -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);   -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 

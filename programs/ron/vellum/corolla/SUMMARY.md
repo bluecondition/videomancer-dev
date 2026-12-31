@@ -1,6 +1,27 @@
 # Corolla (Vellum)
 
-**v0.1.0 built 2026-11-22, not flashed.** Flash `out/rev_b/ron/vellum/corolla.vmprog`.
+## v1.1.0, 2026-12-31: approved changes from the published-set review
+
+- **The turn never jumps.** The turn phase wrapped at the lattice's symmetry (60 / 90 degrees), but the greys (the
+  3-colouring, the checkerboard) and the glide along the row only repeat after the full circle, so at each wrap petals
+  traded greys (Hex) or the lattice leapt half a cell (Square). Microprogram (corolla.py, `sect` and `turn`): each
+  wrap now steps a sector counter `sec` (mod 6 Hex, mod 4 Square, up or down with Drift's sign; a flip of S8 folds
+  it), the angle is sector + phase, and the sine and cosine are turned on by whole quarters. Sector 0 gives the same
+  numbers as before, so nothing changes until the first wrap. Checked with the emulator over the full circle in both
+  lattices and both directions, and in the fast model at 480p across the wraps, change per frame at Drift 0 and 100 %:
+  Hex at most 134 (usual 127 to 130; v1.0.0 362 at a wrap against 227), Square at most 46 (usual 42; v1.0.0 161
+  against 75).
+- **Same speed in every format** (1080p30 is the reference, bit for bit as before): `s_spd` = eighths of the step per
+  field (60 fields 4, 50 5, 30 8, 24 and 25 10), engine input SPD; the glide phase and the turn carry three fraction
+  bits (Q25, Q23); the Osc counter `s_ot` counts eighths.
+- **Preset Init** comes first; all presets carry the twelve controls.
+- Not needed: the dark outer column. The luma filter's taps run past the window, so the first and last column are
+  drawn from real neighbours (looked at enlarged: petals reach the last column at full brightness); the review's
+  measure had caught the pattern itself.
+- Numbers: 5108 cells, 23 block RAMs, HD Analog 81.2 MHz (seed 1) / 82.3 (seed 2), latency 36 in every mode, 606 of
+  1024 microprogram words, at most 3,443 engine clocks. Against v1.0.0 at 1080p30: power-up and all presets on black,
+  power-up and Osc on the street clip identical (d 0).
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 82.33, SD Analog 77.45, HD HDMI 87.46, SD HDMI 84.21, HD Dual 84.30, SD Dual 83.86, HD Standalone 80.72, SD Standalone 84.36; HD HDMI HSYNC +0.43 ns.
 
 ## What it draws
 
@@ -42,7 +63,8 @@ large hexagonal honeycomb. Ink is the parity of the overlap count: the classic b
 Two per-field accumulators in the engine's register file, advanced once per field at the zone start (no avid
 for 1024 clocks): the glide phase along the lattice's row (Q22 of 3 pitches, the period of the tile AND its
 3-colouring; square: 2 spacings, the checkerboard's period) and the turn (Q20 of 60 degrees hex / 90 square,
-the lattice's symmetry). Both wrap exactly one period, so nothing ever jumps. The glide runs 2^-12 .. 2^-3
+the lattice's symmetry; a wrap steps the sector, see v1.1.0, so the turn goes through the full circle). Nothing
+jumps. The glide runs 2^-12 .. 2^-3
 pitch per field (the top capped at 2^-3 rather than 2^-2, to keep well under half a period per field), the turn at 1/32 of the
 glide in units of the symmetry period. Default 650: about one pitch in 15 s (14 px/s at 1080p) and about
 2 degrees in 15 s. Drift below centre reverses both. Only Drift at centre stops it.

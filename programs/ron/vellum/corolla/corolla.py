@@ -62,7 +62,7 @@ FT += [0] * (1024 - len(FT))
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, XS=8, YS=9, WC=10, ROM=11, CNT=12, LM=13, DXM=14)
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, P12=7, XS=8, YS=9, WC=10, ROM=11, CNT=12, LM=13, DXM=14, SPD=15)
 CONDS = dict(LT=0, GLIDE=1, SQ=2, FINE=3, GE=8, NGLIDE=9, NSQ=10, NFINE=11)
 OUTS = dict(ADR=0, SA=1, SB=2, TA=3, TB=4, U0=5, W0=6, CQ=7, KE2=8, KW1=9, KW2=10, HB=11, T0=12, GS=13,
             H2S=14, ACS=15)
@@ -172,7 +172,7 @@ def PROGRAM():
     for n, k in (('a1', 'k1'), ('a2', 'k2'), ('a3', 'k3'), ('a4', 'k4'), ('a6', 'k6'), ('ap', 'p12')):
         a.reg(n, D[k] * 64)
     a.reg('vgs', (D['k5'] - 512) * 64)
-    a.reg('phu', 0); a.reg('th', 0)
+    a.reg('phu', 0); a.reg('th', 0); a.reg('sec', 0)
 
     a.JMP('main')
 
@@ -275,8 +275,10 @@ def PROGRAM():
     a.IN('LM'); a.MUL('gs'); a.ST('t0'); a.LD('a0s'); a.MULI(256); a.SUB('t0'); a.OUT('T0')
     a.label('drift')
     # ---- DRIFT (Hypnos v1.1.0 SPEED): glide 1/8 (Off: this field's knob), |v| < 24 still, else
-    #      2^-12 .. 2^-3 pitch per field, exponential; the glide phase (Q22 of the u span) and the turn (Q20 of
-    #      60 / 90 degrees, 1/32 of the glide in pitches) advance once per field
+    #      2^-12 .. 2^-3 pitch per field at 30 fields a second, exponential, x SPD / 8 (4 / 5 / 8 / 10 at 60 / 50 /
+    #      30 / 24-25 fields); the glide phase (Q25 of the u span) and the turn (Q23 of 60 / 90 degrees, 1/32 of
+    #      the glide in pitches) advance once per field.  A turn that wraps steps the sector (mod 6 / 4), so the
+    #      lattice goes through the full circle: the greys and the glide along the row only repeat there.
     vs, vz, vn, sdone = a.new(), a.new(), a.new(), a.new()
     a.IN('K5'); a.SUBI(512); a.MULI(64); a.ST('t0'); a.SKIP('GLIDE'); a.JMP(vs)
     a.SUB('vgs'); a.SHR(3); a.ADD('vgs'); a.ST('t0')
@@ -286,23 +288,37 @@ def PROGRAM():
     a.SHR(6); a.ST('soc'); a.MULI(64); a.ST('t0'); a.LD('sls'); a.SUB('t0'); a.MULI(4); a.rom(EXPB)
     a.SHR(7); a.ST('smt')                                                        # mantissa 256 .. 511
     a.LD('soc'); a.rom(P2B); a.ST('sp2')                                         # 2^octave
-    a.LD('smt'); a.MUL('sp2'); a.SHR(5); a.ST('srot')                            # turn step, Q20
-    a.sel('SQ', 46341, 43691); a.MUL('smt'); a.SHR(15); a.MUL('sp2'); a.ST('sspu')   # glide step, Q22
+    a.IN('SPD'); a.ST('spd')
+    a.LD('smt'); a.MUL('sp2'); a.SHR(5); a.MUL('spd'); a.ST('srot')              # turn step, Q23
+    a.sel('SQ', 46341, 43691); a.MUL('smt'); a.SHR(15); a.MUL('spd'); a.MUL('sp2'); a.ST('sspu')   # glide step, Q25
     a.JMP(sdone)
     a.label(vz); a.LDI(0); a.ST('srot'); a.ST('sspu')
     a.label(sdone)
-    a.LDC(1 << 22); a.ST('per')
+    a.sel('SQ', 4, 6); a.ST('nsec')
+    a.LDC(1 << 25); a.ST('per')
     a.LD('sv'); a.SKIP('LT'); a.JMP(vn)
     a.LD('phu'); a.SUB('sspu'); a.CALL('WRAP'); a.ST('phu')
-    a.LDC(1 << 20); a.ST('per'); a.LD('th'); a.SUB('srot'); a.CALL('WRAP'); a.ST('th'); a.JMP('turn')
+    a.LD('th'); a.SUB('srot'); a.ST('th'); a.SKIP('LT'); a.JMP('turn')
+    a.emit("ADD", a.const(1 << 23)); a.ST('th'); a.LD('sec'); a.SUBI(1); a.JMP('sect')
     a.label(vn)
     a.LD('phu'); a.ADD('sspu'); a.CALL('WRAP'); a.ST('phu')
-    a.LDC(1 << 20); a.ST('per'); a.LD('th'); a.ADD('srot'); a.CALL('WRAP'); a.ST('th')
+    a.LD('th'); a.ADD('srot'); a.ST('th'); a.emit("SUB", a.const(1 << 23)); a.SKIP('GE'); a.JMP('turn')
+    a.ST('th'); a.LD('sec'); a.ADDI(1)
+    a.label('sect')              # sec = ACC modulo the lattice's 6 / 4 sectors
+    a.SKIP('GE'); a.ADD('nsec'); a.ST('sec'); a.SUB('nsec'); a.SKIP('LT'); a.ST('sec')
 
     a.label('turn')
-    # ---- TURN: ang = th * (2/3 hex, 1 square) in Q15 of 90 degrees; sin, cos (Q15)
-    a.LD('th'); a.SHR(4); a.ST('t0'); a.sel('SQ', 32768, 21845); a.MUL('t0'); a.SHR(16); a.ST('ang')
+    # ---- TURN: ang = sec * 60 (hex) / 90 (square) degrees + th * (2/3 hex, 1 square), in Q15 of 90 degrees;
+    #      sin, cos (Q15) of its part in the quarter, then turned on by its quarters
+    q0, q1 = a.new(), a.new()
+    a.sel('SQ', 65536, 43691); a.MUL('sec'); a.SHR(1); a.ST('t1')
+    a.LD('th'); a.SHR(7); a.ST('t0'); a.sel('SQ', 32768, 21845); a.MUL('t0'); a.SHR(16); a.ADD('t1'); a.ST('t0')
+    a.SHR(15); a.ST('qd'); a.MULC(32768); a.ST('t1'); a.LD('t0'); a.SUB('t1'); a.ST('ang')
     a.CALL('SINE'); a.ST('sn'); a.LDC(32768); a.SUB('ang'); a.CALL('SINE'); a.ST('cs')
+    a.label(q0)
+    a.LD('qd'); a.SUBI(1); a.SKIP('GE'); a.JMP(q1); a.ST('qd')
+    a.LD('cs'); a.ST('t0'); a.LDI(0); a.SUB('sn'); a.ST('cs'); a.LD('t0'); a.ST('sn'); a.JMP(q0)
+    a.label(q1)
 
     # ---- OVAL: io = 2^(-o / 256), o = Oval's top byte (horizontal stretch 1 .. 2)
     o0, o1 = a.new(), a.new()
@@ -325,7 +341,7 @@ def PROGRAM():
     a.LD('a2'); a.emit("SUB", a.const(32768)); a.SHR(5); a.ADDI(1080); a.ST('t0'); a.LDI(0); a.SUB('t0')
     a.ST('by')
     a.LD('ax'); a.MUL('cio'); a.ST('t0'); a.LD('by'); a.MUL('sn'); a.ADD('t0'); a.SHR(11); a.MUL('kmu')
-    a.SHR(4); a.CALL('SHN'); a.ADD('phu'); a.OUT('U0')
+    a.SHR(4); a.CALL('SHN'); a.ST('t0'); a.LD('phu'); a.SHR(3); a.ADD('t0'); a.OUT('U0')
     a.LD('by'); a.MUL('cs'); a.ST('t0'); a.LD('ax'); a.MUL('sio'); a.ST('t1'); a.LD('t0'); a.SUB('t1')
     a.SHR(11); a.MUL('kmw'); a.SHR(4); a.CALL('SHN'); a.OUT('W0')
 
