@@ -49,7 +49,7 @@ NOTES = dict(mark="Approve",
              "The processor must stand still until the first field starts. Running from power-up it can write into its own program.",
              "A line that takes longer than a line is fine now and then: the next ones catch up, because the start of a line is only a flag that waits."],
     sketch=["The picture comes from a store of 128 x 128 points (sketch: 160 x 90).", "Cylinder sizes come from a fixed table (the sketch's random numbers), so they are the same every time."],
-    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences); no overflow in any preset. Not checked: flicker from camera noise, a full-size 1080p picture by eye.""",
+    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences); no overflow in any preset. Camera noise (the same moment with two different grains, 17 of 1,023 a pixel): 7.3 in the picture; averaged over 4 x 4 pixels 5.7 becomes 6.9. Long runs: 1,500 fields of the processor in the emulator, two presets; every phase that goes round does so at a whole period. Not checked: a full-size 1080p picture by eye.""",
     open=["The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.", "Whether the picture is sharp enough: it is the softest kind of warp in the set."],
     weak=["The nips are only a few lines high with eight cylinders; the picture in them is a smear (as on real rollers)."])
 

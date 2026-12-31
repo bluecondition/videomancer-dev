@@ -80,8 +80,9 @@ Checked in simulation
   six sizes from 1080p to NTSC and PAL in numbers; the numbers against the exact simulation of the chip, five whole pictures at 1080p, 720p, 1080i,
   480p and NTSC, one of them soap: the same but for 0 to 2 pixels in a thousand, on the lines where the store is being written (there a point that is
   read and written at once is taken from its neighbour, on purpose); the processor on the simulated chip against its emulator, word by word, in five
-  settings at NTSC (0 differences); no number leaves its range in any preset at 1080p, 720p and NTSC. Not checked: flicker from camera noise, long
-  runs.
+  settings at NTSC (0 differences); no number leaves its range in any preset at 1080p, 720p and NTSC. Camera noise (the same moment with two different
+  grains, 17 of 1,023 a pixel): 9.3 to 9.5 in the picture; averaged over 4 x 4 pixels 5.7 becomes 5.1 to 5.2. Long runs: 1,500 fields of the processor
+  in the emulator, two presets; every phase that goes round does so at a whole period.
 What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - Whether the glass's fine grain (the stored picture's dither, magnified) shows on a big screen.

@@ -1,7 +1,12 @@
 PROPELLER (programs/ron/putty)
-v0.1.0 built 2026-12-30. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
+v0.1.1 built 2026-12-31. Concept round 38 (thirty warps). Ron marked it Approve on 2026-12-30 and wrote "Build the approved and maybe".
 The idea, the controls and the six looks are the page's sketch (made by the builder, seen and marked by Ron). How they are done here, and everything under
 "Differs from the sketch", are the builder's own decisions.
+
+v0.1.1 (2026-12-31): the first three picture lines had their colours at a wrong angle, the one that belonged to the bottom of the picture before,
+because the angles of Cr and Cb are worked out by turns and the first turns came too late. Four silent passes before the first line cure it. The
+outermost colour pair on each side took a quarter of its value from just outside the picture; it doesn't any more. Every other pixel is the same as
+before.
 
 What it does
   A slow camera films a picture that swings on a pivot. It reads line after line, and by the time it reads the next one the picture has turned on:
@@ -42,16 +47,16 @@ Learned here
 
 Sizes and speed (stock build, default seed, 8 of 8 configs)
                  MHz    cells   block RAM
-  HD Analog      89.23    6,770   27
-  SD Analog      81.12    6,956   28
-  HD HDMI        88.28    6,771   27
-  SD HDMI        79.28    6,823   30
-  HD Dual        85.65    6,893   28
-  SD Dual        81.71    7,029   31
-  HD Standalone  88.90    6,653   27
-  SD Standalone  83.84    6,821   30
-  HD HDMI pin reading: HSYNC 0.90 ns after the clock, data 2.28 ns before to 0.84 ns before it (one reading, no sweep).
-  The stock build took 409 s for SD Standalone: its first seed must have hit the 300 s limit (the known stall of the core's own sync generator) and
+  HD Analog      96.46    6,543   27
+  SD Analog      93.02    6,724   28
+  HD HDMI        90.17    6,554   27
+  SD HDMI        84.85    6,607   30
+  HD Dual        88.07    6,666   28
+  SD Dual        82.88    6,815   31
+  HD Standalone  86.08    6,469   27
+  SD Standalone  91.32    6,650   30
+  HD HDMI pin reading: HSYNC 0.53 ns before the clock, data 3.88 ns before to 2.49 ns before it (one reading, no sweep).
+  The stock build took 474 s for SD Standalone: its first seed must have hit the 300 s limit (the known stall of the core's own sync generator) and
   the stock fallback finished on the next one. It is not a property of this program.
 
 Timings
@@ -65,8 +70,10 @@ Differs from the sketch
 
 Checked in simulation
   Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; one full-size 1080p picture of
-  Sideways; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences); no overflow in any preset.
-  Not checked: flicker from camera noise, long runs.
+  Sideways; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences); whole pictures of the
+  simulated chip against the numeric model at 1080p (0.03 % of the pixels differ, on the edges of slanted lines); no overflow in any preset. Camera
+  noise (the same moment with two different grains, 17 of 1,023 a pixel): 8.9 to 10.1 in the picture; averaged over 4 x 4 pixels 5.7 becomes 7.8 to
+  8.0. Long runs: 1,500 fields of the processor in the emulator, two presets; every phase that goes round does so at a whole period.
 What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - Scan Lines at high settings on a camera picture: crisp lines that move are what bars on HD HDMI came from in other programs (the output is

@@ -73,7 +73,7 @@ Cells (of 7,680) and block RAMs (of 32) are those of HD Analog; the speed is tha
 | [zither](zither/) | The picture is strung on strings. Whatever moves in it plucks them, and a hand strums across. | Pluck | line | v0.1.0 | 5,834 / 28 | 86.5 MHz |
 | [barley](barley/) | The picture is printed on a field of stalks, and the wind goes over it. | Wind | line | v0.1.0 | 6,474 / 28 | 81.0 MHz |
 | [whiplash](whiplash/) | Someone cracks the picture like a whip, and the wave runs down it line by line. | Crack | line | v0.1.1 | 3,803 / 20 | 97.7 MHz |
-| [propeller](propeller/) | A camera that reads line by line while the picture swings, so every line is caught at another angle. | Swing | copy | v0.1.0 | 6,770 / 27 | 79.3 MHz |
+| [propeller](propeller/) | A camera that reads line by line while the picture swings, so every line is caught at another angle. | Swing | copy | v0.1.1 | 6,543 / 27 | 82.9 MHz |
 | [wobbulator](wobbulator/) | The picture on an old tube while someone holds magnets to it. The beam's lines show how it bends. | Curl | copy | v0.1.0 | 6,868 / 28 | 75.6 MHz |
 
 Build one: `./build_set.sh putty <name>` from the repo root → `out/rev_b/ron/putty/<name>.vmprog`.

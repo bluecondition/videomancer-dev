@@ -67,7 +67,9 @@ Differs from the sketch
 Checked in simulation
   Six presets beside the sketch's six looks, every control at 0 / 50 / 100 %, six sizes from 1080p to NTSC and PAL and a film strip in numbers; the
   numbers against the exact simulation of the chip, five whole pictures at five sizes: every pixel the same; the processor on the simulated chip
-  against its emulator, word by word, in all presets at NTSC and two at 1080p (0 differences). Not checked: flicker from camera noise, long runs.
+  against its emulator, word by word, in all presets at NTSC and two at 1080p (0 differences). Camera noise (the same moment with two different
+  grains, 17 of 1,023 a pixel): 7.3 to 7.4 in the picture; averaged over 4 x 4 pixels 5.7 becomes 2.9 to 3.0. Long runs: 1,500 fields of the processor
+  in the emulator, two presets; every phase that goes round does so at a whole period.
 What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - The strips' edges are sharp and stand against black; the output is smoothed as in all programs of the set.

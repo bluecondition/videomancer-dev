@@ -86,7 +86,9 @@ Checked in simulation
   720p, 1080i, 480p and NTSC (two of them once more with the final way of loading the numbers): the same but for 1 to 3 pixels in a thousand, on the
   lines where the store is being written (there a point that is read and written at once is taken from its neighbour, on purpose); the processor on
   the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences); 1,500 fields at four extreme settings without a
-  finger's number leaving its range. Not checked: flicker from camera noise, longer runs.
+  finger's number leaving its range. Camera noise (the same moment with two different grains, 17 of 1,023 a pixel): 7.6 to 8.9 in the picture;
+  averaged over 4 x 4 pixels 5.7 becomes 4.4 to 4.9. Long runs: 1,500 fields of the processor in the emulator, two presets; every phase that goes
+  round does so at a whole period.
 What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - At 240 and 288 lines (NTSC, PAL) the grid lines are drawn a little broader, so that they do not break into dashes where the sheet is squeezed.

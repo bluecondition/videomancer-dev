@@ -76,7 +76,8 @@ Checked in simulation
   same phases; every control at 0 / 50 / 100 %, twelve extreme settings and six sizes from 1080p to NTSC and PAL in numbers; the numbers against the
   exact simulation of the chip, six whole pictures at 1080p, 720p, 1080i, 480p and NTSC: the same but for 0 to 3 pixels in a thousand, on the lines
   where the store is being written; the processor on the simulated chip against its emulator, word by word, in three settings at NTSC (0 differences).
-  Not checked: flicker from camera noise, long runs.
+  Camera noise (the same moment with two different grains, 17 of 1,023 a pixel): 8.9 to 11.2 in the picture; averaged over 4 x 4 pixels 5.7 becomes
+  7.3 to 8.9. Long runs: 1,500 fields of the processor in the emulator, two presets; every phase that goes round does so at a whole period.
 What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - Whether the cloth's fine grain (the stored picture's dither, magnified) shows on a big screen.

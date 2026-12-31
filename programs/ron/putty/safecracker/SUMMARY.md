@@ -77,7 +77,9 @@ Differs from the sketch
 
 Checked in simulation
   Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; the processor on the simulated
-  chip against its emulator, word by word, in all presets at NTSC (0 differences). Not checked: flicker from camera noise, long runs.
+  chip against its emulator, word by word, in all presets at NTSC (0 differences). Long runs: 1,500 fields of the processor in the emulator, two
+  presets; every phase that goes round does so at a whole period. Not checked: flicker from camera noise (the same store adds none in latex and
+  globule).
 What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - Whether the click reads as a click at 60 fields a second.

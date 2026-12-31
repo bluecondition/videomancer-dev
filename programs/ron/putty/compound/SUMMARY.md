@@ -71,8 +71,9 @@ Differs from the sketch
 
 Checked in simulation
   Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; the processor on the simulated
-  chip against its emulator, word by word, in all presets at NTSC (0 differences); no overflow in any preset. Not checked: flicker from camera noise,
-  a full-size 1080p picture by eye.
+  chip against its emulator, word by word, in all presets at NTSC (0 differences); no overflow in any preset. Long runs: 1,500 fields of the processor
+  in the emulator, two presets; every phase that goes round does so at a whole period. Not checked: flicker from camera noise (the same store adds
+  none in latex and globule), a full-size 1080p picture by eye.
 What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - Whether twenty-two rows of lenses with the slider up shimmer: each lens is then about 48 lines high and holds a whole picture.

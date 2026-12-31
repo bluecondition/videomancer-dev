@@ -2,7 +2,7 @@
 import math
 from pipe import *
 import make, cpu38
-TITLE, VERSION = "Propeller", "0.1.0"
+TITLE, VERSION = "Propeller", "0.1.1"
 DESC = "A camera that reads line by line while the picture swings, so every line is caught at another angle."
 CATS = ["Warp", "Glitch", "Pattern"]
 ABOUT = """
@@ -47,12 +47,13 @@ NOTES = dict(mark="Approve",
     learned=["A rotation per pixel is affordable (about 1,300 cells) when brightness and the two colours take turns in one unit: the 4:2:2 output needs a colour place only on every other pixel anyway.",
              "An angle that changes along a line shows as vertical steps every 22 pixels when it has 10 bits. Two more bits, dithered over a 2 x 2 pattern, take them away.",
              "Scan lines must be a whole number of screen lines each, or they beat with the raster."],
-    seed="The stock build took 409 s for SD Standalone: its first seed must have hit the 300 s limit (the known stall of the core's own sync generator) and the stock fallback finished on the next one. It is not a property of this program.",
+    seed="The stock build took 474 s for SD Standalone: its first seed must have hit the 300 s limit (the known stall of the core's own sync generator) and the stock fallback finished on the next one. It is not a property of this program.",
     sketch=["The picture comes from a store of 128 x 128 points (sketch: 160 x 90).",
             "The colours that come apart are Cr and Cb (the sketch moved red and blue apart). The look is the same kind of coloured edge.",
             "The scan lines are 5 to 22 screen lines thick (sketch: 3.6 to 23): thinner ones would shimmer.",
             "Reading sideways, the light that goes with the swing is left out."],
-    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; one full-size 1080p picture of Sideways; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences); no overflow in any preset. Not checked: flicker from camera noise, long runs.""",
+    history="v0.1.1 (2026-12-31): the first three picture lines had their colours at a wrong angle, the one that belonged to the bottom of the picture before, because the angles of Cr and Cb are worked out by turns and the first turns came too late. Four silent passes before the first line cure it. The outermost colour pair on each side took a quarter of its value from just outside the picture; it doesn't any more. Every other pixel is the same as before.",
+    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; one full-size 1080p picture of Sideways; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences); whole pictures of the simulated chip against the numeric model at 1080p (0.03 % of the pixels differ, on the edges of slanted lines); no overflow in any preset. Camera noise (the same moment with two different grains, 17 of 1,023 a pixel): 8.9 to 10.1 in the picture; averaged over 4 x 4 pixels 5.7 becomes 7.8 to 8.0. Long runs: 1,500 fields of the processor in the emulator, two presets; every phase that goes round does so at a whole period.""",
     open=["The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.", "Scan Lines at high settings on a camera picture: crisp lines that move are what bars on HD HDMI came from in other programs (the output is smoothed and held under white here)."])
 
 WORDS, SYNC_FF = 768, True
@@ -114,7 +115,7 @@ def pipe(P, b):
     gg = P.reg(mux(edge, P.k(18), P.reg(mux(lt(dl, a0), a0, dl).u(), "gm")) + 1, "gg")
     y = P.reg(clamp(P.mul(y, gg.f_(5), "ly", f=0), 0, 255), "yo")
     k = P.reg(clamp(P.mul(k, gg.f_(5), "lc", f=1), -64, 63.5), "ko")
-    b.out(y, k)
+    b.out(y, k, edge="mirror")
 
 
 EXTRA_D = "\n    signal s_sdv : unsigned(0 downto 0) := \"0\";\n"
@@ -201,13 +202,15 @@ if s10 < 0:
 BL = [-16320, -14400, -12480, -10560, -8640, -6720, -4800, -2880, -960, 960, 2880, 4800, 6720, 8640, 10560, 12480, 14400, 16320]
 y = (lp >> 3) - 17280
 dy = lp >> 2
-ph = 0
 ln_s = 0
 if s8 < 0:
     ln_s = dph
     dph = 0
+ph = dph
 odd = 0
 sn = 0
+# four passes for the first line before the picture starts: the colours' angles are worked out by turns
+pr = 4
 while True:
     y2 = y
     gl = gm
@@ -240,10 +243,10 @@ while True:
                     p2 = an * sin(p2)
                 s2 = sin(p2)
     gl = gl + gl * (gp * sn)
-    ph = raw(ph + dph)
     yv = y * yk
     ''' + make.CPU_PRE + '''
-    wait()
+    if pr <= 0:
+        wait()
     cl = c1
     sl = s1
     if odd < 0:
@@ -259,5 +262,9 @@ while True:
     ln_0 = ph
 ''' + make.ind(make.CPU_OUT) + '''
     odd = 0 - 1 - odd
-    y = y + dy
+    if pr > 0:
+        pr = pr - 1
+    else:
+        y = y + dy
+        ph = raw(ph + dph)
 ''' + cpu38.SIN.replace("25733", "25724")

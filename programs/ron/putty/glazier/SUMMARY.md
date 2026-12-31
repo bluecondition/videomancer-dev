@@ -82,8 +82,9 @@ Checked in simulation
   Six presets on moving clips in the exact simulation of the chip, beside the sketch's; every control at 0 / 50 / 100 %, sixteen extreme settings (all
   eight patterns at full thickness, smallest and largest size, all switches) and six sizes from 1080p to NTSC and PAL in numbers; the numbers against
   the exact simulation of the chip, seven whole pictures at 1080p, 720p, 1080i, 480p and NTSC: the same but for 0 to 3 pixels in a thousand; the
-  processor on the simulated chip against its emulator, word by word, in all six presets at NTSC (0 differences). Not checked: flicker from camera
-  noise, long runs.
+  processor on the simulated chip against its emulator, word by word, in all six presets at NTSC (0 differences). Camera noise (the same moment with
+  two different grains, 17 of 1,023 a pixel): 7.7 to 8.5 in the picture; averaged over 4 x 4 pixels 5.7 becomes 5.7 to 6.9. Long runs: 1,500 fields of
+  the processor in the emulator, two presets; every phase that goes round does so at a whole period.
 What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.
   - Raindrops, bullseyes and cracks have hard edges, one pixel wide; whether they shimmer while the glass slides slowly.

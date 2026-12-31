@@ -1603,17 +1603,19 @@ class Base:
     # ---- the end: [1 2 1] along the line, white at 13/16, colours back to pairs
     def out(b, y, c, yf=0, scale=True, edge=False):
         """y: 0 .. 255, c: -128 .. 127 (registers).
-        edge: the pixels just outside the picture repeat the ones at its edge, for a pipeline that is not right there (numbers in pairs, a hold that starts late); 20 cells"""
+        edge: the pixels just outside the picture repeat the ones at its edge, for a pipeline that is not right there (numbers in pairs, a hold that starts late); 20 cells.
+        edge="mirror": they are the ones beside those at the edge, so that a dither from pixel to pixel cancels there too; 60 cells"""
         P = b.P
         yl, cl = y.px(1), c.px(2)
         if edge:
-            n = y.a[0]                                                       # the brightness waits outside the picture: the pixel after the last is the last once more
-            n.e = mux(P.av, n.e, y.px(1))
-            n.held, n.refs = 1, []
+            far = edge == "mirror"
+            n = y.a[0]                                                       # the brightness waits outside the picture: the pixel after the last is the last once more (or the one before it)
+            n.e = mux(P.av, n.e, y.px(1 + far))
+            n.held, n.refs = 1 + far, []
             P._refs(n.e, n, 1, set())
-            yl = P.reg(mux(P.av.px(1), y.px(1), y), "z_l")
-            c = P.hold(c, P.av, "z_k", strict=True, by=2)
-            cl = P.reg(mux(P.av.px(2), c.px(2), c), "z_m")
+            yl = P.reg(mux(P.av.px(1), y.px(1), y.px(-1) if far else y), "z_l")
+            c = P.hold(c, P.av, "z_k", strict=True, by=4 if far else 2)
+            cl = P.reg(mux(P.av.px(2), c.px(2), c.px(-2) if far else c), "z_m")
         a = P.reg(y.px(-1) + yl, "z_a")
         s = P.reg(a + (y << 1), "z_s") >> 2                                  # f = 2
         s3 = P.reg((s << 1) + s, "z_3")

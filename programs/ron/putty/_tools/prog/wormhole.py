@@ -59,7 +59,7 @@ NOTES = dict(mark="Approve",
             "The frames across the wall are ivory (sketch: gold, white with the rainbow) and their edges are a pixel or two ragged.",
             "The rainbow goes by doublings of the depth, not by the depth itself, so it has more colours near the front and fewer at the end.",
             "The faint light ring round the far end is left out."],
-    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; two full-size 1080p pictures; the test sheet at 720p; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences). Not checked: flicker from camera noise, long runs.""",
+    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; two full-size 1080p pictures; the test sheet at 720p; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences). Camera noise (the same moment with two different grains, 17 of 1,023 a pixel): 6.2 to 7.3 in the picture; averaged over 4 x 4 pixels 5.7 becomes 4.8 to 6.4. Long runs: 1,500 fields of the processor in the emulator, two presets; every phase that goes round does so at a whole period.""",
     open=["The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.", "The far walls at high Plunge: many small copies of a live camera, which may shimmer.", "Ribs are crisp light lines that move, the kind of picture that bars on HD HDMI came from in other programs (the output is smoothed and held under white here)."])
 WORDS, SYNC_FF = 768, True
 WRAPS = ("sqv", "phx", "phy", "phv", "u16", "hh")

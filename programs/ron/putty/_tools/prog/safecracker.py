@@ -58,7 +58,7 @@ NOTES = dict(mark="Maybe",
             "128 marks a turn on every ring, every eighth long, fewer near the middle; the sketch had 100, 60 or 40 with every fifth long. The marks' width is fixed for each ring.",
             "Tinted rings keep their brightness; the sketch darkened them a little.",
             "The number of rings is not whole: the outermost one is cut by the picture's corner."],
-    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences). Not checked: flicker from camera noise, long runs.""",
+    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences). Long runs: 1,500 fields of the processor in the emulator, two presets; every phase that goes round does so at a whole period. Not checked: flicker from camera noise (the same store adds none in latex and globule).""",
     open=["The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.", "Whether the click reads as a click at 60 fields a second."])
 WORDS, SYNC_FF = 1024, True
 WRAPS = ("sqv", "ph1", "ph8", "ph10", "tt", "hh", "hs", "co", "h", "rn")

@@ -57,7 +57,7 @@ NOTES = dict(mark="Approve",
             "Low down the pole is held within 2,190 units of the middle of the screen, so the first bend with the copies knob high is a little stronger than in the sketch.",
             "The sun lights by longitude only: day and night meet in a line through both poles. In the sketch the light came slightly from below.",
             "The night is a dark blue tint of the picture, not an extra blue light. Stars are single points, always white."],
-    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; one full-size 1080p picture and its pole enlarged; the distance sum's lowest value over 84 settings in six formats; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences). Not checked: flicker from camera noise, long runs.""",
+    checked="""Six presets beside the sketch's six looks; every control at 0 / 50 / 100 %; six sizes from 1080p to NTSC and PAL; one full-size 1080p picture and its pole enlarged; the distance sum's lowest value over 84 settings in six formats; the processor on the simulated chip against its emulator, word by word, in all presets at NTSC (0 differences). Long runs: 1,500 fields of the processor in the emulator, two presets; every phase that goes round does so at a whole period. Not checked: flicker from camera noise (the same store adds none in latex and globule).""",
     open=["The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI.", "How restless the far ground near the pole is on a live camera."])
 WORDS, SYNC_FF = 1024, True
 WRAPS = ("sqv", "pha", "phb", "phs", "u16")

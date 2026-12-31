@@ -80,7 +80,10 @@ Checked in simulation
   and six sizes from 1080p to NTSC and PAL in numbers; the numbers against the exact simulation of the chip, whole pictures at 1080p, 720p, 1080i,
   480p, NTSC and PAL: the same but for 4 to 24 pixels in a thousand, by single steps, nearly all of them left over from the simulation's first field,
   which starts with an empty map; the outer columns and lines of the chip's picture at 1080p, 720p and 480p; the processor on the simulated chip
-  against its emulator, word by word, in all six presets at NTSC (0 differences). Not checked: flicker from camera noise, long runs.
+  against its emulator, word by word, in all six presets at NTSC (0 differences). Camera noise (the same moment with two different grains, 17 of 1,023
+  a pixel): 11.2 to 13.6 in the picture; averaged over 4 x 4 pixels 5.7 becomes 7.9 to 9.0. The waves follow the brightness, so their lines tremble a
+  little: 1.2 % of the pixels jump by more than 60 in the third preset (camera 1.3 %). Long runs: 1,500 fields of the processor in the emulator, two
+  presets; every phase that goes round does so at a whole period.
 What only the hardware can show
   - The hues, the camera's colour with this placement, thin lines or thick bars on HD HDMI (the lines are crisp and move).
   - In a large flat area (a wall, a dark background) a passing wave lights the whole area at once, as in the sketch. Whether that is pleasant on a
