@@ -15,7 +15,8 @@
 --   K3  Axis     the view direction: [001] -> [011] -> [111] -> [112]
 --   K4  Turn     the lattice turned in the plane of the screen, a full turn
 --   K5  Light    flat cut paper .. every sheet shaded from its slope
---   K6  Camera   how far the picture raises the fill (x 1 / 1.5 / 2 / 2.5 from the top sheet down)
+--   K6  Camera   how far the picture closes the gaps where it is bright and opens them where it is dark, about its
+--                own mean (x 1 / 1.5 / 2 / 2.5 from the top sheet down)
 --   S7  Network  Double / Single       S8  Bands  On / Off       S9  Wave  Sine / Facet
 --   S10 Palette  Ember and Ice / Rose and Moss        S11 Source  Video / Osc
 --   P12 FILL     the solid fraction, 10 % .. 94 %, through each surface's quantile table
@@ -104,6 +105,16 @@ architecture gyroid of program_top is
             when others     => return to_unsigned(1080, 11);
         end case;
     end function;
+    -- every motion runs at the 1080p30 speed: eighths of its step per field, by the field rate
+    function f_spd(t : std_logic_vector(3 downto 0)) return unsigned is
+    begin
+        case to_integer(unsigned(t)) is
+            when 0 | 2 | 4 | 6 | 10 | 14 => return to_unsigned(4, 4);      -- 60 fields a second
+            when 1 | 5 | 8 | 12          => return to_unsigned(5, 4);      -- 50
+            when 3 | 9 | 11              => return to_unsigned(10, 4);     -- 24, 25
+            when others                  => return to_unsigned(8, 4);      -- 30
+        end case;
+    end function;
     -- Osc row step = (y step x 121) / 256, by timing ID
     function f_oys(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -150,6 +161,7 @@ architecture gyroid of program_top is
     signal s_tid  : std_logic_vector(3 downto 0) := (others => '0');
     signal s_ys   : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_ncl2 : unsigned(10 downto 0) := to_unsigned(1080, 11);
+    signal s_spd  : unsigned(3 downto 0) := to_unsigned(8, 4);       -- motion a field, eighths of the 1080p30 step
     signal s_xsr  : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_idle : unsigned(9 downto 0) := (others => '0');
     signal s_zone, s_zone_d, s_zgo : std_logic := '0';
@@ -234,6 +246,7 @@ architecture gyroid of program_top is
     -- [C] per-field scalars (copied at the zone start)
     signal c_m    : signed(12 downto 0) := (others => '0');       -- mid threshold (+ sum bias), units
     signal c_h0   : signed(15 downto 0) := to_signed(1000, 16);   -- 4 x half gap
+    signal c_hc   : signed(15 downto 0) := to_signed(1700, 16);   -- the widest the picture may open it (thin struts stay)
     signal c_kcm  : unsigned(5 downto 0) := (others => '0');      -- camera gain m << e
     signal c_kce  : unsigned(3 downto 0) := (others => '0');
     signal c_lae  : unsigned(2 downto 0) := (others => '0');      -- light: the slope's shift
@@ -269,14 +282,19 @@ architecture gyroid of program_top is
     signal s5_b : signed(13 downto 0) := (others => '0');
     signal s4_m : signed(13 downto 0) := (others => '0');        -- mid - camera shift
     signal k_cs : signed(11 downto 0) := (others => '0');        -- camera shift of the mid (bipolar)
-    signal c_kmid : unsigned(15 downto 0) := (others => '0');    -- the picture's mean cf (latched per line)
-    signal k_acc  : signed(37 downto 0) := (others => '0');      -- one-pole mean of cf, 2^21 px
+    signal c_kmid : unsigned(15 downto 0) := (others => '0');    -- the picture's mean cf (latched per field)
+    signal k_acc  : signed(39 downto 0) := (others => '0');      -- one-pole mean of cf, 2^23 px
     signal s_kd   : signed(16 downto 0) := (others => '0');
     signal s6_s : signed(11 downto 0) := (others => '0');
     signal s6_on, a7 : std_logic := '0';
     type t_s12a is array (1 to 5) of signed(11 downto 0);
+    type t_s12a4 is array (1 to 4) of signed(11 downto 0);
     signal s_dl : t_s12a := (others => (others => '0'));          -- s6_s delayed (s_dl(k) = k samples back)
     signal s7_d : signed(12 downto 0) := (others => '0');
+    signal s5_c : signed(9 downto 0) := (others => '0');          -- the lattice's own sum, without the picture's shift,
+    signal s6_l : signed(11 downto 0) := (others => '0');         -- and its 4-px difference: the light's slope
+    signal s_ll : t_s12a4 := (others => (others => '0'));
+    signal s7_l : signed(12 downto 0) := (others => '0');
     signal s7_gy : signed(7 downto 0) := (others => '0');
     signal s8_ad : unsigned(12 downto 0) := (others => '0');
     signal s8_ay : unsigned(12 downto 0) := (others => '0');
@@ -315,13 +333,15 @@ architecture gyroid of program_top is
     signal l_lt : t_u5x4 := (others => (others => '0'));         -- light, signed -15 .. 15 (two's complement bits)
     signal l9_e : t_s15x4 := (others => (others => '0'));        -- coverage numerator |F| - h + |grad| / 2
     signal l9_n : std_logic_vector(0 to 3) := (others => '0');
-    signal k_off : unsigned(17 downto 0) := (others => '0');
+    signal k_d   : signed(16 downto 0) := (others => '0');       -- cf - the picture's mean
+    signal k_off : signed(18 downto 0) := (others => '0');
+    signal k_hr  : signed(19 downto 0) := (others => '0');
     signal k_h1  : signed(14 downto 0) := (others => '0');
 
     -- camera / Osc (source side)
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a field: 16 and 12 each both close after 16384
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -482,6 +502,7 @@ begin
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             s_ncl2 <= f_ncl2(s_tid);
+            s_spd <= f_spd(s_tid);
 
             -- vblank zone: no avid for 1024 clocks
             if data_in.avid = '1' then
@@ -641,7 +662,7 @@ begin
                             when 12 => if l_bank = '1' then u_ctl <= to_signed(64, 32); else u_ctl <= to_signed(128, 32); end if;
                             when 13 => if C_SIM_SNAP then u_ctl <= (others => '0'); else u_ctl <= to_signed(4, 32); end if;
                             when 14 => if C_SIM_SNAP then u_ctl <= (others => '0'); else u_ctl <= to_signed(3, 32); end if;
-                            when others => u_ctl <= (others => '0');
+                            when others => u_ctl <= signed(resize(s_spd, 32));
                         end case;
                         u_st <= 4;
                     when 4 =>
@@ -762,6 +783,7 @@ begin
                 when 8  => c_l0 <= unsigned(rf_d(4 downto 0));
                 when 9  => c_lmax <= unsigned(rf_d(4 downto 0));
                 when 10 => c_bf <= unsigned(rf_d(4 downto 0));
+                when 11 => c_hc <= rf_d(15 downto 0);
                 when 12 => c_shg <= unsigned(rf_d(1 downto 0));
                 when 13 => c_gf <= unsigned(rf_d(6 downto 0));
                 when 15 => c_dbl <= not rf_d(0); c_bon <= not rf_d(1); c_tri <= rf_d(2); c_pal <= rf_d(3);
@@ -912,7 +934,9 @@ begin
             s5_a <= resize(s4_p(0), 12) + resize(s4_p(1), 12);
             -- the camera's bipolar shift of the mid: cs = clamp((cf - its mean) / 2), cf at T0 + 2 + c: brighter
             -- than the picture's mean grows network A, darker grows B
-            v_c := shift_right(signed(resize(k_cf, 17)) - signed(resize(c_kmid, 17)), 1);   -- half strength
+            v_c := signed(resize(k_cf, 17)) - signed(resize(c_kmid, 17));
+            k_d <= v_c;
+            v_c := shift_right(v_c, 1);                                                     -- half strength
             if v_c > 2047 then k_cs <= to_signed(2047, 12);
             elsif v_c < -2048 then k_cs <= to_signed(-2048, 12);
             else k_cs <= v_c(11 downto 0); end if;
@@ -928,6 +952,11 @@ begin
             elsif v_t < -2048 then s6_s <= to_signed(-2048, 12);
             else s6_s <= v_t(11 downto 0); end if;
             a7 <= s_gav_sr(4) or s_gav_sr(16);              -- the layer interpolators: render columns 0 .. W + 11
+            s5_c <= s4_p(2);
+            if v_on = '0' then s6_l <= (others => '0'); else s6_l <= s5_a + resize(s5_c, 12); end if;
+            s_ll(1) <= s6_l;
+            for i in 2 to 4 loop s_ll(i) <= s_ll(i - 1); end loop;
+            s7_l <= resize(s6_l, 13) - resize(s_ll(4), 13);
             s_dl(1) <= s6_s;
             for i in 2 to 5 loop s_dl(i) <= s_dl(i - 1); end loop;
             -- 7: the 4-px difference (s_dl(4) = the same layer's previous sample) and the line above
@@ -955,8 +984,8 @@ begin
             if v_g(13) = '1' then s11_g <= (others => '1');
             elsif v_g(12 downto 0) < C_GMIN then s11_g <= to_unsigned(C_GMIN, 13);
             else s11_g <= v_g(12 downto 0); end if;
-            -- light at the sample: sat8(2 D >> e) (stages 8, 9), negatives nudged toward zero (stage 10)
-            q8_d <= shift_right(shift_left(resize(s7_d, 14), 1), to_integer(c_lae));
+            -- light at the sample, from the lattice alone (the picture's steps don't show in it): sat8(2 D >> e) (stages 8, 9), negatives nudged toward zero (stage 10)
+            q8_d <= shift_right(shift_left(resize(s7_l, 14), 1), to_integer(c_lae));
             if q8_d > 127 then q9_d <= to_signed(127, 8); elsif q8_d < -127 then q9_d <= to_signed(-127, 8);
             else q9_d <= q8_d(7 downto 0); end if;
             if q9_d(7) = '1' then q10_d <= q9_d + 1; else q10_d <= q9_d; end if;
@@ -982,26 +1011,33 @@ begin
     -- hold all four layers at the column 4 back (reset every line).
     -- 9: e = |F - m| - h + |grad| / 2 (two networks: ones' complement), the
     -- coverage numerator (covered when >= 0).  The camera's h for the layer
-    -- that arrives 2 clocks later: h0 - cf x (1, 1.5, 2, 2.5), clipped at 0.
+    -- that arrives 3 clocks later: h0 - (cf - its mean) x (1, 1.5, 2, 2.5),
+    -- held within 0 .. c_hc: bright parts close the gaps, dark parts open them.
     ---------------------------------------------------------------------------
     p_layer : process(clk)
         variable v_l  : signed(9 downto 0);
         variable v_j  : unsigned(1 downto 0);
-        variable v_h  : signed(18 downto 0);
         variable v_n  : std_logic;
         variable v_a  : signed(14 downto 0);
+        variable v_1  : unsigned(16 downto 0);
+        variable v_2  : unsigned(17 downto 0);
     begin
         if rising_edge(clk) then
-            v_j := s_c4 + 2;
-            if v_j(1) = '1' then
-                if v_j(0) = '1' then k_off <= resize(k_cf & '0', 18) + resize(shift_right(k_cf, 1), 18);
-                else k_off <= resize(k_cf & '0', 18); end if;
-            else
-                if v_j(0) = '1' then k_off <= resize(k_cf, 18) + resize(shift_right(k_cf, 1), 18);
-                else k_off <= resize(k_cf, 18); end if;
-            end if;
-            v_h := resize(c_h0, 19) - signed(resize(k_off, 19));
-            if v_h < 0 then k_h1 <= (others => '0'); else k_h1 <= v_h(14 downto 0); end if;
+            v_j := s_c4 + 3;
+            -- x 1.5 and x 2.5: only the bits below the sign copies are added (the sign of one operand on both
+            -- inputs of one cell hangs the router); the carry is the next bit, the sign goes on top
+            v_1 := resize(unsigned(k_d(15 downto 0)), 17) + unsigned(k_d(16 downto 1));
+            v_2 := shift_left(resize(unsigned(k_d(15 downto 0)), 18), 1) + unsigned(resize(k_d(16 downto 1), 17));
+            case v_j is
+                when "00"   => k_off <= resize(k_d, 19);
+                when "01"   => k_off <= signed(resize(v_1, 19)); k_off(18 downto 17) <= (others => k_d(16));
+                when "10"   => k_off <= shift_left(resize(k_d, 19), 1);
+                when others => k_off <= signed(resize(v_2, 19)); k_off(18) <= k_d(16);
+            end case;
+            k_hr <= resize(c_h0, 20) - resize(k_off, 20);
+            if k_hr < 0 then k_h1 <= (others => '0');
+            elsif k_hr > resize(c_hc, 20) then k_h1 <= c_hc(14 downto 0);
+            else k_h1 <= k_hr(14 downto 0); end if;
 
             -- light (v0.1.1): signed, bright on the up-slope side of each sheet: A +q, B -q, clamped to
             -- +-min(lmax, 15) (q11_lc = the clamped q, a stage early); a luma offset of 16 codes a step at the
@@ -1162,11 +1198,12 @@ begin
             elsif r21_k = 1 then r22_v <= unsigned(signed(r21_v) - resize(shift_right(v_dc, 3), 10));
             else r22_v <= r21_v; end if;
             -- 23: out; the ground outside the window (render columns 8 .. W + 7, resolved 4 back: stage columns 12 .. W + 11)
+            --     (the luma holds the last pixel there, the right-hand neighbour of the window's last column)
             if s_gav_sr(32) = '1' then
                 v_c := signed(resize(r22_y, 16)) - resize(shift_right(r22_sy, 3), 16); r_oy <= unsigned(v_c(9 downto 0));
                 r_ou <= r22_u; r_ov <= r22_v;
             else
-                r_oy <= c_gy; r_ou <= c_gu; r_ov <= c_gv;
+                r_ou <= c_gu; r_ov <= c_gv;
             end if;
             s_hist <= s_hist(6 downto 0) & s_gav_sr(32);
             -- the ground colour of the palette
@@ -1203,11 +1240,11 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);
+                s_ox <= shift_left(resize(s_ot, 16), 4);
                 s_oy <= s_oy + s_oys;
             end if;
-            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5); end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zone = '1' then s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2); end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_spd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
             if s_src = '1' then
@@ -1245,14 +1282,16 @@ begin
             end if;
             v_d := signed(resize(s_sum8 & '0', 13)) - signed(resize(s_old, 13));
             v_d := signed(resize(s_old, 13)) + shift_right(v_d, 5);
-            s_new   <= unsigned(v_d(11 downto 0));
+            if l_first = '1' then s_new <= s_sum8 & '0';          -- the first line starts afresh, not from the last bottom
+            else s_new <= unsigned(v_d(11 downto 0)); end if;
             s_wcell <= s_fcell;
             s_f2    <= s_f1;
             cs_we <= s_f2;
             cs_wa <= s_wcell;
             cs_wd <= "0000" & s_new;
             -- pixel side: the cell stream, one slew across
-            s_lv <= cs_q(11 downto 0);
+            if l_first = '1' and s_lav = '1' then s_lv <= s_lin & "0000";   -- the first line: its own pixels (the store still
+            else s_lv <= cs_q(11 downto 0); end if;                         -- holds the last field's bottom line)
             v_e  := signed(resize(s_lv & "0000", 17)) - signed(resize(s_h1, 17));
             v_e  := signed(resize(s_h1, 17)) + shift_right(v_e, 4);
             s_h1 <= unsigned(v_e(15 downto 0));
@@ -1260,11 +1299,12 @@ begin
             k_p  <= s_h1(15 downto 6) * c_kcm;                  -- 10 bits of the level: no terraces
             v_w  := shift_left(resize(k_p, 26), to_integer(c_kce));
             k_cf <= v_w(25 downto 10);
-            -- the zero of the mid shift: cf's running mean over the active picture (one pole, 2^21 px;
-            -- black in -> 0, so the default frame has no shift), latched at each active-line end
-            s_kd <= signed(resize(k_cf, 17)) - signed(resize(unsigned(k_acc(36 downto 21)), 17));
-            if s_lav = '1' then k_acc <= k_acc + resize(s_kd, 38); end if;
-            if s_lav = '1' and data_in.avid = '0' then c_kmid <= unsigned(k_acc(36 downto 21)); end if;
+            -- the picture's own average: cf's running mean over the active picture (one pole, 2^23 px: 4 fields at
+            -- 1080p, so the top and the bottom count alike; black in -> 0, so the plain lattice has no shift), held
+            -- through the field
+            s_kd <= signed(resize(k_cf, 17)) - signed(resize(unsigned(k_acc(38 downto 23)), 17));
+            if s_lav = '1' then k_acc <= k_acc + resize(s_kd, 40); end if;
+            if s_zgo = '1' then c_kmid <= unsigned(k_acc(38 downto 23)); end if;
         end if;
     end process p_src;
 
@@ -1302,7 +1342,8 @@ begin
             end if;
             s_bud <= s_bu; s_bvd <= s_bv2;
             s_yd(1) <= r_oy;
-            for i in 2 to 5 loop s_yd(i) <= s_yd(i - 1); end loop;
+            for i in 2 to 4 loop s_yd(i) <= s_yd(i - 1); end loop;
+            if s_hist(4) = '1' then s_yd(5) <= s_yd(4); else s_yd(5) <= s_yd(3); end if;   -- the first pixel is its own neighbour
             o1_ya <= resize(s_yd(3), 12) + resize(s_yd(5), 12) + 2;
             o1_yb <= s_yd(4);
             v_sc := resize(s_bu, 14) + s_bud;  o2_u <= v_sc(13 downto 4);

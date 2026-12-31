@@ -246,12 +246,12 @@ def data_rom():
 OPS = dict(NOP=0, LD=1, ST=2, ADD=3, SUB=4, RSB=5, MIN=6, MAX=7, LDI=8, AND=9, SHL=10, SAR=11, RDR=12,
            MUL=13, MRD=14, ROM=15, SARV=16, CTL=17, SETP=18, END=19, ADDI=20, RSBI=21, MINI=22, MAXI=23, MULI=24,
            LDX=25, STX=26, JNZ=27)
-CTLS = dict(g2=0, g3=1, g4=2, g5=3, g6=4, gp=5, md=6, sw=7, xs=8, ys=9, x0=10, ncl=11, bank=12, db=13, sh=14)
+CTLS = dict(g2=0, g3=1, g4=2, g5=3, g6=4, gp=5, md=6, sw=7, xs=8, ys=9, x0=10, ncl=11, bank=12, db=13, sh=14, sp=15)
 GL0 = 224      # the glided knobs K2 .. K6, P12 (Q3, persistent; the engine eases them once a field)
 KDEF = [815, 630, 57, 200, 1023, 512]   # TOML defaults (gyroid.vhd C_DEF_*)
 # register file map (engine-visible 0 .. 63): V vectors and scalars at fixed addresses
 RV = {'E1': 0, 'E2': 3, 'EV': 6, 'O': 9, 'WZ': 12}          # 5 vectors x 3 components (words 0 .. 14)
-SCAL = ['m', 'h0', 'kcf', 'laf', 'lbf', 'l0', 'lmax', 'bf', 'gmin', 'shg', 'gf', 'gs', 'flg', 'cls']
+SCAL = ['m', 'h0', 'kcf', 'laf', 'lbf', 'l0', 'lmax', 'bf', 'hc', 'shg', 'gf', 'gs', 'flg', 'cls']
 RS0 = 16                                                     # scalars at 16 .. 29
 TERM0 = 64     # line-engine bank 0: per term t at 64 + 4t: inc1, inc2, b, seed; bank 1 at 128 + 4t
 DRIFT0 = 200   # per term t: the drift phase (field engine only)
@@ -347,7 +347,8 @@ class Asm:
     def END(self): self.op('END')
 
 
-# per-field motion steps (60 fields a second)
+# motion steps per field at 30 fields a second; the engine takes CTL sp eighths of them (4 / 5 / 8 / 10 at 60 / 50 /
+# 30 / 24-25 fields), its phases carry three fraction bits
 DZ = 23302          # drift: Q24 cycles of the unit lattice per field, one cell in 12 s
 DPT = 38            # turn sway phase step, Q16 turns per field (29 s)
 DPA = 27            # axis sway (41 s)
@@ -386,8 +387,8 @@ def program():
         if lo:
             a.ADD(lo)
 
-    def sinpar(src, amp):        # ACC = (w (32768 - |w|) >> 13) x amp >> 15, w = R[src] as signed 16 bits
-        a.LD(src); a.SHL(16); a.SAR(16); a.ST('t0'); a.RSB(0); a.MAX('t0'); a.ST('t1')
+    def sinpar(src, amp):        # ACC = (w (32768 - |w|) >> 13) x amp >> 15, w = R[src] >> 3 as signed 16 bits
+        a.LD(src); a.SHL(13); a.SAR(16); a.ST('t0'); a.RSB(0); a.MAX('t0'); a.ST('t1')
         big(32768); a.SUB('t1'); a.ST('t1')
         a.LD('t0'); a.MUL('t1'); a.MRD(13); a.MUL(amp); a.MRD(15)
 
@@ -420,7 +421,10 @@ def program():
     # ---- glides: g += (8 k - g) >> sh when |8 k - g| >> db (K6: db + 1) is not zero (sh 3, db 4; sims: 0, 0)
     a.CTL('db'); a.ST('t5'); a.CTL('sh'); a.ST('t6'); a.LDI(GL0); a.SETP()
     for i, cn in enumerate(['g2', 'g3', 'g4', 'g5', 'g6', 'gp']):
-        a.CTL(cn); a.SHL(3); a.ST('t0'); a.LDX(i); a.RSB('t0'); a.ST('t1')
+        a.CTL(cn); a.SHL(3); a.ST('t0'); a.LDX(i); a.RSB('t0')
+        if cn == 'g4':               # a full turn is 8192: the short way round (g may run past 0 .. 8191)
+            a.SHL(19); a.SAR(19)
+        a.ST('t1')
         a.RSB(0); a.MAX('t1'); a.SARV('t5')
         if cn == 'g6':
             a.SAR(1)
@@ -429,7 +433,8 @@ def program():
         tgt = a.label(); a.code[jz] = (OPS['JNZ'] << 11) | tgt
         a.LD('t1'); a.SARV('t6'); a.ST('t1'); a.LDX(i); a.ADD('t1'); a.STX(i)
     # ---- motion phases (persistent)
-    a.LD('pt'); a.ADD(DPT); a.ST('pt'); a.LD('pa'); a.ADD(DPA); a.ST('pa')
+    a.CTL('sp'); a.MUL(DPT); a.MRD(0); a.ADD('pt'); a.ST('pt')
+    a.CTL('sp'); a.MUL(DPA); a.MRD(0); a.ADD('pa'); a.ST('pa')
     # ---- scale: lc = log2 of the cell (virtual px), Q12
     knob(0); a.MUL(1785); a.MRD(10); a.ST('t0'); big(LC_LO); a.ADD('t0'); a.ST('lc')
     a.SAR(12); a.ST('li'); a.SHL(12); a.RSB('lc'); a.ST('lf')
@@ -505,6 +510,11 @@ def program():
     a.LD('tt'); a.SUB('tb'); a.SHL(1); a.ST('t6')                                             # double: 4 x half gap
     a.LD('q0'); a.SUB('t5'); a.MUL('sg'); a.MRD(0); a.ADD('t5'); a.ST('m')
     a.LD('tt'); a.SUB('q0'); a.SHL(2); a.SUB('t6'); a.MUL('sg'); a.MRD(0); a.ADD('t6'); a.MAX(0); a.ST('h0')
+    # the widest gap the picture may open: halfway between the last two quantile points, about 12 % solid
+    a.RDR('qb', 7); a.ST('t1'); a.RDR('qb', 8); a.ADD('t1'); a.ST('t1')
+    a.RDR('qb', 1); a.ADD('q0'); a.RSB('t1'); a.ST('t2')                                      # double: 4 x half gap
+    a.LD('q0'); a.SHL(1); a.RSB('t1'); a.SHL(1); a.SUB('t2'); a.MUL('sg'); a.MRD(0); a.ADD('t2')
+    a.MAX('h0'); a.ST('hc')
 
     def tofloat(src, th0, up, n, mbits, dst):
         """R[dst] = m | e << 8 with m = R[src] >> e: e = number of thresholds th0, th0 * 2^(+-1), ... passed."""
@@ -544,12 +554,11 @@ def program():
     tofloat('lb', 1999, False, 7, 9, 'lbf')
     a.LD('k5'); a.MUL(27); a.MRD(12); a.ST('l0')
     a.LD('k5'); a.ADD(32); a.SAR(6); a.ST('lmax')
-    # ---- band fade from the real cell: 0 at 90 px, 16 at 180 px (log)
-    a.LD('lr'); a.SAR(8); a.SUB(104); a.MAX(0); a.MIN(16); a.ST('bf')
+    # ---- band fade from the real cell: 0 at 45 px, 16 at 90 px (log)
+    a.LD('lr'); a.SAR(8); a.SUB(88); a.MAX(0); a.MIN(16); a.ST('bf')
     # ---- line-store shift from the cell in real lines (96 / 48 / 24)
     step('ky', 43); a.ST('t0'); step('ky', 85); a.ADD('t0'); a.ST('t0'); step('ky', 171); a.ADD('t0')
     a.ST('shg')
-    a.LDI(6); a.ST('gmin')
     a.LD('mf'); a.SHL(1); a.ADD(GN0); a.ST('t0'); a.ROM(); a.ST('gf'); a.LD('t0'); a.ADD(1); a.ROM(); a.ST('gs')
     a.CTL('sw'); a.AND(15); a.ST('flg')
     # ---- per-term outputs into the free bank (loop over the 7 terms):
@@ -560,7 +569,7 @@ def program():
     for vb, sn in ((0, 'S0'), (3, 'S1'), (6, 'S2'), (12, 'S3'), (9, 'S4')):
         names = {0: 'E1', 3: 'E2', 6: 'EV', 9: 'O', 12: 'WZ'}[vb]
         a.LD(names + '0'); a.ADD(names + '1'); a.ADD(names + '2'); a.SHL(1); a.ST(sn)
-    a.CTL('bank'); a.ST('wp'); a.LDI(DRIFT0); a.ST('dp')
+    a.CTL('bank'); a.ST('wp'); a.LDI(DRIFT0); a.ST('dp'); a.CTL('sp'); a.ST('t2')
     a.LD('md'); a.MUL(3 * NT); a.MRD(0); a.ADD(768); a.ST('hp')          # the mode's 6 x 3 wave-vector words
     a.LD('md'); a.ADD(FL0); a.ROM(); a.ST('fw'); a.SAR(7); a.ST('cls')
 
@@ -575,7 +584,8 @@ def program():
         dot('E1', 'S0'); a.STX(0)
         dot('E2', 'S1'); a.STX(1)
         dot('EV', 'S2'); a.STX(2)
-        dot('WZ', 'S3'); a.ST('t1'); a.LD('dp'); a.SETP(); a.LDX(0); a.ADD('t1'); a.STX(0); a.ST('t1')
+        dot('WZ', 'S3'); a.MUL('t2'); a.MRD(0); a.ST('t1')
+        a.LD('dp'); a.SETP(); a.LDX(0); a.ADD('t1'); a.STX(0); a.SAR(3); a.ST('t1')         # the drift, Q3
         dot('O', 'S4'); a.ADD('t1'); a.ST('t1'); a.LD('fw'); a.AND(1); a.SHL(22); a.ADD('t1'); a.ST('t1')
         a.LD('wp'); a.SETP(); a.ADD(4); a.ST('wp'); a.LD('t1'); a.STX(3)
         a.LD('hp'); a.ADD(3); a.ST('hp'); a.LD('dp'); a.ADD(1); a.ST('dp'); a.LD('fw'); a.SAR(1); a.ST('fw')

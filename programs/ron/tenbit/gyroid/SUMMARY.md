@@ -1,8 +1,43 @@
 # Gyroid — crystal lattices cut on four planes and stacked like cut paper
 
-**v0.1.1 built 2026-12-04, not flashed** (v0.1.1: K5 Light made a bold signed bevel after the orchestrator's
-review; nothing else changed). Tenbit set, from the concept slate (Ron: "let's do kikuchi and gyroid
-first"). Working files, model and renders: `.tenbit_work/rb_gyroid/` (notes.md has the block-by-block design log).
+Tenbit set, from the concept slate (Ron: "let's do kikuchi and gyroid first"). Working files, model and renders:
+`.tenbit_work/rb_gyroid/` (notes.md has the block-by-block design log). The sections from "The machine" on describe
+v0.1.1; where v1.1.0 differs, the section below decides.
+
+## v1.1.0, 2026-12-31: approved changes from the published-set review
+
+- **The picture carves the lattice instead of clogging it.** The gap was h0 - cf x (1 / 1.5 / 2 / 2.5 front to back)
+  with cf >= 0, so any picture could only close gaps. Now cf is taken about the picture's own average (`k_d` =
+  cf - `c_kmid`, p_samp; `k_off`, `k_hr`, `k_h1`, p_layer): bright parts close the gaps, dark parts open them, down to
+  thin struts. The widest gap `c_hc` comes from the field engine (halfway between the last two points of the Mode's
+  quantile table, about 12 % solid, never less than the Fill's own gap; engine scalar `hc`, the old unused `gmin`
+  slot). A black or a flat grey input gives the plain lattice. My reading of the open question: dark areas keep thin
+  struts, the deeper sheets give way to the dark ground.
+- **The average is one number per field** (`k_acc`, one pole over 2^23 px, 4 fields at 1080p, about 24 at 480i;
+  latched at the zone start). It was latched every line over 2^21 px, so at 1080p it ran after the picture down the
+  screen, and the top of a picture depended on the bottom of the last one.
+- **Light follows the crystal only.** `s7_l` = the 4-px difference of the lattice's own sum (`s6_l`, without the
+  camera's shift) feeds the light; gradient, coverage and bands keep the full sum. K5 100 % with a picture is now the
+  same smooth emboss as on black input: no grey blocks, no vertical streaks.
+- **Bands down to 45-pixel cells** (one program word, 104 -> 88): the fade runs from 90 to 45 real pixels instead of
+  180 to 90, so S8 works from the bottom of K2 at 1080p, from about 14 % at 720p and 26 % at SD (26, 43 and 55 %
+  before), and the default cell has full bands at SD too. No moire seen at K2 0, 20, 35 and 40 %.
+- **Turn goes the short way**: the K4 glide takes its difference modulo one turn (13 bits); 57 -> 1000 turns back 28
+  degrees instead of forward 332.
+- **Same speed in every format** (1080p30 is the reference, bit for bit): `s_spd` = eighths of the step per field (60
+  fields 4, 50 5, 30 8, 24 and 25 10), engine input SP; drift, turn sway and axis sway carry three fraction bits. The
+  drift is one cell in about 24 s everywhere (12 s at 60 fields before). The Osc counter counts eighths.
+- **Top edge**: the first active line loads the camera store instead of easing from the last field's bottom
+  (`l_first`, p_src), and that line itself is drawn from its own pixels, because the store still holds the last
+  field's bottom. The bottom of the last picture reached 86 rows down at 480p, now none.
+- **`k_off` adds only the bits below the sign copies.** Written as x + x / 2 it put the sign on both inputs of one cell
+  and the router hung on seed 1 (`dupin.py` finds it).
+- **First and last pixel column** (luma) repeat the picture's edge instead of mixing with the ground colour.
+- One plain sentence as description.
+- Numbers: 6980 cells (6792 before), 25 block RAMs, HD Analog 85.1 MHz (seed 1) / 80.7 (seed 2), latency 48 in every
+  mode; field engine 974 of 1024 words, 20,300 clocks. Against v1.0.0 at 1080p30 on black input: power-up and all
+  presets differ only in the first and last pixel column (mean difference 0.10 to 0.14 of 1023).
+- Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 85.14, SD Analog 79.46, HD HDMI 84.90, SD HDMI 85.36, HD Dual 81.75, SD Dual 83.81, HD Standalone 84.50, SD Standalone 82.50; HD HDMI HSYNC -0.70 ns.
 
 ## The machine
 A triply periodic surface F(P) = sum_i amp_i wave(h_i . P + phase_i) (3 .. 6 terms, the Mode's wave-vector set) is
