@@ -48,10 +48,18 @@ ROT_RATE = -2                                # the mirrors turn at -1/16 of the 
 LB = 2024                                    # log2(240) (Q8): the base pitch is 240 virtual px at Scale 50 %
 # Lattice: chamber 0 = 45-45-90 (2 line forms, period 2a), 1 = 60-60-60, 2 = 30-60-90 (3 line forms, period 3h)
 # per chamber and family: the integer direction (i, j) on the two line forms, log2 |gradient| (Q8)
-LAT_IJ = [[(1, 1), (3, 1), (2, 0)], [(2, 1), (3, 1), (2, 2)], [(2, 1), (3, 1), (2, 2)]]
-LAT_LG = [[128, 425, 256], [203, 359, 256], [203, 359, 256]]
+# (45-45-90: i + j even).  Rows: 45, 45 for the second K4 step of the pair, hex, hex second step: the same pitches,
+# the bars at other angles
+LAT_IJ = [[(1, 1), (3, 1), (2, 0)], [(2, 0), (1, -1), (3, -1)],
+          [(2, 1), (3, 1), (2, 2)], [(2, 2), (1, -1), (2, 3)]]
+LAT_LG = [[128, 425, 256], [256, 128, 425], [203, 359, 256], [256, 203, 359]]
 LAT_LC = [256, 512, 512]                     # log2(lattice period / base pitch) (Q8): 2a = 2 P, 3h = 4 P
-CAM_LIFT = [0, 64, 141, 230]                 # the camera lift per level, of the way to white (Q8) at K6 100 %
+# the camera per level (Q8, at K6 100 %): the first CAM_DARK levels deepen the tone by this share, the others lift it
+# this far toward white; never more than half, so the pattern keeps half of its contrast everywhere
+CAM_AMT = [124, 72, 18, 31, 67, 97, 124, 124]
+CAM_DARK = 3
+# the motion per field in eighths, by timing ID: 1080p30 is the reference, every other field rate moves at its speed
+FIELD8 = [4, 5, 4, 10, 4, 5, 4, 8, 5, 10, 4, 10, 5, 8, 4, 8]
 
 
 # per timing ID (registers_in(8)(3 downto 0)): kx = 128 xs / ys (Q15), lgu = log2(ys / 256) (Q8), iu = 256 / ys
@@ -60,7 +68,7 @@ def _mode(tid):
     ys = {0: 1138, 4: 576, 8: 960, 12: 480, 5: 384, 6: 384, 14: 384, 1: 512, 2: 512, 10: 512}.get(tid, 256)
     xs = 4 if tid in (0, 4, 8, 12) else (3 if tid in (5, 6, 14) else 2)
     return (int(round(32768 * 128.0 * xs / ys)), int(round(256 * math.log2(ys / 256.0))),
-            int(round(65536 * 256.0 / ys)), int(round(32768 * 2.0 / xs)))
+            min(65535, int(round(65536 * 256.0 / ys))), int(round(32768 * 2.0 / xs)))      # 65536 does not fit
 
 
 def _fine(s):
@@ -79,15 +87,21 @@ def tab_rom():
     s = [min(int(round(32768 * math.sin(math.pi / 2 * i / 256.0))), 32767) for i in range(256)]
     m = []
     for tid in range(16):
-        m += list(_mode(tid))                                     # 512 .. 575
+        m += list(_mode(tid))                                     # 513 .. 576
     r = []
-    for n in NS:                                                  # 576 .. 581 Dl / 512; 584 .. 589 rc
+    for n in NS:                                                  # 577 .. 582 Dl / 512; 585 .. 590 rc
         b = n if n % 2 == 0 else 2 * n
         r.append(int(round((1 << 25) / b / 512.0)))
     r += [0, 0] + [(n & 1) * 16 + (n if n % 2 == 0 else 2 * n) for n in NS] + [0, 0]
-    r += CAM_LIFT                                                 # 592 .. 595: the camera lift per level (Q8)
-    pad = [0] * (640 - 512 - len(m) - len(r))
-    return e + s + m + r + pad + [_fine(i) for i in range(128)] + [_ink(i) for i in range(128)] + [0] * 128
+    r += CAM_AMT                                                  # 593 .. 600: the camera per level (Q8)
+    for row in range(4):                                          # 601 .. 636: Lattice (i + 8, j + 8, Lk - LL + 1024)
+        for kk in range(3):
+            i, j = LAT_IJ[row][kk]
+            r += [i + 8, j + 8, (LAT_LC[0] if row < 2 else LAT_LC[1] - 406) - LAT_LG[row][kk] + 1024]
+    pad = [0] * (640 - 513 - len(m) - len(r))
+    # 512 closes the quarter sine: SIN interpolates toward the entry after its last one
+    return e + s + [32767] + m + r + pad + [_fine(i) for i in range(128)] + [_ink(i) for i in range(128)] \
+        + FIELD8 + [0] * 112
 
 
 TAB = tab_rom()
@@ -97,7 +111,7 @@ TAB = tab_rom()
 # ---------------------------------------------------------------------------------------------------------
 OPC = dict(LD=0, ADD=1, SUB=2, MUL=3, LDI=4, ADDI=5, SUBI=6, MULI=7, ST=8, IN=9, OUT=10, SHR=11, SKIP=12,
            JMP=13, CALL=14, SPC=15)
-INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, TID=8, XS=9, IL=10, ROM=11, W=12, NZ=13, HN=14, ZERO=15)
+INS = dict(K1=0, K2=1, K3=2, K4=3, K5=4, K6=5, SW=6, P12=7, TID=8, XS=9, IL=10, ROM=11, W=12, NZ=13, HD=14, ZERO=15)
 CONDS = dict(LT=0, GLIDE=1, LAT=2, INK=3, FINE=4, GE=8, NGLIDE=9, NLAT=10, NINK=11, NFINE=12)
 OUTS = dict(ADR=0, TA=1, TD=2, YA=3, YD=4)
 
@@ -344,7 +358,7 @@ def PROGRAM():
     glide('h5', 'a5', 3, 0, 8)
 
     # ---- mode constants from the table (by timing ID)
-    a.IN('TID'); a.MULI(4); a.ADDI(512); a.ST('x0')
+    a.IN('TID'); a.MULI(4); a.ADDI(513); a.ST('x0')
     for n, r in enumerate(('kx', 'lgu', 'iu', 'sc')):
         a.LD('x0'); a.ADDI(n); a.OUT('ADR'); a.IN('ROM'); a.ST(r)
 
@@ -360,6 +374,7 @@ def PROGRAM():
     a.label('dd')
     a.LD('v'); a.SKIP('LT'); a.JMP('still'); a.LDI(0); a.SUB('spd'); a.ST('spd')
     a.label('still')
+    a.IN('TID'); a.ADDI(896); a.OUT('ADR'); a.IN('ROM'); a.MUL('spd'); a.SHR(3); a.ST('spd')     # eighths by the field rate
     a.LD('spd'); a.MULI(ROT_RATE); a.ADD('G'); a.ST('G')
     for kk in range(3):
         a.LD('spd'); a.MULI(FAM_RATE[kk]); a.ST('dv'); a.ADD('T%d' % kk); a.ST('T%d' % kk)
@@ -391,6 +406,7 @@ def PROGRAM():
     # Lattice: the chamber (K4 pairs: 45-45-90, 60-60-60, 30-60-90) and the lattice period LL (shrinks to half
     # over the squeeze)
     a.LD('nz'); a.SHR(1); a.ST('ch'); a.SUBI(1); a.SKIP('LT'); a.LDI(1); a.SKIP('GE'); a.LDI(0); a.ST('chh')
+    a.bit0('nz', 'x0'); a.ADD('chh'); a.ADD('chh'); a.MULI(9); a.ADDI(601); a.ST('lx')      # the bars' table row
     a.LD('sq'); a.SHR(7); a.ST('x0'); a.LD('L0'); a.SUB('x0'); a.ST('LL')
 
     a.LDI(0); a.ST('soff')
@@ -398,8 +414,8 @@ def PROGRAM():
 
     # ---- Rosette: B = N (even) or 2N (odd); the bank's directions th0 + i pi / B (Q12 AA units: stm = cos kx
     #      >> 18, lsm = sin >> 3); family k slot j = 2 h + s at th0 + h 2 pi / N +- phi k (s = 1: minus)
-    a.LD('nz'); a.ADDI(576); a.OUT('ADR'); a.IN('ROM'); a.MULI(512); a.ST('Dl'); a.ADD('Dl'); a.ST('Dh')
-    a.LD('nz'); a.ST('rc'); a.ADDI(584); a.OUT('ADR'); a.IN('ROM'); a.SHR(4); a.SUBI(1); a.SKIP('GE'); a.JMP('rb')
+    a.LD('nz'); a.ADDI(577); a.OUT('ADR'); a.IN('ROM'); a.MULI(512); a.ST('Dl'); a.ADD('Dl'); a.ST('Dh')
+    a.LD('nz'); a.ST('rc'); a.ADDI(585); a.OUT('ADR'); a.IN('ROM'); a.SHR(4); a.SUBI(1); a.SKIP('GE'); a.JMP('rb')
     a.LD('Dh'); a.ADD('Dh'); a.ST('Dh')
     a.label('rb')
     a.LDI(0); a.ST('tb'); a.LD('Xc'); a.ST('Xd'); a.LDI(0); a.ST('nsh'); a.ST('bi'); a.LD('th0'); a.ST('ang')
@@ -471,14 +487,13 @@ def PROGRAM():
     a.label('lk')
     def lset(kk):
         def f():
-            i0, j0 = LAT_IJ[0][kk]; i1, j1 = LAT_IJ[1][kk]
-            a.LD('chh'); a.MULI(i1 - i0); a.ADDI(i0); a.ST('fi'); a.LD('chh'); a.MULI(j1 - j0); a.ADDI(j0); a.ST('fj')
-            a.LD('chh'); a.MULI(LAT_LC[1] - LAT_LG[1][kk] - 406 - LAT_LC[0] + LAT_LG[0][kk])
-            a.ADD('LL'); a.ADDI(LAT_LC[0] - LAT_LG[0][kk]); a.ST('Lk')
             a.LD('df%d' % kk); a.ST('df'); a.LD('S%d' % kk); a.ST('Sk')
         return f
     a.kcase('kk', [lset(k) for k in range(3)], 'lks')
     a.label('lks')
+    a.LD('lx'); a.OUT('ADR'); a.ADDI(1); a.ST('lx'); a.IN('ROM'); a.SUBI(8); a.ST('fi')
+    a.LD('lx'); a.OUT('ADR'); a.ADDI(1); a.ST('lx'); a.IN('ROM'); a.SUBI(8); a.ST('fj')
+    a.LD('lx'); a.OUT('ADR'); a.ADDI(1); a.ST('lx'); a.IN('ROM'); a.SUBI(1024); a.ADD('LL'); a.ST('Lk')
     a.CALL('FAMP')
     a.LD('kk'); a.MULI(32); a.ADDI(32); a.ST('tb'); a.LD('Xc'); a.ST('Xd')
     a.LD('nshL'); a.SUBI(1); a.SKIP('LT'); a.JMP('lns'); a.LDI(0)
@@ -517,13 +532,16 @@ def PROGRAM():
     a.LD('rc'); a.SKIP('NFINE'); a.ADDI(16); a.ST('rc')
     a.LD('iu'); a.SHR(12); a.MULI(256); a.ADD('rc'); a.OUT('TD')
 
-    # ---- the tone table: q = camera level 0 .. 3, s = summed coverage 0 .. 127 (16 per bar).  Grey Bold:
+    # ---- the tone table: q = camera level 0 .. 7, s = summed coverage 0 .. 63 (16 per bar, 48 at most).  Grey Bold:
     #      min(1, s gq8 / 4096); Ink: the parity (a triangle of s / 16); Grey Fine: 1 - 0.2^(s / 16), linear
-    #      between whole bars.  Then the camera lift t + (1 - t) Lq, Lq = CAM_LIFT[q] K6 (Fine: half); luma
-    #      64 + 876 t.
+    #      between whole bars.  Then the camera, Lq = CAM_AMT[q] K6: the dark levels deepen, t - t Lq, the others
+    #      lift, t + (1 - t) Lq; luma 64 + 876 t.  With nothing but black at the input HD falls from 31 to 0 and
+    #      takes K6 with it: the clean mandala.
+    a.IN('HD'); a.MUL(C(2112)); a.ST('a6e'); a.SUB('a6'); a.SKIP('GE'); a.JMP('tq0'); a.LD('a6'); a.ST('a6e')
+    a.label('tq0')
     a.LDI(0); a.OUT('YA'); a.ST('tq')
     a.label('tql')
-    a.LD('tq'); a.ADDI(592); a.OUT('ADR'); a.IN('ROM'); a.MUL('a6'); a.SHR(14); a.SKIP('NFINE'); a.SHR(1); a.ST('Lq')
+    a.LD('tq'); a.ADDI(593); a.OUT('ADR'); a.IN('ROM'); a.MUL('a6e'); a.SHR(14); a.ST('Lq')
     a.LDI(0); a.ST('ts')
     a.label('tsl')
     a.SKIP('NINK'); a.JMP('tink'); a.SKIP('NFINE'); a.JMP('tfin')
@@ -536,9 +554,14 @@ def PROGRAM():
     a.label('trd')
     a.OUT('ADR'); a.IN('ROM'); a.ST('tt')
     a.label('tdn')
-    a.LD(C(1024)); a.SUB('tt'); a.MUL('Lq'); a.SHR(10); a.ADD('tt'); a.MULI(876); a.SHR(10); a.ADDI(64); a.OUT('YD')
-    a.LD('ts'); a.ADDI(1); a.ST('ts'); a.SUBI(128); a.SKIP('GE'); a.JMP('tsl')
-    a.LD('tq'); a.ADDI(1); a.ST('tq'); a.SUBI(4); a.SKIP('GE'); a.JMP('tql')
+    a.LD('tq'); a.SUBI(CAM_DARK); a.SKIP('GE'); a.JMP('tdk')
+    a.LD(C(1024)); a.SUB('tt'); a.MUL('Lq'); a.SHR(10); a.ADD('tt'); a.JMP('tyo')
+    a.label('tdk')
+    a.LD('tt'); a.MUL('Lq'); a.SHR(10); a.ST('x0'); a.LD('tt'); a.SUB('x0')
+    a.label('tyo')
+    a.MULI(876); a.SHR(10); a.ADDI(64); a.OUT('YD')
+    a.LD('ts'); a.ADDI(1); a.ST('ts'); a.SUBI(64); a.SKIP('GE'); a.JMP('tsl')
+    a.LD('tq'); a.ADDI(1); a.ST('tq'); a.SUBI(8); a.SKIP('GE'); a.JMP('tql')
     a.HALT()
     return a
 
@@ -559,7 +582,7 @@ def _sx(v, bits):
 
 
 def emulate(inp, flags, rf=None, max_instr=400000, check=False):
-    """inp: dict over INS names (K1.. raw knobs, YS, XS, IL, W, HN, NZ); flags: GLIDE, LAT, INK, FINE.
+    """inp: dict over INS names (K1.. raw knobs, YS, XS, IL, W, HD, NZ); flags: GLIDE, LAT, INK, FINE.
     rf: the register file (list of 256 ints, updated in place; None = the power-up file).
     Returns (table: dict address -> signed 32-bit word, tone: dict address -> 10-bit luma, rf, clocks)."""
     if rf is None:

@@ -17,16 +17,18 @@
 --   family k:  x = +-F + drift phase (16 bit), Fine doubles it (lines at the bar edges); xa = x >> (AA shift);
 --              coverage = clamp(xa + hw + 1/2) - clamp(xa - hw + 1/2) over 16 levels
 --   tone:      a table of (camera level q, S = the summed coverage) written by the engine: Grey = the stepped
---              sum (1, 2, 3 bars: black .. white), Ink = its parity, Fine = lines as films; the camera lifts
---              the tone toward white by its block level (a flat tone step per 32 x 32 virtual px block)
+--              sum (1, 2, 3 bars: black .. white), Ink = its parity, Fine = lines as films; the camera deepens the
+--              tone in dark blocks and lifts it toward white in bright ones (8 levels, 32 x 32 virtual px), by half
+--              at most, so the pattern keeps half of its contrast; a wholly black input leaves it clean
 --
 --   K1  X        the mandala's centre (Lattice: pan), +-640 virtual px          (glided)
 --   K2  Y        +-360 virtual px                                              (glided)
 --   K3  Scale    bar pitch 60 .. 240 .. 960 virtual px (Lattice: the chamber)  (glided)
---   K4  Mirrors  N = 1, 2, 3, 4, 6, 8 (2 .. 16-fold); Lattice: 45-45-90, 60-60-60, 30-60-90 (pairs of steps)
+--   K4  Mirrors  N = 1, 2, 3, 4, 6, 8 (2 .. 16-fold); Lattice: 45-45-90, 60-60-60, 30-60-90, each with
+--                two sets of bar directions
 --   K5  Drift    the glass tumbles: each family turns and slides (1, -3/4, 2/3), the mirrors turn (-1/16);
 --                Hypnos SPEED, still within +-24 counts of the centre, 2^-12 .. 2^-4 cycle per field
---   K6  Camera   the block level's tone lift, 0 .. 75 % of the way to white   (glided)
+--   K6  Camera   how far the block level deepens or lifts the tone, 0 .. 50 %  (glided)
 --   S7  Glide    Off / On (1/16 of the gap per field; the speed 1/8)
 --   S8  Form     Rosette / Lattice
 --   S9  Tone     Grey / Ink
@@ -44,7 +46,7 @@
 --   [E] DDAS              8 bank + 24 family accumulators, the table loader
 --   [R] REGION            5 stages from the bank (which runs 5 pixels ahead) to the family slot and sign
 --   [F] FAMILIES          slot select, +- and phase, AA shift, two edges, coverage; the sum; the tone table
---   [D] SOURCE / CAMERA   luma or Osc -> exact 32 x 32 virtual-px block sums -> vertical one-pole -> 2-bit level
+--   [D] SOURCE / CAMERA   luma or Osc -> exact 32 x 32 virtual-px block sums -> vertical one-pole -> 3-bit level
 --   [O] OUTPUT            luma [1 2 1] / 4, 13/16 toward black, blanking gate
 --
 -- Timing: T = the g_start clock.  The bank holds DDA column i at T + 1 + i, the families at T + 6 + i; the
@@ -66,9 +68,9 @@ architecture kaleido of program_top is
     -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
     signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
-    -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
-    -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
-    -- program opens on the default the screen shows.
+    -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  Until the knob has first been
+    -- at N or above (s_live), a value under N is taken as the label number and replaced by the middle of that
+    -- label's zone, (2k + 1) x 512 / N, so the program opens on the default the screen shows.
     function f_lbl6(v : unsigned(9 downto 0)) return unsigned is
     begin
         if v < 6 then
@@ -84,6 +86,7 @@ architecture kaleido of program_top is
         return v;
     end function;
     signal s_lbl3 : unsigned(9 downto 0) := (others => '0');   -- K4, label number -> zone middle
+    signal s_live : std_logic := '0';                          -- K4 has moved: its value is a position
     constant C_LAT  : integer := 20;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
     constant C_NEXT : integer := 8;    -- DDA steps per line = width + C_NEXT (kaleido.py NEXTRA)
     constant C_LEAD : integer := 5;    -- the bank's window starts this many clocks before the families'
@@ -352,7 +355,8 @@ architecture kaleido of program_top is
     -- [D] source field
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
+    signal s_ot  : unsigned(13 downto 0) := (others => '0');   -- eighths of a 1080p30 field: 128 and 96 a field both close at the wrap
+    signal s_ospd : unsigned(3 downto 0) := "1000";            -- 4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25 fields: the same speed everywhere
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -371,18 +375,20 @@ architecture kaleido of program_top is
     attribute no_rw_check of iq_ram : signal is true;
     signal iq_q, iq_f : unsigned(15 downto 0) := (others => '0');
     signal iq_we : std_logic := '0';
-    -- [D] camera grid: 2 banks x 34 rows x 60 blocks of 2-bit levels
+    signal s_lit  : std_logic := '0';                             -- this field has a block above the darkest level
+    signal s_hold : unsigned(4 downto 0) := (others => '0');       -- 31 with a picture, then down one step per field
+    -- [D] camera grid: 2 banks x 34 rows x 60 blocks of 3-bit levels
     signal r_vy : unsigned(12 downto 0) := (others => '0');
     signal r_rb : unsigned(10 downto 0) := (others => '0');        -- the line's block row x 60
     signal r_first : std_logic := '1';
     signal cm_ph : unsigned(5 downto 0) := (others => '0');
     signal cm_col : unsigned(5 downto 0) := (others => '0');
     signal cm_d : std_logic := '0';
-    type t_gr is array (0 to 4095) of unsigned(1 downto 0);
+    type t_gr is array (0 to 4095) of unsigned(2 downto 0);
     signal gr_ram : t_gr := (others => (others => '0'));
     attribute no_rw_check of gr_ram : signal is true;
     signal gr_ra, gr_wa : unsigned(11 downto 0) := (others => '0');
-    signal gr_q, gr_f, gr_wd : unsigned(1 downto 0) := (others => '0');
+    signal gr_q, gr_f, gr_wd : unsigned(2 downto 0) := (others => '0');
     signal gr_we : std_logic := '0';
 
     -- [O] output conditioning
@@ -395,7 +401,9 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl3 <= f_lbl6(unsigned(registers_in(3)));
+            if unsigned(registers_in(3)) >= 6 then s_live <= '1'; end if;
+            if s_live = '1' then s_lbl3 <= unsigned(registers_in(3));
+            else s_lbl3 <= f_lbl6(unsigned(registers_in(3))); end if;
         end if;
     end process;
 
@@ -461,6 +469,12 @@ begin
         if rising_edge(clk) then
             -- [A] timing ID -> steps (decoded free-running)
             s_tid <= registers_in(8)(3 downto 0);
+            case s_tid is
+                when x"7" | x"D" | x"F" => s_ospd <= "1000";
+                when x"3" | x"9" | x"B" => s_ospd <= "1010";
+                when x"1" | x"5" | x"8" | x"C" => s_ospd <= "0101";
+                when others => s_ospd <= "0100";
+            end case;
             s_ys  <= f_vstep_y(s_tid);
             s_xsr <= f_vstep_x(s_tid);
             s_ilr <= f_il(s_tid);
@@ -558,7 +572,7 @@ begin
         r_ex_q                      when x"B",
         resize(s_w, 16)             when x"C",
         resize(s_zn, 16)            when x"D",
-        (others => '0')             when x"E",
+        resize(s_hold, 16)          when x"E",
         (others => '0')             when x"F",
         resize(unsigned(registers_in(to_integer(unsigned(e_irf(2 downto 0))))), 16) when others;
 
@@ -1001,7 +1015,7 @@ begin
             p1_sg <= r5_sg;
             -- the sum (column i at T + 12 + i), the tone table's address (with the camera level), the luma
             v_s := resize(p6_cv(0), 7) + resize(p6_cv(1), 7) + resize(p6_cv(2), 7);
-            tn_ra <= gr_f & v_s;
+            tn_ra <= gr_f & v_s(5 downto 0);                                     -- the sum is 48 at most
             s_y23 <= tn_q;
         end if;
     end process p_sum;
@@ -1010,7 +1024,7 @@ begin
     -- [D] SOURCE FIELD -> the camera grid (windrose's).  luma (or the Osc lattice x 4) -> exact block sums over
     -- 64 h (32 virtual px; a pixel that straddles a border is split by its h weights) -> a vertical one-pole per
     -- block column (1/16 per line at 1080p, 1/8 at 2-px units, 1/4 at 480i / 576i; loaded on the field's first
-    -- line) -> the 2-bit level (42, 58, 74 % of white) -> grid bank s_bank, rewritten on every line so the row
+    -- line) -> the 3-bit level (steps of 32 / 219 of white) -> grid bank s_bank, rewritten on every line so the row
     -- keeps its last line's value.  The read side: the block of output column i - 1, level at T + 12 + i.
     ---------------------------------------------------------------------------
     p_src : process(clk)
@@ -1029,14 +1043,14 @@ begin
             if data_in.avid = '1' then
                 s_ox <= s_ox + s_oxs;
             elsif s_avq = '1' then
-                s_ox <= shift_left(resize(s_ot, 16), 7);                                      -- ot * 128
+                s_ox <= shift_left(resize(s_ot, 16), 4);                                      -- ot * 16
                 s_oy <= s_oy + s_oys;
             end if;
             if s_zone = '1' and data_in.avid = '0' then   -- both phases restart from this field's drift
-                s_ox <= shift_left(resize(s_ot, 16), 7);
-                s_oy <= shift_left(resize(s_ot, 16), 6) + shift_left(resize(s_ot, 16), 5);    -- ot * 96
+                s_ox <= shift_left(resize(s_ot, 16), 4);
+                s_oy <= shift_left(resize(s_ot, 16), 3) + shift_left(resize(s_ot, 16), 2);    -- ot * 12
             end if;
-            if s_zgo = '1' then s_ot <= s_ot + 1; end if;
+            if s_zgo = '1' then s_ot <= s_ot + s_ospd; end if;
             v_s := resize(f_tri7(s_ox(15 downto 8)), 8) + resize(f_tri7(s_oy(15 downto 8)), 8);
             s_osum <= v_s - shift_right(v_s, 3);
 
@@ -1102,12 +1116,16 @@ begin
             iq_we <= w_v4; w_v5 <= w_v4; w_c5 <= w_c4;
             -- W6: the level of the block's mean
             v_m := w_qn(13 downto 6);
-            if v_m >= 162 then gr_wd <= "11";
-            elsif v_m >= 127 then gr_wd <= "10";
-            elsif v_m >= 92 then gr_wd <= "01";
-            else gr_wd <= "00"; end if;
+            gr_wd <= v_m(7 downto 5);
             gr_we <= w_v5;
             gr_wa <= s_bank & (r_rb + resize(w_c5, 11));
+            if s_zgo = '1' then
+                if s_lit = '1' then s_hold <= (others => '1');
+                elsif s_hold /= 0 then s_hold <= s_hold - 1; end if;
+                s_lit <= '0';
+            elsif gr_we = '1' and gr_wd /= 0 then
+                s_lit <= '1';
+            end if;
 
             -- the read side: the block of output column i - 1 (DDA column i at T + 9 + i here)
             if r_run(C_LEAD + 2) = '1' then

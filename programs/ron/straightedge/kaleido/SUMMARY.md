@@ -1,4 +1,27 @@
 KALEIDO (Straightedge)
+
+v1.1.0, 2026-12-31 (approved changes of the program review)
+- 1080p: the centre. _mode() in kaleido.py stored iu = 65536 for the progressive 1080p formats, which is 0 in the 16-bit table; now 65535.
+  The mandala stands where the other formats put it (1/16 line off) and K2 moves it. 720p, 1080i and SD unchanged.
+- Two wedges no longer break up. The quarter sine table is closed with 32767 at ROM word 512 (SIN interpolates toward the entry after its
+  last one); everything behind it moved up by one word (modes 513, Dl 577, rc 585, camera 593). Integer model, 700 fields at the
+  power-up settings: jumps of a family's angle 17 before, 0 now.
+- Camera: eight levels (three grid bits) instead of four. CAM_AMT / CAM_DARK in kaleido.py: the lowest three deepen the tone by 48, 28 and
+  7 %, the others lift it 12, 26, 38, 48 % of the way to white, so every part keeps at least half of the pattern's contrast (bars test:
+  brightness rises from bar to bar). Fine has the same strength as Bold. s_lit / s_hold in kaleido.vhd: with a wholly black input the
+  strength falls to 0 within 31 fields (half a second to a second), and the clean mandala stands as before.
+- Lattice: each K4 step has its own tiling. LAT_IJ has a second row for 45-45-90 and for the two three-line chambers; the pitches are the
+  same, the bars lie at other angles. Half-size chambers were not used: with P12 at 100 % and K3 at 0 they fall under 60 virtual px.
+- K4 at its lowest raw values 0 .. 5 is step "2" once the knob has moved; before that the value is read as the label's number.
+- Same speed in every format (1080p30 is the reference): FIELD8 in the table (word 896, by timing ID) gives the motion per field in
+  eighths, 4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25 fields; the engine scales the Drift step with it at 'still', and the Osc lattice counts
+  eighths (s_ot, 14 bits). Glide and s_hold stay per field.
+- Done before this pass: HSYNC / VSYNC wait four clocks (latency 24), all presets store twelve controls.
+- Regression, black input: power-up and all presets d = 0.00 at 720p (published source) and at 1080p30 (before / after the speed change;
+  against the published source 1080p differs by the centre), 480i d = 0.00 with Drift still.  720p60: the picture after 2 n fields is today's
+  after n, d = 0.00 at Drift 800.  With a picture every scene changes by the camera law (street, 480i power-up d 87).
+- Size 6,051 cells, 25 RAM; Fmax HD Analog 91.8 MHz (seed 1), 90.2 (seed 2).  Latency check PASS, 24.  Engine worst case ~128k clocks.
+- Not done: the mirrors do not fold the live picture (waits for Ron).
 v0.1.0 built 2026-11-29, not flashed. Flash out/rev_b/ron/straightedge/kaleido.vmprog.
 
 WHAT IT DRAWS
@@ -18,12 +41,12 @@ K2  Y        +-360 virtual px (about a point 54 px above the middle; up = up).  
 K3  Scale    bar pitch 60 .. 240 (default) .. 960 virtual px, exponential.  Lattice: the chamber size (2a = 2 P,
              3h = 4 P).  Glided.
 K4  Mirrors  2, 4, 6, 8, 12 (default), 16-fold (N = 1, 2, 3, 4, 6, 8).  Lattice: pairs of steps pick 45-45-90,
-             60-60-60, 30-60-90.  Stepped, 8-count hysteresis, both ends reachable.
+             60-60-60, 30-60-90, the second of each pair with the bars at other angles.  Stepped, 8-count hysteresis, both ends reachable.
 K5  Drift    the glass tumbles: each family turns (1/8 turn per cycle) and slides (one period per cycle) at 1,
              -3/4, 2/3 of the speed; the mirrors turn at -1/16.  Hypnos SPEED: still within +-24 counts of the
-             centre, else 2^-12 .. 2^-4 cycle per field either way.  Default 650 (slides a period in ~21 s).
-K6  Camera   per 32 x 32 virtual-px block, four levels of the luma lift every shard 0 / 25 / 55 / 90 % of the way
-             to white at 100 % (Fine: half).  Default 100 %.  Glided.
+             centre, else 2^-12 .. 2^-4 cycle per 1080p30 field either way.  Default 650 (slides a period in ~38 s).
+K6  Camera   per 32 x 32 virtual-px block, eight levels of the luma: the lowest three deepen every shard, the others
+             lift it, never more than half (v1.1.0).  Default 100 %.  Glided.
 S7  Glide    On (default): K1 K2 K3 K6 P12 ease 1/16 of the gap per field (never under half a count, landing
              exactly), the Drift speed 1/8.  Off: no easing.  A knob must move 2 counts to register.
 S8  Form     Rosette / Lattice.
@@ -38,7 +61,7 @@ P12 Tumble   how much glass is in the chamber: 0 % one family (a black and white
 MOTION
 Seven accumulators (the mirrors' turn, three family turns, three family slides) advance once per field in the
 engine by the signed speed x their rate and wrap modulo 2^32 (an exact number of turns / periods), so nothing
-ever jumps.  Speed 2^-12 .. 2^-4 cycle per field (a cycle = one bar period of slide, 1/8 turn of turn; top capped
+ever jumps.  Speed 2^-12 .. 2^-4 cycle per 1080p30 field, other formats in proportion (a cycle = one bar period of slide, 1/8 turn of turn; top capped
 at 2^-4: a quarter cycle per field strobes).  Default 650: a slide of 1/1140 period and 0.04 degree of turn per
 field.  Only Drift at the centre stops it.  The accumulators power up where 3,000 fields of the default Drift
 leave them (a mid-tumble picture, not the regular zero-phase lattice).  Lattice families slide but do not turn
@@ -46,14 +69,12 @@ leave them (a mid-tumble picture, not the regular zero-phase lattice).  Lattice 
 
 CAMERA
 The camera never bends a line.  Luma (or Osc) -> exact 32 x 32 virtual-px block sums -> a vertical one-pole per
-block column (windrose's) -> one 2-bit level per block (42 / 58 / 74 % of white) -> a two-bank block-RAM grid
-(60 x 34), read the next field at the pixel's own block and held across it.  The level selects one of four rows of
-the tone table: every shard's tone is lifted toward white by a flat step (0 / 25 / 55 / 90 % at K6 100 %), so
-the mandala's edges and tone order stay intact everywhere and the only new edges are the straight block borders.
+block column (windrose's) -> one 3-bit level per block -> a two-bank block-RAM grid (60 x 34), read the next field at
+the pixel's own block and held across it.  The level selects one of eight rows of the tone table: every shard's tone
+is deepened or lifted by a flat step (v1.1.0, CAM_AMT), so the mandala's edges and tone order stay intact everywhere
+and the only new edges are the straight block borders.
 - 0 % or a black input: exactly the clean figure.
-- 25 %: a visible lean (bright blocks pale slightly).  50 %: the subject's bright areas clearly paler.
-- 100 %: bear.png reads as a dark mass (head, ears, shoulders) at full mandala contrast on a pale ground; in
-  Fine it is a clear posterised bear behind the line mandala.
+- 100 %: the subject reads as deeper and paler glass, with at least half of the mandala's contrast left everywhere.
 - Osc: the shell's drifting 640 x 540 triangle lattice x 4 about its middle (nearly two-level): big stepped
   diamonds of pale glass.
 Target choice: the spec's folded address (the subject kaleidoscoped) shows a 30-degree slice of the subject
@@ -134,6 +155,7 @@ NOT SURE OF ON HARDWARE
   bars show, Ink at Scale 0 is the place to look first.
 - A camera block whose filtered luma sits on a level threshold can flicker between two tone steps.
 - Knobs act one field late (the engine writes the bank for the next field).
+- Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 90.18, SD Analog 81.17, HD HDMI 80.12, SD HDMI 91.17, HD Dual 77.85, SD Dual 92.34, HD Standalone 87.53, SD Standalone 87.70; HD HDMI HSYNC +1.13 ns.
 
 ## Status
 
