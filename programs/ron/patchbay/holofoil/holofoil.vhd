@@ -300,7 +300,7 @@ architecture holofoil of program_top is
     -- [S] source: Osc lattice; camera cell store (one 12-bit vertical-slew state per 8-pixel cell)
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     type t_lb is array (0 to 255) of std_logic_vector(15 downto 0);

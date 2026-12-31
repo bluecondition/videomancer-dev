@@ -44,7 +44,9 @@ use work.shadowbox_pkg.all;
 use work.all;
 
 architecture shadowbox of program_top is
-    constant C_LAT : integer := 24;     -- = processing_delay_clks
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
+    constant C_LAT : integer := 24;     -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
 
     function f_vstep_y(t : std_logic_vector(3 downto 0)) return unsigned is
     begin
@@ -1287,9 +1289,17 @@ begin
     data_out.y       <= std_logic_vector(o_y4);
     data_out.u       <= std_logic_vector(o_u4);
     data_out.v       <= std_logic_vector(o_v4);
-    data_out.hsync_n <= s_hsync_sr(C_LAT - 1);
-    data_out.vsync_n <= s_vsync_sr(C_LAT - 1);
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.field_n <= s_field_sr(C_LAT - 1);
     data_out.avid    <= av(C_LAT);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_hsync_sr(C_LAT - 1);
+            s_vs_late <= s_vs_late(2 downto 0) & s_vsync_sr(C_LAT - 1);
+        end if;
+    end process;
 
 end architecture shadowbox;

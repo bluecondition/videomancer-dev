@@ -3,7 +3,7 @@
 # See hexbloom.vhd and hexbloom.py.
 
 [program]
-processing_delay_clks = 40
+processing_delay_clks = 44
 program_id = "com.czartroniks.hexbloom"
 program_name = "Hexbloom"
 program_version = "1.0.0"
@@ -114,32 +114,62 @@ suffix_label = "%"
 
 [[preset]]
 name = "Honeycomb"
+rotary_potentiometer_1 = 735
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 440
+rotary_potentiometer_4 = 740
+rotary_potentiometer_5 = 205
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Star Field"
 rotary_potentiometer_1 = 825
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 520
+rotary_potentiometer_4 = 740
 rotary_potentiometer_5 = 288
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Flip Tiles"
 rotary_potentiometer_1 = 675
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 362
 rotary_potentiometer_4 = 800
 rotary_potentiometer_5 = 160
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Wire Nests"
 rotary_potentiometer_1 = 870
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 740
 rotary_potentiometer_5 = 32
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 700
 
 [[preset]]
@@ -149,13 +179,25 @@ rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 300
 rotary_potentiometer_5 = 608
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 560
 
 [[preset]]
 name = "Full Bloom"
 rotary_potentiometer_1 = 930
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 780
 rotary_potentiometer_5 = 480
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023

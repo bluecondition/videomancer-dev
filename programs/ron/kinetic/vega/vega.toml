@@ -3,7 +3,7 @@
 # See vega.vhd and vega.py.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.vega"
 program_name = "Vega"
 program_version = "1.0.0"
@@ -118,46 +118,90 @@ suffix_label = "%"
 
 [[preset]]
 name = "Vega"
+rotary_potentiometer_1 = 450
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 224
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 640
 
 [[preset]]
 name = "Vega-Nor"
 rotary_potentiometer_1 = 380
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 500
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 160
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Ink Globe"
 rotary_potentiometer_1 = 250
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 32
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Funnel"
 rotary_potentiometer_1 = 330
 rotary_potentiometer_2 = 560
+rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 288
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Flip Dots"
 rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 760
 rotary_potentiometer_5 = 608
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Halftone Lens"
 rotary_potentiometer_1 = 120
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 96
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 760

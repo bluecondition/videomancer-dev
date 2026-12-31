@@ -3,7 +3,7 @@
 # See gnomon.vhd and gnomon.py.
 
 [program]
-processing_delay_clks = 28
+processing_delay_clks = 32
 program_id = "com.czartroniks.gnomon"
 program_name = "Gnomon"
 program_version = "1.0.0"
@@ -118,43 +118,92 @@ suffix_label = "%"
 
 [[preset]]
 name = "Gnomon"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 650
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 660
 
 [[preset]]
 name = "Noon"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 380
 rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 90
 
 [[preset]]
 name = "Long Shadows"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 400
 rotary_potentiometer_4 = 160
 rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Brickwork"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 420
 rotary_potentiometer_5 = 360
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 560
 
 [[preset]]
 name = "Plan"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 620
 rotary_potentiometer_4 = 330
 rotary_potentiometer_5 = 640
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Relief"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 260
 rotary_potentiometer_4 = 260
 rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 820
 
 [firmware]

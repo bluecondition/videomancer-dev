@@ -3,7 +3,7 @@
 # mosaic of flat films under them.  See sliver.vhd and sliver.py.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.sliver"
 program_name = "Sliver"
 program_version = "1.0.0"
@@ -114,45 +114,92 @@ suffix_label = "%"
 
 [[preset]]
 name = "Searchlights"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 650
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Pinwheel"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Herrera"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 800
 rotary_potentiometer_4 = 300
 rotary_potentiometer_5 = 560
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Needles"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 60
 rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 700
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 640
 
 [[preset]]
 name = "Proun"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 420
 rotary_potentiometer_4 = 760
 rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Hourglass"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 560
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 380
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [firmware]

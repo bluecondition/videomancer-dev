@@ -4,11 +4,11 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.mirage"
 program_name = "Mirage"
-program_version = "0.1.5"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Film", "Glitch", "Curve"]
+categories = ["Camera", "Warp"]
 program_type = "processing"
 description = "Solarization meets luma displacement: contour bands can drive the warp, mask it, or be drawn on top of it."
 hardware_compatibility = ["rev_b"]
@@ -116,28 +116,60 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 499
+rotary_potentiometer_2 = 840
+rotary_potentiometer_3 = 768
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 256
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 3
 
 [[preset]]
 name = "Heat Haze"
 rotary_potentiometer_1 = 700
 rotary_potentiometer_2 = 248
+rotary_potentiometer_3 = 768
 rotary_potentiometer_4 = 620
 rotary_potentiometer_5 = 700
+rotary_potentiometer_6 = 256
 toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 1
+linear_potentiometer_12 = 3
 
 [[preset]]
 name = "Torn Contours"
 rotary_potentiometer_1 = 300
 rotary_potentiometer_2 = 872
+rotary_potentiometer_3 = 768
 rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 256
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Bands Only"
 rotary_potentiometer_1 = 400
 rotary_potentiometer_2 = 728
+rotary_potentiometer_3 = 768
 rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 256
+toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 3

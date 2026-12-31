@@ -67,6 +67,8 @@ use work.core_pkg.all;
 use work.video_stream_pkg.all;
 
 architecture hypnos of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- Synthesis program: processing_delay_clks is declared 0 in the TOML (the SDK
     -- allows 0 for synthesis programs, and it saves the IO-align pad registers).
     -- The true data_in -> data_out sync latency is 46 clocks.
@@ -1652,8 +1654,16 @@ begin
     data_out.u       <= std_logic_vector(o_u);
     data_out.v       <= std_logic_vector(o_v);
     data_out.avid    <= dls_q2(3);
-    data_out.hsync_n <= dls_q2(2);
-    data_out.vsync_n <= dls_q2(1);
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.field_n <= dls_q2(0);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & dls_q2(2);
+            s_vs_late <= s_vs_late(2 downto 0) & dls_q2(1);
+        end if;
+    end process;
 
 end architecture hypnos;

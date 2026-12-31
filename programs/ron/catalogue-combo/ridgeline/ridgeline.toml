@@ -7,11 +7,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.ridgeline"
 program_name = "Ridgeline"
-program_version = "0.2.3"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Stylize", "Distortion", "Generative"]
+categories = ["Warp", "Edges"]
 program_type = "processing"
 description = "Drifting sine-noise displacement with Roberts or gradient edges inked over the warped picture or on paper; edges can push."
 hardware_compatibility = ["rev_b"]
@@ -115,27 +115,60 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 904
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 490
+rotary_potentiometer_4 = 502
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 66
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 110
 
 [[preset]]
 name = "White Ridges"
+rotary_potentiometer_1 = 904
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 490
 rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 1023
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 250
 
 [[preset]]
 name = "Pushed Lines"
 rotary_potentiometer_1 = 224
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 490
+rotary_potentiometer_4 = 502
 rotary_potentiometer_5 = 896
+rotary_potentiometer_6 = 66
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Colour Ripple"
 rotary_potentiometer_1 = 500
 rotary_potentiometer_2 = 318
+rotary_potentiometer_3 = 490
 rotary_potentiometer_4 = 200
+rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 66
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 318

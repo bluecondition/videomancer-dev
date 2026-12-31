@@ -3,7 +3,7 @@
 # banded colouriser.  See agate.vhd and agate.py.
 
 [program]
-processing_delay_clks = 40
+processing_delay_clks = 44
 program_id = "com.czartroniks.agate"
 program_name = "Agate"
 program_version = "1.0.0"
@@ -118,35 +118,90 @@ suffix_label = "%"
 
 [[preset]]
 name = "Agate"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 800
 
 [[preset]]
 name = "Split Stone"
 rotary_potentiometer_1 = 380
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 341
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 800
 
 [[preset]]
 name = "Suminagashi"
+rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 200
 rotary_potentiometer_3 = 800
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 682
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Neon Comb"
+rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 80
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 800
 
 [[preset]]
 name = "Ruled"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Deep Fold"
 rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 1023
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023

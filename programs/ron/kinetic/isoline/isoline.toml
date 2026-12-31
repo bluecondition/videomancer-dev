@@ -3,7 +3,7 @@
 # See isoline.vhd and isoline.py.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.isoline"
 program_name = "Isoline"
 program_version = "1.0.0"
@@ -114,13 +114,32 @@ suffix_label = "%"
 
 [[preset]]
 name = "Archipelago"
+rotary_potentiometer_1 = 520
+rotary_potentiometer_2 = 338
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 647
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 540
 
 [[preset]]
 name = "Survey"
+rotary_potentiometer_1 = 520
 rotary_potentiometer_2 = 520
 rotary_potentiometer_3 = 96
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 647
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 600
 
 [[preset]]
@@ -128,26 +147,44 @@ name = "Atolls"
 rotary_potentiometer_1 = 640
 rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 480
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 647
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 200
 
 [[preset]]
 name = "Lava Lamp"
 rotary_potentiometer_1 = 600
 rotary_potentiometer_2 = 120
+rotary_potentiometer_3 = 736
 rotary_potentiometer_4 = 760
 rotary_potentiometer_5 = 500
-rotary_potentiometer_3 = 736
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 480
 
 [[preset]]
 name = "Stations"
+rotary_potentiometer_1 = 520
 rotary_potentiometer_2 = 420
-rotary_potentiometer_4 = 780
 rotary_potentiometer_3 = 224
+rotary_potentiometer_4 = 780
+rotary_potentiometer_5 = 647
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 430
 
 [[preset]]
@@ -155,5 +192,12 @@ name = "Continent"
 rotary_potentiometer_1 = 420
 rotary_potentiometer_2 = 600
 rotary_potentiometer_3 = 672
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 647
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023

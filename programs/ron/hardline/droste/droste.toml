@@ -5,7 +5,7 @@
 # See droste.vhd.
 
 [program]
-processing_delay_clks = 44
+processing_delay_clks = 48
 program_id = "com.czartroniks.droste"
 program_name = "Droste"
 program_version = "1.0.0"
@@ -112,37 +112,92 @@ suffix_label = "%"
 
 [[preset]]
 name = "Droste"
+rotary_potentiometer_1 = 540
+rotary_potentiometer_2 = 534
+rotary_potentiometer_3 = 205
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Print Gallery"
+rotary_potentiometer_1 = 540
+rotary_potentiometer_2 = 534
 rotary_potentiometer_3 = 352
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Path of Life"
+rotary_potentiometer_1 = 540
+rotary_potentiometer_2 = 534
+rotary_potentiometer_3 = 205
 rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 620
 
 [[preset]]
 name = "Round Whirl"
+rotary_potentiometer_1 = 540
+rotary_potentiometer_2 = 534
 rotary_potentiometer_3 = 160
 rotary_potentiometer_4 = 307
 rotary_potentiometer_5 = 760
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 720
 
 [[preset]]
 name = "Tight Frames"
+rotary_potentiometer_1 = 540
+rotary_potentiometer_2 = 534
 rotary_potentiometer_3 = 96
+rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 120
 
 [[preset]]
 name = "Six Arms"
+rotary_potentiometer_1 = 540
+rotary_potentiometer_2 = 534
 rotary_potentiometer_3 = 480
 rotary_potentiometer_4 = 921
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 820
 
 [firmware]

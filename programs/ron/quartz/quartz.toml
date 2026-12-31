@@ -131,42 +131,120 @@ suffix_label = "%"
 
 [[preset]]
 name = "Init"
+rotary_potentiometer_1 = 272
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 154
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Bevel"
-linear_potentiometer_12 = 380
 rotary_potentiometer_1 = 420
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 154
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 380
 
 [[preset]]
 name = "Icicles"
 rotary_potentiometer_1 = 820
-linear_potentiometer_12 = 860
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 154
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 860
 
 [[preset]]
 name = "Cut Paper"
-toggle_switch_7 = 1
+rotary_potentiometer_1 = 272
+rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 330
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Block Letters"
-toggle_switch_8 = 1
-toggle_switch_7 = 1
-rotary_potentiometer_3 = 330
 rotary_potentiometer_1 = 160
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 330
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Lighthouse"
+rotary_potentiometer_1 = 272
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 154
+rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Shadow Side"
-toggle_switch_10 = 1
+rotary_potentiometer_1 = 272
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 154
 rotary_potentiometer_4 = 384
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 700
 
 [[preset]]
 name = "Cathedral"
-linear_potentiometer_12 = 1023
 rotary_potentiometer_1 = 60
+rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 420
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023

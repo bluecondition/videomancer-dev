@@ -7,7 +7,7 @@
 # (jitter, snaking, hum bar, torn bands, sync loss).
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.haywire"
 program_name = "Haywire"
 program_version = "1.0.0"
@@ -122,6 +122,18 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 560
+rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 450
+rotary_potentiometer_4 = 720
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 380
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Rainbow Melt"
@@ -132,24 +144,38 @@ rotary_potentiometer_4 = 760
 rotary_potentiometer_5 = 600
 rotary_potentiometer_6 = 500
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 420
 
 [[preset]]
 name = "Snake Charmer"
 rotary_potentiometer_1 = 420
+rotary_potentiometer_2 = 700
 rotary_potentiometer_3 = 520
 rotary_potentiometer_4 = 1000
 rotary_potentiometer_5 = 900
 rotary_potentiometer_6 = 650
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 380
 
 [[preset]]
 name = "Meltdown"
 rotary_potentiometer_1 = 900
 rotary_potentiometer_2 = 820
+rotary_potentiometer_3 = 450
 rotary_potentiometer_4 = 820
+rotary_potentiometer_5 = 420
 rotary_potentiometer_6 = 900
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1000

@@ -5,14 +5,14 @@
 # Driven entirely by the front panel: one Switch-7 flip = one turn.
 
 [program]
-processing_delay_clks = 12
+processing_delay_clks = 16
 program_id = "com.czartroniks.oubliette"
 program_name = "Oubliette"
-program_version = "1.0.3"
+program_version = "1.0.5"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Game", "Pattern"]
+categories = ["Arcade"]
 program_type = "processing"
 description = "Turn-based roguelike: pick a class, explore, fight, find potions and slay the dragon on depth 7. One Switch-7 flip = one turn."
 hardware_compatibility = ["rev_b"]
@@ -111,25 +111,63 @@ initial_value = 512
 name = "Warrior"
 rotary_potentiometer_1 = 128
 rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 682
+rotary_potentiometer_5 = 448
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Mage"
 rotary_potentiometer_1 = 384
 rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 682
+rotary_potentiometer_5 = 448
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Rogue"
 rotary_potentiometer_1 = 640
 rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 682
+rotary_potentiometer_5 = 448
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Cleric"
 rotary_potentiometer_1 = 896
 rotary_potentiometer_2 = 900
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 682
+rotary_potentiometer_5 = 448
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [firmware]
-# nextpnr placement seed for the stock LZX build (one seed, all 8 configs):
-# v1.0.3 (resolution scaling): seed 1 misses 74.25 MHz on the program's own HD
-# paths (73.4 MHz Analog/HDMI); seed 2 builds all 8 and closes all three HD
-# configs (own HD timing 78.5/74.5/74.9 MHz Analog/HDMI/Dual).
+# Use the alternate synthesis pass and one placement seed for all eight variants.
 seed = 2
+synth_opts = "-abc2"

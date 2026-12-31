@@ -3,7 +3,7 @@
 # See metamorph.vhd and metamorph.py.
 
 [program]
-processing_delay_clks = 44
+processing_delay_clks = 48
 program_id = "com.czartroniks.metamorph"
 program_name = "Metamorph"
 program_version = "1.0.0"
@@ -114,14 +114,32 @@ suffix_label = "%"
 
 [[preset]]
 name = "Metamorphosis"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 341
+rotary_potentiometer_3 = 600
+rotary_potentiometer_4 = 740
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 350
 
 [[preset]]
 name = "Day and Night"
 rotary_potentiometer_1 = 620
 rotary_potentiometer_2 = 341
 rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 740
 rotary_potentiometer_5 = 96
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
@@ -131,8 +149,12 @@ rotary_potentiometer_2 = 682
 rotary_potentiometer_3 = 520
 rotary_potentiometer_4 = 800
 rotary_potentiometer_5 = 160
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 450
 
 [[preset]]
@@ -142,9 +164,12 @@ rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 800
 rotary_potentiometer_4 = 300
 rotary_potentiometer_5 = 416
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 500
 
 [[preset]]
@@ -154,7 +179,12 @@ rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 650
 rotary_potentiometer_4 = 820
 rotary_potentiometer_5 = 608
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 200
 
 [[preset]]
@@ -164,5 +194,10 @@ rotary_potentiometer_2 = 400
 rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 620
 rotary_potentiometer_5 = 800
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023

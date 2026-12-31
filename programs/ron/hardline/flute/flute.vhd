@@ -53,6 +53,8 @@ use work.video_stream_pkg.all;
 use work.flute_pkg.all;
 
 architecture flute of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     constant C_PROCESSING_DELAY_CLKS : natural := 44;      -- = processing_delay_clks in the TOML
 
     -- delay-line read offsets: a line written from stage W whose EBR output register is stage Q runs its
@@ -241,7 +243,7 @@ architecture flute of program_top is
 
     -- source field
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
     signal s_osum : unsigned(7 downto 0) := (others => '0');
     signal s_sl, s_sfirst : unsigned(7 downto 0) := (others => '0');
     signal s_sv, s_svd : std_logic := '0';
@@ -1196,8 +1198,16 @@ begin
     data_out.u       <= std_logic_vector(to_unsigned(512, 10));
     data_out.v       <= std_logic_vector(to_unsigned(512, 10));
     data_out.avid    <= ysr(43)(3);
-    data_out.hsync_n <= ysr(43)(2);
-    data_out.vsync_n <= ysr(43)(1);
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.field_n <= ysr(43)(0);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & ysr(43)(2);
+            s_vs_late <= s_vs_late(2 downto 0) & ysr(43)(1);
+        end if;
+    end process;
 
 end architecture flute;

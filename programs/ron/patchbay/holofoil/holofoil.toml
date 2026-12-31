@@ -131,35 +131,78 @@ linear_potentiometer_12 = 563
 
 [[preset]]
 name = "Gold Sunburst"
+rotary_potentiometer_1 = 327
+rotary_potentiometer_2 = 341
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 192
+rotary_potentiometer_5 = 640
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Ablaze"
+rotary_potentiometer_1 = 327
+rotary_potentiometer_2 = 341
 rotary_potentiometer_3 = 760
+rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 820
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Far Diamonds"
+rotary_potentiometer_1 = 327
+rotary_potentiometer_2 = 341
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 320
+rotary_potentiometer_5 = 640
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 700
 
 [[preset]]
 name = "CD Rainbow"
+rotary_potentiometer_1 = 327
+rotary_potentiometer_2 = 341
 rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 576
+rotary_potentiometer_5 = 640
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Starfield"
 rotary_potentiometer_1 = 700
 rotary_potentiometer_2 = 720
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 832
 rotary_potentiometer_5 = 380
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 563
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs):

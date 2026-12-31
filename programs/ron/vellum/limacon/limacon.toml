@@ -4,7 +4,7 @@
 # See limacon.vhd and limacon.py.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.limacon"
 program_name = "Limacon"
 program_version = "1.0.0"
@@ -115,28 +115,90 @@ suffix_label = "%"
 
 [[preset]]
 name = "Cardioid"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 650
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
 
 [[preset]]
 name = "Rosette"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 650
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Inner Loop"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 650
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Nephroid"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 650
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
 
 [[preset]]
 name = "Textbook"
-toggle_switch_10 = 1
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
 
 [[preset]]
 name = "Lens"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 650
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023

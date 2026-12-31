@@ -119,37 +119,107 @@ suffix_label = "%"
 
 [[preset]]
 name = "Init"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 638
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 614
 
 [[preset]]
 name = "One Vortex"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 638
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Scattered"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 638
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Flower"
 rotary_potentiometer_1 = 576
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 638
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Galaxy"
 rotary_potentiometer_1 = 960
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 638
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Enamel Lattice"
 rotary_potentiometer_1 = 448
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 638
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 818
 
 [[preset]]
 name = "Phase Eyes"
 rotary_potentiometer_1 = 320
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 780
+rotary_potentiometer_5 = 409
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 716
 
 [firmware]

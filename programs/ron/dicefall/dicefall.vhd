@@ -50,6 +50,8 @@ use work.video_stream_pkg.all;
 use work.core_config_pkg.all;     -- C_ENABLE_SD: the SD bitstreams drop the luma fraction RAMs
 
 architecture dicefall of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
 
     constant C_LATENCY : integer := 12;
     constant C_XSHIFT  : integer := 2;           -- display path 10 clocks, sync tap 12
@@ -2453,8 +2455,16 @@ begin
     data_out.u       <= std_logic_vector(o_u);
     data_out.v       <= std_logic_vector(o_v);
     data_out.avid    <= s_avid_sr(C_LATENCY - 1);
-    data_out.hsync_n <= s_hsync_n_sr(C_LATENCY - 1);
-    data_out.vsync_n <= s_vsync_n_sr(C_LATENCY - 1);
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.field_n <= s_field_n_sr(C_LATENCY - 1);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_hsync_n_sr(C_LATENCY - 1);
+            s_vs_late <= s_vs_late(2 downto 0) & s_vsync_n_sr(C_LATENCY - 1);
+        end if;
+    end process;
 
 end architecture dicefall;

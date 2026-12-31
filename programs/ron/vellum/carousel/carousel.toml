@@ -3,7 +3,7 @@
 # zooming outward forever.  See carousel.vhd and carousel.py.
 
 [program]
-processing_delay_clks = 40
+processing_delay_clks = 44
 program_id = "com.czartroniks.carousel"
 program_name = "Carousel"
 program_version = "1.0.0"

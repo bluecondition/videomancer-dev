@@ -9,11 +9,11 @@
 processing_delay_clks = 12
 program_id = "com.czartroniks.dvdlogo"
 program_name = "DVD Logo"
-program_version = "1.0.2"
+program_version = "1.0.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Game"]
+categories = ["Arcade"]
 program_type = "processing"
 description = "Bouncing DVD logo screensaver: colour changes on every bounce, corner hits set off a palette strobe"
 hardware_compatibility = ["rev_b"]
@@ -115,24 +115,75 @@ suffix_label = "%"
 
 [[preset]]
 name = "Classic DVD"
+rotary_potentiometer_1 = 372
+rotary_potentiometer_2 = 277
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 101
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 728
 
 [[preset]]
 name = "Fast Chaos"
+rotary_potentiometer_1 = 372
+rotary_potentiometer_2 = 277
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 101
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Lone Drifter"
+rotary_potentiometer_1 = 372
+rotary_potentiometer_2 = 277
 rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 101
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 200
 
 [[preset]]
 name = "Glass Mix"
+rotary_potentiometer_1 = 372
+rotary_potentiometer_2 = 277
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 101
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 560
 
 [[preset]]
 name = "Jumbo"
+rotary_potentiometer_1 = 372
 rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 101
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 560

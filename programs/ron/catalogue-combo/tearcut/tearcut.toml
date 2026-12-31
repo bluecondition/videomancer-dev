@@ -8,11 +8,11 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.tearcut"
 program_name = "Tearcut"
-program_version = "0.2.3"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Glitch", "Stylize"]
+categories = ["Edges", "Glitch"]
 program_type = "processing"
 description = "Edge-detected line drawing torn per band or waved, with moshed blocks, inked over paper or the untorn picture."
 hardware_compatibility = ["rev_b"]
@@ -112,20 +112,38 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 101
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 288
+rotary_potentiometer_6 = 682
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 158
 
 [[preset]]
 name = "Torn Ink"
 rotary_potentiometer_1 = 900
 rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 100
 rotary_potentiometer_5 = 700
 rotary_potentiometer_6 = 800
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 200
 
 [[preset]]
 name = "Wavy Neon"
 rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 101
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 600
 rotary_potentiometer_5 = 900
@@ -133,12 +151,21 @@ rotary_potentiometer_6 = 1000
 toggle_switch_7 = 1
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Held Blocks"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 101
 rotary_potentiometer_3 = 1000
 rotary_potentiometer_4 = 800
 rotary_potentiometer_5 = 150
+rotary_potentiometer_6 = 682
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 800

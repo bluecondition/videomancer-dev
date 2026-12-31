@@ -82,6 +82,8 @@ use work.video_stream_pkg.all;
 use work.video_timing_pkg.all;
 
 architecture quilt of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
 
     -- 24 pixel stages (+1 S1a2 candidate-hash, +1 S10a2 evolve, +2 S10h
     -- Hilbert) + the 3 IO-align pad stages, which sit after S10b where the
@@ -1769,6 +1771,20 @@ begin
 
     -- (the IO-align pads that bring the latency to 28 are in the pipeline,
     -- after S10b: s10_pad)
-    data_out <= s_io;
+    data_out.y       <= s_io.y;
+    data_out.u       <= s_io.u;
+    data_out.v       <= s_io.v;
+    data_out.avid    <= s_io.avid;
+    data_out.field_n <= s_io.field_n;
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io.hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io.vsync_n;
+        end if;
+    end process;
 
 end architecture quilt;

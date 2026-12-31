@@ -3,7 +3,7 @@
 # See lensing.vhd and lensing.py.
 
 [program]
-processing_delay_clks = 52
+processing_delay_clks = 56
 program_id = "com.czartroniks.lensing"
 program_name = "Lensing"
 program_version = "1.0.0"

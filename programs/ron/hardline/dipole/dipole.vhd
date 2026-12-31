@@ -55,6 +55,8 @@ use work.video_stream_pkg.all;
 use work.dipole_pkg.all;
 
 architecture dipole of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
     -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
     -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
@@ -228,7 +230,7 @@ architecture dipole of program_top is
     -- [D] source field
     ----------------------------------------------------------------------
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot    : unsigned(7 downto 0) := (others => '0');
+    signal s_ot    : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
     signal s_oxs   : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys   : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum  : unsigned(7 downto 0) := (others => '0');
@@ -1377,8 +1379,16 @@ begin
     data_out.u       <= std_logic_vector(C_MID);
     data_out.v       <= std_logic_vector(C_MID);
     data_out.avid    <= sy(39)(3);
-    data_out.hsync_n <= sy(39)(2);
-    data_out.vsync_n <= sy(39)(1);
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.field_n <= sy(39)(0);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & sy(39)(2);
+            s_vs_late <= s_vs_late(2 downto 0) & sy(39)(1);
+        end if;
+    end process;
 
 end architecture dipole;

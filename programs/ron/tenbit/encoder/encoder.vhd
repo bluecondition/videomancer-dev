@@ -43,6 +43,8 @@ use work.encoder_pkg.all;
 use work.all;
 
 architecture encoder of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- IO-align pad: 2 register stages after the program's own output so the
     -- data_in -> data_out latency (62 + 2 = 64 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -50,7 +52,7 @@ architecture encoder of program_top is
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
-    constant C_LAT : integer := 62;   -- = processing_delay_clks (the output register is stage C_LAT + 1)
+    constant C_LAT : integer := 62;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late) (the output register is stage C_LAT + 1)
 
     -- signed distance p (Q.10, already x the mantissa 1 or 1.5) x 2^(e - 6) -> Q.4 px, saturated to -128 .. 127:
     -- fixed bit slices per shift and a prefix test of the bits above the window (no wide barrel, no compares)
@@ -1487,6 +1489,20 @@ begin
         end if;
     end process p_io_align_pad;
 
-    data_out <= s_io_align_pad(1);
+    data_out.y       <= s_io_align_pad(1).y;
+    data_out.u       <= s_io_align_pad(1).u;
+    data_out.v       <= s_io_align_pad(1).v;
+    data_out.avid    <= s_io_align_pad(1).avid;
+    data_out.field_n <= s_io_align_pad(1).field_n;
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(1).hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(1).vsync_n;
+        end if;
+    end process;
 
 end architecture encoder;

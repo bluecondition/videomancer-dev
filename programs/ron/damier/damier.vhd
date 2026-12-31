@@ -97,6 +97,8 @@ use work.video_timing_pkg.all;
 use work.damier_pkg.all;
 
 architecture damier of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- data_in -> data_out latency is 40 clocks, already a multiple of 4 as the
     -- SDK requires; must match processing_delay_clks in the TOML.
     constant C_PROCESSING_DELAY_CLKS : natural := 40;
@@ -1703,8 +1705,16 @@ begin
     data_out.u       <= std_logic_vector(s_out_u);
     data_out.v       <= std_logic_vector(s_out_v);
     data_out.avid    <= s_out_s(3);
-    data_out.hsync_n <= s_out_s(2);
-    data_out.vsync_n <= s_out_s(1);
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.field_n <= s_out_s(0);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_out_s(2);
+            s_vs_late <= s_vs_late(2 downto 0) & s_out_s(1);
+        end if;
+    end process;
 
 end architecture damier;

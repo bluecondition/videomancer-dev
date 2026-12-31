@@ -47,6 +47,8 @@ use work.gyroid_pkg.all;
 use work.all;
 
 architecture gyroid of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- IO-align pad: 2 register stages after the program's own output so the
     -- data_in -> data_out latency (42 + 2 = 44 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -54,7 +56,7 @@ architecture gyroid of program_top is
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 1) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
-    constant C_LAT : integer := 42;     -- = processing_delay_clks
+    constant C_LAT : integer := 42;     -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
     constant C_GMIN : integer := 6;     -- |grad| floor
     constant C_SIM_SNAP : boolean := false;   -- sim-only copies set this: knob glides jump straight to the knob
 
@@ -319,7 +321,7 @@ architecture gyroid of program_top is
     -- camera / Osc (source side)
     signal s_ox  : unsigned(15 downto 0) := (others => '0');
     signal s_oy  : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_osum : unsigned(7 downto 0) := (others => '0');
@@ -1338,6 +1340,20 @@ begin
         end if;
     end process p_io_align_pad;
 
-    data_out <= s_io_align_pad(1);
+    data_out.y       <= s_io_align_pad(1).y;
+    data_out.u       <= s_io_align_pad(1).u;
+    data_out.v       <= s_io_align_pad(1).v;
+    data_out.avid    <= s_io_align_pad(1).avid;
+    data_out.field_n <= s_io_align_pad(1).field_n;
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(1).hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(1).vsync_n;
+        end if;
+    end process;
 
 end architecture gyroid;

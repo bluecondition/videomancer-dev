@@ -8,11 +8,11 @@
 processing_delay_clks = 8
 program_id = "com.czartroniks.titler"
 program_name = "Titler"
-program_version = "2.2.3"
+program_version = "2.2.4"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Text"]
+categories = ["Computer", "Mix"]
 program_type = "processing"
 description = "Lo-res 80s/90s character generator: 2x16 editable text, 8 edge styles, news-ticker crawl"
 hardware_compatibility = ["rev_b"]
@@ -150,8 +150,13 @@ rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 780
 rotary_potentiometer_3 = 800
 rotary_potentiometer_4 = 0
-toggle_switch_11 = 1
 rotary_potentiometer_5 = 330
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 512
 
 [[preset]]
@@ -160,8 +165,13 @@ rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 830
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 0
-toggle_switch_11 = 1
 rotary_potentiometer_5 = 300
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 512
 
 [[preset]]
@@ -170,9 +180,13 @@ rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 448
-toggle_switch_8 = 1
-toggle_switch_11 = 1
 rotary_potentiometer_5 = 900
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 512
 
 [[preset]]
@@ -180,10 +194,14 @@ name = "Video Fill"
 rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 438
+rotary_potentiometer_5 = 850
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
-rotary_potentiometer_5 = 850
 linear_potentiometer_12 = 512
 
 [[preset]]
@@ -192,9 +210,13 @@ rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 580
 rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 1
-rotary_potentiometer_5 = 600
 linear_potentiometer_12 = 512
 
 [[preset]]
@@ -204,5 +226,10 @@ rotary_potentiometer_2 = 830
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 300
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 740

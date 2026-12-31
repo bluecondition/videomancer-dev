@@ -3,7 +3,7 @@
 # and pointed rhombi appear and never repeat.  Black, white and greys.  See pentagrid.vhd and pentagrid.py.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.pentagrid"
 program_name = "Pentagrid"
 program_version = "1.0.0"
@@ -114,40 +114,93 @@ suffix_label = "%"
 
 [[preset]]
 name = "Penrose"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 409
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Barcode"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 560
+rotary_potentiometer_4 = 409
 rotary_potentiometer_5 = 720
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Harlequin"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 427
 rotary_potentiometer_5 = 380
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 256
 
 [[preset]]
 name = "Kagome Ink"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 560
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Girih Lines"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 470
 rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 400
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Terraces"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 640
 rotary_potentiometer_4 = 256
 rotary_potentiometer_5 = 650
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs),

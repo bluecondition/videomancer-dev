@@ -134,31 +134,74 @@ linear_potentiometer_12 = 563
 [[preset]]
 name = "Breakdown"
 rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 900
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Glass Plate"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 384
+rotary_potentiometer_5 = 696
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 460
 
 [[preset]]
 name = "Lichtenberg"
+rotary_potentiometer_1 = 512
 rotary_potentiometer_2 = 820
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 696
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Tufts"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 696
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 620
 
 [[preset]]
 name = "Rack Rainbow"
 rotary_potentiometer_1 = 800
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 300
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 700

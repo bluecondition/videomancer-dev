@@ -3,7 +3,7 @@
 # combinations; the tone is how many families are on.  Black and white.  See hatch.vhd and hatch.py.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.hatch"
 program_name = "Hatch"
 program_version = "1.0.0"
@@ -118,31 +118,90 @@ suffix_label = "%"
 
 [[preset]]
 name = "Catalogue"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 200
+rotary_potentiometer_4 = 211
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Quilt"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 330
 rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Frames"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 200
 rotary_potentiometer_4 = 260
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Wall Drawing"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 120
+rotary_potentiometer_4 = 211
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Lattice"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 560
+rotary_potentiometer_4 = 211
 rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Portrait"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 60
 rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 680
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512

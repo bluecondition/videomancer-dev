@@ -21,14 +21,14 @@
 # Author: czartroniks
 
 [program]
-processing_delay_clks = 16
+processing_delay_clks = 20
 program_id = "com.czartroniks.cubist"
-program_version = "0.5.6"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 program_name = "Cubist"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pattern", "Render"]
+categories = ["Scene"]
 program_type = "processing"
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
@@ -139,7 +139,14 @@ name = "Hero"
 rotary_potentiometer_1 = 880
 rotary_potentiometer_2 = 68
 rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 972
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
@@ -147,5 +154,12 @@ name = "Corner"
 rotary_potentiometer_1 = 896
 rotary_potentiometer_2 = 94
 rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 972
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 400

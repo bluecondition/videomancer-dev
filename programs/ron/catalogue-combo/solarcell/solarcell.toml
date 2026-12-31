@@ -7,11 +7,11 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.solarcell"
 program_name = "Solarcell"
-program_version = "0.3.2"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Colorizer", "Stylize", "Retro"]
+categories = ["Mosaic", "Camera"]
 program_type = "processing"
 description = "Colour-averaged mosaic cells, solarized before or after averaging; staircase threshold per row, contour lines, grid, vivid."
 hardware_compatibility = ["rev_b"]
@@ -122,35 +122,75 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 540
+rotary_potentiometer_2 = 202
+rotary_potentiometer_3 = 905
+rotary_potentiometer_4 = 519
+rotary_potentiometer_5 = 535
+rotary_potentiometer_6 = 723
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 901
 
 [[preset]]
 name = "Staircase"
+rotary_potentiometer_1 = 540
+rotary_potentiometer_2 = 202
 rotary_potentiometer_3 = 504
 rotary_potentiometer_4 = 228
+rotary_potentiometer_5 = 535
 rotary_potentiometer_6 = 900
 toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Iso Mosaic"
+rotary_potentiometer_1 = 540
 rotary_potentiometer_2 = 960
+rotary_potentiometer_3 = 905
+rotary_potentiometer_4 = 519
+rotary_potentiometer_5 = 535
+rotary_potentiometer_6 = 723
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 205
 
 [[preset]]
 name = "Fine Fold"
+rotary_potentiometer_1 = 540
+rotary_potentiometer_2 = 202
 rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 723
+toggle_switch_7 = 1
+toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 901
 
 [[preset]]
 name = "Stained Glass"
 rotary_potentiometer_1 = 900
+rotary_potentiometer_2 = 202
 rotary_potentiometer_3 = 848
 rotary_potentiometer_4 = 400
+rotary_potentiometer_5 = 535
+rotary_potentiometer_6 = 723
+toggle_switch_7 = 1
+toggle_switch_8 = 1
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 600

@@ -3,7 +3,7 @@
 # them and makes them swing further.  See kelp.vhd and kelp.py.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.kelp"
 program_name = "Kelp"
 program_version = "1.0.0"
@@ -118,30 +118,90 @@ suffix_label = "%"
 
 [[preset]]
 name = "Kelp"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 350
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Parting"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 350
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Picture Ribbons"
-toggle_switch_8 = 1
 rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 350
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Engraving"
-linear_potentiometer_12 = 0
 rotary_potentiometer_1 = 800
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
 rotary_potentiometer_5 = 150
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Big Swell"
-linear_potentiometer_12 = 900
-rotary_potentiometer_2 = 200
 rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 200
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 350
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Osc Garden"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 350
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 600

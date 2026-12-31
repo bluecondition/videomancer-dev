@@ -12,11 +12,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.impasto"
 program_name = "Impasto"
-program_version = "0.3.2"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Painterly", "Distortion", "Texture"]
+categories = ["Material", "Warp"]
 program_type = "processing"
 description = "Edge-keeping brush smoothing with stroke relief, warped by drifting value noise; noise can steer the brush instead."
 hardware_compatibility = ["rev_b"]
@@ -124,6 +124,18 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 410
+rotary_potentiometer_2 = 453
+rotary_potentiometer_3 = 96
+rotary_potentiometer_4 = 448
+rotary_potentiometer_5 = 805
+rotary_potentiometer_6 = 645
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 253
 
 [[preset]]
 name = "Wet Canvas"
@@ -133,26 +145,41 @@ rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 1023
 rotary_potentiometer_6 = 600
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 500
 
 [[preset]]
 name = "Palette Knife"
 rotary_potentiometer_1 = 200
+rotary_potentiometer_2 = 453
+rotary_potentiometer_3 = 96
 rotary_potentiometer_4 = 768
 rotary_potentiometer_5 = 900
 rotary_potentiometer_6 = 800
 toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Halo Oil"
+rotary_potentiometer_1 = 410
+rotary_potentiometer_2 = 453
+rotary_potentiometer_3 = 96
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 1023
 rotary_potentiometer_6 = 100
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 1
 linear_potentiometer_12 = 100
 
 [firmware]

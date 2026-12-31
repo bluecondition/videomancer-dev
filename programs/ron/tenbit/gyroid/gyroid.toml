@@ -3,7 +3,7 @@
 # slope light; the slice drifts through the crystal.  The camera raises the fill.  See gyroid.vhd and gyroid.py.
 
 [program]
-processing_delay_clks = 44
+processing_delay_clks = 48
 program_id = "com.czartroniks.gyroid"
 program_name = "Gyroid"
 program_version = "1.0.0"
@@ -115,46 +115,120 @@ suffix_label = "%"
 
 [[preset]]
 name = "Gyroid"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 815
+rotary_potentiometer_3 = 630
+rotary_potentiometer_4 = 57
+rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Schwarz P"
 rotary_potentiometer_1 = 192
+rotary_potentiometer_2 = 815
 rotary_potentiometer_3 = 120
 rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 420
 
 [[preset]]
 name = "Diamond Facet"
 rotary_potentiometer_1 = 320
+rotary_potentiometer_2 = 815
+rotary_potentiometer_3 = 630
+rotary_potentiometer_4 = 57
+rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Halftone"
 rotary_potentiometer_1 = 704
 rotary_potentiometer_2 = 90
+rotary_potentiometer_3 = 630
+rotary_potentiometer_4 = 57
+rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 380
 
 [[preset]]
 name = "Quasi Rose"
 rotary_potentiometer_1 = 960
+rotary_potentiometer_2 = 815
 rotary_potentiometer_3 = 90
+rotary_potentiometer_4 = 57
+rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Pinwheel Plain"
 rotary_potentiometer_1 = 576
 rotary_potentiometer_2 = 900
+rotary_potentiometer_3 = 630
+rotary_potentiometer_4 = 57
+rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Wells"
 rotary_potentiometer_1 = 448
+rotary_potentiometer_2 = 815
+rotary_potentiometer_3 = 630
+rotary_potentiometer_4 = 57
+rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 960
 
 [[preset]]
 name = "Lit Checker"
 rotary_potentiometer_1 = 832
+rotary_potentiometer_2 = 815
+rotary_potentiometer_3 = 630
+rotary_potentiometer_4 = 57
 rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 330

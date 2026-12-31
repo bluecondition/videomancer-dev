@@ -4,7 +4,7 @@
 # See lissajous.vhd and lissajous.py.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.lissajous"
 program_name = "Lissajous"
 program_version = "1.0.0"
@@ -119,14 +119,32 @@ suffix_label = "%"
 
 [[preset]]
 name = "Three Two"
+rotary_potentiometer_1 = 292
+rotary_potentiometer_2 = 146
+rotary_potentiometer_3 = 420
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 260
 
 [[preset]]
 name = "Scope"
 rotary_potentiometer_1 = 146
 rotary_potentiometer_2 = 292
+rotary_potentiometer_3 = 420
 rotary_potentiometer_4 = 720
 rotary_potentiometer_5 = 700
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
@@ -135,8 +153,13 @@ rotary_potentiometer_1 = 438
 rotary_potentiometer_2 = 292
 rotary_potentiometer_3 = 250
 rotary_potentiometer_4 = 760
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
@@ -145,7 +168,13 @@ rotary_potentiometer_1 = 438
 rotary_potentiometer_2 = 438
 rotary_potentiometer_3 = 600
 rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
@@ -153,8 +182,14 @@ name = "Diamond Lattice"
 rotary_potentiometer_1 = 584
 rotary_potentiometer_2 = 438
 rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 250
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
@@ -162,7 +197,12 @@ name = "Neon Weave"
 rotary_potentiometer_1 = 730
 rotary_potentiometer_2 = 876
 rotary_potentiometer_3 = 80
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 860
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 150

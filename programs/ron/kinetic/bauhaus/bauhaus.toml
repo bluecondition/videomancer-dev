@@ -3,7 +3,7 @@
 # See bauhaus.vhd and bauhaus.py.
 
 [program]
-processing_delay_clks = 44
+processing_delay_clks = 48
 program_id = "com.czartroniks.bauhaus"
 program_name = "Bauhaus"
 program_version = "1.0.0"
@@ -124,6 +124,12 @@ rotary_potentiometer_3 = 360
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 160
 rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 323
 
 [[preset]]
 name = "Mirror Quilt"
@@ -133,8 +139,11 @@ rotary_potentiometer_3 = 200
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 224
 rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 500
 
 [[preset]]
@@ -146,7 +155,10 @@ rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 32
 rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 700
 
 [[preset]]
@@ -157,6 +169,11 @@ rotary_potentiometer_3 = 360
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 288
 rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
@@ -167,6 +184,11 @@ rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 32
 rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 120
 
 [[preset]]
@@ -177,12 +199,27 @@ rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 608
 rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 200
 
 [[preset]]
 name = "Init"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 195
+rotary_potentiometer_3 = 34
+rotary_potentiometer_4 = 1023
+rotary_potentiometer_5 = 179
+rotary_potentiometer_6 = 756
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 323
 
 [firmware]
 # stock LZX flow: the first seed that builds all 8 configs with HD timing met (2026-12-05 seed hunt)

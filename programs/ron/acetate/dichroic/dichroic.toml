@@ -127,28 +127,93 @@ suffix_label = "%"
 
 [[preset]]
 name = "Init"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 358
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 675
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 409
 
 [[preset]]
 name = "Rigid Glass"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 358
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 675
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Helix"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 358
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 675
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Columns"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 358
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 675
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 409
 
 [[preset]]
 name = "Rainbow Reflect"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 358
 rotary_potentiometer_4 = 896
+rotary_potentiometer_5 = 675
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 409
 
 [[preset]]
 name = "Leaded Gold"
+rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 358
+rotary_potentiometer_3 = 358
 rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 675
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 409
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs): seed 3 gives the best HD HDMI HSYNC

@@ -499,7 +499,7 @@ architecture latent of program_top is
     signal s_code : unsigned(1 downto 0) := (others => '0');
     signal s_km2  : unsigned(3 downto 0) := (others => '0');
     signal s_mn_e, s_mx_e, s_rng : unsigned(7 downto 0) := (others => '0');
-    signal s_fc   : unsigned(9 downto 0) := (others => '0');
+    signal s_fc   : unsigned(10 downto 0) := (others => '0');
     signal s_seed : unsigned(7 downto 0) := (others => '0');
 
     subtype t_st is unsigned(4 downto 0);

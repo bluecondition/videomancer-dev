@@ -7,11 +7,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.shearposter"
 program_name = "Shearposter"
-program_version = "0.2.2"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pixel", "Glitch", "Color"]
+categories = ["Mosaic", "Glitch"]
 program_type = "processing"
 description = "Posterized, dithered pixel cells torn by a rolling zigzag or random tears; cells lean or slide, colour can split away."
 hardware_compatibility = ["rev_b"]
@@ -102,22 +102,47 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 292
+rotary_potentiometer_2 = 585
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 176
+rotary_potentiometer_5 = 146
+rotary_potentiometer_6 = 438
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 225
 
 [[preset]]
 name = "Torn Mosaic"
 rotary_potentiometer_1 = 576
 rotary_potentiometer_2 = 448
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 717
+rotary_potentiometer_5 = 146
+rotary_potentiometer_6 = 438
 toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
 linear_potentiometer_12 = 438
 
 [[preset]]
 name = "Sliding Cells"
+rotary_potentiometer_1 = 292
+rotary_potentiometer_2 = 585
 rotary_potentiometer_3 = 320
+rotary_potentiometer_4 = 176
 rotary_potentiometer_5 = 64
+rotary_potentiometer_6 = 438
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 1
 linear_potentiometer_12 = 327
 
 [[preset]]
@@ -125,8 +150,15 @@ name = "Two Bit Wave"
 rotary_potentiometer_1 = 192
 rotary_potentiometer_2 = 64
 rotary_potentiometer_3 = 448
+rotary_potentiometer_4 = 176
 rotary_potentiometer_5 = 192
 rotary_potentiometer_6 = 192
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 225
 
 [[preset]]
 name = "Misprint"
@@ -134,8 +166,12 @@ rotary_potentiometer_1 = 448
 rotary_potentiometer_2 = 448
 rotary_potentiometer_3 = 960
 rotary_potentiometer_4 = 120
+rotary_potentiometer_5 = 146
 rotary_potentiometer_6 = 64
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 400
 
@@ -143,8 +179,13 @@ linear_potentiometer_12 = 400
 name = "Shredder"
 rotary_potentiometer_1 = 320
 rotary_potentiometer_2 = 192
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 1000
 rotary_potentiometer_5 = 64
+rotary_potentiometer_6 = 438
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 1
 linear_potentiometer_12 = 900

@@ -3,7 +3,7 @@
 # See outrun.vhd and outrun.py.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.outrun"
 program_name = "Outrun"
 program_version = "1.0.0"
@@ -114,50 +114,92 @@ suffix_label = "%"
 
 [[preset]]
 name = "Sunset Drive"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 273
+rotary_potentiometer_3 = 626
+rotary_potentiometer_4 = 740
+rotary_potentiometer_5 = 591
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 590
 
 [[preset]]
 name = "Flatland"
 rotary_potentiometer_1 = 400
-rotary_potentiometer_4 = 820
 rotary_potentiometer_2 = 288
+rotary_potentiometer_3 = 626
+rotary_potentiometer_4 = 820
+rotary_potentiometer_5 = 591
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Tunnel"
 rotary_potentiometer_1 = 600
+rotary_potentiometer_2 = 352
 rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 800
 rotary_potentiometer_5 = 450
-rotary_potentiometer_2 = 352
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 560
 
 [[preset]]
 name = "Ripple Pool"
 rotary_potentiometer_1 = 450
+rotary_potentiometer_2 = 416
 rotary_potentiometer_3 = 400
 rotary_potentiometer_4 = 700
 rotary_potentiometer_5 = 640
-rotary_potentiometer_2 = 416
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Terraces"
 rotary_potentiometer_1 = 620
-rotary_potentiometer_5 = 420
 rotary_potentiometer_2 = 736
+rotary_potentiometer_3 = 626
+rotary_potentiometer_4 = 740
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 760
 
 [[preset]]
 name = "Ranges"
 rotary_potentiometer_1 = 560
+rotary_potentiometer_2 = 224
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 660
 rotary_potentiometer_5 = 520
-rotary_potentiometer_2 = 224
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [firmware]

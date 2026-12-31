@@ -9,7 +9,7 @@
 # where the input luma is above K3 (Luma Level), else they stay white.
 
 [program]
-processing_delay_clks = 20
+processing_delay_clks = 24
 program_id = "com.czartroniks.mondrian"
 program_version = "1.0.4"
 abi_version = ">=1.0,<2.0"

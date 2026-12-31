@@ -128,38 +128,120 @@ suffix_label = "%"
 
 [[preset]]
 name = "Init"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 667
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Hairline"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 667
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Streaming"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 667
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Zoom"
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 427
 rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 667
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Swirl"
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 597
 rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 667
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Neon Twist"
 rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 667
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Luma Split"
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 939
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 307
+rotary_potentiometer_5 = 667
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Step March"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 307
 rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023

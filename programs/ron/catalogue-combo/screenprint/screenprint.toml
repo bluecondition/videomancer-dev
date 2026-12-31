@@ -7,11 +7,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.screenprint"
 program_name = "Screenprint"
-program_version = "0.2.4"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Stylize", "Mixer", "Retro"]
+categories = ["Print", "Mix"]
 program_type = "processing"
 description = "Halftone screens at any size and angle, inked in colour and blended into the picture. P12 grows the dots to pop art."
 hardware_compatibility = ["rev_b"]
@@ -114,49 +114,105 @@ suffix_label = "%"
 
 [[preset]]
 name = "Newsprint"
+rotary_potentiometer_1 = 657
+rotary_potentiometer_2 = 990
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 768
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 461
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 112
 
 [[preset]]
 name = "Pop Print"
+rotary_potentiometer_1 = 657
+rotary_potentiometer_2 = 990
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 427
 rotary_potentiometer_5 = 192
+rotary_potentiometer_6 = 461
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
 toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 495
 
 [[preset]]
 name = "Screen Burn"
+rotary_potentiometer_1 = 657
 rotary_potentiometer_2 = 700
 rotary_potentiometer_3 = 640
 rotary_potentiometer_4 = 256
+rotary_potentiometer_5 = 585
 rotary_potentiometer_6 = 800
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
+linear_potentiometer_12 = 220
 
 [[preset]]
 name = "Line Overlay"
 rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 990
 rotary_potentiometer_3 = 896
 rotary_potentiometer_4 = 939
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 461
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Off Register"
+rotary_potentiometer_1 = 657
+rotary_potentiometer_2 = 990
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 585
 rotary_potentiometer_6 = 400
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 1
 linear_potentiometer_12 = 384
 
 [[preset]]
 name = "Pop Art"
+rotary_potentiometer_1 = 657
+rotary_potentiometer_2 = 990
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 768
 rotary_potentiometer_5 = 960
+rotary_potentiometer_6 = 461
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 1
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Spin Rosette"
 rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 990
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 461
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
 toggle_switch_11 = 1
 linear_potentiometer_12 = 300

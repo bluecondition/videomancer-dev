@@ -5,14 +5,14 @@
 # set the interaction.  See panemix.vhd and SUMMARY.md.
 
 [program]
-processing_delay_clks = 32
+processing_delay_clks = 36
 program_id = "com.czartroniks.panemix"
 program_name = "Panemix"
-program_version = "0.2.1"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Colorizer", "Stylize", "Glitch"]
+categories = ["Mix", "Mirror", "Color"]
 program_type = "processing"
 description = "Wiping split-screen panes (repeat or mirror) blended with the picture, false-coloured through 8 cycling palettes."
 hardware_compatibility = ["rev_b"]
@@ -112,14 +112,31 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 341
+rotary_potentiometer_2 = 485
+rotary_potentiometer_3 = 256
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 438
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
+linear_potentiometer_12 = 504
 
 [[preset]]
 name = "Mirror Heat"
 rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 485
 rotary_potentiometer_3 = 100
 rotary_potentiometer_4 = 600
+rotary_potentiometer_5 = 438
 rotary_potentiometer_6 = 700
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 300
 
@@ -131,7 +148,11 @@ rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 800
 rotary_potentiometer_5 = 320
 rotary_potentiometer_6 = 400
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 1
 linear_potentiometer_12 = 800
 
 [[preset]]
@@ -143,7 +164,10 @@ rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 1000
 rotary_potentiometer_6 = 512
 toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 1
 linear_potentiometer_12 = 0
 
 [[preset]]
@@ -155,16 +179,23 @@ rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 448
 rotary_potentiometer_6 = 640
 toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 1
 linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Night Flip"
 rotary_potentiometer_1 = 100
+rotary_potentiometer_2 = 485
 rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 1023
 rotary_potentiometer_5 = 704
 rotary_potentiometer_6 = 600
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 150

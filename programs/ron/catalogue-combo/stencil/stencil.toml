@@ -4,11 +4,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.stencil"
 program_name = "Stencil"
-program_version = "0.2.3"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pixel", "Mask", "Grid"]
+categories = ["Mosaic", "Mix"]
 program_type = "processing"
 description = "Cell-averaged mosaic that eats into the picture by luma or saturation: soft stencil edges, grout, tint wash, negative reveal."
 hardware_compatibility = ["rev_b"]
@@ -113,23 +113,46 @@ suffix_label = "%"
 [[preset]]
 name = "Tiled Shadows"
 rotary_potentiometer_1 = 500
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 450
+rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 557
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 450
 
 [[preset]]
 name = "Bright Tiles"
 rotary_potentiometer_1 = 640
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 786
+rotary_potentiometer_6 = 557
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 400
 
 [[preset]]
 name = "Colour Key"
 rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 508
 rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 786
 rotary_potentiometer_6 = 1000
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 500
 
 [[preset]]
@@ -137,7 +160,12 @@ name = "Blocky Mask"
 rotary_potentiometer_1 = 800
 rotary_potentiometer_2 = 600
 rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 786
+rotary_potentiometer_6 = 557
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 600
@@ -145,9 +173,16 @@ linear_potentiometer_12 = 600
 [[preset]]
 name = "Stained Glass"
 rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 900
 rotary_potentiometer_4 = 400
 rotary_potentiometer_5 = 100
+rotary_potentiometer_6 = 557
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1000
 
 [[preset]]
@@ -155,5 +190,12 @@ name = "Strip Scan"
 rotary_potentiometer_1 = 900
 rotary_potentiometer_2 = 1000
 rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 786
+rotary_potentiometer_6 = 557
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 600

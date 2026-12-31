@@ -3,14 +3,14 @@
 # and SD (labels are px at 1080p; 1080p unchanged); SD dithers on all 4 Bayer rows.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.cartridge"
 program_name = "Cartridge"
-program_version = "0.2.2"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Computer", "Print", "Edges"]
+categories = ["Computer", "Edges", "Color"]
 program_type = "processing"
 description = "Cel shading over 8 retro palettes, Gameboy to Pico-8: ink outlines, luma bands, Bayer dither, inking slider."
 hardware_compatibility = ["rev_b"]
@@ -106,39 +106,90 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 25
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 0
+rotary_potentiometer_5 = 774
+rotary_potentiometer_6 = 515
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Handheld"
 rotary_potentiometer_1 = 200
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 64
 rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 515
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Comic Strip"
 rotary_potentiometer_1 = 90
 rotary_potentiometer_2 = 700
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 832
+rotary_potentiometer_5 = 774
+rotary_potentiometer_6 = 515
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 500
 
 [[preset]]
 name = "Colour Ink"
+rotary_potentiometer_1 = 25
+rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 704
+rotary_potentiometer_5 = 774
 rotary_potentiometer_6 = 400
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Red Goggles"
+rotary_potentiometer_1 = 25
 rotary_potentiometer_2 = 832
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 192
 rotary_potentiometer_5 = 400
+rotary_potentiometer_6 = 515
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Fantasy"
+rotary_potentiometer_1 = 25
 rotary_potentiometer_2 = 576
+rotary_potentiometer_3 = 0
 rotary_potentiometer_4 = 960
 rotary_potentiometer_5 = 350
+rotary_potentiometer_6 = 515
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0

@@ -61,6 +61,8 @@ use work.bauhaus_pkg.all;
 use work.all;
 
 architecture bauhaus of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- IO-align pad: 2 register stages after the program's own output so the
     -- data_in -> data_out latency (42 + 2 = 44 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -71,7 +73,7 @@ architecture bauhaus of program_top is
     constant C_KFIX_5 : std_logic_vector(9 downto 0) := std_logic_vector(to_unsigned(354, 10));   -- K6 camera pass: fixed knob
     constant C_KFIX_4 : std_logic_vector(9 downto 0) := std_logic_vector(to_unsigned(640, 10));   -- v0.2.0: Rate fixed (K4 = Contrast)
     constant C_NP       : integer := 35;      -- pixel stages up to the colour register
-    constant C_LAT      : integer := 42;      -- = processing_delay_clks = C_NP + 7
+    constant C_LAT      : integer := 42;      -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late) = C_NP + 7
     constant C_SIM_SNAP : boolean := false;   -- sim-only copies set this: knob glides jump straight to the knob
 
     -- [A] virtual-1080 steps from the timing ID: y step per field line (Q8), x step in half virtual px
@@ -257,7 +259,7 @@ architecture bauhaus of program_top is
 
     -- [C] source
     signal s_ox, s_oy : unsigned(15 downto 0) := (others => '0');
-    signal s_ot  : unsigned(7 downto 0) := (others => '0');
+    signal s_ot  : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
     signal s_oxs : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_oys : unsigned(9 downto 0) := to_unsigned(121, 10);
     signal s_sv  : unsigned(7 downto 0) := (others => '0');
@@ -1444,6 +1446,20 @@ begin
         end if;
     end process p_io_align_pad;
 
-    data_out <= s_io_align_pad(1);
+    data_out.y       <= s_io_align_pad(1).y;
+    data_out.u       <= s_io_align_pad(1).u;
+    data_out.v       <= s_io_align_pad(1).v;
+    data_out.avid    <= s_io_align_pad(1).avid;
+    data_out.field_n <= s_io_align_pad(1).field_n;
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(1).hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(1).vsync_n;
+        end if;
+    end process;
 
 end architecture bauhaus;

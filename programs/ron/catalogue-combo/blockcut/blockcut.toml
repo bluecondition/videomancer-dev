@@ -19,11 +19,11 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.blockcut"
 program_name = "Blockcut"
-program_version = "0.3.2"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Edge", "Glitch", "Grid"]
+categories = ["Edges", "Glitch", "Mosaic"]
 program_type = "processing"
 description = "Sobel edge drawing and picture cut into hashed blocks that shift, hold, invert or borrow colour; density on the slider."
 hardware_compatibility = ["rev_b"]
@@ -131,23 +131,45 @@ suffix_label = "%"
 
 [[preset]]
 name = "Default"
+rotary_potentiometer_1 = 661
+rotary_potentiometer_2 = 289
+rotary_potentiometer_3 = 61
+rotary_potentiometer_4 = 227
+rotary_potentiometer_5 = 496
+rotary_potentiometer_6 = 637
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 283
 
 [[preset]]
 name = "Shattered"
 rotary_potentiometer_1 = 600
+rotary_potentiometer_2 = 289
+rotary_potentiometer_3 = 61
 rotary_potentiometer_4 = 0
 rotary_potentiometer_5 = 800
 rotary_potentiometer_6 = 430
 toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Smeared Ink"
+rotary_potentiometer_1 = 661
 rotary_potentiometer_2 = 150
 rotary_potentiometer_3 = 400
 rotary_potentiometer_4 = 440
 rotary_potentiometer_5 = 200
+rotary_potentiometer_6 = 637
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 1
 linear_potentiometer_12 = 500
@@ -155,7 +177,14 @@ linear_potentiometer_12 = 500
 [[preset]]
 name = "Bar Code"
 rotary_potentiometer_1 = 500
+rotary_potentiometer_2 = 289
+rotary_potentiometer_3 = 61
 rotary_potentiometer_4 = 150
 rotary_potentiometer_5 = 1023
+rotary_potentiometer_6 = 637
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 800

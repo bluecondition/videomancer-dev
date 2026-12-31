@@ -2,7 +2,7 @@
 # car, clouds, birds, rain, stars, lake mirror, tunnel.  See neonscape.vhd and neonscape.py.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.neonscape"
 program_name = "Neonscape"
 program_version = "1.0.0"
@@ -105,54 +105,105 @@ suffix_label = "%"
 
 [[preset]]
 name = "Sunset Drive"
+rotary_potentiometer_1 = 731
+rotary_potentiometer_2 = 438
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Wire City"
-linear_potentiometer_12 = 740
 rotary_potentiometer_1 = 448
 rotary_potentiometer_2 = 576
-rotary_potentiometer_5 = 320
 rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 320
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 740
 
 [[preset]]
 name = "Storm Ranges"
 rotary_potentiometer_1 = 320
 rotary_potentiometer_2 = 832
-rotary_potentiometer_5 = 832
-rotary_potentiometer_4 = 620
 rotary_potentiometer_3 = 760
+rotary_potentiometer_4 = 620
+rotary_potentiometer_5 = 832
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Mirror Lake"
-linear_potentiometer_12 = 480
 rotary_potentiometer_1 = 320
 rotary_potentiometer_2 = 192
-rotary_potentiometer_5 = 192
-toggle_switch_10 = 1
 rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 192
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 480
 
 [[preset]]
 name = "Tunnel Run"
-linear_potentiometer_12 = 512
 rotary_potentiometer_1 = 960
 rotary_potentiometer_2 = 64
+rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 860
 rotary_potentiometer_5 = 448
-rotary_potentiometer_3 = 300
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Beach Cruise"
 rotary_potentiometer_1 = 832
 rotary_potentiometer_2 = 320
+rotary_potentiometer_3 = 1023
 rotary_potentiometer_4 = 760
 rotary_potentiometer_5 = 192
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
-rotary_potentiometer_3 = 1023
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Chrome Poster"
 rotary_potentiometer_1 = 576
 rotary_potentiometer_2 = 448
-rotary_potentiometer_5 = 576
-toggle_switch_8 = 1
 rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 700
+rotary_potentiometer_5 = 576
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 600

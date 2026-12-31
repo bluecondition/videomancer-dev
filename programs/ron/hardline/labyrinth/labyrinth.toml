@@ -4,7 +4,7 @@
 # See labyrinth.vhd and labyrinth.py.
 
 [program]
-processing_delay_clks = 28
+processing_delay_clks = 32
 program_id = "com.czartroniks.labyrinth"
 program_name = "Labyrinth"
 program_version = "1.0.0"
@@ -119,30 +119,90 @@ suffix_label = "%"
 
 [[preset]]
 name = "Labyrinth"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 341
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 660
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Fingerprint"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 220
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 660
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Maze"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 420
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 660
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Leopard"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 341
 rotary_potentiometer_4 = 200
+rotary_potentiometer_5 = 660
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 820
 
 [[preset]]
 name = "Turing Hex"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 300
+rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 600
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Rosette"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 341
+rotary_potentiometer_4 = 512
 rotary_potentiometer_5 = 580
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023

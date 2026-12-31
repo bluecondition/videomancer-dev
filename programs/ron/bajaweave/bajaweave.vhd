@@ -137,6 +137,8 @@ use work.video_timing_pkg.all;
 use work.video_stream_pkg.all;
 
 architecture bajaweave of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- Synthesis program: processing_delay_clks is declared 0 in the TOML (the SDK
     -- allows 0 for synthesis programs, and it saves the IO-align pad registers).
     -- The true data_in -> data_out sync latency is 19 clocks.
@@ -2100,8 +2102,16 @@ begin
     data_out.u       <= std_logic_vector(r_u_out);
     data_out.v       <= std_logic_vector(r_v_out);
     data_out.avid    <= s_avid_sr   (C_DELAY_CLKS-1);
-    data_out.hsync_n <= s_hsync_n_sr(C_DELAY_CLKS-1);
-    data_out.vsync_n <= s_vsync_n_sr(C_DELAY_CLKS-1);
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.field_n <= s_field_n_sr(C_DELAY_CLKS-1);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_hsync_n_sr(C_DELAY_CLKS-1);
+            s_vs_late <= s_vs_late(2 downto 0) & s_vsync_n_sr(C_DELAY_CLKS-1);
+        end if;
+    end process;
 
 end architecture bajaweave;

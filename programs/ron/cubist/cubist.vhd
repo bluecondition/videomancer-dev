@@ -54,6 +54,8 @@ use work.core_pkg.all;
 use work.video_stream_pkg.all;
 
 architecture cubist of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- data_in -> data_out latency is 16 clocks, already a multiple of 4 as the
     -- SDK requires; must match processing_delay_clks in the TOML.
     constant C_PROCESSING_DELAY_CLKS : natural := 16;
@@ -2853,8 +2855,16 @@ begin
     data_out.u       <= std_logic_vector(o_u);
     data_out.v       <= std_logic_vector(o_v);
     data_out.avid    <= s_avid_sr(C_LATENCY - 1);
-    data_out.hsync_n <= s_hsync_n_sr(C_LATENCY - 1);
-    data_out.vsync_n <= s_vsync_n_sr(C_LATENCY - 1);
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.field_n <= s_field_n_sr(C_LATENCY - 1);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_hsync_n_sr(C_LATENCY - 1);
+            s_vs_late <= s_vs_late(2 downto 0) & s_vsync_n_sr(C_LATENCY - 1);
+        end if;
+    end process;
 
 end architecture cubist;

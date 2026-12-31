@@ -62,6 +62,8 @@ use work.core_pkg.all;
 use work.all;
 
 architecture cartridge of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- IO-align pad: 3 register stages after the program's own output so the
     -- data_in -> data_out latency (33 + 3 = 36 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -882,6 +884,20 @@ begin
         end if;
     end process p_io_align_pad;
 
-    data_out <= s_io_align_pad(2);
+    data_out.y       <= s_io_align_pad(2).y;
+    data_out.u       <= s_io_align_pad(2).u;
+    data_out.v       <= s_io_align_pad(2).v;
+    data_out.avid    <= s_io_align_pad(2).avid;
+    data_out.field_n <= s_io_align_pad(2).field_n;
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(2).hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(2).vsync_n;
+        end if;
+    end process;
 
 end architecture cartridge;

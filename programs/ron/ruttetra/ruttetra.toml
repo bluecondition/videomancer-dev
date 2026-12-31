@@ -10,12 +10,12 @@
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.ruttetra"
-program_version = "0.2.4"
+program_version = "1.0.1"
 abi_version = ">=1.0,<2.0"
 program_name = "Rutt Etra"
 author = "czartroniks"
 license = "GPL-3.0"
-categories = ["Pixel", "Edges", "Tube"]
+categories = ["Warp", "Edges"]
 program_type = "processing"
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
@@ -127,27 +127,60 @@ suffix_label = "%"
 
 [[preset]]
 name = "Green Phosphor"
+rotary_potentiometer_1 = 612
 rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 192
+rotary_potentiometer_4 = 743
+rotary_potentiometer_5 = 722
+rotary_potentiometer_6 = 257
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 650
 
 [[preset]]
 name = "Topographic"
 rotary_potentiometer_1 = 700
+rotary_potentiometer_2 = 469
 rotary_potentiometer_3 = 960
+rotary_potentiometer_4 = 743
+rotary_potentiometer_5 = 722
 rotary_potentiometer_6 = 450
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 820
 
 [[preset]]
 name = "Flyover"
+rotary_potentiometer_1 = 612
+rotary_potentiometer_2 = 469
 rotary_potentiometer_3 = 704
+rotary_potentiometer_4 = 743
 rotary_potentiometer_5 = 800
 rotary_potentiometer_6 = 400
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 750
 
 [[preset]]
 name = "Deep Cut"
+rotary_potentiometer_1 = 612
 rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 832
+rotary_potentiometer_4 = 743
+rotary_potentiometer_5 = 722
+rotary_potentiometer_6 = 257
 toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900

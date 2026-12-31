@@ -3,7 +3,7 @@
 # See flute.vhd and flute.py.
 
 [program]
-processing_delay_clks = 44
+processing_delay_clks = 48
 program_id = "com.czartroniks.flute"
 program_name = "Flute"
 program_version = "1.0.0"
@@ -132,40 +132,92 @@ suffix_label = "%"
 
 [[preset]]
 name = "Reeded"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 784
+rotary_potentiometer_4 = 661
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 802
 
 [[preset]]
 name = "Flat Glass"
-linear_potentiometer_12 = 512
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 661
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Sawtooth"
-toggle_switch_8 = 1
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 720
 rotary_potentiometer_4 = 620
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Glass Rods"
-toggle_switch_9 = 1
-toggle_switch_10 = 1
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 784
 rotary_potentiometer_4 = 780
 rotary_potentiometer_5 = 400
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 860
 
 [[preset]]
 name = "Miniatures"
+rotary_potentiometer_1 = 470
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 620
 rotary_potentiometer_4 = 820
-rotary_potentiometer_1 = 470
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 90
 
 [[preset]]
 name = "Bars"
+rotary_potentiometer_1 = 512
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 640
 rotary_potentiometer_4 = 560
 rotary_potentiometer_5 = 640
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 410
 
 [firmware]

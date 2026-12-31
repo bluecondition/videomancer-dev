@@ -64,6 +64,8 @@ use work.neonscape_pkg.all;
 use work.all;
 
 architecture neonscape of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- IO-align pad: 3 register stages after the program's own output so the
     -- data_in -> data_out latency (33 + 3 = 36 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -71,7 +73,7 @@ architecture neonscape of program_top is
     signal s_io_align_in : t_video_stream_yuv444_30b;
     type t_io_align_pad is array (0 to 2) of t_video_stream_yuv444_30b;
     signal s_io_align_pad : t_io_align_pad;
-    constant C_LAT : integer := 33;   -- = processing_delay_clks
+    constant C_LAT : integer := 33;   -- clocks to the last picture stage; processing_delay_clks = this + 4 (s_hs_late)
 
     constant C_DEF_K3  : integer := 512;      -- fill
     constant C_DEF_P12 : integer := 600;      -- horizon
@@ -822,7 +824,13 @@ begin
         end if;
     end process p_io_align_pad;
 
-    data_out <= s_io_align_pad(2);
+    data_out.y       <= s_io_align_pad(2).y;
+    data_out.u       <= s_io_align_pad(2).u;
+    data_out.v       <= s_io_align_pad(2).v;
+    data_out.avid    <= s_io_align_pad(2).avid;
+    data_out.field_n <= s_io_align_pad(2).field_n;
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
 
     ---------------------------------------------------------------------------
     -- [C] PIXEL PATH, stages 2 .. 14: one block per object, each ending in a few bits at stage 14
@@ -1624,5 +1632,13 @@ begin
             if s_st(16) = '1' then b_pa <= n_pa0; else b_pa <= b_pa + s_xs; end if;      -- stage 17
         end if;
     end process p_beam;
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(2).hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(2).vsync_n;
+        end if;
+    end process;
 
 end architecture neonscape;

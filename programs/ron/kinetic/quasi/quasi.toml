@@ -3,7 +3,7 @@
 # rearrange in place.  See quasi.vhd and quasi.py.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.quasi"
 program_name = "Quasi"
 program_version = "1.0.0"
@@ -114,13 +114,32 @@ suffix_label = ""
 
 [[preset]]
 name = "Penrose"
+rotary_potentiometer_1 = 300
+rotary_potentiometer_2 = 220
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 740
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 410
 
 [[preset]]
 name = "Honeycomb"
 rotary_potentiometer_1 = 380
 rotary_potentiometer_2 = 120
 rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 740
 rotary_potentiometer_5 = 544
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
@@ -130,6 +149,12 @@ rotary_potentiometer_2 = 330
 rotary_potentiometer_3 = 400
 rotary_potentiometer_4 = 660
 rotary_potentiometer_5 = 224
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 205
 
 [[preset]]
@@ -139,8 +164,12 @@ rotary_potentiometer_2 = 150
 rotary_potentiometer_3 = 300
 rotary_potentiometer_4 = 620
 rotary_potentiometer_5 = 800
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 410
 
 [[preset]]
@@ -150,7 +179,12 @@ rotary_potentiometer_2 = 600
 rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 700
 rotary_potentiometer_5 = 480
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 700
 
 [[preset]]
@@ -160,7 +194,12 @@ rotary_potentiometer_2 = 400
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 330
 rotary_potentiometer_5 = 288
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [firmware]

@@ -360,6 +360,8 @@ architecture revenant of program_top is
     signal u_prev, v_prev : unsigned(9 downto 0) := C_MID;
 
     signal s_io    : t_video_stream_yuv444_30b;
+    signal s_io_l  : t_video_stream_yuv444_30b;   -- s_io with its syncs moved onto the picture
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     signal s_bpass : t_video_stream_yuv444_30b;   -- 1-cycle raw passthrough (S11)
 
 begin
@@ -888,6 +890,20 @@ begin
 
     -- S11 bypass = SDK passthru (raw input + its own syncs, 1 cycle); a deep
     -- raw-video path read green + noisy on HD HDMI hardware (rollthebones).
-    data_out <= s_bpass when s_bypass = '1' else s_io;
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    p_sync_late : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io.hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io.vsync_n;
+        end if;
+    end process;
+    p_sync_out : process(s_io, s_hs_late, s_vs_late)
+    begin
+        s_io_l <= s_io;
+        s_io_l.hsync_n <= s_hs_late(3);
+        s_io_l.vsync_n <= s_vs_late(3);
+    end process;
+    data_out <= s_bpass when s_bypass = '1' else s_io_l;
 
 end architecture revenant;

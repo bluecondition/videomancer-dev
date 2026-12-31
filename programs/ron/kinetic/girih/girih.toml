@@ -3,7 +3,7 @@
 # See girih.vhd and girih.py.
 
 [program]
-processing_delay_clks = 36
+processing_delay_clks = 40
 program_id = "com.czartroniks.girih"
 program_name = "Girih"
 program_version = "1.0.0"
@@ -118,23 +118,47 @@ suffix_label = "%"
 
 [[preset]]
 name = "Eight Stars"
+rotary_potentiometer_1 = 650
+rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 480
+rotary_potentiometer_4 = 640
+rotary_potentiometer_5 = 160
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 256
 
 [[preset]]
 name = "Lattice Lines"
 rotary_potentiometer_1 = 700
 rotary_potentiometer_2 = 140
 rotary_potentiometer_3 = 420
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 32
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Ripple Rosette"
 rotary_potentiometer_1 = 620
+rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 600
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 288
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 420
 
 [[preset]]
@@ -144,8 +168,12 @@ rotary_potentiometer_2 = 520
 rotary_potentiometer_3 = 700
 rotary_potentiometer_4 = 720
 rotary_potentiometer_5 = 608
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 200
 
 [[preset]]
@@ -153,13 +181,27 @@ name = "Hairline Screen"
 rotary_potentiometer_1 = 480
 rotary_potentiometer_2 = 0
 rotary_potentiometer_3 = 380
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 800
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
 toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 512
 
 [[preset]]
 name = "Picture Stars"
 rotary_potentiometer_1 = 560
+rotary_potentiometer_2 = 300
 rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 640
 rotary_potentiometer_5 = 480
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 100

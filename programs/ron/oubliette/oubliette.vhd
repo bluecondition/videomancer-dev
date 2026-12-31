@@ -111,6 +111,8 @@ use work.oubliette_hud_pkg.all;
 use work.oubliette_pal_pkg.all;
 
 architecture oubliette of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- IO-align pad: 2 register stages after the program's own output so the
     -- data_in -> data_out latency (10 + 2 = 12 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -3435,12 +3437,20 @@ begin
         end if;
     end process p_io_align_pad;
 
-    data_out.hsync_n <= s_io_align_pad(1).hsync_n;
-    data_out.vsync_n <= s_io_align_pad(1).vsync_n;
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.field_n <= s_io_align_pad(1).field_n;
     data_out.avid    <= s_io_align_pad(1).avid;
     data_out.y       <= s_odl_q(31 downto 22);
     data_out.u       <= s_odl_q(21 downto 12);
     data_out.v       <= s_odl_q(11 downto 2);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(1).hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(1).vsync_n;
+        end if;
+    end process;
 
 end architecture oubliette;

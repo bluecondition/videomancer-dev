@@ -229,7 +229,7 @@ architecture quartz of program_top is
     signal s_vy   : unsigned(18 downto 0) := (others => '0');
     signal s_o1, s_o2 : unsigned(11 downto 0) := (others => '0');
     signal s_wp   : unsigned(7 downto 0) := (others => '0');
-    signal s_fc   : unsigned(9 downto 0) := (others => '0');
+    signal s_fc   : unsigned(10 downto 0) := (others => '0');
 
     -- seed
     signal s_yd   : unsigned(9 downto 0) := (others => '0');

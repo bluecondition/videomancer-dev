@@ -4,7 +4,7 @@
 # state beats in under P12; the nodes fall through to the ground (black or paper).  See orbital.vhd and orbital.py.
 
 [program]
-processing_delay_clks = 44
+processing_delay_clks = 48
 program_id = "com.czartroniks.orbital"
 program_name = "Orbital"
 program_version = "1.0.0"
@@ -111,41 +111,108 @@ suffix_label = "%"
 
 [[preset]]
 name = "Orbital"
+rotary_potentiometer_1 = 639
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Sloshing 2p"
 rotary_potentiometer_1 = 290
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 620
 
 [[preset]]
 name = "Beat Climax"
+rotary_potentiometer_1 = 639
+rotary_potentiometer_2 = 512
 rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Contour 5g"
 rotary_potentiometer_1 = 1000
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 620
 rotary_potentiometer_4 = 820
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Paper Plate"
 rotary_potentiometer_1 = 750
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 450
 
 [[preset]]
 name = "Neon Lines"
 rotary_potentiometer_1 = 460
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 620
+rotary_potentiometer_4 = 512
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 300
 
 [[preset]]
 name = "Big 1s"
 rotary_potentiometer_1 = 50
 rotary_potentiometer_2 = 300
+rotary_potentiometer_3 = 620
 rotary_potentiometer_4 = 900
+rotary_potentiometer_5 = 585
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 300
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs),

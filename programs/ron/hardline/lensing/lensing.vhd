@@ -64,6 +64,8 @@ use work.video_stream_pkg.all;
 use work.lensing_pkg.all;
 
 architecture lensing of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
     -- IO-align pad: 3 register stages after the program's own output so the
     -- data_in -> data_out latency (49 + 3 = 52 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -212,7 +214,7 @@ architecture lensing of program_top is
     -- [D] source field
     ----------------------------------------------------------------------
     signal s_ox    : unsigned(15 downto 0) := (others => '0');
-    signal s_ot    : unsigned(7 downto 0) := (others => '0');
+    signal s_ot    : unsigned(10 downto 0) := (others => '0');   -- 11 bits: 128 and 96 per field both close after 2048
     signal s_oxs   : unsigned(8 downto 0) := to_unsigned(102, 9);
     signal s_rcp   : unsigned(15 downto 0) := to_unsigned(1036, 16);  -- 2^28 / (IIR writes per field)
     signal s_osum  : unsigned(7 downto 0) := (others => '0');
@@ -1279,6 +1281,20 @@ begin
         end if;
     end process p_io_align_pad;
 
-    data_out <= s_io_align_pad(2);
+    data_out.y       <= s_io_align_pad(2).y;
+    data_out.u       <= s_io_align_pad(2).u;
+    data_out.v       <= s_io_align_pad(2).v;
+    data_out.avid    <= s_io_align_pad(2).avid;
+    data_out.field_n <= s_io_align_pad(2).field_n;
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io_align_pad(2).hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io_align_pad(2).vsync_n;
+        end if;
+    end process;
 
 end architecture lensing;

@@ -119,30 +119,105 @@ suffix_label = "%"
 
 [[preset]]
 name = "Init"
+rotary_potentiometer_1 = 57
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 460
 
 [[preset]]
 name = "Soft Pools"
+rotary_potentiometer_1 = 57
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Filigree"
+rotary_potentiometer_1 = 57
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Sunset"
+rotary_potentiometer_1 = 57
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 460
 
 [[preset]]
 name = "Mosaic"
+rotary_potentiometer_1 = 57
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 460
 
 [[preset]]
 name = "River"
 rotary_potentiometer_1 = 939
+rotary_potentiometer_2 = 409
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 460
 
 [[preset]]
 name = "Chop"
+rotary_potentiometer_1 = 57
 rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 742
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 620
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 460

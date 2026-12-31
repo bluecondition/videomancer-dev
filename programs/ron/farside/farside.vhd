@@ -74,6 +74,8 @@ use work.video_stream_pkg.all;
 use work.farside_pkg.all;
 
 architecture farside of program_top is
+    -- HSYNC / VSYNC wait for the program's own picture window (it opens four clocks after the source's)
+    signal s_hs_late, s_vs_late : std_logic_vector(3 downto 0) := (others => '1');
 
     constant C_LAT   : natural := 8;
     constant C_BLK   : unsigned(9 downto 0) := to_unsigned(64, 10);
@@ -1226,9 +1228,17 @@ begin
     data_out.y       <= s_io.y;
     data_out.u       <= s_io.u;
     data_out.v       <= s_io.v;
-    data_out.hsync_n <= s_io.hsync_n;
-    data_out.vsync_n <= s_io.vsync_n;
+    data_out.hsync_n <= s_hs_late(3);
+    data_out.vsync_n <= s_vs_late(3);
     data_out.avid    <= s_io.avid;
     data_out.field_n <= s_io.field_n;
+
+    p_sync_late : process (clk)
+    begin
+        if rising_edge(clk) then
+            s_hs_late <= s_hs_late(2 downto 0) & s_io.hsync_n;
+            s_vs_late <= s_vs_late(2 downto 0) & s_io.vsync_n;
+        end if;
+    end process;
 
 end architecture farside;

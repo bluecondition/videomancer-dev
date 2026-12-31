@@ -3,7 +3,7 @@
 # pixel, a microcoded field engine for the plane.  See tomogram.vhd and tomogram.py.
 
 [program]
-processing_delay_clks = 24
+processing_delay_clks = 28
 program_id = "com.czartroniks.tomogram"
 program_name = "Tomogram"
 program_version = "1.0.0"
@@ -114,51 +114,123 @@ suffix_label = "%"
 
 [[preset]]
 name = "Sponge Scan"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 870
+rotary_potentiometer_4 = 205
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Hexagram"
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 560
 rotary_potentiometer_3 = 1023
+rotary_potentiometer_4 = 205
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Carpet"
+rotary_potentiometer_1 = 0
 rotary_potentiometer_2 = 520
 rotary_potentiometer_3 = 0
+rotary_potentiometer_4 = 205
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Tetra Glow"
 rotary_potentiometer_1 = 192
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 870
+rotary_potentiometer_4 = 205
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Snow Lines"
 rotary_potentiometer_1 = 704
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 870
+rotary_potentiometer_4 = 205
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 900
 
 [[preset]]
 name = "Deep Zoom"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 870
 rotary_potentiometer_4 = 900
-linear_potentiometer_12 = 1023
+rotary_potentiometer_5 = 512
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
 
 [[preset]]
 name = "Vicsek Ember"
 rotary_potentiometer_1 = 832
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 870
+rotary_potentiometer_4 = 205
 rotary_potentiometer_5 = 400
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
 toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [[preset]]
 name = "Lattice Heat"
 rotary_potentiometer_1 = 960
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 870
+rotary_potentiometer_4 = 205
 rotary_potentiometer_5 = 640
-toggle_switch_10 = 1
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 716
 
 [firmware]
 # nextpnr placement seed for the stock LZX build (one seed, all 8 configs),

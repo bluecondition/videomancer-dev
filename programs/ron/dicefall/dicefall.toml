@@ -12,7 +12,7 @@
 # Author: czartroniks
 
 [program]
-processing_delay_clks = 12
+processing_delay_clks = 16
 program_id = "com.czartroniks.dicefall"
 program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"

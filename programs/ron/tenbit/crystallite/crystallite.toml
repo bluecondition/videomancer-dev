@@ -3,7 +3,7 @@
 # cells, bevelled plates, inlay and shatter; the camera as a stained-glass mosaic.  See crystallite.vhd and crystallite.py.
 
 [program]
-processing_delay_clks = 44
+processing_delay_clks = 48
 program_id = "com.czartroniks.crystallite"
 program_name = "Crystallite"
 program_version = "1.0.0"
@@ -115,52 +115,120 @@ suffix_label = "%"
 
 [[preset]]
 name = "Glass"
+rotary_potentiometer_1 = 0
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
+linear_potentiometer_12 = 600
 
 [[preset]]
 name = "Neon Shatter"
 rotary_potentiometer_1 = 960
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 512
 rotary_potentiometer_4 = 260
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 520
 
 [[preset]]
 name = "Basalt"
 rotary_potentiometer_1 = 192
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 110
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 520
 
 [[preset]]
 name = "Enamel"
 rotary_potentiometer_1 = 832
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 560
 
 [[preset]]
 name = "Facet Gems"
 rotary_potentiometer_1 = 320
+rotary_potentiometer_2 = 1023
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
 toggle_switch_7 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 640
 
 [[preset]]
 name = "Honeycomb"
 rotary_potentiometer_1 = 576
 rotary_potentiometer_2 = 230
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
 toggle_switch_8 = 1
+toggle_switch_9 = 0
 toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 560
 
 [[preset]]
 name = "Bevel Tiles"
 rotary_potentiometer_1 = 704
 rotary_potentiometer_2 = 0
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 300
+rotary_potentiometer_5 = 420
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
 toggle_switch_10 = 0
+toggle_switch_11 = 0
 linear_potentiometer_12 = 520
 
 [[preset]]
 name = "Cone Field"
 rotary_potentiometer_1 = 448
-toggle_switch_9 = 1
+rotary_potentiometer_2 = 1023
 rotary_potentiometer_3 = 820
+rotary_potentiometer_4 = 300
 rotary_potentiometer_5 = 800
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 1
+toggle_switch_11 = 0
 linear_potentiometer_12 = 700
