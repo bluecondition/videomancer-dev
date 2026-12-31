@@ -6,6 +6,33 @@ pixelation. v0.1.0 (2026-09-11) was flashed and liked ("cellcam is good",
 finalizing pass, built from a review of v0.1.0. v0.3.0 (2026-10-13) adds
 Ron's three Tier 2 picks on top. Neither is **flashed yet**.
 
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **No grey strip at the left any more.** Two causes, both cured in `p_pix`. The bleed started every line from
+  grey: on the line's first cell the shift is now 0 (`s_bk5`, stage 5), so the ease starts from the line's own
+  colour. The lag ring still held blanking for the first `s_lagx` pixels: the line's first cell colour is latched
+  (`s_uf13` / `s_vf13`), gets the dot crawl of the running pixel (stages 14-16) and stands in at stage 20 while
+  the counter `s_ld19` runs. With S7 Only it takes the edge weight in three steps (none, half, all); with S11 Mono
+  it stays off the edges. One flat colour at 1080p, K6 0 / 646 / 1023, S9 both ways: the whole line is one colour
+  (it was grey to column 85 at 646, 130 at 1023).
+- **K3 Gain has a drawing at the top instead of black** (S8 Raw only). A floor is taken off the edge value before
+  the gain: 0 up to K3 = 704, then a quarter of a brightness step (of 255) per gain step, 1.75 at the default,
+  9.75 at the top (`s_gflo`, stage 7; `s_e7` has two fraction bits now). A fixed floor of 5 was tried: it made the
+  default 100 codes lighter and the top was still mostly grain. Mean luma on the street clip at 1080p, old -> new:
+  default 220 -> 253, K3 900 115 -> 272, 1023 74 -> 333. Cells is bit for bit as before.
+- **Presets**: Comic Cells, White Wire and Live Blocks have the values they were made for again (S8 Cells, K1, K2,
+  K4, K5, K6). White Wire's K3 is 700 instead of 632: at 632 the wires were too dim.
+- **Outer pixel columns**: the edge pixel is its own neighbour in the [1 2 1] (stages 21-22), no longer a quarter
+  too dark.
+- **Same speed in every format**: the dot crawl steps in eighths of a quarter cycle per field (`s_ft`, `s_spd`:
+  4 / 5 / 8 / 10 at 60 / 50 / 30 / 24-25 fields). 1080p30 is as it was; 720p60 and SD crawl half as fast as before.
+- Description in plain words. Latency unchanged (24).
+
+Checked: Cells mode at 1080p30 against v1.0.2 d = 0.08 (the two outer columns), Raw with K3 600 d = 0.09.
+hd_analog 5,245 cells, 25 RAM, 88.4 MHz (seed 12), 93.1 (seed 1); hd_standalone 84.7 MHz (seed 12; it was 76.8).
+
+Build (stock LZX flow on core 1.0.3, seed 12, 8 of 8): MHz HD Analog 88.35, SD Analog 97.54, HD HDMI 96.56, SD HDMI 95.39, HD Dual 84.85, SD Dual 87.61, HD Standalone 84.68, SD Standalone 84.88; HD HDMI HSYNC -1.24 ns.
+
 ## Controls (v0.3.0)
 
 | Control | Does |

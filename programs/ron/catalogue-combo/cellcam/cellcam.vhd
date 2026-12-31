@@ -12,12 +12,14 @@
 --               whole picture (0 = clean)
 --   K2 Shape    cell height relative to its width: 1/4 (flat) .. square
 --               (centre) .. ~4x (tall)
---   K3 Gain     edge gain, exponential 1/8x..31x (2x at 50%)
+--   K3 Gain     edge gain, exponential 1/8x..31x (2x at 50%); Raw: above 69%
+--               the faintest steps drop out, so the top is a line drawing
 --   K4 Width    outline width 1..8 px (left side) / lines (top side); Raw:
 --               edges thickened Width px right and Width lines down
 --   K5 Hold     chroma held across 1..16 cells
 --   K6 Smear    chroma lag 0..127 px; past 25% the chroma also bleeds
---               (eases toward each new block over 8/16/32 px, x2 at HD)
+--               (eases toward each new block over 8/16/32 px, x2 at HD);
+--               a line starts from its own first colour
 --
 --   S7  Edges   drawn over the cells / edges only, on plain paper
 --   S8  Source  steps between cells / gradient of the live picture
@@ -37,7 +39,8 @@
 -- sizes the grid once per field from P12 / Shape / Hold (deadbanded) and
 -- centres it: start phases from (width/2) mod W and (height/2) mod R.
 -- Output: luma 64..940, highlight knee (white -> 770), [1 2 1] on Y/U/V
--- (HD HDMI bars).  Latency 23 clocks, all modes, blanking-gated.
+-- (HD HDMI bars), the line's outer pixels being their own neighbours.
+-- Latency 23 clocks, all modes, blanking-gated.
 --
 -- v0.3.2 (2026-10-17) resolution scaling: P12's cell size, the Shape
 -- height, K4's outline/raw widths and K6's lag are sizes on the 1080-line
@@ -69,6 +72,7 @@ architecture cellcam of program_top is
     signal s_io_align_pad : t_io_align_pad;
 
     constant C_LAT : integer := 23;
+    constant C_FLOOR0 : unsigned(6 downto 0) := to_unsigned(88, 7);   -- K3 / 8 where the grain floor starts
 
     -- [1 2 1] / 4 of three 10-bit taps
     function f_121(a, b, c : unsigned(9 downto 0)) return unsigned is
@@ -122,6 +126,7 @@ architecture cellcam of program_top is
     signal s_h15 : unsigned(13 downto 0) := (others => '0');
     signal s_gexp : unsigned(2 downto 0) := (others => '0');
     signal s_gman : unsigned(4 downto 0) := to_unsigned(16, 5);
+    signal s_gflo : unsigned(5 downto 0) := (others => '0');    -- Raw: steps up to this (quarters of 1/255) draw nothing
     signal s_lag : unsigned(6 downto 0) := (others => '0');
     signal s_bk0, s_bk : unsigned(2 downto 0) := (others => '0');   -- bleed shift (0 = none)
     signal s_crawl, s_cbase : unsigned(7 downto 0) := (others => '0');
@@ -187,7 +192,9 @@ architecture cellcam of program_top is
     signal s_blk0, s_top, s_first : std_logic := '1';
     signal s_wbank, s_lph : std_logic := '0';
     signal s_saw_active : std_logic := '0';
-    signal s_fph : unsigned(1 downto 0) := (others => '0');
+    signal s_ft : unsigned(4 downto 0) := (others => '0');      -- crawl clock, eighths of a quarter cycle
+    signal s_fph : unsigned(1 downto 0);                        -- its quarter cycle
+    signal s_spd : unsigned(3 downto 0) := to_unsigned(8, 4);   -- eighths a field (the 1080p30 speed in every format)
     signal s_hpar, s_bpar : std_logic := '0';
     signal s_r_bank, s_r_band, s_r_top, s_r_first, s_r_lph, s_r_swap : std_logic := '0';
 
@@ -199,16 +206,18 @@ architecture cellcam of program_top is
     signal s_cs5, s_nb5, s_fc5 : std_logic := '0';
     signal s_lu2, s_lv2, s_lu3, s_lv3, s_lu4, s_lv4 : unsigned(7 downto 0) := x"80";
     signal s_yr2, s_yrm, s_lp2, s_gx3, s_gy3 : unsigned(7 downto 0) := (others => '0');
-    signal s_gs4, s_pk5, s_raw6, s_e7 : unsigned(8 downto 0) := (others => '0');
+    signal s_gs4, s_pk5, s_raw6 : unsigned(8 downto 0) := (others => '0');
+    signal s_e7 : unsigned(10 downto 0) := (others => '0');     -- edge value, in quarters
     signal s_pc5 : unsigned(2 downto 0) := (others => '0');
     signal s_cy5, s_oy5 : unsigned(7 downto 0) := x"10";
     signal s_cu5, s_cv5 : unsigned(7 downto 0) := x"80";
     signal s_prev, s_hst6, s_vst6, s_y6 : unsigned(7 downto 0) := (others => '0');
     signal s_nb6 : std_logic := '0';
     signal s_ub6, s_vb6 : unsigned(15 downto 0) := x"8000";     -- chroma, 10.6 fixed point
+    signal s_bk5 : unsigned(2 downto 0) := (others => '0');     -- bleed shift, 0 on the line's first cell
     signal s_y7, s_y8, s_y9 : unsigned(7 downto 0) := (others => '0');
     signal s_u7, s_v7, s_u8, s_v8, s_u9, s_v9 : unsigned(9 downto 0) := to_unsigned(512, 10);
-    signal s_ep8 : unsigned(13 downto 0) := (others => '0');
+    signal s_ep8 : unsigned(15 downto 0) := (others => '0');
     signal s_es9 : unsigned(16 downto 0) := (others => '0');
     signal s_x8, s_x9, s_x10, s_x11 : unsigned(10 downto 0) := (others => '0');
     signal s_ev10, s_ev11, s_ev12 : unsigned(9 downto 0) := (others => '0');
@@ -230,6 +239,12 @@ architecture cellcam of program_top is
     signal s_wp, s_rp : unsigned(7 downto 0) := (others => '0');
     signal s_y17, s_y18, s_y19 : unsigned(9 downto 0) := (others => '0');
     signal s_lc19 : unsigned(15 downto 0) := x"8080";
+    signal s_uf13, s_vf13 : unsigned(9 downto 0) := to_unsigned(512, 10);   -- the line's first colour
+    signal s_wf13 : unsigned(1 downto 0) := (others => '1');
+    signal s_uf14, s_vf14 : unsigned(9 downto 0) := to_unsigned(512, 10);
+    signal s_uf15, s_vf15 : signed(11 downto 0) := to_signed(512, 12);      -- ... with the dot crawl
+    signal s_uf16, s_vf16 : unsigned(7 downto 0) := x"80";
+    signal s_ld19 : unsigned(6 downto 0) := (others => '0');    -- pixels left before the lagged colour arrives
     signal s_y20, s_u20, s_v20 : unsigned(9 downto 0) := (others => '0');
     signal s_yk20 : signed(10 downto 0) := (others => '0');
     signal s_y21, s_u21, s_v21 : unsigned(9 downto 0) := (others => '0');
@@ -249,6 +264,7 @@ begin
     s_sw_live  <= registers_in(6)(2);
     s_sw_white <= registers_in(6)(3);
     s_sw_mono  <= registers_in(6)(4);
+    s_fph <= s_ft(4 downto 3);
 
     p_ctrl : process(clk)
         variable v_q : unsigned(3 downto 0);
@@ -259,6 +275,13 @@ begin
             if s_crawl(7) = '1' then s_cbase <= s_crawl(6 downto 0) & '0'; else s_cbase <= (others => '0'); end if;
             s_gexp <= unsigned(registers_in(2)(9 downto 7));
             s_gman <= resize(unsigned(registers_in(2)(6 downto 3)), 5) + 16;
+            -- above 69 % the faintest steps (camera grain) drop out, more of
+            -- them the higher the gain: a quarter per gain step
+            if unsigned(registers_in(2)(9 downto 3)) > C_FLOOR0 then
+                s_gflo <= resize(unsigned(registers_in(2)(9 downto 3)) - C_FLOOR0, 6);
+            else
+                s_gflo <= (others => '0');
+            end if;
             s_w7 <= shift_left(resize(unsigned(registers_in(3)), 13), 3)
                     - resize(unsigned(registers_in(3)), 13) + 512;            -- K4 * 7 + 1/2
             s_wq <= s_w7(12 downto 10);
@@ -281,6 +304,12 @@ begin
                 when 5 | 6 | 14 => s_kx <= to_unsigned(683, 11); s_ky <= to_unsigned(683, 11);   -- 720p
                 when 1 | 2 | 10 => s_kx <= to_unsigned(1024, 11); s_ky <= to_unsigned(512, 11);  -- 1080i
                 when others     => s_kx <= to_unsigned(1024, 11); s_ky <= to_unsigned(1024, 11); -- 1080p
+            end case;
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 7 | 13     => s_spd <= to_unsigned(8, 4);    -- 30 fields a second
+                when 3 | 9 | 11 => s_spd <= to_unsigned(10, 4);   -- 24 and 25
+                when 1 | 5 | 8 | 12 => s_spd <= to_unsigned(5, 4);   -- 50
+                when others     => s_spd <= to_unsigned(4, 4);    -- 60
             end case;
             s_x1080 <= s_kx(10);
             s_wpl <= s_w * s_kx(5 downto 0);  s_wph <= s_w * s_kx(10 downto 6);
@@ -432,7 +461,7 @@ begin
                 s_sk <= s_p12h(9 downto 2); s_wd <= s_line_width; s_ht <= s_height;
                 s_hm1n <= s_h15(13 downto 10);
                 s_se <= s_k2h(9 downto 8); s_sm <= resize(s_k2h(7 downto 4), 5) + 16;
-                s_lcnt <= (others => '0'); s_fph <= s_fph + 1; s_saw_active <= '0';
+                s_lcnt <= (others => '0'); s_ft <= s_ft + s_spd; s_saw_active <= '0';
                 s_sq <= to_unsigned(1, 4);
             end if;
 
@@ -573,6 +602,7 @@ begin
                 else s_cu5 <= unsigned(s_rdU0); s_cv5 <= unsigned(s_rdV0); end if;
             end if;
             s_cs5 <= s_cs4; s_nb5 <= s_nb4; s_fc5 <= s_fc4;
+            if s_fc4 = '1' then s_bk5 <= (others => '0'); else s_bk5 <= s_bk; end if;
             -- raw edge widened to Width px (peak held Width-1 px)
             if s_avd4 = '0' then
                 s_pk5 <= (others => '0'); s_pc5 <= (others => '0');
@@ -593,9 +623,10 @@ begin
             s_vst6 <= f_absd(s_cy5, s_oy5);
             s_y6 <= s_cy5; s_nb6 <= s_nb5; s_raw6 <= s_pk5;
             -- chroma bleed: one-pole ease toward each block's colour, 10.6
-            -- fixed point (shift 0 = hard hold)
+            -- fixed point (shift 0 = hard hold); the line's first cell is
+            -- taken as it is, so the bleed starts from the line's own colour
             v_d := signed(shift_left(resize(s_cu5, 17), 8)) - signed(resize(s_ub6, 17));
-            case to_integer(s_bk) is
+            case to_integer(s_bk5) is
                 when 3 => v_d := shift_right(v_d, 3);
                 when 4 => v_d := shift_right(v_d, 4);
                 when 5 => v_d := shift_right(v_d, 5);
@@ -605,7 +636,7 @@ begin
             v_s := signed(resize(s_ub6, 17)) + v_d;
             s_ub6 <= unsigned(v_s(15 downto 0));
             v_d := signed(shift_left(resize(s_cv5, 17), 8)) - signed(resize(s_vb6, 17));
-            case to_integer(s_bk) is
+            case to_integer(s_bk5) is
                 when 3 => v_d := shift_right(v_d, 3);
                 when 4 => v_d := shift_right(v_d, 4);
                 when 5 => v_d := shift_right(v_d, 5);
@@ -620,27 +651,27 @@ begin
             if s_nb6 = '1' then v_h := s_hst6; else v_h := (others => '0'); end if;
             if s_r_band = '1' and s_r_top = '0' then v_v := s_vst6; else v_v := (others => '0'); end if;
             if s_sw_raw = '1' then
-                s_e7 <= s_raw6;
+                if (s_raw6 & "00") > s_gflo then s_e7 <= (s_raw6 & "00") - s_gflo; else s_e7 <= (others => '0'); end if;
             elsif v_h >= v_v then
-                s_e7 <= resize(v_h, 9);
+                s_e7 <= '0' & v_h & "00";
             else
-                s_e7 <= resize(v_v, 9);
+                s_e7 <= '0' & v_v & "00";
             end if;
             s_y7 <= s_y6; s_u7 <= s_ub6(15 downto 6); s_v7 <= s_vb6(15 downto 6);
 
-            -- 8-9: gain = (16 + m) * 2^e / 128; column of the edge-hold RAM
+            -- 8-9: gain = (16 + m) * 2^e / 128 (s_e7 has two fraction bits); column of the edge-hold RAM
             s_ep8 <= s_e7 * s_gman;
             s_y8 <= s_y7; s_u8 <= s_u7; s_v8 <= s_v7;
             if s_avid_sr(6) = '0' then s_x8 <= (others => '1'); else s_x8 <= s_x8 + 1; end if;
             case to_integer(s_gexp) is
-                when 0 => s_es9 <= resize(s_ep8(13 downto 5), 17);
-                when 1 => s_es9 <= resize(s_ep8(13 downto 4), 17);
-                when 2 => s_es9 <= resize(s_ep8(13 downto 3), 17);
-                when 3 => s_es9 <= resize(s_ep8(13 downto 2), 17);
-                when 4 => s_es9 <= resize(s_ep8(13 downto 1), 17);
-                when 5 => s_es9 <= resize(s_ep8, 17);
-                when 6 => s_es9 <= shift_left(resize(s_ep8, 17), 1);
-                when others => s_es9 <= shift_left(resize(s_ep8, 17), 2);
+                when 0 => s_es9 <= resize(s_ep8(15 downto 7), 17);
+                when 1 => s_es9 <= resize(s_ep8(15 downto 6), 17);
+                when 2 => s_es9 <= resize(s_ep8(15 downto 5), 17);
+                when 3 => s_es9 <= resize(s_ep8(15 downto 4), 17);
+                when 4 => s_es9 <= resize(s_ep8(15 downto 3), 17);
+                when 5 => s_es9 <= resize(s_ep8(15 downto 2), 17);
+                when 6 => s_es9 <= resize(s_ep8(15 downto 1), 17);
+                when others => s_es9 <= resize(s_ep8, 17);
             end case;
             s_y9 <= s_y8; s_u9 <= s_u8; s_v9 <= s_v8; s_x9 <= s_x8;
 
@@ -701,10 +732,31 @@ begin
                 s_u13 <= s_u12; s_v13 <= s_v12;
             end if;
             s_ca13 <= resize(s_ev12, 11) + resize(s_cbase, 11);
+            -- the line's first cell colour, for the pixels the lag leaves
+            -- empty at the left (stage 20), and how much of it this pixel
+            -- takes: Only = with the edge (none, half, all), Mono = off them
+            if s_avid_sr(11) = '1' and s_avid_sr(12) = '0' then
+                s_uf13 <= s_u12; s_vf13 <= s_v12;
+            end if;
+            if s_sw_mono = '1' then
+                if s_sw_only = '1' or s_hi12 = '1' then s_wf13 <= "00"; else s_wf13 <= "11"; end if;
+            elsif s_sw_only = '1' then
+                s_wf13 <= s_ev12(9 downto 8);
+            else
+                s_wf13 <= "11";
+            end if;
 
             -- 14: crawl amplitude (edge + base) * Crawl
             s_cp14 <= s_ca13 * s_crawl;
             s_y14 <= s_y13; s_u14 <= s_u13; s_v14 <= s_v13;
+            if s_wf13(1) = '1' then
+                s_uf14 <= s_uf13; s_vf14 <= s_vf13;
+            elsif s_wf13(0) = '1' then                     -- half way to neutral
+                s_uf14 <= s_uf13(9) & not s_uf13(9) & s_uf13(8 downto 1);
+                s_vf14 <= s_vf13(9) & not s_vf13(9) & s_vf13(8 downto 1);
+            else
+                s_uf14 <= to_unsigned(512, 10); s_vf14 <= to_unsigned(512, 10);
+            end if;
             if s_avid_sr(12) = '0' then s_dx14 <= (others => '1'); else s_dx14 <= s_dx14 + 1; end if;
 
             -- 15: dot crawl: U+ V+ U- V- every 4 px (SD) / 8 px (HD), inverted
@@ -720,6 +772,13 @@ begin
                 when others => s_u15 <= signed(resize(s_u14, 12)); s_v15 <= signed(resize(s_v14, 12)) - v_a;
             end case;
             s_y15 <= s_y14;
+            s_uf15 <= signed(resize(s_uf14, 12)); s_vf15 <= signed(resize(s_vf14, 12));
+            case to_integer(v_ph) is
+                when 0 => s_uf15 <= signed(resize(s_uf14, 12)) + v_a;
+                when 1 => s_vf15 <= signed(resize(s_vf14, 12)) + v_a;
+                when 2 => s_uf15 <= signed(resize(s_uf14, 12)) - v_a;
+                when others => s_vf15 <= signed(resize(s_vf14, 12)) - v_a;
+            end case;
 
             -- 16: legal chroma (into the lag ring)
             if s_u15 < 0 then s_u16 <= (others => '0');
@@ -729,20 +788,31 @@ begin
             elsif s_v15 > 1023 then s_v16 <= (others => '1');
             else s_v16 <= unsigned(s_v15(9 downto 0)); end if;
             s_y16 <= s_y15;
+            if s_uf15 < 0 then s_uf16 <= (others => '0');
+            elsif s_uf15 > 1023 then s_uf16 <= (others => '1');
+            else s_uf16 <= unsigned(s_uf15(9 downto 2)); end if;
+            if s_vf15 < 0 then s_vf16 <= (others => '0');
+            elsif s_vf15 > 1023 then s_vf16 <= (others => '1');
+            else s_vf16 <= unsigned(s_vf15(9 downto 2)); end if;
 
             -- 17-19: luma waits out the ring (read 1 + lag behind)
             s_y17 <= s_y16; s_y18 <= s_y17; s_y19 <= s_y18;
             s_lc19 <= unsigned(s_rdC);
+            if s_avid_sr(17) = '0' or s_avid_sr(18) = '0' then s_ld19 <= s_lagx;
+            elsif s_ld19 /= 0 then s_ld19 <= s_ld19 - 1; end if;
 
-            -- 20: merge; knee prep
+            -- 20: merge; knee prep; until the lagged colour arrives the line
+            -- shows its own first colour (the dots there need no alignment)
             s_y20 <= s_y19; s_yk20 <= signed(resize(s_y19, 11)) - 600;
-            s_u20 <= s_lc19(15 downto 8) & "00"; s_v20 <= s_lc19(7 downto 0) & "00";
-
-            -- 21: highlight knee (940 -> 770), neutral outside avid so the
-            -- smoothing's edge taps read black
-            if s_avid_sr(19) = '0' then
-                s_y21 <= to_unsigned(64, 10); s_u21 <= to_unsigned(512, 10); s_v21 <= to_unsigned(512, 10);
+            if s_ld19 /= 0 then
+                s_u20 <= s_uf16 & "00"; s_v20 <= s_vf16 & "00";
             else
+                s_u20 <= s_lc19(15 downto 8) & "00"; s_v20 <= s_lc19(7 downto 0) & "00";
+            end if;
+
+            -- 21: highlight knee (940 -> 770); outside the line the last pixel
+            -- stays, so it is its own neighbour in the smoothing
+            if s_avid_sr(19) = '1' then
                 if s_yk20 > 0 then
                     s_y21 <= to_unsigned(600, 10) + unsigned(s_yk20(9 downto 1));
                 else
@@ -752,9 +822,12 @@ begin
             end if;
 
             -- 22-23: [1 2 1] on Y/U/V (output centre = s_ya), blanking gate
-            s_ya <= s_y21; s_yb <= s_ya;
-            s_ua <= s_u21; s_ub <= s_ua;
-            s_va <= s_v21; s_vb <= s_va;
+            s_ya <= s_y21; s_ua <= s_u21; s_va <= s_v21;
+            if s_avid_sr(21) = '0' then                    -- the first pixel is its own left neighbour
+                s_yb <= s_y21; s_ub <= s_u21; s_vb <= s_v21;
+            else
+                s_yb <= s_ya; s_ub <= s_ua; s_vb <= s_va;
+            end if;
             if s_avid_sr(21) = '1' then
                 s_y23 <= f_121(s_yb, s_ya, s_y21);
                 s_u23 <= f_121(s_ub, s_ua, s_u21);

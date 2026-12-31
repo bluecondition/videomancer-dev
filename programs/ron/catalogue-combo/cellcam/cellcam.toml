@@ -7,13 +7,13 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.cellcam"
 program_name = "Cellcam"
-program_version = "1.0.2"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
 categories = ["Mosaic", "Edges"]
 program_type = "processing"
-description = "Live pixelation zoom: cells outlined by the luma steps around them (or raw edges), with held, live or smeared chroma."
+description = "The camera picture cut into coloured cells with inked outlines; the slider grows the cells from tiny dots to big blocks."
 hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
@@ -39,7 +39,7 @@ initial_value = 679
 display_float_digits = 0
 suffix_label = "%"
 
-# Gain: exponential, 1/8x at 0, 2x at 50%, 31x at 100%
+# Gain: exponential, 1/8x at 0, 2x at 50%, 31x at 100%; Raw drops the faintest steps above 69%
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
 name_label = "Gain"
@@ -124,7 +124,7 @@ initial_value = 281
 display_float_digits = 1
 suffix_label = "%"
 
-# Presets: hand-written (capture from hardware when dialled in).
+# Presets: hand-written, all twelve controls each.
 [[preset]]
 name = "Default"
 rotary_potentiometer_1 = 1023
@@ -142,14 +142,14 @@ linear_potentiometer_12 = 281
 
 [[preset]]
 name = "Comic Cells"
-rotary_potentiometer_1 = 1023
+rotary_potentiometer_1 = 200
 rotary_potentiometer_2 = 256
 rotary_potentiometer_3 = 608
 rotary_potentiometer_4 = 146
-rotary_potentiometer_5 = 642
-rotary_potentiometer_6 = 646
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 24
 toggle_switch_7 = 0
-toggle_switch_8 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 0
 toggle_switch_11 = 0
@@ -158,17 +158,17 @@ linear_potentiometer_12 = 340
 [[preset]]
 name = "White Wire"
 rotary_potentiometer_1 = 800
-rotary_potentiometer_2 = 679
-rotary_potentiometer_3 = 632
-rotary_potentiometer_4 = 250
-rotary_potentiometer_5 = 642
-rotary_potentiometer_6 = 646
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 700
+rotary_potentiometer_4 = 146
+rotary_potentiometer_5 = 0
+rotary_potentiometer_6 = 24
 toggle_switch_7 = 1
-toggle_switch_8 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 0
 toggle_switch_10 = 1
 toggle_switch_11 = 1
-linear_potentiometer_12 = 281
+linear_potentiometer_12 = 240
 
 [[preset]]
 name = "Raw Crawl"
@@ -187,14 +187,14 @@ linear_potentiometer_12 = 0
 
 [[preset]]
 name = "Live Blocks"
-rotary_potentiometer_1 = 1023
-rotary_potentiometer_2 = 679
-rotary_potentiometer_3 = 766
-rotary_potentiometer_4 = 250
-rotary_potentiometer_5 = 642
+rotary_potentiometer_1 = 200
+rotary_potentiometer_2 = 512
+rotary_potentiometer_3 = 512
+rotary_potentiometer_4 = 146
+rotary_potentiometer_5 = 0
 rotary_potentiometer_6 = 600
 toggle_switch_7 = 0
-toggle_switch_8 = 1
+toggle_switch_8 = 0
 toggle_switch_9 = 1
 toggle_switch_10 = 0
 toggle_switch_11 = 0
