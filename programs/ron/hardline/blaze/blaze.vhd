@@ -4,12 +4,13 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- blaze.vhd  (Hardline set, v0.2.0 -- Bridget Riley's "Blaze": a sunburst whose rays zigzag ring by ring)
+-- blaze.vhd  (Hardline set, v1.1.0 -- Bridget Riley's "Blaze": a sunburst whose rays zigzag ring by ring)
 --
--- v0.2.0 (2026-11-16): self-motion, Hypnos-style.  K5 is SPEED (Skew is retired, fixed at 1/2 = even
--- chevrons): bipolar, +-24 counts of dead centre = still, up = the rings stream OUT of the centre, down = in;
--- exponential, 2^-12 .. 2^-2 ring per field.  A per-field ring-phase accumulator (20 bits = one ring, wraps
--- seamlessly) is divided by m once per field and folded into the log2-radius reference used by the ring
+-- Self-motion, Hypnos-style.  K5 is SPEED: bipolar, +-24 counts of dead centre = still, up = the rings stream
+-- OUT of the centre, down = in; exponential, 2^-12 .. 2^-2 ring per 1080p30 frame, the same speed in every video
+-- format (s_sp8 / s_k5 / s_khi scale the step).  While the rays are straight (Zigzag, Twist at its centre) the
+-- rings can't be seen and Speed turns the star instead.  A per-field ring-phase accumulator (one ring, wraps
+-- seamlessly; 3 more fraction bits) is divided by m once per field and folded into the log2-radius reference used by the ring
 -- coordinate, so the pixel path gains one subtract and no depth.  The spiral of the Checker keeps the
 -- unshifted coordinate (a whole ring of travel would otherwise turn it by Twist periods: a seam).
 --
@@ -30,7 +31,7 @@
 -- Both gradient terms fall as 1 / r, so the filter width is log2 w = LG(segment) - log2 r with one
 -- per-field constant per zigzag segment; the centre fades to flat grey on its own.
 --
--- Pipeline (stage N = N registers after s_dx; one latency, 40 clocks, in every mode):
+-- Pipeline (stage N = N registers after s_dx; one latency, 44 clocks, in every mode):
 --   S1 .. S15   |dx|, |dy| -> log2 hi, log2 lo -> log2 r, theta                       (Hypnos)
 --   S16         L = log2 r - LREF ; Rays * theta ; log2 r (Q6)
 --   S17, S18    v = m * L
@@ -58,7 +59,8 @@ architecture blaze of program_top is
     -- Labelled knobs at program load: the firmware writes a labelled default as its label number
     -- (0 .. N-1), while a turned knob or a preset writes a 0 .. 1023 position.  A value under N is taken
     -- as the label number and replaced by the middle of that label's zone, (2k + 1) x 512 / N, so the
-    -- program opens on the default the screen shows.
+    -- program opens on the default the screen shows.  Only until the knob first reads 16 or more (s_live3):
+    -- after that every value is a position, so the bottom of the travel is 4 rays.
     function f_lbl16(v : unsigned(9 downto 0)) return unsigned is
     begin
         if v < 16 then
@@ -84,6 +86,7 @@ architecture blaze of program_top is
         return v;
     end function;
     signal s_lbl3 : unsigned(9 downto 0) := (others => '0');   -- K4, label number -> zone middle
+    signal s_live3 : std_logic := '0';                         -- K4 has moved: a position, not a label number
     -- data_in -> data_out sync latency; must match processing_delay_clks in the TOML
     constant C_PROCESSING_DELAY_CLKS : natural := 40;
 
@@ -368,6 +371,7 @@ architecture blaze of program_top is
     signal c_gs, c_gm : std_logic := '0';
 
     signal s_sq    : unsigned(6 downto 0) := (others => '0');
+    signal s_kc    : signed(10 downto 0) := (others => '0');        -- K1 / K2 - 512
     signal s_tneg  : std_logic := '0';                              -- Twist < 0
     signal s_tw14  : unsigned(15 downto 0) := (others => '0');      -- |Twist|, Q14 periods
     constant s_s12 : unsigned(11 downto 0) := to_unsigned(2048, 12);   -- apex s, Q12 (fixed: even chevrons)
@@ -377,8 +381,13 @@ architecture blaze of program_top is
     signal s_u     : unsigned(9 downto 0) := (others => '0');
     signal s_ls    : unsigned(9 downto 0) := (others => '0');
     signal s_ssh   : unsigned(3 downto 0) := (others => '0');
-    signal s_spd   : unsigned(19 downto 0) := (others => '0');
-    signal s_anim  : unsigned(19 downto 0) := (others => '0');
+    signal s_sp8   : unsigned(3 downto 0) := to_unsigned(8, 4);       -- eighths of the 1080p30 step per field
+    signal s_k5    : std_logic := '0';
+    signal s_khi   : std_logic := '1';
+    signal s_spd   : unsigned(21 downto 0) := (others => '0');         -- (both with 3 fraction bits)
+    signal s_anim  : unsigned(22 downto 0) := (others => '0');
+    signal s_str8  : std_logic := '0';                              -- straight rays: Zigzag with Twist at its centre
+    signal s_star  : unsigned(15 downto 0) := (others => '0');      -- the straight star's turn, Q16 = one ray
     signal s_lref2 : signed(19 downto 0) := to_signed(C_LREF, 20);   -- s_lref + anim / m (Q14 octaves)
     signal s_m     : unsigned(10 downto 0) := to_unsigned(379, 11);    -- rings per octave, Q8
     signal s_m9    : unsigned(8 downto 0) := to_unsigned(379, 9);      -- its mantissa: m = m9 << (K3 octave) >> 1
@@ -576,7 +585,7 @@ architecture blaze of program_top is
     ----------------------------------------------------------------------
     -- source field (camera luma or the Osc lattice -> box -> vertical IIR)
     ----------------------------------------------------------------------
-    signal s_ot    : unsigned(7 downto 0) := (others => '0');
+    signal s_ot    : unsigned(10 downto 0) := (others => '0');         -- the lattice's drift, 3 fraction bits
     signal s_osum  : unsigned(7 downto 0) := (others => '0');
     signal s_sl, s_sfirst : unsigned(7 downto 0) := (others => '0');
     signal s_sv, s_svd : std_logic := '0';
@@ -588,7 +597,9 @@ architecture blaze of program_top is
     signal bx_q    : unsigned(7 downto 0) := (others => '0');
     signal s_bcnt  : unsigned(6 downto 0) := (others => '0');
     signal s_bsum  : unsigned(13 downto 0) := (others => '0');
-    signal s_bv, s_ev : std_logic := '0';
+    signal s_bv, s_ev, s_bvd : std_logic := '0';
+    signal s_top   : std_logic := '1';                               -- before / on the field's first active line
+    signal s_kshp  : unsigned(2 downto 0) := (others => '0');        -- the IIR shift in use: 0 on the first line
     signal s_bcol, s_ecol : unsigned(10 downto 0) := (others => '0');
     signal s_eb    : unsigned(11 downto 0) := (others => '0');        -- box, Q4
     type t_lb is array (0 to 1023) of unsigned(15 downto 0);
@@ -687,7 +698,9 @@ begin
     p_lbl : process(clk)
     begin
         if rising_edge(clk) then
-            s_lbl3 <= f_lbl16(unsigned(registers_in(3)));
+            if unsigned(registers_in(3)) >= 16 then s_live3 <= '1'; end if;
+            if s_live3 = '1' then s_lbl3 <= unsigned(registers_in(3));
+            else                  s_lbl3 <= f_lbl16(unsigned(registers_in(3))); end if;
         end if;
     end process;
 
@@ -714,6 +727,14 @@ begin
                 when 5 | 6 | 14 => s_ystp <= to_unsigned(256, 10); s_mcls <= "01"; s_ksh <= to_unsigned(4, 3);  -- 720p
                 when 1 | 2 | 10 => s_ystp <= to_unsigned(512, 10); s_mcls <= "00"; s_ksh <= to_unsigned(4, 3);  -- 1080i
                 when others     => s_ystp <= to_unsigned(256, 10); s_mcls <= "00"; s_ksh <= to_unsigned(5, 3);  -- 1080p
+            end case;
+            -- speed: 1080p30's in every format.  Eighths of its step per field (s_sp8): 60 fields 4, 50 fields 5,
+            -- 30 frames 8, 24 / 25 frames 10 = (4 or, s_k5, 5) << s_khi
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_sp8 <= to_unsigned(4, 4);  s_k5 <= '0'; s_khi <= '0';
+                when 1 | 5 | 8 | 12          => s_sp8 <= to_unsigned(5, 4);  s_k5 <= '1'; s_khi <= '0';
+                when 3 | 9 | 11              => s_sp8 <= to_unsigned(10, 4); s_k5 <= '1'; s_khi <= '1';
+                when others                  => s_sp8 <= to_unsigned(8, 4);  s_k5 <= '0'; s_khi <= '1';
             end case;
             -- log2(s): SD 1 octave, 720p log2(1.5) = 0.585 (Q14 9585)
             case s_mcls is
@@ -800,6 +821,7 @@ begin
         variable v_mx   : signed(11 downto 0);
         variable v_r    : unsigned(9 downto 0);
         variable v_dh   : signed(11 downto 0);
+        variable v_m12  : unsigned(11 downto 0);
         variable v_v    : signed(10 downto 0);
     begin
         if rising_edge(clk) then
@@ -850,10 +872,13 @@ begin
             if lz_x(15) = '0' then v_lg := to_signed(-2048, 12);
             else v_lg := signed(resize((to_unsigned(15, 4) - lz_n) & lz_x(14 downto 9), 12)); end if;
             if s_la > s_lgz then v_mx := resize(s_la, 12); else v_mx := s_lgz; end if;
-            -- K1 (state 34) or K2 (state 48) about the detent
-            if s_sq(4) = '0' then v_g := s_gl(0); else v_g := s_gl(1); end if;
-            v_k := signed(resize(v_g(13 downto 4), 11)) - to_signed(512, 11);
-            if abs(v_k) < C_DB then v_k := (others => '0'); end if;
+            -- K1 (read at state 33, used at 34) or K2 (47, 48) about the detent: 0 inside, and outside it the
+            -- distance to its edge, so the star leaves the centre without a jump
+            if s_sq(3) = '0' then v_g := s_gl(0); else v_g := s_gl(1); end if;
+            s_kc <= signed(resize(v_g(13 downto 4), 11)) - to_signed(512, 11);
+            if s_kc(10) = '1' then v_k := to_signed(C_DB - 1, 11); else v_k := to_signed(1 - C_DB, 11); end if;
+            v_k := s_kc + v_k;
+            if abs(s_kc) < C_DB then v_k := (others => '0'); end if;
 
             if data_in.vsync_n = '0' and s_prev_vsync = '1' and s_saw_avid = '1' then
                 s_vs_pulse <= '1';
@@ -939,15 +964,24 @@ begin
                             s_ra <= s_ls(5 downto 0) & "00";
                         when 41 =>
                             if s_vzero = '1' then s_spd <= (others => '0');
-                            else                  s_spd <= resize(unsigned(s_rqf(14 downto 6)), 20); end if;   -- 2^-12 .. 2^-11 ring
-                            s_ssh <= s_ls(9 downto 6);
+                            else                                          -- 2^-12 .. 2^-11 ring, x the format's eighths
+                                v_m12 := resize(unsigned(s_rqf(14 downto 6)) & "00", 12);
+                                if s_k5 = '1' then v_m12 := v_m12 + unsigned(s_rqf(14 downto 6)); end if;
+                                s_spd <= resize(v_m12, 22);
+                            end if;
+                            if s_khi = '1' then s_ssh <= s_ls(9 downto 6) + 1; else s_ssh <= s_ls(9 downto 6); end if;
                         when 56 =>
                             -- the ring phase: up = outward (the reference radius grows)
                             if s_vneg = '1' then s_anim <= s_anim - s_spd;
                             else                 s_anim <= s_anim + s_spd; end if;
+                            if s_tw14 = 0 and s_chk = '0' then s_str8 <= '1'; else s_str8 <= '0'; end if;
+                        when 60 =>
+                            -- straight rays: the rings can't be seen, so Speed turns the star instead (the default
+                            -- Speed: one ray in 3.4 s); with any Twist the turn is held, so nothing jumps
+                            if s_str8 = '1' then s_star <= f_addsub(s_star, resize(s_spd(21 downto 8), 16), s_vneg); end if;
                         when 57 =>
                             -- anim / m in Q14 octaves = ((anim16 << 7) / m9) >> I
-                            dv_n <= s_anim(19 downto 4) & "0000000";
+                            dv_n <= s_anim(22 downto 7) & "0000000";
                             dv_d <= s_m9;
                             dv_r <= (others => '0'); dv_q <= (others => '0'); dv_c <= to_unsigned(23, 5);
                         when 90 =>
@@ -1057,7 +1091,7 @@ begin
             dlh_q  <= dlh(to_integer(s_wa - C_XH));
             dla(to_integer(s_wa)) <= "0000" & std_logic_vector(s16_L0) & std_logic_vector(s16_lrq);
             dla_q  <= dla(to_integer(s_wa - C_XA));
-            dln(to_integer(s_wa)) <= std_logic_vector(s17_nt);
+            dln(to_integer(s_wa)) <= std_logic_vector(s17_nt + s_star);
             dln_q  <= dln(to_integer(s_wa - C_XN));
             dlp(to_integer(s_wa)) <= std_logic_vector(s22_phi);
             dlp_q  <= dlp(to_integer(s_wa - C_XP));
@@ -1534,9 +1568,9 @@ begin
     begin
         if rising_edge(clk) then
             -- oscillator: two triangle waves (512 virtual px) from the pixel and line counters, drifting
-            if s_vs_pulse = '1' then s_ot <= s_ot + 1; end if;
-            if s_mcls = "10" then v_ox := s_xcnt(7 downto 0) + s_ot; v_oy := s_lacc(15 downto 8) + s_ot;
-            else                  v_ox := s_xcnt(8 downto 1) + s_ot; v_oy := s_lacc(16 downto 9) + s_ot; end if;
+            if s_vs_pulse = '1' then s_ot <= s_ot + s_sp8; end if;
+            if s_mcls = "10" then v_ox := s_xcnt(7 downto 0) + s_ot(10 downto 3); v_oy := s_lacc(15 downto 8) + s_ot(10 downto 3);
+            else                  v_ox := s_xcnt(8 downto 1) + s_ot(10 downto 3); v_oy := s_lacc(16 downto 9) + s_ot(10 downto 3); end if;
             s_osum <= resize(f_tri7(v_ox), 8) + resize(f_tri7(v_oy), 8);
 
             -- the source sample: (luma >> 2) - 16, or the lattice
@@ -1566,12 +1600,17 @@ begin
             end if;
             s_bv <= s_sv; s_bcol <= s_col;
 
-            -- vertical IIR on the odd columns: q += (box - q) >> ksh   (box Q4, q Q5)
+            -- vertical IIR on the odd columns: q += (box - q) >> ksh   (box Q4, q Q5); the field's first line
+            -- loads the box itself (shift 0), so the last picture's bottom doesn't bend the top
+            s_bvd <= s_bv;
+            if s_vs_pulse = '1' then s_top <= '1';
+            elsif s_bvd = '1' and s_bv = '0' then s_top <= '0'; end if;
+            if s_top = '1' then s_kshp <= (others => '0'); else s_kshp <= s_ksh; end if;
             if s_mcls = "00" then s_eb <= s_bsum(13 downto 2); else s_eb <= s_bsum(12 downto 1); end if;
             s_eq <= lb_q1(12 downto 0);
             s_ev <= s_bv and s_bcol(0); s_ecol <= s_bcol;
             v_d := signed(resize(s_eb & '0', 15)) - signed(resize(s_eq, 15));
-            v_st := shift_right(v_d, to_integer(s_ksh));
+            v_st := shift_right(v_d, to_integer(s_kshp));
             v_d := signed(resize(s_eq, 15)) + v_st;
             lb_wd <= "000" & unsigned(v_d(12 downto 0));
             lb_we <= s_ev; lb_wa <= s_ecol(10 downto 1);

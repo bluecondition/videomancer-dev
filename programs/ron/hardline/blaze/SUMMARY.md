@@ -1,5 +1,26 @@
 # Blaze (Hardline)
 
+## v1.1.0, 2026-12-31 (approved changes of the program review)
+
+- **The straight star turns with Speed** (`blaze.vhd`, sequencer states 56 and 60, s_str8 / s_star): while S8 is Zigzag and Twist is zero a
+  16-bit phase (one ray = 2^16) takes s_spd / 256 per field and is added to every ray's angle (delay line dln). One ray in 3.4 s at
+  the default Speed, right of centre one way, left the other. With any Twist the phase is held, so nothing jumps and Blaze moves as before.
+- **X and Y leave the centre click without a jump** (s_kc, states 33 / 34 and 47 / 48): outside the click its width (13) is taken off.
+  K1 from 512: 525 no change, 526 moves the star by one count (d 115, was 346 for 14 counts at once), 498 the same on the other side.
+  The ends lose 2.5 % of their travel. All presets and the defaults sit on the click, so none moved.
+- **Rays: the bottom of the knob is 4 rays** (s_live3): values under 16 are label numbers only until the knob first reads 16 or more.
+- **Top edge** (s_top, s_bvd, s_kshp): on the field's first line the vertical filter loads the picture's own value (shift 0), so the last
+  picture's bottom no longer bends the rays at the top (two stills with different bottoms: the first 5 % of rows differed by d 469, now 0). The only change at the
+  published settings.
+- **Same speed in every format** (1080p30 is the reference and is unchanged, d = 0): the speed's mantissa is x 4 or x 5 and its shift one
+  more for the slow formats (s_sp8 = 4 at 60 fields, 5 at 50, 8 at 30, 10 at 24 / 25 eighths of the 1080p30 step); s_spd, s_anim and
+  the Osc drift s_ot carry three fraction bits more. The star turns by the same s_spd. 720p60
+  after 100 fields shows what the old version showed after 50 (d = 0; with Osc only the top 111 rows differ, the top-edge change).
+- Preset Init first (the defaults).
+- Old against new at the published registers: black input d = 0.00 for power-up and every preset; street d 8.9 .. 12.9, all from the top edge.
+- Size 6,851 cells, 23 RAM (HD Analog). Fmax HD Analog 81.6 MHz (seed 15, the TOML's), 78.4 (seed 1), 76.8 (seed 2); HD HDMI 80.3 on seed 15. Latency check PASS, 44.
+- Build (stock LZX flow on core 1.0.3, seed 15, 8 of 8): MHz HD Analog 81.56, SD Analog 79.50, HD HDMI 80.33, SD HDMI 75.92, HD Dual 78.43, SD Dual 70.36, HD Standalone 79.74, SD Standalone 83.04; HD HDMI HSYNC -2.18 ns.
+
 **v0.2.0 built 2026-11-16, not flashed.** Flash `out/rev_b/ron/hardline/blaze.vmprog`.
 
 v0.2.0 (Ron, 2026-11-16) adds Hypnos-style self-motion: K5 is now **Speed**, and the zigzag rings stream out
@@ -13,7 +34,7 @@ direction at every ring, so the flat disc reads as a stack of twisted cones. The
 is self-similar all the way to the centre: every ring is the same figure, smaller. The default frame is 24
 rays zigzagging through about 1.5 rings per octave of radius with even chevrons, the centre on the screen
 centre, the innermost 30 pixels fading to flat grey. At the power-up Speed the chevrons flow outward along
-the rays, about 1.2 rings per second, endlessly: the picture is self-similar, so the travel never jumps.
+the rays, about 0.6 rings per second, endlessly: the picture is self-similar, so the travel never jumps.
 
     v    = m * log2(r / 512 virtual px) - travel        m = rings per octave (K3); travel from K5 Speed
     t    = frac(v)                                       position inside the ring
@@ -35,7 +56,7 @@ per zigzag segment over r, and the centre fades to grey by itself.
 | K2 | Y | centre, vertical, same range |
 | K3 | Period | rings per octave of radius, 0.5 .. 8, exponential (default 1.5). The rings breathe about the 512-pixel radius |
 | K4 | Rays | 16 steps: 4 5 6 7 8 10 12 14 16 20 24 28 32 40 48 64 whole rays (default 24), with hysteresis |
-| K5 | Speed | ring travel (v0.2.0, replaced Skew), bipolar: a 48-count dead centre = still, up = the rings stream OUT of the centre, down = in. Exponential, 1 ring per 68 s just off the dead zone to 1/4 ring per field at either end (15 rings per second at 60 Hz). Default 844 (+65 %): about 1.2 rings per second outward. Zigzag: the chevrons flow along the rays; Checker: the ring family flows through the fixed spiral. Seamless: the ring phase wraps modulo one ring |
+| K5 | Speed | ring travel (v0.2.0, replaced Skew), bipolar: a 48-count dead centre = still, up = the rings stream OUT of the centre, down = in. Exponential, 1 ring per 137 s just off the dead zone to 7.5 rings per second at either end, the same in every format. Default 844 (+65 %): about 0.6 rings per second outward. While the rays are straight it turns the star (see v1.1.0). Zigzag: the chevrons flow along the rays; Checker: the ring family flows through the fixed spiral. Seamless: the ring phase wraps modulo one ring |
 | K6 | Camera | how far the camera (or Osc) bends the rays: 0 % none, 25 % half a ray period at white, 50 % one, 100 % (default) two |
 | S7 | Glide | On: X / Y ease 1/16 of the gap per field (never slower than 1 px per field, landing exactly); Period, Speed, Camera and Twist ease 1/16 per field (the speed eases, never the travelled phase, and nothing stops the travel but a speed of zero). Off: no easing, the value read at this field start is used this field. Either way a knob is followed only once it has moved 2 counts (pot jitter is held, not eased) |
 | S8 | Form | Zigzag / Checker: rays XOR rings, a radial checkerboard tunnel that Twist shears into a spiral checkerboard |
