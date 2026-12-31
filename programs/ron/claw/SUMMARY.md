@@ -1,4 +1,17 @@
-# CLAW (v0.5.0)
+# CLAW (v1.1.0)
+
+## v1.1.0, 2026-12-31: approved changes of the published-set review
+
+- **Auto no longer freezes with a prize in the claw.** `AP_PICK` (claw.vhd, autopilot) asked the game for a target and waited, but the game answers only when the claw is empty. It now tests `gm_mode = M_HOLD` first: gantry to the chute, `AP_LIFT`, `AP_CHUTE` drops it, then picking goes on. The request is set to `not gm_aq` instead of toggled: flipping Auto twice during a fall could cancel an open request, which froze it the same way.
+- **K4 Speed has eight steps** (was four): 1, 1.5, 2, 3, 4, 6, 8, 12 thirty-seconds of the way per 1/30 s, twice that up and down (`f_st` 5-10, 17, 18; one op per state). The default 512 keeps its speed.
+- **S10 Video also fills the toy TVs' screens**, at full contrast; the back wall stays dimmed. The screen has master colours of its own, 56..63 (`TV_SCREEN` in art/claw_layout.py, `tv_screen()` in art/claw_art.py); the pixel path decodes them (`r10_tv`) and p_vid passes the camera there. The regenerated art was compared pixel by pixel: no colour of any prize or theme changed.
+- **Picture edges:** the generated avid starts one clock earlier and the pad register r16 is gone (C_PIX 15), so the picture leaves with HSYNC. Latency stays 20. The Cb/Cr count from HSYNC stays even (was +2, now 0).
+- **K2 and K5:** the label-index decode is gone (both default to their first label), so the bottom of K5 is Classic, not Vaporwave.
+- **Same speed in every format:** `s_rate` counts eighths of the 1080p30 step per field; `s_adv` / `s_tick` are the whole 1/30 s steps. Bulbs, win flash, autopilot waits, joystick, claw opening, glide, fall and tumble use them. The claw's glide is scaled too, since it is the machine's motion, not a Glide on a knob. At 50 fields a falling prize is about 20 % slower than at 1080p30.
+- **Presets:** Classic is now Init; four new ones: Auto Vaporwave, Camera Toys, Rigged Jackpot, Back Row Pro.
+- **Checks:** 1080p30 power-up, Classic and Neon Grab are bit for bit the published pictures (`cmp.py --reg --t 7`, d = 0). `lat.sh` PASS (20 / 20). A held hat goes to the chute and Auto picks again, also with Rigged On (480p, 240 fields).
+- **Size:** HD Analog 6983 cells / 27 block RAMs, HD Dual 7089 / 28, SD Dual 7207 / 31. **`[firmware] seed = 3`** (was 6): HD Analog 77.05, HD HDMI 78.47, HD Dual 78.38, HD Standalone 82.54 MHz. Seed 6 stalls on HD Standalone and misses on HD HDMI (72.5); seed 7 misses on HD Dual (69.9).
+- Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 77.05, SD Analog 77.40, HD HDMI 78.47, SD HDMI 72.28, HD Dual 78.38, SD Dual 73.61, HD Standalone 82.54, SD Standalone 76.53; HD HDMI HSYNC -2.22 ns.
 
 ## Release build fit (2026-12-10, community release v1.0.0)
 

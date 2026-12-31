@@ -4,19 +4,20 @@
 -- This file is part of Videomancer Community Programs.
 -- See LICENSE file in the repository root for full license text.
 --
--- CLAW (v0.5.0) -- an arcade claw machine seen through
+-- CLAW (v1.1.0) -- an arcade claw machine seen through
 -- the glass, filling the screen: marquee with chasing bulbs, chrome bezel,
 -- gantry rail + carriage, cable and a three-prong chrome claw, a heaped pile
 -- of video-toy prizes, an acrylic prize chute, and the cabinet base with
 -- its prize-door window.  "Vinyl toy" style: 5-unit dark outlines, flat
 -- base + highlight + shadow, rounded corners everywhere.
 --
--- v0.1.0 scope (phases 1-2 of the design plan + a minimal phase 3): the static
--- scene, the claw's motion and a grab / carry / win / drop loop.  K1 gantry
--- X (glide), K2 depth row, K3 grip tolerance, K4 glide speed, K5 cabinet
--- theme (6), P12 cable, S7 open/close (any edge: close low over a prize =
--- grab, open over the chute = WIN), S10 video on the back wall.  Sequences,
--- tumble physics, sway, attract and rigging come in later phases.
+-- K1 gantry X (glide), K2 depth row, K3 grip tolerance, K4 glide speed (8
+-- steps), K5 cabinet theme (6), K6 slip odds when rigged, P12 cable, S7
+-- open/close (any edge: close low over a prize = grab, open over the chute =
+-- WIN), S8 the machine plays itself, S9 closes by itself / by hand, S10 video
+-- on the back wall and on the toy TVs' screens, S11 rigged.
+-- Everything that moves by itself steps in eighths of its 1080p30 step per
+-- field (s_rate, from the timing ID), so all formats play at one speed.
 --
 -- Rendering (no frame buffer; everything per pixel, in raster order):
 --   * Coordinates are virtual 1080-line units (1920 x 1080 at 1080p/720p,
@@ -52,13 +53,12 @@ use work.claw_pkg.all;
 architecture claw of program_top is
 
     constant C_LAT : natural := 20;          -- = processing_delay_clks
-    -- P0 -> output register depth.  KEEP IT AT 16 (with C_LAT = 20): the
-    -- encoders pair Cb/Cr by counting pixels from hsync, so changing this by
-    -- one clock moves the generated avid one pixel against hsync and swaps
-    -- U/V on hardware (v0.1/v0.2/v0.4.0 at 15 showed every colour swapped;
-    -- v0.3.1/v0.3.2 at 16 were correct).  Add or remove pixel stages in pairs,
-    -- or pad with a plain delay stage, never by one.
-    constant C_PIX : natural := 16;
+    -- P0 -> output register depth.  The generated avid rises 3 clocks after
+    -- the source's (4 when the source's hsync parity is off) and C_PIX + 2
+    -- clocks later it leaves: 3 + 15 + 2 = C_LAT, so the picture starts with
+    -- its HSYNC.  The encoders pair Cb/Cr by counting pixels from hsync: the
+    -- sum may only change in steps of two, or U/V swap on hardware.
+    constant C_PIX : natural := 15;
     -- the prize hole: hardwired element 16 (x from the right edge), slot 3;
     -- its slot code reuses E_MARQ_OUT's 0, which never lands in slot 3
     constant C_EL_HOLE_X0 : integer := -350;
@@ -68,7 +68,7 @@ architecture claw of program_top is
     constant C_EL_HOLE_RC : integer := 1;
     constant C_EL_HOLE_SLOT : integer := 3;
     constant E_HOLE : natural := 0;
-    constant C_HW_UV_SWAP : boolean := true;  -- correct together with C_PIX = 16 (HW-confirmed v0.3.1/v0.3.2)
+    constant C_HW_UV_SWAP : boolean := true;  -- correct with an even avid-to-hsync offset (HW-confirmed v0.3.1/v0.3.2 at +2; now 0)
 
     subtype t_c is signed(12 downto 0);      -- virtual coordinate
 
@@ -122,7 +122,7 @@ architecture claw of program_top is
     signal g_hsq, g_hsr, g_avq, g_avr : std_logic := '0';
     signal g_ph, g_arm, g_par, g_sel, g_avid : std_logic := '0';
     signal g_pc   : unsigned(3 downto 0) := to_unsigned(8, 4);
-    signal g_rsr  : std_logic_vector(2 downto 0) := (others => '0');
+    signal g_rsr  : std_logic_vector(1 downto 0) := (others => '0');
     signal g_cnt  : unsigned(11 downto 0) := (others => '0');
     signal g_wm1  : unsigned(11 downto 0) := to_unsigned(1919, 12);
 
@@ -132,6 +132,13 @@ architecture claw of program_top is
     signal s_xs     : unsigned(2 downto 0) := to_unsigned(2, 3);
     signal s_ys     : unsigned(11 downto 0) := to_unsigned(256, 12);
     signal s_sd     : std_logic := '0';
+    -- same speed in every format: eighths of the 1080p30 step per field, and
+    -- the whole 1/30 s steps that have passed with this field (0, 1 or 2)
+    signal s_rate   : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_frac   : unsigned(2 downto 0) := (others => '0');
+    signal s_fsum   : unsigned(4 downto 0) := (others => '0');
+    signal s_adv    : unsigned(1 downto 0) := "01";
+    signal s_tick   : std_logic := '1';
     signal s_vw     : t_c := to_signed(1920, 13);
     signal s_vw2    : t_c := to_signed(960, 13);
     signal s_xa     : unsigned(12 downto 0) := (others => '0');
@@ -163,7 +170,8 @@ architecture claw of program_top is
     signal f_yq     : signed(15 downto 0) := to_signed(C_CLAW_Y_MIN * 16, 16);
     signal f_dx, f_dy : signed(15 downto 0) := (others => '0');
     signal f_g      : unsigned(2 downto 0) := to_unsigned(3, 3);
-    signal f_s, f_s2 : signed(15 downto 0) := (others => '0');
+    signal f_s      : signed(15 downto 0) := (others => '0');
+    signal f_ax     : std_logic := '0';      -- glide pass: 0 = x, 1 = y
     signal f_sxl    : signed(15 downto 0) := (others => '0');
     -- win flash + autopilot
     signal s_wint   : unsigned(7 downto 0) := (others => '0');
@@ -491,14 +499,12 @@ architecture claw of program_top is
     signal r9_lift  : unsigned(2 downto 0) := (others => '0');
     signal r9_wall  : std_logic := '0';
     signal p10_q    : std_logic_vector(31 downto 0) := (others => '0');
-    signal r10_lift, r11_lift : unsigned(2 downto 0) := (others => '0');
-    signal r10_wall, r11_wall : std_logic := '0';
+    signal r10_lift : unsigned(2 downto 0) := (others => '0');
+    signal r10_wall, r10_tv, r11_vid : std_logic := '0';
+    signal r11_add  : unsigned(3 downto 0) := (others => '0');
     signal r11_q    : std_logic_vector(31 downto 0) := (others => '0');
     signal d_hz     : t_d2 := (others => (others => '0'));
-    signal r8_hz, r9_hz, r10_hz, r11_hz : unsigned(1 downto 0) := (others => '0');
-    signal r16_y, r16_u, r16_v : unsigned(9 downto 0) := (others => '0');
-    signal r11b_lift : unsigned(2 downto 0) := (others => '0');
-    signal r11b_wall : std_logic := '0';
+    signal r8_hz, r9_hz : unsigned(1 downto 0) := (others => '0');
     signal s_dflash, s_desc : std_logic := '0';
     signal r12_y, r12_u, r12_v : unsigned(9 downto 0) := (others => '0');
     signal c_y0, c_y1, c_u0, c_u1, c_v0, c_v1 : unsigned(9 downto 0) := (others => '0');
@@ -533,25 +539,6 @@ architecture claw of program_top is
         r(4 downto 1) := row;
         r(0) := h;
         return r;
-    end function;
-    -- glide step: d >> g (g = 1..5) as fixed slices
-    function f_sh(d : signed(15 downto 0); g : unsigned(2 downto 0)) return signed is
-    begin
-        case to_integer(g) is
-            when 1 => return shift_right(d, 1);
-            when 2 => return shift_right(d, 2);
-            when 3 => return shift_right(d, 3);
-            when 4 => return shift_right(d, 4);
-            when others => return shift_right(d, 5);
-        end case;
-    end function;
-    -- a zero step with a non-zero distance moves by one (glides always land)
-    function f_minstep(st, d : signed(15 downto 0)) return signed is
-    begin
-        if st = 0 and d /= 0 then
-            if d(15) = '1' then return to_signed(-1, 16); else return to_signed(1, 16); end if;
-        end if;
-        return st;
     end function;
     -- one quarter turn clockwise of an orientation (transpose, mirror, vflip):
     -- all 8 flip/rotate states, computed from the stamper's pixel mapping
@@ -663,6 +650,12 @@ begin
             s_xs  <= f_vstep_x(v_t);
             s_ys  <= f_vstep_y(v_t);
             g_wm1 <= f_width_m1(v_t);
+            case to_integer(unsigned(v_t)) is
+                when 0 | 2 | 4 | 6 | 10 | 14 => s_rate <= to_unsigned(4, 4);      -- 60 fields
+                when 1 | 5 | 8 | 12          => s_rate <= to_unsigned(5, 4);      -- 50
+                when 3 | 9 | 11              => s_rate <= to_unsigned(10, 4);     -- 24, 25
+                when others                  => s_rate <= to_unsigned(8, 4);      -- 30
+            end case;
             if f_vstep_x(v_t) = 4 then
                 s_sd <= '1'; s_vw <= to_signed(1440, 13); s_vw2 <= to_signed(720, 13);
                 s_wpairs <= to_signed(360, 11);
@@ -676,7 +669,7 @@ begin
     end process;
 
     ---------------------------------------------------------------------------
-    -- Generated avid: starts 2-3 clocks after the source avid rise at the
+    -- Generated avid: rises 3-4 clocks after the source avid's rise at the
     -- usual hsync parity, ends after the mode's width.
     ---------------------------------------------------------------------------
     p_gavid : process(clk)
@@ -692,7 +685,7 @@ begin
             else
                 g_ph <= not g_ph;
             end if;
-            g_rsr <= g_rsr(1 downto 0) & '0';
+            g_rsr <= g_rsr(0) & '0';
             if g_avr = '1' and g_arm = '1' then
                 g_arm    <= '0';
                 g_rsr(0) <= '1';
@@ -705,7 +698,7 @@ begin
             end if;
             if g_pc = 15 then g_par <= '1';
             elsif g_pc = 0 then g_par <= '0'; end if;
-            if (g_sel = '0' and g_rsr(1) = '1') or (g_sel = '1' and g_rsr(2) = '1') then
+            if (g_sel = '0' and g_rsr(0) = '1') or (g_sel = '1' and g_rsr(1) = '1') then
                 g_avid <= '1';
                 g_cnt  <= (others => '0');
             elsif g_avid = '1' then
@@ -765,6 +758,7 @@ begin
         variable v_nd  : unsigned(1 downto 0);
         variable v_ta, v_tb : unsigned(15 downto 0);
         variable v_jt  : signed(15 downto 0);
+        variable v_inc : signed(15 downto 0);
         variable v_len : unsigned(6 downto 0);
     begin
         if rising_edge(clk) then
@@ -792,7 +786,9 @@ begin
             -- (every pile row puts this inside the cable's range: no clamp)
             ap_ylow_n <= gm_ty + ap_roff;
             s_winfx <= '0';
-            if s_wint /= 0 then s_winfx <= '1'; end if;
+            if s_wint(7 downto 1) /= 0 then s_winfx <= '1'; end if;
+            s_fsum <= resize(s_frac, 5) + s_rate;
+            if s_adv /= 0 then s_tick <= '1'; else s_tick <= '0'; end if;
             case to_integer(f_st) is
                 when 0 =>
                     if s_vs_go = '1' then
@@ -814,14 +810,17 @@ begin
                             -- rises; a hand open re-arms auto-close
                             s_aclk <= s_open_t;
                         end if;
-                        -- win: the marquee bulbs flash for ~3 s
+                        -- win: the marquee bulbs flash for 6 s (180 steps; every
+                        -- timer here runs from N + 1 down to 1 or 0)
                         if gm_wtog /= f_wtq then
                             f_wtq  <= gm_wtog;
-                            s_wint <= to_unsigned(180, 8);
-                        elsif s_wint /= 0 then
-                            s_wint <= s_wint - 1;
+                            s_wint <= to_unsigned(181, 8);
+                        elsif s_wint(7 downto 1) /= 0 then
+                            s_wint <= s_wint - s_fsum(4 downto 3);
                         end if;
-                        s_phase <= s_phase + 1;
+                        s_phase <= s_phase + s_fsum(4 downto 3);
+                        s_adv   <= s_fsum(4 downto 3);
+                        s_frac  <= s_fsum(2 downto 0);
                         f_st <= to_unsigned(1, 5);
                     end if;
                 when 1 =>
@@ -867,51 +866,80 @@ begin
                     -- DROP flashes while the claw is on its way down
                     if f_dy > 32 then s_desc <= '1'; else s_desc <= '0'; end if;
                     s_dflash <= s_desc and s_phase(2);
-                    -- glide shift from K4 (speed): slow 5 .. fast 2
-                    f_g  <= to_unsigned(5, 3) - resize(f_k4(9 downto 8), 3);
+                    f_ax <= '0';
                     f_st <= to_unsigned(5, 5);
-                -- glide, one op per state: shift, min-step fix, add
+                -- glide, x then y, one op per state.  K4 (speed) has eight steps:
+                -- a frame at 1080p30 covers 1, 1.5, 2, 3, 4, 6, 8 or 12 thirty-seconds
+                -- of the way (y: twice that)
                 when 5 =>
-                    f_s  <= f_sh(f_dx, f_g);
+                    if f_ax = '0' then
+                        f_s <= f_dx;
+                        f_g <= to_unsigned(5, 3) - resize(f_k4(9 downto 8), 3);
+                    else
+                        f_s <= f_dy;
+                        f_g <= to_unsigned(4, 3) - resize(f_k4(9 downto 8), 3);
+                    end if;
                     f_st <= to_unsigned(6, 5);
                 when 6 =>
-                    f_s2 <= f_minstep(f_s, f_dx);
-                    f_st <= to_unsigned(8, 5);
-                when 8 =>
-                    f_xq <= f_xq + f_s2;
-                    f_sxl <= f_s2;                   -- gantry speed, for the joystick
-                    f_s  <= f_sh(f_dy, f_g - 1);
-                    f_st <= to_unsigned(9, 5);
+                    f_s <= shift_right(f_s, 1);
+                    f_g <= f_g - 1;
+                    if f_g = 1 then f_st <= to_unsigned(8, 5); end if;
+                when 8 | 10 =>
+                    -- 8: K4's half step (x1.5); 10: 50, 25 and 24 fields (x1.25)
+                    v_inc := (others => '0');
+                    if f_st(1) = '0' then
+                        if f_k4(7) = '1' then v_inc := shift_right(f_s, 1); end if;
+                        f_st <= to_unsigned(9, 5);
+                    else
+                        if (s_rate(1) or s_rate(0)) = '1' then v_inc := shift_right(f_s, 2); end if;
+                        f_st <= to_unsigned(17, 5);
+                    end if;
+                    f_s <= f_s + v_inc;
                 when 9 =>
-                    f_s2 <= f_minstep(f_s, f_dy);
+                    if f_ax = '0' then f_sxl <= f_s; end if;     -- gantry speed, for the joystick
+                    if s_rate(2) = '1' then f_s <= shift_right(f_s, 1); end if;   -- 60 and 50 fields: half
                     f_st <= to_unsigned(10, 5);
-                when 10 =>
-                    f_yq <= f_yq + f_s2;
-                    f_st <= to_unsigned(7, 5);
+                when 17 =>
+                    -- a zero step with way to go moves by one (glides always land;
+                    -- a negative distance never shifts down to zero)
+                    if f_s = 0 and ((f_ax = '0' and f_dx /= 0) or (f_ax = '1' and f_dy /= 0)) then
+                        f_s(0) <= '1';
+                    end if;
+                    f_st <= to_unsigned(18, 5);
+                when 18 =>
+                    if f_ax = '0' then
+                        f_xq <= f_xq + f_s;
+                        f_st <= to_unsigned(5, 5);
+                    else
+                        f_yq <= f_yq + f_s;
+                        f_st <= to_unsigned(7, 5);
+                    end if;
+                    f_ax <= '1';
                 when 7 =>
                     s_cx <= resize(f_xq(15 downto 4), 13);
                     s_cy <= resize(f_yq(15 downto 4), 13);
-                    if s_open_t = '1' then
+                    if s_tick = '0' then
+                        null;
+                    elsif s_open_t = '1' then
                         if s_open < C_OPEN_MAX then s_open <= s_open + 1; end if;
                     else
                         if s_open > C_OPEN_MIN then s_open <= s_open - 1; end if;
                     end if;
-                    -- labelled knobs: a fresh load writes the label INDEX (0..N-1)
-                    if f_ltu(f_k2, 3) then v_nd := f_k2(1 downto 0);
-                    elsif f_ltu(f_k2, 341) then v_nd := "00";
+                    -- labelled knobs: both start on their first label (index 0), so a
+                    -- fresh load's label index and a position decode alike
+                    if f_ltu(f_k2, 341) then v_nd := "00";
                     elsif f_ltu(f_k2, 682) then v_nd := "01";
                     else v_nd := "10"; end if;
                     if f_auto = '1' then v_nd := ap_d; end if;
                     s_cdepth <= v_nd;
                     -- a row change rocks the joystick forward / back for a moment
                     if v_nd /= s_cdepth then
-                        s_jpt <= to_unsigned(24, 5);
+                        s_jpt <= to_unsigned(25, 5);
                         if v_nd > s_cdepth then s_jpd <= '1'; else s_jpd <= '0'; end if;
-                    elsif s_jpt /= 0 then
-                        s_jpt <= s_jpt - 1;
+                    elsif s_jpt(4 downto 1) /= 0 then
+                        s_jpt <= s_jpt - s_adv;
                     end if;
-                    if f_ltu(f_k5, 6) then s_thhi <= f_k5(3 downto 0) + 4;
-                    elsif f_ltu(f_k5, 171) then s_thhi <= to_unsigned(4, 4);
+                    if f_ltu(f_k5, 171) then s_thhi <= to_unsigned(4, 4);
                     elsif f_ltu(f_k5, 341) then s_thhi <= to_unsigned(5, 4);
                     elsif f_ltu(f_k5, 512) then s_thhi <= to_unsigned(6, 4);
                     elsif f_ltu(f_k5, 683) then s_thhi <= to_unsigned(7, 4);
@@ -924,9 +952,11 @@ begin
                     v_jt := shift_right(f_sxl, 4);
                     if v_jt > 8 then v_jt := to_signed(8, 16);
                     elsif v_jt < -8 then v_jt := to_signed(-8, 16); end if;
-                    if resize(s_jo, 16) < v_jt then s_jo <= s_jo + 1;
+                    if s_tick = '0' then
+                        null;
+                    elsif resize(s_jo, 16) < v_jt then s_jo <= s_jo + 1;
                     elsif resize(s_jo, 16) > v_jt then s_jo <= s_jo - 1; end if;
-                    if s_jpt = 0 then
+                    if s_jpt(4 downto 1) = 0 then
                         s_jy <= to_signed(C_JOY_UP_Y, 13); s_jr <= to_signed(C_JOY_UP_R, 13);
                         s_jrc <= to_unsigned(C_JOY_UP_RC, 3);
                     elsif s_jpd = '1' then
@@ -984,7 +1014,12 @@ begin
                         case ap_st is
                             when AP_PICK =>
                                 ap_yt <= to_signed(C_CLAW_Y_MIN, 13);
-                                if gm_tok /= ap_tq then
+                                if gm_mode = M_HOLD then
+                                    -- Auto took over with a prize in the claw: the game
+                                    -- names no new target until it is gone, so win it first
+                                    ap_x  <= ap_cx;
+                                    ap_st <= AP_LIFT;
+                                elsif gm_tok /= ap_tq then
                                     ap_tq   <= gm_tok;
                                     ap_sent <= '0';
                                     ap_x    <= gm_tx;
@@ -993,7 +1028,7 @@ begin
                                     s_open_t <= '1';
                                     ap_st   <= AP_MOVE;
                                 elsif ap_sent = '0' then
-                                    f_areq  <= not f_areq;
+                                    f_areq  <= not gm_aq;     -- (never cancels one still open)
                                     ap_sent <= '1';
                                 end if;
                             when AP_MOVE =>
@@ -1004,15 +1039,15 @@ begin
                             when AP_LOWER =>
                                 if ap_arr = '1' then
                                     s_open_t <= '0';
-                                    ap_tmr   <= to_unsigned(30, 7);
+                                    ap_tmr   <= to_unsigned(31, 7);
                                     ap_st    <= AP_CLOSE;
                                 end if;
                             when AP_CLOSE =>
-                                if ap_tmr = 0 then
+                                if ap_tmr(6 downto 1) = 0 then
                                     ap_yt <= to_signed(C_CLAW_Y_MIN, 13);
                                     ap_st <= AP_LIFT;
                                 else
-                                    ap_tmr <= ap_tmr - 1;
+                                    ap_tmr <= ap_tmr - s_adv;
                                 end if;
                             when AP_LIFT =>
                                 if ap_arr = '1' then
@@ -1026,14 +1061,14 @@ begin
                             when AP_CHUTE =>
                                 if ap_arr = '1' then
                                     s_open_t <= '1';
-                                    ap_tmr   <= to_unsigned(70, 7);
+                                    ap_tmr   <= to_unsigned(71, 7);
                                     ap_st    <= AP_WAIT;
                                 end if;
                             when others =>               -- AP_WAIT
-                                if ap_tmr = 0 then
+                                if ap_tmr(6 downto 1) = 0 then
                                     ap_st <= AP_PICK;
                                 else
-                                    ap_tmr <= ap_tmr - 1;
+                                    ap_tmr <= ap_tmr - s_adv;
                                 end if;
                         end case;
                     end if;
@@ -1678,21 +1713,25 @@ begin
                     else
                         gs <= G_H0;
                     end if;
-                -- falling prize: gravity, a quarter turn every 4 frames, one bounce
+                -- falling prize: gravity, a quarter turn every 4 steps of 1/30 s, one
+                -- bounce; at 60 and 50 fields it moves half a step every field
                 when G_F0 =>
                     if gm_mode = M_FALL then
-                        if gm_fvy < 40 then gm_fvy <= gm_fvy + 3; end if;
-                        gm_rt <= gm_rt + 1;
+                        if s_tick = '1' then
+                            if gm_fvy < 40 then gm_fvy <= gm_fvy + 3; end if;
+                            gm_rt <= gm_rt + 1;
+                        end if;
                         gs <= G_F1;
                     else
                         gs <= G_H0;
                     end if;
                 when G_F1 =>
-                    gm_fy <= gm_fy + resize(gm_fvy, 13);
+                    if s_rate(2) = '1' then v_x := resize(shift_right(gm_fvy, 1), 13); else v_x := resize(gm_fvy, 13); end if;
+                    gm_fy <= gm_fy + v_x;
                     if gm_win = '1' then
                         gm_fx <= gm_fx + shift_right(gm_hdx, 2);
                     end if;
-                    if gm_rt(1 downto 0) = "11" then
+                    if gm_rt(1 downto 0) = "11" and s_tick = '1' then
                         -- a quarter turn clockwise every 4 frames:
                         -- (tr, mir, vf) -> (not tr, not vf, mir)
                         gm_ori(2) <= not gm_ori(2);
@@ -2264,21 +2303,31 @@ begin
 
             -- P10: palette EBR, P11: fabric
             p10_q <= C_CLAW_PAL(to_integer(r9_pa));
-            r10_lift <= r9_lift; r10_wall <= r9_wall; r10_hz <= r9_hz;
+            r10_lift <= r9_lift; r10_wall <= r9_wall;
+            -- the toy TVs' screens: palette 56..63, theirs alone (claw_layout.TV_SCREEN)
+            if r9_pa(7 downto 3) = "00111" then r10_tv <= '1'; else r10_tv <= '0'; end if;
             r11_q <= p10_q;
-            r11_lift <= r10_lift; r11_wall <= r10_wall; r11_hz <= r10_hz;
-
-
-            -- P12: lift (glass / acrylic), back-wall video
-            if r11_wall = '1' and s_vid_on = '1' then
-                v_y11 := resize(to_unsigned(32, 10) + shift_right(v_y, 1), 11) + shift_left(resize(r11_lift, 11), 3);
-                r12_u <= to_unsigned(256, 10) + shift_right(v_u, 1);
-                r12_v <= to_unsigned(256, 10) + shift_right(v_v, 1);
+            r11_vid <= s_vid_on and (r10_wall or r10_tv);
+            -- lift in steps of 8: palette 2x; video 1x, the dimmed wall 32 more
+            if s_vid_on = '1' and r10_wall = '1' then
+                r11_add <= resize(r10_lift, 4) + 4;
+            elsif s_vid_on = '1' and r10_tv = '1' then
+                r11_add <= resize(r10_lift, 4);
             else
-                v_y11 := resize(unsigned(r11_q(29 downto 20)), 11) + shift_left(resize(r11_lift, 11), 4);
+                r11_add <= r10_lift & '0';
+            end if;
+
+            -- P12: S10 video on the back wall (dimmed) and the TVs; glass / acrylic lift
+            if r11_vid = '1' then
+                v_y11 := resize(v_y, 11);
+                r12_u <= v_u;
+                r12_v <= v_v;
+            else
+                v_y11 := resize(unsigned(r11_q(29 downto 20)), 11);
                 r12_u <= unsigned(r11_q(19 downto 10));
                 r12_v <= unsigned(r11_q(9 downto 0));
             end if;
+            v_y11 := v_y11 + shift_left(resize(r11_add, 11), 3);
             if v_y11 > 1000 then r12_y <= to_unsigned(1000, 10); else r12_y <= v_y11(9 downto 0); end if;
 
             -- P13: [1 2 1] window; P14: filtered centre
@@ -2289,7 +2338,7 @@ begin
             r14_u <= resize(shift_right(resize(r12_u, 12) + shift_left(resize(c_u0, 12), 1) + resize(c_u1, 12), 2), 10);
             r14_v <= resize(shift_right(resize(r12_v, 12) + shift_left(resize(c_v0, 12), 1) + resize(c_v1, 12), 2), 10);
             -- P15: luma toward black (white ~775), blanking gate, U/V swap
-            if d_gv(C_PIX - 2) = '0' then
+            if d_gv(C_PIX - 1) = '0' then
                 r15_y <= to_unsigned(64, 10);
                 r15_u <= to_unsigned(512, 10);
                 r15_v <= to_unsigned(512, 10);
@@ -2308,16 +2357,24 @@ begin
         end if;
     end process;
 
-    -- back-wall video tap: 2 clocks deep, black outside the source avid
+    -- video tap (S10): 2 clocks deep, black outside the source avid.  At half
+    -- contrast for the back wall, as it is for a toy TV's screen (r10_tv).
     p_vid : process(clk)
+        variable v_yy, v_uu, v_vv : unsigned(9 downto 0);
     begin
         if rising_edge(clk) then
             v_y0 <= data_in.y; v_u0 <= data_in.u; v_v0 <= data_in.v;
+            -- v0.5.0: swap U/V at the input tap too. The P15 output swap
+            -- (needed by the generated colours) also hit the camera video,
+            -- so green came out yellow and red came out blue (seen on hardware).
+            v_yy := unsigned(v_y0); v_uu := unsigned(v_v0); v_vv := unsigned(v_u0);
+            if r10_tv = '0' then
+                v_yy := shift_right(v_yy, 1);                      -- (+ 32 with the lift)
+                v_uu := v_uu(9) & not v_uu(9) & v_uu(8 downto 1);     -- 256 + u / 2
+                v_vv := v_vv(9) & not v_vv(9) & v_vv(8 downto 1);
+            end if;
             if s_sync(0)(2) = '1' then
-                -- v0.5.0: swap U/V at the input tap too. The P15 output swap
-                -- (needed by the generated colours) also hit the camera video,
-                -- so green came out yellow and red came out blue (seen on hardware).
-                v_y <= unsigned(v_y0); v_u <= unsigned(v_v0); v_v <= unsigned(v_u0);
+                v_y <= v_yy; v_u <= v_uu; v_v <= v_vv;
             else
                 v_y <= to_unsigned(64, 10); v_u <= to_unsigned(512, 10); v_v <= to_unsigned(512, 10);
             end if;
@@ -2338,11 +2395,9 @@ begin
             for i in 1 to C_PIX loop
                 d_gv(i) <= d_gv(i - 1);
             end loop;
-            -- P16: plain output delay (keeps C_PIX = 16: see the constant)
-            r16_y <= r15_y; r16_u <= r15_u; r16_v <= r15_v;
-            s_out.y       <= std_logic_vector(r16_y);
-            s_out.u       <= std_logic_vector(r16_u);
-            s_out.v       <= std_logic_vector(r16_v);
+            s_out.y       <= std_logic_vector(r15_y);
+            s_out.u       <= std_logic_vector(r15_u);
+            s_out.v       <= std_logic_vector(r15_v);
             s_out.avid    <= d_gv(C_PIX);
             s_out.hsync_n <= s_sync(C_LAT - 2)(0);
             s_out.vsync_n <= s_sync(C_LAT - 2)(1);

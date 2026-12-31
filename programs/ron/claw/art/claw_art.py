@@ -315,7 +315,9 @@ PRIZES = [
 MASTER_BUILT = [list(e) for e in L.MASTER]
 # colours the VHDL names directly (PA_*) stay put
 RESERVED = {"outline", "chrome_sh", "chrome", "chrome_hl", "white", "black", "black_hl",
-            "red_sh", "red", "red_hl", "bulb_on", "bulb_off"}
+            "red_sh", "red", "red_hl", "bulb_on", "bulb_off",
+            "yellow"}      # the eyeball shares it with the TV screen's old yellow
+TV_SLOTS = range(L.TV_BASE, L.NMASTER)      # the toy TV's screen, nobody else's
 FREE = []              # filled by build_sprites: slots no remaining sprite uses
 _next_spare = [0]      # count of slots handed out
 
@@ -324,7 +326,7 @@ def alloc_colour(rgb, tol=14.0):
     """Index of a master colour within tol of rgb, else a new spare slot."""
     best, bd = 0, 1e9
     for i in range(1, L.NMASTER):
-        if i in FREE:
+        if i in FREE or i in TV_SLOTS:
             continue
         d = sum((a - b) ** 2 for a, b in zip(MASTER_BUILT[i][1], rgb)) ** 0.5
         if d < bd:
@@ -381,6 +383,21 @@ def supplied_sprite(path):
     return close_outline(out)
 
 
+def tv_screen(a):
+    """Give the TV's screen its own master slots (56..63): the same colours, but
+    the VHDL knows them and puts the camera there."""
+    a = a.copy()
+    for n in L.TV_SCREEN:
+        m = a == M[n]
+        if n in ("red", "black"):          # the case and the frame use these too
+            box = np.zeros_like(m)
+            box[17:37, 24:28] = n == "red"
+            box[31:36, 15:23] = n == "black"
+            m &= box
+        a[m] = M["tv_" + n]
+    return a
+
+
 def build_sprites():
     # fallbacks first: whatever master colours they (and the VHDL) don't use
     # are free for the supplied art
@@ -389,9 +406,11 @@ def build_sprites():
     for i, (name, key, fn) in enumerate(PRIZES):
         if not os.path.exists(os.path.join(HERE, "supplied", key + ".png")):
             out[i] = (name, fn().downsample(), "fallback")
+            if key == "tv":
+                out[i] = (name, tv_screen(out[i][1]), "fallback")
             used |= set(int(v) for v in np.unique(out[i][1]))
     used |= {M[n] for n in RESERVED}
-    FREE[:] = [i for i in range(1, L.NMASTER) if i not in used]
+    FREE[:] = [i for i in range(1, L.TV_BASE) if i not in used]
     for i, (name, key, fn) in enumerate(PRIZES):
         if i not in out:
             out[i] = (name, supplied_sprite(os.path.join(HERE, "supplied", key + ".png")), "supplied")

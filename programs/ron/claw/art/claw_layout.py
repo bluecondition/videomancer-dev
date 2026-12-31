@@ -13,6 +13,7 @@ import random
 # red as blue with the swap on).
 #   0..63    master colours (0 = empty / transparent, never drawn); the depth
 #            haze is arithmetic at the output (row 1 x13/16, row 2 x5/8)
+#   56..63   the toy TV's screen (S10 Video puts the camera there)
 #   64..159  6 cabinet themes x 16 colours: addr = 64 + 16*theme + c
 # Supplied prize art adds its exact colours into the spare master slots.
 # ---------------------------------------------------------------------------
@@ -62,7 +63,12 @@ MASTER = [
     ("magenta",      (226, 60, 210)),
 ]
 NMASTER = 64
-MASTER += [("spare%d" % i, (0, 0, 0)) for i in range(len(MASTER), NMASTER)]
+# The toy TV's screen has colours of its own in the last eight slots: with S10
+# Video on, the VHDL shows the camera wherever a palette address is 56..63.
+TV_SCREEN = ("white", "yellow", "cyan", "green", "magenta", "red", "blue", "black")
+TV_BASE = NMASTER - len(TV_SCREEN)
+MASTER += [("spare%d" % i, (0, 0, 0)) for i in range(len(MASTER), TV_BASE)]
+MASTER += [("tv_" + n, dict(MASTER)[n]) for n in TV_SCREEN]
 assert len(MASTER) == NMASTER
 TH_BASE_ADDR = 64
 M = {name: i for i, (name, _) in enumerate(MASTER)}
