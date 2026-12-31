@@ -8,7 +8,7 @@ KIRLIAN v0.1.0 (Patchbay) - build hook.  Writes kirlian_pkg.vhd next to this fil
   C_KP_IPX  512 x 20  K3 Grain (block RAM): index S8 | raster class | K3 / 16 -> stripes per px Q16 (pitch 24 .. 6
                       virtual px, exponential; Lightning x 3) | the core width 0.6 px in Q6 stripes (2 .. 13)
   C_KP_RCH  16 x 8    a streamer's own reach in u units (u = 200 at the full reach): 200 (0.12 + 0.88 h^1.6)
-  C_KP_GLW  64 x 4    the halo's level by distance u / 4 (the wide glow, soft knee)
+  C_KP_GLW  64 x 6    the halo's level (Q2) by distance u / 4 plus the voltage's slide: exponential, 0 at the end
 """
 import math
 import os
@@ -74,7 +74,8 @@ def tables():
                 ipx.append((round(ip) << 4) | w1)
     t["IPX"] = (ipx, 20)
     t["RCH"] = ([round(200 * (0.12 + 0.88 * (h / 15) ** 1.6)) for h in range(16)], 8)
-    t["GLW"] = ([min(15, round(15 * math.exp(-i / 22.0) * (1 if i < 60 else 0))) for i in range(64)], 4)
+    e = lambda i: math.exp(-i / 24.0)
+    t["GLW"] = ([round(46 * (e(i) - e(64)) / (1 - e(64))) for i in range(64)], 6)
     return t
 
 

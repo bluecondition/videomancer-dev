@@ -1,8 +1,8 @@
-# Kirlian - Patchbay (v0.1.0, 2026-12-08): the camera on a Kirlian plate.
+# Kirlian - Patchbay (v1.1.0): the camera on a Kirlian plate.
 # The camera is keyed over the whole frame (dark = the object on the plate). A coarse map of the key gets a chamfer
 # distance transform in each vertical blank; its distance and slope steer violet streamers (eight orientations,
-# hashed reach / brightness / wander / forks / tip sparks, re-dealt by the crackle) off the outline into the light,
-# with root fur, a white-hot root line, a glow, a dark gap where two parts face each other, and horizontal arcs
+# hashed reach / brightness / forks / tip sparks, bent by K2, re-dealt by the crackle) off the outline into the light,
+# with root fur, a white-hot root line, a glow, a dark gap where two parts face each other, and whole horizontal arcs
 # across the gaps above 65 % voltage. The reduced plan approved on 2026-12-08 (no coins: a drifting oscillator
 # fills the frame with no signal). See kirlian.vhd and kirlian.py.
 
@@ -10,7 +10,7 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.kirlian"
 program_name = "Kirlian"
-program_version = "1.0.0"
+program_version = "1.1.0"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"

@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 czartroniks
 -- SPDX-License-Identifier: GPL-3.0-only
 --
--- Kirlian v0.1.0 -- Patchbay: the camera on a Kirlian plate
+-- Kirlian v1.1.0 -- Patchbay: the camera on a Kirlian plate
 --
 -- The camera is a key over the whole frame: its luma through an 8-px cell box, a one-pole down the screen and a
 -- ramp along the line, auto-ranged per field; the dark parts are the object on the plate, the light parts the plate
@@ -10,9 +10,12 @@
 -- chamfer distance transform in each vertical blank, in units of the streamers' reach; bilinearly interpolated it
 -- is the distance u from the outline, its slope the field direction (eight orientations) and the field strength
 -- (low on the ridge between two parts: the dark gap).  Per orientation a stripe coordinate (two small products)
--- counts across the field lines; each stripe is one streamer whose hash deals its reach, brightness, wander phase,
--- fork and tip spark, re-dealt by the crackle clock.  A finer stripe set is the root fur.  Horizontal arcs jump the
--- gaps above 65 % voltage.  Colourizer on the distance, white-hot root line at the key's threshold crossing, glow
+-- counts across the field lines; two zigzags of the distance bend it (K2), so whole streamers bend; each stripe is
+-- one streamer whose hash deals its reach, brightness, fork and tip spark, re-dealt by the crackle clock.  S7
+-- Negative: wide stripes with a big round tuft each.  A finer stripe set is the root fur.  Horizontal arcs jump the
+-- whole gaps, outline to outline, above 65 % voltage; the rows that carry one grow with it.  Motion is counted in
+-- eighths of a step a field: one speed at every field rate.  Colourizer on the distance, white-hot root line at the
+-- key's threshold crossing, glow
 -- from the distance.  Output conditioning: chroma [1 2 2 2 2 2 2 2 1]/16, luma [1 2 1]/4, blanking gate.
 library ieee;
 use ieee.std_logic_1164.all;
@@ -98,6 +101,8 @@ architecture kirlian of program_top is
     signal c_nr   : unsigned(5 downto 0) := to_unsigned(33, 6);
     signal c_ncw, c_nm1 : unsigned(10 downto 0) := to_unsigned(60, 11);
     signal s_lcnt : unsigned(10 downto 0) := (others => '0');
+    signal c_f8   : unsigned(3 downto 0) := to_unsigned(8, 4);   -- the motion's step a field in eighths (4 5 8 10: one speed)
+    signal c_lfs  : unsigned(7 downto 0) := to_unsigned(168, 8); -- the breathing's step (21 x c_f8)
 
     -- [B] switches and knobs (field latched / glided)
     signal s_s7, s_s8, s_s9, s_s10, s_src : std_logic := '0';
@@ -113,7 +118,7 @@ architecture kirlian of program_top is
     ---------------------------------------------------------------------------
     -- [S] source: camera luma, or the oscillator; K6 mix
     signal o_px, o_pd, o_ly, o_ld : unsigned(11 downto 0) := (others => '0');
-    signal o_t1, o_t2, o_t3 : unsigned(11 downto 0) := (others => '0');
+    signal o_t  : unsigned(14 downto 0) := (others => '0');       -- the drift, in eighths of a step
     signal o_fx, o_fy, o_fd : unsigned(4 downto 0) := (others => '0');
     signal o_s1, o_s2, o_s3 : unsigned(6 downto 0) := (others => '0');
     signal o_l  : unsigned(7 downto 0) := (others => '0');
@@ -136,7 +141,7 @@ architecture kirlian of program_top is
     signal l_sum : unsigned(10 downto 0) := (others => '0');
     signal l_mn  : unsigned(7 downto 0) := (others => '0');
     signal l_fc : std_logic := '1';
-    signal l_c1, l_c2, l_ed, l_ed2 : std_logic := '0';
+    signal l_c1, l_c2 : std_logic := '0';
     signal l_rr, l_rm : unsigned(8 downto 0) := (others => '0');
     signal l_top : std_logic := '1';
     signal l_lc  : unsigned(7 downto 0) := (others => '0');
@@ -205,8 +210,8 @@ architecture kirlian of program_top is
     signal f_r1  : unsigned(9 downto 0) := (others => '0');
     signal f_vf  : unsigned(9 downto 0) := (others => '0');
     signal f_rch : unsigned(9 downto 0) := to_unsigned(120, 10);
-    signal f_ep  : unsigned(15 downto 0) := (others => '0');
-    signal f_cr  : unsigned(15 downto 0) := (others => '0');
+    signal f_ep  : unsigned(16 downto 0) := (others => '0');      -- (three fraction bits, as f_cr)
+    signal f_cr  : unsigned(18 downto 0) := (others => '0');
     signal f_cm  : unsigned(8 downto 0) := (others => '0');      -- |K5 - 512| beyond the deadband
     signal c_a, c_b : unsigned(7 downto 0) := to_unsigned(32, 8);
     signal c_ip  : unsigned(15 downto 0) := to_unsigned(5461, 16);   -- stripes per px, Q16
@@ -214,12 +219,11 @@ architecture kirlian of program_top is
     signal c_ep  : unsigned(5 downto 0) := (others => '0');
     signal c_crw : unsigned(15 downto 0) := (others => '0');
     signal c_cc  : unsigned(2 downto 0) := (others => '0');      -- crackle membership (0 = none)
-    signal c_amp : unsigned(1 downto 0) := "01";                  -- wander amplitude (K2)
-    signal c_fk  : unsigned(2 downto 0) := "011";                 -- fork threshold (K2)
-    signal c_fs  : unsigned(1 downto 0) := "01";                  -- fork spread
+    signal c_bd  : unsigned(4 downto 0) := "01000";                -- the streamers' bend (K2)
+    signal c_fk  : unsigned(3 downto 0) := "0100";                -- eighths of them that fork (K2)
     signal c_f1, c_f2 : unsigned(8 downto 0) := (others => '0');  -- field strength thresholds (|g| / 16)
     signal c_arc : unsigned(3 downto 0) := (others => '0');       -- arc level (voltage above 65 %)
-    signal c_gw  : unsigned(1 downto 0) := "10";                  -- glow weight (voltage)
+    signal c_go  : unsigned(4 downto 0) := "00111";               -- the glow's place in its table (16 on = half as bright)
     signal c_dn  : std_logic := '0';                              -- constants done: the chamfer may run
     -- chamfer walk
     signal h_st  : unsigned(2 downto 0) := (others => '0');       -- 0 idle 1 forward 2 drain 3 backward 4 drain
@@ -259,8 +263,11 @@ architecture kirlian of program_top is
     signal b_row : unsigned(5 downto 0) := (others => '0');
     signal b_h   : unsigned(7 downto 0) := (others => '0');
     signal b_p1, b_p2 : unsigned(7 downto 0) := (others => '0');
-    signal r_z1, r_z2 : unsigned(7 downto 0) := (others => '0');
+    signal r_z1, r_z2, r_z3 : unsigned(4 downto 0) := (others => '0');
+    signal r_q  : unsigned(6 downto 0) := (others => '0');       -- 25/16 x
+    signal r_zs : unsigned(6 downto 0) := (others => '0');
     signal b_on  : std_logic := '0';
+    signal b_sh  : unsigned(3 downto 0) := (others => '0');       -- sixteenths of the rows that carry a bolt
 
     -- [G] field: u, orientation, strength (stages 8 .. 11)
     type t_u8d is array (natural range <>) of unsigned(7 downto 0);
@@ -285,6 +292,10 @@ architecture kirlian of program_top is
     signal q_x6, q_x11, q_x15, q_x16, q_y6, q_y11, q_y15, q_y16 : signed(19 downto 0) := (others => '0');
     signal q_px, q_py : signed(19 downto 0) := (others => '0');
     signal q_q   : signed(15 downto 0) := (others => '0');
+    signal q_z1, q_z2 : unsigned(7 downto 0) := (others => '0');  -- the bend: two zigzags of the distance
+    signal q_w   : signed(7 downto 0) := (others => '0');
+    signal q_wl, q_wh : signed(10 downto 0) := (others => '0');
+    signal q_cb  : signed(15 downto 0) := (others => '0');
     signal q_k12, q_k13 : unsigned(2 downto 0) := (others => '0');
 
     -- [E] the streamer evaluator (stages 14 .. 17) and the fur
@@ -295,10 +306,9 @@ architecture kirlian of program_top is
     signal e_br, e_tp, e_ev : std_logic := '0';
     signal e_ad, e_ab, e_adf : unsigned(6 downto 0) := (others => '0');
     signal e_gt, e_gtf, e_tip, e_br3 : std_logic := '0';
-    signal e_fd  : unsigned(7 downto 0) := (others => '0');
+    signal e_fd  : signed(9 downto 0) := (others => '0');
     signal e_i, e_if : unsigned(3 downto 0) := (others => '0');
     signal e_rf  : unsigned(7 downto 0) := (others => '0');
-    signal e_wn  : signed(9 downto 0) := (others => '0');
     signal e_sp  : signed(7 downto 0) := (others => '0');
     signal e_fo  : std_logic := '0';
 
@@ -307,6 +317,8 @@ architecture kirlian of program_top is
     signal c_s1, c_s2, c_s3 : unsigned(4 downto 0) := (others => '0');
     signal c_ob, c_ah, c_al, c_wh : std_logic := '0';
     signal c_u : unsigned(5 downto 0) := (others => '0');
+    signal c_gx : unsigned(6 downto 0) := (others => '0');
+    signal c_gl : unsigned(5 downto 0) := (others => '0');
     signal m_ix  : unsigned(5 downto 0) := (others => '0');
     signal m_pal, m_pf : unsigned(23 downto 0) := (others => '0');
     type t_u4l is array (natural range <>) of unsigned(3 downto 0);
@@ -361,6 +373,12 @@ begin
     begin
         if rising_edge(clk) then
             s_tid <= registers_in(8)(3 downto 0);
+            case to_integer(unsigned(s_tid)) is                 -- the field rate: 60, 50, 24 / 25, 30
+                when 0 | 2 | 4 | 6 | 10 | 14 => c_f8 <= to_unsigned(4, 4);  c_lfs <= to_unsigned(84, 8);
+                when 1 | 5 | 8 | 12          => c_f8 <= to_unsigned(5, 4);  c_lfs <= to_unsigned(105, 8);
+                when 3 | 9 | 11              => c_f8 <= to_unsigned(10, 4); c_lfs <= to_unsigned(210, 8);
+                when others                  => c_f8 <= to_unsigned(8, 4);  c_lfs <= to_unsigned(168, 8);
+            end case;
             if data_in.avid = '1' then
                 s_idle <= (others => '0');
             elsif s_idle /= 1023 then
@@ -452,12 +470,10 @@ begin
                 when others => null;
             end case;
 
-            -- K4 Colour: a register under 4 is the label index (program load); else 4 zones of 256 with
-            -- hysteresis (a new zone latches 16 counts inside it), the two ends exempt
+            -- K4 Colour: 4 zones of 256 with hysteresis (a new zone latches 16 counts inside it), the two ends
+            -- exempt (at program load the register holds the default's label index, 0: the first zone)
             s_k4 <= unsigned(registers_in(3));
-            if s_k4 < 4 then
-                c_col <= s_k4(1 downto 0);
-            elsif s_k4(9 downto 8) /= c_col then
+            if s_k4(9 downto 8) /= c_col then
                 if (s_k4(7 downto 4) /= "0000" and s_k4(7 downto 4) /= "1111")
                    or s_k4(9 downto 8) = "00" or s_k4(9 downto 8) = "11" then
                     c_col <= s_k4(9 downto 8);
@@ -526,13 +542,13 @@ begin
     begin
         if rising_edge(clk) then
             if g_start = '1' then
-                o_px <= o_t1; o_pd <= o_ld;
+                o_px <= o_t(14 downto 3) + shift_left(o_t(14 downto 3), 1); o_pd <= o_ld;
             else
                 o_px <= o_px + o_fx; o_pd <= o_pd + o_fd;
             end if;
             if s_zgo = '1' then
-                o_ly <= o_t2; o_ld <= o_t3;
-                o_t1 <= o_t1 + 3; o_t2 <= o_t2 - 2; o_t3 <= o_t3 + 1;
+                o_ly <= to_unsigned(0, 12) - shift_left(o_t(14 downto 3), 1); o_ld <= o_t(14 downto 3);
+                o_t <= o_t + c_f8;
                 case to_integer(c_xs) is          -- wavelengths ~510 / 680 / 1170 virtual px
                     when 2      => o_fx <= to_unsigned(8, 5); o_fy <= to_unsigned(6, 5); o_fd <= to_unsigned(3, 5);
                     when 3      => o_fx <= to_unsigned(12, 5); o_fy <= to_unsigned(9, 5); o_fd <= to_unsigned(5, 5);
@@ -609,7 +625,7 @@ begin
             else
                 -- blanking: the line's first pixels take the row above's first cell (not the previous line's tail)
                 pr_ra <= (others => '0');
-                l_acc <= unsigned(pr_f(11 downto 4)) & "000"; l_wh <= unsigned(pr_f(23 downto 12));
+                l_acc <= unsigned(pr_f(11 downto 4)) & "000"; l_wh <= unsigned(pr_f(23 downto 12)); l_lw <= unsigned(pr_f(23 downto 16));
                 l_st <= (others => '0'); l_fc <= '1';
             end if;
             if l_c1 = '1' then
@@ -666,7 +682,6 @@ begin
             l_w <= l_wh(11 downto 4);
             -- 7: object; the threshold distances
             if l_l < c_t or l_w < c_tw then k_obj(7) <= '1'; else k_obj(7) <= '0'; end if;
-            if xd(6)(11 downto 4) = 0 then l_ed <= '1'; else l_ed <= '0'; end if;
             v_d := signed(resize(l_l, 10)) - signed(resize(c_t, 10));
             if v_d < 0 then v_d := -v_d; end if;
             k_rb <= f_sat8(unsigned(v_d));
@@ -682,8 +697,7 @@ begin
                 when others => k_rbs <= shift_left(resize(k_rb, 12), 4); k_gbs <= shift_left(resize(k_gb, 12), 4);
             end case;
             -- 9: 15 - |d|
-            if k_rbs > 15 or l_ed2 = '1' then k_root(9) <= (others => '0'); else k_root(9) <= 15 - k_rbs(3 downto 0); end if;
-            l_ed2 <= l_ed;
+            if k_rbs > 15 then k_root(9) <= (others => '0'); else k_root(9) <= 15 - k_rbs(3 downto 0); end if;
             if k_gbs > 15 then k_glas(9) <= (others => '0'); else k_glas(9) <= 15 - k_gbs(3 downto 0); end if;
             k_obj(8 to 9) <= k_obj(7 to 8);
             -- 9 .. 14 in the block-RAM ring (with u)
@@ -803,7 +817,7 @@ begin
             case to_integer(c_xs) is
                 when 3 => v_cl := "01"; when 4 => v_cl := "10"; when others => v_cl := "00";
             end case;
-            f_ix <= s_s8 & v_cl & k_3(9 downto 4);
+            f_ix <= (s_s8 or s_s7) & v_cl & k_3(9 downto 4);
             f_ipq <= C_KP_IPX(to_integer(f_ix));
             f_ipf <= f_ipq;
         end if;
@@ -829,7 +843,7 @@ begin
                 f_st <= f_st + 1;
                 case to_integer(f_st) is
                     when 1 =>   -- breathing (triangle LFO, ~6.5 s): V = P12 (220 + tri x 9 / 64) / 256
-                        f_lfo <= f_lfo + 168;
+                        f_lfo <= f_lfo + c_lfs;
                         if f_lfo(15) = '1' then v_b := not f_lfo(14 downto 7); else v_b := f_lfo(14 downto 7); end if;
                         f_ms <= resize(k_p, 20);
                         f_mb <= resize(220 + shift_right(v_b, 3) + shift_right(v_b, 6), 10);
@@ -878,33 +892,41 @@ begin
                         if v_c < 0 then v_c := -v_c; end if;
                         if v_c < 31 then f_cm <= (others => '0');
                         else f_cm <= resize(unsigned(v_c) - 31, 9); end if;
-                    when 8 =>   -- the crackle epoch and the crawl
-                        if f_cm /= 0 then f_ep <= f_ep + 13 + shift_right(resize(f_cm, 11) + shift_left(resize(f_cm, 11), 1), 4); end if;
-                        if k_5(9) = '1' then f_cr <= f_cr + shift_right(f_cm, 5);
-                        else f_cr <= f_cr - shift_right(f_cm, 5); end if;
+                    when 8 =>   -- the crackle epoch's step and the crawl's, x the field rate's eighths
+                        f_ms <= resize(13 + shift_right(resize(f_cm, 11) + shift_left(resize(f_cm, 11), 1), 4), 20);
+                        f_mb <= resize(c_f8, 10);
+                        f_mp <= (others => '0'); f_mc <= (others => '0'); f_busy <= '1';
                     when 9 =>
+                        if f_cm /= 0 then f_ep <= f_ep + f_mp(16 downto 0); end if;
+                        f_ms <= resize(shift_right(f_cm, 5), 20);
+                        f_mb <= resize(c_f8, 10);
+                        f_mp <= (others => '0'); f_mc <= (others => '0'); f_busy <= '1';
+                    when 10 =>
+                        if k_5(9) = '1' then f_cr <= f_cr + f_mp(18 downto 0);
+                        else f_cr <= f_cr - f_mp(18 downto 0); end if;
+                    when 11 =>
                         c_w2 <= c_w1 + shift_left(c_w1, 1) - shift_right(c_w1, 1);
-                        c_ep <= f_ep(13 downto 8);
-                        c_crw <= f_cr;
+                        c_ep <= f_ep(16 downto 11);
+                        c_crw <= f_cr(18 downto 3);
                         if f_cm = 0 then c_cc <= "000"; else c_cc <= "011"; end if;
-                        -- K2 Branching: wander amplitude, fork share, fork spread (Lightning: bushier)
-                        if s_s8 = '1' then
-                            c_amp <= "11"; c_fk <= '1' & k_2(9 downto 8); c_fs <= "00";
-                        else
-                            c_amp <= k_2(9 downto 8); c_fk <= resize(k_2(9 downto 8), 3) + 1; c_fs <= not k_2(9 downto 8);
-                        end if;
+                        -- K2 Branching: the bend (0 .. 7 below the middle, 8 .. 22 above) and the share that forks
+                        -- (0 .. 8/8, Lightning 4/8 .. 8/8); no step of the share falls on the default
+                        if k_2(9) = '0' then c_bd <= "00" & k_2(8 downto 6);
+                        else c_bd <= resize(k_2(8 downto 6) & '0', 5) + 8; end if;
+                        if s_s8 = '1' then c_fk <= 4 + resize(shift_right(resize(k_2, 11) + 128, 8), 4);
+                        else c_fk <= resize(shift_right(resize(k_2, 11) + 64, 7), 4); end if;
                         -- field strength thresholds (|g| / 16 in Q5 u a cell against a): 0.3 a, 0.55 a
                         c_f1 <= resize(shift_right(c_a, 1) + shift_right(c_a, 2), 9);
                         c_f2 <= resize(c_a, 9) + shift_right(c_a, 2) + shift_right(c_a, 3);
                         c_b <= f_sat8(resize(c_a, 9) + shift_right(c_a, 2) + shift_right(c_a, 3) + shift_right(c_a, 5));
-                        -- arcs above 65 % voltage; glow by voltage
-                        if f_v > 665 then
-                            v_a := shift_right(f_v - 665, 4) + 3;
+                        -- arcs from P12 64 %, all the time (f_v breathes between 0.86 and 1 of P12); the glow grows with the voltage (Lightning, Negative: half of it)
+                        if k_p > 655 and f_v > 560 then
+                            v_a := shift_right(f_v - 560, 4) + 3;
                             if v_a > 15 then c_arc <= x"F"; else c_arc <= v_a(3 downto 0); end if;
                         else
                             c_arc <= (others => '0');
                         end if;
-                        c_gw <= f_v(9 downto 8);
+                        c_go <= (s_s8 or s_s7) & not f_v(9 downto 6);
                         c_dn <= '1';
                         f_st <= (others => '0');
                     when others => f_st <= (others => '0');
@@ -1091,7 +1113,9 @@ begin
             r_dy <= signed(resize(b_cnt, 8)) - signed(resize(shift_right(c_sb, 1), 8));
             b_h <= (b_row & "00") + (c_ep(2 downto 0) & c_ep(5 downto 1)) + (b_row(3 downto 0) & b_row(5 downto 2));
             if s_eol = '1' then
-                b_on <= b_h(2) xor b_h(5) xor b_row(0);
+                -- the share of the rows that carry a bolt grows with the voltage (2 .. 7 of 16), re-dealt by the crackle
+                b_sh <= resize(shift_right(resize(c_arc, 6) + shift_left(resize(c_arc, 6), 1), 3), 4) + 2;
+                if (b_h(5 downto 2) xor (b_row(0) & "00" & b_row(0))) < b_sh then b_on <= '1'; else b_on <= '0'; end if;
                 b_p1 <= b_h(6 downto 0) & b_h(7); b_p2 <= (b_h(3 downto 0) & b_h(7 downto 4)) xor x"5A";
             end if;
             -- the job: 1, 2 addresses; 4, 5 data; 6 difference; 7 product; 8 the column's values
@@ -1165,7 +1189,8 @@ begin
         variable v_e : signed(11 downto 0);
         variable v_j : signed(11 downto 0);
         variable v_z : unsigned(5 downto 0);
-        variable v_y : unsigned(7 downto 0);
+        variable v_y : unsigned(6 downto 0);
+        variable v_t : unsigned(4 downto 0);
     begin
         if rising_edge(clk) then
             -- 8: u and the slopes
@@ -1199,15 +1224,20 @@ begin
             elsif g_mag > resize(shift_right(c_f1, 1), 11) then g_fg(11) <= x"1";
             else g_fg(11) <= x"0"; end if;
             g_fg(12 to 17) <= g_fg(11 to 16);
-            -- arcs: the bolt's line in its row = two triangle zigzags along x (64 and 256 px), phased per row / epoch
-            v_z := xd(7)(5 downto 0) + b_p1(5 downto 0);
-            if v_z(5) = '1' then r_z1 <= "000" & not v_z(4 downto 0); else r_z1 <= "000" & v_z(4 downto 0); end if;
-            v_y := xd(7)(7 downto 0) + b_p2;
-            if v_y(7) = '1' then r_z2 <= "000" & not v_y(6 downto 2); else r_z2 <= "000" & v_y(6 downto 2); end if;
-            case to_integer(c_csv) is     -- +-15 lines at HD, +-8 / +-4 at SD
-                when 3      => v_j := signed(resize(shift_right(r_z1 + r_z2, 3), 12)) - 4;
-                when 4      => v_j := signed(resize(shift_right(r_z1 + r_z2, 2), 12)) - 8;
-                when others => v_j := signed(resize(shift_right(r_z1 + r_z2, 1), 12)) - 15;
+            -- arcs: the bolt's line in its row = three triangle zigzags along x (64, 82 and about 20 px, the last pushed
+            -- about by the second), phased per row / epoch.  6: 25/16 x;  7: zigzags;  8: their sum;  9: the line
+            r_q <= xd(5)(6 downto 0) + xd(5)(7 downto 1) + xd(5)(10 downto 4);
+            v_z := xd(6)(5 downto 0) + b_p1(5 downto 0);
+            if v_z(5) = '1' then r_z1 <= not v_z(4 downto 0); else r_z1 <= v_z(4 downto 0); end if;
+            v_y := r_q + b_p2(6 downto 0);
+            if v_y(6) = '1' then r_z2 <= not v_y(5 downto 1); else r_z2 <= v_y(5 downto 1); end if;
+            v_t := r_q(4 downto 0) + b_p1(5 downto 1) + r_z2(4 downto 1);
+            if v_t(4) = '1' then r_z3 <= '0' & not v_t(3 downto 0); else r_z3 <= '0' & v_t(3 downto 0); end if;
+            r_zs <= resize(r_z1, 7) + r_z2 + r_z3;
+            case to_integer(c_csv) is     -- +-19 lines at HD, +-10 / +-5 at SD
+                when 3      => v_j := signed(resize(shift_right(r_zs, 3), 12)) - 5;
+                when 4      => v_j := signed(resize(shift_right(r_zs, 2), 12)) - 10;
+                when others => v_j := signed(resize(shift_right(r_zs, 1), 12)) - 19;
             end case;
             v_e := resize(r_dy, 12) - v_j;
             if v_e < 0 then v_e := -v_e; end if;
@@ -1224,6 +1254,7 @@ begin
     ---------------------------------------------------------------------------
     p_q : process(clk)
         variable v_a, v_b : signed(19 downto 0);
+        variable v_w : signed(10 downto 0);
     begin
         if rising_edge(clk) then
             if av(7) = '0' then q_xq <= (others => '0'); else q_xq <= q_xq + c_ip; end if;
@@ -1264,31 +1295,45 @@ begin
             end case;
             if q_k12 > 4 then q_py <= -v_b; else q_py <= v_b; end if;
             q_k13 <= q_k12;
-            -- 13: q (Q8) + crawl
+            -- the bend (K2): two zigzags of the distance, their phase drifting slowly over the plate, shift the
+            -- stripes themselves, so whole streamers bend and never break.  9: phases;  10: w = tri1 + tri2 / 8;
+            -- 11, 12: x c_bd / 4, + crawl
+            q_z1 <= shift_left(u_d(8), 1) + unsigned(q_xd(8)(11 downto 4)) + q_yq(19 downto 12);
+            q_z2 <= shift_left(u_d(8), 3) + unsigned(q_xd(8)(10 downto 3)) - q_yq(18 downto 11);
+            q_w  <= signed(resize(f_abs7(signed(q_z1)), 8)) + signed(resize(shift_right(f_abs7(signed(q_z2)), 3), 8)) - 72;
+            v_w := (others => '0');
+            if c_bd(0) = '1' then v_w := resize(q_w, 11); end if;
+            if c_bd(1) = '1' then v_w := v_w + shift_left(resize(q_w, 11), 1); end if;
+            q_wl <= v_w;
+            v_w := (others => '0');
+            if c_bd(2) = '1' then v_w := resize(q_w, 11); end if;
+            if c_bd(3) = '1' then v_w := v_w + shift_left(resize(q_w, 11), 1); end if;
+            if c_bd(4) = '1' then v_w := v_w + shift_left(resize(q_w, 11), 2); end if;
+            q_wh <= v_w;
+            q_cb <= signed(c_crw) + (resize(q_wh, 16) + resize(shift_right(q_wl, 2), 16));
+            -- 13: q (Q8) + crawl + bend
             v_a := q_px + q_py;
-            q_q <= v_a(19 downto 4) + signed(c_crw);
+            q_q <= v_a(19 downto 4) + q_cb;
         end if;
     end process p_q;
 
     ---------------------------------------------------------------------------
     -- [E] THE STREAMER (stages 14 .. 17).  Stripe i = q's integer part: its hash deals reach, brightness, centre
-    -- jitter, wander phase, fork and tip; the crackle's members take the epoch into the hash.  Wander: two
-    -- triangle waves along the distance, growing from the root (K2).  Fork: a branch leaving the stem past half
-    -- its reach.  Three-level profiles (core, halo); a spark at the tip.  S7 Negative: short round tufts.
+    -- jitter, fork and tip; the crackle's members take the epoch into the hash.  (The bend is in q already.)
+    -- Fork: a branch leaving the stem past half its reach.  Three-level profiles (core, halo); a spark at the tip.
+    -- S7 Negative: big round tufts.
     -- The fur: stripes three times finer, short, straight.
     ---------------------------------------------------------------------------
     p_ev : process(clk)
         variable v_i : unsigned(7 downto 0);
         variable v_key : unsigned(11 downto 0);
-        variable v_t : unsigned(7 downto 0);
-        variable v_w : signed(10 downto 0);
-        variable v_c : signed(7 downto 0);
+        variable v_fd : signed(9 downto 0);
+        variable v_w1, v_w2 : unsigned(5 downto 0);
         variable v_sp : unsigned(7 downto 0);
         variable v_r : unsigned(7 downto 0);
         variable v_uf : unsigned(7 downto 0);
         variable v_l : unsigned(3 downto 0);
         variable v_q3 : signed(15 downto 0);
-        variable v_p : signed(13 downto 0);
     begin
         if rising_edge(clk) then
             -- E1 (14): hashes, offsets in the stripe (Q6, centred)
@@ -1303,19 +1348,14 @@ begin
             v_i := unsigned(v_q3(15 downto 8));
             e_hf <= resize((v_i(3 downto 0) + v_i(7 downto 4)) xor ('0' & q_k13) xor (c_ep(1 downto 0) & "00"), 12);
             e_dqf <= signed('0' & unsigned(v_q3(7 downto 2))) - 32;
-            -- E2 (15): reach, flags; wander = tri(2u + phase) + tri(8u + phase2) / 2, x u / 32
+            -- E2 (15): reach, flags
             v_r := C_KP_RCH(to_integer(e_h(3 downto 0)));
-            e_r <= v_r;
-            e_br <= e_h(4);
+            if s_s7 = '1' then e_r <= 96 + shift_right(v_r, 1); else e_r <= v_r; end if;     -- (Negative: all of them long)
+            e_br <= e_h(4) or s_s7;
             -- fork spread precomputed here (u_d(14) is this pixel's u; E3 sees it as u_d(15))
             v_uf := shift_right(v_r, 1);
-            if e_h(10 downto 8) < c_fk and u_d(14) > v_uf then
-                case to_integer(c_fs) is
-                    when 0      => v_sp := u_d(14) - v_uf;
-                    when 1      => v_sp := shift_right(u_d(14) - v_uf, 1);
-                    when 2      => v_sp := shift_right(u_d(14) - v_uf, 2);
-                    when others => v_sp := shift_right(u_d(14) - v_uf, 3);
-                end case;
+            if ('0' & e_h(10 downto 8)) < c_fk and u_d(14) > v_uf and s_s7 = '0' then
+                v_sp := u_d(14) - v_uf;
                 if v_sp > 40 then v_sp := to_unsigned(40, 8); end if;
                 e_fo <= '1';
             else
@@ -1326,44 +1366,33 @@ begin
             else e_sp <= not signed(resize(v_sp(5 downto 0), 8)); end if;
             e_tp <= e_h(11);
             e_ev <= e_h(5) or not s_s8;                 -- Lightning: half the stripes
-            v_t := shift_left(u_d(14), 1) + (e_h(11 downto 6) & "00");
-            v_w := signed(resize(f_abs7(signed(v_t xor x"80")), 11)) - 64;
-            v_t := shift_left(u_d(14), 3) + (e_h(5 downto 0) & "00");
-            v_w := v_w + shift_right(signed(resize(f_abs7(signed(v_t xor x"80")), 11)) - 64, 1);
-            v_p := resize(v_w * signed('0' & u_d(14)(7 downto 5)), 14);
-            case to_integer(c_amp) is
-                when 0      => e_wn <= resize(shift_right(v_p, 6), 10);
-                when 1      => e_wn <= resize(shift_right(v_p, 5), 10);
-                when 2      => e_wn <= resize(shift_right(v_p, 4), 10);
-                when others => e_wn <= resize(shift_right(v_p, 3), 10);
-            end case;
             e_dq2 <= resize(e_dq, 8) - signed(resize(e_h(1 downto 0) & "00", 8)) + 6;
             e_rf <= shift_right(C_KP_RCH(to_integer(e_hf(3 downto 0))), 2) + 10;
             e_adf <= f_abs7(resize(e_dqf, 8));
-            -- E3 (16): wander applied (K2 amplitude, pre-shifted in E2); |offset|; gate; fork branch
-            v_c := e_dq2 + resize(e_wn, 8);
-            if v_c > 30 then v_c := to_signed(30, 8); elsif v_c < -30 then v_c := to_signed(-30, 8); end if;
-            e_ad <= f_abs7(v_c);
-            if u_d(15) < e_r and e_ev = '1' then e_gt <= '1'; else e_gt <= '0'; end if;
-            if e_fo = '1' then e_ab <= f_abs7(v_c + e_sp);
+            -- E3 (16): |offset|; what is left of the streamer (Negative: of a tuft half as long); the fork's branch
+            e_ad <= f_abs7(e_dq2);
+            if s_s7 = '1' then v_fd := signed(resize(e_r, 10)) - signed(shift_left(resize(u_d(15), 10), 1));
+            else v_fd := signed(resize(e_r, 10)) - signed(resize(u_d(15), 10)); end if;
+            e_fd <= v_fd;
+            e_gt <= e_ev and not v_fd(9);
+            if e_fo = '1' then e_ab <= f_abs7(e_dq2 + e_sp);
             else e_ab <= (others => '1'); end if;
-            e_fd <= e_r - u_d(15);
-            e_tip <= e_tp;
+            e_tip <= e_tp and not s_s7;
             e_br3 <= e_br;
             if u_d(15) < e_rf then e_gtf <= '1'; else e_gtf <= '0'; end if;
             -- E4 (17): levels
             if s_s7 = '1' then
-                -- Negative: round tufts on the outline, a quarter of the reach
-                if u_d(16) < shift_right(e_fd + u_d(16), 2) and e_ad < c_w2 + shift_left(c_w1, 1) then v_l := x"C";
-                elsif u_d(16) < shift_right(e_fd + u_d(16), 1) and e_ad < c_w2 then v_l := x"5";
-                else v_l := x"0"; end if;
+                -- Negative: big round tufts on the outline: two thirds of the stripe wide, rounded off at the end
+                if e_fd(8 downto 4) >= 5 then v_w1 := to_unsigned(19, 6); else v_w1 := resize(unsigned(e_fd(6 downto 2)), 6); end if;
+                if e_fd(8 downto 4) >= 3 then v_w2 := to_unsigned(23, 6); else v_w2 := resize(unsigned(e_fd(5 downto 1)), 6); end if;
             else
-                if e_ad < c_w1 or e_ab < c_w1 then v_l := x"F";
-                elsif e_ad < c_w2 or e_ab < c_w2 then v_l := x"5";
-                else v_l := x"0"; end if;
-                if e_tip = '1' and e_fd < 8 and e_ad < c_w2 then v_l := x"F"; end if;
-                if e_gt = '0' then v_l := x"0"; end if;
+                v_w1 := c_w1; v_w2 := c_w2;
             end if;
+            if e_ad < v_w1 or e_ab < v_w1 then v_l := x"F";
+            elsif e_ad < v_w2 or e_ab < v_w2 then v_l := x"5";
+            else v_l := x"0"; end if;
+            if e_tip = '1' and e_fd < 8 and e_ad < v_w2 then v_l := x"F"; end if;
+            if e_gt = '0' then v_l := x"0"; end if;
             if e_ev = '0' then e_i <= x"0";
             elsif e_br3 = '1' then e_i <= v_l;
             else e_i <= ('0' & v_l(3 downto 1)) + shift_right(v_l, 2); end if;
@@ -1378,29 +1407,31 @@ begin
     ---------------------------------------------------------------------------
     p_col : process(clk)
         variable v_l : unsigned(6 downto 0);
-        variable v_g, v_e : unsigned(3 downto 0);
+        variable v_7 : unsigned(6 downto 0);
+        variable v_e : unsigned(3 downto 0);
         variable v_c : signed(12 downto 0);
     begin
         if rising_edge(clk) then
-            -- 18: partial levels (the glow by the distance; the streamers dimmed by the field strength in the gap)
-            if s_s10 = '0' then
-                v_g := C_KP_GLW(to_integer(u_d(17)(7 downto 2)));
-                if c_gw = 0 then v_g := shift_right(v_g, 1); end if;
-            else
-                v_g := (others => '0');
-            end if;
+            -- 16, 17: the glow by the distance (Q2 levels; c_go slides it down its exponential table)
+            c_gx <= resize(u_d(15)(7 downto 2), 7) + c_go;
+            if s_s10 = '0' and c_gx(6) = '0' then c_gl <= C_KP_GLW(to_integer(c_gx(5 downto 0)));
+            else c_gl <= (others => '0'); end if;
+            -- 18: partial levels (the glow's two fraction bits against noise: no terraces; the streamers dimmed by the
+            -- field strength in the gap)
             case to_integer(g_fg(17)) is
                 when 0      => v_e := shift_right(e_i, 2);
                 when 1      => v_e := shift_right(e_i, 1);
                 when others => v_e := e_i;
             end case;
             c_s1 <= resize(v_e, 5) + e_if;
-            c_s2 <= resize(v_g, 5) + k_root(17);
+            v_7 := resize(c_gl, 7) + (k_root(17) & m_gr(7 downto 6));
+            c_s2 <= v_7(6 downto 2);
             if s_s9 = '1' then c_s3 <= resize(k_glas(17), 5) + 3 + shift_right(k_root(17), 1);
             else c_s3 <= resize(shift_right(k_glas(17), 2), 5) + shift_right(k_root(17), 1); end if;
             c_ob <= k_obj(17);
-            if b_on = '1' and c_arc /= 0 and g_fg(17) < 2 and u_d(17) < 230 then
-                c_ah <= r_hit(17); c_al <= r_hal(17);
+            if b_on = '1' and c_arc /= 0 and u_d(17) < 230 then      -- from outline to outline; in a wide gap it thins out
+                c_ah <= r_hit(17) and not (u_d(17)(7) and u_d(17)(6));
+                if u_d(17)(7 downto 6) = "11" then c_al <= r_hit(17); else c_al <= r_hal(17); end if;
             else
                 c_ah <= '0'; c_al <= '0';
             end if;
@@ -1473,7 +1504,11 @@ begin
         if rising_edge(clk) then
             s_bah <= s_bah(6 downto 0) & av(C_F - 1);
             yd(1) <= s_yF;
-            for k in 2 to 5 loop yd(k) <= yd(k - 1); end loop;
+            yd(2) <= yd(1);
+            -- the first and the last pixel of a line are their own neighbours (yd(k) is valid with av(C_F + k))
+            if av(C_F + 2) = '1' then yd(3) <= yd(2); end if;
+            yd(4) <= yd(3);
+            if av(C_F + 4) = '1' then yd(5) <= yd(4); else yd(5) <= yd(3); end if;
             if s_bah = "00000000" then
                 s_bau <= to_unsigned(896, 11) + s_uF(9 downto 2); s_bav <= to_unsigned(896, 11) + s_vF(9 downto 2);
             else
