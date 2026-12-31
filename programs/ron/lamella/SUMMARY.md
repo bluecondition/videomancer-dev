@@ -1,5 +1,11 @@
 # Lamella — summary
 
+## v1.1.1, 2026-12-31: Copper is copper
+
+- Ron saw Copper blue on the hardware ("yes at 0 the palette looks blue", then "make it really copper"). The palette table is already in the output's colour order, but the output swapped U and V on every line whose HSYNC-to-picture distance is even, which is all of them in every HD format (only 480i was right). The swap (`out_swap`) is now for the stored camera colour (S7 Source) only.
+- Checked at 1080p30, 720p60 and 480i: the same mean colours per palette in every format; Source unchanged. The power-up picture turns from blue to copper, Ice is blue, Brass is yellow-orange, Chrome a little cooler. Presets keep their values and change colour with their palette.
+- Stock build 8/8 on seed 33: HD Analog 92.14, HD HDMI 104.74, HD Dual 94.89, HD Standalone 95.39 MHz.
+
 ## v1.1.0, 2026-12-31: approved changes of the published-set review
 
 - **Depth works over its whole travel** (p_seq steps 9 to 11): the slider is a share of the strongest lens the tile size allows, Sv = depth x min(192, cpt/16) and Sh = depth x min(128, cpc/16), instead of a product that was cut off afterwards. The default moved from 512 to 694 (68 %; the display now reads 0 to 100 %): the vertical lens is exactly the old one, the horizontal one a little stronger (86 against 73). 0 % and 100 % look as before.
@@ -8,7 +14,6 @@
 - **Edges**: the first and last pixel are their own neighbours in the [1 2 1] (x5 stays outside the line, d7 loads the first pixel).
 - Five new presets: Tall Slats, Glass Bricks, Inside Out, Loose Tiles, Night Plate. Between them they use every palette, Source, Concave, Shuffle and Negative.
 - Size: HD Analog 6,756 LC, 23 RAM; 98.8 MHz on the program's seed 33, 101.8 / 105.1 on 1 / 2.
-- Left out: the swapped-looking palettes (Copper blue, Ice orange in HD) wait for Ron.
 
 The picture re-rendered as a wall of glossy metal tiles (after a reference
 still of stair-stepped, lensed chrome slats reflecting a copper / lime /

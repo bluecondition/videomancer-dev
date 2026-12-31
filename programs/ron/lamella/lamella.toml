@@ -7,7 +7,7 @@
 [program]
 processing_delay_clks = 40
 program_id = "com.czartroniks.lamella"
-program_version = "1.1.0"
+program_version = "1.1.1"
 abi_version = ">=1.0,<2.0"
 program_name = "Lamella"
 author = "czartroniks"

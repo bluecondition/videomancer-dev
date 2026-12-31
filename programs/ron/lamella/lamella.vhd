@@ -254,6 +254,7 @@ architecture lamella of program_top is
     signal par    : std_logic := '0';
     signal anchor : std_logic := '0';
     signal hpar, line_par : std_logic := '0';
+    signal out_swap : std_logic := '0';   -- stored camera colour only
 
     --------------------------------------------------------------------------
     -- Per-frame sequencer (vblank): serial multiplier + serial divider.
@@ -575,6 +576,7 @@ begin
             hpar <= not hpar;
             if v_h_edge = '1' then hpar <= '0'; end if;
             if data_in.avid = '1' and prev_avid = '0' then line_par <= hpar; end if;
+            out_swap <= line_par and sw_src;
 
             if v_h_edge = '1' then
                 if px > 32 then w_meas <= px; end if;
@@ -1133,11 +1135,13 @@ begin
                 s34_v <= unsigned(v_v(9 downto 0));
             end if;
 
-            -- k=35: Y clamp; chroma parity swap (drape pattern)
+            -- k=35: Y clamp; chroma parity swap (drape pattern) for the stored
+            -- camera colour.  PALROM is already in the output's colour order:
+            -- swapping it too made Copper blue and Ice orange in HD.
             v_y := s34_y;
             if v_y < 64 then v_y := to_signed(64, 12); elsif v_y > 800 then v_y := to_signed(800, 12); end if;
             s35_y <= unsigned(v_y(9 downto 0));
-            if line_par = '1' then
+            if out_swap = '1' then
                 s35_u <= s34_v; s35_v <= s34_u;
             else
                 s35_u <= s34_u; s35_v <= s34_v;
