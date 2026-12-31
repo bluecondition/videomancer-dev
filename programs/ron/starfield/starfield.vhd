@@ -13,8 +13,14 @@
 -- cell-safe: a star sits in the middle half of its cell and reaches a
 -- quarter of it, because the neighbouring cell draws only its own star.
 -- Per-star colours from eight palettes. Luma Mode maps incoming video
--- brightness to star density and size; T8 Video puts the stars over the
--- input picture.
+-- brightness to star density, light and size; T8 Video puts the stars over
+-- the input picture.
+--
+-- v3.3.0 (2026-12-31): the nebula no longer repeats (two readings of its
+-- tile), Luma Mode draws the picture (a softened tone, dust up to four times
+-- denser, big stars dimmed by the tone instead of cut), the nearest layers
+-- stretch into streaks in the top third of Speed, and everything moves at
+-- the 1080p30 speed in every format.
 --
 -- v3.2.0 (2026-12-29): shiny stars, after the reference shader Ron sent.
 --   * a star is a 1/d glow with thin hyperbola rays (|x*y| < c) and, on
@@ -54,7 +60,8 @@
 --   registers_in(6) = Switches   (bit0=Dir bit1=Video bit2=Luma
 --                     bit3=BG bit4=Gate)
 --   registers_in(7) = Speed      (P12 slider: quadratic curve from a slow
---                     drift to ~40 px/frame; top half = Lively mood)
+--                     drift to ~40 px/frame; top half = Lively mood, top
+--                     third = near layers stretched 2x, then 4x)
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -178,21 +185,40 @@ architecture starfield of program_top is
     -- Speeds are in 1/64 px/frame.
     signal spd_addr_r      : unsigned(7 downto 0) := (others => '0');
     signal spd_q           : std_logic_vector(15 downto 0) := (others => '0');
-    signal speed16_r       : unsigned(15 downto 0) := (others => '0');
-    signal floor_r         : unsigned(15 downto 0) := (others => '0');
-    signal decel_1step_r   : unsigned(15 downto 0) := (others => '0');
+    signal speed12_r       : unsigned(11 downto 0) := (others => '0');  -- 16..2560
+    signal floor_r         : unsigned(11 downto 0) := (others => '0');
+    signal decel_1step_r   : unsigned(11 downto 0) := (others => '0');
     -- per-field scroll step, one layer per clock through one datapath
     -- (it was eight parallel copies computed every clock): sc_acc walks the
     -- deceleration ladder (7 - i) * decel from layer 7 down to layer 0, then
-    -- speed - ladder, the floor clamp, and the add/subtract on scroll(7)
-    -- while the scroll registers rotate one place (8 steps = back in place)
+    -- speed - ladder, the floor clamp, the field-rate scale, the sign, and
+    -- the add on scroll(7) while the scroll registers rotate one place
+    -- (8 steps = back in place)
     signal sc_cnt   : unsigned(3 downto 0) := to_unsigned(8, 4);
-    signal sc_acc   : unsigned(15 downto 0) := (others => '0');
-    signal sc_p1    : unsigned(15 downto 0) := (others => '0');
-    signal sc_p2    : unsigned(16 downto 0) := (others => '0');
-    signal sc_p3    : unsigned(15 downto 0) := (others => '0');
-    signal sc_v1, sc_v2, sc_v3 : std_logic := '0';
+    signal sc_acc   : unsigned(13 downto 0) := (others => '0');
+    signal sc_p1    : unsigned(13 downto 0) := (others => '0');
+    signal sc_p2    : unsigned(14 downto 0) := (others => '0');
+    signal sc_p3    : unsigned(11 downto 0) := (others => '0');
+    signal sc_p4    : unsigned(14 downto 0) := (others => '0');
+    signal sc_p5    : unsigned(13 downto 0) := (others => '0');
+    signal sc_p6    : signed(13 downto 0)   := (others => '0');
+    signal sc_v1, sc_v2, sc_v3, sc_v4, sc_v5, sc_v6, sc_v7 : std_logic := '0';
     signal dir_r           : std_logic := '0';
+
+    -- Same speed in every format (v3.3.0): motion steps once per field, so
+    -- each step is scaled to eighths of the 1080p30 one: 60 fields 4/8,
+    -- 50 fields 5/8, 30 frames 8/8, 24 and 25 frames 10/8. f_x5 = five
+    -- eighths or ten, f_x2 = eight or ten. fld_cnt (read bit-reversed)
+    -- dithers the part of a step below 1/64 px, so no speed is lost.
+    signal f_x5, f_x2 : std_logic := '0';
+    signal fld_cnt    : unsigned(2 downto 0) := (others => '0');
+
+    -- Speed streaks (v3.3.0): above 18 px a frame a near layer is drawn 2x,
+    -- above 28 px 4x as long (00, 01, 11), by reading its scrolled x shifted
+    -- right: wider cells, the same star, height untouched. Each layer goes
+    -- by its own speed, so they change one at a time as Speed rises.
+    type t_st_arr is array(4 to 7) of std_logic_vector(1 downto 0);
+    signal st_r : t_st_arr := (others => "00");
 
     -- Stage 2. (No line-position pipeline: pixel_y only changes at the
     -- hsync edge, in blanking, so every stage reads it directly -- the
@@ -206,10 +232,30 @@ architecture starfield of program_top is
 
     -- Density threshold = base * gain / 2, two registered stages from
     -- pipe(0).y, so it aligns with the pixel stage 3p sees.
-    signal threshold_r : unsigned(12 downto 0) := (others => '0');
-    signal thr3_r      : unsigned(14 downto 0) := (others => '0');  -- 3x (big cells)
+    signal threshold_r : unsigned(14 downto 0) := (others => '0');
+    signal dens_r      : unsigned(9 downto 0)  := (others => '0');  -- Density, registered
+    signal thr3_r      : unsigned(14 downto 0) := (others => '0');  -- 24x (big cells)
     signal thr_base_r  : unsigned(9 downto 0)  := (others => '0');
-    signal thr_gain_r  : unsigned(4 downto 0)  := (others => '0');
+    signal thr_gain_r  : unsigned(3 downto 0)  := (others => '0');
+
+    -- Luma Mode's softened camera tone (v3.3.0), Q10.2. sm_ram = one word
+    -- per 8-unit column, averaged down the lines; sm_h2 = running average
+    -- along the columns, read one column ahead to cancel its own lag. One
+    -- read port, shared by clock phase: this column (to update it) and the
+    -- next one (to show it).
+    -- A column is written after the picture has moved on to the next one, so
+    -- the RAM never reads the address being written.
+    type t_smram is array (0 to 255) of std_logic_vector(15 downto 0);
+    signal sm_ram : t_smram := (others => (others => '0'));
+    attribute no_rw_check of sm_ram : signal is true;
+    signal sm_y, sm_h2, sm_q, sm_wd : unsigned(11 downto 0) := (others => '0');
+    signal sm_rd    : std_logic_vector(15 downto 0) := (others => '0');
+    signal sm_ra, sm_wa, sm_colp : unsigned(7 downto 0) := (others => '0');
+    signal sm_we    : std_logic := '0';
+    signal sm_first : std_logic := '1';     -- first active line: load, not average
+    -- free-running clock phase, set at every line start, and its delays
+    signal ph       : std_logic := '0';
+    signal ph_d     : std_logic_vector(1 to 3) := (others => '0');
     signal gate_r      : std_logic := '0';
 
     -- Registered knob-derived helpers (the SPI register file sits in one
@@ -233,29 +279,36 @@ architecture starfield of program_top is
     signal bg_on_r     : std_logic := '0';
     signal video_on_r  : std_logic := '0';
     signal bright_s_r  : unsigned(9 downto 0) := (others => '0');  -- Brightness, registered
+    signal lbright_r   : unsigned(9 downto 0) := (others => '0');  -- the same, held to the tone
     signal bgain_r     : unsigned(4 downto 0) := (others => '0');  -- Brightness 0..16 (nebula)
 
     -- Twinkle / fade animation state. Phases advance once per field;
     -- rates are mood-selected (Lively = Speed slider top half) and
     -- pre-registered like the other knob helpers.
-    signal tw_phase    : unsigned(7 downto 0)  := (others => '0');
+    signal tw_phase    : unsigned(10 downto 0) := (others => '0');  -- 8.3
     signal fade_cnt    : unsigned(15 downto 0) := (others => '0');
     signal shim_cnt    : unsigned(15 downto 0) := (others => '0');
 
     -- Deep-space background: nebula texture scroll (12.10 fixed point,
-    -- advances by speed16_r per frame -> drifts at 1/16 of the front
-    -- layer's speed) and the short background sampling pipeline. The
-    -- background path is only 5 stages, so it reaches the composite ~7
-    -- pixels "early" — a fixed horizontal shift of a wrapping texture,
-    -- which is invisible and costs no delay-matching registers.
+    -- advances by the front layer's step per frame -> drifts at 1/16 of its
+    -- speed) and the short background sampling pipeline. The background path
+    -- is only a few stages, so it reaches the composite "early": a fixed
+    -- horizontal shift of a wrapping texture, which is invisible and costs
+    -- no delay-matching registers. The cloud is two readings of the same
+    -- tile on alternate clocks: one part as it is, two parts twice as large,
+    -- turned and at half the drift, so the tile's 256-unit repeat does not
+    -- show and the cloud changes shape as it moves (v3.3.0).
     signal neb_scroll : unsigned(21 downto 0) := (others => '0');
+    signal neb_yb     : unsigned(8 downto 0)  := (others => '0');
     signal bg1_addr   : unsigned(11 downto 0) := (others => '0');
     signal bg2_neb    : std_logic_vector(7 downto 0) := (others => '0');
+    signal neb_a      : signed(8 downto 0)    := (others => '0');
+    signal neb_s      : signed(10 downto 0)   := (others => '0');
     signal bg2_grad   : unsigned(6 downto 0) := (others => '0');
     signal bg3_w      : unsigned(6 downto 0) := (others => '0');
     signal bg4_y      : unsigned(9 downto 0) := (others => '0');
     signal mood_r      : std_logic := '0';
-    signal tw_rate_r   : unsigned(2 downto 0) := (others => '0');
+    signal tw_rate_r   : unsigned(5 downto 0) := (others => '0');
     signal fade_rate_r : unsigned(7 downto 0) := (others => '0');
     signal shim_rate_r : unsigned(7 downto 0) := (others => '0');
 
@@ -396,6 +449,15 @@ architecture starfield of program_top is
         return r;
     end function;
 
+    -- a + (b - a) / 2^n
+    function f_ease(a, b : unsigned(11 downto 0); n : natural) return unsigned is
+        variable d : signed(12 downto 0);
+    begin
+        d := signed('0' & b) - signed('0' & a);
+        d := signed('0' & a) + shift_right(d, n);
+        return unsigned(d(11 downto 0));
+    end function;
+
     -- two chroma offsets added, back to offset binary, held to 64..960
     -- where the sum leaves the 10-bit range
     function f_chroma(a, b : signed(9 downto 0)) return unsigned is
@@ -452,6 +514,8 @@ begin
     process(clk)
         -- Scroll
         variable depth_3       : unsigned(2 downto 0);
+        variable v_sb          : unsigned(11 downto 0);
+        variable v_sc          : unsigned(13 downto 0);
 
         -- Controls
         variable v_knob        : unsigned(9 downto 0);
@@ -460,9 +524,12 @@ begin
         variable bright        : unsigned(9 downto 0);
         variable dim_v         : std_logic_vector(1 downto 0);
         variable v_diff_y      : unsigned(9 downto 0);
-        variable v_thr_prod    : unsigned(14 downto 0);
+        variable v_thr_prod    : unsigned(13 downto 0);
+        variable v_lum         : unsigned(9 downto 0);
+        variable v_col         : unsigned(7 downto 0);
 
         -- Stage 3
+        variable sx_v          : unsigned(17 downto 0);
         variable cx16          : unsigned(15 downto 0);
         variable cell_y_16     : unsigned(15 downto 0);
         variable cy_rot        : unsigned(15 downto 0);
@@ -545,14 +612,24 @@ begin
             s_xs <= f_vstep_x(registers_in(8)(3 downto 0));
             s_ys <= f_vstep_y(registers_in(8)(3 downto 0));
 
-            if data_in.avid = '1' then
+            -- (x runs on for 8 pixels past the picture's end, so that the
+            -- softened tone has a next column at the right edge)
+            if data_in.avid = '1' or pipe(6).avid = '1' then
                 pix_xa   <= pix_xa + s_xs;
+            end if;
+            if data_in.avid = '1' then
                 s_sawact <= '1';
             end if;
 
+            ph <= not ph;
+            ph_d <= ph & ph_d(1 to 2);
             if data_in.hsync_n = '0' and prev_hsync_n = '1' then
                 pix_xa <= (others => '0');
                 pix_ya <= pix_ya + s_ys;
+                ph     <= '0';
+                if s_sawact = '1' then
+                    sm_first <= '0';
+                end if;
             end if;
 
             if data_in.vsync_n = '0' and prev_vsync_n = '1' then
@@ -563,18 +640,13 @@ begin
                 -- every increment below must happen exactly once per field
                 if s_sawact = '1' then
                     s_sawact <= '0';
+                    sm_first <= '1';
+                    fld_cnt  <= fld_cnt + 1;
 
                     -- Twinkle / fade / shimmer phase advance (rates pre-registered)
-                    tw_phase <= tw_phase + resize(tw_rate_r, 8);
+                    tw_phase <= tw_phase + resize(tw_rate_r, 11);
                     fade_cnt <= fade_cnt + resize(fade_rate_r, 16);
                     shim_cnt <= shim_cnt + resize(shim_rate_r, 16);
-
-                    -- Nebula drift: 1/16 of the front-layer speed, same direction
-                    if dir_r = '0' then
-                        neb_scroll <= neb_scroll + resize(speed16_r, 22);
-                    else
-                        neb_scroll <= neb_scroll - resize(speed16_r, 22);
-                    end if;
 
                     -- Scroll update: start the serial per-layer step below.
                     -- The speed curve never reaches zero, so the field always
@@ -595,9 +667,17 @@ begin
             -- the far-layer floor (1/16 of the front speed) and direction
             spd_addr_r <= unsigned(registers_in(7)(9 downto 2));
             spd_q      <= C_SPEED(to_integer(spd_addr_r));
-            speed16_r  <= unsigned(spd_q);
-            floor_r    <= shift_right(speed16_r, 4);
+            speed12_r  <= unsigned(spd_q(11 downto 0));
+            floor_r    <= shift_right(speed12_r, 4);
             dir_r      <= registers_in(6)(0);
+
+            -- field-rate scale from the timing ID (see f_x5 / f_x2)
+            case to_integer(unsigned(registers_in(8)(3 downto 0))) is
+                when 1 | 5 | 8 | 12 => f_x5 <= '1'; f_x2 <= '0';   -- 5/8
+                when 7 | 13         => f_x5 <= '0'; f_x2 <= '1';   -- 8/8
+                when 3 | 9 | 11     => f_x5 <= '1'; f_x2 <= '1';   -- 10/8
+                when others         => f_x5 <= '0'; f_x2 <= '0';   -- 4/8
+            end case;
 
             -- K6 Depth. Labelled defaults: at program load the firmware
             -- writes the initial_value_label's INDEX (0..N-1) into the
@@ -611,25 +691,25 @@ begin
             end if;
             case to_integer(depth_3) is
                 when 0 =>
-                    decel_1step_r <= to_unsigned(1, 16);
+                    decel_1step_r <= to_unsigned(1, 12);
                 when 1 =>
-                    decel_1step_r <= shift_right(speed16_r, 5) + to_unsigned(1, 16);
+                    decel_1step_r <= shift_right(speed12_r, 5) + to_unsigned(1, 12);
                 when 2 =>
-                    decel_1step_r <= shift_right(speed16_r, 4) + to_unsigned(1, 16);
+                    decel_1step_r <= shift_right(speed12_r, 4) + to_unsigned(1, 12);
                 when 3 =>
-                    decel_1step_r <= shift_right(speed16_r, 3) + to_unsigned(1, 16);
+                    decel_1step_r <= shift_right(speed12_r, 3) + to_unsigned(1, 12);
                 when 4 =>
-                    decel_1step_r <= shift_right(speed16_r, 3)
-                                   + shift_right(speed16_r, 4)
-                                   + to_unsigned(1, 16);
+                    decel_1step_r <= shift_right(speed12_r, 3)
+                                   + shift_right(speed12_r, 4)
+                                   + to_unsigned(1, 12);
                 when 5 =>
-                    decel_1step_r <= shift_right(speed16_r, 2) + to_unsigned(1, 16);
+                    decel_1step_r <= shift_right(speed12_r, 2) + to_unsigned(1, 12);
                 when 6 =>
-                    decel_1step_r <= shift_right(speed16_r, 2)
-                                   + shift_right(speed16_r, 3)
-                                   + to_unsigned(1, 16);
+                    decel_1step_r <= shift_right(speed12_r, 2)
+                                   + shift_right(speed12_r, 3)
+                                   + to_unsigned(1, 12);
                 when others =>
-                    decel_1step_r <= shift_right(speed16_r, 1) + to_unsigned(1, 16);
+                    decel_1step_r <= shift_right(speed12_r, 1) + to_unsigned(1, 12);
             end case;
 
             -- Stage B: the deceleration ladder, (7 - i) * decel for layer i,
@@ -637,38 +717,80 @@ begin
             if sc_cnt <= 7 then
                 sc_p1  <= sc_acc;
                 sc_v1  <= '1';
-                sc_acc <= sc_acc + decel_1step_r;
+                sc_acc <= sc_acc + resize(decel_1step_r, 14);
                 sc_cnt <= sc_cnt + 1;
             else
                 sc_v1  <= '0';
             end if;
 
-            -- Stage C: speed - ladder, one bit wider (bit 16 = borrow, i.e.
+            -- Stage C: speed - ladder, one bit wider (bit 14 = borrow, i.e.
             -- the layer would run backwards)
-            sc_p2 <= resize(speed16_r, 17) - resize(sc_p1, 17);
+            sc_p2 <= resize(speed12_r, 15) - resize(sc_p1, 15);
             sc_v2 <= sc_v1;
 
             -- Stage D: floor at 1/16 of the front speed, so the far layers
             -- of a deep spread keep drifting (sub-pixel speeds: no layer is
             -- forced to a whole pixel per frame any more)
-            if sc_p2(16) = '1' or sc_p2(15 downto 0) < floor_r then
+            if sc_p2(14) = '1' or sc_p2(11 downto 0) < floor_r then
                 sc_p3 <= floor_r;
             else
-                sc_p3 <= sc_p2(15 downto 0);
+                sc_p3 <= sc_p2(11 downto 0);
             end if;
             sc_v3 <= sc_v2;
 
-            -- Stage E: step scroll(7) and rotate (layer 7 first, so after the
+            -- Speed streaks: the first four steps are layers 7 down to 4.
+            -- Each looks at its own speed in whole pixels, with one pixel of
+            -- hold, while the four registers rotate one place.
+            if sc_v3 = '1' and sc_cnt < 7 then
+                for i in 5 to 7 loop
+                    st_r(i) <= st_r(i - 1);
+                end loop;
+                st_r(4) <= "00";
+                if sc_p3(11 downto 6) >= 18
+                   or (sc_p3(11 downto 6) = 17 and st_r(7)(0) = '1') then
+                    st_r(4)(0) <= '1';
+                end if;
+                if sc_p3(11 downto 6) >= 28
+                   or (sc_p3(11 downto 6) = 27 and st_r(7)(1) = '1') then
+                    st_r(4)(1) <= '1';
+                end if;
+            end if;
+
+            -- Stage E: field-rate scale. (4 s + r) / 8, (5 s + r) / 8,
+            -- 4 s / 4, (5 s + r) / 4 with a dither r that changes per field
+            if f_x5 = '1' then
+                v_sb := sc_p3;
+            else
+                v_sb := (2 => fld_cnt(0) and not f_x2, others => '0');
+            end if;
+            sc_p4 <= ('0' & sc_p3 & fld_cnt(1) & fld_cnt(2)) + resize(v_sb, 15);
+            if f_x2 = '1' then
+                v_sc := '0' & sc_p4(14 downto 2);
+            else
+                v_sc := "00" & sc_p4(14 downto 3);
+            end if;
+            -- Stage F: the sign, one's complement + 1
+            if dir_r = '1' then
+                v_sc := not v_sc;
+            end if;
+            sc_p5 <= v_sc;
+            sc_p6 <= signed(sc_p5 + ("" & dir_r));
+            sc_v4 <= sc_v3;
+            sc_v5 <= sc_v4;
+            sc_v6 <= sc_v5;
+            sc_v7 <= sc_v6;
+
+            -- Stage G: step scroll(7) and rotate (layer 7 first, so after the
             -- eighth step every layer is back in its own register)
-            if sc_v3 = '1' then
+            if sc_v6 = '1' then
                 for i in 1 to NUM_LYRS-1 loop
                     scroll(i) <= scroll(i - 1);
                 end loop;
-                if dir_r = '0' then
-                    scroll(0) <= scroll(NUM_LYRS-1) + resize(sc_p3, 24);
-                else
-                    scroll(0) <= scroll(NUM_LYRS-1) - resize(sc_p3, 24);
-                end if;
+                scroll(0) <= scroll(NUM_LYRS-1) + unsigned(resize(sc_p6, 24));
+            end if;
+            -- Nebula drift: 1/16 of the front layer's step, same direction
+            if sc_v6 = '1' and sc_v7 = '0' then
+                neb_scroll <= neb_scroll + unsigned(resize(sc_p6, 22));
             end if;
 
             ----------------------------------------------------------------
@@ -684,9 +806,21 @@ begin
             -- STAGE 3a : hash pre-multiply (XOR of cell_x, rotated cell_y, seed)
             ----------------------------------------------------------------
             for i in 0 to NUM_LYRS-1 loop
-                cx16         := resize(s2_sx(i)(17 downto C_SH(i)), 16);
+                sx_v := s2_sx(i);
+                if i >= 6 then                 -- streaks: 1x, 2x, 4x
+                    if st_r(i)(1) = '1' then
+                        sx_v := "00" & s2_sx(i)(17 downto 2);
+                    elsif st_r(i)(0) = '1' then
+                        sx_v := '0' & s2_sx(i)(17 downto 1);
+                    end if;
+                elsif i >= 4 then              -- 1x, 2x
+                    if st_r(i)(0) = '1' then
+                        sx_v := '0' & s2_sx(i)(17 downto 1);
+                    end if;
+                end if;
+                cx16         := resize(sx_v(17 downto C_SH(i)), 16);
                 cell_y_16    := resize(s_ly(i)(11 downto C_SH(i)), 16);
-                s3a_sub_x(i) <= resize(s2_sx(i)(C_SH(i)-1 downto 0), 8);
+                s3a_sub_x(i) <= resize(sx_v(C_SH(i)-1 downto 0), 8);
                 cy_rot := cell_y_16(8 downto 0) & cell_y_16(15 downto 9);
                 s3a_h(i)     <= cx16 xor cy_rot xor SEEDS(i);
             end loop;
@@ -744,22 +878,63 @@ begin
             -- twinkle, ~3x faster fade churn and faster shimmer
             mood_r <= registers_in(7)(9);
             if registers_in(7)(9) = '1' then
-                tw_rate_r   <= to_unsigned(5, 3);
-                fade_rate_r <= to_unsigned(192, 8);
-                shim_rate_r <= to_unsigned(128, 8);  -- hue orbit ~8.5 s
+                case std_logic_vector'(f_x2 & f_x5) is     -- 4, 5, 8, 10 eighths
+                    when "00"   => tw_rate_r <= to_unsigned(20, 6); fade_rate_r <= to_unsigned( 96, 8); shim_rate_r <= to_unsigned( 64, 8);
+                    when "01"   => tw_rate_r <= to_unsigned(25, 6); fade_rate_r <= to_unsigned(120, 8); shim_rate_r <= to_unsigned( 80, 8);
+                    when "10"   => tw_rate_r <= to_unsigned(40, 6); fade_rate_r <= to_unsigned(192, 8); shim_rate_r <= to_unsigned(128, 8);
+                    when others => tw_rate_r <= to_unsigned(50, 6); fade_rate_r <= to_unsigned(240, 8); shim_rate_r <= to_unsigned(160, 8);
+                end case;                               -- hue orbit ~17 s
             else
-                tw_rate_r   <= to_unsigned(2, 3);
-                fade_rate_r <= to_unsigned(64, 8);
-                shim_rate_r <= to_unsigned(36, 8);   -- hue orbit ~30 s
+                case std_logic_vector'(f_x2 & f_x5) is
+                    when "00"   => tw_rate_r <= to_unsigned( 8, 6); fade_rate_r <= to_unsigned(32, 8); shim_rate_r <= to_unsigned(18, 8);
+                    when "01"   => tw_rate_r <= to_unsigned(10, 6); fade_rate_r <= to_unsigned(40, 8); shim_rate_r <= to_unsigned(22, 8);
+                    when "10"   => tw_rate_r <= to_unsigned(16, 6); fade_rate_r <= to_unsigned(64, 8); shim_rate_r <= to_unsigned(36, 8);
+                    when others => tw_rate_r <= to_unsigned(20, 6); fade_rate_r <= to_unsigned(80, 8); shim_rate_r <= to_unsigned(45, 8);
+                end case;                               -- hue orbit ~60 s
             end if;
 
-            -- Glow level offset, three stages from pipe(0).y: frac_r lines
+            -- Luma Mode's softened camera tone: the last active pixel, and the
+            -- column words: read this column (phase 0) or the next (phase 1)
+            if pipe(0).avid = '1' then
+                sm_y <= unsigned(pipe(0).y) & "00";
+            end if;
+            v_col := pixel_x(10 downto 3);
+            if ph = '1' then
+                sm_ra <= v_col + 1;
+            else
+                sm_ra <= v_col;
+            end if;
+            sm_rd <= sm_ram(to_integer(sm_ra));
+            sm_q  <= unsigned(sm_rd(11 downto 0));
+            if ph_d(3) = '0' then
+                -- this column: 1/8 of the way to the line's tone
+                if sm_first = '1' then
+                    sm_wd <= sm_y;
+                else
+                    sm_wd <= f_ease(sm_q, sm_y, 3);
+                end if;
+            else
+                -- the next column: 1/4 of the way, every second pixel
+                sm_h2 <= f_ease(sm_h2, sm_q, 2);
+            end if;
+            sm_colp <= v_col;
+            sm_we   <= '0';
+            if v_col /= sm_colp then
+                sm_we <= '1';
+                sm_wa <= sm_colp;
+            end if;
+            if sm_we = '1' then
+                sm_ram(to_integer(sm_wa)) <= "0000" & std_logic_vector(sm_wd);
+            end if;
+            v_lum := sm_h2(11 downto 2);
+
+            -- Glow level offset, three stages from the tone: frac_r lines
             -- up with 3p's pixel, lbase_r with 4a1's. In Luma Mode the
-            -- pixel's luma - 512 (bit 9 inverted = the signed offset) is
+            -- tone's luma - 512 (bit 9 inverted = the signed offset) is
             -- added: black ~-1.75 levels (pinpoints), white ~+1.7 (big glow).
             if registers_in(6)(2) = '1' then
                 lt_r <= signed(resize(unsigned(registers_in(4)(7 downto 0)), 11))
-                      + resize(signed((not pipe(0).y(9)) & pipe(0).y(8 downto 0)), 11);
+                      + resize(signed((not v_lum(9)) & v_lum(8 downto 0)), 11);
             else
                 lt_r <= signed(resize(unsigned(registers_in(4)(7 downto 0)), 11));
             end if;
@@ -767,16 +942,19 @@ begin
             lw_r    <= lt_r(10 downto 8);
             lbase_r <= signed(resize(glow_base_r, 4)) + resize(lw_r, 4);
 
-            -- Density threshold = base * gain / 2, two stages:
-            --   manual : base = Density knob, gain 16  (= density * 8)
-            --   luma   : base = input luma (Gate: (luma-256)*2 saturating,
-            --            a steeper map), gain = Density(9:6) 0..15, so K2
-            --            stays live as the luma gain
+            -- Density threshold = base * gain * 2 of 65536, two stages:
+            --   manual : base = Density knob, gain 4  (= density * 8)
+            --   luma   : base = the softened tone above black (Gate: 2 x
+            --            the tone above 256, a steeper map), gain =
+            --            Density(9:6) 0..15, so K2 stays live as the luma
+            --            gain. White fills four times as many cells as the
+            --            densest manual setting, black none. (For the two
+            --            dust sizes, layers 0..3.)
             if registers_in(6)(2) = '1' then
-                thr_gain_r <= '0' & density(9 downto 6);
+                thr_gain_r <= density(9 downto 6);
                 if registers_in(6)(4) = '1' then
-                    if unsigned(pipe(0).y) > to_unsigned(256, 10) then
-                        v_diff_y := unsigned(pipe(0).y) - to_unsigned(256, 10);
+                    if v_lum > to_unsigned(256, 10) then
+                        v_diff_y := v_lum - to_unsigned(256, 10);
                         if v_diff_y(9) = '1' then
                             thr_base_r <= (others => '1');
                         else
@@ -785,16 +963,28 @@ begin
                     else
                         thr_base_r <= (others => '0');
                     end if;
+                elsif v_lum > to_unsigned(64, 10) then
+                    thr_base_r <= v_lum - to_unsigned(64, 10);
                 else
-                    thr_base_r <= unsigned(pipe(0).y);
+                    thr_base_r <= (others => '0');
                 end if;
             else
-                thr_gain_r <= to_unsigned(16, 5);
+                thr_gain_r <= to_unsigned(4, 4);
                 thr_base_r <= density;
             end if;
-            v_thr_prod  := thr_base_r * thr_gain_r;     -- <= 1023*16 = 16368
-            threshold_r <= v_thr_prod(13 downto 1);
-            thr3_r      <= resize(threshold_r, 15) + (resize(threshold_r, 14) & '0');
+            v_thr_prod  := thr_base_r * thr_gain_r;     -- <= 1023*15 = 15345
+            threshold_r <= v_thr_prod & '0';
+            dens_r      <= density;
+            thr3_r      <= (resize(dens_r, 12) + (resize(dens_r, 11) & '0')) & "000";
+
+            -- Luma Mode's light: Brightness, but never more than the tone
+            -- under the star allows: none on black, full from mid grey up
+            if luma_mode_r = '1' and thr_base_r(9) = '0'
+               and (thr_base_r(8 downto 0) & '0') < bright_s_r then
+                lbright_r <= thr_base_r(8 downto 0) & '0';
+            else
+                lbright_r <= bright_s_r;
+            end if;
 
             ----------------------------------------------------------------
             -- STAGE 3p : per-layer star properties straight off the hash.
@@ -848,14 +1038,17 @@ begin
                 s3p_sub_x(i) <= s3_sub_x(i);
                 -- Bigger cells are fewer, so more of them hold a star: x1,
                 -- x2, x3, x4, x6 of the threshold for 16..256 px cells (still
-                -- far fewer stars per area: near = sparser). Manual-mode Gate
-                -- thins the field to the two bold magnitude classes (mag(1) =
-                -- hash(7) xor hash(1)).
+                -- far fewer stars per area: near = sparser). In Luma Mode the
+                -- tone decides only where the dust is: a big star would be
+                -- cut in two at every edge of the picture, so from 64 px
+                -- cells up K2 alone decides in both modes, and the tone sets
+                -- their light (lbright_r). Manual-mode Gate thins the field to
+                -- the two bold magnitude classes (mag(1) = hash(7) xor hash(1)).
                 case C_SH(i) is
-                    when 4      => hit_thr := resize(threshold_r, 16);
-                    when 5      => hit_thr := resize(threshold_r & '0', 16);
-                    when 6      => hit_thr := resize(thr3_r, 16);
-                    when 7      => hit_thr := resize(threshold_r & "00", 16);
+                    when 4      => hit_thr := '0' & threshold_r;
+                    when 5      => hit_thr := threshold_r & '0';
+                    when 6      => hit_thr := '0' & thr3_r;
+                    when 7      => hit_thr := '0' & dens_r & "00000";
                     when others => hit_thr := thr3_r & '0';
                 end case;
                 if layer_active and hash_v < hit_thr
@@ -872,10 +1065,10 @@ begin
                 -- global phase shifted left = wrapping twice as fast).
                 if (hash_v(10) xor hash_v(0)) = '1' then
                     pt_v := (dith8(3 downto 0) & dith8(7 downto 4))
-                          + (tw_phase(6 downto 0) & '0');
+                          + (tw_phase(9 downto 3) & '0');
                 else
                     pt_v := (dith8(3 downto 0) & dith8(7 downto 4))
-                          + tw_phase;
+                          + tw_phase(10 downto 3);
                 end if;
                 s3p_pt(i) <= pt_v;
 
@@ -1168,9 +1361,17 @@ begin
             -- gated by S10, times Brightness. It is the layer under the stars
             -- when Video is off.
             ----------------------------------------------------------------
-            -- BG1: texture address (4x stretch, 256-px wrapping tile)
+            -- BG1: texture address. Phase 0: 4x stretch, 256-px wrapping
+            -- tile. Phase 1: 8x stretch, turned (column x + y/2, row y - x/4)
+            -- and drifting half as fast.
+            neb_yb <= pixel_y(9 downto 1) + neb_scroll(19 downto 11);
             sum12 := resize(pixel_x, 12) + neb_scroll(21 downto 10);
-            bg1_addr <= pixel_y(7 downto 2) & sum12(7 downto 2);
+            sum9  := pixel_x(8 downto 0) + neb_yb;
+            if ph = '1' then
+                bg1_addr <= (pixel_y(8 downto 3) - pixel_x(10 downto 5)) & sum9(8 downto 3);
+            else
+                bg1_addr <= pixel_y(7 downto 2) & sum12(7 downto 2);
+            end if;
 
             -- BG2: nebula ROM read (EBR output register) + subtle gradient
             -- (24 -> 0 over the top ~768 lines)
@@ -1181,9 +1382,17 @@ begin
                 bg2_grad <= (others => '0');
             end if;
 
-            -- BG3: register the read data and combine (nebula/4 + gradient)
-            if bg_on_r = '1' then
-                bg3_w <= resize(unsigned(bg2_neb(7 downto 2)), 7) + bg2_grad;
+            -- BG3: (small - 34 + 2 x large) / 8, not below 0, + gradient:
+            -- the mean and the contrast of the single tile
+            if ph_d(2) = '0' then
+                neb_a <= signed('0' & bg2_neb) - 34;
+            else
+                neb_s <= resize(neb_a, 11) + signed("00" & bg2_neb & '0');
+            end if;
+            if bg_on_r = '1' and neb_s(10) = '1' then
+                bg3_w <= bg2_grad;
+            elsif bg_on_r = '1' then
+                bg3_w <= unsigned(neb_s(9 downto 3)) + bg2_grad;
             else
                 bg3_w <= (others => '0');
             end if;
@@ -1255,10 +1464,10 @@ begin
             end if;
             dim_v := C_PALDIM(to_integer(pal_sel_r & s4c3_ci));
             case dim_v is
-                when "01"   => s4m1_bright <= bright_s_r - shift_right(bright_s_r, 4);
-                when "10"   => s4m1_bright <= bright_s_r - shift_right(bright_s_r, 3);
-                when "11"   => s4m1_bright <= bright_s_r - shift_right(bright_s_r, 2);
-                when others => s4m1_bright <= bright_s_r;
+                when "01"   => s4m1_bright <= lbright_r - shift_right(lbright_r, 4);
+                when "10"   => s4m1_bright <= lbright_r - shift_right(lbright_r, 3);
+                when "11"   => s4m1_bright <= lbright_r - shift_right(lbright_r, 2);
+                when others => s4m1_bright <= lbright_r;
             end case;
             s4m1_ci <= s4c3_ci;
 
