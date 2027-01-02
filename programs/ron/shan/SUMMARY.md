@@ -1,4 +1,8 @@
 SHAN (programs/ron root)
+v0.1.3 (2027-01-02): named settings.
+  K4 Colour has 8 named settings (Ink, Blue Green, Autumn, Plum, Night, Gold, Moss, Cinnabar) instead of numbers; it starts on Ink as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.2's, repacked (compared, identical).
 v0.1.1 built 2026-12-22. Concept round 26: a left-out still on the page (one picture, no control map), asked for by Ron.
 The controls, the presets and the program's own landscape are mine.
 0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
