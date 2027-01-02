@@ -6,7 +6,7 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.colorfield"
 program_name = "Colorfield"
-program_version = "0.1.2"
+program_version = "0.1.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -19,12 +19,8 @@ core = "yuv444_30b"
 [[parameter]]
 parameter_id = "rotary_potentiometer_1"
 name_label = "Fields"
-control_mode = "linear"
-display_min_value = 1
-display_max_value = 16
-initial_value = 560
-display_float_digits = 0
-suffix_label = ""
+value_labels = ["One Large", "One Medium", "One Offset", "One Band", "Big Small", "Two Equal", "Small Big", "Band Big", "Big Line Medium", "Three Equal", "Thin Big Thin", "Three Falling", "Four Equal", "Two Lines Inside", "Four Falling", "Four Lines"]
+initial_value_label = "Big Line Medium"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"

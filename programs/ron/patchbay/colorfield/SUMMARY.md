@@ -1,5 +1,15 @@
 # Colorfield — soft window keys as paint: breathing fields of colour on a coloured ground
 
+## v0.1.3, 2027-01-02: named settings
+
+- K1 Fields has 16 named settings (One Large, One Medium, One Offset, One Band, Big Small, Two Equal, Small Big, Band Big, Big Line Medium, Three Equal, Thin Big Thin, Three Falling, Four Equal, Two Lines Inside, Four Falling, Four Lines) instead of numbers; it starts on Big Line Medium as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+- The Fields names describe the sixteen layouts of the table in colorfield.py: how many fields, and their sizes along the long axis (stacked or side by side by S7).
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.21, SD Analog 80.80, HD HDMI 78.05, SD HDMI 78.19, HD Dual 83.25, SD Dual 79.23, HD Standalone 85.59, SD Standalone 78.15; HD HDMI HSYNC -0.68 ns. HD Analog 6824 cells, 24 block RAM.
+
 **v0.1.0 built 2026-11-14; v0.1.1 (K6 camera pass) built 2026-11-15; not flashed.** Patchbay #10. Rothko's stacked soft rectangles at the default; at one
 end of the slider Ellsworth Kelly's hard-edged bars, at the other one glowing fog of colour. Presets are
 hand-written placeholders.

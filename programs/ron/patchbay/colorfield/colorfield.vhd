@@ -48,6 +48,10 @@ use work.colorfield_pkg.all;
 use work.all;
 
 architecture colorfield of program_top is
+    -- K1 has names: at program load the firmware writes the start name as its number (0 .. 15); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl1 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl1  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live1_n : std_logic := '0';
     constant C_KFIX_3 : std_logic_vector(9 downto 0) := std_logic_vector(to_unsigned(512, 10));   -- K6 camera pass: fixed knob
     constant C_LAT  : integer := 20;   -- = processing_delay_clks
     constant C_SNAP : boolean := false; -- sim only: glides jump to their targets
@@ -326,6 +330,19 @@ architecture colorfield of program_top is
     end function;
 
 begin
+
+    p_lbl1 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl1 <= registers_in(0);
+            if unsigned(registers_in(0)) >= 16 then
+                s_live1_n <= '1';
+            elsif s_live1_n = '0' then
+                s_lbl1 <= registers_in(0)(3 downto 0) & "100000";
+            end if;
+        end if;
+    end process p_lbl1;
+
 
     ---------------------------------------------------------------------------
     -- Memories (one write statement each; registered reads)
@@ -680,7 +697,7 @@ begin
                         when 8 => e_h <= e_x; e_shl <= '1'; e_cnt <= v_n; e_st <= E_SH;   -- SHL
                         when 9 =>                                                     -- IN
                             case to_integer(v_n(2 downto 0)) is
-                                when 0 => v_in := unsigned(registers_in(0));
+                                when 0 => v_in := unsigned(s_lbl1);
                                 when 1 => v_in := unsigned(registers_in(1));
                                 when 2 => v_in := unsigned(C_KFIX_3);
                                 when 3 => v_in := unsigned(registers_in(3));
