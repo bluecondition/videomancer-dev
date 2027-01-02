@@ -12,7 +12,7 @@ The camera as a wall of silkscreen prints: the whole picture repeated in a grid,
 | K2 | Tones | 2–4 | Two, three or four flat tones. |
 | K3 | Cut | -100–100% | Where the tones are cut: mostly dark ink to mostly light. |
 | K4 | Uneven | 0–100% | How much each print is pulled lighter or darker than its neighbours. |
-| K5 | Inks | 1–8 | Eight sets of eight colourways. |
+| K5 | Inks | Page, Neon, Pastel, One Ink, Clash, One Hue, Hot Cold, Negative | Eight sets of eight colourways. |
 | K6 | Video | 0–100% | Camera strength: how much of the picture's tone is printed. At 0 every print is one flat colour. |
 | S7 | Flip | Mirrored / Same | Alternate tiles mirrored, or all the same way round. |
 | S8 | Hold | Live / Frozen | Frozen stops the stored picture and keeps playing the inks. |
