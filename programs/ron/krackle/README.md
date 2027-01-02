@@ -12,7 +12,7 @@ Your camera picture as a page from a cosmic comic. The light of the scene and a 
 | K2 | Wildness | 0-100% | From colours that follow the light of the scene to noise that tears them into islands |
 | K3 | Dots | 0-100% | From a few small dots to fat ones that grow together |
 | K4 | Flow | 0-100% | How fast the colours stream down across the picture, a little to the left; at 0% they stand still |
-| K5 | Colours | 1-5 | Cosmic, Cold, Fire, Radiation, Black and White |
+| K5 | Colours | Cosmic, Cold, Fire, Radiation, Black And White | The colours of the energy |
 | K6 | Camera | 0-100% | Camera strength; at 0% two soft lights that drift past each other take the camera's place |
 | S7 | Ink | On / Off | The drawing over the colours |
 | S8 | Rays | Off / On | Rays that burst in from the rim, drawn anew twelve times a second |
