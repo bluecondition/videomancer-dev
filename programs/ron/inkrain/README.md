@@ -12,7 +12,7 @@ A manga page in the rain. The live picture is printed as a page of ink: solid bl
 | K2 | Slant | 0-100% | Which way the rain leans: upright at 50%, to the left below, to the right above; a slow gust sways it |
 | K3 | Pen | 0-100% | From a thin pen to a brush: thicker strokes and splashes, more outline, larger dots |
 | K4 | Speed | 0-100% | How fast the rain falls and the splashes open |
-| K5 | Ink | 1-5 | Black, Blue, Sepia, Black with blue rain, Black with red rain |
+| K5 | Ink | Black, Blue, Sepia, Blue Rain, Red Rain | The colour of the ink, or black ink with blue or red rain |
 | K6 | Camera | 0-100% | Camera strength; toward 0% the scene leaves the page (an even screen of dots is left) and the rain lands on a slow wave of its own |
 | S7 | Strokes | Stop / Fall Through | The strokes end where the scene stops them, or go on below it, thinner |
 | S8 | Tone | Dots / None | The screen of dots, or black and white only |

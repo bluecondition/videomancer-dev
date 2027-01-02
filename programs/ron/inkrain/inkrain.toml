@@ -3,7 +3,7 @@
 processing_delay_clks = 52
 program_id = "com.czartroniks.inkrain"
 program_name = "Ink Rain"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -60,12 +60,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Ink"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 102
-display_min_value = 1
-display_max_value = 5
+value_labels = ["Black", "Blue", "Sepia", "Blue Rain", "Red Rain"]
+initial_value_label = "Black"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
