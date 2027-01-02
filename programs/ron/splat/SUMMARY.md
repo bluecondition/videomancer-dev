@@ -1,4 +1,8 @@
 Splat v0.1.0 (com.czartroniks.splat) - concept round 24
+v0.1.2 (2027-01-02): named settings.
+  K4 Colour has 6 named settings (Own, Spectrum, Ember, Ice, Acid, Violet) instead of numbers; it starts on Own as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.1's, repacked (compared, identical).
 An oil painting of the picture that you can walk round. 64 x 36 cells (48 x 36 on 4:3 SD), each one soft brush stroke in the
 cell's mean colour, lying along the edges there and hung at a distance given by its light. Turning the view slides each stroke
 sideways by its distance; the columns are painted far side to near side, so near strokes cover far ones with nothing sorted.
