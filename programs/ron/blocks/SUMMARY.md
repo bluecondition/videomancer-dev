@@ -1,4 +1,8 @@
 BLOCKS (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Paint has 8 named settings (Natural, Vivid, Mono, Heat, Neon, Gold, Ice, Night) instead of numbers; it starts on Natural as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-16, not flashed. Concept round 13: the sketch "skyline, smooth" from the left-out pile
 (a 16-pixel mosaic, every block raised by its brightness, no storeys). Ron picked it in chat on 12-16, one of
 two from that round.

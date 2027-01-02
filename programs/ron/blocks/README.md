@@ -12,7 +12,7 @@ A mosaic with every block raised by its brightness. Each cell of the picture bec
 | K2 | Shade | 0–100% | How dark the fronts are, from nearly black to nearly as light as the tops. |
 | K3 | Floor | 0–100% | Brightness below which blocks stay flat on the ground, so only the lighter parts of the picture stand up. |
 | K4 | Wave | 0–100% | A slow travelling wave added to the heights, up to one and a half cells. |
-| K5 | Paint | 1–8 | Natural, vivid, mono, heat, neon, gold, ice, night. The last five colour each block by its brightness. |
+| K5 | Paint | Natural, Vivid, Mono, Heat, Neon, Gold, Ice, Night | The paint of the blocks; the last five colour each block by its brightness |
 | K6 | Video | 0–100% | Camera strength. At 0 every block is the same grey and the same height. |
 | S7 | Raise | Bright / Dark | Which end of the brightness range stands tallest. |
 | S8 | Hold | Live / Frozen | Frozen keeps the blocks of the last picture (Wave still moves them). |
