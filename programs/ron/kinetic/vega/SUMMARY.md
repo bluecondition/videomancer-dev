@@ -1,5 +1,13 @@
 # Vega (Kinetic)
 
+## v1.2.1, 2027-01-01: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of the numbers 1 to 16; it starts on Vega as before. The colours, their order and the presets are unchanged.
+- At program load the firmware writes the start label as its number, not a knob position; the program takes the register that way until it first reads a position (16 or more). The knob's zones and their 8-count hold are as they were.
+- Ron saw the names work on his hardware (2027-01-01, firmware 1.1.0-rc.1) on a test build of this source with SDK 5b6bd05.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 80.91, SD Analog 88.43, HD HDMI 87.83, SD HDMI 83.61, HD Dual 85.33, SD Dual 75.64, HD Standalone 83.31, SD Standalone 69.64; HD HDMI HSYNC -0.71 ns. HD Analog 7298 cells, 22 block RAM.
+
 ## v1.2.0, 2026-12-31 (Ron: turn the camera round on the light palettes)
 
 - **Light grounds** (Paper, Bauhaus, Candy, Mint: ground luma of 512 or more, s_inv at zc 43): the shapes are the dark ink there, so the camera
