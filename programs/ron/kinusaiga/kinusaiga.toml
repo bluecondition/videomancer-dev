@@ -1,0 +1,244 @@
+# Kinusaiga: the picture as Japanese silk patchwork. See SUMMARY.md.
+[program]
+processing_delay_clks = 104
+program_id = "com.czartroniks.kinusaiga"
+program_name = "Kinusaiga"
+program_version = "0.1.0"
+abi_version = ">=1.0,<2.0"
+author = "czartroniks"
+license = "GPL-3.0"
+categories = ["Material"]
+program_type = "processing"
+description = "The picture as Japanese silk patchwork: every tone a padded piece of kimono print tucked into grooves, under one lamp."
+hardware_compatibility = ["rev_b"]
+core = "yuv444_30b"
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs): HD HDMI pin reading HSYNC -0.16 ns with it
+# (seed 1 read -1.32; good is above about -1.1). Read it again after any change of the source.
+seed = 2
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_1"
+name_label = "Pieces"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 597
+display_min_value = 3
+display_max_value = 8
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_2"
+name_label = "Lamp"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 307
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_3"
+name_label = "Print"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 409
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_4"
+name_label = "Kimono"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 64
+display_min_value = 1
+display_max_value = 8
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_5"
+name_label = "Smooth"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 460
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "rotary_potentiometer_6"
+name_label = "Camera"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 1023
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[parameter]]
+parameter_id = "toggle_switch_7"
+name_label = "Flip"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_8"
+name_label = "Shuffle"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_9"
+name_label = "Cloth"
+value_labels = ["Print", "Damask"]
+initial_value_label = "Print"
+
+[[parameter]]
+parameter_id = "toggle_switch_10"
+name_label = "Drift"
+value_labels = ["Off", "On"]
+initial_value_label = "Off"
+
+[[parameter]]
+parameter_id = "toggle_switch_11"
+name_label = "Source"
+value_labels = ["Video", "Osc"]
+initial_value_label = "Video"
+
+[[parameter]]
+parameter_id = "linear_potentiometer_12"
+name_label = "Tuck"
+control_mode = "linear"
+min_value = 0
+max_value = 1023
+initial_value = 798
+display_min_value = 0
+display_max_value = 100
+suffix_label = "%"
+
+[[preset]]
+name = "Init"
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 798
+
+[[preset]]
+name = "Cut Board"
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 0
+
+[[preset]]
+name = "Half Tucked"
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 307
+
+[[preset]]
+name = "Stuffed"
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 64
+rotary_potentiometer_5 = 614
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 1023
+
+[[preset]]
+name = "Damask"
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 192
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 1
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 798
+
+[[preset]]
+name = "Patchwork"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 832
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 1
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 798
+
+[[preset]]
+name = "Noh"
+rotary_potentiometer_1 = 1023
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 634
+rotary_potentiometer_4 = 704
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 1023
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 798
+
+[[preset]]
+name = "Fuji"
+rotary_potentiometer_1 = 597
+rotary_potentiometer_2 = 307
+rotary_potentiometer_3 = 409
+rotary_potentiometer_4 = 576
+rotary_potentiometer_5 = 460
+rotary_potentiometer_6 = 0
+toggle_switch_7 = 0
+toggle_switch_8 = 0
+toggle_switch_9 = 0
+toggle_switch_10 = 0
+toggle_switch_11 = 0
+linear_potentiometer_12 = 798
