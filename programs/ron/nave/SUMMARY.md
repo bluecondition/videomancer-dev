@@ -1,4 +1,8 @@
 NAVE (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Glass has 4 named settings (Own, Blue And Red, Green And Gold, Clear) instead of numbers; it starts on Own as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-28. Concept round 30, approved by Ron from six stills. The full design did not fit the chip (8,156 cells, then 7,745 with every
 cut of the spec). This is the second round, which Ron allowed on 12-27 from the sheet .r30_work/view/nave_fit_vs_approved.jpg: its right-hand
 column, no more losses than those. The controls are the page's.

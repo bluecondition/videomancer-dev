@@ -12,7 +12,7 @@ The live picture becomes the stained glass of a church. You look at a dark stone
 | K2 | Pane Size | 0-100% | From a fine mosaic to large pieces of glass |
 | K3 | Dust | 0-100% | How much dust is in the air: at 0% no shafts, only the glass and its light on the floor |
 | K4 | Sun's Place | 0-100% | Which way the shafts lean, and the light on the floor with them; at 50% they fall straight down |
-| K5 | Glass | 1-4 | The scene's own colours, deep blue and red glass, green and gold glass, or clear glass without leading |
+| K5 | Glass | Own, Blue And Red, Green And Gold, Clear | The glass; Own = the scene's own colours, Clear = clear glass without leading |
 | K6 | Camera | 0-100% | Camera strength; toward 0% the panes take jewel colours of their own and the picture goes |
 | S7 | Shafts Only | Off / On | The room goes dark and the shafts stand out |
 | S8 | Colour | Colour / Grey | Colour, or black and white |
