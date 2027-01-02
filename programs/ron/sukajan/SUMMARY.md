@@ -1,4 +1,8 @@
 SUKAJAN (programs/ron root)
+v0.1.3 (2027-01-02): named settings.
+  K4 Jacket has 8 named settings (Koi, Yokosuka, Peony, Tiger, Indigo, Neon, Cream, Silver) instead of numbers; it starts on Koi as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.2's, repacked (compared, identical).
 v0.1.1 built 2026-12-23. Concept round 25, from the page's stills.
 0.1.1: no more tear at line 8 in moving scenes. Lines 0 .. 7 can only show the last field's first row of cells; the next eight lines
 now go over from it to this field's, where 0.1.0 switched at once. Nothing else has changed.
