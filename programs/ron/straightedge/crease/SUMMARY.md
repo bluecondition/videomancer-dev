@@ -1,5 +1,13 @@
 # Crease (Straightedge)
 
+## v0.1.2, 2027-01-02: K4 opens on the start name
+
+- K4 Folds opens on 3, its start name. Until now the program read that name's number (2) as a knob position and opened on 1.
+- At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 79.91, SD Analog 92.12, HD HDMI 96.72, SD HDMI 89.03, HD Dual 89.96, SD Dual 86.18, HD Standalone 78.08, SD Standalone 83.66; HD HDMI HSYNC +0.68 ns. HD Analog 6379 cells, 15 block RAM.
+
 **v0.1.1 built 2026-11-17, not flashed.** Flash `out/rev_b/ron/straightedge/crease.vmprog`.
 
 ## What it draws
