@@ -12,7 +12,7 @@ Behind your camera picture is the picture, again and again. The dark parts of th
 | K2 | Twist | -100 to 100% | How much every copy is turned against the one before it, and which way; in the middle they stand straight |
 | K3 | Shading | 0-100% | From flat colours over a smooth relief (50%) to three flat steps (100%) |
 | K4 | Speed | 0-100% | How fast the copies travel; at 0% everything stands still |
-| K5 | Colours | 1-5 | Spectrum, Bone, Ice, Two Inks, White |
+| K5 | Colours | Spectrum, Bone, Ice, Two Inks, White | The colours the copies are drawn in |
 | K6 | Camera | 0-100% | Camera strength; at 0% a soft ball in a ring that drifts takes the camera's place |
 | S7 | Endless | Off / On | Copies end at their borders with black around them, or go on mirrored without end |
 | S8 | Holes | Dark / Bright | Which parts of the scene are open |

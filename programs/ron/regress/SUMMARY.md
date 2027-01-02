@@ -1,4 +1,8 @@
 REGRESS (programs/ron root)
+v0.1.2 (2027-01-02): named settings.
+  K5 Colours has 5 named settings (Spectrum, Bone, Ice, Two Inks, White) instead of numbers; it starts on Spectrum as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.1's, repacked (compared, identical).
 v0.1.0 built 2026-12-24. Concept round 29, approved by Ron from six stills. The controls are the page's.
 
 v0.1.1 built 2026-12-28: the left border mended (Ron: "Yes please find the fault and rebuild"; the fault was found while Recall was built on this engine).
