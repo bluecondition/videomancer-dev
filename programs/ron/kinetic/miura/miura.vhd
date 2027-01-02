@@ -230,6 +230,7 @@ architecture miura of program_top is
     signal s_vneg : std_logic := '0';
     signal s_snap, s_rad, s_cre, s_top, s_src : std_logic := '0';
     signal s_pal : unsigned(3 downto 0) := to_unsigned(10, 4);
+    signal s_klive5 : std_logic := '0';                        -- K5 holds positions, not the loaded name's number
     signal z_gp  : std_logic_vector(1 downto 0) := "00";
     signal z_gc  : unsigned(2 downto 0) := (others => '0');
     signal z_grun : std_logic := '0';
@@ -584,8 +585,12 @@ begin
                     when others => s_oxs <= to_unsigned(102, 9);
                 end case;
                 -- Colour: 16 palettes with hysteresis (the two end zones select from rest)
+                -- K5 has names: at program load the firmware writes the start name as its number (0 .. 15); a turned knob
+                -- or a preset writes a 0 .. 1023 position.
                 v_d := signed(resize(unsigned(registers_in(4)), 11)) - signed(resize(s_pal & "100000", 11));
-                if v_d > 40 or v_d < -40 then s_pal <= unsigned(registers_in(4)(9 downto 6)); end if;
+                if unsigned(registers_in(4)) >= 16 then s_klive5 <= '1'; end if;
+                if s_klive5 = '0' and unsigned(registers_in(4)) < 16 then s_pal <= unsigned(registers_in(4)(3 downto 0));
+                elsif v_d > 40 or v_d < -40 then s_pal <= unsigned(registers_in(4)(9 downto 6)); end if;
             end if;
             g_wm1 <= s_w - 1;
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);

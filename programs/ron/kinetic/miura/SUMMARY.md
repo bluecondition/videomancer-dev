@@ -1,5 +1,13 @@
 # Miura (Kinetic wave 2)
 
+## v0.1.2, 2027-01-02: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of numbers; it starts on Terra as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 81.55, SD Analog 87.67, HD HDMI 89.86, SD HDMI 82.54, HD Dual 90.13, SD Dual 85.71, HD Standalone 84.17, SD Standalone 88.34; HD HDMI HSYNC -1.22 ns. HD Analog 6568 cells, 13 block RAM.
+
 v0.1.0 built 2026-11-22, not flashed.  Flash `out/rev_b/ron/kinetic/miura.vmprog`; rebuild with `./build_set.sh kinetic miura`.
 
 ## What it draws
