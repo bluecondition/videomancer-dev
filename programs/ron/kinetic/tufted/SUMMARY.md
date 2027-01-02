@@ -1,5 +1,14 @@
 # Tufted (Kinetic, wave 2)
 
+## v0.1.1, 2027-01-02: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of numbers; it starts on Terra as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 91.34, SD Analog 97.45, HD HDMI 98.05, SD HDMI 81.75, HD Dual 83.48, SD Dual 87.99, HD Standalone 92.52, SD Standalone 81.90; HD HDMI HSYNC -0.57 ns. HD Analog 6543 cells, 22 block RAM.
+
 v0.1.0 built 2026-11-22, not flashed.
 
 ## What it draws
