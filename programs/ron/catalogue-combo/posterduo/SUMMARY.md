@@ -7,7 +7,7 @@
 - The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
 - At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
 - The colour names come from the ink table (U holds Cr on the hardware); Ron has not checked them against the screen yet.
-- This build also has the load-time zone fix and the K1 start of 192 that came back from the staged community copy on 2026-10-16; the finished file here was older.
+- The finished file here was still v0.2.0. This one also has what came back from the staged community copy in October: the start settings captured on the hardware (K1 192, K2 411, K6 822, slider 716, S8 Tritone and S11 Poster on, both inks Magenta) and the load-time zone fix.
 - First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
 
 Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 94.86, SD Analog 95.49, HD HDMI 91.40, SD HDMI 91.34, HD Dual 93.76, SD Dual 96.46, HD Standalone 95.49, SD Standalone 94.11; HD HDMI HSYNC -1.88 ns. HD Analog 3670 cells, 0 block RAM.

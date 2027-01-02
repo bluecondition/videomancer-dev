@@ -138,7 +138,7 @@ the noise on the ramps, the halo is the key's skirt, the colours are the mixer's
   top two bits of each key instead of the full key.
 - **The halo runs along the long axis only** (above, below and between the fields); a halo on the cross key
   too made a tartan of lighter blocks left and right of the fields in the prototype.
-- **K6 has 16 labelled chords**, K1 is numeric (1 .. 16): the layouts have no good short names.
+- **K6 has 16 labelled chords**, K1 was numeric (1 .. 16) until v0.1.3 named the layouts.
 - **The camera's displacement gain was fixed in v0.1.0**; v0.1.1 gives it K6 (see the K6 camera pass below). Osc is fed at 2x.
 - **SD (by construction, not simulated):** the 4:3 frame shows the WHOLE composition squeezed to 4:3 (the
   table x coordinate spans the frame width in every mode), not a centre crop; the edge-noise and Osc textures

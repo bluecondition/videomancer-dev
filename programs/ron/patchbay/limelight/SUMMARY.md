@@ -147,7 +147,7 @@ swing a camera gives, so the flip is unmistakable.
   cancelling plus a knee that narrows the chroma limit once the luma sum passes full.
 - Rays belong to one lamp per pixel (the lowest-numbered lamp whose cone holds the pixel), six shafts each.
 - K2 Soft starts at 12 px, not hard-edged: the output softening hides anything sharper.
-- K6 is a numeric 1 .. 8 knob, not labelled, so presets and the sim take plain values.
+- The gels were a numeric 1 .. 8 knob, not labelled, so presets and the sim took plain values (on K2 since v0.1.1, named since v0.1.3).
 - Added beyond the spec: the mirror image below the floor line (free: the line step changes sign), and LFO 2.
 - The level reaches the windows four pixels late, so haze, rays and the camera picture sit 4 px to the right
   of where the beams cut them.

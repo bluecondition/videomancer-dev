@@ -106,7 +106,7 @@ Only hardware can tell
   - the colours of the three Systems on a real screen, and whether the camera's colour is right on HD HDMI with this placement (HSYNC below)
   - how the desktop's dots behave on a noisy camera: in simulation a few dots of some 30,000 change from field to field on a still frame
     (the 0.008 % above); a dot holds until its threshold is passed by 1/64 the other way
-  - K5's first setting after power-up (it is read as a position; the knob has no labels, so no label index arrives)
+  - K5's first setting after power-up (it is read as a position; the start name is the first one, so its number, 0, is also position 0)
 
 Build
   Size gate (7,000 cells, 27 RAM on HD Analog). The first design (ten independent units, two banks of the trail table, squares) came to
