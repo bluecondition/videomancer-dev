@@ -1,4 +1,8 @@
 AFFICHE (programs/ron root)
+v0.1.2 (2027-01-02): named settings.
+  K5 Posters has 5 named settings (Primary, Swiss, Night, Faded, Black And White) instead of numbers; it starts on Primary as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.1's, repacked (compared, identical).
 v0.1.0 built 2026-12-23. Concept round 27, picked by Ron.
 
 v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
