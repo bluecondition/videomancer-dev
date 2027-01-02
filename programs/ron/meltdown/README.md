@@ -11,7 +11,7 @@ Everything bright in the live picture turns to melt, white-hot, and runs down th
 | K1 | Heat | 0-100% | How bright a thing must be to melt: from only the brightest lights to nearly the whole picture |
 | K2 | Flow | 0-100% | How fast the melt runs, from a slow creep to a rush |
 | K3 | Cooling | 0-100% | How soon the melt loses its heat on the way: from yellow almost to the tip to red just under the top |
-| K4 | Fire | 1-8 | The colours of the fire: Lava, Sulphur, Coals, Plasma, Acid, Gold, Ice, White Heat |
+| K4 | Fire | Lava, Sulphur, Coals, Plasma, Acid, Gold, Ice, White Heat | The colours of the fire |
 | K5 | Width | 0-100% | From fine threads to drips so wide that they join into a curtain |
 | K6 | Camera | 0-100% | Camera strength; at 0% four round lights that drift about on black melt in the camera's place |
 | S7 | Heat From | Light / Dark | The bright things melt, or the dark ones |
