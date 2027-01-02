@@ -59,6 +59,10 @@ use work.steiner_pkg.all;
 use work.all;
 
 architecture steiner of program_top is
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 9); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     constant C_LAT  : integer := 24;   -- = processing_delay_clks
     constant NSLOT  : integer := 14;   -- 0 the great circle, 1 the inner circle, 2 .. 13 the chain (Nested: 2 = the
                                        -- nested inner circle)
@@ -286,6 +290,30 @@ architecture steiner of program_top is
 
 begin
 
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 10 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                case registers_in(3)(3 downto 0) is
+                    when "0000" => s_lbl4 <= std_logic_vector(to_unsigned(51, 10));
+                    when "0001" => s_lbl4 <= std_logic_vector(to_unsigned(153, 10));
+                    when "0010" => s_lbl4 <= std_logic_vector(to_unsigned(256, 10));
+                    when "0011" => s_lbl4 <= std_logic_vector(to_unsigned(358, 10));
+                    when "0100" => s_lbl4 <= std_logic_vector(to_unsigned(460, 10));
+                    when "0101" => s_lbl4 <= std_logic_vector(to_unsigned(563, 10));
+                    when "0110" => s_lbl4 <= std_logic_vector(to_unsigned(665, 10));
+                    when "0111" => s_lbl4 <= std_logic_vector(to_unsigned(768, 10));
+                    when "1000" => s_lbl4 <= std_logic_vector(to_unsigned(870, 10));
+                    when others => s_lbl4 <= std_logic_vector(to_unsigned(972, 10));
+                end case;
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     ---------------------------------------------------------------------------
     -- ROMs and RAMs (one write statement each; registered reads)
     ---------------------------------------------------------------------------
@@ -381,7 +409,7 @@ begin
 
             -- [B] Count: 10 steps of 102.4 counts; a new step is taken only 8 counts inside it, except at the two
             -- ends of the range (a knob resting at 0 or 1023 reaches the first / last step)
-            s_k4 <= unsigned(registers_in(3));
+            s_k4 <= unsigned(s_lbl4);
             z_p  <= resize(s_k4 & "000", 14) + resize(s_k4 & '0', 14);         -- k4 * 10
             v_z := z_p(13 downto 10);
             v_f := z_p(9 downto 0);
