@@ -9,8 +9,8 @@ One giant eye fills the screen and watches whatever moves in front of the camera
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Pupil Size | 0-100% | 50% = the light of the scene decides; to either side the pupil is made smaller or larger |
-| K2 | Iris | 1-6 | The scene's own colour, Blue, Amber, Green, Grey, Red |
-| K3 | Pupil | 1-4 | Round, Cat, Goat, Star |
+| K2 | Iris | Own, Blue, Amber, Green, Grey, Red | The colour of the iris; Own = the scene's own colour |
+| K3 | Pupil | Round, Cat, Goat, Star | The shape of the pupil |
 | K4 | Nerves | 0-100% | Red veins in the white, from hair-thin to strong; restless little jumps, more blinks |
 | K5 | Reflection | 0-100% | How strongly the room is mirrored in the eye |
 | K6 | Camera | 0-100% | Camera strength; at 0% the eye is alone, looks about by itself, and only the window is mirrored |

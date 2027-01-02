@@ -1,4 +1,11 @@
 VIGIL (programs/ron/sideshow)
+v0.1.1 (2027-01-02): named settings.
+  K2 Iris has 6 named settings (Own, Blue, Amber, Green, Grey, Red) instead of numbers; it starts on Blue as before.
+  K3 Pupil has 4 named settings (Round, Cat, Goat, Star) instead of numbers; it starts on Round as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+  [firmware] seed = 3 (was 1): on seed 1 HD Standalone missed (74.04 MHz).
+  Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 86.11, SD Analog 80.80, HD HDMI 83.69, SD HDMI 84.68, HD Dual 86.37, SD Dual 76.31, HD Standalone 78.57, SD Standalone 80.57; HD HDMI HSYNC -0.54 ns. HD Analog 7068 cells, 28 block RAM.
 v0.1.0 built 2026-12-26. Concept round 33, approved by Ron from six stills ("a single giant eye fills the screen ... as crisp and high resolution
 and detailed as possible"). The controls are the page's.
 

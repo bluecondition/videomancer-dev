@@ -40,6 +40,10 @@ use work.core_pkg.all;
 use work.all;
 
 architecture vigil of program_top is
+    -- K2 has names: at program load the firmware writes the start name as its number (0 .. 5); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl2 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl2  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live2_n : std_logic := '0';
 
     constant C_E   : natural := 64;            -- the picture's last stage
     constant C_LAT : natural := C_E + 4;       -- data_in -> data_out, must be a multiple of 4 (TOML: processing_delay_clks)
@@ -3078,6 +3082,26 @@ architecture vigil of program_top is
     signal s_out  : t_video_stream_yuv444_30b;
 
 begin
+
+    p_lbl2 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl2 <= registers_in(1);
+            if unsigned(registers_in(1)) >= 6 then
+                s_live2_n <= '1';
+            elsif s_live2_n = '0' then
+                case registers_in(1)(2 downto 0) is
+                    when "000"  => s_lbl2 <= std_logic_vector(to_unsigned(85, 10));
+                    when "001"  => s_lbl2 <= std_logic_vector(to_unsigned(256, 10));
+                    when "010"  => s_lbl2 <= std_logic_vector(to_unsigned(426, 10));
+                    when "011"  => s_lbl2 <= std_logic_vector(to_unsigned(597, 10));
+                    when "100"  => s_lbl2 <= std_logic_vector(to_unsigned(768, 10));
+                    when others => s_lbl2 <= std_logic_vector(to_unsigned(938, 10));
+                end case;
+            end if;
+        end if;
+    end process p_lbl2;
+
     ---------------------------------------------------------------------------
     -- Timing class (free running)
     ---------------------------------------------------------------------------
@@ -4607,7 +4631,7 @@ begin
             -- numbers from outside (.in)
             case to_integer(c_ad(3 downto 0)) is
                 when 0      => c_in <= '0' & registers_in(0) & "00000";
-                when 1      => c_in <= '0' & registers_in(1) & "00000";
+                when 1      => c_in <= '0' & s_lbl2 & "00000";
                 when 2      => c_in <= '0' & registers_in(2) & "00000";
                 when 3      => c_in <= '0' & registers_in(3) & "00000";
                 when 4      => c_in <= '0' & registers_in(4) & "00000";

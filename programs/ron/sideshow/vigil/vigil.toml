@@ -3,7 +3,7 @@
 processing_delay_clks = 68
 program_id = "com.czartroniks.vigil"
 program_name = "Vigil"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -14,7 +14,7 @@ hardware_compatibility = ["rev_b"]
 core = "yuv444_30b"
 
 [firmware]
-seed = 1
+seed = 3
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_1"
@@ -30,22 +30,14 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
 name_label = "Iris"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 256
-display_min_value = 1
-display_max_value = 6
+value_labels = ["Own", "Blue", "Amber", "Green", "Grey", "Red"]
+initial_value_label = "Blue"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
 name_label = "Pupil"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 0
-display_min_value = 1
-display_max_value = 4
+value_labels = ["Round", "Cat", "Goat", "Star"]
+initial_value_label = "Round"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
