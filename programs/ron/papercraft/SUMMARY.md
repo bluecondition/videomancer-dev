@@ -1,4 +1,8 @@
 PAPERCRAFT (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Palette has 8 named settings (Natural, Vivid, White Card, Kraft, Pastel, Neon, Mono, Blueprint) instead of numbers; it starts on Natural as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-17, not flashed. Concept round 14 (approved on the page; fit rating there: Tight).
 
 What it does
