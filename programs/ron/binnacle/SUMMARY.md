@@ -1,4 +1,8 @@
 BINNACLE (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K1 Style has 16 named settings (Starship, Tactical, Sixties, Targeting, Alien, Terminal, Glass, Engineering, Fleet, Neon, Mainframe, Medical, Sonar, Cockpit, Synth, Hunter) instead of numbers; it starts on Starship as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-19. Helm's sibling (programs/ron/helm): the scope screens.
 
 Why two programs
