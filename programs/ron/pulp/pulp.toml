@@ -1,7 +1,7 @@
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.pulp"
-program_version = "1.1.0"
+program_version = "1.1.1"
 abi_version = ">=1.0,<2.0"
 program_name = "Pulp"
 author = "czartroniks"
@@ -27,13 +27,9 @@ suffix_label = "px"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 256
-display_min_value = 0
-display_max_value = 100
 name_label = "Shape"
+value_labels = ["Line", "Diamond", "Round", "Ellipse", "Square"]
+initial_value_label = "Diamond"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"

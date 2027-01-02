@@ -10,6 +10,14 @@ v0.1.0 (2026-07-16): HW-tested, look approved; the reported blue flicker (an
 interlace screen-phase bug) was fixed but never re-tested. v0.1 sources and
 vmprog are kept in `.pulp_work/v010/`.
 
+## v1.1.1, 2027-01-01: named settings
+
+- K2 Shape has five named settings (Line, Diamond, Round, Ellipse, Square) instead of 0 to 100; it starts on Diamond as before, and every preset keeps its shape.
+- The shape now changes where the screen changes the name, at fifths of the knob: 205 / 410 / 615 / 820 (was 192 / 384 / 640 / 832). K2 x 5 is held in tenths of the knob, hold about 13 counts (was 8).
+- At program load the firmware writes the start label as its number, not a knob position; the program takes the register that way until it first reads a position (5 or more).
+
+Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 78.25, SD Analog 76.46, HD HDMI 78.32, SD HDMI 77.72, HD Dual 79.17, SD Dual 76.01, HD Standalone 75.43, SD Standalone 74.10; HD HDMI HSYNC -1.42 ns. HD Analog 7047 cells, 26 block RAM.
+
 ## v1.1.0, 2026-12-31 (changes Ron approved on the review page)
 
 * **Press (P12).** The fine sweep now ends at 412 (was 358: factor 2929 ->

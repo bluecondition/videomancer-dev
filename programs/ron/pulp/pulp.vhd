@@ -987,7 +987,10 @@ architecture pulp of program_top is
     -- Stepped controls (K1 ladder, K2 shapes, K4 stocks) are held as a
     -- 16-zone index with +-8 count hysteresis, so pot noise parked on a
     -- zone edge can't flip the whole screen frame to frame.
+    -- K2 (v1.1.1) is held in tenths of the knob, two to a named shape.
     signal s_z1, s_z2, s_z4 : unsigned(3 downto 0) := to_unsigned(8, 4);
+    signal s_k2x     : unsigned(12 downto 0) := (others => '0');   -- K2 x 5
+    signal s_k2_live : std_logic := '0';   -- K2 holds positions, not the loaded label number
     signal s_hk     : unsigned(6 downto 0) := (others => '0');
     signal s_ha, s_hb : unsigned(3 downto 0) := (others => '0');
 
@@ -1371,6 +1374,10 @@ begin
                 when others         => s_spd <= to_unsigned(4, 4);
             end case;
 
+            -- K2 x 5: bits 12..10 are the named shape, cut where the screen
+            -- changes the name (shape = K2 x 5 / 1024)
+            s_k2x <= resize(s_k2, 13) + shift_left(resize(s_k2, 13), 2);
+
             -- hysteresis helper, free-running on the knob the sequencer
             -- put in s_hk (top 7 bits): the 16-zone index of k-8 and of
             -- k+8.  A held zone moves up only once k is 8 counts into the
@@ -1398,7 +1405,21 @@ begin
                and s_vsa = '1' then
                 s_vsa <= '0';
                 s_k1 <= unsigned(registers_in(0));
+                -- K2 has named shapes: at program load the firmware writes the
+                -- start shape as its label number (0 .. 4); a turned knob or a
+                -- preset writes a 0 .. 1023 position.  Number -> zone middle.
                 s_k2 <= unsigned(registers_in(1));
+                if unsigned(registers_in(1)) >= 5 then
+                    s_k2_live <= '1';
+                elsif s_k2_live = '0' then
+                    case registers_in(1)(2 downto 0) is
+                        when "000"  => s_k2 <= to_unsigned(102, 10);
+                        when "001"  => s_k2 <= to_unsigned(307, 10);
+                        when "010"  => s_k2 <= to_unsigned(512, 10);
+                        when "011"  => s_k2 <= to_unsigned(717, 10);
+                        when others => s_k2 <= to_unsigned(922, 10);
+                    end case;
+                end if;
                 s_k3 <= unsigned(registers_in(2));
                 s_k4 <= unsigned(registers_in(3));
                 s_k5 <= unsigned(registers_in(4));
@@ -1636,21 +1657,21 @@ begin
                                 end case;
                             when 24 =>
                                 -- dot shape + per-shape square scaling,
-                                -- from the held 16-zone K2 index
-                                case to_integer(s_z2) is
-                                    when 0 to 2 =>
+                                -- from the held K2 tenth
+                                case to_integer(s_z2(3 downto 1)) is
+                                    when 0 =>
                                         s_shp <= "000";     -- line
                                         s_sac <= "00";
                                         s_sbc <= "11";
-                                    when 3 to 5 =>
+                                    when 1 =>
                                         s_shp <= "001";     -- diamond
                                         s_sac <= "00";
                                         s_sbc <= "11";
-                                    when 6 to 9 =>
+                                    when 2 =>
                                         s_shp <= "010";     -- round
                                         s_sac <= "00";
                                         s_sbc <= "00";
-                                    when 10 to 12 =>
+                                    when 3 =>
                                         s_shp <= "011";     -- elliptical
                                         s_sac <= "01";
                                         s_sbc <= "00";
@@ -2137,7 +2158,7 @@ begin
                                 elsif s_hb < s_z1 then
                                     s_z1 <= s_hb;
                                 end if;
-                                s_hk <= s_k2(9 downto 3);
+                                s_hk <= s_k2x(12 downto 6);   -- tenths of the knob, in eighths
                             when 12 =>
                                 if s_ha > s_z2 then
                                     s_z2 <= s_ha;

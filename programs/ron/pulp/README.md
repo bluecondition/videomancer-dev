@@ -9,7 +9,7 @@ Turns video into a 1965 newspaper/comic print: rotated CMYK halftone rosettes, d
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Screen | 8–96px | Halftone dot cell size (knob up = bigger dots) |
-| K2 | Shape | 0–100 | Dot shape (line, diamond, round, ellipse, square) |
+| K2 | Shape | Line, Diamond, Round, Ellipse, Square | Shape of the printed dots |
 | K3 | Ink | 0–100% | Ink density, lighter to heavier |
 | K4 | Paper | 0–100% | Paper: bright to aged yellowed pulp |
 | K5 | Linework | 0–100% | Black comic outlines: none, then hairlines on the strongest edges, bold outlines at about 60%, brush strokes at the top |
