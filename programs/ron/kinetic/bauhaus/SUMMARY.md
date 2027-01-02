@@ -1,5 +1,12 @@
 # Bauhaus (Kinetic)
 
+## v1.1.1, 2027-01-01: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of the numbers 1 to 16; it starts on Bauhaus as before. The colours, their order and the presets are unchanged.
+- At program load the firmware writes the start label as its number, not a knob position; the program takes the register that way until it first reads a position (16 or more). The knob's zones and their 8-count hold are as they were.
+
+Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 90.91, SD Analog 90.53, HD HDMI 80.55, SD HDMI 87.32, HD Dual 80.10, SD Dual 82.65, HD Standalone 77.56, SD Standalone 82.34; HD HDMI HSYNC -0.53 ns. HD Analog 7196 cells, 27 block RAM.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **K6 Camera, bottom half** (`bauhaus.vhd`, p_ctrl, zc 52 .. 54): below K6 512 the cell threshold is c_t = 125 + (512 - k) x 3/32

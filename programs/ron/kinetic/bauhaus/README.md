@@ -12,7 +12,7 @@ Bauhaus shape tiles: discs, arcs, bars and triangles in a grid, re-rolled by tra
 | K2 | Shape | 0–100% | At 0% the figures fill their cells edge to edge; turning up shrinks them toward the middle with a margin of the cell colour. |
 | K3 | Mix | 0–100% | Balance of curved and straight figures: all discs and arcs at 0%, all bars, triangles and squares at 100%. |
 | K4 | Contrast | 0–100% | Contrast of the picture's halftone: low settings flatten it toward middle-sized figures, high settings give bold dark-to-bright shapes. |
-| K5 | Colour | 1–16 | Picks one of 16 colour schemes; all four of its colours are used for cells and figures. |
+| K5 | Colour | Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum | Picks one of 16 colour schemes; all four of its colours are used for cells and figures. |
 | K6 | Camera | 0–100% | How many cells show the picture as a halftone of shapes. 0% shows the shape poster alone; the brightest areas come in from the first few percent, and at 100% everything above black shows. |
 | S7 | Wave | Smooth / Snap | Smooth: the grid re-rolls steadily as the wave passes. Snap: it rests, then re-rolls in quick bursts. |
 | S8 | Field | Linear / Radial | Linear: the wave sweeps diagonally across the grid. Radial: it ripples out from the centre. |
