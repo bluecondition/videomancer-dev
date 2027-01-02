@@ -1,4 +1,8 @@
 CHEVRON (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Palette has 8 named settings (Gold Blue, White, Rose Teal, Amber Violet, Lime Magenta, Ice, Fire, Phosphor) instead of numbers; it starts on Gold Blue as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-18, not flashed. Concept round 15 (five more concepts in the vein of Quartz and Lightcone),
 approved by Ron on the page 2026-12-17 ("Let's do the approved ones, and also Threads").
 Concept page: https://claude.ai/artifact/7MsqeBBELLUT629FwrDewK
