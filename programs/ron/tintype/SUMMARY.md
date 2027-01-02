@@ -1,4 +1,8 @@
 TINTYPE (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Tint has 6 named settings (Silver, Sepia, Selenium, Cyanotype, Hand Tinted, Colour) instead of numbers; it starts on Silver as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-18. Concept round 18 ("Tintype"), approved on the round-18 page 12-18.
 
 What it does

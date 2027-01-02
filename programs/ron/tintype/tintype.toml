@@ -5,7 +5,7 @@
 processing_delay_clks = 16
 program_id = "com.czartroniks.tintype"
 program_name = "Tintype"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -67,12 +67,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Tint"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 64
-display_min_value = 1
-display_max_value = 6
+value_labels = ["Silver", "Sepia", "Selenium", "Cyanotype", "Hand Tinted", "Colour"]
+initial_value_label = "Silver"
 
 # camera strength: contrast and colour of the scene in front of the plate
 [[parameter]]
