@@ -5,7 +5,7 @@
 processing_delay_clks = 24
 program_id = "com.czartroniks.dashes"
 program_name = "Dashes"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -67,12 +67,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Palette"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 64
-display_min_value = 1
-display_max_value = 8
+value_labels = ["Natural", "Paper", "Vivid", "Chalk", "Ink", "Blueprint", "Amber", "Neon"]
+initial_value_label = "Natural"
 
 # camera strength: at 0 the picture is one grey and every band is one stroke
 [[parameter]]
