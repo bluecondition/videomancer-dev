@@ -3,7 +3,7 @@
 processing_delay_clks = 80
 program_id = "com.czartroniks.wetshow"
 program_name = "Wet Show"
-program_version = "0.2.0"
+program_version = "0.2.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -66,12 +66,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Dyes"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 384
-display_min_value = 1
-display_max_value = 4
+value_labels = ["Pink And Orange", "Lime And Violet", "Amber", "Blue Room"]
+initial_value_label = "Lime And Violet"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"

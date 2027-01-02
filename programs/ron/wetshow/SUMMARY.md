@@ -1,4 +1,9 @@
 WET SHOW (programs/ron root)
+v0.2.1 (2027-01-02): named settings.
+  K5 Dyes has 4 named settings (Pink And Orange, Lime And Violet, Amber, Blue Room) instead of numbers; it starts on Lime And Violet as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+  Build (stock LZX flow on core 1.0.3, seed 6, 8 of 8): MHz HD Analog 82.62, SD Analog 82.20, HD HDMI 79.66, SD HDMI 85.34, HD Dual 74.48, SD Dual 77.79, HD Standalone 84.27, SD Standalone 81.21; HD HDMI HSYNC -0.57 ns. HD Analog 7131 cells, 28 block RAM.
 v0.1.0 built 2026-12-23. Concept round 27, picked by Ron.
 
 v0.2.0 (2026-12-27): the bubbles go with the oil, grow, shrink and go away. Ron on v0.1.1: "Can we make the bubbles on Wetshow move with the
