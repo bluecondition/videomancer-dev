@@ -1,4 +1,8 @@
 RECALL (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Colours has 5 named settings (Spectrum, Bone, Ice, Two Inks, White) instead of numbers; it starts on Spectrum as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-28. Concept round 34, the contact sheet of crossbreeds: Regress's holes in the dark x Contrail's kept moments. Ron ticked it
 from one still and said "build the approved". The still fixes only Init. Every control, the motion, the filling after power-up and the five other
 looks are the builder's, not things Ron approved.

@@ -12,7 +12,7 @@ The dark parts of the scene are holes, and in them stands the scene of a moment 
 | K2 | Twist | -100..100% | Each moment is turned against the one before it, either way; the middle is straight |
 | K3 | Shading | 0-100% | From flat colour through a smooth relief (middle) to three flat steps |
 | K4 | Speed | 0-100% | How often a moment is kept, and how fast the moments go back: never, up to one every 0.9 seconds |
-| K5 | Colours | 1-5 | Spectrum, Bone, Ice, Two Inks, White |
+| K5 | Colours | Spectrum, Bone, Ice, Two Inks, White | The colours the kept moments are drawn in |
 | K6 | Camera | 0-100% | Camera strength; at 0% a soft ball in a ring that drifts takes the camera's place |
 | S7 | Endless | Off / On | Beyond its border a moment is a hole, or it goes on mirrored and fills the screen |
 | S8 | Holes | Dark / Bright | The dark parts are the holes, or the bright ones |
