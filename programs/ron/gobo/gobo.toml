@@ -3,7 +3,7 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.gobo"
 program_name = "Gobo"
-program_version = "0.1.1"
+program_version = "0.1.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -21,12 +21,8 @@ seed = 8
 [[parameter]]
 parameter_id = "rotary_potentiometer_1"
 name_label = "Pattern"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 192
-display_min_value = 1
-display_max_value = 8
+value_labels = ["Blinds", "Spectrum", "Dots", "Grid", "Rings", "Leaves", "Pool", "Words"]
+initial_value_label = "Spectrum"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
@@ -63,12 +59,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Lamp"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 128
-display_min_value = 1
-display_max_value = 4
+value_labels = ["White", "Warm", "Pink", "Rainbow"]
+initial_value_label = "White"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"

@@ -1,4 +1,10 @@
 GOBO (programs/ron root)
+v0.1.2 (2027-01-02): named settings.
+  K1 Pattern has 8 named settings (Blinds, Spectrum, Dots, Grid, Rings, Leaves, Pool, Words) instead of numbers; it starts on Spectrum as before.
+  K5 Lamp has 4 named settings (White, Warm, Pink, Rainbow) instead of numbers; it starts on White as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+  Build (stock LZX flow on core 1.0.3, seed 8, 8 of 8): MHz HD Analog 88.53, SD Analog 90.24, HD HDMI 81.54, SD HDMI 78.35, HD Dual 81.53, SD Dual 86.69, HD Standalone 85.54, SD Standalone 86.89; HD HDMI HSYNC -1.26 ns. HD Analog 6977 cells, 27 block RAM.
 v0.1.0 built 2026-12-23. Concept round 27, approved by Ron. The controls and the first six presets are the page's.
 
 v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,

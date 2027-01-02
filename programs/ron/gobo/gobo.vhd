@@ -62,6 +62,10 @@ use work.core_pkg.all;
 use work.all;
 
 architecture gobo of program_top is
+    -- K1 has names: at program load the firmware writes the start name as its number (0 .. 7); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl1 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl1  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live1_n : std_logic := '0';
 
     constant C_P   : natural := 31;            -- the stage of l_y, l_u, l_v
     constant C_E   : natural := 40;            -- the engine's last stage
@@ -1817,6 +1821,19 @@ architecture gobo of program_top is
     signal m39_c  : signed(13 downto 0) := (others => '0');
 
 begin
+
+    p_lbl1 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl1 <= registers_in(0);
+            if unsigned(registers_in(0)) >= 8 then
+                s_live1_n <= '1';
+            elsif s_live1_n = '0' then
+                s_lbl1 <= registers_in(0)(2 downto 0) & "1000000";
+            end if;
+        end if;
+    end process p_lbl1;
+
     ---------------------------------------------------------------------------
     -- Timing class (free running)
     ---------------------------------------------------------------------------
@@ -2395,7 +2412,7 @@ begin
         if rising_edge(clk) then
             -- numbers from outside (.in)
             case to_integer(c_ad(3 downto 0)) is
-                when 0      => c_in <= '0' & registers_in(0) & "00000";
+                when 0      => c_in <= '0' & s_lbl1 & "00000";
                 when 1      => c_in <= '0' & registers_in(1) & "00000";
                 when 2      => c_in <= '0' & registers_in(2) & "00000";
                 when 3      => c_in <= '0' & registers_in(7) & "00000";
