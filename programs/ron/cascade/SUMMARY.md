@@ -4,6 +4,13 @@
 HW-captured defaults.** Developed in `programs/ron/cascade_diag/` (separate-program_id
 fork used for every hardware A/B; its SUMMARY.md has the full v1.8–v2.1 log).
 
+## v2.2.1, 2027-01-01: named settings
+
+- K4 Gradient has four named settings (Hard, 4 Steps, 8 Steps, Smooth) instead of a percentage; it starts on Smooth as before. The quarters of the knob and the presets are unchanged.
+- At program load the firmware writes the start label as its number, not a knob position; the program takes the register that way until it first reads a position (4 or more).
+
+Build (stock LZX flow on core 1.0.3, seed 9, 8 of 8): MHz HD Analog 84.75, SD Analog 73.21, HD HDMI 80.94, SD HDMI 81.40, HD Dual 78.62, SD Dual 80.71, HD Standalone 82.99, SD Standalone 83.72; HD HDMI HSYNC -0.09 ns. HD Analog 6535 cells, 18 block RAM.
+
 ## v2.2.0, 2026-12-31: approved changes of the published-set review
 
 - Seed 9 (was 13): on core 1.0.3 seeds 13 to 15 hang on HD Standalone (the core's own sync_out_gen cells). Seed 9: HD Analog 86.2, HD HDMI 79.1, HD Dual 83.5, HD Standalone 88.0 MHz, and its HD HDMI HSYNC reading (-1.23 ns) is the closest to seed 13's (-1.65).

@@ -614,7 +614,8 @@ architecture cascade of program_top is
     ----------------------------------------------------------------------
     signal s_cx_k, s_cy_k : signed(10 downto 0) := (others => '0');      -- (Kn-512), deadbanded
     signal s_k3_per : unsigned(9 downto 0) := to_unsigned(430, 10);
-    signal s_k4_gr  : unsigned(9 downto 0) := (others => '0');
+    signal s_k4_gr  : unsigned(1 downto 0) := (others => '0');
+    signal s_k4_live : std_logic := '0';             -- K4 holds positions, not the loaded label number
     signal s_gn     : unsigned(1 downto 0) := "00";  -- K4 GRADIENT: hard / 2 / 8 grays / smooth
     signal s_qp1    : unsigned(14 downto 0) := (others => '0');  -- stepped step: 2^16/s (per-ring)
     signal s_sm1    : unsigned(11 downto 0) := to_unsigned(41, 12);  -- spacing - 1 (m wrap)
@@ -1135,7 +1136,14 @@ begin
                 s_cy_k <= v_ky;
 
                 s_k3_per <= unsigned(registers_in(2));
-                s_k4_gr  <= unsigned(registers_in(3));
+                -- K4 has named settings: at program load the firmware writes the start setting as its
+                -- label number (0 .. 3); a turned knob or a preset writes a 0 .. 1023 position
+                if unsigned(registers_in(3)) >= 4 then s_k4_live <= '1'; end if;
+                if s_k4_live = '0' and unsigned(registers_in(3)) < 4 then
+                    s_k4_gr <= unsigned(registers_in(3)(1 downto 0));
+                else
+                    s_k4_gr <= unsigned(registers_in(3)(9 downto 8));
+                end if;
                 s_k5     <= unsigned(registers_in(4));      -- K5 Width
                 s_glx <= registers_in(6)(0);   -- S7 GLIDE
                 s_dyn <= registers_in(6)(1);   -- S8 Cascade (uniform / sequential)
@@ -1315,7 +1323,7 @@ begin
                         s_seff_p <= s_seff;
                         s_shalf_p <= resize(shift_right(s_spac, 1), 12);
                         -- K4 GRADIENT: four quarters of the knob
-                        s_gn <= s_k4_gr(9 downto 8);
+                        s_gn <= s_k4_gr;
                         -- K6 CAMERA: 0..127, + 1 in the upper half -> 128 at the top
                         s_cam <= resize(s_k6(9 downto 3), 8) + ("" & s_k6(9));
                     -- port: A and C from the s_eff table (s_seff changed at

@@ -11,7 +11,7 @@ Concentric circles that push each other: move the centre and rings cascade outwa
 | K1 | Center X | -100–100% | Moves the centre of the rings left and right; it can go a little past the screen edge. Moving it drags the rings. |
 | K2 | Center Y | -100–100% | Moves the centre of the rings up and down, dragging the rings with it. |
 | K3 | Period | 0–100% | Spacing of the rings, from fine lines a few pixels apart to a few huge rings. |
-| K4 | Gradient | 0–100% | Shading across each ring, in four settings across the knob: hard black and white, 4 steps, 8 steps or a smooth ramp. |
+| K4 | Gradient | Hard, 4 Steps, 8 Steps, Smooth | Shading across each ring: hard black and white, 4 steps, 8 steps or a smooth ramp. |
 | K5 | Width | -100–100% | Balance of the black and white bands: thin white lines to the left, even bands at the centre, thin black lines to the right. In Video it makes the ripples uneven, narrow against wide. |
 | K6 | Camera | 0–100% | Puts the live picture into the white rings, in its own colours; the black rings stay black. At 0 the rings are plain black and white. It does nothing with Output on Video, which already shows the picture. |
 | S7 | Glide | Off / On | On: the centre glides smoothly after the knobs and Width eases into place. Off: everything follows the knobs exactly. |
