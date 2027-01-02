@@ -128,3 +128,4 @@ Newest at the bottom.
 | 2026-12-23 | shonen | programs/ron/shonen/ | "These 6 came out great and are well received" (round 27's six) — v0.1.0: the camera as a page of manga |
 | 2026-12-23 | infinity | programs/ron/infinity/ | "These 6 came out great and are well received" (round 27's six) — v0.1.1: the picture's outlines as neon tubes in an infinity mirror |
 | 2026-12-24 | slipway | programs/ron/slipway/ | "slipway is great" — v0.1.0: a slit-scan corridor of light made from the live picture, the scene cut out in front of it |
+| 2027-01-02 | kinusaiga | programs/ron/kinusaiga/ | "kinusaiga looks great" — v0.1.0: the picture as Japanese silk patchwork, every tone a padded piece of kimono print tucked into grooves; eight prints, eight colour sets, Tuck on the slider |
