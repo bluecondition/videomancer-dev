@@ -1,4 +1,8 @@
 CONTRAIL (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Colours has 5 named settings (Spectrum, Fire, Ice, Pink And Green, White) instead of numbers; it starts on Spectrum as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-25. Concept round 29, approved by Ron from six stills. The controls are the page's; S10 Negative, the own scene and Osc come
 from the spec. Engine: a relative of Edgelit's, its eight sheets are eight moments here.
 

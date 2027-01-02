@@ -12,7 +12,7 @@ The outline of what the camera sees now is white. Behind it stand the outlines o
 | K2 | Line Width | 0-100% | From fine lines to broad, glowing tubes |
 | K3 | Outlines | 1-3 | How many levels of the picture's light get an outline in each moment |
 | K4 | Dim Scene | 0-100% | How far the picture behind the lines is darkened: from three quarters of its light to black |
-| K5 | Colours | 1-5 | Spectrum, Fire, Ice, Pink and Green, White: from young to old |
+| K5 | Colours | Spectrum, Fire, Ice, Pink And Green, White | The colours of the trail, from young to old |
 | K6 | Camera | 0-100% | Camera strength; at 0% two soft discs of light that circle each other take the camera's place |
 | S7 | Scene | On / Lines Only | The picture behind the lines |
 | S8 | Scene Colour | Off / On | The picture behind the lines in grey, or in its own colours |
