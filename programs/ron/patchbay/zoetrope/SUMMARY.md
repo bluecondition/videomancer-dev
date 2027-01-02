@@ -1,5 +1,15 @@
 # Zoetrope: a phenakistoscope disc frozen by a strobe
 
+## v0.1.1, 2027-01-02: named settings
+
+- K5 Ink has 8 named settings (Red, Teal, Yellow, Blue, Magenta, Red Green, Green, Blue Magenta) instead of numbers; it starts on Red as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- The start is the first name, so the program itself did not change.
+- The Ink names are the leading inks of each set on the cream paper. On the night paper the same sets print in their fluorescent versions, and Magenta there is closer to violet.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.51, SD Analog 83.93, HD HDMI 89.01, SD HDMI 89.53, HD Dual 80.78, SD Dual 86.87, HD Standalone 76.20, SD Standalone 89.86; HD HDMI HSYNC -0.92 ns. HD Analog 6637 cells, 26 block RAM.
+
 v0.1.0 built 2026-12-04, not flashed. Patchbay set, from the 2026-12 concept slate (Ron picked it from the concept
 renders; .ideas_work/out/b_zoetrope_*.png are the target). Presets are hand-written.
 
