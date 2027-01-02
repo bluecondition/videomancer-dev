@@ -1,4 +1,9 @@
 WINDROSE (Straightedge)
+v0.1.2 (2027-01-02): K4 opens on the start name.
+  K4 Points opens on 16, its start name. Until now the program read that name's number (2) as a knob position and opened on 4.
+  At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+  First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+  Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 76.34, SD Analog 87.16, HD HDMI 80.69, SD HDMI 83.53, HD Dual 85.49, SD Dual 81.63, HD Standalone 77.26, SD Standalone 78.32; HD HDMI HSYNC +1.31 ns. HD Analog 6830 cells, 21 block RAM.
 v0.1.0 built 2026-11-17, not flashed. Flash out/rev_b/ron/straightedge/windrose.vmprog.
 
 WHAT IT DRAWS

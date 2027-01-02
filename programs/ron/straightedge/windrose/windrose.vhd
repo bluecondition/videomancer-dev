@@ -58,6 +58,10 @@ use work.windrose_pkg.all;
 use work.all;
 
 architecture windrose of program_top is
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 3); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     constant C_LAT  : integer := 32;   -- = processing_delay_clks
     constant C_NEXT : integer := 6;    -- DDA steps per line = width + C_NEXT (windrose.py NEXTRA)
     constant C_RLEN : integer := 5;    -- run / hold / flip delay line
@@ -331,6 +335,19 @@ architecture windrose of program_top is
 
 begin
 
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 4 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                s_lbl4 <= registers_in(3)(1 downto 0) & "10000000";
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     ---------------------------------------------------------------------------
     -- ROMs and RAMs (one write statement each; registered reads)
     ---------------------------------------------------------------------------
@@ -410,7 +427,7 @@ begin
             -- [B] Points: 4 steps of 256; a step is left only 8 counts past its edge (the outer steps are
             -- entered from inside, so a knob resting at either end reaches them).  The comparison runs free;
             -- the latch is per field.
-            s_k4 <= unsigned(registers_in(3));
+            s_k4 <= unsigned(s_lbl4);
             v_lo := '0' & s_zn & "00000000";
             if s_zn = 3 then v_hi := to_unsigned(2047, 11); else v_hi := v_lo + 264; end if;
             if resize(s_k4, 11) >= v_hi then z_up <= '1'; else z_up <= '0'; end if;
