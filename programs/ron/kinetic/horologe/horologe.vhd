@@ -213,6 +213,7 @@ architecture horologe of program_top is
     signal s_vneg : std_logic := '0';
     signal s_snap, s_rad, s_dial, s_brick, s_src : std_logic := '0';
     signal s_pal : unsigned(3 downto 0) := to_unsigned(2, 4);
+    signal s_klive2 : std_logic := '0';                        -- K2 holds positions, not the loaded name's number
     signal z_gp  : std_logic_vector(1 downto 0) := "00";
     signal z_gc  : unsigned(1 downto 0) := (others => '0');
     signal z_grun : std_logic := '0';
@@ -522,8 +523,12 @@ begin
                     when others => s_oxs <= to_unsigned(102, 9); s_sd <= '0';
                 end case;
                 -- Colour: 16 palettes with hysteresis
+                -- K2 has names: at program load the firmware writes the start name as its number (0 .. 15); a turned knob
+                -- or a preset writes a 0 .. 1023 position.
                 v_d := signed(resize(unsigned(registers_in(1)), 11)) - signed(resize(s_pal & "100000", 11));
-                if v_d > 40 or v_d < -40 then s_pal <= unsigned(registers_in(1)(9 downto 6)); end if;
+                if unsigned(registers_in(1)) >= 16 then s_klive2 <= '1'; end if;
+                if s_klive2 = '0' and unsigned(registers_in(1)) < 16 then s_pal <= unsigned(registers_in(1)(3 downto 0));
+                elsif v_d > 40 or v_d < -40 then s_pal <= unsigned(registers_in(1)(9 downto 6)); end if;
             end if;
             g_wm1 <= s_w - 1;
             s_oys <= f_oys(s_tid);

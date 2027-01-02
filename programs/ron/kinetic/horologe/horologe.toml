@@ -6,7 +6,7 @@
 processing_delay_clks = 60
 program_id = "com.czartroniks.horologe"
 program_name = "Horologe"
-program_version = "0.1.3"
+program_version = "0.1.4"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -29,12 +29,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
 name_label = "Colour"
-control_mode = "linear"
-display_min_value = 1
-display_max_value = 16
-initial_value = 160
-display_float_digits = 0
-suffix_label = ""
+value_labels = ["Ink", "Paper", "Bauhaus", "Vega", "Outrun", "Ultra", "Ocean", "Ice", "Moss", "Citrus", "Terra", "Ember", "Gold", "Candy", "Mint", "Plum"]
+initial_value_label = "Bauhaus"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"

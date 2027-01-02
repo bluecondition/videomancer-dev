@@ -1,5 +1,13 @@
 # Horologe (Kinetic)
 
+## v0.1.4, 2027-01-02: named settings
+
+- K2 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of numbers; it starts on Bauhaus as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 76.34, SD Analog 76.17, HD HDMI 80.78, SD HDMI 80.28, HD Dual 83.98, SD Dual 76.13, HD Standalone 80.42, SD Standalone 82.89; HD HDMI HSYNC -1.09 ns. HD Analog 6784 cells, 19 block RAM.
+
 v0.1.0 built 2026-11-14, all six configs, not flashed. v0.1.1 (2026-11-15): K6 camera pass, see the end.
 
 ## What it draws
