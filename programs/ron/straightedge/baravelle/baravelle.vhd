@@ -38,6 +38,10 @@ use work.video_stream_pkg.all;
 use work.baravelle_pkg.all;
 
 architecture baravelle of program_top is
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 2); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     -- data_in -> data_out sync latency; must match processing_delay_clks in the TOML
     constant C_PROCESSING_DELAY_CLKS : natural := 24;
     constant ST_OUT  : integer := 23;                 -- output register stage (g_avid rise = stage 0 of pixel 0)
@@ -324,6 +328,23 @@ architecture baravelle of program_top is
 
 begin
 
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 3 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                case registers_in(3)(1 downto 0) is
+                    when "00"   => s_lbl4 <= std_logic_vector(to_unsigned(170, 10));
+                    when "01"   => s_lbl4 <= std_logic_vector(to_unsigned(512, 10));
+                    when others => s_lbl4 <= std_logic_vector(to_unsigned(853, 10));
+                end case;
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     ------------------------------------------------------------------------
     -- raster measurement + GENERATED AVID (Hypnos / cubist v0.3.3 parity lock), field line count, the
     -- line accumulator's restart, the per-field switch latch (guarded vsync edge) and the vblank zone
@@ -461,6 +482,7 @@ begin
         resize(s_W, 16)             when x"C",
         resize(s_Hl, 16)            when x"D",
         (others => '0')             when x"A" | x"E" | x"F",
+        resize(unsigned(s_lbl4), 16)    when x"3",
         resize(unsigned(registers_in(to_integer(unsigned(e_irf(2 downto 0))))), 16) when others;
 
     e_out <= '1' when e_run = '1' and e_ph = "10" and x_out = '1' else '0';

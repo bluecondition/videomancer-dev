@@ -1,4 +1,9 @@
 BARAVELLE (Straightedge)
+v0.1.1 (2027-01-02): K4 opens on the start name.
+  K4 Arms opens on 2, its start name. Until now the program read that name's number (1) as a knob position and opened on 1.
+  At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+  First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+  Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 95.37, SD Analog 91.52, HD HDMI 89.51, SD HDMI 88.68, HD Dual 92.28, SD Dual 87.62, HD Standalone 83.35, SD Standalone 80.03; HD HDMI HSYNC +1.37 ns. HD Analog 5365 cells, 10 block RAM.
 v0.1.0 built 2026-11-29, not flashed. Flash out/rev_b/ron/straightedge/baravelle.vmprog.
 
 WHAT IT DRAWS
