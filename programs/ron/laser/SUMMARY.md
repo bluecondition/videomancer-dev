@@ -1,4 +1,8 @@
 LASER (programs/ron root)
+v0.1.2 (2027-01-02): named settings.
+  K4 Colour has 6 named settings (Fan, Own, Green, Fire, Ice, Duo) instead of numbers; it starts on Fan as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.1's, repacked (compared, identical).
 v0.1.0 built 2026-12-21. From concept round 24 (five "next generation" video concepts): Laser was in the page's
 left-out pile and Ron asked for it with the approved five ("build the approved as well as laser").
 Concept page: https://claude.ai/artifact/UjN6g9NkKbZcLA59eb2e7B
