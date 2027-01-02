@@ -50,6 +50,10 @@ use work.core_pkg.all;
 use work.all;
 
 architecture toner of program_top is
+    -- K5 has names: at program load the firmware writes the start name as its number (0 .. 4); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl5 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl5  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live5_n : std_logic := '0';
 
     constant C_PROCESSING_DELAY_CLKS : natural := 128;
     constant C_N_R : natural := 99;    -- ring delay, input side (t5) to output side (r0)
@@ -407,6 +411,25 @@ architecture toner of program_top is
     signal s_out : t_video_stream_yuv444_30b;
 
 begin
+
+    p_lbl5 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl5 <= registers_in(4);
+            if unsigned(registers_in(4)) >= 5 then
+                s_live5_n <= '1';
+            elsif s_live5_n = '0' then
+                case registers_in(4)(2 downto 0) is
+                    when "000"  => s_lbl5 <= std_logic_vector(to_unsigned(102, 10));
+                    when "001"  => s_lbl5 <= std_logic_vector(to_unsigned(307, 10));
+                    when "010"  => s_lbl5 <= std_logic_vector(to_unsigned(512, 10));
+                    when "011"  => s_lbl5 <= std_logic_vector(to_unsigned(716, 10));
+                    when others => s_lbl5 <= std_logic_vector(to_unsigned(921, 10));
+                end case;
+            end if;
+        end if;
+    end process p_lbl5;
+
 
     ---------------------------------------------------------------------------
     -- Timing class (free running)
@@ -1181,7 +1204,7 @@ begin
                 if s_nf /= 15 or f_move(v_k, s_h3) then s_h3 <= v_k; end if;
                 v_k := unsigned(registers_in(3));
                 if s_nf /= 15 or f_move(v_k, s_h4) then s_h4 <= v_k; end if;
-                v_k := unsigned(registers_in(4));
+                v_k := unsigned(s_lbl5);
                 if s_nf /= 15 or f_move(v_k, s_h5) then s_h5 <= v_k; end if;
                 v_k := unsigned(registers_in(5));
                 if s_nf /= 15 or f_move(v_k, s_h6) then s_h6 <= v_k; end if;

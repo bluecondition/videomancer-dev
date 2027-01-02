@@ -5,7 +5,7 @@
 processing_delay_clks = 128
 program_id = "com.czartroniks.toner"
 program_name = "Toner"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -67,12 +67,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Paper"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 300
-display_min_value = 1
-display_max_value = 5
+value_labels = ["White", "Cream", "Pink", "Green", "Yellow"]
+initial_value_label = "Cream"
 
 # camera strength: contrast (and, on the colour copier, colour) of the original on the glass
 [[parameter]]

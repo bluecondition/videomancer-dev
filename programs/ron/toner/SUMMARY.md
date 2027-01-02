@@ -1,4 +1,9 @@
 TONER (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Paper has 5 named settings (White, Cream, Pink, Green, Yellow) instead of numbers; it starts on Cream as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+  Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 79.74, SD Analog 92.38, HD HDMI 88.87, SD HDMI 88.27, HD Dual 80.87, SD Dual 91.31, HD Standalone 83.57, SD Standalone 84.86; HD HDMI HSYNC -0.58 ns. HD Analog 4733 cells, 16 block RAM.
 v0.1.0 built 2026-12-13, not flashed. Concept round 12 (the page's "xerox": threshold x local contrast x
 generation loss), approved on the page as Toner.
 

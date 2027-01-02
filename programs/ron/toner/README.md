@@ -12,7 +12,7 @@ A photocopy of a photocopy of a photocopy. Each generation hardens the picture, 
 | K2 | Hollow | 0–100% | How far large dark areas are eaten out, leaving their edges. |
 | K3 | Dirt | 0–100% | Specks, drop-outs, grain and streaks from the drum. |
 | K4 | Slip | 0–100% | The paper slips: the copy shears and wobbles sideways down the page. |
-| K5 | Paper | 1–5 | White, cream, pink, green and yellow paper. |
+| K5 | Paper | White, Cream, Pink, Green, Yellow | The colour of the paper |
 | K6 | Video | 0–100% | Camera strength: contrast of the picture laid on the glass. |
 | S7 | Copier | Black / Colour | Black toner, or a colour copier: flat, posterised colour a little out of register. |
 | S8 | Drum | Still / Roll | The streaks stand still, or roll across the page. |
