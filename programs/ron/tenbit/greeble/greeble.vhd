@@ -46,6 +46,10 @@ use work.greeble_pkg.all;
 use work.all;
 
 architecture greeble of program_top is
+    -- K1 has names: at program load the firmware writes the start name as its number (0 .. 7); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl1 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl1  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live1_n : std_logic := '0';
     constant C_LAT : integer := 24;   -- = processing_delay_clks (the output register is stage C_LAT + 1)
     constant C_E   : integer := 21;   -- the last engine stage (black off the generated avid at C_E + 1)
 
@@ -393,6 +397,19 @@ architecture greeble of program_top is
 
 begin
 
+    p_lbl1 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl1 <= registers_in(0);
+            if unsigned(registers_in(0)) >= 8 then
+                s_live1_n <= '1';
+            elsif s_live1_n = '0' then
+                s_lbl1 <= registers_in(0)(2 downto 0) & "1000000";
+            end if;
+        end if;
+    end process p_lbl1;
+
+
     ---------------------------------------------------------------------------
     -- Memories
     ---------------------------------------------------------------------------
@@ -474,7 +491,7 @@ begin
                 c_osc  <= registers_in(6)(4);
                 -- K1 Mode: eight equal zones; a new zone is taken only 8 codes inside it, except at the two ends
                 -- (and unconditionally on the first field after configuration)
-                v_k1 := unsigned(registers_in(0));
+                v_k1 := unsigned(s_lbl1);
                 v_ok := (v_k1(6 downto 3) /= "0000" and v_k1(6 downto 3) /= "1111")
                         or (v_k1(9 downto 7) = "000" and v_k1(6 downto 3) = "0000")
                         or (v_k1(9 downto 7) = "111" and v_k1(6 downto 3) = "1111");

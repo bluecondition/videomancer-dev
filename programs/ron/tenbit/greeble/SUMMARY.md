@@ -1,5 +1,13 @@
 # Greeble: a flight through a panelled megastructure
 
+## v0.1.1, 2027-01-02: K1 opens on the start name
+
+- K1 Mode opens on Strakes, its start name. Until now the program read that name's number (3) as a knob position and opened on Vault.
+- At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 82.67, SD Analog 74.40, HD HDMI 80.39, SD HDMI 82.24, HD Dual 78.52, SD Dual 83.47, HD Standalone 79.17, SD Standalone 80.51; HD HDMI HSYNC -0.78 ns. HD Analog 6825 cells, 11 block RAM.
+
 **v0.1.0 built 2026-11-29 (router1), not flashed.** Tenbit 10. A floor and a ceiling in true one-point perspective (depth
 per scan line, no per-pixel divide or multiply), covered in hashed, anti-aliased greebles: panels split four
 levels deep, seams, lit bevels, lamp rows, vents, framed plates and lights with hot cores, all fogging into a
