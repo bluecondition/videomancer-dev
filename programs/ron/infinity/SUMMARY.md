@@ -1,4 +1,9 @@
 INFINITY (programs/ron root)
+v0.1.3 (2027-01-02): named settings.
+  K5 Colours has 5 named settings (Rose Violet, Ice, Red, Gold, Colour Ring) instead of numbers; it starts on Colour Ring as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+  Build (stock LZX flow on core 1.0.3, seed 4, 8 of 8): MHz HD Analog 91.89, SD Analog 91.05, HD HDMI 90.67, SD HDMI 98.15, HD Dual 90.45, SD Dual 91.34, HD Standalone 93.25, SD Standalone 93.55; HD HDMI HSYNC +0.17 ns. HD Analog 6827 cells, 27 block RAM.
 v0.1.1 built 2026-12-23. Concept round 27, from the page's left-out pile, picked by Ron.
   v0.1.0  first build
   v0.1.1  steadier lines: camera noise and interlaced sources move them much less. Nothing else changed.
