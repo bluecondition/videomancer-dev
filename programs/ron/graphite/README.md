@@ -14,7 +14,7 @@ After the look of Florian Berger's (flockaroo) Shadertoy shader of 2016. The way
 | K2 | Slant | 0-100% | Leans both sets of steep strokes to the left or to the right; in the middle they lean to opposite sides and cross |
 | K3 | Bend | 0-100% | From ruled, straight strokes to wavy ones |
 | K4 | Shading | 0-100% | From a line drawing on bare paper to dark, thickly rubbed pencil |
-| K5 | Pencils | 1-8 | Colour, Graphite, Sepia, Blue, Sanguine, Three Pencils (a colour for each direction), Neon, Crayons |
+| K5 | Pencils | Colour, Graphite, Sepia, Blue, Sanguine, Three Pencils, Neon, Crayons | Which pencils; Three Pencils = a colour for each direction |
 | K6 | Camera | 0-100% | Video: the camera over the built-in picture. Osc: the built-in picture over an empty page |
 | S7 | Hand | Moving / Still | The strokes sway and are drawn again ten times a second, or stay where they are |
 | S8 | Squares | On / Off | The printed squares of the paper |

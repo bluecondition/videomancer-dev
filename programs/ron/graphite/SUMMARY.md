@@ -1,4 +1,8 @@
 GRAPHITE (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Pencils has 8 named settings (Colour, Graphite, Sepia, Blue, Sanguine, Three Pencils, Neon, Crayons) instead of numbers; it starts on Colour as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-29. Ron's request: "Let's also try this pencil drawing filter", with a Shadertoy shader by Florian Berger (flockaroo), 2016,
 pasted in ("trying to resemble some hand drawing style": 3 directions x 16 samples along the stroke on both sides, 96 looks a pixel into the stored
 picture). The name, every control and default, the pencil sets, the board, the built-in picture and the presets are the builder's, not things Ron
