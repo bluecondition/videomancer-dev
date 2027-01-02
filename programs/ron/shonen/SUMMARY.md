@@ -1,4 +1,9 @@
 SHONEN (programs/ron root)
+v0.1.2 (2027-01-02): named settings.
+  K1 Page has 4 named settings (One Panel, Four Panels, Four Flipped, Six Panels) instead of numbers; it starts on One Panel as before.
+  K5 Ink has 5 named settings (Black, Blue, Red, Colour Page, Spot) instead of numbers; it starts on Black as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.1's, repacked (compared, identical).
 v0.1.0 built 2026-12-23. Concept round 27, approved by Ron. The controls are the page's; S10 and the meaning of K4 are new.
 
 v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
