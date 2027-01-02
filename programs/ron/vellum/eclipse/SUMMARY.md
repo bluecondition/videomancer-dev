@@ -1,5 +1,13 @@
 # Eclipse (Vellum)
 
+## v0.1.1, 2027-01-02: K4 opens on the start name
+
+- K4 Discs opens on 3, its start name. Until now the program read that name's number (1) as a knob position and opened on 2.
+- At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 96.04, SD Analog 94.86, HD HDMI 93.53, SD HDMI 83.49, HD Dual 89.51, SD Dual 91.52, HD Standalone 86.45, SD Standalone 93.68; HD HDMI HSYNC -0.40 ns. HD Analog 6810 cells, 16 block RAM.
+
 **v0.1.0 built 2026-11-16, not flashed.** Flash `out/rev_b/ron/vellum/eclipse.vmprog`.
 
 ## What it draws

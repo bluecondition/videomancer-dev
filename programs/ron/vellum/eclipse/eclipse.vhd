@@ -53,6 +53,10 @@ use work.eclipse_pkg.all;
 use work.all;
 
 architecture eclipse of program_top is
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 2); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     constant C_LAT : integer := 24;   -- = processing_delay_clks
     -- (the knob defaults, the disc sizes, orbit rates and phase offsets live in the engine's microprogram and its
     -- register file at power-up: eclipse.py)
@@ -277,6 +281,23 @@ architecture eclipse of program_top is
 
 begin
 
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 3 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                case registers_in(3)(1 downto 0) is
+                    when "00"   => s_lbl4 <= std_logic_vector(to_unsigned(170, 10));
+                    when "01"   => s_lbl4 <= std_logic_vector(to_unsigned(512, 10));
+                    when others => s_lbl4 <= std_logic_vector(to_unsigned(853, 10));
+                end case;
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     ---------------------------------------------------------------------------
     -- ROMs and RAMs (one write statement each; registered reads)
     ---------------------------------------------------------------------------
@@ -352,7 +373,7 @@ begin
             -- [B] Discs: 3 steps (0 .. 340, 341 .. 681, 682 ..); a step is left only 8 counts past its edge (the
             -- outer steps are entered from inside, so a knob resting at either end reaches them).  The comparison
             -- runs free; the latch is per field.
-            s_k4 <= unsigned(registers_in(3));
+            s_k4 <= unsigned(s_lbl4);
             case to_integer(s_zn) is
                 when 0      => v_lo := to_unsigned(0, 11);   v_hi := to_unsigned(341 + 8, 11);
                 when 1      => v_lo := to_unsigned(341, 11); v_hi := to_unsigned(682 + 8, 11);
