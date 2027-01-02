@@ -3,7 +3,7 @@
 processing_delay_clks = 112
 program_id = "com.czartroniks.mylar"
 program_name = "Mylar"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -48,12 +48,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
 name_label = "Foil"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 64
-display_min_value = 1
-display_max_value = 8
+value_labels = ["Party", "Champagne", "Candy", "Lagoon", "Ruby", "Jungle", "Midnight", "Chrome"]
+initial_value_label = "Party"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
