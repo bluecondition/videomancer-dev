@@ -12,7 +12,7 @@ The picture on a one-bit screen. Every screen pixel is either lit or unlit, and 
 | K2 | Light | -100–100% | Darker or lighter. |
 | K3 | Spread | 0–100% | How much of each pixel's error is handed on. 0 is a plain threshold; 76% is the classic dither; 100% hands on all of it. |
 | K4 | Steady | 0–100% | How far the threshold follows the fixed pattern. Low: free scatter, which shimmers on live video. High: the dots keep to the pattern's places. |
-| K5 | Screen | 1–8 | Paper white, green phosphor, amber, plasma orange, blue LCD, pea green, ice, neon. |
+| K5 | Screen | Paper White, Green Phosphor, Amber, Plasma, Blue LCD, Pea Green, Ice, Neon | The colours of the screen |
 | K6 | Video | 0–100% | Camera strength. At 0 the screen is an even half-lit scatter. |
 | S7 | Pattern | Bayer / Hatch | The pattern Steady follows: a fine cross-hatch of dots, or diagonal lines. |
 | S8 | Invert | Off / On | Lit and unlit exchanged. |
