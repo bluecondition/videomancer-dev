@@ -1,4 +1,9 @@
 CRASH (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 System has 3 named settings (Grey, Blue, Dark) instead of numbers; it starts on Grey as before.
+  The name changes at 341 and 683 of 1023, the picture at 352 and 704 (1 and 2 % of the travel later); left so, to keep the circuit.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-27. Concept round 30, approved by Ron from six stills. The controls are the page's; two presets (Long Exposure, Screen
 Saver) are mine.
 

@@ -12,7 +12,7 @@ An old computer that has hung. The live picture becomes a desktop of coarse dots
 | K2 | Window Size | 0-100% | Small windows with small letters to large ones |
 | K3 | Spread | 0-100% | How far apart the copies lie, and how much a trail bends |
 | K4 | Speed | 0-100% | How fast trails grow, end and start again somewhere else |
-| K5 | System | 1-3 | The look of the computer: Grey, Blue or Dark |
+| K5 | System | Grey, Blue, Dark | The look of the computer |
 | K6 | Camera | 0-100% | Camera strength; toward 0% the live picture in the windows and the dots of the desktop fade to plain grey |
 | S7 | Desktop | Dots / Live | The desktop as coarse dots, or the plain live picture |
 | S8 | Blue Screen | Off / On | The blue screen at once, whatever the slider says |
