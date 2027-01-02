@@ -65,6 +65,10 @@ use work.braid_pkg.all;
 use work.all;
 
 architecture braid of program_top is
+    -- K5 has names: at program load the firmware writes the start name as its number (0 .. 15); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl5 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl5  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live5_n : std_logic := '0';
     constant C_LAT  : integer := 40;      -- = processing_delay_clks
     constant C_SNAP : boolean := false;   -- sim-only copies set this true: the glides snap to the knobs
 
@@ -399,6 +403,19 @@ architecture braid of program_top is
 
 begin
 
+    p_lbl5 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl5 <= registers_in(4);
+            if unsigned(registers_in(4)) >= 16 then
+                s_live5_n <= '1';
+            elsif s_live5_n = '0' then
+                s_lbl5 <= registers_in(4)(3 downto 0) & "100000";
+            end if;
+        end if;
+    end process p_lbl5;
+
+
     ---------------------------------------------------------------------------
     -- ROMs and RAMs (one write statement each; registered reads)
     ---------------------------------------------------------------------------
@@ -577,7 +594,7 @@ begin
                     when others => s_oxs <= to_unsigned(102, 9);
                 end case;
                 -- palette: 16 steps with hysteresis (leave a step only 8 past its edge; both ends reachable)
-                v_k := unsigned(registers_in(4));
+                v_k := unsigned(s_lbl5);
                 v_c := signed(resize(v_k, 11)) - signed(resize(s_pal & "100000", 11));
                 if v_c > 40 or v_c < -40 then s_pal <= v_k(9 downto 6); end if;
             end if;

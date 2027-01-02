@@ -1,5 +1,13 @@
 # Braid (Kinetic, wave 2)
 
+## v0.1.1, 2027-01-02: K5 opens on the start name
+
+- K5 Colour opens on Terra, its start name. Until now the program read that name's number (10) as a knob position and opened on Ink.
+- At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.38, SD Analog 88.47, HD HDMI 86.12, SD HDMI 82.84, HD Dual 85.59, SD Dual 87.32, HD Standalone 86.53, SD Standalone 84.56; HD HDMI HSYNC -1.15 ns. HD Analog 6465 cells, 20 block RAM.
+
 **v0.1.0 built 2026-11-22, not flashed.** Flash `out/rev_b/ron/kinetic/braid.vmprog`.
 
 ## What it draws
