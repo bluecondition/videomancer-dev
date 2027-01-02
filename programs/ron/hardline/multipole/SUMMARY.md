@@ -1,5 +1,13 @@
 # MULTIPOLE (Hardline)
 
+## v0.2.1, 2027-01-02: K4 opens on the start name
+
+- K4 Order opens on -1, its start name. Until now the program read that name's number (3) as a knob position and opened on -4.
+- At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 81.26, SD Analog 81.62, HD HDMI 93.55, SD HDMI 82.05, HD Dual 84.83, SD Dual 86.74, HD Standalone 90.65, SD Standalone 83.11; HD HDMI HSYNC -0.74 ns. HD Analog 6814 cells, 25 block RAM.
+
 **v0.2.0 built 2026-11-16, not flashed** (v0.1.0 built 2026-11-15, not flashed). All six configs build on router1, seed 1; HD timing closed; 7,133 .. 7,151 LC (93 %), 25 EBR.
 
 ## What it draws

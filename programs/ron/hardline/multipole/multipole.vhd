@@ -67,6 +67,10 @@ use work.video_stream_pkg.all;
 use work.multipole_pkg.all;
 
 architecture multipole of program_top is
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 7); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     constant C_PROCESSING_DELAY_CLKS : integer := 48;      -- = processing_delay_clks in the TOML
 
     constant C_MID   : unsigned(9 downto 0) := to_unsigned(512, 10);
@@ -411,6 +415,19 @@ architecture multipole of program_top is
 
 begin
 
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 8 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                s_lbl4 <= registers_in(3)(2 downto 0) & "1000000";
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     ------------------------------------------------------------------------
     -- raster measurement + GENERATED AVID (hypnos / cubist v0.3.3): start 2 or 3 clocks after the
     -- source's first avid rise, whichever keeps the hsync -> start parity, fixed field-latched width.
@@ -535,7 +552,7 @@ begin
                 s_saw_avid <= '0';
 
                 -- K4 Order: 8 steps; a new step is taken 8 counts inside it, or at either end of the knob
-                v_r := unsigned(registers_in(3));
+                v_r := unsigned(s_lbl4);
                 if s_init = '1' or (v_r(6 downto 3) /= "0000" and v_r(6 downto 3) /= "1111")
                    or (v_r(9 downto 3) = "0000000") or (v_r(9 downto 3) = "1111111") then
                     s_zone <= v_r(9 downto 7);
