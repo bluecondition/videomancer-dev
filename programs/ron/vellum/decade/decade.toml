@@ -7,7 +7,7 @@
 processing_delay_clks = 40
 program_id = "com.czartroniks.decade"
 program_name = "Decade"
-program_version = "0.1.1"
+program_version = "0.1.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -146,3 +146,7 @@ name = "Steep"
 rotary_potentiometer_3 = 860
 rotary_potentiometer_5 = 720
 linear_potentiometer_12 = 1023
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs)
+seed = 5

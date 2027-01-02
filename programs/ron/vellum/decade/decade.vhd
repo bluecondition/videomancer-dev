@@ -43,6 +43,10 @@ use work.decade_pkg.all;
 use work.all;
 
 architecture decade of program_top is
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 3); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     constant C_LAT : integer := 40;   -- = processing_delay_clks; the output register is stage C_LAT + 1
 
     ---------------------------------------------------------------------------
@@ -409,6 +413,19 @@ architecture decade of program_top is
 
 begin
 
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 4 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                s_lbl4 <= registers_in(3)(1 downto 0) & "10000000";
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     ---------------------------------------------------------------------------
     -- ROMs and RAMs (one write statement each; registered reads)
     ---------------------------------------------------------------------------
@@ -642,7 +659,7 @@ begin
                 s_osc   <= registers_in(6)(4);
                 s_xs <= s_xsr; s_yl <= s_ys;
                 -- K4 Lines: four steps, a new one latched 8 counts inside it (the two ends always)
-                v_r := unsigned(registers_in(3));
+                v_r := unsigned(s_lbl4);
                 if s_first = '1' or (v_r(9 downto 8) /= s_md and
                     ((v_r(7 downto 3) /= "00000" and v_r(7 downto 3) /= "11111") or
                      v_r(9 downto 3) = "0000000" or v_r(9 downto 3) = "1111111")) then
