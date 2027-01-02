@@ -1,5 +1,12 @@
 # KINEGRAM: a barrier-grid animation that plays itself (Hardline)
 
+## v0.2.2, 2027-01-02: K4 opens on the start name
+
+- K4 Frames opens on 4, its start name. Until now the program read that name's number (2) as a knob position and opened on 2.
+- At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.60, SD Analog 92.32, HD HDMI 84.73, SD HDMI 88.40, HD Dual 90.61, SD Dual 76.69, HD Standalone 87.94, SD Standalone 82.35; HD HDMI HSYNC -0.77 ns. HD Analog 6756 cells, 24 block RAM.
+
 **v0.2.0 built 2026-11-16, not flashed** (v0.1.0 2026-11-15: P12 was a hand Slide). Polar chassis (hypnos v1.1.0 engine), `program_type = "processing"`.
 
 ## What it draws

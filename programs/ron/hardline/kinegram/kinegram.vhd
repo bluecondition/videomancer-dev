@@ -57,6 +57,10 @@ use work.video_stream_pkg.all;
 use work.kinegram_pkg.all;
 
 architecture kinegram of program_top is
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 6); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     -- IO-align pad: 1 register stage after the program's own output so the
     -- data_in -> data_out latency (39 + 1 = 40 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -416,6 +420,27 @@ architecture kinegram of program_top is
 
 begin
 
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 7 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                case registers_in(3)(2 downto 0) is
+                    when "000"  => s_lbl4 <= std_logic_vector(to_unsigned(73, 10));
+                    when "001"  => s_lbl4 <= std_logic_vector(to_unsigned(219, 10));
+                    when "010"  => s_lbl4 <= std_logic_vector(to_unsigned(365, 10));
+                    when "011"  => s_lbl4 <= std_logic_vector(to_unsigned(512, 10));
+                    when "100"  => s_lbl4 <= std_logic_vector(to_unsigned(658, 10));
+                    when "101"  => s_lbl4 <= std_logic_vector(to_unsigned(804, 10));
+                    when others => s_lbl4 <= std_logic_vector(to_unsigned(950, 10));
+                end case;
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     ------------------------------------------------------------------------
     -- raster measurement + GENERATED AVID (hypnos; cubist v0.3.3 parity lock):
     -- start 2 or 3 clocks after the source's first avid rise, whichever keeps
@@ -559,7 +584,7 @@ begin
                 s_Wl    <= s_W;
 
                 -- K4 Frames: 7 steps, hysteresis (8 counts) with the two end exceptions
-                v_k7 := resize(unsigned(registers_in(3)) & "000", 13) - resize(unsigned(registers_in(3)), 13);
+                v_k7 := resize(unsigned(s_lbl4) & "000", 13) - resize(unsigned(s_lbl4), 13);
                 v_z7 := v_k7(12 downto 10);
                 v_f7 := v_k7(9 downto 0);
                 if (v_f7 >= 56 and v_f7 < 968) or (v_z7 = 0 and v_f7 < 56) or (v_z7 = 6 and v_f7 >= 968) then
