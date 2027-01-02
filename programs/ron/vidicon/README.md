@@ -8,11 +8,11 @@ The live picture through an old television camera. The tubes of such a camera ho
 
 | | Control | Range | What it does |
 |---|---|---|---|
-| K1 | Tube | 1-3 | 1 = three tubes, a colour picture out of register; 2 = one tube, black and white; 3 = one tube behind a turning colour wheel: what stands still is clean, whatever moves falls apart into red, green and blue |
+| K1 | Tube | Three Tubes, One Tube, Colour Wheel | Three Tubes = a colour picture out of register; One Tube = black and white; Colour Wheel = one tube behind a turning colour wheel: what stands still is clean, whatever moves falls apart into red, green and blue |
 | K2 | Black Halo | 0-100% | How black the picture goes round bright lights: at 0% not at all, at 100% every light sits in a deep black well |
 | K3 | Registration | 0-100% | How far red and blue lie apart; with the colour wheel, how far they can come apart |
 | K4 | Burn-In | 0-100% | How much light it takes to burn in: from only the brightest lamps to nearly everything |
-| K5 | Slow Tube | 1-4 | Which colour fades last, so the colour of the tails: 1 red, 2 blue, 3 green, 4 violet. In black and white (K1 at 2) it is only a slight tint |
+| K5 | Slow Tube | Red, Blue, Green, Violet | Which colour fades last, so the colour of the tails. In black and white (K1 on One Tube) it is only a slight tint |
 | K6 | Camera | 0-100% | Camera strength; at 0% four round lights that travel over black take the camera's place |
 | S7 | Ghost | Off / On | A second, fainter picture to the right of the first |
 | S8 | Low Light | Off / On | The picture itself goes dark, its tails stay |

@@ -1,4 +1,9 @@
 VIDICON (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K1 Tube has 3 named settings (Three Tubes, One Tube, Colour Wheel) instead of numbers; it starts on Three Tubes as before.
+  K5 Slow Tube has 4 named settings (Red, Blue, Green, Violet) instead of numbers; it starts on Red as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-27. Concept round 31, approved by Ron from six stills. The controls and six presets are the page's; K6's own scene and the presets
 Burnt In and Negative are new. Two controls were changed after the approval, because they did too little: the scale of K2, and K1 at 3 (see "How it differs").
 
