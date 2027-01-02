@@ -12,7 +12,7 @@ Tumbling-blocks cubes whose three tones rotate in a travelling wave, so the cube
 | K2 | Shape | 0–100% | Proportion of the cubes, from flat tiles to tall blocks; around the default the faces form regular hexagons. |
 | K3 | Inset | 0–100% | Adds a framed panel inside every face; turning up widens the frame. 0% gives plain faces. |
 | K4 | Rate | -100–100 | Speed of the wave that tumbles the cubes; left of centre runs it the other way, centre holds it still. From about two minutes per cycle to one cycle a second, the same in every video format. |
-| K5 | Colour | 1–16 | Picks one of 16 colour schemes; three of its colours are the cube faces and the fourth is the edge line. |
+| K5 | Colour | Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum | Picks one of 16 colour schemes; three of its colours are the cube faces and the fourth is the edge line. |
 | K6 | Camera | 0–100% | How strongly the picture works on the cubes: brightness turns them (at 100% a white area turns its cubes once round) and dark areas also darken them, so the subject appears as light and dark cubes. Small cubes (Scale low) show it best. 0% leaves the cubes to the wave alone. |
 | S7 | Wave | Smooth / Snap | Smooth: the cubes turn continuously as the wave passes. Snap: they rest, then flip quickly. |
 | S8 | Field | Linear / Radial | Linear: the wave runs diagonally across the quilt. Radial: it spreads in rings from the centre cube. |

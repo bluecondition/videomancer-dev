@@ -1,5 +1,12 @@
 # Tumbler (Kinetic)
 
+## v1.1.1, 2027-01-01: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of the numbers 1 to 16; it starts on Bauhaus as before. The colours, their order and the presets are unchanged.
+- At program load the firmware writes the start label as its number, not a knob position; the program takes the register that way until it first reads a position (16 or more). The knob's zones and their 8-count hold are as they were.
+
+Build (stock LZX flow on core 1.0.3, seed 3, 8 of 8): MHz HD Analog 84.09, SD Analog 88.40, HD HDMI 84.66, SD HDMI 85.54, HD Dual 84.13, SD Dual 87.48, HD Standalone 82.43, SD Standalone 81.19; HD HDMI HSYNC -1.32 ns. HD Analog 6899 cells, 16 block RAM.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **Camera calmed** (`tumbler.vhd`, p_ctrl zc 44): gain c_kq = 3/16 k (max 190) instead of 5/8 k (638), and the doubling for
