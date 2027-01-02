@@ -114,6 +114,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Scissor Wave"
+rotary_potentiometer_2 = 160
 
 [[preset]]
 name = "Line Field"

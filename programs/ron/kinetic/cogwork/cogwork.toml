@@ -114,6 +114,7 @@ suffix_label = "%"
 
 [[preset]]
 name = "Gear Wall"
+rotary_potentiometer_5 = 160
 
 [[preset]]
 name = "Blueprint"

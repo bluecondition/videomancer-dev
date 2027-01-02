@@ -4,6 +4,7 @@
 
 - K2 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of numbers; it starts on Bauhaus as before.
 - The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- Preset 1 (Compression) gives K2 = 160 itself. Left out, the converter fills in 136, and the program would stay on Paper when the preset is loaded from there.
 - At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
 - First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
 

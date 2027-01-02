@@ -4,6 +4,7 @@
 
 - K2 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of numbers; it starts on Bauhaus as before.
 - The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- Preset 1 (Scissor Wave) gives K2 = 160 itself. Left out, the converter fills in 136, and the program would stay on Paper when the preset is loaded from there.
 - At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
 
 Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 76.34, SD Analog 76.17, HD HDMI 80.78, SD HDMI 80.28, HD Dual 83.98, SD Dual 76.13, HD Standalone 80.42, SD Standalone 82.89; HD HDMI HSYNC -1.09 ns. HD Analog 6784 cells, 19 block RAM.
