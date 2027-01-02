@@ -1,4 +1,8 @@
 SPOT (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K4 Ink has 4 named settings (Black, Blue, Sepia, White On Black) instead of numbers; it starts on Black as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.0's, repacked (compared, identical).
 v0.1.0 built 2026-12-13, not flashed. Concept round 12 (chroma key x halftone x bloom), approved on the page.
 
 What it does

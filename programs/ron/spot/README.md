@@ -11,7 +11,7 @@ The spot-colour trick from print and film: one colour is kept as the camera sees
 | K1 | Width | 0–100% | How wide a slice of the colour wheel is kept: one exact colour to nearly everything. |
 | K2 | Dots | 0–100% | Halftone dot pitch, 6 to 24 pixels (at 1080). |
 | K3 | Glow | 0–100% | How strongly the kept colour spills over the print round it. |
-| K4 | Ink | 1–4 | Ink and paper: black on newsprint, blue on white, sepia on cream, white on black. |
+| K4 | Ink | Black, Blue, Sepia, White On Black | Ink and paper: black on newsprint, blue on white, sepia on cream, white on black. |
 | K5 | Angle | 0–90 | Turns the dot screen (default 45 degrees). |
 | K6 | Video | 0–100% | Camera strength: contrast and colour of the picture going into the print and the key. |
 | S7 | Key | Keep / Drop | Keep the chosen colour, or keep everything except it. |
