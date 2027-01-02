@@ -1,5 +1,13 @@
 # Tangle (Hardline)
 
+## v0.1.1, 2027-01-02: K4 opens on the start name
+
+- K4 Lines opens on 4, its start name. Until now the program read that name's number (3) as a knob position and opened on 1.
+- At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 98.98, SD Analog 97.21, HD HDMI 105.14, SD HDMI 101.51, HD Dual 98.98, SD Dual 98.43, HD Standalone 103.03, SD Standalone 99.21; HD HDMI HSYNC -0.75 ns. HD Analog 6388 cells, 15 block RAM.
+
 **v0.1.0 built 2026-11-15, not flashed.** Flash `out/rev_b/ron/hardline/tangle.vmprog`.
 
 ## What it draws
