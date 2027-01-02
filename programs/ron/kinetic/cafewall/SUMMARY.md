@@ -1,5 +1,11 @@
 # Cafewall (Kinetic)
 
+## v0.1.5, 2027-01-02: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of numbers; it starts on Ink as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.4's, repacked (compared, identical).
+
 **v0.1.1 built 2026-11-15 (K6 camera pass), not flashed.** Flash `out/rev_b/ron/kinetic/cafewall.vmprog`.
 
 ## What it draws
