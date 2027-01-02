@@ -1,4 +1,8 @@
 GEODE (programs/ron root)
+v0.1.3 (2027-01-02): named settings.
+  K4 Stone has 8 named settings (Amethyst, Citrine, Carnelian, Emerald, Rose, Lagoon, Onyx, Fluorite) instead of numbers; it starts on Amethyst as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.2's, repacked (compared, identical).
 v0.1.1 built 2026-12-23. Concept round 25, approved from the page.
 0.1.1: no more tear in the first lines of moving scenes. Rows of cells above the picture were worked out from this field's first row and
 the last field's next two, which jumped at lines 8 and 16. Now all three come from the last field, and lines 16 .. 23 go over from them
