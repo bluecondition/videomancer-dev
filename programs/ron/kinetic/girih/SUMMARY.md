@@ -1,5 +1,12 @@
 # Girih (Kinetic)
 
+## v1.1.1, 2027-01-01: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of the numbers 1 to 16; it starts on Bauhaus as before. The colours, their order and the presets are unchanged.
+- At program load the firmware writes the start label as its number, not a knob position; the program takes the register that way until it first reads a position (16 or more). The knob's zones and their 8-count hold are as they were.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 97.74, SD Analog 92.37, HD HDMI 95.46, SD HDMI 94.74, HD Dual 97.88, SD Dual 94.96, HD Standalone 93.79, SD Standalone 96.46; HD HDMI HSYNC -0.94 ns. HD Analog 6222 cells, 15 block RAM.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **Camera centred on mid grey** (Video only; `girih.vhd` zc 13, 14, 84 and stages 16, 17): the gain s_cm is halved (<= 239) and

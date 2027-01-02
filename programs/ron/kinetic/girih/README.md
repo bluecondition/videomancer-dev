@@ -12,7 +12,7 @@ Islamic star patterns: each tile's contact angle rides a wave, opening thin star
 | K2 | Shape | 0–100% | Width of the straps, from hairlines to broad bands. |
 | K3 | Depth | 0–100% | How far the travelling wave swings each tile's angle. At 0 every tile matches; turned up, stars on one side of the wave stay sharp while those on the other open into rosettes. |
 | K4 | Rate | -100–100 | Speed and direction of the wave. Still at the centre; faster towards either end, from one cycle a minute up to two cycles a second. |
-| K5 | Colour | 1–16 | Chooses one of 16 colour palettes. |
+| K5 | Colour | Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum | Chooses one of 16 colour palettes. |
 | K6 | Camera | 0–100% | How strongly the picture turns each tile's angle. Mid grey keeps the star set by the Angle slider, dark parts give sharper stars, bright parts more open ones. Each tile holds one value and stays rigid. At 0 only the wave moves the tiles. |
 | S7 | Wave | Smooth / Snap | Smooth sweeps the tiles through the wave continuously. Snap makes them hold, then flip quickly. |
 | S8 | Field | Linear / Radial | Linear sweeps the wave diagonally across the screen. Radial sends it out in rings from the centre. |
