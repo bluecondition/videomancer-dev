@@ -213,6 +213,7 @@ architecture snakes of program_top is
     signal s_vneg : std_logic := '0';
     signal s_snap, s_rad, s_sq, s_same, s_src : std_logic := '0';
     signal s_pal : unsigned(3 downto 0) := to_unsigned(3, 4);
+    signal s_klive5 : std_logic := '0';                        -- K5 holds positions, not the loaded name's number
     signal s_nq  : unsigned(3 downto 0) := to_unsigned(5, 4);
     signal c_n   : unsigned(4 downto 0) := to_unsigned(8, 5);
     signal z_gp  : std_logic_vector(1 downto 0) := "00";
@@ -503,8 +504,12 @@ begin
                     when others => s_oxs <= to_unsigned(102, 9);
                 end case;
                 -- Colour: 16 palettes with hysteresis
+                -- K5 has names: at program load the firmware writes the start name as its number (0 .. 15); a turned knob
+                -- or a preset writes a 0 .. 1023 position.
                 v_d := signed(resize(unsigned(registers_in(4)), 11)) - signed(resize(s_pal & "100000", 11));
-                if v_d > 40 or v_d < -40 then s_pal <= unsigned(registers_in(4)(9 downto 6)); end if;
+                if unsigned(registers_in(4)) >= 16 then s_klive5 <= '1'; end if;
+                if s_klive5 = '0' and unsigned(registers_in(4)) < 16 then s_pal <= unsigned(registers_in(4)(3 downto 0));
+                elsif v_d > 40 or v_d < -40 then s_pal <= unsigned(registers_in(4)(9 downto 6)); end if;
                 -- Segments: 3 .. 16 cycles with hysteresis
                 v_n14 := shift_left(resize(unsigned(registers_in(1)), 14), 4) - shift_left(resize(unsigned(registers_in(1)), 14), 1);
                 v_nd := signed(resize(v_n14, 15)) - signed(resize(s_nq & "1000000000", 15));

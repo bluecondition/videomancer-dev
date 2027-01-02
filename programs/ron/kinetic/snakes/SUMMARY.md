@@ -1,5 +1,13 @@
 # Snakes (Kinetic)
 
+## v0.1.4, 2027-01-02: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of numbers; it starts on Vega as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+
+Build (stock LZX flow on core 1.0.3, seed 6, 8 of 8): MHz HD Analog 88.27, SD Analog 79.74, HD HDMI 84.79, SD HDMI 75.09, HD Dual 81.94, SD Dual 80.46, HD Standalone 77.20, SD Standalone 75.73; HD HDMI HSYNC -0.88 ns. HD Analog 6919 cells, 23 block RAM.
+
 **v0.1.1 built 2026-11-15 (K6 camera pass), not flashed.** Flash `out/rev_b/ron/kinetic/snakes.vmprog`.
 
 ## What it draws
