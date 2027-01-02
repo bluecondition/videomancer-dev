@@ -1,5 +1,13 @@
 # Aperture (Kinetic, wave 2)
 
+## v0.1.2, 2027-01-02: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of numbers; it starts on Ice as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 77.33, SD Analog 77.88, HD HDMI 74.31, SD HDMI 79.43, HD Dual 76.58, SD Dual 80.33, HD Standalone 80.28, SD Standalone 75.85; HD HDMI HSYNC -0.96 ns. HD Analog 6902 cells, 18 block RAM.
+
 v0.1.0 built 2026-11-22, not flashed. Flash `out/rev_b/ron/kinetic/aperture.vmprog`.
 
 ## What it draws
