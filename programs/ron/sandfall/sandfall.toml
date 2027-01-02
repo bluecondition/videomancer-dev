@@ -5,7 +5,7 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.sandfall"
 program_name = "Sandfall"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -67,12 +67,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Palette"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 64
-display_min_value = 1
-display_max_value = 8
+value_labels = ["Sand", "Snow", "Desert", "Neon", "Mono", "Ember", "Moss", "Orchid"]
+initial_value_label = "Sand"
 
 # camera strength: at 100 % the Level share of the picture holds sand; lower, only what is further past the level
 [[parameter]]
