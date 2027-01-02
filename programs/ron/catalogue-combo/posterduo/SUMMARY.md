@@ -1,5 +1,17 @@
 # Posterduo — summary
 
+## v0.2.3, 2027-01-02: named settings
+
+- K4 Shadow has 8 named settings (Rose, Magenta, Blue, Azure, Teal, Green, Yellow, Orange) instead of numbers; it starts on Magenta as before.
+- K5 Light has 8 named settings (Rose, Magenta, Blue, Azure, Teal, Green, Yellow, Orange) instead of numbers; it starts on Magenta as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+- The colour names come from the ink table (U holds Cr on the hardware); Ron has not checked them against the screen yet.
+- This build also has the load-time zone fix and the K1 start of 192 that came back from the staged community copy on 2026-10-16; the finished file here was older.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 94.86, SD Analog 95.49, HD HDMI 91.40, SD HDMI 91.34, HD Dual 93.76, SD Dual 96.46, HD Standalone 95.49, SD Standalone 94.11; HD HDMI HSYNC -1.88 ns. HD Analog 3670 cells, 0 block RAM.
+
 Catalogue combo #112 (seed 20260925): posterization + duotone / tritone.
 v0.1.0 was flashed and liked ("posterduo is good", 2026-09-12). v0.2.0
 (2026-10-12) is the first finalizing pass, built from a review of v0.1.0.
@@ -101,9 +113,6 @@ seed 2. NOT FLASHED, NOT COMMITTED.
 
 ## Open / next (not built)
 
-- K4 / K5 hue names (value_labels). Needs a hardware check of which colour
-  each index shows (the U/V swap convention), or a calibrated, named 8-ink
-  table (scope-verified rainbow palette, saturation tuned per hue).
 - 4×4 Bayer instead of 2×2: 17 levels between two steps instead of 5,
   smoother gradients, and a recognisable halftone at 16 px.
 - Tritone third ink: midtones take a hue (e.g. halfway round the wheel

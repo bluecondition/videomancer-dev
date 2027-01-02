@@ -50,6 +50,14 @@ use work.core_pkg.all;
 use work.all;
 
 architecture posterduo of program_top is
+    -- K5 has names: at program load the firmware writes the start name as its number (0 .. 7); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl5 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl5  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live5_n : std_logic := '0';
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 7); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     -- data_in -> data_out latency is 20 clocks, already a multiple of 4 as the
     -- SDK requires; must match processing_delay_clks in the TOML.
     constant C_PROCESSING_DELAY_CLKS : natural := 20;
@@ -186,11 +194,37 @@ architecture posterduo of program_top is
 
 begin
 
+    p_lbl5 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl5 <= registers_in(4);
+            if unsigned(registers_in(4)) >= 8 then
+                s_live5_n <= '1';
+            elsif s_live5_n = '0' then
+                s_lbl5 <= registers_in(4)(2 downto 0) & "1000000";
+            end if;
+        end if;
+    end process p_lbl5;
+
+
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 8 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                s_lbl4 <= registers_in(3)(2 downto 0) & "1000000";
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     s_k_lbits  <= unsigned(registers_in(0));
     s_k_dith   <= unsigned(registers_in(1));
     s_k_pitch  <= unsigned(registers_in(2));
-    s_k_shadow <= unsigned(registers_in(3));
-    s_k_light  <= unsigned(registers_in(4));
+    s_k_shadow <= unsigned(s_lbl4);
+    s_k_light  <= unsigned(s_lbl5);
     s_k_con    <= unsigned(registers_in(5));
     s_sw_tonepost <= registers_in(6)(0);
     s_sw_tri      <= registers_in(6)(1);

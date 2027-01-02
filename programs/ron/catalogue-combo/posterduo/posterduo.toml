@@ -7,7 +7,7 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.posterduo"
 program_name = "Posterduo"
-program_version = "0.2.1"
+program_version = "0.2.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -46,22 +46,14 @@ initial_value_label = "2 px"
 [[parameter]]
 parameter_id = "rotary_potentiometer_4"
 name_label = "Shadow"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 7
-initial_value = 179
-display_float_digits = 0
-suffix_label = ""
+value_labels = ["Rose", "Magenta", "Blue", "Azure", "Teal", "Green", "Yellow", "Orange"]
+initial_value_label = "Magenta"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Light"
-control_mode = "linear"
-display_min_value = 0
-display_max_value = 7
-initial_value = 240
-display_float_digits = 0
-suffix_label = ""
+value_labels = ["Rose", "Magenta", "Blue", "Azure", "Teal", "Green", "Yellow", "Orange"]
+initial_value_label = "Magenta"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
