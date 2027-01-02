@@ -1,5 +1,11 @@
 # Colorfield — soft window keys as paint: breathing fields of colour on a coloured ground
 
+## v0.1.4, 2027-01-02: K3 opens on its start name
+
+- K3 Colour opens on Sunset, its start name. Until now the program read the start name's number (8) as a knob position and opened on Maroon; K3 now takes it the way K1 does. Turning the knob and the presets are as before.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 85.29, SD Analog 86.48, HD HDMI 81.26, SD HDMI 82.29, HD Dual 82.90, SD Dual 81.08, HD Standalone 82.62, SD Standalone 79.50; HD HDMI HSYNC -1.00 ns. HD Analog 6831 cells, 24 block RAM.
+
 ## v0.1.3, 2027-01-02: named settings
 
 - K1 Fields has 16 named settings (One Large, One Medium, One Offset, One Band, Big Small, Two Equal, Small Big, Band Big, Big Line Medium, Three Equal, Thin Big Thin, Three Falling, Four Equal, Two Lines Inside, Four Falling, Four Lines) instead of numbers; it starts on Big Line Medium as before.

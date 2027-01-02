@@ -52,6 +52,8 @@ architecture colorfield of program_top is
     -- writes a 0 .. 1023 position. s_lbl1 = the position, or the middle of the named one's zone until a position has come.
     signal s_lbl1  : std_logic_vector(9 downto 0) := (others => '0');
     signal s_live1_n : std_logic := '0';
+    signal s_lbl3  : std_logic_vector(9 downto 0) := (others => '0');   -- K3 the same
+    signal s_live3_n : std_logic := '0';
     constant C_KFIX_3 : std_logic_vector(9 downto 0) := std_logic_vector(to_unsigned(512, 10));   -- K6 camera pass: fixed knob
     constant C_LAT  : integer := 20;   -- = processing_delay_clks
     constant C_SNAP : boolean := false; -- sim only: glides jump to their targets
@@ -342,6 +344,18 @@ begin
             end if;
         end if;
     end process p_lbl1;
+
+    p_lbl3 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl3 <= registers_in(2);
+            if unsigned(registers_in(2)) >= 16 then
+                s_live3_n <= '1';
+            elsif s_live3_n = '0' then
+                s_lbl3 <= registers_in(2)(3 downto 0) & "100000";
+            end if;
+        end if;
+    end process p_lbl3;
 
 
     ---------------------------------------------------------------------------
@@ -702,7 +716,7 @@ begin
                                 when 2 => v_in := unsigned(C_KFIX_3);
                                 when 3 => v_in := unsigned(registers_in(3));
                                 when 4 => v_in := unsigned(registers_in(4));
-                                when 5 => v_in := unsigned(registers_in(2));
+                                when 5 => v_in := unsigned(s_lbl3);
                                 when 6 => v_in := unsigned(registers_in(6));
                                 when others => v_in := unsigned(registers_in(7));
                             end case;
