@@ -1,5 +1,16 @@
 # Pinwheel (Kinetic)
 
+## v0.1.3, 2027-01-02: named settings
+
+- K2 Shape has 8 named settings (2 Pairs, 3 Pairs, 4 Pairs, 5 Pairs, 6 Pairs, 8 Pairs, 10 Pairs, 12 Pairs) instead of numbers; it starts on 4 Pairs as before.
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of numbers; it starts on Citrus as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+- The Shape names are the true number of blade pairs (2, 3, 4, 5, 6, 8, 10, 12); the knob used to show 1 to 8.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 84.21, SD Analog 89.42, HD HDMI 86.92, SD HDMI 80.14, HD Dual 81.56, SD Dual 85.08, HD Standalone 79.16, SD Standalone 85.25; HD HDMI HSYNC -1.28 ns. HD Analog 6640 cells, 23 block RAM.
+
 v0.1.0 built 2026-11-14, all six configs, not flashed. Flash `out/rev_b/ron/kinetic/pinwheel.vmprog`.
 
 ## What it draws

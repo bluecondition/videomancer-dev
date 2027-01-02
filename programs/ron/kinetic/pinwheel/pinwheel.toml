@@ -6,7 +6,7 @@
 processing_delay_clks = 36
 program_id = "com.czartroniks.pinwheel"
 program_name = "Pinwheel"
-program_version = "0.1.2"
+program_version = "0.1.3"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -29,12 +29,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
 name_label = "Shape"
-control_mode = "linear"
-display_min_value = 1
-display_max_value = 8
-initial_value = 320
-display_float_digits = 0
-suffix_label = ""
+value_labels = ["2 Pairs", "3 Pairs", "4 Pairs", "5 Pairs", "6 Pairs", "8 Pairs", "10 Pairs", "12 Pairs"]
+initial_value_label = "4 Pairs"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
@@ -59,12 +55,8 @@ suffix_label = ""
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Colour"
-control_mode = "linear"
-display_min_value = 1
-display_max_value = 16
-initial_value = 608
-display_float_digits = 0
-suffix_label = ""
+value_labels = ["Ink", "Paper", "Bauhaus", "Vega", "Outrun", "Ultra", "Ocean", "Ice", "Moss", "Citrus", "Terra", "Ember", "Gold", "Candy", "Mint", "Plum"]
+initial_value_label = "Citrus"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_6"
