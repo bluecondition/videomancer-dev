@@ -12,7 +12,7 @@ The bouncing DVD logo screensaver: up to four logos drift and bounce, changing c
 | K2 | Size | 50–300% | Logo size. Logos too big to fit side by side glide over each other instead of bouncing off each other |
 | K3 | Count | 1 / 2 / 3 / 4 / Trail | How many logos bounce around. Trail: one logo followed by three copies of itself along its path, each in the next palette colour; the tail bends round every bounce |
 | K4 | Clr Step | 1 / 2 / 3 / 4 / 5 / 6 / 7 / Random | How far the colour steps on each bounce (1–7, or random) |
-| K5 | Tint | 1–8 | Starting colour: turns the palette in eight steps |
+| K5 | Tint | White / Red / Orange / Yellow / Green / Cyan / Blue / Magenta | Starting colour of the first logo; the other logos and the later colours turn with it |
 | K6 | Bright | 25–100% | Logo brightness |
 | S7 | Color | Mono / Palette | Mono: one tint; Palette: colour changes on every bounce |
 | S8 | Matte | Off / On | On: the logo shows the live video through it |

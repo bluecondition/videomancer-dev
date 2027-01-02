@@ -1,5 +1,12 @@
 # DVD Logo — Classic bouncing DVD-logo screensaver with palette-cycling color on each bounce and a corner-hit party
 
+## v1.1.1, 2027-01-01: named settings
+
+- K5 Tint has eight named settings (White, Red, Orange, Yellow, Green, Cyan, Blue, Magenta) instead of 1 to 8: the first logo's starting colour. Each bounce moves its colour on, the name stays.
+- Settings file and README only: the start is the first label, so the program itself needed no change and builds to the same circuit.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 98.68, SD Analog 91.93, HD HDMI 96.16, SD HDMI 90.82, HD Dual 88.68, SD Dual 89.90, HD Standalone 92.89, SD Standalone 91.61; HD HDMI HSYNC -1.96 ns. HD Analog 6908 cells, 18 block RAM.
+
 ## What it does
 Up to four "DVD VIDEO" logos (384×174 1-bit bitmap, shown at 0.5×–3×) drift diagonally across the active area, bouncing off the screen edges. Every wall hit (and every new collision, in Bounce) advances that logo's colour through an 8-entry palette. A **corner hit** — a wall bounce within 16 px of the perpendicular wall — sets off a ~2 s party where every logo strobes through the palette. The Overlap switch picks what happens between logos: **Bounce** — they collide and are pushed apart along the axis of least penetration, the lowest-index lit logo winning colour where they overlap — or **Mix** — they pass through each other and their colours mix additively where glyph pixels overlap. Only lit glyph pixels count; a logo's bounding box never occludes or mixes.
 
