@@ -8,7 +8,7 @@
 processing_delay_clks = 44
 program_id = "com.czartroniks.rainpane"
 program_name = "Rainpane"
-program_version = "0.3.1"
+program_version = "0.3.2"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -70,13 +70,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_5"
 name_label = "Tint"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 0
-display_min_value = 1
-display_max_value = 8
-suffix_label = ""
+value_labels = ["Neutral", "Cold Blue", "Sodium", "Green", "Rose", "Violet", "Teal", "Night"]
+initial_value_label = "Neutral"
 
 # camera strength: how much of the picture reaches the glass and the drops
 [[parameter]]

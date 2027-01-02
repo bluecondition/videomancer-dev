@@ -1,4 +1,8 @@
 RAINPANE (programs/ron root)
+v0.3.2 (2027-01-02): named settings.
+  K5 Tint has 8 named settings (Neutral, Cold Blue, Sodium, Green, Rose, Violet, Teal, Night) instead of numbers; it starts on Neutral as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.3.1's, repacked (compared, identical).
 v0.3.1 (2026-12-19): the stretch follows the drop's speed (Ron on v0.3.0: "the stretch looks appropriate but it
 should be about 50% slower and maybe aligned with the speed shift").
 v0.3.0 (2026-12-19): every drop surges, half of them stretch while they do; S9 Flow (Steady / Surging) replaces
