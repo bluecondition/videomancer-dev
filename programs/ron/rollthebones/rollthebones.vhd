@@ -78,6 +78,10 @@ use work.video_stream_pkg.all;
 use work.video_timing_pkg.all;
 
 architecture rollthebones of program_top is
+    -- K2 has names: at program load the firmware writes the start name as its number (0 .. 7); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl2 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl2  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live2_n : std_logic := '0';
     -- IO-align pad: 3 register stages after the program's own output so the
     -- data_in -> data_out latency (13 + 3 = 16 clocks) is a multiple of 4,
     -- as the SDK requires; must match processing_delay_clks in the TOML.
@@ -466,6 +470,19 @@ architecture rollthebones of program_top is
     signal pipe : t_pipe(0 to LATENCY - 1);
 
 begin
+
+    p_lbl2 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl2 <= registers_in(1);
+            if unsigned(registers_in(1)) >= 8 then
+                s_live2_n <= '1';
+            elsif s_live2_n = '0' then
+                s_lbl2 <= registers_in(1)(2 downto 0) & "1000000";
+            end if;
+        end if;
+    end process p_lbl2;
+
 
     u_sincos : entity work.sin_cos_full_lut_10x10
         port map (
@@ -877,7 +894,7 @@ begin
 
             if prev_vsync_n = '1' and data_in.vsync_n = '0' then
                 rk1 <=unsigned(registers_in(0)(9 downto 0));
-                lk2 <=unsigned(registers_in(1)(9 downto 0));
+                lk2 <=unsigned(s_lbl2(9 downto 0));
                 lk3 <=unsigned(registers_in(2)(9 downto 0));
                 lk4 <=unsigned(registers_in(3)(9 downto 0));
                 lk5 <=unsigned(registers_in(4)(9 downto 0));

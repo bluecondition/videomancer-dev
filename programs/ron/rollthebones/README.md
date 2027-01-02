@@ -9,7 +9,7 @@ Video re-rendered as a lit tabletop of six-sided dice: each cell is a die whose 
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Zoom | 18–150px | Die size |
-| K2 | Palette | 1–8 | Ink: Casino White, Blood Red, Onyx, Ivory, Jade, Gold, Rainbow or Spectrum |
+| K2 | Palette | Casino White, Blood Red, Onyx, Ivory, Jade, Gold, Rainbow, Spectrum | The ink of the dice |
 | K3 | Hue | 0–360deg | Rotates the colour wheel (sets saturation under Ink=Video) |
 | K4 | Light | 0–360deg | Direction of the light on the dice |
 | K5 | Gloss | 0–100% | Matte to hard glossy highlights |

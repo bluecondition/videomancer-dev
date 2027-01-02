@@ -1,5 +1,14 @@
 # Roll the Bones — v1.0
 
+## v1.0.4, 2027-01-02: named settings
+
+- K2 Palette has 8 named settings (Casino White, Blood Red, Onyx, Ivory, Jade, Gold, Rainbow, Spectrum) instead of numbers; it starts on Onyx as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 87.58, SD Analog 84.55, HD HDMI 83.84, SD HDMI 83.76, HD Dual 81.86, SD Dual 84.29, HD Standalone 82.87, SD Standalone 80.64; HD HDMI HSYNC -0.87 ns. HD Analog 6639 cells, 14 block RAM.
+
 Video re-rendered as a full-screen tabletop of lit six-sided dice. Every cell is
 a die: a rounded-corner face carrying 1..6 drilled pips, where the pip count
 tracks the local picture (luma or chroma) so the field reads as a halftone

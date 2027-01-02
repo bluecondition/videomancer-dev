@@ -23,7 +23,7 @@
 [program]
 processing_delay_clks = 16
 program_id = "com.czartroniks.rollthebones"
-program_version = "1.0.3"
+program_version = "1.0.4"
 abi_version = ">=1.0,<2.0"
 program_name = "Roll the Bones"
 author = "czartroniks"
@@ -50,14 +50,9 @@ suffix_label = "px"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
-control_mode = "linear"
-min_value = 0
-max_value = 1023
-initial_value = 295
-display_min_value = 1
-display_max_value = 8
 name_label = "Palette"
-suffix_label = ""
+value_labels = ["Casino White", "Blood Red", "Onyx", "Ivory", "Jade", "Gold", "Rainbow", "Spectrum"]
+initial_value_label = "Onyx"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"
