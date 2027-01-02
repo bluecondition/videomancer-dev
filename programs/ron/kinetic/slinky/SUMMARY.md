@@ -1,5 +1,12 @@
 # Slinky (Kinetic)
 
+## v1.1.1, 2027-01-01: named settings
+
+- K2 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of the numbers 1 to 16; it starts on Outrun as before. The colours, their order and the presets are unchanged.
+- At program load the firmware writes the start label as its number, not a knob position; the program takes the register that way until it first reads a position (16 or more). The knob's zones and their 8-count hold are as they were.
+
+Build (stock LZX flow on core 1.0.3, seed 16, 8 of 8): MHz HD Analog 87.46, SD Analog 91.70, HD HDMI 93.00, SD HDMI 94.32, HD Dual 83.91, SD Dual 90.99, HD Standalone 82.96, SD Standalone 85.19; HD HDMI HSYNC +1.13 ns. HD Analog 6981 cells, 17 block RAM.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **K6 above 25 %** (`slinky.vhd`, p_ctrl s_cx / s_ck / s_cgs / s_coff, p_fill): the picture's gain now rises only from 0.6 to 1.16 of its own

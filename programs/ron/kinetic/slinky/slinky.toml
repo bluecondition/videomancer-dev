@@ -6,7 +6,7 @@
 processing_delay_clks = 20
 program_id = "com.czartroniks.slinky"
 program_name = "Slinky"
-program_version = "1.1.0"
+program_version = "1.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -29,12 +29,8 @@ suffix_label = "%"
 [[parameter]]
 parameter_id = "rotary_potentiometer_2"
 name_label = "Colour"
-control_mode = "linear"
-display_min_value = 1
-display_max_value = 16
-initial_value = 288
-display_float_digits = 0
-suffix_label = ""
+value_labels = ["Ink", "Paper", "Bauhaus", "Vega", "Outrun", "Ultra", "Ocean", "Ice", "Moss", "Citrus", "Terra", "Ember", "Gold", "Candy", "Mint", "Plum"]
+initial_value_label = "Outrun"
 
 [[parameter]]
 parameter_id = "rotary_potentiometer_3"

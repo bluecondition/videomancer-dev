@@ -9,7 +9,7 @@ A shape trailed by graded copies along a swinging path: an echo tube that coils 
 | | Control | Range | What it does |
 |---|---|---|---|
 | K1 | Scale | 0–100% | Size of the head shape; the trailing copies follow it. |
-| K2 | Colour | 1–16 | Picks one of 16 colour palettes for the background, the outlines and the colour grade that runs from the head to the tail. |
+| K2 | Colour | Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum | Picks one of 16 colour palettes for the background, the outlines and the colour grade that runs from the head to the tail. |
 | K3 | Depth | 0–100% | How far the path swings across the screen. At 0% every copy sits on the centre; at 100% the tube sweeps nearly the full width. |
 | K4 | Rate | -100–100 | Speed and direction of the swing. The centre holds it still; either side runs it from a slow two-minute cycle up to one cycle a second. |
 | K5 | Spread | 0–100% | How far apart the copies trail along the path, from a tight continuous tube to separate echoes. |

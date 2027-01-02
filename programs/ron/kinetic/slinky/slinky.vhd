@@ -206,6 +206,7 @@ architecture slinky of program_top is
     signal s_vneg : std_logic := '0';
     signal s_snap, s_orb, s_sq, s_wire, s_src : std_logic := '0';
     signal s_pal : unsigned(3 downto 0) := to_unsigned(4, 4);
+    signal s_klive : std_logic := '0';                         -- K2 holds positions, not the loaded label number
     signal z_gp  : std_logic_vector(1 downto 0) := "00";
     signal z_gc  : unsigned(2 downto 0) := (others => '0');
     signal z_grun : std_logic := '0';
@@ -473,9 +474,12 @@ begin
                     when 3      => s_oxs <= to_unsigned(153, 9); s_sd <= '0';
                     when others => s_oxs <= to_unsigned(102, 9); s_sd <= '0';
                 end case;
-                -- Colour: 16 palettes with hysteresis
+                -- Colour: 16 named palettes with hysteresis.  At program load the firmware writes the start
+                -- palette as its label number (0 .. 15); a turned knob or a preset writes a 0 .. 1023 position.
                 v_d := signed(resize(unsigned(registers_in(1)), 11)) - signed(resize(s_pal & "100000", 11));
-                if v_d > 40 or v_d < -40 then s_pal <= unsigned(registers_in(1)(9 downto 6)); end if;
+                if unsigned(registers_in(1)) >= 16 then s_klive <= '1'; end if;
+                if s_klive = '0' and unsigned(registers_in(1)) < 16 then s_pal <= unsigned(registers_in(1)(3 downto 0));
+                elsif v_d > 40 or v_d < -40 then s_pal <= unsigned(registers_in(1)(9 downto 6)); end if;
             end if;
             g_wm1 <= s_w - 1;
             s_oys <= resize(shift_right(resize(s_ys, 19) * to_unsigned(121, 7), 8), 10);
