@@ -1,4 +1,8 @@
 NITRATE (programs/ron root)
+v0.1.2 (2027-01-02): named settings.
+  K4 Print has 8 named settings (Eastman, Nitrate, Faded Pink, Day For Night, Cyan Fire, Technicolor, Sulphur, Ash) instead of numbers; it starts on Eastman as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  Settings file only: the start is the first name, so the program did not change and the eight bitstreams are v0.1.1's, repacked (compared, identical).
 v0.1.0 built 2026-12-23. Concept round 26, approved by Ron. The controls and the eight presets are the page's.
 
 v0.1.1: the first and last pixel of every line are as light as their neighbours. The output's [1 2 1] took black from outside the picture,
