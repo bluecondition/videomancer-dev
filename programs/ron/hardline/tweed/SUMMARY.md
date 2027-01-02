@@ -1,5 +1,14 @@
 # Tweed (Hardline)
 
+## v0.1.1, 2027-01-02: K4 and K5 open on the start name
+
+- K4 Weave opens on Twill, its start name. Until now the program read that name's number (2) as a knob position and opened on Plain.
+- K5 Order opens on 4:4, its start name. Until now the program read that name's number (3) as a knob position and opened on 1:1.
+- At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 78.34, SD Analog 87.75, HD HDMI 93.62, SD HDMI 90.99, HD Dual 82.02, SD Dual 97.05, HD Standalone 92.11, SD Standalone 90.96; HD HDMI HSYNC -2.32 ns. HD Analog 6669 cells, 10 block RAM.
+
 **v0.1.0 built 2026-11-15, not flashed.** Flash `out/rev_b/ron/hardline/tweed.vmprog`.
 
 ## What it draws

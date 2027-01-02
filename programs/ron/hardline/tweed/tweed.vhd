@@ -57,6 +57,14 @@ use work.tweed_pkg.all;
 use work.all;
 
 architecture tweed of program_top is
+    -- K5 has names: at program load the firmware writes the start name as its number (0 .. 7); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl5 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl5  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live5_n : std_logic := '0';
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 7); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     constant C_LAT : integer := 40;   -- = processing_delay_clks
 
     -- TOML defaults: the glides and holds start there
@@ -369,6 +377,32 @@ architecture tweed of program_top is
 
 begin
 
+    p_lbl5 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl5 <= registers_in(4);
+            if unsigned(registers_in(4)) >= 8 then
+                s_live5_n <= '1';
+            elsif s_live5_n = '0' then
+                s_lbl5 <= registers_in(4)(2 downto 0) & "1000000";
+            end if;
+        end if;
+    end process p_lbl5;
+
+
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 8 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                s_lbl4 <= registers_in(3)(2 downto 0) & "1000000";
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     ---------------------------------------------------------------------------
     -- ROMs and RAMs (one write statement each; registered reads)
     ---------------------------------------------------------------------------
@@ -467,12 +501,12 @@ begin
                 elsif s_ys >= 480 then c_iir <= to_unsigned(4, 3);
                 else c_iir <= to_unsigned(5, 3); end if;
                 -- stepped knobs: a new step is taken only 8 counts inside it (and at either end of the travel)
-                v_k := unsigned(registers_in(3));
+                v_k := unsigned(s_lbl4);
                 if v_k(9 downto 7) /= s_z4 and ((v_k(6 downto 3) /= "0000" and v_k(6 downto 3) /= "1111")
                         or v_k(9 downto 3) = "0000000" or v_k(9 downto 3) = "1111111") then
                     s_z4 <= v_k(9 downto 7);
                 end if;
-                v_k := unsigned(registers_in(4));
+                v_k := unsigned(s_lbl5);
                 if v_k(9 downto 7) /= s_z5 and ((v_k(6 downto 3) /= "0000" and v_k(6 downto 3) /= "1111")
                         or v_k(9 downto 3) = "0000000" or v_k(9 downto 3) = "1111111") then
                     s_z5 <= v_k(9 downto 7);
