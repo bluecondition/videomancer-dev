@@ -12,7 +12,7 @@ A corridor of light, as at the end of the old space film. Two walls of streaked 
 | K2 | Rays | 0-100% | From broad beams to fine needles |
 | K3 | Tilt | 0-100% | Turns the corridor: in the middle the walls stand upright, at both ends they are floor and ceiling |
 | K4 | Scene | 0-100% | How much of the picture stands in front: at 0% only its brightest lights, at 100% all but its blackest parts |
-| K5 | Colours | 1-5 | The picture's own, Rainbow, Ice, Fire, Black and White |
+| K5 | Colours | Own, Rainbow, Ice, Fire, Black And White | The colours of the walls; Own = the picture's own |
 | K6 | Camera | 0-100% | Camera strength; at 0% a lit sphere that drifts over a horizon takes the camera's place |
 | S7 | View | Scene / Corridor | The scene in front, or the corridor alone |
 | S8 | Walls | Two / Four | Two walls and a seam, or a square tunnel with four |

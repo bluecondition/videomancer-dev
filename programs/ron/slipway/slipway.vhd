@@ -48,6 +48,10 @@ use work.core_pkg.all;
 use work.all;
 
 architecture slipway of program_top is
+    -- K5 has names: at program load the firmware writes the start name as its number (0 .. 4); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl5 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl5  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live5_n : std_logic := '0';
 
     constant C_RGA : natural := 6;             -- the rings' lengths in clocks
     constant C_RGB : natural := 31;
@@ -2358,6 +2362,25 @@ architecture slipway of program_top is
     signal s_out  : t_video_stream_yuv444_30b;
 
 begin
+
+    p_lbl5 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl5 <= registers_in(4);
+            if unsigned(registers_in(4)) >= 5 then
+                s_live5_n <= '1';
+            elsif s_live5_n = '0' then
+                case registers_in(4)(2 downto 0) is
+                    when "000"  => s_lbl5 <= std_logic_vector(to_unsigned(102, 10));
+                    when "001"  => s_lbl5 <= std_logic_vector(to_unsigned(307, 10));
+                    when "010"  => s_lbl5 <= std_logic_vector(to_unsigned(512, 10));
+                    when "011"  => s_lbl5 <= std_logic_vector(to_unsigned(716, 10));
+                    when others => s_lbl5 <= std_logic_vector(to_unsigned(921, 10));
+                end case;
+            end if;
+        end if;
+    end process p_lbl5;
+
     ---------------------------------------------------------------------------
     -- Timing class (free running)
     ---------------------------------------------------------------------------
@@ -2738,7 +2761,7 @@ begin
                 when 1      => c_in <= '0' & registers_in(1) & "00000";
                 when 2      => c_in <= '0' & registers_in(2) & "00000";
                 when 3      => c_in <= '0' & registers_in(3) & "00000";
-                when 4      => c_in <= '0' & registers_in(4) & "00000";
+                when 4      => c_in <= '0' & s_lbl5 & "00000";
                 when 5      => c_in <= '0' & registers_in(5) & "00000";
                 when 6      => c_in <= '0' & s_rnd(14 downto 0);
                 when 7      => c_in <= '0' & registers_in(7) & "00000";

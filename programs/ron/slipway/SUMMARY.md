@@ -1,4 +1,9 @@
 SLIPWAY (programs/ron root)
+v0.1.1 (2027-01-02): named settings.
+  K5 Colours has 5 named settings (Own, Rainbow, Ice, Fire, Black And White) instead of numbers; it starts on Rainbow as before.
+  The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+  At program load the firmware writes the start name as its number, not a knob position; the program takes it that way until the knob first reads a position.
+  Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.57, SD Analog 78.96, HD HDMI 85.89, SD HDMI 75.31, HD Dual 81.35, SD Dual 91.63, HD Standalone 86.63, SD Standalone 78.35; HD HDMI HSYNC -0.86 ns. HD Analog 6669 cells, 27 block RAM.
 v0.1.0 built 2026-12-23. Concept round 28, picked by Ron from one still.
 
 What it does
