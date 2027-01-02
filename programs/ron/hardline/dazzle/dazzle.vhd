@@ -55,6 +55,10 @@ use work.dazzle_pkg.all;
 use work.all;
 
 architecture dazzle of program_top is
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 6); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     constant C_LAT : integer := 32;   -- = processing_delay_clks
 
     -- TOML defaults: the glides start there
@@ -356,6 +360,27 @@ architecture dazzle of program_top is
 
 begin
 
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 7 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                case registers_in(3)(2 downto 0) is
+                    when "000"  => s_lbl4 <= std_logic_vector(to_unsigned(73, 10));
+                    when "001"  => s_lbl4 <= std_logic_vector(to_unsigned(219, 10));
+                    when "010"  => s_lbl4 <= std_logic_vector(to_unsigned(365, 10));
+                    when "011"  => s_lbl4 <= std_logic_vector(to_unsigned(512, 10));
+                    when "100"  => s_lbl4 <= std_logic_vector(to_unsigned(658, 10));
+                    when "101"  => s_lbl4 <= std_logic_vector(to_unsigned(804, 10));
+                    when others => s_lbl4 <= std_logic_vector(to_unsigned(950, 10));
+                end case;
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     c_gu <= '0' & c_iu(21 downto 12);
     c_gv <= c_iv(22 downto 12);
 
@@ -497,7 +522,7 @@ begin
                 if z_up = '1' or z_dn = '1' then s_zn <= z_v7(12 downto 10); end if;
             end if;
             -- (the comparison itself runs free, one step per clock, so no knob carry chain sits on the latch)
-            v_k := unsigned(registers_in(3));
+            v_k := unsigned(s_lbl4);
             z_v7 <= (v_k & "000") - resize(v_k, 13);
             v_lo := resize(s_zn & "0000000000", 14);
             v_hi := v_lo + 1080;
