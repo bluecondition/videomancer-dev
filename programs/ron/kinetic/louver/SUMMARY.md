@@ -1,5 +1,12 @@
 # Louver (Kinetic #6, pilot)
 
+## v1.1.1, 2027-01-01: named settings
+
+- K5 Colour has 16 named settings (Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum) instead of the numbers 1 to 16; it starts on Bauhaus as before. The colours, their order and the presets are unchanged.
+- At program load the firmware writes the start label as its number, not a knob position; the program takes the register that way until it first reads a position (16 or more). The knob's zones and their 8-count hold are as they were.
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 88.68, SD Analog 86.50, HD HDMI 87.80, SD HDMI 93.28, HD Dual 94.38, SD Dual 89.26, HD Standalone 81.37, SD Standalone 93.09; HD HDMI HSYNC -1.69 ns. HD Analog 7000 cells, 24 block RAM.
+
 ## v1.1.0, 2026-12-31 (approved changes of the program review)
 
 - **Negative on the backs** (S10 Video; `louver.vhd`, p_look stage 25, q25_vy / q25_vc): a back carries 876 - luma (floored at black) and

@@ -12,7 +12,7 @@ Two-sided slats turning in a travelling wave, lit like blinds; Twist winds them 
 | K2 | Blade | 20–100% | Width of each blade, from thin blades with wide gaps to closed shutters. |
 | K3 | Depth | 0–100% | How far the wave turns the slats. At 0 they lie flat; near the top they spin right round. |
 | K4 | Rate | -100–100 | Speed and direction of the wave rolling through the slats. Still at the centre; faster towards either end, from one cycle in two minutes up to one cycle a second, the same in every video format. |
-| K5 | Colour | 1–16 | Chooses one of 16 colour palettes for the gaps, the slats' front and back faces and their edges. |
+| K5 | Colour | Ink, Paper, Bauhaus, Vega, Outrun, Ultra, Ocean, Ice, Moss, Citrus, Terra, Ember, Gold, Candy, Mint, Plum | Chooses one of 16 colour palettes for the gaps, the slats' front and back faces and their edges. |
 | K6 | Camera | 0–100% | How strongly the picture turns each slat, so bright parts of the picture open the blinds like a halftone. At 0 only the wave moves the slats. |
 | S7 | Wave | Smooth / Snap | Smooth turns the slats continuously. Snap makes them hold, then flip quickly. |
 | S8 | Field | Linear / Radial | Linear rolls the wave through the rows. Radial sends it out in a ripple from the centre. |
