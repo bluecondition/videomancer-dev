@@ -1,5 +1,14 @@
 # Limelight: soft-keyed beams of gelled light
 
+## v0.1.3, 2027-01-02: named settings
+
+- K2 Colour has 8 named settings (Primaries, Stage, Warm, Cold, Rack, CMY, Police, Limelight) instead of numbers; it starts on Primaries as before.
+- The presets, and where the knob changes, are as they were. Names show with firmware 1.1.0-rc.1 or later; older firmware shows a number.
+- The start is the first name, so the program itself did not change.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 99.76, SD Analog 96.43, HD HDMI 94.61, SD HDMI 100.85, HD Dual 102.55, SD Dual 98.79, HD Standalone 87.54, SD Standalone 92.28; HD HDMI HSYNC -0.10 ns. HD Analog 6602 cells, 16 block RAM.
+
 v0.1.0 built 2026-11-14; v0.1.1 (K6 camera pass) built 2026-11-15; not flashed. Patchbay #9. Presets are hand-written.
 
 ## The patch
