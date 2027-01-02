@@ -1,4 +1,11 @@
 GIMBAL (Kinetic)
+v0.1.1 (2027-01-02): K5 opens on the start name.
+  K5 Colour opens on Vega, its start name. Until now the program read that name's number (3) as a knob position and opened on Ink.
+  At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+  For speed, the engine's `e_c1` flag (the step counter stands at 1) is worked out before the counter's next value is chosen, not after. Same value on every clock (simulated, 15,726 counter loads, no difference). Without it HD Analog (74.17 MHz) and HD HDMI (71.07) missed on seed 1; with it the four HD versions are about 4 MHz faster (average over seeds 1-3: 73.9 before, 77.8 after).
+  [firmware] seed = 2: the widest margin of seeds 1-3 (lowest HD 77.51 MHz; seed 1 gave 74.56, seed 3 75.55).
+  First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+  Build (stock LZX flow on core 1.0.3, seed 2, 8 of 8): MHz HD Analog 81.08, SD Analog 80.98, HD HDMI 78.45, SD HDMI 79.90, HD Dual 77.51, SD Dual 72.92, HD Standalone 78.58, SD Standalone 77.30; HD HDMI HSYNC -0.21 ns. HD Analog 6708 cells, 21 block RAM.
 v0.1.0 built 2026-11-22, not flashed.  Flash out/rev_b/ron/kinetic/gimbal.vmprog.
 
 WHAT IT DRAWS

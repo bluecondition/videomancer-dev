@@ -6,7 +6,7 @@
 processing_delay_clks = 28
 program_id = "com.czartroniks.gimbal"
 program_name = "Gimbal"
-program_version = "0.1.0"
+program_version = "0.1.1"
 abi_version = ">=1.0,<2.0"
 author = "czartroniks"
 license = "GPL-3.0"
@@ -147,3 +147,7 @@ rotary_potentiometer_4 = 820
 rotary_potentiometer_5 = 352
 toggle_switch_8 = 1
 linear_potentiometer_12 = 1023
+
+[firmware]
+# nextpnr placement seed for the stock LZX build (one seed, all 8 configs)
+seed = 2

@@ -59,6 +59,10 @@ use work.gimbal_pkg.all;
 use work.all;
 
 architecture gimbal of program_top is
+    -- K5 has names: at program load the firmware writes the start name as its number (0 .. 15); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl5 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl5  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live5_n : std_logic := '0';
     constant C_LAT : integer := 28;   -- = processing_delay_clks
     constant NR    : integer := C_GB_NR;            -- rings
     constant BB    : integer := 16 * C_GB_NR;       -- register-file block B (pixel-constant shadows)
@@ -426,6 +430,19 @@ architecture gimbal of program_top is
 
 begin
 
+    p_lbl5 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl5 <= registers_in(4);
+            if unsigned(registers_in(4)) >= 16 then
+                s_live5_n <= '1';
+            elsif s_live5_n = '0' then
+                s_lbl5 <= registers_in(4)(3 downto 0) & "100000";
+            end if;
+        end if;
+    end process p_lbl5;
+
+
     ---------------------------------------------------------------------------
     -- ROMs and RAMs (one write statement each; registered reads)
     ---------------------------------------------------------------------------
@@ -563,7 +580,7 @@ begin
                 s_osc    <= registers_in(6)(4);
                 s_xs     <= s_xsr;
                 -- palette: 16 steps with hysteresis (leave a step only 8 past its edge)
-                v_k := unsigned(registers_in(4));
+                v_k := unsigned(s_lbl5);
                 v_c := signed(resize(v_k, 11)) - signed(resize(s_pal & "100000", 11));
                 if v_c > 40 or v_c < -40 then s_pal <= v_k(9 downto 6); end if;
             end if;
@@ -650,6 +667,11 @@ begin
         variable v_n   : unsigned(4 downto 0);
         variable v_rk1 : unsigned(3 downto 0);
         variable v_cnt : unsigned(4 downto 0);
+        variable v_c1  : std_logic;
+        function f_is(b : boolean) return std_logic is
+        begin
+            if b then return '1'; else return '0'; end if;
+        end function;
         variable v_xt  : t_es;
         variable v_ns  : t_es;
         variable v_fl  : t_fl;
@@ -780,7 +802,7 @@ begin
                 if e_jf = '1' then e_pc <= e_jt; else e_pc <= e_pc + 1; end if;
             end if;
 
-            v_cnt := e_cnt;
+            v_cnt := e_cnt; v_c1 := e_c1;             -- v_c1 = (v_cnt = 1), worked out before the choice of v_cnt
             v_ns := e_st; v_fl := (others => '0');
             if s_zgo = '1' then                       -- restart every field (the watchdog)
                 go(EI); e_pc <= (others => '0'); e_rk <= (others => '0'); e_run <= '1';
@@ -801,13 +823,13 @@ begin
                     when EX =>
                         v_ns := e_xt; v_fl := e_xfl;
                         if o_mul = '1' then v_fl(F_SB) := rf_d(47); end if;     -- EMA: 0 +- rf, by rf's sign
-                        if o_cld = '1' then v_cnt := v_n; end if;                -- MUL, DIV, SHL, SHR
+                        if o_cld = '1' then v_cnt := v_n; v_c1 := f_is(v_n = 1); end if;                -- MUL, DIV, SHL, SHR
                     when EMA => go(EMB);               -- acc = |rf|
                     when EMB =>                        -- y = |rf|, acc = 0
                         go(EMUL); v_fl(F_GXR) := e_acc(0);
                     when EMUL => go(EMUL2);            -- acc += y0 x
                     when EMUL2 =>                      -- acc >>= 1, y >>= 1
-                        v_cnt := e_cnt - 1;
+                        v_cnt := e_cnt - 1; v_c1 := f_is(e_cnt = 2);
                         if e_c1 = '0' then
                             go(EMUL); v_fl(F_GXR) := e_y(1);
                         elsif o_sin = '1' then
@@ -820,12 +842,12 @@ begin
                     when EDIV  => go(EDIV2);           -- R = 2 R
                     when EDIV2 => go(EDIV3);           -- (e_lt takes the sign of R - x)
                     when EDIV3 =>                      -- R >= x: R -= x, quotient bit 1
-                        v_cnt := e_cnt - 1;
+                        v_cnt := e_cnt - 1; v_c1 := f_is(e_cnt = 2);
                         if e_c1 = '1' then go(EDV2); else go(EDIV); end if;
                     when EDV2 => go(EDV3);             -- aux = quotient
                     when EDV3 => go(EN);               -- acc = quotient
                     when ESH =>
-                        v_cnt := e_cnt - 1;
+                        v_cnt := e_cnt - 1; v_c1 := f_is(e_cnt = 2);
                         if e_c1 = '0' then
                             go(ESH);
                         elsif e_glc = '1' then
@@ -836,7 +858,7 @@ begin
                     when EGL1 => go(EGL2);             -- (e_db from d = knob * 8 - g)
                     when EGL2 =>                       -- deadband keeps g; else d >> 3, then + g
                         if e_db = '0' then
-                            e_dir <= '1'; v_cnt := to_unsigned(3, 5); e_glc <= '1'; go(ESH);
+                            e_dir <= '1'; v_cnt := to_unsigned(3, 5); v_c1 := '0'; e_glc <= '1'; go(ESH);
                         else
                             go(EGL3); v_fl(F_AS) := '1';    -- 0 + rf (aux was zeroed in EGL2)
                         end if;
@@ -861,7 +883,7 @@ begin
                     when ESN6 => go(ESN7);             -- x = v1
                     when ESN7 => go(ESN8);             -- acc = v2 - v1, aux = 0
                     when ESN8 =>                       -- x = d, acc = 0, 13 multiply steps by f
-                        v_cnt := to_unsigned(13, 5); go(EMUL); v_fl(F_GXR) := e_y(0);
+                        v_cnt := to_unsigned(13, 5); v_c1 := '0'; go(EMUL); v_fl(F_GXR) := e_y(0);
                     when ESN9 => go(ESN10);            -- x = P, aux = v1
                     when ESN10 =>                      -- acc = v1 + P, aux = 0, then the sign of the half cycle
                         if e_sq = '1' then go(ENX); else go(EN); end if;
@@ -873,9 +895,9 @@ begin
                         if e_it0 = '1' then
                             go(EN);
                         elsif e_it(3) = '0' then
-                            e_dir <= '0'; v_cnt := resize(unsigned(e_it), 5); go(ESH);
+                            e_dir <= '0'; v_cnt := resize(unsigned(e_it), 5); v_c1 := f_is(e_it = 1); go(ESH);
                         else
-                            e_dir <= '1'; v_cnt := resize(unsigned(-e_it), 5); go(ESH);
+                            e_dir <= '1'; v_cnt := resize(unsigned(-e_it), 5); v_c1 := f_is(e_it = -1); go(ESH);
                         end if;
                     when ESM1 => go(ESM2);
                     when ESM2 => go(ESM3);
@@ -885,7 +907,7 @@ begin
             end if;
             e_st <= v_ns;
             e_cnt <= v_cnt;
-            if v_cnt = 1 then e_c1 <= '1'; else e_c1 <= '0'; end if;
+            e_c1 <= v_c1;
             -- the datapath controls of the next state
             c_acs <= v_fl(F_ACS); c_acd <= v_fl(F_ACD); c_acm <= v_fl(F_ACM);
             c_shl <= v_fl(F_SHL); c_sh <= v_fl(F_SH); c_shr <= v_fl(F_SHR); c_xl <= v_fl(F_XL);
