@@ -12,7 +12,7 @@ A curtain of glowing strings falls through the picture, each in its own colour o
 | K2 | Sway | 0-100% | How far the strings lean while they slowly sway; at 0% they hang straight and still |
 | K3 | Haze | 0-100% | How much of the strings' light hangs in the air around them |
 | K4 | Reach | 0-100% | How far a string goes: at 0% it stops at the slightest change, at 100% only at strong ones |
-| K5 | Colours | 1-5 | Rainbow, red, green, ice, white; with white strings the scene keeps its own colours |
+| K5 | Colours | Rainbow, Red, Green, Ice, White | The strings' colours; with white strings the scene keeps its own colours |
 | K6 | Camera | 0-100% | Camera strength: how easily the scene stops the strings and how much of it shows; at 0% the strings hang free on black and pluck themselves |
 | S7 | Strings | Stop / Pass Through | Strings end at the scene, or run on through it; the beads stay |
 | S8 | From | Both Ends / Above Only | Strings from the top and the bottom, or only from the top, like icicles |
