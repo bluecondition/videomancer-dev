@@ -58,6 +58,10 @@ use work.nautilus_pkg.all;
 use work.all;
 
 architecture nautilus of program_top is
+    -- K4 has names: at program load the firmware writes the start name as its number (0 .. 3); a turned knob or a preset
+    -- writes a 0 .. 1023 position. s_lbl4 = the position, or the middle of the named one's zone until a position has come.
+    signal s_lbl4  : std_logic_vector(9 downto 0) := (others => '0');
+    signal s_live4_n : std_logic := '0';
     constant C_LAT : integer := 48;   -- = processing_delay_clks
     constant N_ENT : integer := 20;
 
@@ -411,6 +415,19 @@ architecture nautilus of program_top is
 
 begin
 
+    p_lbl4 : process(clk)
+    begin
+        if rising_edge(clk) then
+            s_lbl4 <= registers_in(3);
+            if unsigned(registers_in(3)) >= 4 then
+                s_live4_n <= '1';
+            elsif s_live4_n = '0' then
+                s_lbl4 <= registers_in(3)(1 downto 0) & "10000000";
+            end if;
+        end if;
+    end process p_lbl4;
+
+
     ---------------------------------------------------------------------------
     -- ROMs and RAMs (one write statement each; registered reads)
     ---------------------------------------------------------------------------
@@ -559,7 +576,7 @@ begin
                     when others => s_oxs <= to_unsigned(102, 9);
                 end case;
                 -- Detail: 4 steps, leave a step only 8 counts past its edge (no end dead zones)
-                v_k := unsigned(registers_in(3));
+                v_k := unsigned(s_lbl4);
                 v_c := signed(resize(v_k, 12)) - signed(resize(s_det & "10000000", 12));
                 if v_c > 136 or v_c < -136 then s_det <= v_k(9 downto 8); end if;
             end if;

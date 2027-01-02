@@ -1,5 +1,13 @@
 # Nautilus (Vellum)
 
+## v0.1.1, 2027-01-02: K4 opens on the start name
+
+- K4 Detail opens on Squares, its start name. Until now the program read that name's number (1) as a knob position and opened on Arc.
+- At program load the firmware writes the start name as its number, not a knob position; the program now takes it that way until the knob first reads a position. Turning the knob and the presets are as before.
+- First build with the stock LZX flow: the file now has the two Standalone versions as well (it had six).
+
+Build (stock LZX flow on core 1.0.3, seed 1, 8 of 8): MHz HD Analog 85.43, SD Analog 86.01, HD HDMI 88.79, SD HDMI 92.46, HD Dual 89.86, SD Dual 83.77, HD Standalone 80.48, SD Standalone 88.46; HD HDMI HSYNC -0.97 ns. HD Analog 6563 cells, 26 block RAM.
+
 **v0.1.0 built 2026-11-16, not flashed.** Flash `out/rev_b/ron/vellum/nautilus.vmprog`.
 
 ## What it draws
