@@ -11,7 +11,7 @@ Coloured smoke rises from everything bright in the live picture. The scene itsel
 | K1 | Floor | 0-100% | How bright a thing must be to give off smoke: from nearly everything to only the brightest points |
 | K2 | Length | 0-100% | How far the smoke rises before it has faded: from short tufts to the whole height of the picture |
 | K3 | Sway | 0-100% | How far the columns of smoke lean to and fro, and how far the strands bend |
-| K4 | Colour | 1-8 | The smoke's colours: Prism, Dusk, Ember, Ice, Garden, Rose, Own (white smoke with the lights' own colour), Carnival |
+| K4 | Colour | Prism, Dusk, Ember, Ice, Garden, Rose, Own, Carnival | The smoke's colours; Own = white smoke with the lights' own colour |
 | K5 | Rise | 0-100% | How fast smoke and strands climb, a quarter to four times the normal speed |
 | K6 | Camera | 0-100% | Camera strength; at 0% the smoke alone on black |
 | S7 | Edge | Clean / Leaded | Bright strands in dim smoke, or dark lines in bright smoke like the leading of a window |
